@@ -1,0 +1,313 @@
+package hygiene
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"unicode/utf8"
+)
+
+const allowMarker = "hygiene:" + "allow"
+
+type Hit struct {
+	Path     string `json:"path"`
+	Line     int    `json:"line"`
+	Detector string `json:"detector"`
+}
+
+type Result struct {
+	Files int   `json:"files"`
+	Hits  []Hit `json:"hits"`
+}
+
+type pattern struct {
+	name string
+	re   *regexp.Regexp
+}
+
+type Options struct {
+	PatternsFile   string
+	IdentitiesFile string
+}
+
+type checks struct {
+	patterns []pattern
+	ids      identities
+}
+
+func loadPatterns(path string) ([]pattern, error) {
+	if path == "" {
+		return nil, nil
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, errors.New("could not read private patterns file")
+	}
+	if !utf8.Valid(raw) {
+		return nil, errors.New("private patterns file is not valid UTF-8")
+	}
+	var patterns []pattern
+	for index, line := range strings.Split(string(raw), "\n") {
+		expression, _, _ := strings.Cut(line, "#")
+		expression = strings.TrimSpace(expression)
+		if expression == "" {
+			continue
+		}
+		re, err := regexp.Compile("(?i)" + expression)
+		if err != nil {
+			return nil, fmt.Errorf("pattern:%d: invalid regex", index+1)
+		}
+		patterns = append(patterns, pattern{fmt.Sprintf("pattern:%d", index+1), re})
+	}
+	return patterns, nil
+}
+
+// Scan checks worktree files. With no paths it scans the repository's tracked files.
+// A hit on a file's name uses line 0 and a redacted name.
+func Scan(paths []string, options Options) (result Result, err error) {
+	result.Hits = []Hit{}
+	defer func() {
+		slices.SortFunc(result.Hits, func(a, b Hit) int {
+			if a.Path != b.Path {
+				return strings.Compare(a.Path, b.Path)
+			}
+			if a.Line != b.Line {
+				return a.Line - b.Line
+			}
+			return strings.Compare(a.Detector, b.Detector)
+		})
+	}()
+
+	patterns, err := loadPatterns(options.PatternsFile)
+	if err != nil {
+		return result, err
+	}
+	ids, err := loadIdentities(options.IdentitiesFile)
+	if err != nil {
+		return result, err
+	}
+	checks := checks{patterns, ids}
+	cwd, err := os.Getwd()
+	if err != nil {
+		return result, errors.New("could not determine working directory")
+	}
+	gitRoot, gitErr := gitOutput(cwd, nil, "rev-parse", "--show-toplevel")
+	root := filepath.Clean(strings.TrimSuffix(strings.TrimSuffix(string(gitRoot), "\n"), "\r"))
+	var allowances []allowance
+	if gitErr == nil {
+		allowances, err = loadAllowlist(filepath.Join(root, ".hygiene-allow"))
+		if err != nil {
+			return result, err
+		}
+	}
+	base := cwd
+	var files []string
+	if len(paths) == 0 {
+		if gitErr != nil {
+			return result, errors.New("could not locate Git worktree")
+		}
+		base = root
+		tracked, err := gitOutput(base, nil, "ls-files", "-z", "--cached")
+		if err != nil {
+			return result, errors.New("could not list tracked files")
+		}
+		for _, name := range splitNUL(tracked) {
+			files = append(files, filepath.Join(base, filepath.FromSlash(name)))
+		}
+	} else {
+		files, err = collectPaths(cwd, paths, checks)
+		if err != nil {
+			return result, err
+		}
+	}
+	slices.Sort(files)
+	files = slices.Compact(files)
+
+	var attributes map[string]string
+	if gitErr == nil {
+		attributes, err = gitAttributes(root, files)
+		if err != nil {
+			return result, err
+		}
+	}
+	for _, file := range files {
+		relative := localPath(root, file)
+		if relative == "" && len(allowances) > 0 {
+			// An explicit path can reach the worktree through a symlinked directory.
+			// Keep the final component so a symlink is still matched by its own name.
+			if parent, err := filepath.EvalSymlinks(filepath.Dir(file)); err == nil {
+				relative = localPath(root, filepath.Join(parent, filepath.Base(file)))
+			}
+		}
+		label, nameHits := fileLabel(base, file, checks)
+		for _, detector := range nameHits {
+			if !isAllowed(allowances, relative, detector) {
+				result.Hits = append(result.Hits, Hit{label, 0, detector})
+			}
+		}
+		attr := attributes[file]
+		if attr == "unset" || binaryExtension(file) {
+			continue
+		}
+		raw, err := readWorktreeFile(file)
+		if err != nil {
+			return result, fmt.Errorf("%s: could not read file", label)
+		}
+		if raw == nil || attr == "unspecified" && bytes.IndexByte(raw[:min(8000, len(raw))], 0) >= 0 {
+			continue
+		}
+		if !utf8.Valid(raw) {
+			return result, fmt.Errorf("%s: input is not valid UTF-8", label)
+		}
+		result.Files++
+		for index, line := range strings.Split(string(raw), "\n") {
+			line = strings.TrimSuffix(line, "\r")
+			if ids.matches(line) {
+				result.Hits = append(result.Hits, Hit{label, index + 1, nodeIDIdentity})
+			}
+			if !strings.Contains(line, allowMarker) {
+				for _, detector := range detectors(line, patterns) {
+					if !isAllowed(allowances, relative, detector) {
+						result.Hits = append(result.Hits, Hit{label, index + 1, detector})
+					}
+				}
+			}
+		}
+	}
+	return result, nil
+}
+
+func collectPaths(base string, paths []string, checks checks) ([]string, error) {
+	var files []string
+	for _, path := range paths {
+		absolute, err := filepath.Abs(path)
+		if err != nil {
+			return nil, errors.New("could not resolve input path")
+		}
+		err = filepath.WalkDir(absolute, func(name string, entry fs.DirEntry, err error) error {
+			if err != nil {
+				label, _ := fileLabel(base, name, checks)
+				return fmt.Errorf("%s: could not read input path", label)
+			}
+			if entry.Name() == ".git" {
+				if entry.IsDir() {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			if !entry.IsDir() {
+				files = append(files, name)
+			}
+			return nil
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+	return files, nil
+}
+
+func localPath(base, file string) string {
+	if relative, err := filepath.Rel(base, file); err == nil && filepath.IsLocal(relative) {
+		return filepath.ToSlash(relative)
+	}
+	return ""
+}
+
+func fileLabel(base, file string, checks checks) (string, []string) {
+	label := localPath(base, file)
+	if label == "" {
+		label = filepath.ToSlash(file)
+	}
+	hits := detectors(label, checks.patterns)
+	if checks.ids.matches(label) {
+		hits = append(hits, nodeIDIdentity)
+	}
+	if checks.ids.redactPath(label) {
+		return "<redacted-name>", hits
+	}
+	if len(hits) > 0 || strings.ContainsAny(label, "\r\n\t") || !utf8.ValidString(label) {
+		sum := sha256.Sum256([]byte(label))
+		label = fmt.Sprintf("<redacted-name-%x>", sum[:6])
+	}
+	return label, hits
+}
+
+func gitOutput(dir string, stdin []byte, args ...string) ([]byte, error) {
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	cmd.Stdin = bytes.NewReader(stdin)
+	return cmd.Output()
+}
+
+func splitNUL(raw []byte) []string {
+	if len(raw) == 0 {
+		return nil
+	}
+	return strings.Split(strings.TrimSuffix(string(raw), "\x00"), "\x00")
+}
+
+func gitAttributes(root string, files []string) (map[string]string, error) {
+	var input bytes.Buffer
+	for _, file := range files {
+		relative, err := filepath.Rel(root, file)
+		if err == nil && filepath.IsLocal(relative) {
+			input.WriteString(filepath.ToSlash(relative))
+			input.WriteByte(0)
+		}
+	}
+	output, err := gitOutput(root, input.Bytes(), "check-attr", "-z", "--stdin", "diff", "binary")
+	if err != nil {
+		return nil, errors.New("could not check Git file attributes")
+	}
+	fields := splitNUL(output)
+	attributes := make(map[string]string)
+	for i := 0; i+2 < len(fields); i += 3 {
+		file := filepath.Join(root, filepath.FromSlash(fields[i]))
+		switch {
+		case fields[i+1] == "binary" && fields[i+2] == "set":
+			attributes[file] = "unset"
+		case fields[i+1] == "diff":
+			attributes[file] = fields[i+2]
+		}
+	}
+	return attributes, nil
+}
+
+func readWorktreeFile(file string) ([]byte, error) {
+	info, err := os.Lstat(file)
+	if err != nil {
+		return nil, err
+	}
+	switch {
+	case info.Mode().IsRegular():
+		return os.ReadFile(file)
+	case info.Mode()&os.ModeSymlink != 0:
+		// Git stores the link target as text.
+		target, err := os.Readlink(file)
+		return []byte(target), err
+	case info.IsDir():
+		// A tracked Git submodule is a directory in the worktree.
+		return nil, nil
+	default:
+		return nil, errors.New("expected a regular file or symbolic link")
+	}
+}
+
+func binaryExtension(file string) bool {
+	switch strings.ToLower(filepath.Ext(file)) {
+	case ".7z", ".a", ".avi", ".bin", ".bmp", ".class", ".db", ".dll", ".dylib", ".exe",
+		".gif", ".gz", ".ico", ".jar", ".jpeg", ".jpg", ".mov", ".mp3", ".mp4", ".o",
+		".pdf", ".png", ".so", ".sqlite", ".tar", ".tif", ".tiff", ".wasm", ".webp", ".zip":
+		return true
+	}
+	return false
+}

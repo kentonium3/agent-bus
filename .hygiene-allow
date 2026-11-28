@@ -1,0 +1,3 @@
+# These are Spec Kitty's random project and build identifiers, not session ids.
+.kittify/config.yaml uuid
+.kittify/canonical-events.jsonl uuid

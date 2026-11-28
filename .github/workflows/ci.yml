@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      - run: go test ./...
+      - name: Check repository hygiene
+        if: runner.os == 'Linux'
+        env:
+          HYGIENE_PRIVATE_PATTERNS: ${{ secrets.HYGIENE_PRIVATE_PATTERNS }}
+          HYGIENE_PRIVATE_IDENTITIES: ${{ secrets.HYGIENE_PRIVATE_IDENTITIES }}
+        run: |
+          umask 077
+          patterns_file="$RUNNER_TEMP/hygiene-patterns.txt"
+          identities_file="$RUNNER_TEMP/hygiene-identities.txt"
+          trap 'rm -f -- "$patterns_file" "$identities_file"' EXIT
+          if [[ -n "$HYGIENE_PRIVATE_PATTERNS" ]]; then
+            printf '%s\n' "$HYGIENE_PRIVATE_PATTERNS" > "$patterns_file"
+            export AGENT_BUS_HYGIENE_PATTERNS_FILE="$patterns_file"
+          else
+            echo '::notice::No private hygiene patterns configured.'
+          fi
+          if [[ -n "$HYGIENE_PRIVATE_IDENTITIES" ]]; then
+            printf '%s\n' "$HYGIENE_PRIVATE_IDENTITIES" > "$identities_file"
+            export AGENT_BUS_HYGIENE_IDENTITIES_FILE="$identities_file"
+          else
+            echo '::notice::No private hygiene identities configured.'
+          fi
+          unset HYGIENE_PRIVATE_PATTERNS HYGIENE_PRIVATE_IDENTITIES
+          go run ./cmd/hygiene
