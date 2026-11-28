@@ -139,21 +139,14 @@ func Scan(paths []string, options Options) (result Result, err error) {
 		}
 	}
 	for _, file := range files {
-		relative := localPath(root, file)
-		if relative == "" {
-			// An explicit path can reach the worktree through a symlinked directory.
-			// Keep the final component so a symlink is still matched by its own name.
-			if parent, err := filepath.EvalSymlinks(filepath.Dir(file)); err == nil {
-				relative = localPath(root, filepath.Join(parent, filepath.Base(file)))
-			}
-		}
+		relative := repoRelative(root, file)
 		label, nameHits := fileLabel(base, file, relative, checks)
 		for _, detector := range nameHits {
 			if !isAllowed(allowances, relative, detector) {
 				result.Hits = append(result.Hits, Hit{label, 0, detector})
 			}
 		}
-		attr := attributes[file]
+		attr := attributes[relative]
 		if attr == "unset" || binaryExtension(file) {
 			continue
 		}
@@ -215,6 +208,25 @@ func collectPaths(base string, paths []string, checks checks) ([]string, error) 
 	return files, nil
 }
 
+// repoRelative returns file's slash-separated path relative to root. When the
+// direct comparison fails (an aliased checkout, macOS /private temp dirs, or a
+// Windows short-name root) it resolves both sides through symlinks, keeping the
+// final component so a symlink is still matched by its own name.
+func repoRelative(root, file string) string {
+	if relative := localPath(root, file); relative != "" {
+		return relative
+	}
+	resolvedRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		resolvedRoot = root
+	}
+	parent, err := filepath.EvalSymlinks(filepath.Dir(file))
+	if err != nil {
+		return ""
+	}
+	return localPath(resolvedRoot, filepath.Join(parent, filepath.Base(file)))
+}
+
 func localPath(base, file string) string {
 	if relative, err := filepath.Rel(base, file); err == nil && filepath.IsLocal(relative) {
 		return filepath.ToSlash(relative)
@@ -263,9 +275,8 @@ func splitNUL(raw []byte) []string {
 func gitAttributes(root string, files []string) (map[string]string, error) {
 	var input bytes.Buffer
 	for _, file := range files {
-		relative, err := filepath.Rel(root, file)
-		if err == nil && filepath.IsLocal(relative) {
-			input.WriteString(filepath.ToSlash(relative))
+		if relative := repoRelative(root, file); relative != "" {
+			input.WriteString(relative)
 			input.WriteByte(0)
 		}
 	}
@@ -276,7 +287,7 @@ func gitAttributes(root string, files []string) (map[string]string, error) {
 	fields := splitNUL(output)
 	attributes := make(map[string]string)
 	for i := 0; i+2 < len(fields); i += 3 {
-		file := filepath.Join(root, filepath.FromSlash(fields[i]))
+		file := fields[i]
 		switch {
 		case fields[i+1] == "binary" && fields[i+2] == "set":
 			attributes[file] = "unset"
