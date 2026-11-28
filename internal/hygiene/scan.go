@@ -161,7 +161,7 @@ func Scan(paths []string, options Options) (result Result, err error) {
 		if err != nil {
 			return result, fmt.Errorf("%s: could not read file", label)
 		}
-		if raw == nil || attr == "unspecified" && bytes.IndexByte(raw[:min(8000, len(raw))], 0) >= 0 {
+		if raw == nil || (attr == "unspecified" || attr == "") && bytes.IndexByte(raw[:min(8000, len(raw))], 0) >= 0 {
 			continue
 		}
 		if !utf8.Valid(raw) {
