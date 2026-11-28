@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:cli.seat.pause.response:1",
+  "title": "agent-bus CLI result for seat.pause, version 1",
+  "allOf": [
+    {
+      "$ref": "urn:agent-bus:contract:envelope:1"
+    },
+    {
+      "properties": {
+        "operation": {
+          "const": "seat.pause"
+        },
+        "code": {
+          "enum": [
+            "ok",
+            "not_found",
+            "forbidden",
+            "request_invalid",
+            "request_too_large",
+            "version_unsupported",
+            "method_not_allowed",
+            "unauthenticated",
+            "internal_error",
+            "retry_key_reused",
+            "usage_invalid",
+            "confirmation_required",
+            "interrupted",
+            "credential_missing",
+            "insecure_endpoint",
+            "root_not_found",
+            "unsafe_location",
+            "outcome_unknown",
+            "bus_unreachable",
+            "response_invalid",
+            "redirect_refused",
+            "response_too_large",
+            "could_not_check",
+            "prerequisite_missing",
+            "busy"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "ok"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "seat": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/seat_view"
+                  }
+                },
+                "required": [
+                  "seat"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/discard_result"
+              }
+            ]
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "data": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+          }
+        }
+      }
+    }
+  ]
+}

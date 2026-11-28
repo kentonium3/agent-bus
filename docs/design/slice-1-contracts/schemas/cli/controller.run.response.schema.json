@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:cli.controller.run.response:1",
+  "title": "controller.run result envelope, version 1",
+  "allOf": [
+    {
+      "$ref": "urn:agent-bus:contract:envelope:1"
+    },
+    {
+      "properties": {
+        "operation": {
+          "const": "controller.run"
+        },
+        "code": {
+          "enum": [
+            "ok",
+            "root_not_found",
+            "record_corrupt",
+            "migration_required",
+            "busy",
+            "usage_invalid",
+            "internal_error"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "ok"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "root": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "root"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "data": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+          }
+        }
+      }
+    }
+  ]
+}

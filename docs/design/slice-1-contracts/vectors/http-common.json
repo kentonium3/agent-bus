@@ -1,0 +1,975 @@
+{
+  "schema_version": 1,
+  "suite": "http-common",
+  "title": "HTTP rules shared by every route",
+  "surface": "http",
+  "setup": "team",
+  "vectors": [
+    {
+      "id": "hc-unknown-route",
+      "title": "Unknown route carrying a secret marker is 404 http.unresolved and echoes nothing",
+      "cites": [
+        "CS-RV3",
+        "CS-HTTP",
+        "XV-21"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/example-secret-marker-7q4z",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": null
+          },
+          "expect": {
+            "status": 404,
+            "schema": "urn:agent-bus:contract:op.http.unresolved.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "http.unresolved",
+              "status": "refused",
+              "code": "not_found",
+              "message": "The named object does not exist in the scope examined.",
+              "data": null,
+              "next_step": {
+                "text": "List the scope with the matching read command and check the id.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "server_log_assert",
+            "args": {
+              "not_contains": [
+                "example-secret-marker-7q4z"
+              ]
+            }
+          },
+          "note": "The marker is in neither the response nor the server's log (XV-21)."
+        }
+      ]
+    },
+    {
+      "id": "hc-method",
+      "title": "Known path with an unsupported method is 405 with Allow",
+      "cites": [
+        "CS-HTTP"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/message/send",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": null
+          },
+          "expect": {
+            "status": 405,
+            "schema": "urn:agent-bus:contract:op.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "refused",
+              "code": "method_not_allowed",
+              "message": "The route does not accept this method.",
+              "data": null,
+              "next_step": {
+                "text": "Use a method listed in the Allow header.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "Allow": "POST"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "hc-unknown-member",
+      "title": "Unknown request member is request_invalid without its name",
+      "cites": [
+        "CS-DEC",
+        "XV-21"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/message/send",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-auto-0020",
+            "body": {
+              "schema_version": 1,
+              "kind": "question",
+              "to": [
+                "s-example0000000000000000023"
+              ],
+              "body": "Example question.",
+              "example_extra": "example-secret-marker-7q4z"
+            }
+          },
+          "subst": {
+            "/http/body/to/0": "worker.session"
+          },
+          "expect": {
+            "status": 400,
+            "schema": "urn:agent-bus:contract:op.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "refused",
+              "code": "request_invalid",
+              "message": "The request does not match its schema.",
+              "data": {
+                "pointer": "",
+                "reason": "unknown_member"
+              },
+              "next_step": {
+                "text": "Correct the member named by data.pointer, then send again.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "server_log_assert",
+            "args": {
+              "not_contains": [
+                "example-secret-marker-7q4z"
+              ]
+            }
+          },
+          "note": "The marker is in neither the response nor the server's log (XV-21)."
+        }
+      ]
+    },
+    {
+      "id": "hc-duplicate-member",
+      "title": "Duplicate member is request_invalid",
+      "cites": [
+        "CS-DEC"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/message/send",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-auto-0021",
+            "body_text": "{\"schema_version\":1,\"kind\":\"question\",\"kind\":\"progress\",\"to\":[\"s-example0000000000000000001\"],\"body\":\"x\"}"
+          },
+          "expect": {
+            "status": 400,
+            "schema": "urn:agent-bus:contract:op.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "refused",
+              "code": "request_invalid",
+              "message": "The request does not match its schema.",
+              "data": {
+                "pointer": "",
+                "reason": "duplicate_member"
+              },
+              "next_step": {
+                "text": "Correct the member named by data.pointer, then send again.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "hc-case-folded",
+      "title": "Case-folded member name is request_invalid",
+      "cites": [
+        "CS-DEC"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/message/send",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-auto-0022",
+            "body": {
+              "schema_version": 1,
+              "kind": "question",
+              "to": [
+                "s-example0000000000000000023"
+              ],
+              "Body": "x"
+            }
+          },
+          "subst": {
+            "/http/body/to/0": "worker.session"
+          },
+          "expect": {
+            "status": 400,
+            "schema": "urn:agent-bus:contract:op.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "refused",
+              "code": "request_invalid",
+              "message": "The request does not match its schema.",
+              "data": {
+                "pointer": "",
+                "reason": "case_folded"
+              },
+              "next_step": {
+                "text": "Correct the member named by data.pointer, then send again.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "hc-missing-member",
+      "title": "Missing required member names its pointer",
+      "cites": [
+        "CS-DEC"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/message/send",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-auto-0023",
+            "body": {
+              "schema_version": 1,
+              "kind": "question",
+              "to": [
+                "s-example0000000000000000020"
+              ]
+            }
+          },
+          "subst": {
+            "/http/body/to/0": "lead.session"
+          },
+          "expect": {
+            "status": 400,
+            "schema": "urn:agent-bus:contract:op.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "refused",
+              "code": "request_invalid",
+              "message": "The request does not match its schema.",
+              "data": {
+                "pointer": "/body",
+                "reason": "missing"
+              },
+              "next_step": {
+                "text": "Correct the member named by data.pointer, then send again.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "hc-wrong-type-version",
+      "title": "Wrong-type schema_version is request_invalid",
+      "cites": [
+        "CS-DEC"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/message/send",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-auto-0024",
+            "body": {
+              "schema_version": "1",
+              "kind": "question",
+              "to": [
+                "s-example0000000000000000020"
+              ],
+              "body": "Example question."
+            }
+          },
+          "subst": {
+            "/http/body/to/0": "lead.session"
+          },
+          "expect": {
+            "status": 400,
+            "schema": "urn:agent-bus:contract:op.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "refused",
+              "code": "request_invalid",
+              "message": "The request does not match its schema.",
+              "data": {
+                "pointer": "/schema_version",
+                "reason": "type"
+              },
+              "next_step": {
+                "text": "Correct the member named by data.pointer, then send again.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "hc-version",
+      "title": "Unsupported schema_version is version_unsupported",
+      "cites": [
+        "CS-VER"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/message/send",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-auto-0025",
+            "body": {
+              "schema_version": 2,
+              "kind": "question",
+              "to": [
+                "s-example0000000000000000020"
+              ],
+              "body": "Example question."
+            }
+          },
+          "subst": {
+            "/http/body/to/0": "lead.session"
+          },
+          "expect": {
+            "status": 400,
+            "schema": "urn:agent-bus:contract:op.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "refused",
+              "code": "version_unsupported",
+              "message": "The contract or record version is not supported here.",
+              "data": null,
+              "next_step": {
+                "text": "Update the older of client and server to the same release.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "hc-not-json",
+      "title": "Body that is not JSON",
+      "cites": [
+        "CS-DEC"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/message/send",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-auto-0026",
+            "body_text": "not json"
+          },
+          "expect": {
+            "status": 400,
+            "schema": "urn:agent-bus:contract:op.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "refused",
+              "code": "request_invalid",
+              "message": "The request does not match its schema.",
+              "data": {
+                "pointer": "",
+                "reason": "not_json"
+              },
+              "next_step": {
+                "text": "Correct the member named by data.pointer, then send again.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "hc-no-key",
+      "title": "Write without Idempotency-Key",
+      "cites": [
+        "CS-RK"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/message/send",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": null,
+            "body": {
+              "schema_version": 1,
+              "kind": "question",
+              "to": [
+                "s-example0000000000000000020"
+              ],
+              "body": "Example question."
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.send.request:1",
+          "subst": {
+            "/http/body/to/0": "lead.session"
+          },
+          "expect": {
+            "status": 400,
+            "schema": "urn:agent-bus:contract:op.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "refused",
+              "code": "request_invalid",
+              "message": "The request does not match its schema.",
+              "data": {
+                "header": "Idempotency-Key",
+                "reason": "missing"
+              },
+              "next_step": {
+                "text": "Correct the member named by data.pointer, then send again.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "hc-too-large",
+      "title": "Request over 262144 bytes is refused before decoding",
+      "cites": [
+        "CS-DEC"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/message/send",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-auto-0027",
+            "body": {
+              "schema_version": 1,
+              "kind": "question",
+              "to": [
+                "s-example0000000000000000020"
+              ],
+              "body": "Example question."
+            },
+            "pad_to_bytes": 262145
+          },
+          "subst": {
+            "/http/body/to/0": "lead.session"
+          },
+          "expect": {
+            "status": 413,
+            "schema": "urn:agent-bus:contract:op.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "refused",
+              "code": "request_too_large",
+              "message": "The request exceeds the size limit.",
+              "data": {
+                "limit_bytes": 262144
+              },
+              "next_step": {
+                "text": "Reduce the request below data.limit_bytes.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "hc-wrong-bearer",
+      "title": "Unknown bearer is 401 unauthenticated with WWW-Authenticate",
+      "cites": [
+        "CS-HTTP",
+        "CS-SEC"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/message/read",
+            "auth": {
+              "literal": "example-wrong-bearer-value-0001"
+            },
+            "idempotency_key": null,
+            "query": {}
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.read.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.message.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.read",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "hc-no-bearer",
+      "title": "Missing Authorization is 401 unauthenticated",
+      "cites": [
+        "CS-HTTP"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/message/read",
+            "auth": null,
+            "idempotency_key": null,
+            "query": {}
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.read.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.message.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.read",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "hc-get-params",
+      "title": "GET query rules: an unknown parameter and a repeated one",
+      "cites": [
+        "CS-DEC"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/health/live",
+            "auth": null,
+            "idempotency_key": null,
+            "query": {
+              "example_extra": "1"
+            }
+          },
+          "expect": {
+            "status": 400,
+            "schema": "urn:agent-bus:contract:op.health.live.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "health.live",
+              "status": "refused",
+              "code": "request_invalid",
+              "message": "The request does not match its schema.",
+              "data": {
+                "pointer": "",
+                "reason": "unknown_member"
+              },
+              "next_step": {
+                "text": "Correct the member named by data.pointer, then send again.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/message/read",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "kind": [
+                "question",
+                "progress"
+              ]
+            }
+          },
+          "expect": {
+            "status": 400,
+            "schema": "urn:agent-bus:contract:op.message.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.read",
+              "status": "refused",
+              "code": "request_invalid",
+              "message": "The request does not match its schema.",
+              "data": {
+                "pointer": "/kind",
+                "reason": "duplicate_member"
+              },
+              "next_step": {
+                "text": "Correct the member named by data.pointer, then send again.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "hc-bearer-kind",
+      "title": "A valid bearer of the wrong kind is 403 forbidden naming the kind needed",
+      "cites": [
+        "CS-HTTP"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/message/read",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "query": {}
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.read.request:1",
+          "expect": {
+            "status": 403,
+            "schema": "urn:agent-bus:contract:op.message.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.read",
+              "status": "refused",
+              "code": "forbidden",
+              "message": "The credential does not allow this action on this resource.",
+              "data": {
+                "capability": "session"
+              },
+              "next_step": {
+                "text": "Ask the operator or lead for the capability in data.capability.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/session/join",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-auto-0028",
+            "body": {
+              "schema_version": 1,
+              "conversation_ref": "example-conv-worker",
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000026"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker.x_bearer"
+          },
+          "expect": {
+            "status": 403,
+            "schema": "urn:agent-bus:contract:op.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "refused",
+              "code": "forbidden",
+              "message": "The credential does not allow this action on this resource.",
+              "data": {
+                "capability": "base"
+              },
+              "next_step": {
+                "text": "Ask the operator or lead for the capability in data.capability.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/identity/register",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-auto-0029",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000027",
+              "machine": "example-machine-worker",
+              "provider": "claude_code",
+              "model": "example-model",
+              "capabilities_declared": []
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.register.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker.y_bearer"
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.register.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.register",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          },
+          "note": "Only a registration secret authenticates registration; any other bearer is unknown there."
+        }
+      ]
+    },
+    {
+      "id": "hc-unknown-kind",
+      "title": "A kind outside the schema's list is a format error with no kind list",
+      "cites": [
+        "CS-DEC",
+        "kinds"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/message/send",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-key-auto-0030",
+            "body": {
+              "schema_version": 1,
+              "kind": "example-bogus",
+              "to": [
+                "s-example0000000000000000023"
+              ],
+              "body": "x"
+            }
+          },
+          "subst": {
+            "/http/body/to/0": "worker.session"
+          },
+          "expect": {
+            "status": 400,
+            "schema": "urn:agent-bus:contract:op.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "refused",
+              "code": "request_invalid",
+              "message": "The request does not match its schema.",
+              "data": {
+                "pointer": "/kind",
+                "reason": "format"
+              },
+              "next_step": {
+                "text": "Correct the member named by data.pointer, then send again.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "hc-health",
+      "title": "Health reads need no credential",
+      "cites": [
+        "TD-API"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/health/live",
+            "auth": null,
+            "idempotency_key": null
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.health.live.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "health.live",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "process": "live"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443"
+              }
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/health/ready",
+            "auth": null,
+            "idempotency_key": null
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.health.ready.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "health.ready",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "store": "ready",
+                "generation": 1
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443"
+              }
+            },
+            "ignore": [
+              "/data/generation"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

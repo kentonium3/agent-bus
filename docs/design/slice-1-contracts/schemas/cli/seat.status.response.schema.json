@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:cli.seat.status.response:1",
+  "title": "agent-bus CLI result for seat.status, version 1",
+  "allOf": [
+    {
+      "$ref": "urn:agent-bus:contract:envelope:1"
+    },
+    {
+      "properties": {
+        "operation": {
+          "const": "seat.status"
+        },
+        "code": {
+          "enum": [
+            "ok",
+            "not_found",
+            "forbidden",
+            "session_expired",
+            "not_member",
+            "request_invalid",
+            "request_too_large",
+            "method_not_allowed",
+            "unauthenticated",
+            "internal_error",
+            "usage_invalid",
+            "confirmation_required",
+            "interrupted",
+            "credential_missing",
+            "insecure_endpoint",
+            "root_not_found",
+            "unsafe_location",
+            "outcome_unknown",
+            "bus_unreachable",
+            "response_invalid",
+            "redirect_refused",
+            "response_too_large",
+            "could_not_check",
+            "prerequisite_missing",
+            "busy"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "ok"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "seat": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/seat_view"
+              }
+            },
+            "required": [
+              "seat"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "scope"
+        ]
+      },
+      "else": {
+        "properties": {
+          "data": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+          }
+        }
+      }
+    }
+  ]
+}

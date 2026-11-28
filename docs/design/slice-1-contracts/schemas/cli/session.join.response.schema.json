@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:cli.session.join.response:1",
+  "title": "agent-bus CLI result for session.join, version 1",
+  "allOf": [
+    {
+      "$ref": "urn:agent-bus:contract:envelope:1"
+    },
+    {
+      "properties": {
+        "operation": {
+          "const": "session.join"
+        },
+        "code": {
+          "enum": [
+            "ok",
+            "state_conflict",
+            "choice_required",
+            "not_found",
+            "request_invalid",
+            "request_too_large",
+            "version_unsupported",
+            "method_not_allowed",
+            "unauthenticated",
+            "internal_error",
+            "retry_key_reused",
+            "forbidden",
+            "usage_invalid",
+            "confirmation_required",
+            "interrupted",
+            "credential_missing",
+            "insecure_endpoint",
+            "root_not_found",
+            "unsafe_location",
+            "outcome_unknown",
+            "bus_unreachable",
+            "response_invalid",
+            "redirect_refused",
+            "response_too_large",
+            "could_not_check",
+            "prerequisite_missing",
+            "busy"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "ok"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "intent": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/intent_view"
+                  },
+                  "choices": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "urn:agent-bus:contract:common:1#/$defs/choice"
+                    }
+                  },
+                  "policy": {
+                    "oneOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "$ref": "urn:agent-bus:contract:common:1#/$defs/presented_policy"
+                      }
+                    ]
+                  },
+                  "session": {
+                    "oneOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "$ref": "urn:agent-bus:contract:common:1#/$defs/session_view"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "intent",
+                  "choices",
+                  "policy",
+                  "session"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/discard_result"
+              }
+            ]
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "data": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+          }
+        }
+      }
+    }
+  ]
+}

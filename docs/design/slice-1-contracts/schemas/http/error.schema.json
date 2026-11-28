@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:http.error:1",
+  "title": "Any non-2xx HTTP response body, version 1",
+  "allOf": [
+    {
+      "$ref": "urn:agent-bus:contract:envelope:1"
+    },
+    {
+      "properties": {
+        "status": {
+          "enum": [
+            "refused",
+            "uncertain"
+          ]
+        },
+        "data": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+        }
+      }
+    }
+  ]
+}

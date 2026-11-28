@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:op.seat.configure.request:1",
+  "title": "seat.configure request body, version 1",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "seat": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+    },
+    "project": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+    },
+    "role": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+    },
+    "machine": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+    },
+    "backend": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/backend"
+    },
+    "provider": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/provider"
+    },
+    "workspace": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"
+    },
+    "remove": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "schema_version",
+    "seat",
+    "project",
+    "role",
+    "machine",
+    "backend",
+    "provider"
+  ],
+  "additionalProperties": false
+}

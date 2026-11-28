@@ -1,0 +1,1824 @@
+{
+  "schema_version": 1,
+  "suite": "seat-ready",
+  "title": "A seat-launched worker: readiness, hold epochs and case G",
+  "surface": "http",
+  "setup": "seated",
+  "vectors": [
+    {
+      "id": "sr-unchanged",
+      "title": "A verified ready seat is unchanged; both kinds of replay",
+      "cites": [
+        "rule-c",
+        "start-replay",
+        "SM-seat"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/start",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-sr-fresh",
+            "body": {
+              "schema_version": 1,
+              "seat": "example-seat",
+              "mode": "new",
+              "launch_proof_sha256": "00000000000000000000000000000000000000000000000000000000000000f1"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.seat.start.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.seat.start.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.start",
+              "status": "ok",
+              "code": "unchanged",
+              "message": "Already in the requested state; nothing changed.",
+              "data": {
+                "seat": {
+                  "id": "example-seat",
+                  "project": "example-project",
+                  "role": "worker",
+                  "machine": "example-machine-worker2",
+                  "backend": "terminal",
+                  "provider": "claude_code",
+                  "workspace": "/example/path",
+                  "state": "ready",
+                  "hold": false,
+                  "hold_epoch": 0,
+                  "reservation": {
+                    "launch_id": "l-example0000000000000000032",
+                    "conversation_ref": "00000000-0000-4000-8000-000000000033",
+                    "mode": "new",
+                    "reserved_at": "2000-01-01T00:00:00.000Z",
+                    "join_deadline": "2000-01-01T00:00:00.000Z",
+                    "dispatch": "completed",
+                    "process": "alive"
+                  },
+                  "bound_session": "s-example0000000000000000036",
+                  "readiness": {
+                    "value": "ready",
+                    "observed_at": "2000-01-01T00:00:00.000Z",
+                    "received_at": "2000-01-01T00:00:00.000Z",
+                    "fresh": true
+                  }
+                },
+                "launch": {
+                  "launch_id": "l-example0000000000000000032",
+                  "conversation_ref": "00000000-0000-4000-8000-000000000033",
+                  "mode": "new",
+                  "reserved_at": "2000-01-01T00:00:00.000Z",
+                  "join_deadline": "2000-01-01T00:00:00.000Z",
+                  "dispatch": "completed",
+                  "process": "alive"
+                },
+                "current": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/seat/reservation/reserved_at",
+              "/data/seat/reservation/join_deadline",
+              "/data/seat/readiness/observed_at",
+              "/data/seat/readiness/received_at",
+              "/data/launch/reserved_at",
+              "/data/launch/join_deadline"
+            ],
+            "vars": {
+              "/data/seat/workspace": "workspace.dir",
+              "/data/seat/reservation/launch_id": "launch.1",
+              "/data/seat/reservation/conversation_ref": "launch.1.conv",
+              "/data/seat/bound_session": "worker2.session",
+              "/data/launch/launch_id": "launch.1",
+              "/data/launch/conversation_ref": "launch.1.conv"
+            }
+          },
+          "subst": {
+            "/http/body/launch_proof_sha256": "sha256:launch.other.proof"
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/start",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-sr-fresh",
+            "body": {
+              "schema_version": 1,
+              "seat": "example-seat",
+              "mode": "new",
+              "launch_proof_sha256": "00000000000000000000000000000000000000000000000000000000000000f1"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.seat.start.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.seat.start.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.start",
+              "status": "ok",
+              "code": "unchanged",
+              "message": "Already in the requested state; nothing changed.",
+              "data": {
+                "seat": {
+                  "id": "example-seat",
+                  "project": "example-project",
+                  "role": "worker",
+                  "machine": "example-machine-worker2",
+                  "backend": "terminal",
+                  "provider": "claude_code",
+                  "workspace": "/example/path",
+                  "state": "ready",
+                  "hold": false,
+                  "hold_epoch": 0,
+                  "reservation": {
+                    "launch_id": "l-example0000000000000000032",
+                    "conversation_ref": "00000000-0000-4000-8000-000000000033",
+                    "mode": "new",
+                    "reserved_at": "2000-01-01T00:00:00.000Z",
+                    "join_deadline": "2000-01-01T00:00:00.000Z",
+                    "dispatch": "completed",
+                    "process": "alive"
+                  },
+                  "bound_session": "s-example0000000000000000036",
+                  "readiness": {
+                    "value": "ready",
+                    "observed_at": "2000-01-01T00:00:00.000Z",
+                    "received_at": "2000-01-01T00:00:00.000Z",
+                    "fresh": true
+                  }
+                },
+                "launch": {
+                  "launch_id": "l-example0000000000000000032",
+                  "conversation_ref": "00000000-0000-4000-8000-000000000033",
+                  "mode": "new",
+                  "reserved_at": "2000-01-01T00:00:00.000Z",
+                  "join_deadline": "2000-01-01T00:00:00.000Z",
+                  "dispatch": "completed",
+                  "process": "alive"
+                },
+                "current": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "replayed": true
+            },
+            "ignore": [
+              "/data/seat/reservation/reserved_at",
+              "/data/seat/reservation/join_deadline",
+              "/data/seat/readiness/observed_at",
+              "/data/seat/readiness/received_at",
+              "/data/launch/reserved_at",
+              "/data/launch/join_deadline"
+            ],
+            "vars": {
+              "/data/seat/workspace": "workspace.dir",
+              "/data/seat/reservation/launch_id": "launch.1",
+              "/data/seat/reservation/conversation_ref": "launch.1.conv",
+              "/data/seat/bound_session": "worker2.session",
+              "/data/launch/launch_id": "launch.1",
+              "/data/launch/conversation_ref": "launch.1.conv"
+            }
+          },
+          "note": "An unchanged result is saved too; its replay is the same unchanged result.",
+          "subst": {
+            "/http/body/launch_proof_sha256": "sha256:launch.other.proof"
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/start",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-fixture-seat-start",
+            "body": {
+              "schema_version": 1,
+              "seat": "example-seat",
+              "mode": "new",
+              "launch_proof_sha256": "00000000000000000000000000000000000000000000000000000000000000f1"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.seat.start.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.seat.start.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.start",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "seat": {
+                  "id": "example-seat",
+                  "project": "example-project",
+                  "role": "worker",
+                  "machine": "example-machine-worker2",
+                  "backend": "terminal",
+                  "provider": "claude_code",
+                  "workspace": "/example/path",
+                  "state": "starting",
+                  "hold": false,
+                  "hold_epoch": 0,
+                  "reservation": {
+                    "launch_id": "l-example0000000000000000032",
+                    "conversation_ref": "00000000-0000-4000-8000-000000000033",
+                    "mode": "new",
+                    "reserved_at": "2000-01-01T00:00:00.000Z",
+                    "join_deadline": "2000-01-01T00:00:00.000Z",
+                    "dispatch": "outstanding",
+                    "process": "unknown"
+                  },
+                  "bound_session": null,
+                  "readiness": null
+                },
+                "launch": {
+                  "launch_id": "l-example0000000000000000032",
+                  "conversation_ref": "00000000-0000-4000-8000-000000000033",
+                  "mode": "new",
+                  "reserved_at": "2000-01-01T00:00:00.000Z",
+                  "join_deadline": "2000-01-01T00:00:00.000Z",
+                  "dispatch": "outstanding",
+                  "process": "unknown"
+                },
+                "current": {
+                  "id": "example-seat",
+                  "project": "example-project",
+                  "role": "worker",
+                  "machine": "example-machine-worker2",
+                  "backend": "terminal",
+                  "provider": "claude_code",
+                  "workspace": "/example/path",
+                  "state": "ready",
+                  "hold": false,
+                  "hold_epoch": 0,
+                  "reservation": {
+                    "launch_id": "l-example0000000000000000032",
+                    "conversation_ref": "00000000-0000-4000-8000-000000000033",
+                    "mode": "new",
+                    "reserved_at": "2000-01-01T00:00:00.000Z",
+                    "join_deadline": "2000-01-01T00:00:00.000Z",
+                    "dispatch": "completed",
+                    "process": "alive"
+                  },
+                  "bound_session": "s-example0000000000000000036",
+                  "readiness": {
+                    "value": "ready",
+                    "observed_at": "2000-01-01T00:00:00.000Z",
+                    "received_at": "2000-01-01T00:00:00.000Z",
+                    "fresh": true
+                  }
+                }
+              },
+              "next_step": null,
+              "warnings": [
+                {
+                  "code": "seat_state_changed",
+                  "message": "The seat's current state differs from the original result."
+                }
+              ],
+              "exclusions": [],
+              "replayed": true
+            },
+            "ignore": [
+              "/data/seat/reservation/reserved_at",
+              "/data/seat/reservation/join_deadline",
+              "/data/launch/reserved_at",
+              "/data/launch/join_deadline",
+              "/data/current/reservation/reserved_at",
+              "/data/current/reservation/join_deadline",
+              "/data/current/readiness/observed_at",
+              "/data/current/readiness/received_at"
+            ],
+            "vars": {
+              "/data/seat/workspace": "workspace.dir",
+              "/data/seat/reservation/launch_id": "launch.1",
+              "/data/seat/reservation/conversation_ref": "launch.1.conv",
+              "/data/launch/launch_id": "launch.1",
+              "/data/launch/conversation_ref": "launch.1.conv",
+              "/data/current/workspace": "workspace.dir",
+              "/data/current/reservation/launch_id": "launch.1",
+              "/data/current/reservation/conversation_ref": "launch.1.conv",
+              "/data/current/bound_session": "worker2.session"
+            }
+          },
+          "subst": {
+            "/http/body/launch_proof_sha256": "sha256:launch.other.proof"
+          }
+        }
+      ]
+    },
+    {
+      "id": "sr-negative-wake",
+      "title": "A fresh negative wake observation is channel_not_ready",
+      "cites": [
+        "rule-9",
+        "SM-seat"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "worker2"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "heartbeat",
+            "args": {
+              "actor": "worker2",
+              "refresh": true,
+              "readiness": "not_ready",
+              "every_seconds": 1
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "wait",
+            "args": {
+              "seconds": 2
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/start",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-auto-0231",
+            "body": {
+              "schema_version": 1,
+              "seat": "example-seat",
+              "mode": "new",
+              "launch_proof_sha256": "00000000000000000000000000000000000000000000000000000000000000f1"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.seat.start.request:1",
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.seat.start.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.start",
+              "status": "refused",
+              "code": "channel_not_ready",
+              "message": "The agent's channel is not ready to receive.",
+              "data": {
+                "seat": "example-seat"
+              },
+              "next_step": {
+                "text": "Start the agent session with its channel, then retry.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "subst": {
+            "/http/body/launch_proof_sha256": "sha256:launch.other.proof"
+          }
+        }
+      ]
+    },
+    {
+      "id": "sr-stale-wake",
+      "title": "Readiness that cannot be read fresh is could_not_check",
+      "cites": [
+        "rule-9",
+        "SM-seat"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "worker2"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "heartbeat",
+            "args": {
+              "actor": "worker2",
+              "refresh": true,
+              "readiness": null,
+              "every_seconds": 1
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "wait",
+            "args": {
+              "seconds": 7
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/start",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-auto-0232",
+            "body": {
+              "schema_version": 1,
+              "seat": "example-seat",
+              "mode": "new",
+              "launch_proof_sha256": "00000000000000000000000000000000000000000000000000000000000000f1"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.seat.start.request:1",
+          "expect": {
+            "status": 503,
+            "schema": "urn:agent-bus:contract:op.seat.start.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.start",
+              "status": "uncertain",
+              "code": "could_not_check",
+              "message": "A check this result depends on could not run.",
+              "data": {
+                "seat": "example-seat"
+              },
+              "next_step": {
+                "text": "Run the inspect command in next_step.command, then retry.",
+                "command": "agent-bus seat status --seat example-seat"
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "subst": {
+            "/http/body/launch_proof_sha256": "sha256:launch.other.proof"
+          }
+        }
+      ]
+    },
+    {
+      "id": "sr-hold-epoch",
+      "title": "Every fresh pause or release advances the epoch; a late report of an older epoch is refused (V-h)",
+      "cites": [
+        "V-h",
+        "rule-6",
+        "hold-epoch",
+        "SM-seat"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/pause",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-pause-1",
+            "body": {
+              "schema_version": 1,
+              "seat": "example-seat",
+              "release": false
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.seat.pause.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.seat.pause.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.pause",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "seat": {
+                  "id": "example-seat",
+                  "project": "example-project",
+                  "role": "worker",
+                  "machine": "example-machine-worker2",
+                  "backend": "terminal",
+                  "provider": "claude_code",
+                  "workspace": "/example/path",
+                  "state": "paused",
+                  "hold": true,
+                  "hold_epoch": 1,
+                  "reservation": {
+                    "launch_id": "l-example0000000000000000032",
+                    "conversation_ref": "00000000-0000-4000-8000-000000000033",
+                    "mode": "new",
+                    "reserved_at": "2000-01-01T00:00:00.000Z",
+                    "join_deadline": "2000-01-01T00:00:00.000Z",
+                    "dispatch": "completed",
+                    "process": "alive"
+                  },
+                  "bound_session": "s-example0000000000000000036",
+                  "readiness": {
+                    "value": "ready",
+                    "observed_at": "2000-01-01T00:00:00.000Z",
+                    "received_at": "2000-01-01T00:00:00.000Z",
+                    "fresh": true
+                  }
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/seat/reservation/reserved_at",
+              "/data/seat/reservation/join_deadline",
+              "/data/seat/readiness/observed_at",
+              "/data/seat/readiness/received_at"
+            ],
+            "vars": {
+              "/data/seat/workspace": "workspace.dir",
+              "/data/seat/reservation/launch_id": "launch.1",
+              "/data/seat/reservation/conversation_ref": "launch.1.conv",
+              "/data/seat/bound_session": "worker2.session"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/start",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-auto-0233",
+            "body": {
+              "schema_version": 1,
+              "seat": "example-seat",
+              "mode": "new",
+              "launch_proof_sha256": "00000000000000000000000000000000000000000000000000000000000000f1"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.seat.start.request:1",
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.seat.start.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.start",
+              "status": "refused",
+              "code": "operator_stopped",
+              "message": "An operator STOP prevents this action.",
+              "data": {
+                "seat": "example-seat"
+              },
+              "next_step": {
+                "text": "Ask the operator to lift the STOP, then retry.",
+                "command": "agent-bus seat pause --seat example-seat --release"
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "subst": {
+            "/http/body/launch_proof_sha256": "sha256:launch.other.proof"
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/pause",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-pause-1",
+            "body": {
+              "schema_version": 1,
+              "seat": "example-seat",
+              "release": false
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.seat.pause.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.seat.pause.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.pause",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "seat": {
+                  "id": "example-seat",
+                  "project": "example-project",
+                  "role": "worker",
+                  "machine": "example-machine-worker2",
+                  "backend": "terminal",
+                  "provider": "claude_code",
+                  "workspace": "/example/path",
+                  "state": "paused",
+                  "hold": true,
+                  "hold_epoch": 1,
+                  "reservation": {
+                    "launch_id": "l-example0000000000000000032",
+                    "conversation_ref": "00000000-0000-4000-8000-000000000033",
+                    "mode": "new",
+                    "reserved_at": "2000-01-01T00:00:00.000Z",
+                    "join_deadline": "2000-01-01T00:00:00.000Z",
+                    "dispatch": "completed",
+                    "process": "alive"
+                  },
+                  "bound_session": "s-example0000000000000000036",
+                  "readiness": {
+                    "value": "ready",
+                    "observed_at": "2000-01-01T00:00:00.000Z",
+                    "received_at": "2000-01-01T00:00:00.000Z",
+                    "fresh": true
+                  }
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "replayed": true
+            },
+            "ignore": [
+              "/data/seat/reservation/reserved_at",
+              "/data/seat/reservation/join_deadline",
+              "/data/seat/readiness/observed_at",
+              "/data/seat/readiness/received_at"
+            ],
+            "vars": {
+              "/data/seat/workspace": "workspace.dir",
+              "/data/seat/reservation/launch_id": "launch.1",
+              "/data/seat/reservation/conversation_ref": "launch.1.conv",
+              "/data/seat/bound_session": "worker2.session"
+            }
+          },
+          "note": "A same-key replay returns the original result and does not advance the epoch."
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/pause",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-pause-2",
+            "body": {
+              "schema_version": 1,
+              "seat": "example-seat",
+              "release": false
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.seat.pause.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.seat.pause.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.pause",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "seat": {
+                  "id": "example-seat",
+                  "project": "example-project",
+                  "role": "worker",
+                  "machine": "example-machine-worker2",
+                  "backend": "terminal",
+                  "provider": "claude_code",
+                  "workspace": "/example/path",
+                  "state": "paused",
+                  "hold": true,
+                  "hold_epoch": 2,
+                  "reservation": {
+                    "launch_id": "l-example0000000000000000032",
+                    "conversation_ref": "00000000-0000-4000-8000-000000000033",
+                    "mode": "new",
+                    "reserved_at": "2000-01-01T00:00:00.000Z",
+                    "join_deadline": "2000-01-01T00:00:00.000Z",
+                    "dispatch": "completed",
+                    "process": "alive"
+                  },
+                  "bound_session": "s-example0000000000000000036",
+                  "readiness": {
+                    "value": "ready",
+                    "observed_at": "2000-01-01T00:00:00.000Z",
+                    "received_at": "2000-01-01T00:00:00.000Z",
+                    "fresh": true
+                  }
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/seat/reservation/reserved_at",
+              "/data/seat/reservation/join_deadline",
+              "/data/seat/readiness/observed_at",
+              "/data/seat/readiness/received_at"
+            ],
+            "vars": {
+              "/data/seat/workspace": "workspace.dir",
+              "/data/seat/reservation/launch_id": "launch.1",
+              "/data/seat/reservation/conversation_ref": "launch.1.conv",
+              "/data/seat/bound_session": "worker2.session"
+            }
+          },
+          "note": "A fresh pause of a paused seat is a new instruction: epoch 2."
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/pause",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-auto-0234",
+            "body": {
+              "schema_version": 1,
+              "seat": "example-seat",
+              "release": true
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.seat.pause.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.seat.pause.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.pause",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "seat": {
+                  "id": "example-seat",
+                  "project": "example-project",
+                  "role": "worker",
+                  "machine": "example-machine-worker2",
+                  "backend": "terminal",
+                  "provider": "claude_code",
+                  "workspace": "/example/path",
+                  "state": "ready",
+                  "hold": false,
+                  "hold_epoch": 3,
+                  "reservation": {
+                    "launch_id": "l-example0000000000000000032",
+                    "conversation_ref": "00000000-0000-4000-8000-000000000033",
+                    "mode": "new",
+                    "reserved_at": "2000-01-01T00:00:00.000Z",
+                    "join_deadline": "2000-01-01T00:00:00.000Z",
+                    "dispatch": "completed",
+                    "process": "alive"
+                  },
+                  "bound_session": "s-example0000000000000000036",
+                  "readiness": {
+                    "value": "ready",
+                    "observed_at": "2000-01-01T00:00:00.000Z",
+                    "received_at": "2000-01-01T00:00:00.000Z",
+                    "fresh": true
+                  }
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/seat/reservation/reserved_at",
+              "/data/seat/reservation/join_deadline",
+              "/data/seat/readiness/observed_at",
+              "/data/seat/readiness/received_at"
+            ],
+            "vars": {
+              "/data/seat/workspace": "workspace.dir",
+              "/data/seat/reservation/launch_id": "launch.1",
+              "/data/seat/reservation/conversation_ref": "launch.1.conv",
+              "/data/seat/bound_session": "worker2.session"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/report",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-auto-0235",
+            "body": {
+              "schema_version": 1,
+              "seat": "example-seat",
+              "launch_id": "l-example0000000000000000032",
+              "hold_epoch": 2,
+              "dispatch": "completed",
+              "process": "absent"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.seat.report.request:1",
+          "subst": {
+            "/http/body/launch_id": "launch.1"
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.seat.report.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.report",
+              "status": "refused",
+              "code": "state_conflict",
+              "message": "The object's current state does not allow this change.",
+              "data": null,
+              "next_step": {
+                "text": "Read the current state, decide, and send a new request.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "note": "A stopped report answering the second pause arrives after the release."
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/seat/status",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "seat": "example-seat"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.seat.status.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.seat.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "seat": {
+                  "id": "example-seat",
+                  "project": "example-project",
+                  "role": "worker",
+                  "machine": "example-machine-worker2",
+                  "backend": "terminal",
+                  "provider": "claude_code",
+                  "workspace": "/example/path",
+                  "state": "ready",
+                  "hold": false,
+                  "hold_epoch": 3,
+                  "reservation": {
+                    "launch_id": "l-example0000000000000000032",
+                    "conversation_ref": "00000000-0000-4000-8000-000000000033",
+                    "mode": "new",
+                    "reserved_at": "2000-01-01T00:00:00.000Z",
+                    "join_deadline": "2000-01-01T00:00:00.000Z",
+                    "dispatch": "completed",
+                    "process": "alive"
+                  },
+                  "bound_session": "s-example0000000000000000036",
+                  "readiness": {
+                    "value": "ready",
+                    "observed_at": "2000-01-01T00:00:00.000Z",
+                    "received_at": "2000-01-01T00:00:00.000Z",
+                    "fresh": true
+                  }
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "seat": "example-seat"
+              }
+            },
+            "ignore": [
+              "/data/seat/reservation/reserved_at",
+              "/data/seat/reservation/join_deadline",
+              "/data/seat/readiness/observed_at",
+              "/data/seat/readiness/received_at"
+            ],
+            "vars": {
+              "/data/seat/workspace": "workspace.dir",
+              "/data/seat/reservation/launch_id": "launch.1",
+              "/data/seat/reservation/conversation_ref": "launch.1.conv",
+              "/data/seat/bound_session": "worker2.session"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "sr-case-g",
+      "title": "Pause between the roster read and the assignment (case G)",
+      "cites": [
+        "G",
+        "SEM-5",
+        "O1"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "lead",
+            "method": "GET",
+            "path": "/v1/project/roster",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "role": "worker",
+              "machine": "example-machine-worker2"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.project.roster.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.project.roster.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "project.roster",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "observed_at": "2000-01-01T00:00:00.000Z",
+                "revision": 1,
+                "role": "worker",
+                "eligible": [
+                  {
+                    "session": "s-example0000000000000000036",
+                    "agent": {
+                      "id": "a-example0000000000000000030",
+                      "machine": "example-machine-worker2",
+                      "provider": "claude_code",
+                      "model": "example-model",
+                      "capabilities_declared": [],
+                      "registered_at": "2000-01-01T00:00:00.000Z"
+                    },
+                    "state": "idle",
+                    "lease_deadline": "2000-01-01T00:00:00.000Z",
+                    "open_work": 0,
+                    "capacity_available": 2,
+                    "idle_since": "2000-01-01T00:00:00.000Z",
+                    "readiness": {
+                      "value": "ready",
+                      "observed_at": "2000-01-01T00:00:00.000Z",
+                      "received_at": "2000-01-01T00:00:00.000Z",
+                      "fresh": true
+                    },
+                    "seat": {
+                      "id": "example-seat",
+                      "state": "ready"
+                    }
+                  }
+                ],
+                "excluded": [
+                  {
+                    "session": "s-example0000000000000000023",
+                    "reasons": [
+                      "requirement_unmet"
+                    ]
+                  }
+                ],
+                "available": []
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
+              }
+            },
+            "ignore": [
+              "/data/observed_at",
+              "/data/revision",
+              "/data/eligible/0/agent/registered_at",
+              "/data/eligible/0/lease_deadline",
+              "/data/eligible/0/idle_since",
+              "/data/eligible/0/readiness/observed_at",
+              "/data/eligible/0/readiness/received_at"
+            ],
+            "vars": {
+              "/data/eligible/0/session": "worker2.session",
+              "/data/eligible/0/agent/id": "worker2.agent",
+              "/data/excluded/0/session": "worker.session"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/pause",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-auto-0236",
+            "body": {
+              "schema_version": 1,
+              "seat": "example-seat",
+              "release": false
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.seat.pause.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.seat.pause.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.pause",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "seat": {
+                  "id": "example-seat",
+                  "project": "example-project",
+                  "role": "worker",
+                  "machine": "example-machine-worker2",
+                  "backend": "terminal",
+                  "provider": "claude_code",
+                  "workspace": "/example/path",
+                  "state": "paused",
+                  "hold": true,
+                  "hold_epoch": 1,
+                  "reservation": {
+                    "launch_id": "l-example0000000000000000032",
+                    "conversation_ref": "00000000-0000-4000-8000-000000000033",
+                    "mode": "new",
+                    "reserved_at": "2000-01-01T00:00:00.000Z",
+                    "join_deadline": "2000-01-01T00:00:00.000Z",
+                    "dispatch": "completed",
+                    "process": "alive"
+                  },
+                  "bound_session": "s-example0000000000000000036",
+                  "readiness": {
+                    "value": "ready",
+                    "observed_at": "2000-01-01T00:00:00.000Z",
+                    "received_at": "2000-01-01T00:00:00.000Z",
+                    "fresh": true
+                  }
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/seat/reservation/reserved_at",
+              "/data/seat/reservation/join_deadline",
+              "/data/seat/readiness/observed_at",
+              "/data/seat/readiness/received_at"
+            ],
+            "vars": {
+              "/data/seat/workspace": "workspace.dir",
+              "/data/seat/reservation/launch_id": "launch.1",
+              "/data/seat/reservation/conversation_ref": "launch.1.conv",
+              "/data/seat/bound_session": "worker2.session"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/work/assign",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-key-auto-0237",
+            "body": {
+              "schema_version": 1,
+              "assignee": "s-example0000000000000000036",
+              "subject": "x",
+              "body": "x"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.work.assign.request:1",
+          "subst": {
+            "/http/body/assignee": "worker2.session"
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.work.assign.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "work.assign",
+              "status": "refused",
+              "code": "state_conflict",
+              "message": "The object's current state does not allow this change.",
+              "data": {
+                "reasons": [
+                  "seat_paused"
+                ]
+              },
+              "next_step": {
+                "text": "Read the current state, decide, and send a new request.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "GET",
+            "path": "/v1/work/read",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "view": "requested"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.work.read.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.work.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "work.read",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "obligations": []
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000020"
+              }
+            },
+            "vars": {
+              "/scope/session": "lead.session"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "sr-release-uncertain",
+      "title": "Releasing a hold while the seat is uncertain clears the hold only",
+      "cites": [
+        "rule-6",
+        "SM-seat",
+        "release-while-uncertain"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/pause",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-auto-0238",
+            "body": {
+              "schema_version": 1,
+              "seat": "example-seat",
+              "release": false
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.seat.pause.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.seat.pause.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.pause",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "seat": {
+                  "id": "example-seat",
+                  "project": "example-project",
+                  "role": "worker",
+                  "machine": "example-machine-worker2",
+                  "backend": "terminal",
+                  "provider": "claude_code",
+                  "workspace": "/example/path",
+                  "state": "paused",
+                  "hold": true,
+                  "hold_epoch": 1,
+                  "reservation": {
+                    "launch_id": "l-example0000000000000000032",
+                    "conversation_ref": "00000000-0000-4000-8000-000000000033",
+                    "mode": "new",
+                    "reserved_at": "2000-01-01T00:00:00.000Z",
+                    "join_deadline": "2000-01-01T00:00:00.000Z",
+                    "dispatch": "completed",
+                    "process": "alive"
+                  },
+                  "bound_session": "s-example0000000000000000036",
+                  "readiness": {
+                    "value": "ready",
+                    "observed_at": "2000-01-01T00:00:00.000Z",
+                    "received_at": "2000-01-01T00:00:00.000Z",
+                    "fresh": true
+                  }
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/seat/reservation/reserved_at",
+              "/data/seat/reservation/join_deadline",
+              "/data/seat/readiness/observed_at",
+              "/data/seat/readiness/received_at"
+            ],
+            "vars": {
+              "/data/seat/workspace": "workspace.dir",
+              "/data/seat/reservation/launch_id": "launch.1",
+              "/data/seat/reservation/conversation_ref": "launch.1.conv",
+              "/data/seat/bound_session": "worker2.session"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "worker2"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "wait",
+            "args": {
+              "seconds": 8
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/seat/status",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "seat": "example-seat"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.seat.status.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.seat.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "seat": {
+                  "id": "example-seat",
+                  "project": "example-project",
+                  "role": "worker",
+                  "machine": "example-machine-worker2",
+                  "backend": "terminal",
+                  "provider": "claude_code",
+                  "workspace": "/example/path",
+                  "state": "uncertain",
+                  "hold": true,
+                  "hold_epoch": 1,
+                  "reservation": {
+                    "launch_id": "l-example0000000000000000032",
+                    "conversation_ref": "00000000-0000-4000-8000-000000000033",
+                    "mode": "new",
+                    "reserved_at": "2000-01-01T00:00:00.000Z",
+                    "join_deadline": "2000-01-01T00:00:00.000Z",
+                    "dispatch": "completed",
+                    "process": "alive"
+                  },
+                  "bound_session": "s-example0000000000000000036",
+                  "readiness": {
+                    "value": "ready",
+                    "observed_at": "2000-01-01T00:00:00.000Z",
+                    "received_at": "2000-01-01T00:00:00.000Z",
+                    "fresh": false
+                  }
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "seat": "example-seat"
+              }
+            },
+            "ignore": [
+              "/data/seat/reservation/reserved_at",
+              "/data/seat/reservation/join_deadline",
+              "/data/seat/readiness/observed_at",
+              "/data/seat/readiness/received_at"
+            ],
+            "vars": {
+              "/data/seat/workspace": "workspace.dir",
+              "/data/seat/reservation/launch_id": "launch.1",
+              "/data/seat/reservation/conversation_ref": "launch.1.conv",
+              "/data/seat/bound_session": "worker2.session"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/pause",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-auto-0239",
+            "body": {
+              "schema_version": 1,
+              "seat": "example-seat",
+              "release": true
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.seat.pause.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.seat.pause.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.pause",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "seat": {
+                  "id": "example-seat",
+                  "project": "example-project",
+                  "role": "worker",
+                  "machine": "example-machine-worker2",
+                  "backend": "terminal",
+                  "provider": "claude_code",
+                  "workspace": "/example/path",
+                  "state": "uncertain",
+                  "hold": false,
+                  "hold_epoch": 2,
+                  "reservation": {
+                    "launch_id": "l-example0000000000000000032",
+                    "conversation_ref": "00000000-0000-4000-8000-000000000033",
+                    "mode": "new",
+                    "reserved_at": "2000-01-01T00:00:00.000Z",
+                    "join_deadline": "2000-01-01T00:00:00.000Z",
+                    "dispatch": "completed",
+                    "process": "alive"
+                  },
+                  "bound_session": "s-example0000000000000000036",
+                  "readiness": {
+                    "value": "ready",
+                    "observed_at": "2000-01-01T00:00:00.000Z",
+                    "received_at": "2000-01-01T00:00:00.000Z",
+                    "fresh": false
+                  }
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/seat/reservation/reserved_at",
+              "/data/seat/reservation/join_deadline",
+              "/data/seat/readiness/observed_at",
+              "/data/seat/readiness/received_at"
+            ],
+            "vars": {
+              "/data/seat/workspace": "workspace.dir",
+              "/data/seat/reservation/launch_id": "launch.1",
+              "/data/seat/reservation/conversation_ref": "launch.1.conv",
+              "/data/seat/bound_session": "worker2.session"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "sr-launch-taken",
+      "title": "A second conversation presenting the same launch id",
+      "cites": [
+        "launch-binding"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "worker3",
+            "method": "POST",
+            "path": "/v1/identity/register",
+            "auth": {
+              "bearer": "reg.bearer"
+            },
+            "idempotency_key": "example-key-auto-0240",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "000000000000000000000000000000000000000000000000000000000000002a",
+              "machine": "example-machine-worker3",
+              "provider": "claude_code",
+              "model": "example-model",
+              "capabilities_declared": []
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.register.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker3.base_bearer"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.identity.register.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.register",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "agent": {
+                  "id": "a-example0000000000000000043",
+                  "machine": "example-machine-worker3",
+                  "provider": "claude_code",
+                  "model": "example-model",
+                  "capabilities_declared": [],
+                  "registered_at": "2000-01-01T00:00:00.000Z"
+                },
+                "base": {
+                  "id": "c-example0000000000000000044",
+                  "audience": {
+                    "origin": "https://bus.example.test:8443",
+                    "hat": "example-hat"
+                  }
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/agent/registered_at"
+            ],
+            "bind": {
+              "/data/agent/id": "worker3.agent",
+              "/data/base/id": "worker3.base"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker3",
+            "method": "POST",
+            "path": "/v1/session/join",
+            "auth": {
+              "bearer": "worker3.base_bearer"
+            },
+            "idempotency_key": "example-key-auto-0241",
+            "body": {
+              "schema_version": 1,
+              "conversation_ref": "00000000-0000-4000-8000-000000000033",
+              "bearer_sha256": "000000000000000000000000000000000000000000000000000000000000002e",
+              "launch_id": "l-example0000000000000000032",
+              "launch_proof": "example-launch-proof-0000000000000000000000"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+          "subst": {
+            "/http/body/conversation_ref": "launch.1.conv",
+            "/http/body/bearer_sha256": "sha256:worker3.session_bearer",
+            "/http/body/launch_id": "launch.1",
+            "/http/body/launch_proof": "launch.1.proof"
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "refused",
+              "code": "state_conflict",
+              "message": "The object's current state does not allow this change.",
+              "data": null,
+              "next_step": {
+                "text": "Read the current state, decide, and send a new request.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "note": "Even with the launch's conversation reference, a bound launch takes no second session."
+        }
+      ]
+    },
+    {
+      "id": "sr-remove-busy-seat",
+      "title": "A seat that is not vacant cannot be removed",
+      "cites": [
+        "SM-seat"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/configure",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-auto-0242",
+            "body": {
+              "schema_version": 1,
+              "seat": "example-seat",
+              "project": "example-project",
+              "role": "worker",
+              "machine": "example-machine-worker2",
+              "backend": "terminal",
+              "provider": "claude_code",
+              "workspace": "/example/path",
+              "remove": true
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.seat.configure.request:1",
+          "subst": {
+            "/http/body/workspace": "workspace.dir"
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.seat.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.configure",
+              "status": "refused",
+              "code": "state_conflict",
+              "message": "The object's current state does not allow this change.",
+              "data": null,
+              "next_step": {
+                "text": "Read the current state, decide, and send a new request.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "sr-claim-paused",
+      "title": "No handover is claimed for a paused seat",
+      "cites": [
+        "H1",
+        "SM-seat"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/message/send",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-key-auto-0243",
+            "body": {
+              "schema_version": 1,
+              "kind": "question",
+              "to": [
+                "s-example0000000000000000036"
+              ],
+              "body": "Example question."
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.send.request:1",
+          "subst": {
+            "/http/body/to/0": "worker2.session"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000057",
+                  "sequence": 1,
+                  "conversation": "example-project",
+                  "kind": "question",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000005",
+                    "session": "s-example0000000000000000020",
+                    "role": "lead"
+                  },
+                  "to": [
+                    "s-example0000000000000000036"
+                  ],
+                  "subject": null,
+                  "body": "Example question.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "deliveries": [
+                  {
+                    "id": "d-example0000000000000000058",
+                    "recipient": "s-example0000000000000000036"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/message/sequence",
+              "/data/message/created_at"
+            ],
+            "bind": {
+              "/data/message/id": "m.q",
+              "/data/deliveries/0/id": "d.q"
+            },
+            "vars": {
+              "/data/message/sender/agent": "lead.agent",
+              "/data/message/sender/session": "lead.session",
+              "/data/message/to/0": "worker2.session",
+              "/data/deliveries/0/recipient": "worker2.session"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/pause",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-auto-0244",
+            "body": {
+              "schema_version": 1,
+              "seat": "example-seat",
+              "release": false
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.seat.pause.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.seat.pause.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.pause",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "seat": {
+                  "id": "example-seat",
+                  "project": "example-project",
+                  "role": "worker",
+                  "machine": "example-machine-worker2",
+                  "backend": "terminal",
+                  "provider": "claude_code",
+                  "workspace": "/example/path",
+                  "state": "paused",
+                  "hold": true,
+                  "hold_epoch": 1,
+                  "reservation": {
+                    "launch_id": "l-example0000000000000000032",
+                    "conversation_ref": "00000000-0000-4000-8000-000000000033",
+                    "mode": "new",
+                    "reserved_at": "2000-01-01T00:00:00.000Z",
+                    "join_deadline": "2000-01-01T00:00:00.000Z",
+                    "dispatch": "completed",
+                    "process": "alive"
+                  },
+                  "bound_session": "s-example0000000000000000036",
+                  "readiness": {
+                    "value": "ready",
+                    "observed_at": "2000-01-01T00:00:00.000Z",
+                    "received_at": "2000-01-01T00:00:00.000Z",
+                    "fresh": true
+                  }
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/seat/reservation/reserved_at",
+              "/data/seat/reservation/join_deadline",
+              "/data/seat/readiness/observed_at",
+              "/data/seat/readiness/received_at"
+            ],
+            "vars": {
+              "/data/seat/workspace": "workspace.dir",
+              "/data/seat/reservation/launch_id": "launch.1",
+              "/data/seat/reservation/conversation_ref": "launch.1.conv",
+              "/data/seat/bound_session": "worker2.session"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker2",
+            "method": "POST",
+            "path": "/v1/wake/handover-claim",
+            "auth": {
+              "bearer": "worker2.session_bearer"
+            },
+            "idempotency_key": "example-key-auto-0245",
+            "body": {
+              "schema_version": 1,
+              "delivery": "d-example0000000000000000058"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wake.handover_claim.request:1",
+          "subst": {
+            "/http/body/delivery": "d.q"
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.wake.handover_claim.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wake.handover_claim",
+              "status": "refused",
+              "code": "operator_stopped",
+              "message": "An operator STOP prevents this action.",
+              "data": {
+                "seat": "example-seat"
+              },
+              "next_step": {
+                "text": "Ask the operator to lift the STOP, then retry.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

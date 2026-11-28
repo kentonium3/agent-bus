@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:op.message.plan.request:1",
+  "title": "message.plan request query, version 1",
+  "type": "object",
+  "properties": {
+    "intent": {
+      "type": "string",
+      "maxLength": 64
+    }
+  },
+  "required": [
+    "intent"
+  ],
+  "additionalProperties": false
+}

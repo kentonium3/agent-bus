@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:store.membership.session_by_conversation:1",
+  "title": "Stored record membership/session_by_conversation, format version 1",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "target": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
+    }
+  },
+  "required": [
+    "schema_version",
+    "target"
+  ],
+  "additionalProperties": false
+}

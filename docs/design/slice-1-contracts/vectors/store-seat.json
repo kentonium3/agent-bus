@@ -1,0 +1,334 @@
+{
+  "schema_version": 1,
+  "suite": "store-seat",
+  "title": "Persisted seat vectors",
+  "surface": "store",
+  "setup": "seated",
+  "vectors": [
+    {
+      "id": "st-h",
+      "title": "V-h: hold epoch after pause, release and a late report",
+      "cites": [
+        "V-h",
+        "hold-epoch"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/pause",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-auto-0336",
+            "body": {
+              "schema_version": 1,
+              "seat": "example-seat",
+              "release": false
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.seat.pause.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.seat.pause.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.pause",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "seat": {
+                  "id": "example-seat",
+                  "project": "example-project",
+                  "role": "worker",
+                  "machine": "example-machine-worker2",
+                  "backend": "terminal",
+                  "provider": "claude_code",
+                  "workspace": "/example/path",
+                  "state": "paused",
+                  "hold": true,
+                  "hold_epoch": 1,
+                  "reservation": {
+                    "launch_id": "l-example0000000000000000032",
+                    "conversation_ref": "00000000-0000-4000-8000-000000000033",
+                    "mode": "new",
+                    "reserved_at": "2000-01-01T00:00:00.000Z",
+                    "join_deadline": "2000-01-01T00:00:00.000Z",
+                    "dispatch": "completed",
+                    "process": "alive"
+                  },
+                  "bound_session": "s-example0000000000000000036",
+                  "readiness": {
+                    "value": "ready",
+                    "observed_at": "2000-01-01T00:00:00.000Z",
+                    "received_at": "2000-01-01T00:00:00.000Z",
+                    "fresh": true
+                  }
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/seat/reservation/reserved_at",
+              "/data/seat/reservation/join_deadline",
+              "/data/seat/readiness/observed_at",
+              "/data/seat/readiness/received_at"
+            ],
+            "vars": {
+              "/data/seat/workspace": "workspace.dir",
+              "/data/seat/reservation/launch_id": "launch.1",
+              "/data/seat/reservation/conversation_ref": "launch.1.conv",
+              "/data/seat/bound_session": "worker2.session"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/pause",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-auto-0337",
+            "body": {
+              "schema_version": 1,
+              "seat": "example-seat",
+              "release": true
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.seat.pause.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.seat.pause.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.pause",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "seat": {
+                  "id": "example-seat",
+                  "project": "example-project",
+                  "role": "worker",
+                  "machine": "example-machine-worker2",
+                  "backend": "terminal",
+                  "provider": "claude_code",
+                  "workspace": "/example/path",
+                  "state": "ready",
+                  "hold": false,
+                  "hold_epoch": 2,
+                  "reservation": {
+                    "launch_id": "l-example0000000000000000032",
+                    "conversation_ref": "00000000-0000-4000-8000-000000000033",
+                    "mode": "new",
+                    "reserved_at": "2000-01-01T00:00:00.000Z",
+                    "join_deadline": "2000-01-01T00:00:00.000Z",
+                    "dispatch": "completed",
+                    "process": "alive"
+                  },
+                  "bound_session": "s-example0000000000000000036",
+                  "readiness": {
+                    "value": "ready",
+                    "observed_at": "2000-01-01T00:00:00.000Z",
+                    "received_at": "2000-01-01T00:00:00.000Z",
+                    "fresh": true
+                  }
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/seat/reservation/reserved_at",
+              "/data/seat/reservation/join_deadline",
+              "/data/seat/readiness/observed_at",
+              "/data/seat/readiness/received_at"
+            ],
+            "vars": {
+              "/data/seat/workspace": "workspace.dir",
+              "/data/seat/reservation/launch_id": "launch.1",
+              "/data/seat/reservation/conversation_ref": "launch.1.conv",
+              "/data/seat/bound_session": "worker2.session"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/report",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-auto-0338",
+            "body": {
+              "schema_version": 1,
+              "seat": "example-seat",
+              "launch_id": "l-example0000000000000000032",
+              "hold_epoch": 1,
+              "dispatch": "completed",
+              "process": "absent"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.seat.report.request:1",
+          "subst": {
+            "/http/body/launch_id": "launch.1"
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.seat.report.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.report",
+              "status": "refused",
+              "code": "state_conflict",
+              "message": "The object's current state does not allow this change.",
+              "data": null,
+              "next_step": {
+                "text": "Read the current state, decide, and send a new request.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "store": {
+            "bucket": "membership",
+            "family": "seats",
+            "where": {
+              "/id": "example-seat"
+            },
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.membership.seats:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "example-seat",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "seat.pause",
+                    "actor": "c-example0000000000000000001"
+                  },
+                  "project": "example-project",
+                  "role": "worker",
+                  "machine": "example-machine-worker2",
+                  "backend": "terminal",
+                  "provider": "claude_code",
+                  "workspace": "/example/path",
+                  "state": "ready",
+                  "hold": false,
+                  "hold_epoch": 2,
+                  "reservation": {
+                    "launch_id": "l-example0000000000000000032",
+                    "conversation_ref": "00000000-0000-4000-8000-000000000033",
+                    "launcher": "c-example0000000000000000001",
+                    "launch_proof_sha256": "00000000000000000000000000000000000000000000000000000000000000f1",
+                    "mode": "new",
+                    "reserved_at": "2000-01-01T00:00:00.000Z",
+                    "join_deadline": "2000-01-01T00:00:00.000Z",
+                    "dispatch": "completed",
+                    "process": "alive"
+                  },
+                  "bound_session": "s-example0000000000000000036",
+                  "conversation_ref": "00000000-0000-4000-8000-000000000033"
+                },
+                "ignore": [
+                  "/revision",
+                  "/generation",
+                  "/created_at",
+                  "/updated_at",
+                  "/reservation/reserved_at",
+                  "/reservation/join_deadline"
+                ],
+                "vars": {
+                  "/last_change/actor": "operator.id",
+                  "/workspace": "workspace.dir",
+                  "/reservation/launch_id": "launch.1",
+                  "/reservation/conversation_ref": "launch.1.conv",
+                  "/reservation/launcher": "operator.id",
+                  "/bound_session": "worker2.session",
+                  "/conversation_ref": "launch.1.conv"
+                }
+              }
+            ]
+          },
+          "subst": {
+            "/store/records/0/body/reservation/launch_proof_sha256": "sha256:launch.1.proof"
+          }
+        },
+        {
+          "store": {
+            "bucket": "status",
+            "family": "observations",
+            "where": {
+              "/source": "seat:example-seat",
+              "/subject": "seat_report"
+            },
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.status.observations:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "seat:example-seat/seat_report",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "seat.report",
+                    "actor": "c-example0000000000000000001"
+                  },
+                  "source": "seat:example-seat",
+                  "subject": "seat_report",
+                  "received_at": "2000-01-01T00:00:00.000Z",
+                  "value": {
+                    "launch_id": "l-example0000000000000000032",
+                    "hold_epoch": 1,
+                    "dispatch": "completed",
+                    "process": "absent",
+                    "applied": false
+                  },
+                  "content_sha256": "0000000000000000000000000000000000000000000000000000000000000038"
+                },
+                "ignore": [
+                  "/revision",
+                  "/generation",
+                  "/created_at",
+                  "/updated_at",
+                  "/received_at",
+                  "/content_sha256"
+                ],
+                "vars": {
+                  "/last_change/actor": "operator.id",
+                  "/value/launch_id": "launch.1"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

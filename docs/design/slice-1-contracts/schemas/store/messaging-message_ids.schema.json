@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:store.messaging.message_ids:1",
+  "title": "Stored record messaging/message_ids, format version 1",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "target": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/sequence"
+    }
+  },
+  "required": [
+    "schema_version",
+    "target"
+  ],
+  "additionalProperties": false
+}

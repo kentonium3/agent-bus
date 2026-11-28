@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:op.wake.handover_claim.response:1",
+  "title": "wake.handover_claim result envelope, version 1",
+  "allOf": [
+    {
+      "$ref": "urn:agent-bus:contract:envelope:1"
+    },
+    {
+      "properties": {
+        "operation": {
+          "const": "wake.handover_claim"
+        },
+        "code": {
+          "enum": [
+            "ok",
+            "busy",
+            "operator_stopped",
+            "state_conflict",
+            "not_found",
+            "session_expired",
+            "not_member",
+            "forbidden",
+            "request_invalid",
+            "request_too_large",
+            "version_unsupported",
+            "method_not_allowed",
+            "unauthenticated",
+            "internal_error",
+            "retry_key_reused"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "ok"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "delivery": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/delivery_detail"
+              },
+              "handover_lease": {
+                "type": "object",
+                "properties": {
+                  "epoch": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/epoch"
+                  },
+                  "deadline": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+                  }
+                },
+                "required": [
+                  "epoch",
+                  "deadline"
+                ],
+                "additionalProperties": false
+              },
+              "effect_key": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+              }
+            },
+            "required": [
+              "delivery",
+              "handover_lease",
+              "effect_key"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "data": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+          }
+        }
+      }
+    }
+  ]
+}

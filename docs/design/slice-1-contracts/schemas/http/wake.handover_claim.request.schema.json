@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:op.wake.handover_claim.request:1",
+  "title": "wake.handover_claim request body, version 1",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "delivery": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/delivery_id"
+    }
+  },
+  "required": [
+    "schema_version",
+    "delivery"
+  ],
+  "additionalProperties": false
+}
