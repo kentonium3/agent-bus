@@ -1,0 +1,137 @@
+[
+  {
+    "name": "P0",
+    "description": "Immediate containment: active compromise, data loss, or critical operational outage.",
+    "color": "b60205"
+  },
+  {
+    "name": "P1",
+    "description": "Next intended work: protects current operations or unlocks an explicitly selected milestone.",
+    "color": "d93f0b"
+  },
+  {
+    "name": "P2",
+    "description": "Normal backlog: worthwhile work without an immediate operational or milestone deadline.",
+    "color": "fbca04"
+  },
+  {
+    "name": "P3",
+    "description": "Low urgency: polish, narrow defects with acceptable workarounds, or optional improvements.",
+    "color": "c2e0c6"
+  },
+  {
+    "name": "area/bus-core",
+    "description": "Message persistence, cursors, transport, and shared CLI, HTTP and MCP plumbing.",
+    "color": "0ea5e9"
+  },
+  {
+    "name": "area/participation",
+    "description": "Identity, credentials, grants, enrolment, sessions, roles, projects, programs and hats.",
+    "color": "0ea5e9"
+  },
+  {
+    "name": "area/coordination",
+    "description": "Assignment, claims, obligations, replies, manager detection and escalation.",
+    "color": "0ea5e9"
+  },
+  {
+    "name": "area/control-suite",
+    "description": "Controller operation, dashboard, roster, health and operator observability.",
+    "color": "0ea5e9"
+  },
+  {
+    "name": "area/install-update",
+    "description": "Release packaging, installation, upgrades, rollback and cleanup.",
+    "color": "0ea5e9"
+  },
+  {
+    "name": "area/integrations",
+    "description": "Provider adapters and external integrations, including T3.",
+    "color": "0ea5e9"
+  },
+  {
+    "name": "area/wake",
+    "description": "Native wake receivers, launchers, delivery health and recovery, including operation without T3.",
+    "color": "0ea5e9"
+  },
+  {
+    "name": "area/docs",
+    "description": "Documentation organization, navigation, glossary and editorial conventions.",
+    "color": "0ea5e9"
+  },
+  {
+    "name": "area/tooling",
+    "description": "Build and test infrastructure, contract verification and development tools.",
+    "color": "0ea5e9"
+  },
+  {
+    "name": "status/needs-triage",
+    "description": "Initial classification, relevance or priority still needs review.",
+    "color": "ededed"
+  },
+  {
+    "name": "status/needs-decision",
+    "description": "A named scope, design or approval decision is required before proceeding.",
+    "color": "ededed"
+  },
+  {
+    "name": "status/blocked",
+    "description": "A concrete dependency prevents progress; the dependency is identified in the issue.",
+    "color": "ededed"
+  },
+  {
+    "name": "status/deferred",
+    "description": "Deliberately postponed; rationale and a revisit trigger are recorded in the issue.",
+    "color": "ededed"
+  },
+  {
+    "name": "epic",
+    "description": "Groups related issues under a shared outcome and acceptance criteria.",
+    "color": "5319e7"
+  },
+  {
+    "name": "security",
+    "description": "Concerns authorization, credentials, privacy or protection of data and execution.",
+    "color": "d73a4a"
+  },
+  {
+    "name": "platform/windows",
+    "description": "Work specific to Windows behavior or native verification.",
+    "color": "bfd4f2"
+  },
+  {
+    "name": "platform/macos",
+    "description": "Work specific to macOS behavior or native verification.",
+    "color": "bfd4f2"
+  },
+  {
+    "name": "platform/linux",
+    "description": "Work specific to Linux behavior or native verification.",
+    "color": "bfd4f2"
+  },
+  {
+    "name": "duplicate",
+    "description": "Closed because another linked issue tracks the same work.",
+    "color": "cfd3d7"
+  },
+  {
+    "name": "wontfix",
+    "description": "Closed by an explicit decision not to pursue; rationale is recorded.",
+    "color": "ffffff"
+  },
+  {
+    "name": "good first issue",
+    "description": "Small, well-scoped work suitable for a first contribution.",
+    "color": "7057ff"
+  },
+  {
+    "name": "help wanted",
+    "description": "Contributions are welcome; scope and acceptance criteria are documented.",
+    "color": "008672"
+  },
+  {
+    "name": "accessibility",
+    "description": "Accessibility barriers affecting use of the product or its documentation.",
+    "color": "f143ab"
+  }
+]
