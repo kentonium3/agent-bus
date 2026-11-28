@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:op.seat.start.request:1",
+  "title": "seat.start request body, version 1",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "seat": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+    },
+    "mode": {
+      "enum": [
+        "new",
+        "resume"
+      ]
+    },
+    "launch_proof_sha256": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+    }
+  },
+  "required": [
+    "schema_version",
+    "seat",
+    "mode",
+    "launch_proof_sha256"
+  ],
+  "additionalProperties": false
+}

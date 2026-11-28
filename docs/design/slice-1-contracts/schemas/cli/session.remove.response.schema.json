@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:cli.session.remove.response:1",
+  "title": "agent-bus CLI result for session.remove, version 1",
+  "allOf": [
+    {
+      "$ref": "urn:agent-bus:contract:envelope:1"
+    },
+    {
+      "properties": {
+        "operation": {
+          "const": "session.remove"
+        },
+        "code": {
+          "enum": [
+            "ok",
+            "unchanged",
+            "not_found",
+            "approval_stale",
+            "session_expired",
+            "not_member",
+            "forbidden",
+            "request_invalid",
+            "request_too_large",
+            "version_unsupported",
+            "method_not_allowed",
+            "unauthenticated",
+            "internal_error",
+            "retry_key_reused",
+            "usage_invalid",
+            "confirmation_required",
+            "interrupted",
+            "credential_missing",
+            "insecure_endpoint",
+            "root_not_found",
+            "unsafe_location",
+            "outcome_unknown",
+            "bus_unreachable",
+            "response_invalid",
+            "redirect_refused",
+            "response_too_large",
+            "could_not_check",
+            "prerequisite_missing",
+            "busy"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "ok"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "session": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/session_view"
+                  },
+                  "effects": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "urn:agent-bus:contract:common:1#/$defs/effect"
+                    }
+                  },
+                  "effects_sha256": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256",
+                    "description": "Present exactly on a dry run: SHA-256 of the RFC 8785 form of the preview effects (WP17 XV-18)."
+                  }
+                },
+                "required": [
+                  "session",
+                  "effects"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/discard_result"
+              }
+            ]
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "data": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+          }
+        }
+      }
+    }
+  ]
+}

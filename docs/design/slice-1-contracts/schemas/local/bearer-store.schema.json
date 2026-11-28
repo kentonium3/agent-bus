@@ -1,0 +1,195 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:local.bearer-store:1",
+  "title": "CLI local bearer store (owner-only), version 1",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "origin": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/origin"
+    },
+    "hat": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug",
+      "description": "The hat the credentials were provisioned for (WP17 XV-05)."
+    },
+    "trust_root_sha256": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256",
+      "description": "SHA-256 of the trust-root file the credentials were provisioned under (WP17 XV-05)."
+    },
+    "operator": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "urn:agent-bus:contract:common:1#/$defs/bearer_id"
+                }
+              ]
+            },
+            "bearer": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "bearer"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "base": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/bearer_id"
+            },
+            "agent": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/agent_id"
+            },
+            "bearer": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "agent",
+            "bearer"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sessions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "conversation_ref": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/conversation_ref"
+          },
+          "session": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
+          },
+          "project": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+          },
+          "role": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+          },
+          "bearer": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "conversation_ref",
+          "session",
+          "project",
+          "role",
+          "bearer"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "pending": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "A prospective secret, published durably before the request that registers its hash is sent, keyed by the local attempt (WP17 ARCH-06, XV-09).",
+        "properties": {
+          "attempt": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/attempt_ref"
+          },
+          "kind": {
+            "enum": [
+              "registration",
+              "base",
+              "session"
+            ]
+          },
+          "intent": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/intent_id"
+              }
+            ]
+          },
+          "conversation_ref": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/conversation_ref"
+              }
+            ]
+          },
+          "scope": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "project": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+                  },
+                  "role": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+                  }
+                },
+                "required": [
+                  "project",
+                  "role"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "bearer": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "attempt",
+          "kind",
+          "intent",
+          "conversation_ref",
+          "scope",
+          "bearer"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "origin",
+    "hat",
+    "trust_root_sha256",
+    "operator",
+    "base",
+    "sessions",
+    "pending"
+  ],
+  "additionalProperties": false
+}

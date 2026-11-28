@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:op.work.assign.response:1",
+  "title": "work.assign result envelope, version 1",
+  "allOf": [
+    {
+      "$ref": "urn:agent-bus:contract:envelope:1"
+    },
+    {
+      "properties": {
+        "operation": {
+          "const": "work.assign"
+        },
+        "code": {
+          "enum": [
+            "ok",
+            "state_conflict",
+            "recipient_unknown",
+            "session_expired",
+            "not_member",
+            "forbidden",
+            "request_invalid",
+            "request_too_large",
+            "version_unsupported",
+            "method_not_allowed",
+            "unauthenticated",
+            "internal_error",
+            "retry_key_reused"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "ok"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "message": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/message_view"
+              },
+              "delivery": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/delivery_id"
+                  },
+                  "recipient": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
+                  }
+                },
+                "required": [
+                  "id",
+                  "recipient"
+                ],
+                "additionalProperties": false
+              },
+              "obligation": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/obligation_view"
+              },
+              "effects": {
+                "type": "array",
+                "items": {
+                  "$ref": "urn:agent-bus:contract:common:1#/$defs/effect"
+                }
+              }
+            },
+            "required": [
+              "message",
+              "delivery",
+              "obligation",
+              "effects"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "data": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+          }
+        }
+      }
+    }
+  ]
+}

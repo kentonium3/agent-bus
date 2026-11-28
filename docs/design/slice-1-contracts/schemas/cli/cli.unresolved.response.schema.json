@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:cli.cli.unresolved.response:1",
+  "title": "cli.unresolved result envelope, version 1",
+  "allOf": [
+    {
+      "$ref": "urn:agent-bus:contract:envelope:1"
+    },
+    {
+      "properties": {
+        "operation": {
+          "const": "cli.unresolved"
+        },
+        "code": {
+          "enum": [
+            "usage_invalid"
+          ]
+        }
+      }
+    },
+    {
+      "properties": {
+        "data": {
+          "type": "null"
+        }
+      }
+    }
+  ]
+}

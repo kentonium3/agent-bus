@@ -1,0 +1,15 @@
+project:
+  uuid: 7c2dd1a6-38f7-4881-8b5b-9ceeadec830d
+  slug: agent-bus
+  node_id: 2de6da7670f8
+vcs:
+  type: git
+agents:
+  available:
+  - claude
+  - codex
+  auto_commit: true
+  lint_on_edit: false
+charter: .kittify/charter/charter.yaml
+languages:
+- go

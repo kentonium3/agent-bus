@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:op.identity.revoke.request:1",
+  "title": "identity.revoke request body, version 1",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "agent": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/agent_id"
+    },
+    "registration_key": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/registration_id"
+    }
+  },
+  "required": [
+    "schema_version"
+  ],
+  "additionalProperties": false,
+  "oneOf": [
+    {
+      "required": [
+        "agent"
+      ],
+      "not": {
+        "required": [
+          "registration_key"
+        ]
+      }
+    },
+    {
+      "required": [
+        "registration_key"
+      ],
+      "not": {
+        "required": [
+          "agent"
+        ]
+      }
+    }
+  ]
+}

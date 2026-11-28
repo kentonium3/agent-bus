@@ -1,0 +1,204 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:store.membership.seats:1",
+  "title": "Stored record membership/seats, format version 1",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "generation": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "created_at": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+    },
+    "updated_at": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+    },
+    "last_change": {
+      "type": "object",
+      "properties": {
+        "by": {
+          "enum": [
+            "command",
+            "rule"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.]{0,63}$"
+        },
+        "actor": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "by",
+        "name",
+        "actor"
+      ],
+      "additionalProperties": false
+    },
+    "project": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+    },
+    "role": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+    },
+    "machine": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+    },
+    "backend": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/backend"
+    },
+    "provider": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/provider"
+    },
+    "workspace": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"
+        }
+      ]
+    },
+    "state": {
+      "enum": [
+        "vacant",
+        "starting",
+        "ready",
+        "paused",
+        "uncertain",
+        "retired"
+      ]
+    },
+    "hold": {
+      "type": "boolean"
+    },
+    "hold_epoch": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/epoch"
+    },
+    "reservation": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "launch_id": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/launch_id"
+            },
+            "conversation_ref": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/conversation_ref"
+            },
+            "launcher": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/bearer_id"
+            },
+            "launch_proof_sha256": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+            },
+            "mode": {
+              "enum": [
+                "new",
+                "resume"
+              ]
+            },
+            "reserved_at": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+            },
+            "join_deadline": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+            },
+            "dispatch": {
+              "enum": [
+                "outstanding",
+                "completed",
+                "abandoned",
+                "unknown"
+              ]
+            },
+            "process": {
+              "enum": [
+                "alive",
+                "absent",
+                "unknown"
+              ]
+            }
+          },
+          "required": [
+            "launch_id",
+            "conversation_ref",
+            "launcher",
+            "launch_proof_sha256",
+            "mode",
+            "reserved_at",
+            "join_deadline",
+            "dispatch",
+            "process"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "bound_session": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
+        }
+      ]
+    },
+    "conversation_ref": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/conversation_ref"
+        }
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "id",
+    "revision",
+    "generation",
+    "created_at",
+    "updated_at",
+    "last_change",
+    "project",
+    "role",
+    "machine",
+    "backend",
+    "provider",
+    "workspace",
+    "state",
+    "hold",
+    "hold_epoch",
+    "reservation",
+    "bound_session",
+    "conversation_ref"
+  ],
+  "additionalProperties": false
+}

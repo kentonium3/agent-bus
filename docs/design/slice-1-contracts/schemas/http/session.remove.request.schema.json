@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:op.session.remove.request:1",
+  "title": "session.remove request body, version 1",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "session": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
+    },
+    "dry_run": {
+      "type": "boolean"
+    },
+    "expected_effects_sha256": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+    }
+  },
+  "required": [
+    "schema_version",
+    "session",
+    "dry_run"
+  ],
+  "additionalProperties": false,
+  "not": {
+    "required": [
+      "expected_effects_sha256"
+    ],
+    "properties": {
+      "dry_run": {
+        "const": true
+      }
+    }
+  }
+}

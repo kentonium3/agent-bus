@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:cli.work.finish.response:1",
+  "title": "agent-bus CLI result for work.finish, version 1",
+  "allOf": [
+    {
+      "$ref": "urn:agent-bus:contract:envelope:1"
+    },
+    {
+      "properties": {
+        "operation": {
+          "const": "work.finish"
+        },
+        "code": {
+          "enum": [
+            "ok",
+            "state_conflict",
+            "not_found",
+            "session_expired",
+            "not_member",
+            "forbidden",
+            "request_invalid",
+            "request_too_large",
+            "version_unsupported",
+            "method_not_allowed",
+            "unauthenticated",
+            "internal_error",
+            "retry_key_reused",
+            "usage_invalid",
+            "confirmation_required",
+            "interrupted",
+            "credential_missing",
+            "insecure_endpoint",
+            "root_not_found",
+            "unsafe_location",
+            "outcome_unknown",
+            "bus_unreachable",
+            "response_invalid",
+            "redirect_refused",
+            "response_too_large",
+            "could_not_check",
+            "prerequisite_missing",
+            "busy"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "ok"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "reply": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/message_view"
+                  },
+                  "obligation": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/obligation_view"
+                  },
+                  "delivery": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/delivery_view"
+                  }
+                },
+                "required": [
+                  "reply",
+                  "obligation",
+                  "delivery"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/discard_result"
+              }
+            ]
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "data": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+          }
+        }
+      }
+    }
+  ]
+}

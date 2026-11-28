@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:local.endpoint:1",
+  "title": "Bus root endpoint file <root>/endpoint.json (owner-only), version 1",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "hat": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+    },
+    "origin": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/origin"
+    },
+    "listen": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9.-]+:[0-9]{1,5}$"
+    },
+    "trust_root_file": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"
+    },
+    "tls_certificate_file": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"
+    },
+    "tls_private_file": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"
+    }
+  },
+  "required": [
+    "schema_version",
+    "hat",
+    "origin",
+    "listen",
+    "trust_root_file",
+    "tls_certificate_file",
+    "tls_private_file"
+  ],
+  "additionalProperties": false
+}

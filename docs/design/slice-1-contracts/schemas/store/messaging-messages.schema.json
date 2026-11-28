@@ -1,0 +1,172 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:store.messaging.messages:1",
+  "title": "Stored record messaging/messages, format version 1",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "generation": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "created_at": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+    },
+    "updated_at": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+    },
+    "last_change": {
+      "type": "object",
+      "properties": {
+        "by": {
+          "enum": [
+            "command",
+            "rule"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.]{0,63}$"
+        },
+        "actor": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "by",
+        "name",
+        "actor"
+      ],
+      "additionalProperties": false
+    },
+    "sequence": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/sequence"
+    },
+    "conversation": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+    },
+    "kind": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/kind"
+    },
+    "sender": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/sender"
+    },
+    "to": {
+      "type": "array",
+      "items": {
+        "$ref": "urn:agent-bus:contract:common:1#/$defs/address"
+      }
+    },
+    "recipients": {
+      "type": "array",
+      "items": {
+        "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
+      }
+    },
+    "subject": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/subject_text"
+        }
+      ]
+    },
+    "body": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/text"
+    },
+    "reply_to": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/message_id"
+        }
+      ]
+    },
+    "outcome": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "enum": [
+            "completed",
+            "failed",
+            "cancelled"
+          ]
+        }
+      ]
+    },
+    "work_ref": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string"
+        }
+      ]
+    },
+    "alert": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "urn:agent-bus:contract:event.alert:1"
+        }
+      ]
+    },
+    "intent_sha256": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+        }
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "id",
+    "revision",
+    "generation",
+    "created_at",
+    "updated_at",
+    "last_change",
+    "sequence",
+    "conversation",
+    "kind",
+    "sender",
+    "to",
+    "recipients",
+    "subject",
+    "body",
+    "reply_to",
+    "outcome",
+    "work_ref",
+    "alert",
+    "intent_sha256"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:op.message.reply.response:1",
+  "title": "message.reply result envelope, version 1",
+  "allOf": [
+    {
+      "$ref": "urn:agent-bus:contract:envelope:1"
+    },
+    {
+      "properties": {
+        "operation": {
+          "const": "message.reply"
+        },
+        "code": {
+          "enum": [
+            "ok",
+            "reply_target_invalid",
+            "session_expired",
+            "not_member",
+            "request_invalid",
+            "request_too_large",
+            "version_unsupported",
+            "method_not_allowed",
+            "unauthenticated",
+            "internal_error",
+            "retry_key_reused",
+            "forbidden"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "ok"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "message": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/message_view"
+              },
+              "deliveries": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "$ref": "urn:agent-bus:contract:common:1#/$defs/delivery_id"
+                    },
+                    "recipient": {
+                      "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "recipient"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "message",
+              "deliveries"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "data": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+          }
+        }
+      }
+    }
+  ]
+}

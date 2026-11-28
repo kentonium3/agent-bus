@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:op.seat.status.request:1",
+  "title": "seat.status request query, version 1",
+  "type": "object",
+  "properties": {
+    "seat": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,47}$"
+    }
+  },
+  "required": [
+    "seat"
+  ],
+  "additionalProperties": false
+}

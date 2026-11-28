@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:local.client-config:1",
+  "title": "CLI client configuration, version 1",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "origin": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/origin"
+    },
+    "hat": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+    },
+    "machine": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+    },
+    "connect": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9.-]+:[0-9]{1,5}$"
+        }
+      ]
+    },
+    "trust_root_file": {
+      "type": "string"
+    },
+    "terminal_program": {
+      "type": "string"
+    },
+    "provider_program": {
+      "type": "string"
+    },
+    "launch_account": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string",
+          "pattern": "^[a-z_][a-z0-9_-]{0,31}$"
+        }
+      ],
+      "description": "The OS account launched providers run as on this machine: never the launcher's own (WP17 ARCH-01, XV-02)."
+    },
+    "account_switch_program": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4096,
+      "description": "The program that runs a command as launch_account without a prompt (default sudo, invoked as -n -u <account> --)."
+    }
+  },
+  "required": [
+    "schema_version",
+    "origin",
+    "hat",
+    "machine",
+    "connect",
+    "trust_root_file",
+    "terminal_program",
+    "provider_program",
+    "launch_account",
+    "account_switch_program"
+  ],
+  "additionalProperties": false
+}

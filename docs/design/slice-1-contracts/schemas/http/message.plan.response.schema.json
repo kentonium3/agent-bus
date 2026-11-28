@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:op.message.plan.response:1",
+  "title": "message.plan result envelope, version 1",
+  "allOf": [
+    {
+      "$ref": "urn:agent-bus:contract:envelope:1"
+    },
+    {
+      "properties": {
+        "operation": {
+          "const": "message.plan"
+        },
+        "code": {
+          "enum": [
+            "ok",
+            "session_expired",
+            "not_member",
+            "request_invalid",
+            "request_too_large",
+            "method_not_allowed",
+            "unauthenticated",
+            "internal_error",
+            "forbidden"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "ok"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "intent": {
+                "enum": [
+                  "assign_work",
+                  "finish_work",
+                  "ask",
+                  "report_progress",
+                  "report_blocker",
+                  "reply_discussion"
+                ]
+              },
+              "kind": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/kind"
+              },
+              "command": {
+                "type": "string",
+                "maxLength": 300
+              },
+              "scope_kind": {
+                "const": "project"
+              }
+            },
+            "required": [
+              "intent",
+              "kind",
+              "command",
+              "scope_kind"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "scope"
+        ]
+      },
+      "else": {
+        "properties": {
+          "data": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+          }
+        }
+      }
+    }
+  ]
+}
