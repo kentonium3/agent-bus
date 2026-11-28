@@ -1,0 +1,18 @@
+adapter_id: project-direct-write
+adapter_version: '1'
+artifacts:
+- content_hash: 3d604f6a21cff59bd501303e015e625af8b2a35645c7c6b6b7630581b5b448c5
+  kind: directive
+  path: .kittify/charter-packs/directive/agent-bus-principles.directive.yaml
+  provenance_path: 
+    .kittify/charter/provenance/directive-agent-bus-principles.yaml
+  slug: agent-bus-principles
+built_in_only: false
+bundle_content_hash: 
+  sha256:77df54d828e5f49d52ada32889c1632a0fb05122c94b6ce1e49515620cc7ac55
+created_at: '2026-11-28T19:41:28+00:00'
+manifest_hash: 3d98efb7563ae0eccb521937e13401940900ef75c7136f5184bf18ee77b02fad
+mission_id:
+run_id: 01M8HTTHK8J9W2RXREVTQ8VKEX
+schema_version: '3'
+synthesizer_version: 4.0.0rc9

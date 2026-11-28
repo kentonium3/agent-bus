@@ -1,0 +1,25 @@
+schema_version: 1.0.0
+mission: software-dev
+profile: minimal
+answers:
+  project_intent: Coordinate authorized coding agents through a deterministic Go bus; mechanical decisions in the system, judgment at the agent edge.
+  languages_frameworks: Go, standard library first; every third-party module justified. One binary per OS and architecture.
+  testing_requirements: Versioned JSON Schema and black-box contract test for every surface before implementation; CI on Linux, macOS and Windows.
+  quality_gates: Contract tests and public-repo hygiene check pass in CI; judgment reviews by a different model at the author's tier or higher, at most two rounds per checkpoint.
+  review_policy: Mechanical checks by script; judgment reviews cross-model, preferably cross-vendor; blockers only for likely, data-loss, secret-leak or security findings, otherwise notes.
+  risk_boundaries: Public repository; no host, network, personal path, account, email, session id, secret or token data. Least-privilege credentials; secrets never in output or logs.
+  deployment_constraints: Install, update and rollback as plain file operations behind one pointer; explicit migrations; fix forward after first write.
+  documentation_policy: Project charter at .kittify/charter/charter.md; anything not restated there follows the program charter kept in the owner's private planning repo.
+  amendment_process: Only the owner amends the charter; departures from a principle are proposed as amendments, never taken silently.
+selected_paradigms: []
+selected_directives:
+- AGENT_BUS_PRINCIPLES
+available_tools:
+- git
+- spec-kitty
+- go
+mission_type_activations:
+- software-dev
+- documentation
+- research
+- plan
