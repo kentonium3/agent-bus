@@ -140,14 +140,14 @@ func Scan(paths []string, options Options) (result Result, err error) {
 	}
 	for _, file := range files {
 		relative := localPath(root, file)
-		if relative == "" && len(allowances) > 0 {
+		if relative == "" {
 			// An explicit path can reach the worktree through a symlinked directory.
 			// Keep the final component so a symlink is still matched by its own name.
 			if parent, err := filepath.EvalSymlinks(filepath.Dir(file)); err == nil {
 				relative = localPath(root, filepath.Join(parent, filepath.Base(file)))
 			}
 		}
-		label, nameHits := fileLabel(base, file, checks)
+		label, nameHits := fileLabel(base, file, relative, checks)
 		for _, detector := range nameHits {
 			if !isAllowed(allowances, relative, detector) {
 				result.Hits = append(result.Hits, Hit{label, 0, detector})
@@ -194,7 +194,7 @@ func collectPaths(base string, paths []string, checks checks) ([]string, error) 
 		}
 		err = filepath.WalkDir(absolute, func(name string, entry fs.DirEntry, err error) error {
 			if err != nil {
-				label, _ := fileLabel(base, name, checks)
+				label, _ := fileLabel(base, name, "", checks)
 				return fmt.Errorf("%s: could not read input path", label)
 			}
 			if entry.Name() == ".git" {
@@ -222,8 +222,13 @@ func localPath(base, file string) string {
 	return ""
 }
 
-func fileLabel(base, file string, checks checks) (string, []string) {
+func fileLabel(base, file, relative string, checks checks) (string, []string) {
 	label := localPath(base, file)
+	if label == "" {
+		// Fall back to the repo-relative path resolved through symlinks, so an
+		// alias (or a Windows short-name root) never exposes an absolute path.
+		label = relative
+	}
 	if label == "" {
 		label = filepath.ToSlash(file)
 	}
