@@ -2,13 +2,16 @@ package storage
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage/stoppedstore"
 )
 
@@ -116,25 +119,84 @@ func TestSecondOpenerBusy(t *testing.T) {
 	root := t.TempDir()
 	s, err := Create(root, exampleMeta(), nil, nil)
 	mustOK(t, err)
-	defer s.Close()
+	t.Cleanup(func() { mustOK(t, s.Close()) })
 
 	for _, tc := range []struct {
 		name     string
 		readOnly bool
 	}{{"read-write", false}, {"read-only", true}} {
 		t.Run(tc.name, func(t *testing.T) {
-			start := time.Now()
 			second, err := Open(root, nil, Options{ReadOnly: tc.readOnly})
-			elapsed := time.Since(start)
 			if second != nil {
 				mustOK(t, second.Close())
 				t.Fatal("second opener acquired the store")
 			}
 			requireRefusal(t, err, contract.CodeBusy, nil, 1)
-			if elapsed < 900*time.Millisecond || elapsed > 5*time.Second {
-				t.Errorf("second opener waited %s, want approximately 1 s", elapsed)
+			if !errors.Is(err, ErrServerRunning) {
+				t.Fatalf("Open error = %v, want ErrServerRunning", err)
 			}
 		})
+	}
+	stopped, err := stoppedstore.Open(root, stoppedstore.ReadOnly)
+	if stopped != nil {
+		mustOK(t, stopped.Close())
+	}
+	if !errors.Is(err, stoppedstore.ErrServerRunning) {
+		t.Fatalf("stoppedstore.Open = %v, want ErrServerRunning", err)
+	}
+	mustOK(t, s.Close())
+	unlock, err := LockRoot(root)
+	mustOK(t, err)
+	mustOK(t, unlock())
+
+}
+
+func TestRootLockSurvivesDatabaseReplacement(t *testing.T) {
+	root := t.TempDir()
+	st, err := Create(root, exampleMeta(), nil, nil)
+	mustOK(t, err)
+	mustOK(t, st.Close())
+	lock := filepath.Join(root, platform.StoreLockFile)
+	mustOK(t, os.WriteFile(lock, []byte("keep"), 0600))
+	unlock, err := LockRoot(root)
+	mustOK(t, err)
+	t.Cleanup(func() { mustOK(t, unlock()) })
+
+	replacement := filepath.Join(root, "replacement")
+	mustOK(t, os.WriteFile(replacement, []byte("different database"), 0600))
+	err = os.Rename(replacement, filepath.Join(root, storeFile))
+	if runtime.GOOS != "windows" || !errors.Is(err, os.ErrPermission) {
+		mustOK(t, err)
+	}
+	second, err := LockRoot(root)
+	if second != nil {
+		mustOK(t, second())
+	}
+	if !errors.Is(err, ErrServerRunning) {
+		t.Fatalf("second LockRoot = %v, want ErrServerRunning", err)
+	}
+	opened, err := Open(root, nil, Options{})
+	if opened != nil {
+		mustOK(t, opened.Close())
+	}
+	if !errors.Is(err, ErrServerRunning) {
+		t.Fatalf("Open = %v, want ErrServerRunning", err)
+	}
+	stopped, err := stoppedstore.Open(root, stoppedstore.ReadOnly)
+	if stopped != nil {
+		mustOK(t, stopped.Close())
+	}
+	if !errors.Is(err, stoppedstore.ErrServerRunning) {
+		t.Fatalf("stoppedstore.Open = %v, want ErrServerRunning", err)
+	}
+	mustOK(t, unlock())
+	again, err := LockRoot(root)
+	mustOK(t, err)
+	mustOK(t, again())
+	contents, err := os.ReadFile(lock)
+	mustOK(t, err)
+	if string(contents) != "keep" {
+		t.Fatalf("root lock contents = %q, want keep", contents)
 	}
 }
 

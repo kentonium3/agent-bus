@@ -1,8 +1,6 @@
 package migrate
 
 import (
-	"errors"
-
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
@@ -22,7 +20,7 @@ type Result struct {
 	Snapshot    *string       `json:"snapshot"`
 }
 
-var ErrServerRunning = errors.New("store is locked by another opener")
+var ErrServerRunning = storage.ErrServerRunning
 
 type StepError struct {
 	Step Step
@@ -38,12 +36,7 @@ func (e *StepError) Unwrap() error {
 }
 
 func offline(root string, shared bool, fn func(*storage.MigrationStore, int) error) error {
-	err := storage.WithMigrationStore(root, Families(), shared, fn)
-	var refusal *contract.Refusal
-	if errors.As(err, &refusal) && refusal.Code == contract.CodeBusy {
-		return errors.Join(ErrServerRunning, err)
-	}
-	return err
+	return storage.WithMigrationStore(root, Families(), shared, fn)
 }
 
 // ReadFormat probes an existing store without opening it for writes.

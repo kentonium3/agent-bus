@@ -2,7 +2,7 @@
 // server's store. The caller is responsible for RFC 8785 canonicalisation of
 // store_write records (R8).
 //
-// Open checks for a zero-length store file before bbolt acquires its lock.
+// Open checks for a zero-length store file under the controller root lock.
 // Callers must not truncate or reset the file concurrently with Open. The
 // harness serialises those operations with Open.
 package stoppedstore
@@ -73,24 +73,17 @@ func DecodeKey(bucket, family string, raw []byte) ([]any, error) {
 // Open locks an existing store.db for access in the requested mode.
 func Open(root string, mode Mode) (*Store, error) {
 	path := filepath.Join(root, "store.db")
-	info, err := os.Stat(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, ErrNoStore
-	}
-	if err != nil {
-		return nil, err
-	}
-	if info.Size() == 0 {
-		return nil, ErrNoStore
-	}
 	if mode != ReadOnly && mode != ReadWrite {
 		return nil, fmt.Errorf("invalid store mode %d", mode)
 	}
 
 	const timeout = 250 * time.Millisecond
-	unlock, err := platform.LockWithin(path+".lock", mode == ReadOnly, timeout)
+	unlock, err := platform.LockWithin(filepath.Join(root, platform.StoreLockFile), mode == ReadOnly, 0)
 	if errors.Is(err, platform.ErrLockTimeout) {
 		return nil, ErrServerRunning
+	}
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, ErrNoStore
 	}
 	if err != nil {
 		return nil, err

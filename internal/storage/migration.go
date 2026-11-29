@@ -4,8 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
-	"os"
 	"path/filepath"
 	"strconv"
 	"time"
@@ -38,48 +36,15 @@ func WithMigrationStore(root string, families []Family, shared bool, fn func(*Mi
 	}
 	path := filepath.Join(dir.Name(), storeFile)
 	m := &MigrationStore{store: s, ordered: ordered, path: path, open: platform.VerifiedDatabase(dir)}
-	var unlock func() error
-	defer func() {
-		err = errors.Join(err, m.closeEngine())
-		if unlock != nil {
-			err = errors.Join(err, unlock())
-		}
-	}()
-	if shared {
-		// Legacy roots have no sidecar. Probe without creating it and check
-		// again under bbolt's lock in case a migration has since reserved it.
-		legacy, err := m.probeLegacy()
-		if err != nil {
-			return err
-		}
-		if legacy {
-			return m.withFormat(true, fn)
-		}
-	}
-	unlock, err = lockExisting(path, shared, openTimeout)
+	unlock, err := lockRoot(dir.Name(), shared)
 	if err != nil {
 		return err
 	}
+	defer func() { err = errors.Join(err, m.closeEngine(), unlock()) }()
 	if err := m.reopen(true); err != nil {
 		return err
 	}
 	return m.withFormat(shared, fn)
-}
-
-func (m *MigrationStore) probeLegacy() (bool, error) {
-	lock := m.path + ".lock"
-	if _, err := os.Lstat(lock); !errors.Is(err, fs.ErrNotExist) {
-		return false, err
-	}
-	if err := m.reopen(true); err != nil {
-		return false, err
-	}
-	if _, err := os.Lstat(lock); errors.Is(err, fs.ErrNotExist) {
-		return true, nil
-	} else if err != nil {
-		return false, err
-	}
-	return false, m.closeEngine()
 }
 
 func (m *MigrationStore) withFormat(shared bool, fn func(*MigrationStore, int) error) error {

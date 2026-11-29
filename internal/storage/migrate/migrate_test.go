@@ -106,7 +106,8 @@ func manifestFor(t *testing.T, db string) Manifest {
 	var manifest Manifest
 	must(t, json.Unmarshal(read(t, db+".manifest.json"), &manifest))
 	digest := sha256.Sum256(read(t, db))
-	if manifest.SHA256 != hex.EncodeToString(digest[:]) {
+	if manifest.SHA256 != hex.EncodeToString(digest[:]) ||
+		filepath.Base(db) != fmt.Sprintf("store-f%d-g%d-%x.db", manifest.FormatVersion, manifest.Generation, digest[:6]) {
 		t.Fatal("manifest does not match database bytes")
 	}
 	must(t, platform.CheckOwnerOnly(db))
@@ -162,8 +163,8 @@ func TestInterruptedMigration(t *testing.T) {
 			must(t, err)
 			if tc.rows == 0 {
 				if result.FromVersion != 1 || result.ToVersion != 2 || len(result.Steps) != 1 ||
-					result.Snapshot == nil || *result.Snapshot == databases[0] {
-					t.Fatalf("interrupted migration did not use a fresh snapshot: %+v", result)
+					result.Snapshot == nil || *result.Snapshot != databases[0] {
+					t.Fatalf("interrupted migration did not recover the same snapshot: %+v", result)
 				}
 				manifestFor(t, *result.Snapshot)
 			} else if result.FromVersion != 2 || result.ToVersion != 2 || len(result.Steps) != 0 || result.Snapshot != nil || first.Snapshot == nil {
@@ -466,10 +467,10 @@ func TestSnapshotsFromSeparateRootsReserveNames(t *testing.T) {
 	}
 }
 
-func TestReadFormatDoesNotCreateLockForLegacyStore(t *testing.T) {
+func TestReadFormatCreatesLockForLegacyStore(t *testing.T) {
 	root := fixture(t, nil)
-	lock := filepath.Join(root, storage.LockFile)
+	lock := filepath.Join(root, platform.StoreLockFile)
 	must(t, os.Remove(lock))
 	assertFormat(t, root, storage.CurrentFormat)
-	assertAbsent(t, lock)
+	must(t, platform.CheckOwnerOnly(lock))
 }

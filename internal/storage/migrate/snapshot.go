@@ -52,19 +52,15 @@ func snapshot(store interface {
 	WithSnapshot(func(storage.Meta, uint64, func(io.Writer) error) error) error
 }, dest string, afterDatabase func() error) (Manifest, string, error) {
 	var manifest Manifest
-	var path string
-	var release func()
+	var dir, name string
 	err := store.WithSnapshot(func(meta storage.Meta, last uint64, write func(io.Writer) error) error {
-		dir, err := platform.EnsurePublicationDir(dest)
-		if err != nil {
-			return err
-		}
-		path, release, err = reserve(dir, meta.FormatVersion, meta.Generation)
+		var err error
+		dir, err = platform.EnsurePublicationDir(dest)
 		if err != nil {
 			return err
 		}
 		hash := sha256.New()
-		return platform.PublishAtomic(path, func(w io.Writer) error {
+		return platform.PublishAtomic(dir, func(w io.Writer) error {
 			if err := write(io.MultiWriter(w, hash)); err != nil {
 				return err
 			}
@@ -73,11 +69,19 @@ func snapshot(store interface {
 				SHA256: hex.EncodeToString(hash.Sum(nil)), TakenAt: contract.FormatTime(platform.SystemClock{}.Now()),
 				Hat: meta.Hat, Origin: meta.BusOrigin,
 			}
+			name = fmt.Sprintf("store-f%d-g%d-%s.db", meta.FormatVersion, meta.Generation, manifest.SHA256[:12])
 			return nil
+		}, func() (string, error) {
+			if _, err := os.Lstat(filepath.Join(dir, name+".manifest.json")); !errors.Is(err, fs.ErrNotExist) {
+				return "", errors.Join(err, fs.ErrExist)
+			}
+			return name, nil
 		})
 	})
-	if release != nil {
-		defer release()
+	path := filepath.Join(dir, name)
+	if errors.Is(err, fs.ErrExist) && name != "" {
+		// A retry may find identical bytes, with or without their manifest.
+		err = checkSnapshotBytes(path, manifest.SHA256)
 	}
 	if err != nil {
 		return Manifest{}, "", err
@@ -87,52 +91,47 @@ func snapshot(store interface {
 			return Manifest{}, "", err
 		}
 	}
-	err = platform.PublishAtomic(path+".manifest.json", func(w io.Writer) error {
+	err = platform.PublishAtomic(dir, func(w io.Writer) error {
 		return json.NewEncoder(w).Encode(manifest)
-	})
+	}, func() (string, error) { return name + ".manifest.json", nil })
+	if errors.Is(err, fs.ErrExist) {
+		manifest, err = existingManifest(path+".manifest.json", manifest)
+	}
 	if err != nil {
 		return Manifest{}, "", err
 	}
 	return manifest, path, nil
 }
 
-func reserve(dest string, format int, generation uint64) (string, func(), error) {
-	base := fmt.Sprintf("store-f%d-g%d", format, generation)
-	for suffix := 0; ; suffix++ {
-		name := base
-		if suffix != 0 {
-			name = fmt.Sprintf("%s-%d", base, suffix)
-		}
-		path := filepath.Join(dest, name+".db")
-		marker := path + ".reserve"
-		file, err := platform.CreateOwnerOnly(marker)
-		if errors.Is(err, fs.ErrExist) {
-			continue
-		}
-		if err != nil {
-			return "", nil, err
-		}
-		release := func() { _ = os.Remove(marker) }
-		if err := file.Close(); err != nil {
-			release()
-			return "", nil, err
-		}
-		free, err := available(path)
-		if err == nil && free {
-			return path, release, nil
-		}
-		release()
-		if err != nil {
-			return "", nil, err
-		}
+func checkSnapshotBytes(path, want string) error {
+	f, err := platform.OpenOwnerOnly(path)
+	if err != nil {
+		return fmt.Errorf("snapshot name is occupied: %w", fs.ErrExist)
 	}
+	defer f.Close()
+	hash := sha256.New()
+	if _, err := io.Copy(hash, f); err != nil {
+		return err
+	}
+	if hex.EncodeToString(hash.Sum(nil)) != want {
+		return fmt.Errorf("snapshot bytes differ: %w", fs.ErrExist)
+	}
+	return nil
 }
 
-func available(path string) (bool, error) {
-	for _, candidate := range []string{path, path + ".manifest.json"} {
-		if _, err := os.Lstat(candidate); !errors.Is(err, fs.ErrNotExist) {
-			return false, err
-		}
+func existingManifest(path string, want Manifest) (Manifest, error) {
+	var existing Manifest
+	f, err := platform.OpenOwnerOnly(path)
+	if err != nil {
+		return existing, err
 	}
-	return true, nil
+	defer f.Close()
+	if err := json.NewDecoder(f).Decode(&existing); err != nil {
+		return existing, err
+	}
+	want.TakenAt = existing.TakenAt
+	if existing != want || existing.TakenAt == "" {
+		return existing, fmt.Errorf("snapshot manifest differs: %w", fs.ErrExist)
+	}
+	return existing, nil
 }

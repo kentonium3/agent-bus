@@ -6,6 +6,9 @@ import (
 	"time"
 )
 
+// StoreLockFile coordinates all database openers within a controller root.
+const StoreLockFile = "store.lock"
+
 var ErrLockTimeout = errors.New("file lock timeout")
 
 func lockFile(path string, timeout time.Duration, try func() error, retry func(error) bool) error {

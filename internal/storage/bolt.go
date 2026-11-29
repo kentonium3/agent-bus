@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"time"
 
 	"go.etcd.io/bbolt"
@@ -21,7 +22,7 @@ var _ EngineTx = (*boltTx)(nil)
 
 // OpenBolt opens an existing file. Create provisions its permissions separately.
 func OpenBolt(path string, timeout time.Duration) (*Bolt, error) {
-	unlock, err := lockExisting(path, false, timeout)
+	unlock, err := LockRoot(filepath.Dir(path))
 	if err != nil {
 		return nil, err
 	}
@@ -44,7 +45,7 @@ func openBolt(path string, timeout time.Duration, openFile func(string, int, os.
 		return openFile(name, flags&^os.O_CREATE, mode)
 	}})
 	if errors.Is(err, bbolt.ErrTimeout) {
-		return nil, busy()
+		return nil, ErrServerRunning
 	}
 	if err != nil {
 		return nil, err

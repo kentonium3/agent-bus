@@ -4,7 +4,6 @@ package platform
 
 import (
 	"os"
-	"path/filepath"
 )
 
 func atomicTemp(dir string) (*os.File, error) {
@@ -22,8 +21,6 @@ func replaceFile(from, to, dir string) error {
 }
 
 func createPublicationDir(path string) error { return CreateOwnerOnlyDir(path) }
-
-func publishNew(from, to string) error { return replaceFile(from, to, filepath.Dir(to)) }
 
 func syncPublicationDir(path string) error {
 	d, err := os.Open(path)

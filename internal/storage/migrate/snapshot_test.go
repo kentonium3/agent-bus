@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -21,6 +23,32 @@ func TestSnapshotStore(t *testing.T) {
 		t.Fatalf("snapshot generation = %d, want 2 after the first update", manifest.Generation)
 	}
 	checkSnapshotCounter(t, dest, manifest)
+}
+
+func TestSnapshotDoesNotOverwriteHashedNames(t *testing.T) {
+	root := fixture(t, nil)
+	dest := filepath.Join(root, "snapshots")
+	original, err := Snapshot(root, dest)
+	must(t, err)
+	name := fmt.Sprintf("store-f%d-g%d-%s.db", original.FormatVersion, original.Generation, original.SHA256[:12])
+	path := filepath.Join(dest, name)
+	again, err := Snapshot(root, dest)
+	must(t, err)
+	if again != original || manifestFor(t, path) != original {
+		t.Fatal("identical snapshot was replaced")
+	}
+	must(t, os.Remove(path))
+	if _, err := Snapshot(root, dest); !errors.Is(err, fs.ErrExist) {
+		t.Fatalf("snapshot with manifest-only collision = %v, want existence error", err)
+	}
+	assertAbsent(t, path)
+	must(t, platform.WriteAtomic(path, []byte("different"), 0600))
+	if _, err := Snapshot(root, dest); !errors.Is(err, fs.ErrExist) {
+		t.Fatalf("snapshot with database collision = %v, want existence error", err)
+	}
+	if string(read(t, path)) != "different" {
+		t.Fatal("existing database was overwritten")
+	}
 }
 
 func TestSnapshotStoreConcurrentWrites(t *testing.T) {
@@ -113,7 +141,7 @@ func writeSnapshotCounter(st *storage.Store, owner *storage.Owned) error {
 
 func checkSnapshotCounter(t *testing.T, dest string, manifest Manifest) {
 	t.Helper()
-	name := fmt.Sprintf("store-f%d-g%d.db", manifest.FormatVersion, manifest.Generation)
+	name := fmt.Sprintf("store-f%d-g%d-%s.db", manifest.FormatVersion, manifest.Generation, manifest.SHA256[:12])
 	snapshotPath := filepath.Join(dest, name)
 	if manifestFor(t, snapshotPath) != manifest || manifest.LastSequence != sequence {
 		t.Fatalf("unexpected snapshot publication: %+v", manifest)
@@ -122,7 +150,7 @@ func checkSnapshotCounter(t *testing.T, dest string, manifest Manifest) {
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	must(t, err)
 	must(t, platform.WriteAtomic(filepath.Join(root, "store.db"), read(t, snapshotPath), 0600))
-	lock, err := platform.CreateOwnerOnly(filepath.Join(root, storage.LockFile))
+	lock, err := platform.CreateOwnerOnly(filepath.Join(root, platform.StoreLockFile))
 	must(t, err)
 	must(t, lock.Close())
 	restored, err := storage.Open(root, Families(), storage.Options{})

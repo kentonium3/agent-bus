@@ -2,7 +2,6 @@ package storage
 
 import (
 	"errors"
-	"os"
 	"path/filepath"
 	"time"
 
@@ -12,28 +11,25 @@ import (
 
 const openTimeout = time.Second
 
-// LockFile is the stable coordination file in a controller root.
-const LockFile = storeFile + ".lock"
+type serverRunning struct{}
 
-// lockDatabase spans bbolt handles during migration. Its sidecar must stay
-// in place after unlock so contenders always lock the same file.
-func lockDatabase(path string, shared bool, timeout time.Duration) (func() error, error) {
-	unlock, err := platform.LockWithin(filepath.Clean(path)+".lock", shared, timeout)
-	if errors.Is(err, platform.ErrLockTimeout) {
-		return nil, busy()
-	}
-	return unlock, err
-}
-
-func busy() *contract.Refusal {
+func (serverRunning) Error() string { return contract.Message(contract.CodeBusy) }
+func (serverRunning) Unwrap() error {
 	refusal := contract.Refuse(contract.CodeBusy)
 	refusal.RetryAfter = 1
 	return refusal
 }
 
-func lockExisting(path string, shared bool, timeout time.Duration) (func() error, error) {
-	if _, err := os.Lstat(path); err != nil {
-		return nil, err
+// ErrServerRunning indicates that another opener holds the store lock.
+var ErrServerRunning error = serverRunning{}
+
+// LockRoot acquires the stable root lock exclusively without waiting.
+func LockRoot(root string) (func() error, error) { return lockRoot(root, false) }
+
+func lockRoot(root string, shared bool) (func() error, error) {
+	unlock, err := platform.LockWithin(filepath.Join(root, platform.StoreLockFile), shared, 0)
+	if errors.Is(err, platform.ErrLockTimeout) {
+		return nil, ErrServerRunning
 	}
-	return lockDatabase(path, shared, timeout)
+	return unlock, err
 }

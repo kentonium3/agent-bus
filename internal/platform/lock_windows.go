@@ -13,7 +13,7 @@ import (
 
 // Lock acquires an exclusive lock on a stable owner-only file.
 func Lock(path string) (Unlock func() error, err error) {
-	return lock(path, false, 0)
+	return lock(path, false, -1)
 }
 
 // LockWithin acquires a stable owner-only file lock within timeout.
@@ -36,7 +36,7 @@ func lock(path string, shared bool, timeout time.Duration) (func() error, error)
 	if !shared {
 		flags |= windows.LOCKFILE_EXCLUSIVE_LOCK
 	}
-	if timeout > 0 {
+	if timeout >= 0 {
 		flags |= windows.LOCKFILE_FAIL_IMMEDIATELY
 	}
 	try := func() error { return windows.LockFileEx(h, flags, 0, 1, 0, &region) }

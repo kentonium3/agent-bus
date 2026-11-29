@@ -102,7 +102,7 @@ func TestControllerConfigure(t *testing.T) {
 	}
 
 	files := map[string]fileSnapshot{}
-	for _, name := range []string{"endpoint.json", "trust-root.crt", "tls-server.crt", "tls-server.private", "operator.bearer", "store.db", storage.LockFile} {
+	for _, name := range []string{"endpoint.json", "trust-root.crt", "tls-server.crt", "tls-server.private", "operator.bearer", "store.db", platform.StoreLockFile} {
 		path := filepath.Join(root, name)
 		requireOwners(t, path)
 		files[name] = snapshot(t, path)
@@ -188,6 +188,18 @@ func TestControllerRefusesUnsafeRoot(t *testing.T) {
 	}
 }
 
+func TestControllerRefusesLockDirectory(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "bus")
+	if err := platform.CreateOwnerOnlyDir(root); err != nil {
+		t.Fatal(err)
+	}
+	if err := platform.CreateOwnerOnlyDir(filepath.Join(root, platform.StoreLockFile)); err != nil {
+		t.Fatal(err)
+	}
+	_, err := ControllerConfigure(identity.Families())(context.Background(), controllerOptions(root), nil)
+	requireRefusal(t, err, contract.CodeUnsafeLocation, map[string]string{"role": "root"})
+}
+
 func TestControllerRollsBackFirstTransactionFailure(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "bus")
 	injected := errors.New("injected first transaction failure")
@@ -198,7 +210,7 @@ func TestControllerRollsBackFirstTransactionFailure(t *testing.T) {
 		t.Fatalf("expected first transaction failure, got %v", err)
 	}
 	entries, err := os.ReadDir(root)
-	if err != nil || len(entries) != 1 || entries[0].Name() != storage.LockFile {
+	if err != nil || len(entries) != 1 || entries[0].Name() != platform.StoreLockFile {
 		t.Fatalf("rollback left %d files, read error %v", len(entries), err)
 	}
 	result, err := ControllerConfigure(identity.Families())(context.Background(), controllerOptions(root), nil)

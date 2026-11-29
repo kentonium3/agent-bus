@@ -1385,7 +1385,7 @@ wake configuration.
 ## Stored records
 
 **File.** `<root>/store.db` is a bbolt database. Controller and offline store
-openers coordinate through the stable owner-only `<root>/store.db.lock` file.
+openers coordinate through the stable owner-only `<root>/store.lock` file.
 
 **Buckets.** One top-level bucket per owner (`storage`, `identity`,
 `governance`, `membership`, `messaging`, `manager`, `status`), and inside it

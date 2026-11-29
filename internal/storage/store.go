@@ -19,7 +19,7 @@ func Create(root string, meta Meta, families []Family, first func(*Store, *Tx) e
 		return nil, err
 	}
 	path := filepath.Join(root, storeFile)
-	unlock, err := lockDatabase(path, false, openTimeout)
+	unlock, err := LockRoot(root)
 	if err != nil {
 		return nil, err
 	}
@@ -85,7 +85,7 @@ func Open(root string, families []Family, opts Options) (*Store, error) {
 		openFile = os.OpenFile
 	}
 	path := filepath.Join(root, storeFile)
-	unlock, err := lockExisting(path, opts.ReadOnly, openTimeout)
+	unlock, err := lockRoot(root, opts.ReadOnly)
 	if err != nil {
 		return nil, err
 	}

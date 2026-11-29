@@ -34,10 +34,9 @@ func EnsurePublicationDir(path string) (string, error) {
 	return dir.Name(), syncPublicationDir(parent)
 }
 
-// PublishAtomic durably publishes an owner-only stream. The caller must hold
-// a reservation for path to serialize writers across the final existence check.
-func PublishAtomic(path string, write func(io.Writer) error) error {
-	dir := filepath.Dir(path)
+// PublishAtomic durably publishes an owner-only stream under a name chosen
+// after writing, without replacing an existing destination.
+func PublishAtomic(dir string, write func(io.Writer) error, name func() (string, error)) error {
 	f, err := atomicTemp(dir)
 	if err != nil {
 		return err
@@ -56,8 +55,9 @@ func PublishAtomic(path string, write func(io.Writer) error) error {
 	if err := f.Close(); err != nil {
 		return err
 	}
-	if _, err := os.Lstat(path); !errors.Is(err, fs.ErrNotExist) {
-		return errors.Join(err, fs.ErrExist)
+	base, err := name()
+	if err != nil {
+		return err
 	}
-	return publishNew(f.Name(), path)
+	return publishNew(f.Name(), filepath.Join(dir, base))
 }
