@@ -260,7 +260,12 @@
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 780999,
-      "shell_pid_created_at": "1795994244.98"
+      "shell_pid_created_at": "1795994244.98",
+      "subtasks": {
+        "T033": "done",
+        "T034": "done",
+        "T035": "done"
+      }
     },
     "WP09": {
       "actor": "claude",
