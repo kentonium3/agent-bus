@@ -360,7 +360,8 @@
       "last_transition_at": "2026-11-29T09:59:38.427837+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "WP12 cli writes built; vet/test/windows build exit 0, cli 2,879 lines"
+        "WP12 cli writes built; vet/test/windows build exit 0, cli 2,879 lines",
+        "Review passed (Claude Sonnet 5.5, 2026-11-29): crash-safety, rotation recovery, R-26/R-30/R-32/R-20/R-10, N6, CR-3 verified; go test -race cli ok; size cli 2879/3200. Notes: non-join no-match keeps entry and returns unauthenticated (consistent with WP prompt and Which-bearer, no vector); policy cache written after settle; trust root double-read fails closed."
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
