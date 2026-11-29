@@ -192,7 +192,15 @@
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 45826,
-      "shell_pid_created_at": "1795944750.94"
+      "shell_pid_created_at": "1795944750.94",
+      "subtasks": {
+        "T040": "done",
+        "T041": "done",
+        "T042": "done",
+        "T043": "done",
+        "T044": "done",
+        "T045": "done"
+      }
     },
     "WP08": {
       "actor": "finalize-tasks",
