@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:op.session.status.request:1",
+  "title": "session.status request query, version 1",
+  "type": "object",
+  "properties": {
+    "project": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+    },
+    "session": {
+      "type": "string",
+      "pattern": "^s-[0-9a-z]{26}$"
+    },
+    "include_departed": {
+      "enum": [
+        "true",
+        "false"
+      ]
+    }
+  },
+  "required": [
+    "project"
+  ],
+  "additionalProperties": false
+}

@@ -14,6 +14,7 @@ import (
 var (
 	secretName   = regexp.MustCompile(`(?:bearer|proof)[0-9]*$`)
 	templateName = regexp.MustCompile(`\{([^{}]+)\}`)
+	agoSource    = regexp.MustCompile(`^ago:[0-9]+(?:\.[0-9]+)?$`)
 )
 
 func (v *validation) checkVariables() []model.Finding {
@@ -85,6 +86,8 @@ func checkStepVariables(group vectorSteps, defined map[string]bool) []model.Find
 			pointer := "/subst/" + pointerPart(selector)
 			prefix, name, typed := strings.Cut(value, ":")
 			switch {
+			case agoSource.MatchString(value):
+				// Built-in substitution (slice 5), not a variable.
 			case typed && prefix == "template":
 				template(pointer, name)
 			case typed && (prefix == "sha256" || prefix == "unix_ms" || prefix == "argv"):
@@ -154,6 +157,15 @@ func checkHarnessVariables(h *model.HarnessStep, defined map[string]bool, use fu
 		if args.Nonce != nil {
 			use("/harness/args/nonce", *args.Nonce)
 		}
+	case "file_inspect":
+		var inspection struct {
+			Expect struct {
+				SHA256Var string `json:"sha256_var"`
+			}
+		}
+		if json.Unmarshal(h.Args, &inspection) == nil && inspection.Expect.SHA256Var != "" {
+			defined[inspection.Expect.SHA256Var] = true
+		}
 	}
 	if args.Into == "" {
 		return
@@ -170,6 +182,10 @@ func checkHarnessVariables(h *model.HarnessStep, defined map[string]bool, use fu
 		suffixes = []string{".conv", ".intent", ".digest", ".nonce"}
 	case "provider_handover":
 		suffixes = []string{"", ".receipt"}
+	case "snapshot_inspect":
+		suffixes = []string{"", ".sha256_12"}
+	case "log_capture":
+		suffixes = []string{""}
 	}
 	for _, suffix := range suffixes {
 		defined[args.Into+suffix] = true

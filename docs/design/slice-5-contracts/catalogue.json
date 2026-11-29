@@ -1,0 +1,268 @@
+{
+  "schema_version": 1,
+  "title": "Slice-5 catalogue subset with warning codes",
+  "source": "Slice-1 contract catalogue at 8df45d9f",
+  "codes": [
+    {
+      "code": "ok",
+      "status": "ok",
+      "exit": 0,
+      "http": [
+        200,
+        201
+      ],
+      "retry": false,
+      "message": "The operation completed.",
+      "next_step": null,
+      "owner": "any"
+    },
+    {
+      "code": "unchanged",
+      "status": "ok",
+      "exit": 0,
+      "http": [
+        200
+      ],
+      "retry": false,
+      "message": "Already in the requested state; nothing changed.",
+      "next_step": null,
+      "owner": "any"
+    },
+    {
+      "code": "usage_invalid",
+      "status": "refused",
+      "exit": 2,
+      "http": null,
+      "retry": false,
+      "message": "The command line is not valid for this command.",
+      "next_step": "agent-bus <command> --help for a resolved command path; agent-bus --help when the command is unresolved.",
+      "owner": "cli"
+    },
+    {
+      "code": "request_invalid",
+      "status": "refused",
+      "exit": 2,
+      "http": [
+        400
+      ],
+      "retry": false,
+      "message": "The request does not match its schema.",
+      "next_step": "Correct the member named by data.pointer, then send again.",
+      "owner": "api"
+    },
+    {
+      "code": "request_too_large",
+      "status": "refused",
+      "exit": 2,
+      "http": [
+        413
+      ],
+      "retry": false,
+      "message": "The request exceeds the size limit.",
+      "next_step": "Reduce the request below data.limit_bytes.",
+      "owner": "api"
+    },
+    {
+      "code": "version_unsupported",
+      "status": "refused",
+      "exit": 2,
+      "http": [
+        400
+      ],
+      "retry": false,
+      "message": "The contract or record version is not supported here.",
+      "next_step": "Update the older of client and server to the same release.",
+      "owner": "api"
+    },
+    {
+      "code": "method_not_allowed",
+      "status": "refused",
+      "exit": 2,
+      "http": [
+        405
+      ],
+      "retry": false,
+      "message": "The route does not accept this method.",
+      "next_step": "Use a method listed in the Allow header.",
+      "owner": "api"
+    },
+    {
+      "code": "confirmation_required",
+      "status": "refused",
+      "exit": 2,
+      "http": null,
+      "retry": false,
+      "message": "This change needs confirmation, and none could be asked for.",
+      "next_step": "Review the preview with --dry-run, then re-run with --confirm.",
+      "owner": "cli"
+    },
+    {
+      "code": "unauthenticated",
+      "status": "refused",
+      "exit": 2,
+      "http": [
+        401
+      ],
+      "retry": false,
+      "message": "The credential is not valid for this bus.",
+      "next_step": "Ask the operator for a current credential.",
+      "owner": "credentials"
+    },
+    {
+      "code": "session_expired",
+      "status": "refused",
+      "exit": 2,
+      "http": [
+        401
+      ],
+      "retry": false,
+      "message": "The session's lease has ended.",
+      "next_step": "Join again.",
+      "owner": "store"
+    },
+    {
+      "code": "forbidden",
+      "status": "refused",
+      "exit": 2,
+      "http": [
+        403
+      ],
+      "retry": false,
+      "message": "The credential does not allow this action on this resource.",
+      "next_step": "Ask the operator or lead for the capability in data.capability.",
+      "owner": "credentials"
+    },
+    {
+      "code": "not_member",
+      "status": "refused",
+      "exit": 2,
+      "http": [
+        403
+      ],
+      "retry": false,
+      "message": "The session is not a member of this conversation.",
+      "next_step": "Ask the project lead to add this session, then send again.",
+      "owner": "store"
+    },
+    {
+      "code": "root_not_found",
+      "status": "refused",
+      "exit": 2,
+      "http": null,
+      "retry": false,
+      "message": "No bus root exists at the path examined.",
+      "next_step": "Check --root against scope.root_sha256, the SHA-256 of the path given; initialise a new root with setup.",
+      "owner": "cli"
+    },
+    {
+      "code": "not_found",
+      "status": "refused",
+      "exit": 2,
+      "http": [
+        404
+      ],
+      "retry": false,
+      "message": "The named object does not exist in the scope examined.",
+      "next_step": "List the scope with the matching read command and check the id.",
+      "owner": "any"
+    },
+    {
+      "code": "state_conflict",
+      "status": "refused",
+      "exit": 2,
+      "http": [
+        409
+      ],
+      "retry": false,
+      "message": "The object's current state does not allow this change.",
+      "next_step": "Read the current state, decide, and send a new request.",
+      "owner": "any"
+    },
+    {
+      "code": "retry_key_reused",
+      "status": "refused",
+      "exit": 2,
+      "http": [
+        422
+      ],
+      "retry": false,
+      "message": "This retry key was already used for a different request.",
+      "next_step": "Send the new request with a new retry key.",
+      "owner": "store"
+    },
+    {
+      "code": "busy",
+      "status": "refused",
+      "exit": 2,
+      "http": [
+        409
+      ],
+      "retry": true,
+      "message": "Another operation holds this resource.",
+      "next_step": "Retry after retry_after_seconds.",
+      "owner": "any"
+    },
+    {
+      "code": "unsafe_location",
+      "status": "refused",
+      "exit": 2,
+      "http": null,
+      "retry": false,
+      "message": "A path is not safe to use: ownership, permissions, link or location.",
+      "next_step": "Repair or move data.path, then re-run.",
+      "owner": "any"
+    },
+    {
+      "code": "record_corrupt",
+      "status": "refused",
+      "exit": 2,
+      "http": [
+        500
+      ],
+      "retry": false,
+      "message": "A stored record failed validation at its own version.",
+      "next_step": "Stop writing; inspect, then restore the record from backup.",
+      "owner": "store"
+    },
+    {
+      "code": "migration_required",
+      "status": "refused",
+      "exit": 2,
+      "http": [
+        409
+      ],
+      "retry": false,
+      "message": "Stored records are at another version.",
+      "next_step": "Run the migration for data.from_version.",
+      "owner": "store"
+    },
+    {
+      "code": "response_invalid",
+      "status": "uncertain",
+      "exit": 3,
+      "http": null,
+      "retry": false,
+      "message": "The bus's reply was not a valid envelope.",
+      "next_step": "Check that client and server are the same release; report if they are.",
+      "owner": "cli"
+    },
+    {
+      "code": "internal_error",
+      "status": "uncertain",
+      "exit": 3,
+      "http": [
+        500
+      ],
+      "retry": false,
+      "message": "An internal fault interrupted the operation; its outcome is unverified.",
+      "next_step": "Inspect state before retrying any write; report with the operation.",
+      "owner": "any"
+    }
+  ],
+  "warnings": [
+    {
+      "code": "wake_not_observed",
+      "message": "No wake readiness has been observed for this session yet; it is not eligible for wake-dependent work until it is."
+    }
+  ]
+}
