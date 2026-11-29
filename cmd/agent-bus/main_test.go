@@ -1,29 +1,32 @@
 package main
 
 import (
-	"bytes"
+	"io"
+	"slices"
 	"testing"
 )
 
-func TestRun(t *testing.T) {
-	for _, test := range []struct {
-		name   string
-		args   []string
-		code   int
-		stdout string
-		stderr string
+func TestDispatch(t *testing.T) {
+	for _, tt := range []struct {
+		args []string
+		want int
 	}{
-		{"version", []string{"version"}, 0, `{"ok":true,"data":{"version":"0.0.0-dev"}}` + "\n", ""},
-		{"missing", nil, 2, "", "usage: agent-bus version\n"},
-		{"unknown", []string{"help"}, 2, "", "usage: agent-bus version\n"},
-		{"extra", []string{"version", "extra"}, 2, "", "usage: agent-bus version\n"},
+		{[]string{"attach", "--conversation", "example"}, 3},
+		{[]string{"session", "status"}, 4},
+		{nil, 4},
 	} {
-		t.Run(test.name, func(t *testing.T) {
-			var stdout, stderr bytes.Buffer
-			code := run(test.args, &stdout, &stderr)
-			if code != test.code || stdout.String() != test.stdout || stderr.String() != test.stderr {
-				t.Fatalf("run = (%d, %q, %q), want (%d, %q, %q)", code, &stdout, &stderr, test.code, test.stdout, test.stderr)
+		called := 0
+		entry := func(exit int) entryPoint {
+			return func(args []string, _ io.Reader, _, _ io.Writer) int {
+				called++
+				if !slices.Equal(args, tt.args) {
+					t.Errorf("received %v, want %v", args, tt.args)
+				}
+				return exit
 			}
-		})
+		}
+		if got := run(tt.args, nil, io.Discard, io.Discard, entry(4), entry(3)); got != tt.want || called != 1 {
+			t.Errorf("run(%v) = %d with %d calls, want %d and one call", tt.args, got, called, tt.want)
+		}
 	}
 }

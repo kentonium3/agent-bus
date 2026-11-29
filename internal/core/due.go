@@ -1,0 +1,44 @@
+package core
+
+const (
+	RuleSessionLease      = "session_lease"
+	RuleRetirement        = "retirement"
+	RuleIntentDeadline    = "intent_deadline"
+	RuleNotBegun          = "not_begun"
+	RuleDeliveryStalled   = "delivery_stalled"
+	RuleSessionLeaseFloor = "session_lease_floor"
+	RuleHolderGone        = "holder_gone"
+)
+
+func CompareDue(a, b Due) int {
+	if order := a.Deadline.Compare(b.Deadline); order != 0 {
+		return order
+	}
+	if order := ruleOrder(a.Rule) - ruleOrder(b.Rule); order != 0 {
+		return order
+	}
+	if a.Subject < b.Subject {
+		return -1
+	}
+	if a.Subject > b.Subject {
+		return 1
+	}
+	return 0
+}
+
+func ruleOrder(rule string) int {
+	switch rule {
+	case RuleSessionLease:
+		return 0
+	case RuleRetirement:
+		return 1
+	case RuleNotBegun:
+		return 2
+	case RuleDeliveryStalled:
+		return 3
+	case RuleIntentDeadline:
+		return 4
+	default:
+		return 5
+	}
+}
