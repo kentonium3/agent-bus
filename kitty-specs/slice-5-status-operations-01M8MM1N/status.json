@@ -377,7 +377,7 @@
     },
     "WP12": {
       "actor": "codex",
-      "agent": null,
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
@@ -387,7 +387,8 @@
       "last_transition_at": "2026-11-29T23:50:59.855689+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "WP12 Status and RenderPage; status 1359/1600"
+        "WP12 Status and RenderPage; status 1359/1600",
+        "Round 2: family refusals before limit, Limit 0 = default 100, surfaces.md paging reword"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
