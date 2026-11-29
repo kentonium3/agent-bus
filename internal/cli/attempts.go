@@ -187,14 +187,15 @@ func (w writeCommand) key(cmd command) (string, error) {
 }
 
 type writeRun struct {
-	client  *Client
-	cmd     command
-	attempt attemptRecord
-	store   bearerStore
-	session sessionEntry
-	dst     target
-	bearer  string
-	stderr  io.Writer
+	client     *Client
+	cmd        command
+	attempt    attemptRecord
+	store      bearerStore
+	session    sessionEntry
+	dst        target
+	bearer     string
+	stderr     io.Writer
+	continuity bool
 }
 
 func (c *Client) writeTarget(cmd command, root, conversation string, stderr io.Writer) (writeRun, Config, error) {
@@ -239,6 +240,10 @@ func (c *Client) writeTarget(cmd command, root, conversation string, stderr io.W
 }
 
 func (c *Client) executeWrite(ctx context.Context, w writeCommand) (Reply, error) {
+	return c.executeWriteMode(ctx, w, ordinaryWrite)
+}
+
+func (c *Client) executeWriteMode(ctx context.Context, w writeCommand, mode attachJoinMode) (Reply, error) {
 	req := w.Request
 	cmd, _ := commandFor(req.Operation)
 	if ref, ok := w.Options["attempt"]; ok {
@@ -254,9 +259,19 @@ func (c *Client) executeWrite(ctx context.Context, w writeCommand) (Reply, error
 	if err != nil {
 		return Reply{}, err
 	}
+	run.continuity = mode == continuityAttachJoin
+	if mode == firstAttachJoin && run.session.Session != "" {
+		return Reply{}, contract.Refuse(contract.CodeStateConflict)
+	}
+	if run.continuity && run.session.Session == "" {
+		return Reply{}, contract.Refuse(contract.CodeUnauthenticated)
+	}
 	var body map[string]json.RawMessage
 	if json.Unmarshal(req.Body, &body) != nil || body == nil {
 		return Reply{}, contract.Refuse(contract.CodeRequestInvalid)
+	}
+	if run.continuity {
+		body["project"], body["role"] = jsonValue(run.session.Project), jsonValue(run.session.Role)
 	}
 	a := &run.attempt
 	if w.Options["dry-run"] == "" {

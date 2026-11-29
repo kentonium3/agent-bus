@@ -53,8 +53,9 @@ func prepareWake(path string) (wakePublication, error) {
 			return publication, conflict
 		}
 	case errors.Is(err, os.ErrNotExist):
-		parent, statErr := os.Stat(filepath.Dir(path))
-		if statErr != nil || !parent.IsDir() {
+		// A missing parent is created owner-only at publication.
+		if parent, statErr := os.Stat(filepath.Dir(path)); statErr == nil && !parent.IsDir() ||
+			statErr != nil && !errors.Is(statErr, os.ErrNotExist) {
 			return publication, conflict
 		}
 		ref, err := newConversationRef()
@@ -103,7 +104,27 @@ func newConversationRef() (string, error) {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", id[:4], id[4:6], id[6:8], id[8:10], id[10:]), nil
 }
 
+// makeParents creates the missing directories above a wake file owner-only.
+// Existing directories keep their mode.
+func makeParents(dir string) error {
+	if _, err := os.Stat(dir); err == nil {
+		return nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if err := makeParents(filepath.Dir(dir)); err != nil {
+		return err
+	}
+	if err := platform.CreateOwnerOnlyDir(dir); err != nil && !errors.Is(err, os.ErrExist) {
+		return err
+	}
+	return nil
+}
+
 func (p wakePublication) publish(path string) error {
+	if err := makeParents(filepath.Dir(path)); err != nil {
+		return err
+	}
 	if !p.fresh {
 		return platform.WriteAtomic(path, p.content, 0600)
 	}
