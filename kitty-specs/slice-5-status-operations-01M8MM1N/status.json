@@ -193,7 +193,8 @@
       "last_transition_at": "2026-11-29T23:16:39.836296+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "WP06 storage reads, rule capture and install-to-migrate edge implemented; storage 2264/2600"
+        "WP06 storage reads, rule capture and install-to-migrate edge implemented; storage 2264/2600",
+        "Review passed (Claude Sonnet 5.5, 2026-11-29): all read families covered, no index/key exposure, receipts use the registry hash, journal matches seam and schema, no seam edits, api.go +2 fields, single install->migrate edge; tests, vet, race, win/mac builds clean"
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
