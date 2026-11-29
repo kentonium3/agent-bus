@@ -26,6 +26,31 @@ func TestIntakeLimits(t *testing.T) {
 	assertRefusal(t, respond(testHandler(store, app), req), operation.Name, tooLarge(bodyLimit))
 }
 
+func TestOversizedBodyDrain(t *testing.T) {
+	operation := testOp("message.send", "POST", op.Session)
+	store, app := fixture(t, operation)
+	handler := testHandler(store, app)
+	const size = 4 * bodyLimit
+	for _, tc := range []struct {
+		name         string
+		length       int64
+		wantConsumed int
+	}{
+		{"content length", size, 2 * bodyLimit},
+		{"over-read", -1, 3*bodyLimit + 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := strings.NewReader(strings.Repeat(" ", size))
+			req := request("POST", "/v1/message/send", "", "")
+			req.ContentLength, req.Body = tc.length, io.NopCloser(body)
+			assertRefusal(t, respond(handler, req), operation.Name, tooLarge(bodyLimit))
+			if consumed := size - body.Len(); consumed != tc.wantConsumed {
+				t.Errorf("consumed %d bytes, want %d", consumed, tc.wantConsumed)
+			}
+		})
+	}
+}
+
 func TestSlowBodyHoldsNoWriter(t *testing.T) {
 	operation := testOp("message.send", "POST", op.Operator)
 	operation.Handle = func(c *op.Call) (contract.Result, error) {

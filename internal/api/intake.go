@@ -34,11 +34,15 @@ func readInput(r *http.Request) (requestInput, error) {
 		return input, nil
 	}
 	if r.ContentLength > bodyLimit {
+		if r.Body != nil {
+			_, _ = io.CopyN(io.Discard, r.Body, 2*bodyLimit)
+		}
 		return input, tooLarge(bodyLimit)
 	}
 	if r.Body != nil {
 		body, err := io.ReadAll(io.LimitReader(r.Body, bodyLimit+1))
 		if len(body) > bodyLimit {
+			_, _ = io.CopyN(io.Discard, r.Body, 2*bodyLimit)
 			return input, tooLarge(bodyLimit)
 		}
 		if err != nil {

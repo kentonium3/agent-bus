@@ -134,7 +134,9 @@ func (run *writeRun) prepareSecret(w writeCommand, cfg Config, body map[string]j
 		return false, err
 	}
 	p.Bearer = bearer
-	err = run.client.local.mutateBearers(func(st *bearerStore) (bool, error) {
+	l := run.client.local
+	err = l.withBearersLockedThen(func(st *bearerStore) (bool, error) {
+		l.sweepPending(st)
 		tuple := run.store.tuple()
 		if err := st.checkProvisioning(tuple); err != nil {
 			return false, err
@@ -146,7 +148,7 @@ func (run *writeRun) prepareSecret(w writeCommand, cfg Config, body map[string]j
 					sameScope(old.Scope, p.Scope) && sameString(old.ReplacesSession, p.ReplacesSession) {
 					p.Bearer, p.Intent = old.Bearer, old.Intent
 					// An unresolved attempt still needs its own reference.
-					if _, err := os.Lstat(run.client.local.attemptFile(old.Attempt)); errors.Is(err, os.ErrNotExist) {
+					if _, err := os.Lstat(l.attemptFile(old.Attempt)); errors.Is(err, os.ErrNotExist) {
 						st.dropPending(old.Attempt)
 					}
 					break
@@ -155,9 +157,14 @@ func (run *writeRun) prepareSecret(w writeCommand, cfg Config, body map[string]j
 		}
 		st.Pending = append(st.Pending, p)
 		return true, nil
+	}, func() error {
+		// Keep sweeps out until the record exists. After a crash, the next
+		// sweep can remove an unrecorded entry that has no server intent.
+		published("pending_unrecorded")
+		body["bearer_sha256"] = jsonValue(sha256Hex([]byte(p.Bearer)))
+		return run.recordIntent(body)
 	})
 	if err == nil {
-		body["bearer_sha256"] = jsonValue(sha256Hex([]byte(p.Bearer)))
 		published("pending")
 	}
 	return err == nil, err

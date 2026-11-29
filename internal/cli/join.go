@@ -98,6 +98,11 @@ func (run *writeRun) dispatch(ctx context.Context, replay bool) (Reply, bool) {
 	}
 	if reply.Code == contract.CodeUnauthenticated {
 		recovery, next, err := run.client.recoverSession(ctx, run.session, run.attempt.Ref)
+		if join && err == nil && recovery.Code == contract.CodeOK {
+			// The refused triggering request could not register its prospective bearer.
+			run.recoveredJoin = true
+			return recovery, sent
+		}
 		if err == nil && next.Session != "" {
 			run.session, run.bearer = next, next.Bearer
 			return run.transmit(ctx, run.bearer)

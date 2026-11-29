@@ -11,6 +11,9 @@ func TestTransportTable(t *testing.T) {
 	store := tempStore(t, Families(), nil)
 	app := wire(store, platform.SystemClock{}, testOrigin, "example")
 	table := routes(append(healthOps(), app.Ops...))
+	if len(table) != 28 {
+		t.Errorf("registered %d routes, want 28", len(table))
+	}
 	for _, row := range []struct {
 		name, method, path string
 		ok                 int
@@ -46,8 +49,7 @@ func TestTransportTable(t *testing.T) {
 	} {
 		got, exists := table[row.path]
 		if !exists {
-			// Component stubs can omit their operations until integration.
-			continue
+			t.Fatalf("route %s is missing", row.path)
 		}
 		if got.Name != row.name || got.Method != row.method || got.OK != row.ok {
 			t.Errorf("%s: got %s %s %d", row.path, got.Name, got.Method, got.OK)

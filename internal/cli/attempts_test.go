@@ -231,42 +231,62 @@ func TestPartialWriteRetainsAttempt(t *testing.T) {
 	wpAssertRedacted(t, raw, stderr, a.Key, "example-session")
 }
 
-func TestSweepBeforeRecordInterrupts(t *testing.T) {
+func TestConcurrentBearerSweepPreservesJoin(t *testing.T) {
 	for _, stage := range []string{"pending", "recorded"} {
 		t.Run(stage, func(t *testing.T) {
 			var requests int
 			fixture := wpFake(t, func(r *http.Request) (int, []byte) {
 				requests++
-				return 403, wpRefused("identity.issue", contract.CodeForbidden)
+				return 200, wpOK("session.join", wpJoinResult("awaiting_acknowledgement", nil, nil, nil))
 			})
+			wpSetBase(t, fixture.local, false)
 			second := NewLocal(fixture.local.configDir, fixture.local.stateDir)
+			swept := false
 			crashPoint = func(point string) {
 				if point == stage {
-					_, err := second.InstallOperator(ProvisioningTuple{fixture.config.Origin, fixture.config.Hat, sha256Hex(fixture.ca)}, "example-operator")
-					if err != nil {
-						t.Fatal(err)
-					}
+					wpAddPending(t, second, "otherjoin")
+					swept = true
 				}
 			}
 			t.Cleanup(func() { crashPoint = nil })
-			exit, raw, stderr := wpMain(t, "", "identity", "issue", "--max-registrations", "1", "--expires-in-seconds", "60", "--secret-out", filepath.Join(t.TempDir(), "secret"))
-			expected := "forbidden"
-			if stage == "pending" {
-				expected = "interrupted"
+			exit, raw, stderr := wpMain(t, "", "session", "join", "--conversation", wpConversation)
+			if !swept || exit != 0 || requests != 1 {
+				t.Fatalf("join did not succeed after concurrent sweep at %s (exit %d, requests %d)", stage, exit, requests)
 			}
-			if exit != 2 || !bytes.Contains(raw, []byte(expected)) || (requests == 0) != (stage == "pending") {
-				t.Fatalf("unexpected outcome after %s", stage)
-			}
-			wpAssertRedacted(t, raw, stderr, "example-operator")
+			wpAssertRedacted(t, raw, stderr, "example-base")
 			entries, err := os.ReadDir(filepath.Dir(fixture.local.attemptFile("")))
 			if err != nil || len(entries) != 0 {
 				t.Fatal("settlement left an attempt")
 			}
 			st, err := fixture.local.loadBearers()
-			if err != nil || len(st.Pending) != 0 {
-				t.Fatal("settlement left a pending credential")
+			if err != nil || len(st.Pending) != 2 || st.pending("otherjoin") == nil {
+				t.Fatal("store lost a conversation's pending credential")
 			}
 		})
+	}
+}
+
+func TestConcurrentJoinDiscardInterrupts(t *testing.T) {
+	fixture := wpFake(t, func(*http.Request) (int, []byte) {
+		t.Fatal("discarded join sent a request")
+		return 0, nil
+	})
+	wpSetBase(t, fixture.local, false)
+	second := NewLocal(fixture.local.configDir, fixture.local.stateDir)
+	crashPoint = func(point string) {
+		if point == "recorded" {
+			a := wpSingleAttempt(t, second)
+			cmd, _ := commandFor(a.Operation)
+			reply, err := NewClient(second, nil).replay(context.Background(), a.Ref, cmd, true, nil)
+			if err != nil || reply.Code != contract.CodeOK {
+				t.Fatal("concurrent discard failed")
+			}
+		}
+	}
+	t.Cleanup(func() { crashPoint = nil })
+	exit, raw, _ := wpMain(t, "", "session", "join", "--conversation", wpConversation)
+	if exit != 2 || !bytes.Contains(raw, []byte(`"code":"interrupted"`)) {
+		t.Fatal("discarded join did not report interruption")
 	}
 }
 

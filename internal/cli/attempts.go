@@ -114,6 +114,14 @@ func (l *Local) readAttempt(ref string) (attemptRecord, error) {
 }
 
 func (c *Client) record(a *attemptRecord, state string) error {
+	if err := c.writeRecord(a, state); err != nil {
+		return err
+	}
+	published(state)
+	return nil
+}
+
+func (c *Client) writeRecord(a *attemptRecord, state string) error {
 	a.State, a.Updated = state, c.clock.Now().UTC().Format("2006-01-02T15:04:05.000Z")
 	raw := jsonValue(a)
 	if _, invalid := contract.Decode(raw, attemptShape); invalid != nil {
@@ -122,7 +130,6 @@ func (c *Client) record(a *attemptRecord, state string) error {
 	if err := platform.WriteAtomic(c.local.attemptFile(a.Ref), raw, 0600); err != nil {
 		return unsafeLocation("attempts")
 	}
-	published(state)
 	return nil
 }
 
@@ -187,15 +194,16 @@ func (w writeCommand) key(cmd command) (string, error) {
 }
 
 type writeRun struct {
-	client     *Client
-	cmd        command
-	attempt    attemptRecord
-	store      bearerStore
-	session    sessionEntry
-	dst        target
-	bearer     string
-	stderr     io.Writer
-	continuity bool
+	client        *Client
+	cmd           command
+	attempt       attemptRecord
+	store         bearerStore
+	session       sessionEntry
+	dst           target
+	bearer        string
+	stderr        io.Writer
+	continuity    bool
+	recoveredJoin bool
 }
 
 func (c *Client) writeTarget(cmd command, root, conversation string, stderr io.Writer) (writeRun, Config, error) {
@@ -277,6 +285,9 @@ func (c *Client) executeWriteMode(ctx context.Context, w writeCommand, mode atta
 	if w.Options["dry-run"] == "" {
 		a.Key, err = w.key(cmd)
 		if err != nil {
+			if ctx.Err() != nil {
+				return Reply{}, contract.Refuse(contract.CodeInterrupted)
+			}
 			return Reply{}, err
 		}
 	}
@@ -307,14 +318,12 @@ func (c *Client) executeWriteMode(ctx context.Context, w writeCommand, mode atta
 	if err != nil {
 		return Reply{}, err
 	}
-	a.Intent = attemptIntent{post, cmd.route, jsonValue(body)}
-	a.Digest, err = contract.IntentSHA256(cmd.operation, a.Intent.Body)
-	if err != nil {
-		return Reply{}, err
+	if !pending {
+		if err := run.recordIntent(body); err != nil {
+			return Reply{}, err
+		}
 	}
-	if err := c.record(a, "recorded"); err != nil {
-		return Reply{}, err
-	}
+	published("recorded")
 	if pending {
 		valid := false
 		err := c.local.withBearersLocked(func(st *bearerStore) (bool, error) {
@@ -338,6 +347,17 @@ func (c *Client) executeWriteMode(ctx context.Context, w writeCommand, mode atta
 	return run.finish(reply, used, false)
 }
 
+func (run *writeRun) recordIntent(body map[string]json.RawMessage) error {
+	a := &run.attempt
+	a.Intent = attemptIntent{post, run.cmd.route, jsonValue(body)}
+	digest, err := contract.IntentSHA256(a.Operation, a.Intent.Body)
+	if err != nil {
+		return err
+	}
+	a.Digest = digest
+	return run.client.writeRecord(a, "recorded")
+}
+
 func (run *writeRun) transmit(ctx context.Context, bearer string) (Reply, bool) {
 	a := &run.attempt
 	raw := sendWithDial(ctx, run.dst, request{method: a.Intent.Method, path: a.Intent.Path, body: a.Intent.Body,
@@ -355,7 +375,7 @@ func (run *writeRun) transmit(ctx context.Context, bearer string) (Reply, bool) 
 
 func (run *writeRun) finish(reply Reply, sent, replay bool) (Reply, error) {
 	a := &run.attempt
-	if reply.Code == contract.CodeOK {
+	if reply.Code == contract.CodeOK && !run.recoveredJoin {
 		if err := run.promote(reply); err != nil {
 			reply = localReply(a.Operation, contract.Refuse(contract.CodeOutcomeUnknown))
 		}
@@ -369,10 +389,10 @@ func (run *writeRun) finish(reply Reply, sent, replay bool) (Reply, error) {
 		_ = run.client.record(a, state)
 		return withAttempt(reply, run.cmd, a.Ref, false), nil
 	}
-	if err := run.client.local.settle(a.Ref, reply.Code != contract.CodeOK, false); err != nil && reply.Status == "ok" {
+	if err := run.client.local.settle(a.Ref, reply.Code != contract.CodeOK || run.recoveredJoin, run.recoveredJoin); err != nil && reply.Status == "ok" {
 		return withAttempt(localReply(a.Operation, contract.Refuse(contract.CodeOutcomeUnknown)), run.cmd, a.Ref, false), nil
 	}
-	if reply.Code == contract.CodeOK {
+	if reply.Code == contract.CodeOK && !run.recoveredJoin {
 		run.cachePolicy(reply)
 	}
 	return reply, nil

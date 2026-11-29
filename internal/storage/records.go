@@ -68,8 +68,8 @@ func (tx *Tx) stamp(meta RecordMeta, generation uint64) RecordMeta {
 	return meta
 }
 
-// WithPreservedLastChange keeps the attribution of existing records updated
-// by fn while still stamping their revision, generation and update time.
+// WithPreservedLastChange sets a transaction-wide flag used only for session renewal (internal/api/renew.go).
+// It keeps attribution on records updated by fn while stamping revision, generation and update time.
 func (tx *Tx) WithPreservedLastChange(fn func() error) error {
 	previous := tx.preserveLastChange
 	tx.preserveLastChange = true

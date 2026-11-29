@@ -88,7 +88,12 @@ func (l *Local) loadBearers() (bearerStore, error) {
 // via platform.CreateOwnerOnly (0600 on POSIX, owner-only DACL on Windows) and
 // checked like the bearer store. The callback must not do other publication or
 // network I/O.
-func (l *Local) withBearersLocked(fn func(st *bearerStore) (changed bool, err error)) (err error) {
+func (l *Local) withBearersLocked(fn func(st *bearerStore) (changed bool, err error)) error {
+	return l.withBearersLockedThen(fn, nil)
+}
+
+// afterPublish runs after a successful store write, before releasing the lock.
+func (l *Local) withBearersLockedThen(fn func(*bearerStore) (bool, error), afterPublish func() error) (err error) {
 	if err := ensureDirectory(l.configDir, "config"); err != nil {
 		return err
 	}
@@ -123,7 +128,13 @@ func (l *Local) withBearersLocked(fn func(st *bearerStore) (changed bool, err er
 	if _, refusal := contract.Decode(data, bearerStoreShape); refusal != nil {
 		return unsafeLocation("bearer_store")
 	}
-	return platform.WriteAtomic(l.bearerFile(), data, 0600)
+	if err := platform.WriteAtomic(l.bearerFile(), data, 0600); err != nil {
+		return err
+	}
+	if afterPublish != nil {
+		return afterPublish()
+	}
+	return nil
 }
 
 func (l *Local) updateBearers(mutate func(*bearerStore) error) error {

@@ -1,5 +1,3 @@
-//go:build wpgate
-
 package api
 
 import (
@@ -106,7 +104,9 @@ func TestRegistrationOpaque401(t *testing.T) {
 		}
 		req := httptest.NewRequest(http.MethodPost, origin+"/v1/"+path, bytes.NewReader(raw))
 		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("Authorization", "Bearer "+bearer)
+		if bearer != "" {
+			req.Header.Set("Authorization", "Bearer "+bearer)
+		}
 		req.Header.Set("Idempotency-Key", key)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
@@ -219,6 +219,7 @@ func TestRegistrationOpaque401(t *testing.T) {
 		{"session", session},
 		{"unknown", "example-unknown"},
 		{"revoked", registration},
+		{"no-bearer", ""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			rec := post("identity/register", tt.bearer, "example-key-for-"+tt.name, registrationBody("example-proposed"))

@@ -3,7 +3,10 @@ package cli
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -159,4 +162,74 @@ func TestUnkeyedRotationRecoveryTLS(t *testing.T) {
 		t.Fatal("unkeyed call did not recover and retry once")
 	}
 	wpAssertRedacted(t, raw, stderr, key, "example-base", "example-session")
+}
+
+func TestJoinReturnsRecoveredRotation(t *testing.T) {
+	view := wpSessionView("s-"+strings.Repeat("0", 26), "idle")
+	view.Incarnation = 2
+	var requests int
+	var rotationKey, rotationHash string
+	f := wpFake(t, func(r *http.Request) (int, []byte) {
+		requests++
+		if r.URL.Path != "/v1/session/join" {
+			t.Fatalf("unexpected route %s", r.URL.Path)
+		}
+		bearer := r.Header.Get("Authorization")
+		key := r.Header.Get("Idempotency-Key")
+		hash := fieldString(wpBody(t, r), "bearer_sha256")
+		switch requests {
+		case 1:
+			rotationKey, rotationHash = key, hash
+			if bearer != "Bearer example-session" {
+				t.Fatal("initial join did not use the stored session bearer")
+			}
+			return 0, nil
+		case 2:
+			if key == rotationKey || hash == rotationHash || bearer != "Bearer example-session" {
+				t.Fatal("triggering join did not use its own attempt and the stored bearer")
+			}
+		case 3, 4:
+			if key != rotationKey || hash != rotationHash {
+				t.Fatal("recovery did not replay the retained request")
+			}
+			if requests == 4 {
+				if bearer != "Bearer example-base" {
+					t.Fatal("recovery did not fall back to the base bearer")
+				}
+				return 200, contract.Envelope("session.join", contract.Result{
+					Code: contract.CodeOK, Replayed: true, Data: wpJoinResult("joined", nil, &view, nil),
+				})
+			}
+			if bearer != "Bearer example-session" {
+				t.Fatal("recovery skipped the stored session bearer")
+			}
+		default:
+			t.Fatal("triggering join was resent after recovery")
+		}
+		return 401, wpRefused("session.join", contract.CodeUnauthenticated)
+	})
+	wpSetBase(t, f.local, true)
+	c := NewClient(f.local, nil)
+	if reply, err := c.Join(t.Context(), wpConversation, nil); err != nil || reply.Code != contract.CodeOutcomeUnknown {
+		t.Fatalf("initial join: code %s, error %v", reply.Code, err)
+	}
+	wpSingleAttempt(t, f.local)
+
+	reply, err := c.Join(t.Context(), wpConversation, &JoinScope{Project: "project", Role: "worker"})
+	if err != nil || reply.Code != contract.CodeOK || !reply.Replayed || requests != 4 {
+		t.Fatalf("triggering join: code %s, replayed %t, %d requests, error %v", reply.Code, reply.Replayed, requests, err)
+	}
+	var membership membershipView
+	if err := json.Unmarshal(reply.Data, &membership); err != nil || membership.Session == nil ||
+		membership.Session.ID != view.ID || membership.Session.Incarnation != 2 {
+		t.Fatalf("triggering join did not return the recovered session: %v", err)
+	}
+	st, err := f.local.loadBearers()
+	if err != nil || len(st.Pending) != 0 || len(st.Sessions) != 1 || sha256Hex([]byte(st.Sessions[0].Bearer)) != rotationHash {
+		t.Fatalf("recovery did not settle both pending entries and keep the promoted bearer: %v", err)
+	}
+	attempts, err := os.ReadDir(filepath.Dir(f.local.attemptFile("")))
+	if err != nil || len(attempts) != 0 {
+		t.Fatalf("expected both attempts to be removed, got %d remaining: %v", len(attempts), err)
+	}
 }

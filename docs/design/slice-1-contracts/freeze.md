@@ -168,3 +168,21 @@ Implementation decision: a rejoin supersedes pending join intents in the same co
 
 The slice-1 vector count rises from 213 to 214 (210 CI).
 Whichever mission merges second reconciles mission B’s C15 frozen-id list.
+
+**Readings of silent contract text**
+
+1. Non-join rotation recovery with no match: `unauthenticated`, entry kept (no vector; agent-bus#12).
+2. A read renewal keeps `last_change` (vector st-e).
+3. `install configure` creates a missing wake-config parent owner-only (the 9 cli-attach vectors).
+4. A rejoin without `--project` reuses the pending unscoped intent (vector attach-wake-hint).
+5. A rejoin supersedes pending intents (the Implementation decision line above).
+
+| Finding | Disposition |
+| --- | --- |
+| N1 | A request-time `session_lease` expiry raises its `delivery_stalled` alerts in the refused request's transaction through the same transition function as the sweep. The lead confirmed this and CR-2 records it in surfaces.md. |
+| N4 | `bearers.json.lock` is created owner-only (0600 on POSIX and an owner-only DACL on Windows) and checked like the store. A wrong mode returns `unsafe_location` with role `bearer_store`. |
+| N6 | The step-3 `state_conflict` on `session.join` carries `agent-bus session leave --conversation <C>` (CR-1). The CLI's stderr line remains only for a session-bearer `forbidden` join when status confirms the exact stored session is live. |
+
+CR-4 note: A status or roster read just after a restart shows `idle_since`
+reset to the idle session's `updated_at`. Membership keeps `idle_since`
+in memory and seeds it at restart. Every vector ignores `idle_since`.

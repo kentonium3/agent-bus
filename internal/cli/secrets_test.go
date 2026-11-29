@@ -40,7 +40,7 @@ func wpBody(t *testing.T, r *http.Request) map[string]json.RawMessage {
 }
 
 func TestIssueCrashPublications(t *testing.T) {
-	for _, stage := range []string{"pending", "recorded", "sent", "promoted", "settled"} {
+	for _, stage := range []string{"pending_unrecorded", "pending", "recorded", "sent", "promoted", "settled"} {
 		t.Run(stage, func(t *testing.T) {
 			var requests int
 			var secretHash, key string
@@ -62,7 +62,7 @@ func TestIssueCrashPublications(t *testing.T) {
 			})
 			restart := NewLocal(f.local.configDir, f.local.stateDir)
 			switch stage {
-			case "pending":
+			case "pending_unrecorded":
 				if _, err := restart.InstallOperator(ProvisioningTuple{f.config.Origin, f.config.Hat, sha256Hex(f.ca)}, "example-operator"); err != nil {
 					t.Fatal(err)
 				}

@@ -53,8 +53,14 @@ func MainWithHandlers(args []string, stdin io.Reader, stdout, stderr io.Writer, 
 }
 
 func (inv invocation) call(ctx context.Context, stdin io.Reader, stderr io.Writer) (Reply, error) {
+	if stdin != nil {
+		stdin = interruptibleReader{ctx, stdin}
+	}
 	req, err := inv.request(stdin)
 	if err != nil {
+		if ctx.Err() != nil {
+			return Reply{}, contract.Refuse(contract.CodeInterrupted)
+		}
 		return Reply{}, err
 	}
 	local, err := DefaultLocal()
@@ -70,6 +76,33 @@ func (inv invocation) call(ctx context.Context, stdin io.Reader, stderr io.Write
 		return client.executeWrite(ctx, writeCommand{req, strings.Fields(inv.path()), options, stdin, stderr})
 	}
 	return client.callUnkeyed(ctx, inv.command, req, inv.values["root"] != nil, inv.values["conversation"] != nil)
+}
+
+type interruptibleReader struct {
+	ctx context.Context
+	src io.Reader
+}
+
+func (r interruptibleReader) Read(p []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	type result struct {
+		n   int
+		err error
+	}
+	buf := make([]byte, len(p))
+	done := make(chan result, 1)
+	go func() {
+		n, err := r.src.Read(buf)
+		done <- result{n, err}
+	}()
+	select {
+	case <-r.ctx.Done():
+		return 0, r.ctx.Err()
+	case res := <-done:
+		return copy(p, buf[:res.n]), res.err
+	}
 }
 
 func resultReply(operation string, result contract.Result) Reply {
