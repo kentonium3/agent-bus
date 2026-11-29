@@ -215,10 +215,10 @@ func TestPendingHasNoSideEffects(t *testing.T) {
 		}
 	}
 	report = Run(context.Background(), pkg, Options{
-		CLI: fakeCLI, Only: []string{"static-pending", "store-pending"}, Preset: preset,
+		CLI: fakeCLI, Only: []string{"static-pending", "rehearsal-pending"}, Preset: preset,
 	})
-	assertResults(t, report, map[string]string{"static-pending": "pending", "store-pending": "pending"})
-	if report.Results[0].Reason != "harness:relay" || report.Results[1].Reason != "store" {
+	assertResults(t, report, map[string]string{"static-pending": "pending", "rehearsal-pending": "pending"})
+	if report.Results[0].Reason != "harness:rule_sweep_hold" || report.Results[1].Reason != "harness:rule_sweep_hold" {
 		t.Fatalf("unexpected pending reasons: %+v", report.Results)
 	}
 	if _, err := os.Stat(marker); !os.IsNotExist(err) {
