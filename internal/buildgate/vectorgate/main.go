@@ -1,0 +1,199 @@
+// Command vectorgate classifies managed vector results using the runner's preflight.
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"runtime"
+	"slices"
+	"strings"
+
+	"github.com/kentonium3/agent-bus/internal/contracttest/load"
+	"github.com/kentonium3/agent-bus/internal/contracttest/model"
+	"github.com/kentonium3/agent-bus/internal/contracttest/run"
+)
+
+func main() { os.Exit(gate(os.Args[1:], os.Stdout, os.Stderr)) }
+
+func gate(args []string, stdout, stderr io.Writer) int {
+	flags := flag.NewFlagSet("vectorgate", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	bin := flags.String("bin", "", "agent-bus executable")
+	selection := flags.String("select", "all-ci", "http-only or all-ci")
+	zeroGaps := flags.Bool("require-zero-gaps", false, "fail if any harness gaps remain")
+	if err := flags.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	if *bin == "" || flags.NArg() != 1 || (*selection != "http-only" && *selection != "all-ci") {
+		fmt.Fprintln(stderr, "usage: vectorgate --bin PATH --select http-only|all-ci [--require-zero-gaps] PACKAGE")
+		return 2
+	}
+
+	dir := flags.Arg(0)
+	pkg, findings := load.Load(dir)
+	if len(findings) > 0 {
+		for _, f := range findings {
+			fmt.Fprintln(stderr, f)
+		}
+		return 1
+	}
+	expected, err := selectVectors(pkg, *selection)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	ids := make([]string, 0, len(expected))
+	for id := range expected {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+
+	cmd := exec.Command("go", "run", "./cmd/contract-test", "run", "--cli", *bin, "--json", "--only", strings.Join(ids, ","), dir)
+	cmd.Stderr = stderr
+	data, runErr := cmd.Output()
+	var report run.Report
+	if err := json.Unmarshal(data, &report); err != nil {
+		fmt.Fprintf(stderr, "invalid runner report: %v (runner: %v)\n", err, runErr)
+		return 1
+	}
+	out, err := classify(report, expected)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	out.print(stdout)
+
+	if runErr != nil {
+		var exit *exec.ExitError
+		if !errors.As(runErr, &exit) || exit.ExitCode() != 1 || (len(out.gaps) == 0 && len(out.failures) == 0) {
+			fmt.Fprintf(stderr, "unexpected runner status: %v\n", runErr)
+			return 1
+		}
+	}
+	if len(out.failures) > 0 || (*zeroGaps && len(out.gaps) > 0) {
+		return 1
+	}
+	return 0
+}
+
+func selectVectors(pkg *model.Package, selection string) (map[string]string, error) {
+	expected := map[string]string{}
+	for _, suite := range pkg.Suites {
+		for i := range suite.Vectors {
+			v := &suite.Vectors[i]
+			if v.CI != nil && !*v.CI {
+				continue
+			}
+			if selection == "http-only" && slices.ContainsFunc(v.Steps, func(s model.Step) bool { return s.Kind == "cli" }) {
+				continue
+			}
+			setup := suite.Setup
+			if v.Setup != nil {
+				setup = *v.Setup
+			}
+			chain, err := fixtures(pkg, setup)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", v.ID, err)
+			}
+			if _, duplicate := expected[v.ID]; duplicate {
+				return nil, fmt.Errorf("duplicate selected id %s", v.ID)
+			}
+			expected[v.ID], _ = run.Preflight(chain, v, run.Managed, runtime.GOOS)
+		}
+	}
+	if len(expected) == 0 {
+		return nil, errors.New("selection contains no CI vectors")
+	}
+	return expected, nil
+}
+
+func fixtures(pkg *model.Package, name string) ([]*model.Fixture, error) {
+	var chain []*model.Fixture
+	seen := map[string]bool{}
+	for name != "" {
+		f := pkg.Fixtures[name]
+		if f == nil || seen[name] {
+			return nil, fmt.Errorf("invalid fixture chain at %q", name)
+		}
+		seen[name] = true
+		chain = append(chain, f)
+		if f.Extends == nil {
+			break
+		}
+		name = *f.Extends
+		if name == "" {
+			return nil, errors.New("empty parent fixture")
+		}
+	}
+	slices.Reverse(chain)
+	return chain, nil
+}
+
+type classification struct {
+	passes, gaps, failures []run.VectorResult
+}
+
+func classify(report run.Report, expected map[string]string) (classification, error) {
+	var out classification
+	seen := map[string]bool{}
+	passed, failed, pending := 0, 0, 0
+	for _, v := range report.Results {
+		reason, ok := expected[v.ID]
+		if !ok || seen[v.ID] {
+			return out, fmt.Errorf("unexpected or duplicate result id %q", v.ID)
+		}
+		seen[v.ID] = true
+		switch v.Outcome {
+		case "passed":
+			passed++
+			out.passes = append(out.passes, v)
+		case "failed":
+			failed++
+			out.failures = append(out.failures, v)
+		case "pending":
+			pending++
+			if reason != "" && reason == v.Reason {
+				out.gaps = append(out.gaps, v)
+			} else {
+				out.failures = append(out.failures, v)
+			}
+		default:
+			return out, fmt.Errorf("%s: invalid outcome %q", v.ID, v.Outcome)
+		}
+	}
+	for id := range expected {
+		if !seen[id] {
+			return out, fmt.Errorf("missing result id %q", id)
+		}
+	}
+	if report.Total != len(seen) || report.Passed != passed || report.Failed != failed || report.Pending != pending {
+		return out, errors.New("runner summary does not match its results")
+	}
+	return out, nil
+}
+
+func (out classification) print(w io.Writer) {
+	for _, group := range []struct {
+		name    string
+		results []run.VectorResult
+	}{
+		{"passed", out.passes}, {"harness gaps", out.gaps}, {"product failures", out.failures},
+	} {
+		fmt.Fprintf(w, "%s (%d)\n", group.name, len(group.results))
+		for _, result := range group.results {
+			fmt.Fprintf(w, "  %s (%s)", result.ID, result.File)
+			if result.Reason != "" {
+				fmt.Fprintf(w, " — %s", result.Reason)
+			}
+			fmt.Fprintln(w)
+		}
+	}
+}

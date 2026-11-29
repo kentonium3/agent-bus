@@ -1,0 +1,498 @@
+package messaging
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/kentonium3/agent-bus/internal/api/op"
+	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/contract/shapetest"
+	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/santhosh-tekuri/jsonschema/v6"
+)
+
+const exampleProject = "example-project"
+
+var (
+	leadID      = exampleID('s', 1)
+	workerID    = exampleID('s', 2)
+	otherID     = exampleID('s', 3)
+	foreignID   = exampleID('s', 4)
+	exampleTime = time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
+)
+
+func exampleID(prefix byte, number int) string {
+	return fmt.Sprintf("%c-%026d", prefix, number)
+}
+
+type messagingTest struct {
+	t        *testing.T
+	store    *storage.Store
+	service  *Service
+	sessions map[string]core.SessionView
+	roles    map[string][]string
+}
+
+func newMessagingTest(t *testing.T) *messagingTest {
+	f := &messagingTest{
+		t: t, store: tempStore(t, Families(), nil),
+		sessions: map[string]core.SessionView{
+			leadID:    {ID: leadID, Agent: exampleID('a', 1), Project: exampleProject, Role: "lead", State: "idle"},
+			workerID:  {ID: workerID, Agent: exampleID('a', 2), Project: exampleProject, Role: "worker", State: "idle"},
+			otherID:   {ID: otherID, Agent: exampleID('a', 3), Project: exampleProject, Role: "worker", State: "idle"},
+			foreignID: {ID: foreignID, Agent: exampleID('a', 4), Project: "example-other", Role: "lead", State: "idle"},
+		},
+		roles: map[string][]string{"worker": {otherID, workerID}, "vacant": {leadID}},
+	}
+	f.service = New(f.store.Owner("messaging"), nil, Deps{
+		Members: &fakeMembers{
+			SessionFunc: func(_ *storage.Tx, id string) (core.SessionView, bool, error) {
+				session, ok := f.sessions[id]
+				return session, ok, nil
+			},
+			LiveInRoleFunc: func(_ *storage.Tx, project, role string) ([]string, error) {
+				if _, known := f.roles[role]; project != exampleProject || !known {
+					t.Fatalf("live lookup for unknown project or role %q / %q", project, role)
+				}
+				return f.roles[role], nil
+			},
+		},
+		Policy: &fakePolicy{RoleFunc: func(_ *storage.Tx, project, role string) (core.RoleEntry, bool, error) {
+			_, ok := f.roles[role]
+			return core.RoleEntry{}, ok && project == exampleProject, nil
+		}},
+	})
+	return f
+}
+
+func stamp(tx *storage.Tx) {
+	tx.SetNow(exampleTime)
+	tx.Change(storage.Change{By: "command", Name: "message.send", Actor: &leadID})
+}
+
+func (f *messagingTest) update(fn func(*storage.Tx) error) {
+	f.t.Helper()
+	if err := f.store.Update(func(tx *storage.Tx) error {
+		stamp(tx)
+		return fn(tx)
+	}); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+func (f *messagingTest) view(fn func(*storage.Tx) error) {
+	f.t.Helper()
+	if err := f.store.View(fn); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+func (f *messagingTest) generation() uint64 {
+	f.t.Helper()
+	var generation uint64
+	f.view(func(tx *storage.Tx) error {
+		generation = tx.Generation()
+		return nil
+	})
+	return generation
+}
+
+func principal(id string, grants ...string) op.Principal {
+	return op.Principal{Kind: op.Session, SessionID: id, Grants: grants}
+}
+
+func (f *messagingTest) operation(name string) op.Op {
+	f.t.Helper()
+	for _, definition := range f.service.messageOps() {
+		if definition.Name == name {
+			return definition
+		}
+	}
+	f.t.Fatalf("unknown operation %s", name)
+	return op.Op{}
+}
+
+func (f *messagingTest) call(name string, p op.Principal, body data, query map[string]string) (contract.Result, error) {
+	f.t.Helper()
+	definition := f.operation(name)
+	var raw json.RawMessage
+	if definition.Method == "POST" {
+		body["schema_version"] = 1
+		var err error
+		raw, err = json.Marshal(body)
+		if err != nil {
+			f.t.Fatal(err)
+		}
+		if _, refusal := contract.Decode(raw, definition.Shape); refusal != nil {
+			f.t.Fatalf("unexpected decoder refusal: %+v", refusal.Data)
+		}
+	}
+	run := f.store.View
+	if definition.Method == "POST" {
+		run = f.store.Update
+	}
+	var result contract.Result
+	err := run(func(tx *storage.Tx) error {
+		if definition.Method == "POST" {
+			stamp(tx)
+		}
+		// The HTTP pipeline enforces the descriptor grant before invoking Handle.
+		if definition.Grant != "" && !slices.Contains(p.Grants, definition.Grant) {
+			return contract.Refuse(contract.CodeForbidden).WithData(data{"capability": definition.Grant})
+		}
+		var err error
+		result, err = definition.Handle(&op.Call{Tx: tx, Now: tx.Now(), Principal: p, Body: raw, Query: query})
+		return err
+	})
+	return result, err
+}
+
+func (f *messagingTest) refused(name string, p op.Principal, body data, query map[string]string, code contract.Code, wantData any, command string) {
+	f.t.Helper()
+	generation := f.generation()
+	_, err := f.call(name, p, body, query)
+	var refusal *contract.Refusal
+	if !errors.As(err, &refusal) || refusal.Code != code || refusal.Command != command ||
+		!reflect.DeepEqual(refusal.Data, wantData) || refusal.Commit {
+		f.t.Fatalf("%s = %#v, want %s, data %#v, command %q without commit", name, err, code, wantData, command)
+	}
+	if after := f.generation(); after != generation {
+		f.t.Fatalf("refused %s advanced generation from %d to %d", name, generation, after)
+	}
+}
+
+func (f *messagingTest) ok(name string, p op.Principal, body data, query map[string]string) contract.Result {
+	f.t.Helper()
+	result, err := f.call(name, p, body, query)
+	if err != nil || result.Code != contract.CodeOK {
+		f.t.Fatalf("%s = %+v, %v", name, result, err)
+	}
+	return result
+}
+
+func (f *messagingTest) publish(kind string, recipients ...string) core.Published {
+	f.t.Helper()
+	var out core.Published
+	f.update(func(tx *storage.Tx) error {
+		var err error
+		out, err = f.service.publish(tx, core.NewMessage{
+			Project: exampleProject, Kind: kind, Sender: sessionSender(f.sessions[leadID]),
+			To: recipients, Recipients: recipients, Body: "Example message.",
+		})
+		return err
+	})
+	return out
+}
+
+func TestPublishAndReopen(t *testing.T) {
+	root := t.TempDir()
+	families := Families()
+	store, err := storage.Create(root, storage.Meta{Hat: "example", BusOrigin: "https://bus.example.test"}, families, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if store != nil {
+			store.Close()
+		}
+	})
+	service := New(store.Owner("messaging"), nil, Deps{})
+	workRef := "例 📨 {\"status\":\"opaque\"}\n\t e\u0301"
+	m := core.NewMessage{Project: exampleProject, Kind: "request", Body: "Example request.",
+		Sender: core.MessageSender{Kind: "session", Agent: exampleID('a', 1), Session: leadID, Role: "lead"},
+		To:     []string{workerID}, Recipients: []string{workerID, workerID}, WorkRef: &workRef}
+	var first core.Published
+	err = store.Update(func(tx *storage.Tx) error {
+		stamp(tx)
+		first, err = service.publish(tx, m)
+		return err
+	})
+	if err != nil || first.Sequence != 1 || len(first.Deliveries) != 1 {
+		t.Fatalf("first publish = %+v, %v", first, err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	store, err = storage.Open(root, families, storage.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	service = New(store.Owner("messaging"), nil, Deps{})
+	if err := store.Update(func(tx *storage.Tx) error {
+		stamp(tx)
+		loaded, ok, err := service.loadMessageByID(tx, first.ID)
+		if err != nil || !ok || loaded.WorkRef == nil || *messageView(loaded).WorkRef != workRef ||
+			!slices.Equal(loaded.Recipients, []string{workerID}) {
+			t.Fatalf("reopened message = %+v, %v", loaded, err)
+		}
+		raw, ok, err := service.owned.In(tx).Get("message_ids", []any{first.ID})
+		if err != nil || !ok || string(raw) != `{"schema_version":1,"target":1}` {
+			t.Fatalf("message id index = %s, %v", raw, err)
+		}
+		m.Project = "example-other"
+		second, err := service.publish(tx, m)
+		if err != nil || second.Sequence != 2 {
+			t.Fatalf("second publish = %+v, %v", second, err)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPublishAlert(t *testing.T) {
+	f := newMessagingTest(t)
+	for _, tc := range []struct{ rule, subject, body string }{
+		{core.RuleNotBegun, "Work not begun", "Assigned work has not been begun within the stall window."},
+		{core.RuleDeliveryStalled, "Stalled delivery", "A work delivery stalled because its holder lost live authority. Let the assignee resume or finish it, reconcile it, or cancel the work."},
+	} {
+		t.Run(tc.rule, func(t *testing.T) {
+			f.update(func(tx *storage.Tx) error {
+				before := tx.CurrentChange()
+				at := exampleTime.Add(time.Second)
+				event := core.AlertEvent{Rule: tc.rule, Delivery: exampleID('d', 1), Episode: 1}
+				id, err := f.service.PublishAlert(tx, exampleProject, leadID, event, at)
+				if err != nil {
+					return err
+				}
+				if tx.CurrentChange() != before || tx.Now() != exampleTime {
+					t.Fatal("alert did not restore transaction context")
+				}
+				message, ok, err := f.service.loadMessageByID(tx, id)
+				change := storage.Change{By: "rule", Name: tc.rule}
+				if err != nil || !ok || message.IntentSHA256 != nil || message.Kind != "alert" ||
+					message.Subject == nil || *message.Subject != tc.subject || message.Body != tc.body ||
+					message.Sender != (core.MessageSender{Kind: "system", Component: "manager"}) ||
+					message.Alert == nil || *message.Alert != event || message.LastChange != change ||
+					message.CreatedAt != contract.FormatTime(exampleTime) || !slices.Equal(message.To, []string{leadID}) {
+					t.Fatalf("alert message = %+v, %v", message, err)
+				}
+				return f.service.owned.In(tx).Scan("inbox", []any{leadID, message.Sequence}, func(key []any, _ []byte) error {
+					d, ok, err := f.service.loadDelivery(tx, key[2].(string))
+					if err != nil || !ok || d.LastChange != change || d.UpdatedAt != message.CreatedAt {
+						t.Fatalf("alert delivery = %+v, %v", d, err)
+					}
+					return nil
+				})
+			})
+		})
+	}
+}
+
+func sendBody(kind string, to ...string) data {
+	return data{"session": leadID, "project": exampleProject, "kind": kind, "to": to, "body": "Example question."}
+}
+
+func TestSendRefusals(t *testing.T) {
+	f := newMessagingTest(t)
+	for _, tc := range []struct {
+		name    string
+		body    data
+		grants  []string
+		code    contract.Code
+		data    any
+		command string
+	}{
+		{"msg-forbidden", sendBody("request", "role:operator"), nil, contract.CodeForbidden, data{"capability": "send"}, ""},
+		{"msg-send-membership-switch", data{"session": workerID, "project": "example-other", "kind": "request", "to": []string{"role:operator"}, "body": "Example."}, []string{"send"}, contract.CodeNotMember, data{"reason": "membership_changed"}, ""},
+		{"msg-kind-request", sendBody("request", "role:operator"), []string{"send"}, contract.CodeRequestInvalid, kindRefusalData(), "agent-bus work assign"},
+		{"msg-kind-reply", sendBody("reply", "role:operator"), []string{"send"}, contract.CodeRequestInvalid, kindRefusalData(), "agent-bus message reply"},
+		{"msg-kind-response", sendBody("response", "role:operator"), []string{"send"}, contract.CodeRequestInvalid, kindRefusalData(), "agent-bus message reply"},
+		{"msg-kind-program", sendBody("instruction_changed", "role:operator"), []string{"send"}, contract.CodeRequestInvalid, kindRefusalData(), ""},
+		{"msg-recipient-unknown", sendBody("question", workerID, exampleID('s', 99)), []string{"send"}, contract.CodeRecipientUnknown, data{"pointer": "/to/1"}, ""},
+		{"msg-unknown-role", sendBody("question", "role:unknown"), []string{"send"}, contract.CodeRecipientUnknown, data{"pointer": "/to/0"}, ""},
+		{"msg-role-vacant", sendBody("question", "role:vacant"), []string{"send"}, contract.CodeRoleVacant, nil, ""},
+		{"msg-recipient-project-scope", sendBody("question", foreignID), []string{"send"}, contract.CodeRecipientUnknown, data{"pointer": "/to/0"}, ""},
+		{"msg-self", sendBody("question", leadID), []string{"send"}, contract.CodeRequestInvalid, data{"pointer": "/to/0", "reason": "self_address"}, ""},
+		{"msg-operator-handoff", sendBody("question", workerID, "role:operator"), []string{"send"}, contract.CodeChoiceRequired, data{
+			"pointer": "/to/1", "choices": []data{{"number": 1, "label": "Ask the operator directly; the bus has no verified route to a human in slice 1", "command": nil, "approver": "operator"}},
+		}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f.refused("message.send", principal(leadID, tc.grants...), tc.body, nil, tc.code, tc.data, tc.command)
+		})
+	}
+}
+
+func kindRefusalData() data {
+	return data{"pointer": "/kind", "reason": "kind_not_allowed", "valid_kinds": []string{"question", "progress", "blocker"}}
+}
+
+func TestSendRoleSynonymAndIntent(t *testing.T) {
+	f := newMessagingTest(t)
+	body := sendBody("blocked", "role:worker", workerID)
+	result := f.ok("message.send", principal(leadID, "send"), body, nil)
+	message := result.Data.(data)["message"].(messageProjection)
+	deliveries := result.Data.(data)["deliveries"].([]map[string]string)
+	warnings := []contract.Code{contract.WarnKindSynonym}
+	if message.Kind != "blocker" || !slices.Equal(message.To, []string{"role:worker", workerID}) ||
+		len(deliveries) != 2 || deliveries[0]["recipient"] != workerID || deliveries[1]["recipient"] != otherID ||
+		!slices.Equal(result.Warnings, warnings) {
+		t.Fatalf("send = %+v", result)
+	}
+	body["to"] = []string{workerID, "role:worker"}
+	raw, err := json.Marshal(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	definition := f.operation("message.send")
+	if got := definition.Warnings(raw, result.Data); !slices.Equal(got, warnings) {
+		t.Fatalf("replay warnings = %v", got)
+	}
+	digest, err := contract.IntentSHA256(definition.Name, raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.view(func(tx *storage.Tx) error {
+		loaded, ok, err := f.service.loadMessageByID(tx, message.ID)
+		if err != nil || !ok || loaded.IntentSHA256 == nil || *loaded.IntentSHA256 != digest {
+			t.Fatalf("stored intent = %v, want %s (%v)", loaded.IntentSHA256, digest, err)
+		}
+		return nil
+	})
+}
+
+func TestSendSessionStates(t *testing.T) {
+	f := newMessagingTest(t)
+	for _, state := range []string{"left", "retired", "gone"} {
+		t.Run(state, func(t *testing.T) {
+			member := f.sessions[workerID]
+			member.State = state
+			f.sessions[workerID] = member
+			body := sendBody("question", workerID)
+			p := principal(leadID, "send")
+			if state == "gone" {
+				f.ok("message.send", p, body, nil)
+			} else {
+				f.refused("message.send", p, body, nil, contract.CodeRecipientUnknown, data{"pointer": "/to/0"}, "")
+			}
+		})
+	}
+}
+
+func TestReplyTargets(t *testing.T) {
+	f := newMessagingTest(t)
+	discussion := f.publish("question", workerID)
+	request := f.publish("request", workerID)
+	alert := f.publish("alert", workerID)
+	body := func(id string) data { return data{"reply_to": id, "body": "Example reply."} }
+	worker := principal(workerID, "respond")
+	f.refused("message.reply", principal(workerID), body(discussion.ID), nil, contract.CodeForbidden, data{"capability": "respond"}, "")
+	f.refused("message.reply", principal(otherID, "respond"), body(discussion.ID), nil, contract.CodeReplyTargetInvalid, nil, "")
+	f.refused("message.reply", worker, body(request.ID), nil, contract.CodeReplyTargetInvalid, nil, "agent-bus work finish")
+	f.refused("message.reply", worker, body(alert.ID), nil, contract.CodeReplyTargetInvalid, nil, "")
+	f.refused("message.reply", worker, body(exampleID('m', 99)), nil, contract.CodeReplyTargetInvalid, nil, "")
+
+	f.ok("message.ack", worker, data{"deliveries": []string{discussion.Deliveries[0].ID}}, nil)
+	member := f.sessions[leadID]
+	member.State = "left"
+	f.sessions[leadID] = member
+	result := f.ok("message.reply", worker, body(discussion.ID), nil)
+	message := result.Data.(data)["message"].(messageProjection)
+	deliveries := result.Data.(data)["deliveries"].([]map[string]string)
+	if message.Kind != "reply" || message.Subject != nil || message.ReplyTo == nil || *message.ReplyTo != discussion.ID ||
+		len(deliveries) != 1 || deliveries[0]["recipient"] != leadID {
+		t.Fatalf("reply = %+v", result)
+	}
+}
+
+const schemaPrefix = "urn:agent-bus:contract:"
+
+func assertRequestShape(t *testing.T, name string, shape *contract.Shape) {
+	t.Helper()
+	shapetest.AssertMatches(t, shape, schemaPrefix+"op.message."+name+".request:1")
+}
+
+func TestSendAndReplyShapes(t *testing.T) {
+	assertRequestShape(t, "send", sendShape)
+	assertRequestShape(t, "reply", replyShape)
+}
+
+func TestStoreShapes(t *testing.T) {
+	for _, family := range Families() {
+		name := strings.TrimPrefix(family.Name, "messaging/")
+		id := schemaPrefix + "store.messaging." + name + ":1"
+		t.Run(name, func(t *testing.T) {
+			switch name {
+			case "message_ids":
+				assertUnvectoredStoreShape(t, name, id, family.Shape, `{"schema_version":1,"target":1}`, "target")
+			case "deadlines":
+				assertUnvectoredStoreShape(t, name, id, family.Shape, `{"schema_version":1}`, "schema_version")
+			case "obligations":
+				raw := fmt.Sprintf(`{"schema_version":1,"id":"example","revision":1,"generation":1,
+					"created_at":"2000-01-01T00:00:00.000Z","updated_at":"2000-01-01T00:00:00.000Z",
+					"last_change":{"by":"command","name":"work.assign","actor":null},
+					"request":%q,"assignee":%q,"requester":%q,"state":"open","delivery":%q,"cancel_requested":false,"reply":null}`,
+					exampleID('m', 1), workerID, leadID, exampleID('d', 1))
+				assertUnvectoredStoreShape(t, name, id, family.Shape, raw, "state")
+			default:
+				shapetest.AssertMatches(t, family.Shape, id)
+			}
+		})
+	}
+}
+
+// The frozen vectors contain no standalone records for these families.
+// Compare local samples directly against their frozen schemas.
+func assertUnvectoredStoreShape(t *testing.T, name, id string, shape *contract.Shape, raw, field string) {
+	t.Helper()
+	compiler := jsonschema.NewCompiler()
+	dir := filepath.Join("..", "..", "docs", "design", "slice-1-contracts", "schemas")
+	for url, path := range map[string]string{
+		schemaPrefix + "common:1": "common.schema.json",
+		id:                        filepath.Join("store", "messaging-"+name+".schema.json"),
+	} {
+		file, err := os.Open(filepath.Join(dir, path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		doc, err := jsonschema.UnmarshalJSON(file)
+		if closeErr := file.Close(); err == nil {
+			err = closeErr
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := compiler.AddResource(url, doc); err != nil {
+			t.Fatal(err)
+		}
+	}
+	schema, err := compiler.Compile(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, err := jsonschema.UnmarshalJSON(strings.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(want bool) {
+		t.Helper()
+		encoded, err := json.Marshal(value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, refusal := contract.Decode(encoded, shape)
+		schemaErr := schema.Validate(value)
+		if (refusal == nil) != want || (schemaErr == nil) != want {
+			t.Fatalf("shape = %v, schema = %v, want valid=%v for %s", refusal, schemaErr, want, encoded)
+		}
+	}
+	check(true)
+	member := value.(map[string]any)
+	old := member[field]
+	member[field] = false
+	check(false)
+	delete(member, field)
+	check(false)
+	member[field], member["unknown"] = old, true
+	check(false)
+}
