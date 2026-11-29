@@ -1,0 +1,84 @@
+package api
+
+import (
+	"testing"
+
+	"github.com/kentonium3/agent-bus/internal/api/op"
+	"github.com/kentonium3/agent-bus/internal/platform"
+)
+
+func TestTransportTable(t *testing.T) {
+	store := tempStore(t, Families(), nil)
+	app := wire(store, platform.SystemClock{}, testOrigin, "example")
+	table := routes(append(healthOps(), app.Ops...))
+	for _, row := range []struct {
+		name, method, path string
+		ok                 int
+	}{
+		{"health.live", "GET", "/v1/health/live", 200},
+		{"health.ready", "GET", "/v1/health/ready", 200},
+		{"identity.issue", "POST", "/v1/identity/issue", 201},
+		{"identity.register", "POST", "/v1/identity/register", 201},
+		{"identity.revoke", "POST", "/v1/identity/revoke", 200},
+		{"governance.plan", "POST", "/v1/governance/plan", 200},
+		{"governance.publish", "POST", "/v1/governance/publish", 200},
+		{"project.configure", "POST", "/v1/project/configure", 200},
+		{"session.join", "POST", "/v1/session/join", 200},
+		{"governance.acknowledge", "POST", "/v1/governance/acknowledge", 200},
+		{"session.refresh", "POST", "/v1/session/refresh", 200},
+		{"session.leave", "POST", "/v1/session/leave", 200},
+		{"session.status", "GET", "/v1/session/status", 200},
+		{"session.remove", "POST", "/v1/session/remove", 200},
+		{"observation.report", "POST", "/v1/observation/report", 200},
+		{"message.send", "POST", "/v1/message/send", 201},
+		{"message.reply", "POST", "/v1/message/reply", 201},
+		{"message.read", "GET", "/v1/message/read", 200},
+		{"message.ack", "POST", "/v1/message/ack", 200},
+		{"message.plan", "GET", "/v1/message/plan", 200},
+		{"message.delivery", "GET", "/v1/message/delivery", 200},
+		{"message.reconcile", "POST", "/v1/message/reconcile", 200},
+		{"work.assign", "POST", "/v1/work/assign", 201},
+		{"work.begin", "POST", "/v1/work/begin", 200},
+		{"work.finish", "POST", "/v1/work/finish", 200},
+		{"work.cancel", "POST", "/v1/work/cancel", 200},
+		{"work.read", "GET", "/v1/work/read", 200},
+		{"project.roster", "GET", "/v1/project/roster", 200},
+	} {
+		got, exists := table[row.path]
+		if !exists {
+			// Component stubs can omit their operations until integration.
+			continue
+		}
+		if got.Name != row.name || got.Method != row.method || got.OK != row.ok {
+			t.Errorf("%s: got %s %s %d", row.path, got.Name, got.Method, got.OK)
+		}
+		delete(table, row.path)
+	}
+	if len(table) != 0 {
+		t.Fatal("a registered route does not match the Transport table")
+	}
+}
+
+func TestInvalidRouteDescriptors(t *testing.T) {
+	valid := testOp("example.some_verb", "POST", op.Operator)
+	if got := routes([]op.Op{valid})["/v1/example/some-verb"]; got.Name != valid.Name {
+		t.Fatal("verb underscore was not translated")
+	}
+	for name, mutate := range map[string]func(*op.Op){
+		"duplicate": func(*op.Op) {},
+		"method":    func(o *op.Op) { o.Method = "" },
+		"shape":     func(o *op.Op) { o.Shape = nil },
+		"handler":   func(o *op.Op) { o.Handle = nil },
+	} {
+		t.Run(name, func(t *testing.T) {
+			defer func() {
+				if recover() == nil {
+					t.Fatal("invalid descriptor accepted")
+				}
+			}()
+			candidate := valid
+			mutate(&candidate)
+			routes([]op.Op{valid, candidate})
+		})
+	}
+}
