@@ -128,10 +128,10 @@
       "criterion_id": "FR-013",
       "description": "Verify FR-013 is satisfied",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "evidence": "WP07 approved: stricter checks exposed no frozen vector (vector fixes: none; slice-1 validate 0 errors); lane-h go test -count=1 ./... green 2026-11-29",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-11-29T07:58:57.530493+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     },
     {
