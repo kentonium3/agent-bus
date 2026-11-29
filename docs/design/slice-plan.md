@@ -83,6 +83,8 @@ charter's standing approval covers), not a contract vector.
 
 ## Sequence
 
+Superseded by fix forward (program charter §9 item 15, 2026-11-28); removed in phase 6.
+
 | Slice | Goal | Depends on | Vehicle | Model (charter section 5) |
 |---|---|---|---|---|
 | **1** | Walking skeleton: one server and store, join, send, read, one lead and one worker, the seven core semantics, on its own root and hat | the approved design | full spec-kitty mission | Codex for implementation and tests; Claude Opus for the lead's design judgment and the final mission review; per-WP review cross-vendor |
@@ -365,6 +367,8 @@ with a positive vector, and every other slice-1 vector must still pass.
     check, roll back; the delivery is still pending and the obligation open.
 
 ### Slice 7: cutover (phase 6)
+
+Superseded by fix forward (program charter §9 item 15, 2026-11-28); removed in phase 6.
 
 - **Surfaces:** `controller migrate` with an explicit source (the one-time
   import), `cutover inspect`, `snapshot`, `verify`, `restore`, `remove`.

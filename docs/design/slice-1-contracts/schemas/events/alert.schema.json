@@ -9,7 +9,8 @@
         "delivery_stalled",
         "handover_uncertain",
         "not_begun"
-      ]
+      ],
+      "description": "handover_uncertain is reserved for the deferred handover facet and is never raised in slice 1."
     },
     "delivery": {
       "$ref": "urn:agent-bus:contract:common:1#/$defs/delivery_id"
@@ -26,7 +27,8 @@
     },
     "episode": {
       "type": "integer",
-      "minimum": 1
+      "minimum": 1,
+      "description": "1 for the first episode of a rule and delivery; the next episode is the previous plus 1."
     }
   },
   "required": [

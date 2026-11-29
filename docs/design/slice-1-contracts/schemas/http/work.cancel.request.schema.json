@@ -11,13 +11,13 @@
       "$ref": "urn:agent-bus:contract:common:1#/$defs/message_id"
     },
     "force": {
-      "const": true
+      "const": true,
+      "description": "Required unless the delivery is pending and was never begun (claim_epoch 0)."
     }
   },
   "required": [
     "schema_version",
-    "request",
-    "force"
+    "request"
   ],
   "additionalProperties": false
 }

@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:op.work.finish.request:1",
+  "title": "work.finish request body, version 1",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "request": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/message_id"
+    },
+    "outcome": {
+      "enum": [
+        "completed",
+        "failed"
+      ]
+    },
+    "body": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/text"
+    },
+    "evidence": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/evidence"
+    }
+  },
+  "required": [
+    "schema_version",
+    "request",
+    "outcome",
+    "body"
+  ],
+  "additionalProperties": false
+}

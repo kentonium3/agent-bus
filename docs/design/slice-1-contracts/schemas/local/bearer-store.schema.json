@@ -167,6 +167,17 @@
           },
           "bearer": {
             "type": "string"
+          },
+          "replaces_session": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
+              }
+            ],
+            "description": "The session whose bearer this pending secret replaces when the join returns joined with that session (a rejoin with continuity); null for a first join and for other kinds."
           }
         },
         "required": [
@@ -175,7 +186,8 @@
           "intent",
           "conversation_ref",
           "scope",
-          "bearer"
+          "bearer",
+          "replaces_session"
         ],
         "additionalProperties": false
       }

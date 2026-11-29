@@ -1,0 +1,30 @@
+{
+  "entries": [
+    {
+      "created_at": "2026-11-28T20:09:44.436580Z",
+      "decision_id": "01M8HWEA7MEXWAQT7B28HJABRV",
+      "final_answer": "confirm: the orchestrator's mission input is the authority for content; the lead ruled F1-F12 (F9 extended with superseded notes in data-model.md and slice-plan.md); no further discovery is needed",
+      "input_key": "intent_confirmation",
+      "mission_id": "01M8HWBH43VAGTF7ZG809RHFD3",
+      "mission_slug": "slice-1-contracts-01M8HWBH",
+      "opened_by": "cli",
+      "options": [
+        "confirm",
+        "revise",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "Confirm the Intent Summary and extracted FR/NFR/C set from the drafted mission input and the lead's fork rulings F1-F12 (with the F9 note extension)?",
+      "rationale": null,
+      "resolved_at": "2026-11-28T20:09:45.790042Z",
+      "resolved_by": null,
+      "slot_key": "specify.intent.confirm",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    }
+  ],
+  "mission_id": "01M8HWBH43VAGTF7ZG809RHFD3",
+  "version": 1
+}

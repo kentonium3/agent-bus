@@ -14,6 +14,7 @@
         "code": {
           "enum": [
             "ok",
+            "choice_required",
             "recipient_unknown",
             "role_vacant",
             "session_expired",

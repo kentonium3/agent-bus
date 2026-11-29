@@ -31,12 +31,12 @@ requires reading them.
 
 | Path | Holds |
 |---|---|
-| `catalogue.json` | The 40 catalogue codes slice 1 can emit (status, exit, HTTP status, retry, fixed message, fixed next-step text, owner) and the 5 warning codes with their fixed messages. A subset of the contract standard's 59-code catalogue. |
-| `surfaces.md` | Transport, authentication, the check order, every operation's rules, the CLI, the wake channel (`agent-bus attach`), the terminal backend, local files and the stored-record layout. |
-| `contract-tests.md` | Hand-maintained index: one black-box test per vector, with the codes it asserts; a script test checks it lists every vector once. |
+| `catalogue.json` | The 37 catalogue codes slice 1 can emit (status, exit, HTTP status, retry, fixed message, fixed next-step text, owner) and the 5 warning codes with their fixed messages. A subset of the contract standard's 59-code catalogue. |
+| `surfaces.md` | Transport, authentication, the check order, every operation's rules, the CLI, the wake channel (`agent-bus attach`), local files and the stored-record layout. |
+| `contract-tests.md` | Hand-maintained index: one black-box test per vector, with the codes it asserts; the index check in `contract-test validate` checks it lists every vector once. |
 | `schemas/common.schema.json` | Shared definitions (`urn:agent-bus:contract:common:1`). |
 | `schemas/envelope.schema.json` | The one result envelope (`urn:agent-bus:contract:envelope:1`). It binds each code to its catalogue status, message and next-step text. |
-| `schemas/http/<operation>.request.schema.json` | Request body (POST) or query object (GET) of each of the 35 server operations. |
+| `schemas/http/<operation>.request.schema.json` | Request body (POST) or query object (GET) of each of the 28 server operations. |
 | `schemas/http/<operation>.response.schema.json` | The envelope each server operation returns, success and refusal; `http.unresolved` covers unknown routes. |
 | `schemas/http/error.schema.json` | Any non-2xx body. |
 | `schemas/cli/<operation>.response.schema.json` | What the CLI writes to stdout under `--json` for each CLI command: the server operation's envelope plus the client-side codes and the local `--discard` result; and the local operations `controller.configure`, `controller.run`, `install.configure`, `cli.unresolved`. Operations with no CLI command have no CLI schema. |
@@ -45,16 +45,17 @@ requires reading them.
 | `schemas/store/<bucket>-<family>.schema.json` | Every stored record family of slice 1 (28 families). |
 | `schemas/local/*.schema.json` | Machine files: client configuration, bearer store, attempt record, the bus root's endpoint file, the per-conversation wake configuration. |
 | `schemas/vector.schema.json` | The format of every file under `vectors/`. |
-| `vectors/fixtures/*.json` | Five setups the vectors start from. |
-| `vectors/*.json` | 22 suites, 214 vectors (counted from the files, WP18 round 2). |
+| `vectors/fixtures/*.json` | Four setups the vectors start from. |
+| `vectors/*.json` | 20 suite files, 20 suites and 213 vectors. |
+| `../slice-4-contracts/` | The deferred headless-launch package (seats, handover, terminal backend), moved out of slice 1 |
 
 ## What a test runs against
 
 - **One binary**, `agent-bus`, built for the platform under test. It runs as the
   server (`agent-bus controller run`), as the CLI, and as the per-conversation
-  wake channel (`agent-bus attach`, started by the fake provider in the
-  `cli-start` vectors). Elsewhere the harness sends the wake channel's HTTP
-  writes itself, exactly as the wake channel would.
+  wake channel (`agent-bus attach`, started by the fake provider from the
+  per-conversation wake configuration written by `install configure`).
+  Elsewhere the harness sends the wake channel's HTTP writes directly.
 - **A fresh bus root** per vector, configured by the `root` fixture. Nothing is
   shared between vectors.
 - **One temporary home per actor.** Actors are `operator`, `lead`, `worker`,
@@ -66,58 +67,20 @@ requires reading them.
   server's certificate is for `bus.example.test`; clients dial the configured
   `connect` address and verify the name and the pinned trust root. No DNS entry
   is needed.
-- **Platform.** Linux, with the slice's one supported pair: the Claude Code
-  provider adapter with the terminal backend. File modes are POSIX modes.
-
-### Launch host prerequisites (WP18 FR-02)
-
-The vectors stand in for the seat machine's accounts with the fake account
-switch, so they need none of the following. A real `agent-bus start` (and
-slice 1's live check, slice plan done criterion 5) needs all four on the seat
-machine, and creating them is a host decision for the program owner, outside
-the product ([surfaces.md, `agent-bus start`](surfaces.md#cli)):
-
-1. **A launch account**, `<launch_account>`: a second OS account, distinct
-   from the operator's, with its own home and `$XDG_CONFIG_HOME`, and
-   `agent-bus` on its `PATH`.
-2. **A non-prompting account switch**: for the default `sudo`, a sudoers
-   rule letting the operator's account run, as `<launch_account>` and with no
-   password, one command only: `agent-bus launch-child`. Its modes are the
-   dispatch, `--check`, `--probe` (the terminal's `has-session`), `--attach`
-   (the operator reaches the provider's consent prompt) and `--sign-in` (the
-   operator signs the provider in as the launch account).
-3. **A provider login for the launch account**: the provider signed in once
-   as `<launch_account>`; the operator's own login does not carry over.
-4. **A usable workspace**: the seat's `workspace` is a directory
-   `<launch_account>` can enter, read and write.
-
-`agent-bus start` checks all four before it reserves anything
-(`launch-child --check`, which also runs the probe once as the launch
-account) and refuses with three distinct codes: `prerequisite_missing`
-for something to install (`data.program` `account_switch` or `terminal` or
-`provider`, including a terminal that cannot answer its probe),
-`choice_required` for the operator to sign the provider in as the launch
-account (`launch-child --sign-in`), and `unsafe_location` (`data.role`
-`workspace`) for a path to repair. A seat with no workspace gets the
-workspace `choice_required` without any probe, and a failed seat lookup is
-written as a `seat.start` result. Vectors `start-no-multiplexer`,
-`start-probe-denied`, `start-provider-logged-out`, `start-workspace-unusable`,
-`start-workspace-unset` and `start-unknown-seat`.
+- **Platform.** Linux with the Claude Code provider adapter. File modes are POSIX modes.
 
 ## The harness
 
-The harness is the test program, not part of the product. It provides:
+The test harness provides the following components.
 
 | Part | Behaviour |
 |---|---|
-| **HTTP client** | Sends HTTP steps to the server's listen address with TLS verified against the bus root's trust root, `Host: bus.example.test:8443`, `Content-Type: application/json` on POST, and `Authorization: Bearer <secret>` when the step names a bearer. It never follows redirects. |
+| **HTTP client** | Sends HTTP steps to the server's listen address with TLS verified against the bus root's trust root, `Host: bus.example.test:8443`, `Content-Type: application/json` on POST unless the step sets `omit_content_type`, and `Authorization: Bearer <secret>` when the step names a bearer. It never follows redirects. |
 | **Relay** | A TLS relay on `relay.connect` presenting the server's own certificate and key from the bus root, forwarding to the server. Every actor's CLI configuration points `connect` at it. Its fault modes are set by `relay`. It counts the HTTP requests it decoded since the last `relay_reset_count`. |
 | **Heartbeats** | Background loops started by `heartbeat`. Each round, as the actor's current session: `session refresh` with no presence and a fresh Idempotency-Key (when `refresh`), and `observation report` of `wake_readiness` with the stated value, a fresh observation id, `observed_at` from the harness clock and `interval_seconds` 2, sent **without** an Idempotency-Key (when `readiness` is not null); and `message read` with `wait_seconds` 0 and no Idempotency-Key (when `read`), standing for a conversation's own reads. Failures are ignored. `heartbeat_stop` returns only after any in-flight call has finished. |
-| **Harness clock** | Every time the harness produces (`set_time`, heartbeat `observed_at`) is UTC with millisecond precision and strictly later than every time it produced before in the same vector. |
-| **Fake account switch** | The executable the operator's configuration names as `account_switch_program` (`write_cli_state` with `programs: "fake"`). Invoked as `-n -u <account> -- <command...>` (a dispatch, a probe, or `launch-child --check`), it runs the command with the environment of the actor whose account `<account>` names (`example-account-<actor>`: that actor's `HOME`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and `PATH`, nothing else), passing stdin through; any other account exits 1. It is the only place the harness changes accounts, so the boundary a vector exercises is the product's. |
-| **Fake terminal program** | An executable each actor's configuration names as `terminal_program` (`write_cli_state` with `programs: "fake"`). It records every argv and the account it ran as, and implements `new-session` and `has-session` as surfaces.md, Terminal backend, describes. `new-session` runs the provider command detached, with the environment it was itself started with (the launch account's, through the account switch) plus the `-e` variables, and exits 0; in mode `hold` it waits for `fake_terminal_release` before starting the provider and exiting. It counts the backend sessions it created. |
-| **Fake provider program** | The executable named as `provider_program` (variable `provider.program`). It answers the Claude Code adapter's login probe (surfaces.md, `agent-bus start`; its exact argv is pinned with OI-59) with exit 0, signed in, unless its actor was written with `programs: "logged_out"`, when it exits 1. Started with `--session-id <conversation ref> --mcp-config <file> --dangerously-load-development-channels server:agent-bus`, it reads the file, starts the command and args it names (the `agent-bus attach` process) on its own stdio, sends MCP `initialize` (protocol `2025-06-18`) and `notifications/initialized`, records every notification it receives, reports its launch id and conversation reference to the harness, and, when its first `notifications/claude/channel` notification arrives (the instructions; see surfaces.md, the wake channel), binds `<into>.intent`, `<into>.digest` and `<into>.nonce` from its `params.meta`, checks that its `params.content` ends with exactly the acknowledge command those values and the conversation make, and lets the harness run `on_launch` (with the launched provider's `-e` variables, including `AGENT_BUS_LAUNCH_PROOF_FILE`, in the environment of its CLI steps, as the conversation's own commands would have them), and runs until the vector ends. |
-| **Provider double** | An external-handover provider stand-in for `provider_handover`: it applies an effect the first time it receives an effect key and reports `duplicate` for that key afterwards. It counts effects per key. |
+| **Harness clock** | The harness clock base is UTC with millisecond precision and strictly later than every value it produced before in the same vector. A `set_time` value is that base plus `offset_seconds`, so a negative offset may be earlier than an earlier harness time. |
+| **Fake provider program** | The executable named by `provider.program` reports its configured `version` for the `install configure` provider check. The `fake_provider` action starts it with `--mcp-config <wake_config>`. It reads the configuration, starts its `command` and `args` (the `agent-bus attach` process) on stdio, sends MCP `initialize` (protocol `2025-06-18`) and `notifications/initialized`, and records channel notifications. For the first `notifications/claude/channel` notification it checks that `params.content` ends with the acknowledge command built from the conversation reference and the intent, digest and nonce in `params.meta`. It records live-session confirmation notifications without automatically running the confirmation command. The provider runs until the vector ends. |
+| **Provider double** | By default it applies an effect the first time it receives an effect key and answers `duplicate` on later handovers with that key. With `dedup: false` it applies every handover and never answers `duplicate`. It counts effects per key. With `result: failed` it records a failed effect and issues a failure receipt. |
 | **Proxy** | An HTTP CONNECT proxy started by `proxy_start` that counts connections. |
 | **Store access** | With the server stopped, the harness opens `<root>/store.db` (bbolt; see surfaces.md, Stored records) to read records for `store` steps and write records for `store_write` steps. |
 
@@ -129,10 +92,10 @@ times) through **variables** such as `worker.session` or `m.q`.
 | Source | Names | Value |
 |---|---|---|
 | Harness-provided before the first step | `root` (bus root path, not yet created), `server.listen` (`localhost:<free port>`), `other.listen` (another free port), `relay.connect` (`localhost:<relay port>`), `missing.root` (a path that does not exist), `loose.root`, `closed.addr` (`localhost:<a port nothing listens on>`), `workspace.dir` (an existing absolute directory, the approved workspace), `provider.program` (the fake provider's absolute path), `worker.keyfile`, `worker.keyfile2`, `worker4.regfile` (paths for `write_file`) | as stated |
-| Secrets | any name ending in `bearer` or `proof`, optionally followed by digits (`lead.session_bearer`, `worker.session_bearer3`, `launch.1.proof`) | generated on first use: 32 random bytes, base64url without padding. Never printed. A `<launch>.proof` variable is the launch proof the harness sends for that launch on `seat.start` (as its SHA-256) and `session.join`; the CLI generates its own. |
+| Secrets | Any name ending in `bearer` or `proof`, optionally followed by digits (`lead.session_bearer` or `worker.session_bearer3`) | Generated on first use as 32 random bytes, base64url without padding. Never printed. |
 | Derived | `sha256:<secret>` in a `subst` value | the lowercase hex SHA-256 of the secret's UTF-8 bytes |
 | Minted | any name starting with `o.` | generated on first use: a fresh observation id, `o-` plus 26 characters from `0-9a-z` |
-| Bound | `bind` in an expectation; `into` in a harness action | taken from the actual output. `on_launch` binds `<into>` (the launch id), `<into>.conv` (the conversation reference) and, from the first channel notification, `<into>.intent`, `<into>.digest` and `<into>.nonce`. |
+| Bound | `bind` in an expectation and `into` in a harness action | Taken from the actual output. `fake_provider` binds `<into>.conv` from the wake configuration and `<into>.intent`, `<into>.digest` and `<into>.nonce` from the first instructions notification. The conversation binding is available after configuration is read and the notification bindings are available to subsequent steps after that notification is recorded. |
 
 Inside a vector file a variable's position holds a schema-valid
 **placeholder** (for example `s-example0000000000000000004`, a 64-digit hex
@@ -140,6 +103,10 @@ string starting with 56 zeros, `2000-01-01T00:00:00.000Z`, `/example/path`, or
 `00000000-0000-4000-8000-000000000012` for a conversation reference). The
 runner never compares or sends a placeholder: it replaces it as `subst`,
 `vars`, `templates`, `differs`, `bind` and `ignore` direct.
+
+The literal `example` infix is reserved for vector placeholders. A conforming
+server or CLI never mints an identifier, reference or secret containing it.
+The runner checks every bound value at run time.
 
 ## Vector files
 
@@ -153,7 +120,8 @@ Every file under `vectors/` validates against `urn:agent-bus:contract:vector:1`.
   `id`, `title`, `cites`, `steps`, and optionally `setup`, `ci` (`false` for a
   fault rehearsal) and `note`.
 - **Steps** are one of `http`, `cli`, `harness`, `store`, `store_write`. Any
-  step may carry `subst` and `note`.
+  step may carry `subst` and `note`. A CLI step may have a `label` unique
+  within the vector, including its nested steps.
 
 | Fixture | Extends | After it |
 |---|---|---|
@@ -161,19 +129,25 @@ Every file under `vectors/` validates against `urn:agent-bus:contract:vector:1`.
 | `project` | `root` | A registration key (`reg.bearer`, max 10); agents `lead`, `worker`, `reviewer` registered (`<actor>.agent`, `<actor>.base`, `<actor>.base_bearer`); `example-project` created and its policy published at revision 1 (`project_digest`, `lead.digest`, `reviewer.digest`, `worker.digest`). Roles: `lead` (limit 1, capacity 0, needs approval; grants `send`, `respond`, `assign`, `roster`, `remove`, `reconcile`, `observe`), `reviewer` (limit 1, capacity 0, **no grants**), `worker` (limit 3, capacity 2; grants `send`, `respond`, `work`, `observe`, `wake`, `reconcile`). |
 | `team` | `project` | `lead`, `worker`, `reviewer` joined (`<actor>.session`, `<actor>.session_bearer`, `<actor>.intent`); first readiness report for `worker`; heartbeats: `worker` with readiness `ready`, `reviewer` refresh only, and `lead` **reads only** (WP18 FR-01: an interactively joined slice-1 lead has no wake channel, so it reports no readiness and stays live through its own reads, as the product does). |
 | `team_cli` | `team` | CLI state (client configuration and bearer store) for `lead`, `worker`, `reviewer`. |
-| `seated` | `team` | Seat `example-seat` (role `worker`, machine `example-machine-worker2`, workspace `workspace.dir`) started (`launch.1`, `launch.1.conv`); `worker2` joined through the launch; the seat is `ready`; `worker2` heartbeats with readiness. |
 
-Conversation references are `example-conv-<actor>`, except launched
-conversations, whose reference the server mints. Machines are
-`example-machine-<actor>`; the model is `example-model`.
+Fixtures can stand in for conversation references with `example-conv-<actor>`.
+When given a conversation destination, `install configure` mints a random
+conversation reference locally and writes it into that conversation’s MCP
+configuration. The `root` fixture configures only the account and mints no
+conversation reference. Machines are `example-machine-<actor>` and the model
+is `example-model`.
 
 ## Running a step
 
 1. **Substitute.** For each `subst` entry, a JSON pointer into the step (for
    example `/http/body/to/0`, `/cli/argv/5`, `/harness/args/path`) is replaced
-   by the variable's value; `sha256:<secret>` substitutes its SHA-256;
+   by the variable's value. `sha256:<secret>` substitutes its SHA-256.
    `template:<text>` substitutes the text with each `{name}` replaced. A
    variable bound from an integer substitutes as an integer.
+   `unix_ms:<variable>` converts an RFC 3339 variable to an integer of Unix
+   milliseconds.
+
+   `argv:<variable>` expands in place of exactly one array element and keeps the arguments after it. The variable holds a command in the documented join grammar (`agent-bus session join --conversation <C> --project <P> --role <R> --from-intent <J>`, surfaces.md); the runner validates it against that grammar, splits it on single spaces (its tokens never contain spaces), and calls the configured binary directly in place of `agent-bus`, with no shell.
 2. **Act.**
    - `http`: send `method` to `path` with `query` (URL query parameters in the
      order given; an array value repeats the parameter), `body` (any valid
@@ -181,7 +155,8 @@ conversations, whose reference the server mints. Machines are
      `Idempotency-Key` when `idempotency_key` is not null. `auth`:
      `{"bearer": <variable>}`, `{"literal": <text>}`, or `null` for none.
      `pad_to_bytes`: add a member `padding` of `x` characters so the body is
-     exactly that many bytes.
+     exactly that many bytes. The step-level `omit_content_type: true` sends
+     the POST with no `Content-Type` header.
    - `cli`: run `argv` as the actor, with `stdin_text` then end of file, or
      with stdin held open (`stdin_hold`), plus `env`. `signal` sends the named
      signal `after_seconds` after start, or, with `on: "relay_reply"`, once the
@@ -202,12 +177,13 @@ conversations, whose reference the server mints. Machines are
 headers that must be present with exactly that value, except `*` (present)
 and `=retry_after_seconds` (equal to the body's `retry_after_seconds`).
 `Content-Type: application/json` is required on every response and is not
-repeated. `elapsed_min_seconds`: the response arrived no sooner than that.
+repeated. `elapsed_min_seconds` applies to HTTP and CLI steps. The response or CLI
+completion must occur no sooner than that many seconds after the step starts.
 
 **CLI steps.** `expect.exit` is the exit code. stdout must hold exactly one
-JSON document and one newline, compared with `expect.body`. stderr is never
-compared, except `stderr_not_contains`. `{"killed": true}` expects the process
-to have been ended by its `signal`. `{"exit": 1, "stdout_closed": true}`
+JSON document and one newline, compared with `expect.body`. The harness checks
+CLI stderr through `stderr_not_contains` and `stderr_assert` only.
+`{"killed": true}` expects the process to have been ended by its `signal`. `{"exit": 1, "stdout_closed": true}`
 expects exit 1 and nothing else.
 
 **Body comparison.** The actual document must equal `expect.body` exactly (the
@@ -231,7 +207,7 @@ matches `key_parts` (`null` matches any part). Exactly `count` records must
 match, compared with `records` in key order by the body rules. Every record
 must validate against its family schema.
 
-**Background steps.** Steps run by `background`, `schedule` and `on_launch`
+**Background steps.** Steps run by `background` and `schedule`
 are checked like any other step when they finish; a failure there fails the
 vector. `join_background` waits for a background group to finish.
 
@@ -250,26 +226,23 @@ vector. `join_background` waits for a background group to finish.
 | `loosen_config_dir` | `actor`, `mode` | chmod the actor's `$XDG_CONFIG_HOME/agent-bus`. |
 | `heartbeat` | `actor`, `refresh`, `readiness`, `every_seconds`, optional `read` (default false) | Start (or replace) the actor's heartbeat. |
 | `heartbeat_stop` | `actor` | Stop it, after any in-flight call. |
-| `set_time` | `into`, `offset_seconds` | Bind the harness clock plus the offset (RFC 3339, three fractional digits, `Z`). With offset 0 the value is strictly later than any earlier harness time. |
-| `relay` | `mode`, `match` (`method`, `path`, optional `idempotency_key`: `present`), `times`, mode arguments | Arm the relay for the next `times` matching requests: `drop_reply` (forward; close the client connection when the server's reply arrives, without sending it); `respond` (do not forward; send `response`); `forward_then_respond` (forward, discard the reply, send `response`); `hold_then_drop` (accept, do not forward, close after `release_after_seconds`); `hold_reply` (forward; hold the reply until the client goes away). `response`: `status`, optional `headers`, and `body`, `body_text` or `body_bytes` (that many `x`). Unmatched requests pass through. |
+| `set_time` | `into`, `offset_seconds` | Bind the harness clock base plus the offset (RFC 3339, three fractional digits, `Z`). The base advances each time the harness uses it. |
+| `relay` | `mode`, `match` (`method`, `path`, optional `idempotency_key`: `present`), `times`, mode arguments | Arm the relay for the next `times` matching requests: `drop_reply` (forward; close the client connection when the server's reply arrives, without sending it); `respond` (do not forward; send `response`); `forward_then_respond` (forward, discard the reply, send `response`); `hold_then_drop` (accept, do not forward, close after `release_after_seconds`); `hold_reply` (forward and hold the reply until the client goes away), or `partial_write` (read `after_bytes` bytes of the matching request from the client, forward none and close the client connection without replying). `after_bytes` is an integer of at least 1 and defaults to 1. `response`: `status`, optional `headers`, and `body`, `body_text` or `body_bytes` (that many `x`). Unmatched requests pass through. |
 | `relay_reset_count` / `relay_assert` | — / `requests` | Reset, or assert, the relay's request count. |
 | `proxy_start` / `proxy_assert` | `into` / `connections` | Start the proxy and bind its URL; assert its connection count. |
 | `replace_trust_root` | `actor` | Replace the actor's trust-root file with an unrelated root. |
 | `set_cli_connect` | `actor`, `connect` | Rewrite `connect` in the actor's client configuration. |
-| `write_cli_state` | `actor`, `conversation`, optional `include` (default `["base", "session"]`; for `operator` the operator bearer only), optional `programs` (`fake`, `missing_terminal`, `logged_out` or `probe_denied`), optional `session_bearer` (the variable to store as the session bearer, default `<actor>.session_bearer`), optional `launch_account` (an actor: writes `launch_account` `example-account-<actor>`; default null) | Write the actor's `client.json` (origin, hat `example-hat`, machine `example-machine-<actor>`, `connect` = `relay.connect`, `trust_root_file` = the bus root's trust root, program paths) and `bearers.json` (origin, hat `example-hat`, the trust root's SHA-256, no pending entries) from the variables `<actor>.base`, `<actor>.agent`, `<actor>.base_bearer`, `<actor>.session`, the session bearer, and for the operator `operator.id` and `operator.bearer`; owner-only. Without `programs`, the program paths are `tmux` and `claude`. `missing_terminal` names a terminal path that does not exist; `logged_out` is `fake` with the fake provider answering its login probe as not signed in; `probe_denied` is `fake` with the fake terminal exiting 2 on every `has-session`. `include: []` writes the client configuration and an empty bearer store (a launch account a vector never joins). **A launch account gets its own `programs: "fake"`** (WP18 XV-30, ARCH-22): `launch-child` runs as that account and reads that account's `terminal_program` and `provider_program`, never the operator's, so every vector that launches configures the doubles on the launch account as well as on the operator, and every vector that reaches a guard after the launch-account check names a valid `launch_account`. |
+| `write_cli_state` | `actor`, `conversation`, optional `include` (default `["base", "session"]`, or the operator bearer only for `operator`), optional `programs` (`fake` or `logged_out`), optional `session_bearer` (defaults to `<actor>.session_bearer`) | Write the actor’s owner-only `client.json` and `bearers.json`. The configuration uses the fixture origin, hat `example-hat`, machine `example-machine-<actor>`, `relay.connect` and the bus root’s trust root. The bearer store includes the same origin and hat, the trust root’s SHA-256 and no pending entries. The selected credentials come from `<actor>.base`, `<actor>.agent`, `<actor>.base_bearer`, `<actor>.session` and the session bearer, or from `operator.id` and `operator.bearer` for the operator. Use `include: []` for an empty bearer store. The provider defaults to `claude`. Both program modes use the fake provider. In `logged_out` mode its login probe reports that it is signed out. |
 | `read_attempt` | `actor`, `into`, optional `expect_state` | Read the single attempt record in the actor's attempts directory, check it against `urn:agent-bus:contract:local.attempt:1` (and its `state`), and bind its `attempt` (and its retry key as `<into>.retry_key`, a secret: never printed). |
+| `stderr_assert` | `step`, `not_contains_vars` (one or more variable names) | The captured stderr contains none of the variables’ values. `step` must name exactly one unique earlier CLI step’s `label` in the same vector. Run this after the named variables have been bound, for example by `read_attempt`. |
 | `rule_sweep_hold` | `hold` | Rehearsal only (`ci: false`): pause (`true`) or resume (`false`) the server's rule sweep through the fault injector, so a deadline can pass with its transition not yet stored. |
 | `server_log_assert` | `not_contains` (texts), optional `not_contains_vars` (variables) | The server's captured stderr since it started contains none of the texts and none of the variables' values. Every secret-marker vector asserts it alongside the response and the CLI's streams (contract standard, secrets). |
-| `fake_terminal` | `mode` (`run` or `hold`), `as_actor` | Set the fake terminal's behaviour; `as_actor` is the actor whose launch account every `new-session` must run under (a `new-session` under any other account fails the vector). The fake terminal never switches environment itself. |
-| `fake_terminal_release` | none | Let a held `new-session` proceed. |
-| `fake_terminal_assert` | optional `argv`, optional `sessions`, optional `account` | The latest `new-session` argv (after the program name) equals the list (`?` matches any one argument; `*` as the last entry matches any remaining arguments); exactly `sessions` backend sessions were created in the vector; every `new-session` ran as `account`'s launch account. |
-| `fake_provider` | `channel` (`consented`, the default, `declined`, or `consent_pending`) | Set the fake provider's channel behaviour for the next launch. `declined` stands for a conversation whose development-channel confirmation was not accepted: the MCP handshake completes, every channel notification is discarded, and `on_launch` never runs. `consent_pending` stands for a provider still waiting at that confirmation: it reports its launch to the harness but never starts attach (no MCP handshake, no join), and `on_launch` never runs. |
+| `fake_provider` | Optional `channel` (`consented`, default, `declined` or `consent_pending`), optional `version` (defaults to the recorded provider floor), `actor`, `wake_config`, `into` | With the absolute `wake_config` path written by `install configure`, start the fake provider now as `actor` with `--mcp-config <wake_config>` and bind the conversation and first notification values under `into`. Without the path, set the channel mode for the next start, including a start by `attach_restart`. In `declined` mode the MCP handshake completes and channel notifications are discarded. In `consent_pending` mode the provider waits at the consent prompt and attach does not start. |
 | `fake_provider_assert` | optional `mcp_initialized`, `wake_config_args`, `notification_deliveries_include`, `notification_deliveries_exclude` | The provider completed the MCP handshake; the wake configuration's `args` equal the list (the file also validates against `urn:agent-bus:contract:local.wake-config:1`); a `notifications/claude/channel` notification listed that delivery id in `params.meta.deliveries` (`include`), or none did so far (`exclude`). |
-| `attach_restart` | `actor`, `down_seconds` | Close the stdio of the launched provider's `agent-bus attach` process (the provider and its conversation keep running), wait `down_seconds`, then let the fake provider start the same `command` and `args` from its wake configuration again, as a provider does when its MCP server exits; return once the new process completed the MCP handshake. |
-| `on_launch` | `actor`, `into`, `steps` | When the fake provider starts, bind its launch id and conversation reference, then run `steps` as `actor` while the enclosing step continues. |
+| `attach_restart` | `actor`, `down_seconds` | Close the stdio of the fake provider's `agent-bus attach` process (the provider and its conversation keep running), wait `down_seconds`, then let the fake provider start the same `command` and `args` from its wake configuration again, using the channel mode set for the restart, as a provider does when its MCP server exits; return once the new process completed the MCP handshake. |
 | `background` / `join_background` | `name`, `steps` / `name` | Start steps in the background; wait for them. |
 | `schedule` | `after_seconds`, `steps` | Run steps in the background after a delay. |
-| `provider_handover` | `effect_key`, `expect` (`accepted` or `duplicate`) | Hand an effect with that key to the provider double and check its answer. |
+| `provider_handover` | `effect_key`, `expect` (`accepted` or `duplicate`), optional `note`, optional `dedup` (default true), optional `result` (`applied`, default, or `failed`) and optional `into` | Hand an effect to the double and check its answer. With `dedup: false` the double applies every handover. With `result: failed` it records a failure and issues a failure receipt. When `into` is given, bind the issued reference as `<into>` and, on failure, the receipt as `<into>.receipt`. |
 | `provider_assert` | `effect_key`, `effects` | The provider double applied exactly that many effects for the key. |
 | `fault_injector`, `reboot_client`, `attempt_files_assert` | as named | Rehearsal only (`ci: false`): arm a file-system fault (`power_loss_after_request_sent`: discard unflushed writes and kill the process once the relay holds the reply; `kill_between_rename_and_dir_sync`), simulate a client restart, and check that every attempt file is complete or absent. |
 
@@ -277,26 +250,39 @@ vector. `join_background` waits for a background group to finish.
 
 The `project` fixture publishes short expiry values: session lease 6 s,
 heartbeat 2 s, retirement 12 s after `gone`, observation interval 2 s,
-handover lease 4 s, join intent 120 s, launch join deadline 4 s, work not begun
-8 s. Production defaults are in surfaces.md. The server applies every rule
-within 1 s of its deadline, and before it reports ready after a start. Every
-`wait` leaves at least 1 s of margin over the deadline it waits for.
+handover lease 4 s, join intent 120 s, launch join deadline 4 s, work not
+begun 8 s. Production defaults are in surfaces.md. The server applies every
+rule within 1 s of its deadline. For every session not yet `gone` when the
+server starts, including one whose lease still has seconds left, both the
+sweep and request-time expiry use max(lease deadline, ready + one session
+lease). Every `wait` leaves at least 1 s of margin over the deadline it waits
+for. The harness clock base advances monotonically, and a `set_time` offset
+may produce an earlier value.
 
 ## Offline validation
 
-```text
-uv run --no-project --with 'jsonschema>=4.18,<5' python scripts/control_suite/validate_slice1.py docs/architecture/control-suite/public/slice-1-contracts
+Run the validator from the repository root.
+
+```sh
+go run ./cmd/contract-test validate docs/design/slice-1-contracts
+go run ./cmd/contract-test validate --deferred docs/design/slice-4-contracts
 ```
 
-The validator lives with the design tooling, outside this package. It checks:
-each schema against the 2020-12 metaschema; every `$ref` against a registry
-built only from these files, with retrieval disabled; every vector file
-against the vector schema; every request instance, expected envelope and
-stored record against the schema it names (and that a record marked
-`schema_valid: false` fails); every code against `catalogue.json` (status,
-message, next-step text, HTTP status, exit code); coverage (below); and that
-every variable is defined before use. The recorded run used jsonschema 4.26.0
-and referencing 0.37.0 and exited 0 with zero errors.
+Deferred mode reports slice-4 findings as warnings. The validator checks that
+
+1. Each schema validates against the Draft 2020-12 metaschema.
+2. Every `$ref` resolves using only the local schema registry.
+3. Every vector and fixture file validates against the vector schema.
+4. Every request instance, expected envelope and stored record that is meant
+   to be valid validates against the schema it names.
+5. Every stored record marked `schema_valid: false` fails its schema.
+6. Every code matches its catalogue status, message, next-step text, HTTP
+   status and exit code.
+7. The [coverage rules](#coverage-rules) hold.
+8. Every variable is defined before use.
+
+The index check requires exactly one `contract-tests.md` row per vector ID
+and requires every indexed ID to exist.
 
 ## Coverage rules
 

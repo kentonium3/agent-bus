@@ -2,6 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:agent-bus:contract:store.status.counters:1",
   "title": "Stored record status/counters, format version 1",
+  "description": "Reserved for slice 5 (counters). Slice 1 writes no record of this family.",
   "type": "object",
   "properties": {
     "schema_version": {

@@ -7,7 +7,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
@@ -25,13 +24,42 @@ func (documents schemaLoader) Load(address string) (any, error) {
 	return nil, fmt.Errorf("no local schema for %q", address)
 }
 
-// Check compiles the contract schemas and parses the catalogue and vectors.
+// Check compiles the contract schemas, parses the catalogue and vectors,
+// and checks vector-local CLI step labels.
 func Check(contractsDir string) error {
+	documents, schemas, problems := loadDocuments(contractsDir)
+	compiler := newCompiler(documents)
+	for _, schema := range schemas {
+		if _, err := compiler.Compile(schema.address); err != nil {
+			problems = append(problems, fmt.Errorf("%s: %w", schema.file, err))
+		}
+	}
+
+	catalogue := filepath.Join(contractsDir, "catalogue.json")
+	if _, err := readJSON(catalogue); err != nil {
+		problems = append(problems, fmt.Errorf("%s: %w", catalogue, err))
+	}
+	walkErr := walkJSON(filepath.Join(contractsDir, "vectors"), ".json", func(file string) {
+		document, err := readJSON(file)
+		if err != nil {
+			problems = append(problems, fmt.Errorf("%s: %w", file, err))
+			return
+		}
+		problems = append(problems, checkVectorLabels(file, document)...)
+	})
+	return errors.Join(append(problems, walkErr)...)
+}
+
+type schemaDocument struct {
+	file, address string
+}
+
+func loadDocuments(contractsDir string) (schemaLoader, []schemaDocument, []error) {
 	var problems []error
 	documents := make(schemaLoader)
-	var schemas []struct{ file, address string }
+	var schemas []schemaDocument
 	schemaDir := filepath.Join(contractsDir, "schemas")
-	problems = append(problems, walkJSON(schemaDir, ".schema.json", func(file string) {
+	walkErr := walkJSON(schemaDir, ".schema.json", func(file string) {
 		doc, err := readJSON(file)
 		if err != nil {
 			problems = append(problems, fmt.Errorf("%s: %w", file, err))
@@ -58,37 +86,60 @@ func Check(contractsDir string) error {
 			}
 		}
 		documents[address] = doc
-		schemas = append(schemas, struct{ file, address string }{file, address})
-	}))
+		schemas = append(schemas, schemaDocument{file, address})
+	})
+	return documents, schemas, append(problems, walkErr)
+}
 
+func newCompiler(documents schemaLoader) *jsonschema.Compiler {
 	compiler := jsonschema.NewCompiler()
 	compiler.DefaultDraft(jsonschema.Draft2020)
 	compiler.UseLoader(documents)
-	compiler.UseRegexpEngine(compilePattern)
-	for _, schema := range schemas {
-		if _, err := compiler.Compile(schema.address); err != nil {
-			problems = append(problems, fmt.Errorf("%s: %w", schema.file, err))
-		}
-	}
-
-	parse := func(file string) {
-		if _, err := readJSON(file); err != nil {
-			problems = append(problems, fmt.Errorf("%s: %w", file, err))
-		}
-	}
-	parse(filepath.Join(contractsDir, "catalogue.json"))
-	problems = append(problems, walkJSON(filepath.Join(contractsDir, "vectors"), ".json", parse))
-	return errors.Join(problems...)
+	return compiler
 }
 
-func compilePattern(pattern string) (jsonschema.Regexp, error) {
-	if pattern == `^/.{0,4095}$` {
-		// Go caps a counted repeat at 1000. Adjacent bounded repeats
-		// preserve the full range of lengths in the absolute-path contract.
-		const char = `[^\r\n\x{2028}\x{2029}]`
-		pattern = `^/` + strings.Repeat(char+`{0,1000}`, 4) + char + `{0,95}$`
+func checkVectorLabels(file string, document any) []error {
+	root, _ := document.(map[string]any)
+	vectors, _ := root["vectors"].([]any)
+	if _, isFixture := root["fixture"].(string); isFixture {
+		vectors = []any{root}
 	}
-	return regexp.Compile(pattern)
+
+	var problems []error
+	for _, value := range vectors {
+		vector, _ := value.(map[string]any)
+		id, _ := vector["id"].(string)
+		if fixture, ok := vector["fixture"].(string); ok {
+			id = fixture
+		}
+		seen := make(map[string]bool)
+		// Nested step lists participate in the enclosing vector's source order.
+		var checkSteps func(any)
+		checkSteps = func(list any) {
+			steps, _ := list.([]any)
+			for _, value := range steps {
+				step, _ := value.(map[string]any)
+				_, isCLI := step["cli"].(map[string]any)
+				if label, ok := step["label"].(string); isCLI && ok {
+					if seen[label] {
+						problems = append(problems, fmt.Errorf("%s: vector %s: duplicate CLI step label %q", file, id, label))
+					}
+					seen[label] = true
+				}
+				harness, _ := step["harness"].(map[string]any)
+				args, _ := harness["args"].(map[string]any)
+				if harness["action"] == "stderr_assert" {
+					label, _ := args["step"].(string)
+					if !seen[label] {
+						problems = append(problems, fmt.Errorf("%s: vector %s: stderr_assert.step %q must name an earlier CLI step", file, id, label))
+					}
+				}
+				checkSteps(args["steps"])
+			}
+		}
+		checkSteps(vector["steps"])
+	}
+	return problems
 }
 
 func walkJSON(dir, suffix string, visit func(string)) error {

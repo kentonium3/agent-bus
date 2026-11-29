@@ -20,7 +20,8 @@
       "$ref": "urn:agent-bus:contract:common:1#/$defs/text"
     },
     "evidence": {
-      "$ref": "urn:agent-bus:contract:common:1#/$defs/evidence"
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/evidence",
+      "description": "Required to finish a stalled delivery. completed needs recovered_result; failed needs holder_no_effect, destination_absent with the effect_key, or recovered_result with the effect_key and the destination's failure receipt as reference (R-11)."
     }
   },
   "required": [

@@ -75,7 +75,7 @@
                   },
                   "effects_sha256": {
                     "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256",
-                    "description": "Present exactly on a dry run: SHA-256 of the RFC 8785 form of the preview effects (WP17 XV-18)."
+                    "description": "Present exactly on a dry run; a real removal must send it back as expected_effects_sha256 (R-30)."
                   }
                 },
                 "required": [

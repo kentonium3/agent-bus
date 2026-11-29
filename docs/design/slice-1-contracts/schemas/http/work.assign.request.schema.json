@@ -20,6 +20,10 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 200
+    },
+    "allow_not_wake_ready": {
+      "type": "boolean",
+      "description": "When true, the wake-readiness reasons (wake_not_ready, wake_stale, wake_unknown) do not make the assignee ineligible. Every other check still applies. Absent means false."
     }
   },
   "required": [

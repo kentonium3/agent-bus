@@ -67,23 +67,27 @@
                   "effects": {
                     "type": "array",
                     "items": {
-                      "type": "object",
-                      "properties": {
-                        "delivery": {
-                          "$ref": "urn:agent-bus:contract:common:1#/$defs/delivery_id"
+                      "allOf": [
+                        {
+                          "$ref": "urn:agent-bus:contract:common:1#/$defs/effect"
                         },
-                        "result": {
-                          "enum": [
-                            "applied",
-                            "kept"
-                          ]
+                        {
+                          "properties": {
+                            "kind": {
+                              "const": "delivery"
+                            },
+                            "target": {
+                              "$ref": "urn:agent-bus:contract:common:1#/$defs/delivery_id"
+                            },
+                            "result": {
+                              "enum": [
+                                "applied",
+                                "kept"
+                              ]
+                            }
+                          }
                         }
-                      },
-                      "required": [
-                        "delivery",
-                        "result"
-                      ],
-                      "additionalProperties": false
+                      ]
                     }
                   },
                   "cursor": {

@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "title": "Example catalogue",
+  "source": "Example",
+  "codes": [
+    {"code": "ok", "status": "ok", "exit": 0, "http": [200, 201], "retry": false,
+     "message": "Found.", "next_step": null, "owner": "example"},
+    {"code": "missing", "status": "refused", "exit": 2, "http": [404], "retry": false,
+     "message": "Missing.", "next_step": "Check the name.", "owner": "example"}
+  ],
+  "warnings": [{"code": "example_warning", "message": "Example warning."}]
+}

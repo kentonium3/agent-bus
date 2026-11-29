@@ -1,0 +1,109 @@
+# Slice-4 contract tests (deferred)
+
+**Status: deferred.** This is slice 4’s headless-launch contract, parked at the slice-1 freeze. CI validates it with `contract-test validate --deferred`, which prints errors as warnings and never fails the build. Slice 1 does not implement this package.
+
+Run the Go contract runner from the repository root.
+
+```sh
+go run ./cmd/contract-test validate --deferred docs/design/slice-4-contracts
+```
+
+## Seats: configure, start, report, pause, status
+
+File `vectors/seat.json`, surface `http`, setup `team`.
+
+| Vector | What the test asserts | Codes asserted | Cites |
+|---|---|---|---|
+| `seat-configure` | Configure, repeat, conflict, unsupported pairs and removal | `ok`, `unchanged`, `state_conflict`, `unsupported`, `not_found`, `forbidden` | SM-seat, seams |
+| `seat-decisions` | A start that needs a decision first is choice_required, and nothing is reserved | `ok`, `choice_required` | SM-seat, launch-binding, workspace |
+| `seat-workspace-approval` | The workspace choice is executable: approving the vacant seat's first workspace lets the next start reserve | `ok`, `choice_required`, `state_conflict` | SM-seat, workspace, D6-L-03, XV-13 |
+| `seat-overlap` | Overlapping start while starting: busy, never unchanged (required vector 6 on the wire, case E) | `ok`, `busy`, `state_conflict` | CS-RV6, rule-c, E, SM-seat |
+| `seat-late-dispatch` | Late dispatch after the join deadline: uncertain until one report proves both facts | `ok`, `could_not_check`, `busy` | E, rule-1, SM-seat, V-c2 |
+| `seat-report-guards` | Report and pause guards | `not_found`, `ok`, `state_conflict`, `request_invalid`, `forbidden`, `unsupported` | SM-seat, CS-DEC |
+| `seat-stale-launch-ack` | A delayed acknowledgement for a released launch never binds the seat's replacement launch | `ok`, `state_conflict` | SM-seat, launch-binding, ARCH-05, XV-10 |
+
+## A seat-launched worker: readiness, hold epochs and case G
+
+File `vectors/seat-ready.json`, surface `http`, setup `seated`.
+
+| Vector | What the test asserts | Codes asserted | Cites |
+|---|---|---|---|
+| `sr-unchanged` | A verified ready seat is unchanged; both kinds of replay | `unchanged`, `ok` | rule-c, start-replay, SM-seat |
+| `sr-negative-wake` | A fresh negative wake observation is channel_not_ready | `channel_not_ready` | rule-9, SM-seat |
+| `sr-stale-wake` | Readiness that cannot be read fresh is could_not_check | `could_not_check` | rule-9, SM-seat |
+| `sr-hold-epoch` | Every fresh pause or release advances the epoch; a late report of an older epoch is refused (V-h) | `ok`, `operator_stopped`, `state_conflict` | V-h, rule-6, hold-epoch, SM-seat |
+| `sr-case-g` | Pause between the roster read and the assignment (case G) | `ok`, `state_conflict` | G, SEM-5, O1 |
+| `sr-release-uncertain` | Releasing a hold while the seat is uncertain clears the hold only | `ok` | rule-6, SM-seat, release-while-uncertain |
+| `sr-launch-taken` | A second conversation presenting the same launch id | `ok`, `state_conflict` | launch-binding |
+| `sr-remove-busy-seat` | A seat that is not vacant cannot be removed | `state_conflict` | SM-seat |
+| `sr-claim-paused` | No handover is claimed for a paused seat | `ok`, `operator_stopped` | H1, SM-seat |
+
+## External handover facet: claim, confirm, lease end and reconciliation
+
+File `vectors/handover.json`, surface `http`, setup `team`.
+
+| Vector | What the test asserts | Codes asserted | Cites |
+|---|---|---|---|
+| `ho-case-f` | Assign, handover, begin, finish: a handover never consumes (case F) | `ok`, `busy`, `state_conflict` | F, H1, H2, D3, E6, R2 |
+| `ho-guards` | Claim and confirm guards | `ok`, `not_found`, `lease_not_held`, `forbidden` | H1, H2 |
+| `ho-uncertain` | A handover lease that ends unconfirmed: uncertain, alert, session untouched (H3, H4, E13, C2) | `ok`, `state_conflict` | H3, H4, E13, E14, C2, SEM-4 |
+| `ho-retry-same-key` | Handover retried under the same effect key; the provider applies one effect (V-i, H5) | `ok`, `state_conflict`, `lease_not_held` | V-i, H5, R4, C2 |
+| `ho-reconcile-scope` | Only the recipient or the lead of the delivery's project may reconcile it | `ok`, `forbidden` | H4, H5, rule-7 |
+
+## agent-bus start and the terminal backend
+
+File `vectors/cli-start.json`, surface `cli`, setup `team_cli`.
+
+| Vector | What the test asserts | Codes asserted | Cites |
+|---|---|---|---|
+| `start-happy` | start --new launches with attach, binds by launch id and conversation, returns once ready | `ok` | SM-seat, launch-binding, controller-driven-launch, session-titles, workspace, attach |
+| `start-launch-boundary` | The launched child runs in its own account: it joins as the worker and holds no operator credential | `ok`, `credential_missing` | TD-lifecycle, launch-binding, ARCH-01, XV-02 |
+| `start-launch-account-required` | A start without a separate launch account is refused before any reservation or dispatch | `ok`, `unsafe_location` | TD-lifecycle, ARCH-01, XV-02 |
+| `start-overlap` | Two starts through the terminal seam: the second is busy, exactly one backend session (required vector 6) | `ok`, `busy` | CS-RV6, rule-c, E, SM-seat |
+| `start-attempt` | start --attempt after a lost reservation reply dispatches once, never twice | `ok`, `outcome_unknown`, `unchanged` | CS-RV6, start-replay, rule-b, SM-seat |
+| `start-attempt-paused` | A lost reservation reply, then an operator pause: the retry never dispatches | `outcome_unknown`, `ok`, `operator_stopped` | SM-seat, launch-binding, XV-10 |
+| `start-paused` | start on a paused seat is operator_stopped | `ok`, `operator_stopped` | rule-c, SM-seat |
+| `start-no-multiplexer` | A launch account without its terminal program is prerequisite_missing and nothing is reserved | `ok`, `prerequisite_missing` | seams, SM-seat, FR-02 |
+| `start-provider-logged-out` | A launch account whose provider is not signed in is choice_required with the sign-in command, before anything is reserved | `ok`, `choice_required` | seams, SM-seat, FR-02 |
+| `start-workspace-unusable` | A seat workspace the launch account cannot use is unsafe_location before anything is reserved | `ok`, `unsafe_location` | seams, SM-seat, FR-02 |
+| `start-probe-denied` | A terminal that cannot answer its probe as the launch account is prerequisite_missing before anything is reserved | `ok`, `prerequisite_missing` | seams, SM-seat, FR-02 |
+| `start-workspace-unset` | A seat with no workspace gets the workspace choice from start, and no probe runs | `ok`, `choice_required` | SM-seat, workspace, FR-02 |
+| `start-unknown-seat` | start for an unknown seat is a seat.start not_found result, and nothing is probed or sent after the lookup | `not_found` | SM-seat, FR-02 |
+| `start-consent-pending` | A provider waiting at its channel consent prompt makes start return a typed operator choice, not a silent wait | `ok`, `choice_required` | SM-seat, channel, D6-L-13 |
+| `start-hint-held` | An operator hold suppresses the wake hint; the delivery stays pending and is hinted after release | `ok` | TD-wake, SM-seat, E5, s3 |
+| `start-attempt-competing` | A competing start whose reply was lost never dispatches the other start's launch | `ok`, `outcome_unknown`, `busy` | CS-RV6, SM-seat, rule-c, s4 |
+
+## Persisted seat vectors
+
+File `vectors/store-seat.json`, surface `store`, setup `seated`.
+
+| Vector | What the test asserts | Codes asserted | Cites |
+|---|---|---|---|
+| `st-h` | V-h: hold epoch after pause, release and a late report | `ok`, `state_conflict` | V-h, hold-epoch |
+
+## Persisted-record vectors moved with headless launch
+
+File `vectors/store.json`, surface `store`, setup `team`.
+
+| Vector | What the test asserts | Codes asserted | Cites |
+|---|---|---|---|
+| `st-c2` | V-c2: restart between seat reservation and dispatch | `ok`, `busy`, `could_not_check` | V-c2, E, rule-1 |
+| `st-i` | V-i: one effect key across both claims, retried only with effect-key evidence; the epoch-2 confirmation won | `ok`, `state_conflict`, `lease_not_held` | V-i, H5 |
+
+## Launch-bound join
+
+File `vectors/join.json`, surface `http`, setup `project`.
+
+| Vector | What the test asserts | Codes asserted | Cites |
+|---|---|---|---|
+| `join-launch-wrong-principal` | A launch binds only the seat machine principal holding the child-private launch proof | `ok`, `state_conflict` | TD-membership, SM-join, s1 |
+
+## Fixtures
+
+| Fixture | Extends | Establishes |
+|---|---|---|
+| `root` | none | A configured bus root with a running server and an operator CLI |
+| `project` | `root` | Project example-project with a published policy and three registered agents |
+| `team` | `project` | Lead, worker and reviewer joined; lead and worker heartbeating with fresh wake readiness |
+| `team_cli` | `team` | The team fixture plus CLI state (client configuration and bearer store) for each actor |
+| `seated` | `team` | The team fixture plus worker2 launched through seat example-seat, which is ready |

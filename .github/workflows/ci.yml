@@ -26,6 +26,10 @@ jobs:
           go-version-file: go.mod
       - run: go vet ./...
       - run: go test ./...
+      - name: Validate slice-1 contracts
+        run: go run ./cmd/contract-test validate docs/design/slice-1-contracts
+      - name: Validate slice-4 contracts (deferred)
+        run: go run ./cmd/contract-test validate --deferred docs/design/slice-4-contracts
       - name: Check repository hygiene
         if: runner.os == 'Linux'
         env:

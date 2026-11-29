@@ -1,0 +1,7 @@
+{
+  "schema_version": 1,
+  "fixture": "root",
+  "title": "Root fixture",
+  "extends": null,
+  "steps": [{"harness": {"action": "set_time", "args": {"into": "example.time"}}}]
+}

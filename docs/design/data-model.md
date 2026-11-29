@@ -36,6 +36,8 @@ private repository and are described here by capability.
 
 ## Summary
 
+Superseded by fix forward (program charter §9 item 15, 2026-11-28); removed in phase 6.
+
 - **Engine.** The store is one `go.etcd.io/bbolt` file per bus root, opened by
   the server alone. bbolt gives ACID transactions with one writer at a time,
   in pure Go with no cgo, so it meets the twelve requirements with one
@@ -88,6 +90,8 @@ private repository and are described here by capability.
   [Result and disposition](target-design.md#result-and-disposition) (WP18).
 
 ## Scope and the lean rule
+
+Superseded by fix forward (program charter §9 item 15, 2026-11-28); removed in phase 6.
 
 - **Sized for the thin slice and its seams** (charter section 5). Slice 1
   runs on its own bus root and hat beside the current system and needs no
@@ -198,6 +202,8 @@ as its record, by the same owner.
 
 ### Record families
 
+Superseded by fix forward (program charter §9 item 15, 2026-11-28); removed in phase 6.
+
 Schema files for the slice-1 families are authored with the slice contracts,
 one per family, at `slice-1-contracts/schemas/store/<bucket>-<family>.schema.json`.
 The table gives each family's key and its fields beyond the common ones.
@@ -236,7 +242,7 @@ Families marked *import* exist only on an imported store.
 | `messaging/capacity` | proposal id | proposal fields | later |
 | `manager/alerts` | rule, subject, episode | `raised_at`, `message` | later |
 | `status/observations` | source, subject | `observation_id`, `observed_at`, `interval`, `value`, `content_sha256` | yes |
-| `status/counters` | name | `value` | yes |
+| `status/counters` | name | `value` | no (slice 5) |
 
 **Obligation key.** A work request has one assignee in the new system, so the
 key is (request, assignee) for one row. The second part exists because an
@@ -879,6 +885,8 @@ field by field: identifiers, bodies, subjects, kinds, senders, recipients,
 references, sequence order within each conversation, delivery states,
 obligations and grants. Any failure stops the cutover at C5.
 
+Superseded by fix forward (program charter §9 item 15, 2026-11-28); removed in phase 6.
+
 | Id | Invariant |
 |---|---|
 | I1 | **Counts.** For every record set: source records = imported records + records excluded with a listed reason. The only allowed exclusions are uncommitted temporary files, join intents (J1), the manager and dashboard principals, base-name cursors (kept only as legacy cursors) and the onboarding credential cache. An invalid source record stops the import; nothing is skipped silently. |
@@ -903,10 +911,14 @@ private cutover notes give the machine order and commands.
 
 ### Ownership and the journal
 
+Superseded by fix forward (program charter §9 item 15, 2026-11-28); removed in phase 6.
+
 The cutover journal on the server machine is a durably published file owned
 by `cutover`. Its state says who may write the hat's state. Only `cutover`
 changes it, and each change is written only after the files it depends on
 are durable.
+
+Superseded by fix forward (program charter §9 item 15, 2026-11-28); removed in phase 6.
 
 | Journal state | Who may write | The new server may start | The current system may start |
 |---|---|---|---|
@@ -996,6 +1008,8 @@ the charter's "one machine at a time":
 Each checkpoint records its result in the journal. A failure at any
 checkpoint takes its rollback action and stops for Kent.
 
+Superseded by fix forward (program charter §9 item 15, 2026-11-28); removed in phase 6.
+
 | Checkpoint | Action and check | Rollback action |
 |---|---|---|
 | C0 Pre-flight | The new binary is installed but inactive on every machine of the hat; both rehearsals have passed; Kent gives the go | None needed; nothing changed |
@@ -1012,6 +1026,8 @@ checkpoint takes its rollback action and stops for Kent.
 ## Rollback
 
 ### The rule for writes after cutover
+
+Superseded by fix forward (program charter §9 item 15, 2026-11-28); removed in phase 6.
 
 **The path is chosen by the generation, not by any message count.** If the
 store's generation still equals the import generation, nothing was committed
@@ -1030,6 +1046,8 @@ The reverse export is bounded to the records whose loss would lose work or
 weaken security, and is deleted with `cutover`.
 
 ### What the reverse export writes
+
+Superseded by fix forward (program charter §9 item 15, 2026-11-28); removed in phase 6.
 
 **Identifiers the old readers accept, through a durable mapping.** The current
 system checks identifier shapes: a project discussion message's identifier is
@@ -1061,6 +1079,8 @@ identifiers. [F-15, T-15]
 | New sessions and acknowledgements, seat holds, stall alerts, observations | Not written; listed | Agents rejoin the old system as before |
 
 ### Procedure
+
+Superseded by fix forward (program charter §9 item 15, 2026-11-28); removed in phase 6.
 
 1. **Fence the new system.** Stop the new server; journal `rolling_back`;
    client machines' new CLIs fail to reach it.
@@ -1156,6 +1176,8 @@ A generated bus root in the current system's format, built from the 44 record
 schemas, then snapshot, import, verify, start, scripted writes (one of each
 transaction), rollback, reconcile, re-import, reconcile. Its named cases:
 
+Superseded by fix forward (program charter §9 item 15, 2026-11-28); removed in phase 6.
+
 | Case | Fixture content | Pass |
 |---|---|---|
 | F-1 | Seat ledger `failed` with a lost-response error and with the no-thread reason; an open Codex queue attempt | The first and the queue attempt import `handover_uncertain`; the no-thread one `not_handed` |
@@ -1201,6 +1223,8 @@ transaction), rollback, reconcile, re-import, reconcile. Its named cases:
 
 ### What the spike shows and what the cutover phase tests
 
+Superseded by fix forward (program charter §9 item 15, 2026-11-28); removed in phase 6.
+
 | Claim | The spike shows | The cutover phase tests |
 |---|---|---|
 | The engine meets the twelve requirements | The requirement-by-requirement argument above | The slice's contract tests on Linux, macOS and Windows, including the flush check, durable publication and the second-opener refusal |
@@ -1215,6 +1239,8 @@ transaction), rollback, reconcile, re-import, reconcile. Its named cases:
 
 The target design asked the store design to confirm or change the engine, the
 module list and the size estimate before the slice plan starts.
+
+Superseded by fix forward (program charter §9 item 15, 2026-11-28); removed in phase 6.
 
 | Item | Target design | This design | Result |
 |---|---|---|---|
@@ -1245,6 +1271,8 @@ are Kent's decisions (target design, disposition items 1 and 2).
 
 ## Decisions
 
+Superseded by fix forward (program charter §9 item 15, 2026-11-28); removed in phase 6.
+
 | Id | Decision | Alternatives | Principle |
 |---|---|---|---|
 | DM-01 | bbolt as the storage engine | Standard-library log; SQLite (pure Go or cgo); an LSM engine | 9.12, 9.13 |
@@ -1263,6 +1291,8 @@ are Kent's decisions (target design, disposition items 1 and 2).
 | DM-14 | Reverse export within a window Kent closes, chosen by generation; unrepresentable effects keep the hat fenced until resolved | A point of no return at the first write; a full reverse export of every record | 9.15, 9.16 |
 
 ### Decisions for Kent
+
+Superseded by fix forward (program charter §9 item 15, 2026-11-28); removed in phase 6.
 
 1. **The end of each rollback window.** Proposed above: at least 7 days after
    the hat's last machine moved, every daily verify clean, no open trigger.
@@ -1292,6 +1322,8 @@ flip takes the hat's unflipped client machines offline until each one moves.
    and presented digest.
 
 ## Hand-off to the slice plan and contracts
+
+Superseded by fix forward (program charter §9 item 15, 2026-11-28); removed in phase 6.
 
 For WP14:
 

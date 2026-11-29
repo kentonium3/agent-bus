@@ -2,6 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:agent-bus:contract:cli.cli.unresolved.response:1",
   "title": "cli.unresolved result envelope, version 1",
+  "description": "usage_invalid for an unresolved command path. Help output is text only and has no schema (FR-019).",
   "allOf": [
     {
       "$ref": "urn:agent-bus:contract:envelope:1"

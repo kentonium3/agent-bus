@@ -1,0 +1,127 @@
+{
+  "vectors": [
+    {
+      "id": "seat-configure"
+    },
+    {
+      "id": "seat-decisions"
+    },
+    {
+      "id": "seat-workspace-approval"
+    },
+    {
+      "id": "seat-overlap"
+    },
+    {
+      "id": "seat-late-dispatch"
+    },
+    {
+      "id": "seat-report-guards"
+    },
+    {
+      "id": "seat-stale-launch-ack"
+    },
+    {
+      "id": "sr-unchanged"
+    },
+    {
+      "id": "sr-negative-wake"
+    },
+    {
+      "id": "sr-stale-wake"
+    },
+    {
+      "id": "sr-hold-epoch"
+    },
+    {
+      "id": "sr-case-g"
+    },
+    {
+      "id": "sr-release-uncertain"
+    },
+    {
+      "id": "sr-launch-taken"
+    },
+    {
+      "id": "sr-remove-busy-seat"
+    },
+    {
+      "id": "sr-claim-paused"
+    },
+    {
+      "id": "st-h"
+    },
+    {
+      "id": "ho-case-f"
+    },
+    {
+      "id": "ho-guards"
+    },
+    {
+      "id": "ho-uncertain"
+    },
+    {
+      "id": "ho-retry-same-key"
+    },
+    {
+      "id": "ho-reconcile-scope"
+    },
+    {
+      "id": "start-happy"
+    },
+    {
+      "id": "start-launch-boundary"
+    },
+    {
+      "id": "start-launch-account-required"
+    },
+    {
+      "id": "start-overlap"
+    },
+    {
+      "id": "start-attempt"
+    },
+    {
+      "id": "start-attempt-paused"
+    },
+    {
+      "id": "start-paused"
+    },
+    {
+      "id": "start-no-multiplexer"
+    },
+    {
+      "id": "start-provider-logged-out"
+    },
+    {
+      "id": "start-workspace-unusable"
+    },
+    {
+      "id": "start-probe-denied"
+    },
+    {
+      "id": "start-workspace-unset"
+    },
+    {
+      "id": "start-unknown-seat"
+    },
+    {
+      "id": "start-consent-pending"
+    },
+    {
+      "id": "start-hint-held"
+    },
+    {
+      "id": "start-attempt-competing"
+    },
+    {
+      "id": "st-c2"
+    },
+    {
+      "id": "st-i"
+    },
+    {
+      "id": "join-launch-wrong-principal"
+    }
+  ]
+}

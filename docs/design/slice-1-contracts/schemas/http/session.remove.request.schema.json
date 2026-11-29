@@ -14,7 +14,8 @@
       "type": "boolean"
     },
     "expected_effects_sha256": {
-      "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256",
+      "description": "SHA-256 of the effects of the preview the operator saw; required when dry_run is false."
     }
   },
   "required": [
@@ -32,5 +33,20 @@
         "const": true
       }
     }
+  },
+  "if": {
+    "properties": {
+      "dry_run": {
+        "const": false
+      }
+    },
+    "required": [
+      "dry_run"
+    ]
+  },
+  "then": {
+    "required": [
+      "expected_effects_sha256"
+    ]
   }
 }

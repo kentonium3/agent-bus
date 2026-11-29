@@ -1,0 +1,757 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:vector:1",
+  "title": "Slice-1 vector and fixture files, version 1",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": [
+        "schema_version",
+        "suite",
+        "title",
+        "surface",
+        "setup",
+        "vectors"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "suite": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]+$"
+        },
+        "title": {
+          "type": "string"
+        },
+        "surface": {
+          "enum": [
+            "http",
+            "cli",
+            "store",
+            "rehearsal"
+          ]
+        },
+        "setup": {
+          "type": "string"
+        },
+        "vectors": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "title",
+              "cites",
+              "steps"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9-]+$"
+              },
+              "title": {
+                "type": "string"
+              },
+              "cites": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1
+              },
+              "steps": {
+                "type": "array",
+                "items": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/$defs/http_step"
+                    },
+                    {
+                      "$ref": "#/$defs/cli_step"
+                    },
+                    {
+                      "$ref": "#/$defs/harness_step"
+                    },
+                    {
+                      "$ref": "#/$defs/store_step"
+                    },
+                    {
+                      "$ref": "#/$defs/store_write_step"
+                    }
+                  ]
+                },
+                "minItems": 1
+              },
+              "setup": {
+                "type": "string"
+              },
+              "ci": {
+                "type": "boolean"
+              },
+              "note": {
+                "type": "string"
+              }
+            }
+          },
+          "minItems": 1
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "schema_version",
+        "fixture",
+        "title",
+        "extends",
+        "steps"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "fixture": {
+          "type": "string",
+          "pattern": "^[a-z0-9_-]+$"
+        },
+        "title": {
+          "type": "string"
+        },
+        "extends": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/http_step"
+              },
+              {
+                "$ref": "#/$defs/cli_step"
+              },
+              {
+                "$ref": "#/$defs/harness_step"
+              },
+              {
+                "$ref": "#/$defs/store_step"
+              },
+              {
+                "$ref": "#/$defs/store_write_step"
+              }
+            ]
+          },
+          "minItems": 1
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "http_step": {
+      "type": "object",
+      "required": [
+        "http",
+        "expect"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "http": {
+          "type": "object",
+          "required": [
+            "actor",
+            "method",
+            "path",
+            "auth",
+            "idempotency_key"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "actor": {
+              "type": "string",
+              "pattern": "^[a-z0-9_.-]+$"
+            },
+            "method": {
+              "enum": [
+                "GET",
+                "POST",
+                "PUT",
+                "DELETE",
+                "PATCH"
+              ]
+            },
+            "path": {
+              "type": "string",
+              "pattern": "^/"
+            },
+            "auth": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "bearer"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "bearer": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9_.-]+$"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "literal"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "literal": {
+                      "type": "string"
+                    }
+                  }
+                }
+              ]
+            },
+            "idempotency_key": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "headers": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "query": {
+              "type": "object",
+              "additionalProperties": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "minItems": 2
+                  }
+                ]
+              }
+            },
+            "body": {},
+            "body_text": {
+              "type": "string"
+            },
+            "pad_to_bytes": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "request_schema": {
+          "type": "string"
+        },
+        "subst": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "note": {
+          "type": "string"
+        },
+        "expect": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/expect_fields"
+            },
+            {
+              "required": [
+                "status"
+              ],
+              "properties": {
+                "status": {
+                  "type": "integer"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "cli_step": {
+      "type": "object",
+      "required": [
+        "cli",
+        "expect"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "cli": {
+          "type": "object",
+          "required": [
+            "actor",
+            "argv"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "actor": {
+              "type": "string",
+              "pattern": "^[a-z0-9_.-]+$"
+            },
+            "argv": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1
+            },
+            "stdin_text": {
+              "type": "string"
+            },
+            "stdin_hold": {
+              "type": "boolean"
+            },
+            "stdout_closed": {
+              "type": "boolean"
+            },
+            "env": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "signal": {
+              "type": "object",
+              "required": [
+                "name"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "enum": [
+                    "SIGINT",
+                    "SIGTERM",
+                    "SIGKILL"
+                  ]
+                },
+                "after_seconds": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "on": {
+                  "enum": [
+                    "relay_reply"
+                  ]
+                }
+              },
+              "oneOf": [
+                {
+                  "required": [
+                    "after_seconds"
+                  ]
+                },
+                {
+                  "required": [
+                    "on"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        "subst": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "note": {
+          "type": "string"
+        },
+        "expect": {
+          "oneOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/expect_fields"
+                },
+                {
+                  "required": [
+                    "exit"
+                  ],
+                  "properties": {
+                    "exit": {
+                      "enum": [
+                        0,
+                        2,
+                        3
+                      ]
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "required": [
+                "killed"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "killed": {
+                  "const": true
+                },
+                "stderr_not_contains": {
+                  "type": "array"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": [
+                "exit",
+                "stdout_closed"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "exit": {
+                  "const": 1
+                },
+                "stdout_closed": {
+                  "const": true
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "harness_step": {
+      "type": "object",
+      "required": [
+        "harness"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "harness": {
+          "type": "object",
+          "required": [
+            "action",
+            "args"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "action": {
+              "enum": [
+                "server_start",
+                "server_stop",
+                "server_restart_after",
+                "wait_ready",
+                "wait",
+                "read_file",
+                "write_file",
+                "make_dir",
+                "loosen_config_dir",
+                "heartbeat",
+                "heartbeat_stop",
+                "set_time",
+                "relay",
+                "relay_reset_count",
+                "relay_assert",
+                "proxy_start",
+                "proxy_assert",
+                "replace_trust_root",
+                "set_cli_connect",
+                "write_cli_state",
+                "read_attempt",
+                "fake_terminal",
+                "fake_terminal_assert",
+                "on_launch",
+                "fault_injector",
+                "reboot_client",
+                "attempt_files_assert",
+                "background",
+                "join_background",
+                "schedule",
+                "provider_handover",
+                "provider_assert",
+                "fake_terminal_release",
+                "fake_provider_assert",
+                "fake_provider",
+                "attach_restart",
+                "server_log_assert",
+                "rule_sweep_hold"
+              ]
+            },
+            "args": {
+              "type": "object"
+            }
+          }
+        },
+        "subst": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "note": {
+          "type": "string"
+        }
+      }
+    },
+    "store_step": {
+      "type": "object",
+      "required": [
+        "store"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "store": {
+          "type": "object",
+          "required": [
+            "bucket",
+            "family",
+            "where",
+            "count",
+            "records"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "bucket": {
+              "type": "string"
+            },
+            "family": {
+              "type": "string"
+            },
+            "where": {
+              "type": "object"
+            },
+            "count": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "key_parts": {
+              "type": "array"
+            },
+            "records": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "schema",
+                  "body"
+                ],
+                "properties": {
+                  "schema": {
+                    "type": "string",
+                    "pattern": "^urn:agent-bus:contract:"
+                  },
+                  "body": {},
+                  "ignore": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "bind": {
+                    "type": "object",
+                    "propertyNames": {
+                      "pattern": "^(/[^/]*)*$"
+                    },
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  },
+                  "vars": {
+                    "type": "object",
+                    "propertyNames": {
+                      "pattern": "^(/[^/]*)*$"
+                    },
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  },
+                  "templates": {
+                    "type": "object",
+                    "propertyNames": {
+                      "pattern": "^(/[^/]*)*$"
+                    },
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  },
+                  "differs": {
+                    "type": "object",
+                    "propertyNames": {
+                      "pattern": "^(/[^/]*)*$"
+                    },
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "subst": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "note": {
+          "type": "string"
+        }
+      }
+    },
+    "store_write_step": {
+      "type": "object",
+      "required": [
+        "store_write"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "store_write": {
+          "type": "object",
+          "required": [
+            "bucket",
+            "family",
+            "key"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "bucket": {
+              "type": "string"
+            },
+            "family": {
+              "type": "string"
+            },
+            "key": {
+              "type": "array"
+            },
+            "record": {
+              "type": "object"
+            },
+            "raw_text": {
+              "type": "string"
+            },
+            "schema_valid": {
+              "type": "boolean"
+            }
+          },
+          "oneOf": [
+            {
+              "required": [
+                "record"
+              ]
+            },
+            {
+              "required": [
+                "raw_text"
+              ]
+            }
+          ]
+        },
+        "subst": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "note": {
+          "type": "string"
+        }
+      }
+    },
+    "expect_fields": {
+      "type": "object",
+      "required": [
+        "schema",
+        "body"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schema": {
+          "type": "string",
+          "pattern": "^urn:agent-bus:contract:"
+        },
+        "body": {},
+        "ignore": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "bind": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^(/[^/]*)*$"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "vars": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^(/[^/]*)*$"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "templates": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^(/[^/]*)*$"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "differs": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^(/[^/]*)*$"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "status": {},
+        "exit": {},
+        "headers": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "elapsed_min_seconds": {
+          "type": "number"
+        },
+        "stderr_not_contains": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

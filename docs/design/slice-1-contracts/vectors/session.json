@@ -443,8 +443,7 @@
               "exclusions": []
             },
             "ignore": [
-              "/data/session/lease_deadline",
-              "/data/effects_sha256"
+              "/data/session/lease_deadline"
             ],
             "vars": {
               "/data/session/id": "reviewer.session",
@@ -452,6 +451,9 @@
               "/data/effects/0/target": "reviewer.session",
               "/data/effects/1/target": "reviewer.session",
               "/data/effects/2/target": "reviewer.session"
+            },
+            "bind": {
+              "/data/effects_sha256": "remove.digest"
             }
           }
         },
@@ -467,12 +469,14 @@
             "body": {
               "schema_version": 1,
               "session": "s-example0000000000000000026",
-              "dry_run": false
+              "dry_run": false,
+              "expected_effects_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.remove.request:1",
           "subst": {
-            "/http/body/session": "reviewer.session"
+            "/http/body/session": "reviewer.session",
+            "/http/body/expected_effects_sha256": "remove.digest"
           },
           "expect": {
             "status": 200,
@@ -544,12 +548,14 @@
             "body": {
               "schema_version": 1,
               "session": "s-example0000000000000000026",
-              "dry_run": false
+              "dry_run": false,
+              "expected_effects_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.remove.request:1",
           "subst": {
-            "/http/body/session": "reviewer.session"
+            "/http/body/session": "reviewer.session",
+            "/http/body/expected_effects_sha256": "remove.digest"
           },
           "expect": {
             "status": 200,
@@ -1034,7 +1040,8 @@
             "body": {
               "schema_version": 1,
               "session": "s-example0000000000000000026",
-              "dry_run": false
+              "dry_run": false,
+              "expected_effects_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.remove.request:1",
@@ -1083,7 +1090,8 @@
             "body": {
               "schema_version": 1,
               "session": "s-example0000000000000000099",
-              "dry_run": false
+              "dry_run": false,
+              "expected_effects_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.remove.request:1",

@@ -5,11 +5,15 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
-func TestContracts(t *testing.T) {
+func contractsPath(t *testing.T) string {
+	t.Helper()
 	dir, err := os.Getwd()
 	if err != nil {
 		t.Fatal(err)
@@ -26,7 +30,11 @@ func TestContracts(t *testing.T) {
 		}
 		dir = parent
 	}
-	if err := Check(filepath.Join(dir, "docs", "design", "slice-1-contracts")); err != nil {
+	return filepath.Join(dir, "docs", "design", "slice-1-contracts")
+}
+
+func TestContracts(t *testing.T) {
+	if err := Check(contractsPath(t)); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -66,23 +74,270 @@ func TestCheckLocalReferencesAndErrors(t *testing.T) {
 	}
 }
 
-func TestAbsolutePathPattern(t *testing.T) {
-	pattern, err := compilePattern(`^/.{0,4095}$`)
+const commonDef = "urn:agent-bus:contract:common:1#/$defs/"
+const contractID = "urn:agent-bus:contract:"
+
+func contractCompiler(t *testing.T) *jsonschema.Compiler {
+	t.Helper()
+	documents, _, problems := loadDocuments(contractsPath(t))
+	if err := errors.Join(problems...); err != nil {
+		t.Fatal(err)
+	}
+	return newCompiler(documents)
+}
+
+func compileSchema(t *testing.T, compiler *jsonschema.Compiler, address string) *jsonschema.Schema {
+	t.Helper()
+	schema, err := compiler.Compile(address)
 	if err != nil {
 		t.Fatal(err)
 	}
+	return schema
+}
+
+func decodeInstance(t *testing.T, source string) any {
+	t.Helper()
+	value, err := jsonschema.UnmarshalJSON(strings.NewReader(source))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return value
+}
+
+type instanceCase struct {
+	name, json string
+	valid      bool
+}
+
+func checkInstances(t *testing.T, schema *jsonschema.Schema, cases []instanceCase) {
+	t.Helper()
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			err := schema.Validate(decodeInstance(t, test.json))
+			if (err == nil) != test.valid {
+				t.Errorf("want valid=%t, got %v", test.valid, err)
+			}
+		})
+	}
+}
+
+func TestAbsPathSchema(t *testing.T) {
+	schema := compileSchema(t, contractCompiler(t), commonDef+"abs_path")
 	for _, test := range []struct {
-		path string
-		want bool
+		name, path string
+		valid      bool
 	}{
-		{"/", true},
-		{"/" + strings.Repeat("x", 4095), true},
-		{"/" + strings.Repeat("x", 4096), false},
-		{"relative", false},
-		{"/line\nbreak", false},
+		{"root", "/", true},
+		{"4096 ASCII code points", "/" + strings.Repeat("x", 4095), true},
+		{"4096 Unicode code points", "/" + strings.Repeat("\u00e9", 4095), true},
+		{"4097 code points", "/" + strings.Repeat("x", 4096), false},
+		{"relative", "relative", false},
+		{"line feed", "/a\nb", false},
+		{"carriage return", "/a\rb", false},
+		{"line separator", "/a\u2028b", false},
+		{"paragraph separator", "/a\u2029b", false},
 	} {
-		if got := pattern.MatchString(test.path); got != test.want {
-			t.Errorf("match for path of length %d = %t, want %t", len(test.path), got, test.want)
+		t.Run(test.name, func(t *testing.T) {
+			err := schema.Validate(test.path)
+			if (err == nil) != test.valid {
+				t.Errorf("want valid=%t, got %v", test.valid, err)
+			}
+		})
+	}
+}
+
+func TestSharedDefs(t *testing.T) {
+	compiler := contractCompiler(t)
+	expiry := compileSchema(t, compiler, commonDef+"expiry")
+	const expiryJSON = `{"session_lease_seconds":6,"heartbeat_seconds":3600,"retirement_seconds":12,
+		"observation_interval_seconds":3600,"handover_lease_seconds":4,"join_intent_seconds":120,
+		"launch_join_seconds":4,"stall_not_begun_seconds":8}`
+	// The old bounds accepted both 3601 cases. The 3600 case pins both inclusive limits.
+	checkInstances(t, expiry, []instanceCase{
+		{"both at the cap", expiryJSON, true},
+		{"heartbeat over cap", strings.Replace(expiryJSON, `"heartbeat_seconds":3600`, `"heartbeat_seconds":3601`, 1), false},
+		{"observation over cap", strings.Replace(expiryJSON, `"observation_interval_seconds":3600`, `"observation_interval_seconds":3601`, 1), false},
+	})
+
+	// The old reason enum rejected these two reasons. Minimum was already allowed.
+	checkInstances(t, compileSchema(t, compiler, commonDef+"refusal_data"), []instanceCase{
+		{"duplicate item", `{"reason":"duplicate_item","pointer":"/to/1"}`, true},
+		{"content type", `{"reason":"content_type","header":"Content-Type"}`, true},
+		{"provider floor", `{"minimum":"1.0.0","program":"provider"}`, true},
+	})
+
+	const detail = `{"id":"d-example0000000000000000001","message":"m-example0000000000000000001",
+		"recipient":"s-example0000000000000000001","consumption":"acknowledged","handover":"handed",
+		"claim_epoch":1,"handover_epoch":1,"external_effect":null,"updated_at":"2000-01-01T00:00:00.000Z"`
+	const effect = `,"effect_key":"0000000000000000000000000000000000000000000000000000000000000001"`
+	const evidence = `,"evidence":[{"kind":"recovered_result","reference":"example-receipt","note":"Failure recorded"}]`
+	// The old detail required evidence, so it rejected the metadata-only view.
+	// The party and missing-effect-key cases preserve existing constraints.
+	checkInstances(t, compileSchema(t, compiler, commonDef+"delivery_detail"), []instanceCase{
+		{"party", detail + effect + evidence + "}", true},
+		{"nonparty", detail + effect + "}", true},
+		{"evidence without effect key", detail + evidence + "}", false},
+	})
+}
+
+func TestCatalogueEnvelope(t *testing.T) {
+	root := contractsPath(t)
+	catalogue, err := readJSON(filepath.Join(root, "catalogue.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var catalogueCodes []string
+	for _, item := range catalogue.(map[string]any)["codes"].([]any) {
+		catalogueCodes = append(catalogueCodes, item.(map[string]any)["code"].(string))
+	}
+	for _, code := range []string{"lease_not_held", "operator_stopped", "channel_not_ready"} {
+		if slices.Contains(catalogueCodes, code) {
+			t.Errorf("removed code %q is still in the catalogue", code)
 		}
+	}
+	if len(catalogueCodes) != 37 || !slices.Contains(catalogueCodes, "prerequisite_missing") {
+		t.Error("expected 37 catalogue codes including prerequisite_missing")
+	}
+
+	envelope, err := readJSON(filepath.Join(root, "schemas", "envelope.schema.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	enum := envelope.(map[string]any)["properties"].(map[string]any)["code"].(map[string]any)["enum"].([]any)
+	var envelopeCodes []string
+	for _, code := range enum {
+		envelopeCodes = append(envelopeCodes, code.(string))
+	}
+	slices.Sort(envelopeCodes)
+	slices.Sort(catalogueCodes)
+	if !slices.Equal(envelopeCodes, catalogueCodes) {
+		t.Errorf("envelope codes = %v, catalogue codes = %v", envelopeCodes, catalogueCodes)
+	}
+
+	const refusal = `{"schema_version":1,"operation":"install.configure","status":"refused",
+		"code":"prerequisite_missing","message":"A required program is missing or below its minimum version.",
+		"next_step":{"text":"Install data.program at version data.minimum or later.","command":null},
+		"warnings":[],"exclusions":[],"data":`
+	checkInstances(t, compileSchema(t, contractCompiler(t), contractID+"envelope:1"), []instanceCase{
+		{"provider below floor", refusal + `{"program":"provider","minimum":"2.0.0"}}`, true},
+		{"provider absent", refusal + `{"program":"provider","minimum":null}}`, true},
+		{"missing minimum", refusal + `{"program":"provider"}}`, false},
+		{"missing program", refusal + `{"minimum":"2.0.0"}}`, false},
+		{"null data", refusal + `null}`, false},
+	})
+}
+
+func TestLocalSchemas(t *testing.T) {
+	compiler := contractCompiler(t)
+	const wake = `{"mcpServers":{"agent-bus":{"command":"/usr/local/bin/agent-bus","env":{},"args":`
+	const conversation = `"00000000-0000-4000-8000-000000000012"`
+	checkInstances(t, compileSchema(t, compiler, contractID+"local.wake-config:1"), []instanceCase{
+		{"conversation only", wake + `["attach","--conversation",` + conversation + `]}}}`, true},
+		{"old launch args", wake + `["attach","--launch-id","l-example0000000000000000123","--conversation",` + conversation + `]}}}`, false},
+	})
+
+	const client = `{"schema_version":1,"origin":"https://bus.example.test:8443","hat":"example-hat",
+		"machine":"example-machine","connect":null,"trust_root_file":"/example/path",
+		"terminal_program":"tmux","provider_program":"claude","launch_account":null,"account_switch_program":"sudo"`
+	checkInstances(t, compileSchema(t, compiler, contractID+"local.client-config:1"), []instanceCase{
+		{"absent", client + "}", true},
+		{"30 seconds", client + `,"response_timeout_seconds":30}`, true},
+		{"too short", client + `,"response_timeout_seconds":0}`, false},
+		{"too long", client + `,"response_timeout_seconds":3601}`, false},
+	})
+}
+
+func TestRequestSchemas(t *testing.T) {
+	compiler := contractCompiler(t)
+	const session = `"s-example0000000000000000001"`
+	const message = `{"schema_version":1,"kind":"note","to":["role:worker"],"body":"Example"`
+	checkInstances(t, compileSchema(t, compiler, contractID+"op.message.send.request:1"), []instanceCase{
+		{"missing membership", message + "}", false},
+		{"missing session", message + `,"project":"example-project"}`, false},
+		{"missing project", message + `,"session":` + session + "}", false},
+		{"membership", message + `,"session":` + session + `,"project":"example-project"}`, true},
+	})
+
+	const removal = `{"schema_version":1,"session":` + session + `,"dry_run":`
+	const previewDigest = `,"expected_effects_sha256":"0000000000000000000000000000000000000000000000000000000000000001"`
+	checkInstances(t, compileSchema(t, compiler, contractID+"op.session.remove.request:1"), []instanceCase{
+		{"apply without digest", removal + "false}", false},
+		{"apply with digest", removal + "false" + previewDigest + "}", true},
+		{"preview without digest", removal + "true}", true},
+		{"preview with digest", removal + "true" + previewDigest + "}", false},
+	})
+}
+
+func TestHarnessSchema(t *testing.T) {
+	schema := compileSchema(t, contractCompiler(t), contractID+"vector:1")
+	for _, fixture := range []string{"root", "project", "team", "team_cli"} {
+		t.Run(fixture, func(t *testing.T) {
+			instance, err := readJSON(filepath.Join(contractsPath(t), "vectors", "fixtures", fixture+".json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := schema.Validate(instance); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+
+	const suite = `{"schema_version":1,"suite":"example","title":"Harness example","surface":"rehearsal",
+		"setup":"root","vectors":[{"id":"example","title":"Example steps","cites":["example"],"steps":[`
+	checkInstances(t, schema, []instanceCase{
+		{"new harness format", suite + `
+			{"cli":{"actor":"worker","argv":["example","--json"]},"label":"send.1","expect":{"killed":true}},
+			{"harness":{"action":"stderr_assert","args":{"step":"send.1","not_contains_vars":["attempt.retry_key"]}}},
+			{"cli":{"actor":"worker","argv":["placeholder","--json"]},"subst":{"/cli/argv/0":"argv:choice"},"expect":{"killed":true}},
+			{"http":{"actor":"worker","method":"POST","path":"/v1/example","auth":null,"idempotency_key":null,"body":{"time":0}},
+				"omit_content_type":true,"subst":{"/http/body/time":"unix_ms:now"},
+				"expect":{"schema":"urn:agent-bus:contract:envelope:1","status":400,"body":{}}},
+			{"harness":{"action":"relay","args":{"mode":"partial_write","match":{"method":"POST","path":"/v1/example"},"times":1,"after_bytes":2}}},
+			{"harness":{"action":"provider_handover","args":{"effect_key":"0000000000000000000000000000000000000000000000000000000000000001","expect":"accepted","dedup":false,"result":"failed","into":"handover"}}},
+			{"harness":{"action":"fake_provider","args":{"version":"2.0.0","actor":"worker","wake_config":"/example/path","into":"wake"}}}
+			]}]}`, true},
+		{"on_launch", suite + `{"harness":{"action":"on_launch","args":{}}}]}]}`, false},
+		{"fake_terminal", suite + `{"harness":{"action":"fake_terminal","args":{}}}]}]}`, false},
+		{"launch_account", suite + `{"harness":{"action":"write_cli_state","args":{"actor":"worker","conversation":null,"launch_account":"worker"}}}]}]}`, false},
+		{"stderr assertion without step", suite + `{"harness":{"action":"stderr_assert","args":{"not_contains_vars":["secret"]}}}]}]}`, false},
+	})
+}
+
+func TestCheckVectorLabels(t *testing.T) {
+	dir := t.TempDir()
+	for _, subdir := range []string{"schemas", "vectors"} {
+		if err := os.Mkdir(filepath.Join(dir, subdir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "catalogue.json"), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(dir, "vectors", "example.json")
+	const cli = `{"cli":{},"label":"known"}`
+	const assertion = `{"harness":{"action":"stderr_assert","args":{"step":"known"}}}`
+	const suite = `{"vectors":[{"id":"example","steps":[`
+	for _, test := range []struct{ name, steps, wantError string }{
+		{"nested earlier label", `{"harness":{"action":"background","args":{"steps":[` + cli + `]}}},` + assertion, ""},
+		{"duplicate nested label", cli + `,{"harness":{"action":"schedule","args":{"steps":[` + cli + `]}}}`, `duplicate CLI step label "known"`},
+		{"forward reference", assertion + "," + cli, `stderr_assert.step "known" must name an earlier CLI step`},
+		{"unknown label", assertion, `stderr_assert.step "known" must name an earlier CLI step`},
+		{"other vector label", cli + `]},{"id":"other","steps":[` + assertion, `stderr_assert.step "known" must name an earlier CLI step`},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if err := os.WriteFile(file, []byte(suite+test.steps+`]}]}`), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			err := Check(dir)
+			if test.wantError == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), file+": vector ") || !strings.Contains(err.Error(), test.wantError) {
+				t.Errorf("want vector error %q, got %v", test.wantError, err)
+			}
+		})
 	}
 }

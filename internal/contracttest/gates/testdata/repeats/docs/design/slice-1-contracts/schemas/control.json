@@ -1,0 +1,1 @@
+{"pattern":"a{1001}", "patternProperties":{"b{0,1001}":{"pattern":"c{1001,}"}, "d{1,1000}":{}}}

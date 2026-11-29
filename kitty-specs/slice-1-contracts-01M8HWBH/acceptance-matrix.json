@@ -1,0 +1,209 @@
+{
+  "mission_slug": "slice-1-contracts-01M8HWBH",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Verify FR-001 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP02; docs/design/slice-4-contracts/ holds the 41 moved vectors. Final gates (WP14): contract-test validate slice-1 exit 0, errors=0, 213 vectors; deferred slice-4 exit 0, 41 vectors; run --json 213 pending, 0 failed; go vet and go test pass; hygiene pass; freeze.md 61 ids closed or retired.",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-11-28T22:35:19.550315+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Verify FR-002 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP02, WP03, WP06, WP08, WP10; rewritten vectors in docs/design/slice-1-contracts/. Final gates (WP14): contract-test validate slice-1 exit 0, errors=0, 213 vectors; deferred slice-4 exit 0, 41 vectors; run --json 213 pending, 0 failed; go vet and go test pass; hygiene pass; freeze.md 61 ids closed or retired.",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-11-28T22:35:21.673707+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Verify FR-003 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP01, WP03; attach text and vectors in docs/design/slice-1-contracts/. Final gates (WP14): contract-test validate slice-1 exit 0, errors=0, 213 vectors; deferred slice-4 exit 0, 41 vectors; run --json 213 pending, 0 failed; go vet and go test pass; hygiene pass; freeze.md 61 ids closed or retired.",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-11-28T22:35:23.838060+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Verify FR-004 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP06; trust-boundary statement in the Transport and Identity surfaces under docs/design/slice-1-contracts/. Final gates (WP14): contract-test validate slice-1 exit 0, errors=0, 213 vectors; deferred slice-4 exit 0, 41 vectors; run --json 213 pending, 0 failed; go vet and go test pass; hygiene pass; freeze.md 61 ids closed or retired.",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-11-28T22:35:25.982385+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "Verify FR-005 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP10; deferred lease sweep vector and st-c1 rewrite in docs/design/slice-1-contracts/. Final gates (WP14): contract-test validate slice-1 exit 0, errors=0, 213 vectors; deferred slice-4 exit 0, 41 vectors; run --json 213 pending, 0 failed; go vet and go test pass; hygiene pass; freeze.md 61 ids closed or retired.",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-11-28T22:35:28.119551+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "Verify FR-006 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP08; work.cancel pending schema and two vectors in docs/design/slice-1-contracts/. Final gates (WP14): contract-test validate slice-1 exit 0, errors=0, 213 vectors; deferred slice-4 exit 0, 41 vectors; run --json 213 pending, 0 failed; go vet and go test pass; hygiene pass; freeze.md 61 ids closed or retired.",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-11-28T22:35:30.300408+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "Verify FR-007 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP01, WP03, WP04, WP08; provider floor and wake-readiness vectors in docs/design/slice-1-contracts/. Final gates (WP14): contract-test validate slice-1 exit 0, errors=0, 213 vectors; deferred slice-4 exit 0, 41 vectors; run --json 213 pending, 0 failed; go vet and go test pass; hygiene pass; freeze.md 61 ids closed or retired.",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-11-28T22:35:32.432245+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "Verify FR-008 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP14; scope-gate script finds zero reverse-export or rolling_back hits in docs/design/slice-1-contracts/. Final gates (WP14): contract-test validate slice-1 exit 0, errors=0, 213 vectors; deferred slice-4 exit 0, 41 vectors; run --json 213 pending, 0 failed; go vet and go test pass; hygiene pass; freeze.md 61 ids closed or retired.",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-11-28T22:35:34.520753+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "Verify FR-009 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP03 to WP10, WP14; docs/design/slice-1-contracts/freeze.md, all 61 ids closed or retired. Final gates (WP14): contract-test validate slice-1 exit 0, errors=0, 213 vectors; deferred slice-4 exit 0, 41 vectors; run --json 213 pending, 0 failed; go vet and go test pass; hygiene pass; freeze.md 61 ids closed or retired.",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-11-28T22:35:36.651608+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-010",
+      "description": "Verify FR-010 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP14; docs/design/slice-1-contracts/freeze.md. Final gates (WP14): contract-test validate slice-1 exit 0, errors=0, 213 vectors; deferred slice-4 exit 0, 41 vectors; run --json 213 pending, 0 failed; go vet and go test pass; hygiene pass; freeze.md 61 ids closed or retired.",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-11-28T22:35:38.748644+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-011",
+      "description": "Verify FR-011 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP11; cmd/contract-test and internal/contracttest validate. Final gates (WP14): contract-test validate slice-1 exit 0, errors=0, 213 vectors; deferred slice-4 exit 0, 41 vectors; run --json 213 pending, 0 failed; go vet and go test pass; hygiene pass; freeze.md 61 ids closed or retired.",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-11-28T22:35:40.902316+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-012",
+      "description": "Verify FR-012 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP11; negative-control tests under internal/contracttest. Final gates (WP14): contract-test validate slice-1 exit 0, errors=0, 213 vectors; deferred slice-4 exit 0, 41 vectors; run --json 213 pending, 0 failed; go vet and go test pass; hygiene pass; freeze.md 61 ids closed or retired.",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-11-28T22:35:43.067086+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-013",
+      "description": "Verify FR-013 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP12, WP13; run command, matcher and executor under internal/contracttest. Final gates (WP14): contract-test validate slice-1 exit 0, errors=0, 213 vectors; deferred slice-4 exit 0, 41 vectors; run --json 213 pending, 0 failed; go vet and go test pass; hygiene pass; freeze.md 61 ids closed or retired.",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-11-28T22:35:45.188497+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-014",
+      "description": "Verify FR-014 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP01; common.schema.json abs_path bounded, compilePattern shim removed from internal/schemacheck. Final gates (WP14): contract-test validate slice-1 exit 0, errors=0, 213 vectors; deferred slice-4 exit 0, 41 vectors; run --json 213 pending, 0 failed; go vet and go test pass; hygiene pass; freeze.md 61 ids closed or retired.",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-11-28T22:35:47.302572+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-015",
+      "description": "Verify FR-015 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP01, WP11; README Offline validation section and CI step. Final gates (WP14): contract-test validate slice-1 exit 0, errors=0, 213 vectors; deferred slice-4 exit 0, 41 vectors; run --json 213 pending, 0 failed; go vet and go test pass; hygiene pass; freeze.md 61 ids closed or retired.",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-11-28T22:35:49.398516+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-016",
+      "description": "Verify FR-016 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP14; superseded notes in docs/design/data-model.md and docs/design/slice-plan.md. Final gates (WP14): contract-test validate slice-1 exit 0, errors=0, 213 vectors; deferred slice-4 exit 0, 41 vectors; run --json 213 pending, 0 failed; go vet and go test pass; hygiene pass; freeze.md 61 ids closed or retired.",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-11-28T22:35:51.515964+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-017",
+      "description": "Verify FR-017 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP01, WP04; install configure vectors in docs/design/slice-1-contracts/. Final gates (WP14): contract-test validate slice-1 exit 0, errors=0, 213 vectors; deferred slice-4 exit 0, 41 vectors; run --json 213 pending, 0 failed; go vet and go test pass; hygiene pass; freeze.md 61 ids closed or retired.",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-11-28T22:35:53.627173+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-018",
+      "description": "Verify FR-018 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP06; session.join unsupported schema and vectors in docs/design/slice-1-contracts/. Final gates (WP14): contract-test validate slice-1 exit 0, errors=0, 213 vectors; deferred slice-4 exit 0, 41 vectors; run --json 213 pending, 0 failed; go vet and go test pass; hygiene pass; freeze.md 61 ids closed or retired.",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-11-28T22:35:55.823756+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-019",
+      "description": "Verify FR-019 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP01, WP05; client-config schema response_timeout_seconds and vector. Final gates (WP14): contract-test validate slice-1 exit 0, errors=0, 213 vectors; deferred slice-4 exit 0, 41 vectors; run --json 213 pending, 0 failed; go vet and go test pass; hygiene pass; freeze.md 61 ids closed or retired.",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-11-28T22:35:57.915374+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-020",
+      "description": "Verify FR-020 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP14; R-16 and OI-57 rows in docs/design/slice-1-contracts/freeze.md. Final gates (WP14): contract-test validate slice-1 exit 0, errors=0, 213 vectors; deferred slice-4 exit 0, 41 vectors; run --json 213 pending, 0 failed; go vet and go test pass; hygiene pass; freeze.md 61 ids closed or retired.",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-11-28T22:36:00.075476+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    }
+  ],
+  "negative_invariants": []
+}

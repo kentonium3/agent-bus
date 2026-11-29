@@ -1,0 +1,28 @@
+name: Contract test run
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  all-pending:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Slice-1 vectors with no target are all pending
+        shell: bash
+        run: |
+          set -euo pipefail
+          counts=$(go run ./cmd/contract-test validate docs/design/slice-1-contracts | tail -n 1 || true)
+          vectors=$(printf '%s\n' "$counts" | sed -n 's/.* vectors=\([0-9][0-9]*\) .*/\1/p')
+          test -n "$vectors"
+          go run ./cmd/contract-test run --json docs/design/slice-1-contracts > "$RUNNER_TEMP/run.json"
+          jq -e --argjson n "$vectors" \
+            '.passed == 0 and .failed == 0 and .pending == $n and .total == $n' "$RUNNER_TEMP/run.json"

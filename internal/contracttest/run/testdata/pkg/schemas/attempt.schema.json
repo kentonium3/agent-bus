@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "$id": "urn:agent-bus:contract:local.attempt:1",
+  "properties": {
+    "attempt": {
+      "type": "string",
+      "minLength": 1
+    },
+    "state": {
+      "type": "string",
+      "minLength": 1
+    },
+    "retry_key": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "required": [
+    "attempt",
+    "state",
+    "retry_key"
+  ]
+}

@@ -1,0 +1,123 @@
+package gates
+
+import (
+	"bytes"
+	"encoding/json"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+var scopePatterns = []struct {
+	label   string
+	pattern *regexp.Regexp
+}{
+	{"seat operation", regexp.MustCompile(`\bseat\.(configure|start|report|pause|status)\b`)},
+	{"wake handover operation", regexp.MustCompile(`wake\.handover_`)},
+	{"launch command", regexp.MustCompile(`agent-bus start\b`)},
+	{"launch child", regexp.MustCompile(`launch-child`)},
+	{"seats anchor", regexp.MustCompile(`\]\(#seats\)`)},
+	{"terminal backend anchor", regexp.MustCompile(`\]\(#terminal-backend\)`)},
+	{"rollback journal state", rollingBack},
+	{"reverse export", reverseExport},
+}
+
+var countedRepeat = regexp.MustCompile(`\{([0-9]+)(?:,([0-9]*))?\}`)
+
+func oversizedRepeat(pattern string) bool {
+	for _, match := range countedRepeat.FindAllStringSubmatch(pattern, -1) {
+		for _, bound := range match[1:] {
+			if bound == "" {
+				continue
+			}
+			n, err := strconv.ParseUint(bound, 10, 64)
+			if err != nil || n > 1000 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func checkScope(root string) []string {
+	var failures []string
+	walkFiles(root, sliceOne, &failures, func(path string) {
+		data, ok := readFile(root, path, &failures)
+		if !ok {
+			return
+		}
+		for _, rule := range scopePatterns {
+			for _, match := range rule.pattern.FindAllIndex(data, -1) {
+				line := 1 + bytes.Count(data[:match[0]], []byte("\n"))
+				failures = append(failures, violation(path, line, rule.label))
+			}
+		}
+		if strings.HasPrefix(path, sliceOne+"/schemas/") && strings.HasSuffix(path, ".json") {
+			checkSchemaRepeats(path, data, &failures)
+		}
+	})
+	walkFiles(root, "internal/schemacheck", &failures, func(path string) {
+		data, ok := readFile(root, path, &failures)
+		if !ok {
+			return
+		}
+		for i, line := range markdownLines(data) {
+			for _, token := range []string{"compilePattern", "UseRegexpEngine"} {
+				if strings.Contains(line, token) {
+					failures = append(failures, violation(path, i+1, token))
+				}
+			}
+		}
+	})
+	return failures
+}
+
+func checkSchemaRepeats(path string, data []byte, failures *[]string) {
+	var schema any
+	if err := json.Unmarshal(data, &schema); err != nil {
+		*failures = append(*failures, path+": invalid schema JSON")
+		return
+	}
+	check := func(pattern string) {
+		if !oversizedRepeat(pattern) {
+			return
+		}
+		encoded, _ := json.Marshal(pattern)
+		index := max(0, bytes.Index(data, encoded))
+		line := 1 + bytes.Count(data[:index], []byte("\n"))
+		*failures = append(*failures, violation(filepath.ToSlash(path), line, "counted repeat above 1000"))
+	}
+	var visit func(any)
+	visit = func(value any) {
+		switch value := value.(type) {
+		case map[string]any:
+			if pattern, ok := value["pattern"].(string); ok {
+				check(pattern)
+			}
+			if properties, ok := value["patternProperties"].(map[string]any); ok {
+				for pattern := range properties {
+					check(pattern)
+				}
+			}
+			for _, child := range value {
+				visit(child)
+			}
+		case []any:
+			for _, child := range value {
+				visit(child)
+			}
+		}
+	}
+	visit(schema)
+}
+
+func TestScope(t *testing.T) {
+	checkRealTree(t, checkScope)
+	checkControl(t, checkScope, "scope", "seat operation", "wake handover operation",
+		"launch command", "launch child", "seats anchor", "terminal backend anchor",
+		"rollback journal state", "reverse export", "compilePattern", "UseRegexpEngine")
+	checkControl(t, checkScope, "repeats", "counted repeat above 1000",
+		"counted repeat above 1000", "counted repeat above 1000")
+}

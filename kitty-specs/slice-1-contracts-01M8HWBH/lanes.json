@@ -1,0 +1,448 @@
+{
+  "version": 1,
+  "mission_slug": "slice-1-contracts-01M8HWBH",
+  "mission_id": "01M8HWBH43VAGTF7ZG809RHFD3",
+  "mission_branch": "kitty/mission-slice-1-contracts-01M8HWBH",
+  "target_branch": "feat/slice-1-contracts",
+  "lanes": [
+    {
+      "lane_id": "lane-a",
+      "wp_ids": [
+        "WP01"
+      ],
+      "write_scope": [
+        "docs/design/slice-1-contracts/catalogue.json",
+        "docs/design/slice-1-contracts/fragments/WP01-*",
+        "docs/design/slice-1-contracts/schemas/common.schema.json",
+        "docs/design/slice-1-contracts/schemas/envelope.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/message.send.request.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/session.remove.request.schema.json",
+        "docs/design/slice-1-contracts/schemas/local/client-config.schema.json",
+        "docs/design/slice-1-contracts/schemas/local/wake-config.schema.json",
+        "docs/design/slice-1-contracts/schemas/vector.schema.json",
+        "docs/design/slice-1-contracts/vectors/fixtures/project.json",
+        "docs/design/slice-1-contracts/vectors/fixtures/root.json",
+        "docs/design/slice-1-contracts/vectors/fixtures/team.json",
+        "docs/design/slice-1-contracts/vectors/fixtures/team_cli.json",
+        "internal/schemacheck/**"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "app-shell",
+        "artifact-rendering",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-b",
+      "wp_ids": [
+        "WP02"
+      ],
+      "write_scope": [
+        "docs/design/slice-1-contracts/fragments/WP02-*",
+        "docs/design/slice-1-contracts/schemas/cli/seat.configure.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/cli/seat.pause.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/cli/seat.report.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/cli/seat.start.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/cli/seat.status.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/seat.configure.request.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/seat.configure.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/seat.pause.request.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/seat.pause.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/seat.report.request.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/seat.report.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/seat.start.request.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/seat.start.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/seat.status.request.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/seat.status.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/wake.handover_claim.request.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/wake.handover_claim.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/wake.handover_confirm.request.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/wake.handover_confirm.response.schema.json",
+        "docs/design/slice-1-contracts/vectors/fixtures/seated.json",
+        "docs/design/slice-1-contracts/vectors/handover.json",
+        "docs/design/slice-1-contracts/vectors/seat-ready.json",
+        "docs/design/slice-1-contracts/vectors/seat.json",
+        "docs/design/slice-1-contracts/vectors/store-seat.json",
+        "docs/design/slice-4-contracts/**"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "app-shell",
+        "legacy-cleanup",
+        "workspace"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-k",
+      "wp_ids": [
+        "WP11"
+      ],
+      "write_scope": [
+        ".github/workflows/ci.yml",
+        "cmd/contract-test/main.go",
+        "cmd/contract-test/main_test.go",
+        "cmd/contract-test/validate.go",
+        "cmd/contract-test/validate_test.go",
+        "internal/contracttest/load/**",
+        "internal/contracttest/model/**",
+        "internal/contracttest/validate/**"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering",
+        "legacy-cleanup",
+        "workspace"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-l",
+      "wp_ids": [
+        "WP12"
+      ],
+      "write_scope": [
+        "internal/contracttest/match/**"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "app-shell",
+        "artifact-rendering"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-c",
+      "wp_ids": [
+        "WP03"
+      ],
+      "write_scope": [
+        "docs/design/slice-1-contracts/fragments/WP03-*",
+        "docs/design/slice-1-contracts/vectors/cli-attach.json",
+        "docs/design/slice-1-contracts/vectors/cli-start.json"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering",
+        "legacy-cleanup",
+        "workspace"
+      ],
+      "depends_on_lanes": [
+        "lane-a",
+        "lane-b"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-d",
+      "wp_ids": [
+        "WP04"
+      ],
+      "write_scope": [
+        "docs/design/slice-1-contracts/fragments/WP04-*",
+        "docs/design/slice-1-contracts/schemas/cli/controller.configure.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/cli/controller.run.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/cli/install.configure.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/local/endpoint.schema.json",
+        "docs/design/slice-1-contracts/vectors/cli-local.json"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-a",
+        "lane-b"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-e",
+      "wp_ids": [
+        "WP05"
+      ],
+      "write_scope": [
+        "docs/design/slice-1-contracts/fragments/WP05-*",
+        "docs/design/slice-1-contracts/schemas/cli/cli.unresolved.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/cli/session.leave.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/cli/session.refresh.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/cli/session.remove.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/cli/session.status.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/session.leave.request.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/session.leave.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/session.refresh.request.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/session.refresh.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/session.remove.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/session.status.request.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/session.status.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/local/attempt.schema.json",
+        "docs/design/slice-1-contracts/schemas/local/bearer-store.schema.json",
+        "docs/design/slice-1-contracts/vectors/cli-recovery.json",
+        "docs/design/slice-1-contracts/vectors/cli.json",
+        "docs/design/slice-1-contracts/vectors/session.json"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-a",
+        "lane-b"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-f",
+      "wp_ids": [
+        "WP06"
+      ],
+      "write_scope": [
+        "docs/design/slice-1-contracts/fragments/WP06-*",
+        "docs/design/slice-1-contracts/schemas/cli/governance.acknowledge.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/cli/governance.plan.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/cli/governance.publish.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/cli/identity.issue.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/cli/identity.register.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/cli/identity.revoke.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/cli/project.configure.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/cli/session.join.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/governance.acknowledge.request.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/governance.acknowledge.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/governance.plan.request.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/governance.plan.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/governance.publish.request.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/governance.publish.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/identity.issue.request.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/identity.issue.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/identity.register.request.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/identity.register.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/identity.revoke.request.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/identity.revoke.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/project.configure.request.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/project.configure.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/session.join.request.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/session.join.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/inputs/**",
+        "docs/design/slice-1-contracts/vectors/cli-join.json",
+        "docs/design/slice-1-contracts/vectors/governance.json",
+        "docs/design/slice-1-contracts/vectors/identity.json",
+        "docs/design/slice-1-contracts/vectors/join.json",
+        "docs/design/slice-1-contracts/vectors/project.json"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-a",
+        "lane-b"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-g",
+      "wp_ids": [
+        "WP07"
+      ],
+      "write_scope": [
+        "docs/design/slice-1-contracts/fragments/WP07-*",
+        "docs/design/slice-1-contracts/schemas/cli/message.ack.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/cli/message.delivery.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/cli/message.plan.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/cli/message.read.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/cli/message.reconcile.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/cli/message.reply.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/cli/message.send.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/message.ack.request.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/message.ack.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/message.delivery.request.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/message.delivery.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/message.plan.request.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/message.plan.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/message.read.request.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/message.read.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/message.reconcile.request.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/message.reconcile.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/message.reply.request.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/message.reply.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/message.send.response.schema.json",
+        "docs/design/slice-1-contracts/vectors/messaging.json"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-a",
+        "lane-b"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-h",
+      "wp_ids": [
+        "WP08"
+      ],
+      "write_scope": [
+        "docs/design/slice-1-contracts/fragments/WP08-*",
+        "docs/design/slice-1-contracts/schemas/cli/project.roster.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/cli/work.assign.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/cli/work.begin.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/cli/work.cancel.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/cli/work.finish.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/cli/work.read.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/events/alert.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/project.roster.request.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/project.roster.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/work.assign.request.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/work.assign.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/work.begin.request.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/work.begin.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/work.cancel.request.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/work.cancel.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/work.finish.request.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/work.finish.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/work.read.request.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/work.read.response.schema.json",
+        "docs/design/slice-1-contracts/vectors/roster.json",
+        "docs/design/slice-1-contracts/vectors/work.json"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-a",
+        "lane-b"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-i",
+      "wp_ids": [
+        "WP09"
+      ],
+      "write_scope": [
+        "docs/design/slice-1-contracts/fragments/WP09-*",
+        "docs/design/slice-1-contracts/schemas/http/error.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/health.live.request.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/health.live.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/health.ready.request.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/health.ready.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/http.unresolved.response.schema.json",
+        "docs/design/slice-1-contracts/vectors/http-common.json"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-a",
+        "lane-b"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-j",
+      "wp_ids": [
+        "WP10"
+      ],
+      "write_scope": [
+        "docs/design/slice-1-contracts/fragments/WP10-*",
+        "docs/design/slice-1-contracts/schemas/http/observation.report.request.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/observation.report.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/store/**",
+        "docs/design/slice-1-contracts/vectors/departures.json",
+        "docs/design/slice-1-contracts/vectors/lease-expiry.json",
+        "docs/design/slice-1-contracts/vectors/observation.json",
+        "docs/design/slice-1-contracts/vectors/rehearsal.json",
+        "docs/design/slice-1-contracts/vectors/store-reopen.json",
+        "docs/design/slice-1-contracts/vectors/store.json"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "app-shell",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-a",
+        "lane-b"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-m",
+      "wp_ids": [
+        "WP13"
+      ],
+      "write_scope": [
+        ".github/workflows/contract-test-run.yml",
+        "cmd/contract-test/run.go",
+        "cmd/contract-test/run_test.go",
+        "internal/contracttest/run/**"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "app-shell",
+        "artifact-rendering",
+        "legacy-cleanup",
+        "workspace"
+      ],
+      "depends_on_lanes": [
+        "lane-k",
+        "lane-l"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-n",
+      "wp_ids": [
+        "WP14"
+      ],
+      "write_scope": [
+        "docs/design/data-model.md",
+        "docs/design/slice-1-contracts/README.md",
+        "docs/design/slice-1-contracts/contract-tests.md",
+        "docs/design/slice-1-contracts/freeze.md",
+        "docs/design/slice-1-contracts/surfaces.md",
+        "docs/design/slice-plan.md",
+        "internal/contracttest/gates/**"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "app-shell",
+        "legacy-cleanup",
+        "workspace"
+      ],
+      "depends_on_lanes": [
+        "lane-a",
+        "lane-b",
+        "lane-c",
+        "lane-d",
+        "lane-e",
+        "lane-f",
+        "lane-g",
+        "lane-h",
+        "lane-i",
+        "lane-j",
+        "lane-k",
+        "lane-l",
+        "lane-m"
+      ],
+      "parallel_group": 2
+    }
+  ],
+  "computed_at": "2026-11-28T21:34:16.232264+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [],
+  "planning_commit_sha": "766a9cc358c8cfb9cc187a6dbdab103217ca4bf7"
+}
