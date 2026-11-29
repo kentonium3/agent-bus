@@ -9,22 +9,53 @@ import (
 	"math/big"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contracttest/match"
 )
+
+const promiseWait = 10 * time.Second
+
+type bindingError string
+
+func (err bindingError) Error() string { return string(err) }
+
+type promisedBinding struct {
+	ready chan struct{}
+	value match.Value
+	err   error
+}
 
 type variables struct {
 	mu       sync.Mutex
 	values   map[string]match.Value
 	sessions map[string]sessionScope
+	promises map[string]*promisedBinding
+	wait     time.Duration
+	done     <-chan struct{}
 }
 
 func (v *variables) Lookup(name string) (match.Value, error) {
 	v.mu.Lock()
-	defer v.mu.Unlock()
 	if value, ok := v.values[name]; ok {
+		v.mu.Unlock()
 		return value, nil
 	}
+	if future := v.promises[name]; future != nil {
+		wait, done := v.wait, v.done
+		v.mu.Unlock()
+		timer := time.NewTimer(wait)
+		defer timer.Stop()
+		select {
+		case <-future.ready:
+			return future.value, future.err
+		case <-timer.C:
+			return match.Value{}, bindingError("variable not bound in time")
+		case <-done:
+			return match.Value{}, bindingError("execution canceled")
+		}
+	}
+	defer v.mu.Unlock()
 	var value match.Value
 	switch {
 	case match.IsSecretName(name):
@@ -36,6 +67,28 @@ func (v *variables) Lookup(name string) (match.Value, error) {
 	}
 	v.values[name] = value
 	return value, nil
+}
+
+func (v *variables) promise(name string) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if _, bound := v.values[name]; !bound && v.promises[name] == nil {
+		v.promises[name] = &promisedBinding{ready: make(chan struct{})}
+	}
+}
+
+// reason must be a value-free diagnostic.
+func (v *variables) fail(name, reason string) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if future := v.promises[name]; future != nil && future.err == nil {
+		future.err = bindingError(reason)
+		close(future.ready)
+	}
+}
+
+func (v *variables) bindSecret(name string, value any) {
+	v.commit(map[string]match.Value{name: {V: value, Secret: true}})
 }
 
 func (v *variables) storedString(name string) string {
@@ -53,8 +106,15 @@ func (v *variables) commit(bound map[string]match.Value) {
 
 func (v *variables) commitLocked(bound map[string]match.Value) {
 	for name, value := range bound {
-		value.Secret = value.Secret || match.IsSecretName(name)
+		value.Secret = value.Secret || match.IsSecretName(name) || v.values[name].Secret
 		v.values[name] = value
+		if future := v.promises[name]; future != nil {
+			if future.err == nil {
+				future.value = value
+				close(future.ready)
+			}
+			delete(v.promises, name)
+		}
 	}
 }
 
@@ -146,5 +206,7 @@ func observationID() string {
 func (v *variables) seed(values map[string]match.Value) {
 	v.values = make(map[string]match.Value, len(values))
 	v.sessions = make(map[string]sessionScope)
+	v.promises = make(map[string]*promisedBinding)
+	v.wait = promiseWait
 	v.commitLocked(values)
 }
