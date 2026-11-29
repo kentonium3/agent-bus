@@ -177,7 +177,8 @@
       "last_transition_at": "2026-11-29T07:10:19.434679+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Ready for review. 5069b41 freezes baseline IDs with set-based checks and documents N2 (menu.choice), N3 (most recently started provider), N5 (launch_id refusal passthrough), and WP04 candidate and retained-nonce checks. 8c2bef4 records C17 after WP07. WP04 schema cross-check pending. OI-57 deferred to the lead. Contract tests, vet, gates x3, both validators, hygiene, and go test ./... exited 0. Scratch list omission failed as expected: vector id not in frozen list: hc-method (vectors/http-common.json). No out-of-map edits."
+        "Ready for review. 5069b41 freezes baseline IDs with set-based checks and documents N2 (menu.choice), N3 (most recently started provider), N5 (launch_id refusal passthrough), and WP04 candidate and retained-nonce checks. 8c2bef4 records C17 after WP07. WP04 schema cross-check pending. OI-57 deferred to the lead. Contract tests, vet, gates x3, both validators, hygiene, and go test ./... exited 0. Scratch list omission failed as expected: vector id not in frozen list: hc-method (vectors/http-common.json). No out-of-map edits.",
+        "Approved round 1. AC-1..17 checked. Set-based gate; controls assert validate has 0 errors so they cannot false-green; negative self-test quoted; gates -count=3, contracttest, go test ./..., hygiene pass on go1.27.4. C17 commit parent has transport.go. OI-57 deferred. README rows follow WP04 task file: schema cross-check pending until WP04 lands. Notes: readFrozenIDs would panic on a zero-byte list (fails loudly, acceptable)."
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
