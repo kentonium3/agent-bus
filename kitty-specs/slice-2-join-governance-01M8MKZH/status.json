@@ -1,7 +1,7 @@
 {
-  "event_count": 15,
-  "last_event_id": "01M8MNMSXZ09PXNNGSCCM6965R",
-  "materialized_at": "2026-11-29T22:08:40.325381+00:00",
+  "event_count": 18,
+  "last_event_id": "01M8MNZDFK8MK61YPA1CAVE6GB",
+  "materialized_at": "2026-11-29T22:14:28.083551+00:00",
   "mission_number": "",
   "mission_slug": "slice-2-join-governance-01M8MKZH",
   "mission_type": "software-dev",
@@ -12,9 +12,9 @@
     "canceled": 0,
     "claimed": 0,
     "done": 0,
-    "for_review": 0,
-    "in_progress": 2,
-    "in_review": 0,
+    "for_review": 1,
+    "in_progress": 0,
+    "in_review": 1,
     "planned": 9
   },
   "work_packages": {
@@ -61,20 +61,28 @@
       "last_transition_at": "2026-11-29T22:02:06.087149+00:00"
     },
     "WP07": {
-      "actor": "codex",
-      "agent": "codex:gpt-6.2-sol:implementer",
+      "actor": "claude",
+      "agent": "claude:sonnet:reviewer",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer",
-      "lane": "in_progress",
-      "last_event_id": "01M8MNMSXZ09PXNNGSCCM6965R",
-      "last_transition_at": "2026-11-29T22:08:40.325381+00:00",
+      "lane": "in_review",
+      "last_event_id": "01M8MNZDFK8MK61YPA1CAVE6GB",
+      "last_transition_at": "2026-11-29T22:14:28.083551+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "Read renewal moved to membership.RenewRead; per-write PutRecordKeepingLastChange; WithPreservedLastChange removed; tests added (commit 22e5375)"
+      ],
       "provider": "__resolved_provider_absent__",
-      "role": "implementer",
-      "shell_pid": 4000106,
-      "shell_pid_created_at": "1795990117.55"
+      "role": "reviewer",
+      "shell_pid": 4103084,
+      "shell_pid_created_at": "1795990465.91",
+      "subtasks": {
+        "T035": "done",
+        "T036": "done",
+        "T037": "done"
+      }
     },
     "WP08": {
       "actor": "finalize-tasks",
@@ -104,14 +112,22 @@
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer",
-      "lane": "in_progress",
-      "last_event_id": "01M8MNGC7007S9QK3FH3JKKQ38",
-      "last_transition_at": "2026-11-29T22:06:15.146716+00:00",
+      "lane": "for_review",
+      "last_event_id": "01M8MNXPVXWZZQSAYK2MREPH8W",
+      "last_transition_at": "2026-11-29T22:13:32.157635+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "WP11 load_store_fixture: handler, managed-only registration, schema enum+args, tests+tiny.db; pkgRoot field in run.go"
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 1,
-      "shell_pid_created_at": "1795989971.25"
+      "shell_pid_created_at": "1795989971.25",
+      "subtasks": {
+        "T053": "done",
+        "T054": "done",
+        "T055": "done"
+      }
     }
   }
 }
