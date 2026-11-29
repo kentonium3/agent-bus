@@ -1,20 +1,20 @@
 {
-  "event_count": 18,
-  "last_event_id": "01M8MNZDFK8MK61YPA1CAVE6GB",
-  "materialized_at": "2026-11-29T22:14:28.083551+00:00",
+  "event_count": 19,
+  "last_event_id": "01M8MNZTAE74C0QKHMZR7DMBE6",
+  "materialized_at": "2026-11-29T22:14:41.230699+00:00",
   "mission_number": "",
   "mission_slug": "slice-2-join-governance-01M8MKZH",
   "mission_type": "software-dev",
   "schema_version": 2,
   "summary": {
-    "approved": 0,
+    "approved": 1,
     "blocked": 0,
     "canceled": 0,
     "claimed": 0,
     "done": 0,
     "for_review": 1,
     "in_progress": 0,
-    "in_review": 1,
+    "in_review": 0,
     "planned": 9
   },
   "work_packages": {
@@ -67,14 +67,20 @@
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer",
-      "lane": "in_review",
-      "last_event_id": "01M8MNZDFK8MK61YPA1CAVE6GB",
-      "last_transition_at": "2026-11-29T22:14:28.083551+00:00",
+      "lane": "approved",
+      "last_event_id": "01M8MNZTAE74C0QKHMZR7DMBE6",
+      "last_transition_at": "2026-11-29T22:14:41.230699+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "Read renewal moved to membership.RenewRead; per-write PutRecordKeepingLastChange; WithPreservedLastChange removed; tests added (commit 22e5375)"
       ],
       "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/slice-2-join-governance-01M8MKZH-coord/kitty-specs/slice-2-join-governance-01M8MKZH/tasks/WP07-n1-renewal-read/review-cycle-1.md",
+        "reference": "review-cycle://slice-2-join-governance-01M8MKZH/WP07-n1-renewal-read/review-cycle-1.md",
+        "reviewer": "claude:sonnet:reviewer",
+        "verdict": "approved"
+      },
       "role": "reviewer",
       "shell_pid": 4103084,
       "shell_pid_created_at": "1795990465.91",
