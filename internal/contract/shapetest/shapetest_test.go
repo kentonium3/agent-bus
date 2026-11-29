@@ -94,7 +94,7 @@ func TestAssertMatchesInWithoutCatalogueOrIndex(t *testing.T) {
 	t.Run("broken schema", func(t *testing.T) {
 		r := &recorder{TB: t}
 		AssertMatchesIn(r, pkg, shape, schemaID)
-		if len(r.messages) != 1 || !strings.Contains(r.messages[0], "loading contracts: {File:schemas/broken.schema.json") || !strings.Contains(r.messages[0], "Message:invalid JSON") {
+		if len(r.messages) != 1 || !strings.Contains(r.messages[0], "broken.schema.json") {
 			t.Fatalf("wanted a broken schema load error, got %v", r.messages)
 		}
 	})

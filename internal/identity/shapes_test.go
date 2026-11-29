@@ -45,9 +45,7 @@ func TestShapeConformance(t *testing.T) {
 				example["updated_at"] = current
 				example["last_change"] = storage.Change{By: "command", Name: "identity.issue"}
 			}
-			steps = append(steps, map[string]any{"store": map[string]any{"records": []map[string]any{
-				{"schema": schema, "body": example},
-			}}})
+			steps = append(steps, map[string]any{"expect": map[string]any{"schema": schema, "body": example}})
 		}
 		useShapeExamples(t, steps)
 		for schema, shape := range schemas {
@@ -75,8 +73,7 @@ func useShapeExamples(t *testing.T, steps []any) {
 	t.Helper()
 	root := t.TempDir()
 	contracts := filepath.Join(root, "docs", "design", "slice-1-contracts")
-	fixtures := filepath.Join(contracts, "vectors", "fixtures")
-	if err := os.MkdirAll(fixtures, 0700); err != nil {
+	if err := os.MkdirAll(filepath.Join(contracts, "vectors"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.CopyFS(filepath.Join(contracts, "schemas"), os.DirFS("../../docs/design/slice-1-contracts/schemas")); err != nil {
@@ -89,7 +86,7 @@ func useShapeExamples(t *testing.T, steps []any) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(fixtures, "examples.json"), raw, 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(contracts, "vectors", "examples.json"), raw, 0600); err != nil {
 		t.Fatal(err)
 	}
 	t.Chdir(root)
