@@ -7,6 +7,11 @@ import (
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
+var (
+	workspaceReferenceShape   = pattern(`^[A-Za-z0-9_-]{1,64}$`)
+	acknowledgementScopeShape = pattern(`^(project|program:[a-z0-9][a-z0-9-]{0,63})$`)
+)
+
 var joinShape = func() *contract.Shape {
 	shape := versioned(
 		required("conversation_ref", pattern(`^[A-Za-z0-9._:-]{1,128}$`)),
@@ -16,8 +21,15 @@ var joinShape = func() *contract.Shape {
 		contract.Member{Name: "launch_id", Shape: pattern(`^l-[0-9a-z]{26}$`)},
 		contract.Member{Name: "launch_proof", Shape: pattern(`^[A-Za-z0-9_-]{43}$`)},
 		contract.Member{Name: "from_intent", Shape: intentIDShape},
+		contract.Member{Name: "workspace_ref", Shape: workspaceReferenceShape},
+		contract.Member{Name: "choice", Shape: strEnum("accept_offer", "decline_offer", "use_approved_clone")},
 	)
 	shape.Check = func(obj *contract.Object) *contract.Refusal {
+		if obj.Has("choice") && !obj.Has("from_intent") {
+			return contract.Refuse(contract.CodeRequestInvalid).WithData(map[string]any{
+				"pointer": obj.Pointer("from_intent"), "reason": "missing",
+			})
+		}
 		if obj.Has("launch_id") {
 			return nil
 		}
@@ -39,7 +51,11 @@ var joinShape = func() *contract.Shape {
 	return shape
 }()
 
-var acknowledgeShape = versioned(required("intent", intentIDShape), required("digest", shaShape))
+var acknowledgeShape = versioned(
+	contract.Member{Name: "intent", Shape: intentIDShape},
+	required("digest", shaShape),
+	contract.Member{Name: "scope", Shape: acknowledgementScopeShape},
+)
 
 func membershipFamilies() []storage.Family {
 	text := &contract.Shape{Kind: contract.String}
@@ -49,6 +65,7 @@ func membershipFamilies() []storage.Family {
 	agent := pattern(`^a-[0-9a-z]{26}$`)
 	bearer := pattern(`^c-[0-9a-z]{26}$`)
 	launch := pattern(`^l-[0-9a-z]{26}$`)
+	approval := pattern(`^p-[0-9a-z]{26}$`)
 	provider := strEnum("claude_code", "codex")
 	record := func(fields ...contract.Member) *contract.Shape {
 		return versioned(append([]contract.Member{
@@ -67,20 +84,24 @@ func membershipFamilies() []storage.Family {
 		required("launch_proof_sha256", shaShape), required("mode", strEnum("new", "resume")), required("reserved_at", ts),
 		required("join_deadline", ts), required("dispatch", strEnum("outstanding", "completed", "abandoned", "unknown")),
 		required("process", strEnum("alive", "absent", "unknown")))
+	offer := object(required("by", pattern(`^(operator|s-[0-9a-z]{26})$`)),
+		required("project", slugShape), required("role", slugShape))
+	workspace := object(required("reference", workspaceReferenceShape), required("mapping_id", nullable(approval)))
 	return []storage.Family{
 		{Name: "membership/agents", Kind: storage.Record, Shape: record(
 			required("machine", slugShape), required("provider", provider), required("model", text),
 			required("capabilities_declared", &contract.Shape{Kind: contract.Array, Items: slugShape}), required("base", bearer))},
 		{Name: "membership/join_intents", Kind: storage.Record, Shape: record(
-			required("state", strEnum("available", "awaiting_approval", "awaiting_acknowledgement", "joined", "cancelled", "expired", "superseded")),
+			required("state", strEnum("available", "offered", "choosing_workspace", "awaiting_approval", "awaiting_acknowledgement", "joined", "cancelled", "expired", "superseded")),
 			required("principal", object(required("agent", agent), required("base", bearer))), required("conversation_ref", conv),
 			required("hat", slugShape), required("origin", pattern(`^https://[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?$`)),
 			required("scope", nullable(object(required("project", slugShape), required("role", slugShape)))),
-			required("presented_digest", nullable(shaShape)), required("approval", nullable(pattern(`^p-[0-9a-z]{26}$`))),
+			required("presented_digest", nullable(shaShape)), required("approval", nullable(approval)),
 			required("choices", &contract.Shape{Kind: contract.Array, Items: choice}), required("deadline", ts),
-			required("launch_id", nullable(launch)), required("bearer_sha256", shaShape), required("session", nullable(sessionIDShape)))},
+			required("launch_id", nullable(launch)), required("bearer_sha256", shaShape), required("session", nullable(sessionIDShape)),
+			contract.Member{Name: "offer", Shape: nullable(offer)}, contract.Member{Name: "workspace", Shape: nullable(workspace)})},
 		{Name: "membership/acknowledgements", Kind: storage.Record, Shape: record(
-			required("session", sessionIDShape), required("scope", strEnum("project")), required("digest", shaShape),
+			required("session", sessionIDShape), required("scope", acknowledgementScopeShape), required("digest", shaShape),
 			required("state", strEnum("current", "stale")), required("acknowledged_at", ts))},
 		{Name: "membership/seats", Kind: storage.Record, Shape: record(
 			required("project", slugShape), required("role", slugShape), required("machine", slugShape),
