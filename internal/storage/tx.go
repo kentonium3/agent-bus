@@ -1,0 +1,108 @@
+package storage
+
+import (
+	"encoding/json"
+	"errors"
+	"time"
+
+	"github.com/kentonium3/agent-bus/internal/contract"
+)
+
+var errReadOnly = errors.New("storage transaction is not writable")
+
+func (s *Store) Update(fn func(*Tx) error) error {
+	s.writerMu.Lock()
+	defer s.writerMu.Unlock()
+	return s.transact(true, fn)
+}
+
+func (s *Store) View(fn func(*Tx) error) error { return s.transact(false, fn) }
+
+func (s *Store) transact(writable bool, fn func(*Tx) error) error {
+	engine, err := s.engine.Begin(writable)
+	if err != nil {
+		return err
+	}
+	defer engine.Rollback()
+	tx := &Tx{store: s, engine: engine, writable: writable}
+	if writable && s.clock != nil {
+		tx.SetNow(s.clock.Now())
+	}
+	meta, err := tx.Meta()
+	if err != nil {
+		return err
+	}
+	tx.generation = meta.Generation
+	result := fn(tx)
+	var refusal *contract.Refusal
+	if !writable || result != nil && !(errors.As(result, &refusal) && refusal.Commit) {
+		return result
+	}
+	if err := tx.commit(); err != nil {
+		return err
+	}
+	return result
+}
+
+func (tx *Tx) Now() time.Time        { return tx.now }
+func (tx *Tx) SetNow(now time.Time)  { tx.now = now }
+func (tx *Tx) Change(change Change)  { tx.change = change }
+func (tx *Tx) CurrentChange() Change { return tx.change }
+func (tx *Tx) Generation() uint64    { return tx.generation }
+func (tx *Tx) Wrote() bool           { return tx.committed && tx.wrote }
+
+func (tx *Tx) Meta() (Meta, error) {
+	var meta Meta
+	raw, err := tx.engine.Get("storage", "meta", []byte("meta"))
+	if err == nil {
+		err = json.Unmarshal(raw, &meta)
+	}
+	return meta, err
+}
+
+func (tx *Tx) writeMeta(meta Meta) error {
+	raw, err := encodeStored(meta, metaShape)
+	if err != nil {
+		return err
+	}
+	return tx.engine.Put("storage", "meta", []byte("meta"), raw)
+}
+
+func (tx *Tx) checkStamp() error {
+	if !tx.writable {
+		return errReadOnly
+	}
+	if tx.now.IsZero() || tx.change.By == "" || tx.change.Name == "" {
+		return errors.New("storage write requires transaction time and change")
+	}
+	return nil
+}
+
+// The first successful mutation writes the generation and its common fields.
+func (tx *Tx) write(mutate func() error) error {
+	if !tx.writable {
+		return errReadOnly
+	}
+	if tx.wrote {
+		return mutate()
+	}
+	if err := tx.checkStamp(); err != nil {
+		return err
+	}
+	meta, err := tx.Meta()
+	if err != nil {
+		return err
+	}
+	meta.RecordMeta = tx.stamp(meta.RecordMeta, tx.generation+1)
+	if err := mutate(); err != nil {
+		return err
+	}
+	if err := tx.writeMeta(meta); err != nil {
+		// The mutation cannot safely commit without the matching metadata.
+		tx.writable = false
+		tx.engine.Rollback()
+		return err
+	}
+	tx.wrote, tx.generation = true, meta.Generation
+	return nil
+}

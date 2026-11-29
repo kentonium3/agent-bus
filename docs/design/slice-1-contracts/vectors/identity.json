@@ -379,6 +379,155 @@
       ]
     },
     {
+      "id": "id-register-other-bearer",
+      "title": "A valid operator or base bearer receives the same opaque registration refusal as a wrong secret",
+      "cites": [
+        "CS-RV7",
+        "rule-d",
+        "CS-HTTP"
+      ],
+      "setup": "project",
+      "steps": [
+        {
+          "http": {
+            "actor": "worker4",
+            "method": "POST",
+            "path": "/v1/identity/register",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-register-other-01",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "000000000000000000000000000000000000000000000000000000000000002d",
+              "machine": "example-machine-worker4",
+              "provider": "claude_code",
+              "model": "example-model",
+              "capabilities_declared": []
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.register.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.register.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.register",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker4",
+            "method": "POST",
+            "path": "/v1/identity/register",
+            "auth": {
+              "bearer": "worker.base_bearer"
+            },
+            "idempotency_key": "example-key-register-other-02",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "000000000000000000000000000000000000000000000000000000000000002d",
+              "machine": "example-machine-worker4",
+              "provider": "claude_code",
+              "model": "example-model",
+              "capabilities_declared": []
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.register.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.register.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.register",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "store": {
+            "bucket": "identity",
+            "family": "registration_keys",
+            "where": {
+              "/id": "r-example0000000000000000001",
+              "/uses": 3
+            },
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.identity.registration_keys:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "r-example0000000000000000001",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "identity.register",
+                    "actor": null
+                  },
+                  "hash": "0000000000000000000000000000000000000000000000000000000000000002",
+                  "status": "active",
+                  "expires_at": "2000-01-01T01:00:00.000Z",
+                  "max_registrations": 10,
+                  "uses": 3
+                },
+                "ignore": [
+                  "/revision",
+                  "/generation",
+                  "/created_at",
+                  "/updated_at",
+                  "/last_change",
+                  "/hash",
+                  "/expires_at"
+                ],
+                "vars": {
+                  "/id": "reg.id"
+                }
+              }
+            ]
+          },
+          "subst": {
+            "/store/where/~1id": "reg.id"
+          }
+        }
+      ]
+    },
+    {
       "id": "id-revoke-registration-key",
       "title": "A registration key is revoked by id: later registrations and receipt replays with it are refused",
       "cites": [
