@@ -11,14 +11,17 @@ requirement_refs:
 - FR-015
 planning_base_branch: feat/slice-5-status-operations
 merge_target_branch: feat/slice-5-status-operations
-branch_strategy: Planning artifacts for this mission were generated on feat/slice-5-status-operations. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes
-  must merge back into feat/slice-5-status-operations unless the human explicitly redirects the landing branch.
+branch_strategy: Planning artifacts for this mission were generated on feat/slice-5-status-operations. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/slice-5-status-operations unless the human explicitly redirects the landing branch.
+base_branch: kitty/mission-slice-5-status-operations-01M8MM1N
+base_commit: bf9a1bd0290c6b57d0c5545c6f9fd2dd80811af5
+created_at: '2026-11-29T22:31:23.609176+00:00'
 subtasks:
 - T012
 - T013
 - T014
 - T015
 - T016
+agent: codex
 history: []
 agent_profile: implementer-ivan
 authoritative_surface: docs/design/slice-5-contracts/
@@ -51,7 +54,6 @@ owned_files:
 role: implementer
 tags: []
 tracker_refs: []
-agent: codex
 ---
 
 # WP03: Contracts: snapshot, restore, compact and migrate-report schemas and vectors
