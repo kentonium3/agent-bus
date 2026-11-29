@@ -129,7 +129,7 @@ func (s *Service) CreateOperator(tx *storage.Tx, hash, origin string) (string, e
 }
 
 func (s *Service) OperatorID(tx *storage.Tx) (string, error) {
-	entry, err := s.findCredential(tx, func(entry credential) bool { return entry.Kind == "operator" })
+	entry, err := s.findCredential(tx, func(entry credential) bool { return entry.Kind == "operator" && entry.RevokedAt == nil })
 	if err == nil && entry.ID == "" {
 		err = errors.New("operator credential is missing")
 	}
