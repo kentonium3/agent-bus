@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:local.counters-carry:1",
+  "title": "Graceful shutdown counter batch, version 1",
+  "description": "The product writes this file on graceful shutdown for the next start to load.",
+  "type": "object",
+  "properties": {
+    "schema_version": {"const": 1},
+    "batch": {"type": "string", "pattern": "^[0-9a-f]{32}$"},
+    "counts": {
+      "type": "object",
+      "propertyNames": {"$ref": "urn:agent-bus:contract:op.controller.status.response:1#/$defs/counter_name"},
+      "additionalProperties": {"type": "integer", "minimum": 1}
+    }
+  },
+  "required": ["schema_version", "batch", "counts"],
+  "additionalProperties": false
+}

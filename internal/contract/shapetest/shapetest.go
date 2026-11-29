@@ -26,7 +26,10 @@ func (schemas localSchemas) Load(id string) (any, error) {
 	return nil, fmt.Errorf("no local schema for %q", id)
 }
 
-func contractsDir() (string, error) {
+func contractsDir(pkg string) (string, error) {
+	if pkg == "" || pkg == "." || strings.Contains(pkg, "..") || strings.ContainsAny(pkg, `/\:`) {
+		return "", fmt.Errorf("invalid contract package name %q", pkg)
+	}
 	dir, err := os.Getwd()
 	if err != nil {
 		return "", err
@@ -35,7 +38,7 @@ func contractsDir() (string, error) {
 		_, err := os.Stat(filepath.Join(dir, "go.mod"))
 		switch {
 		case err == nil:
-			return filepath.Join(dir, "docs", "design", "slice-1-contracts"), nil
+			return filepath.Join(dir, "docs", "design", pkg), nil
 		case !errors.Is(err, fs.ErrNotExist):
 			return "", err
 		}
@@ -100,7 +103,14 @@ func compile(dir, id string) (*jsonschema.Schema, error) {
 // one-change mutations of their fields and array items.
 func AssertMatches(t testing.TB, shape *contract.Shape, schemaID string) {
 	t.Helper()
-	dir, err := contractsDir()
+	AssertMatchesIn(t, "slice-1-contracts", shape, schemaID)
+}
+
+// AssertMatchesIn checks validity agreement using schemas and vectors from
+// the named directory under docs/design.
+func AssertMatchesIn(t testing.TB, pkg string, shape *contract.Shape, schemaID string) {
+	t.Helper()
+	dir, err := contractsDir(pkg)
 	if err != nil {
 		t.Fatalf("locating contracts: %v", err)
 		return
