@@ -10,6 +10,9 @@ requirement_refs:
 planning_base_branch: feat/slice-1-harness
 merge_target_branch: feat/slice-1-harness
 branch_strategy: Planning artifacts for this mission were generated on feat/slice-1-harness. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/slice-1-harness unless the human explicitly redirects the landing branch.
+base_branch: kitty/mission-slice-1-harness-01M8JXNS
+base_commit: 37f27fbb0c86b2683aaf0cf789582b199f0c63cb
+created_at: '2026-11-29T07:23:25.395282+00:00'
 subtasks:
 - T057
 - T058

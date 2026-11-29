@@ -92,6 +92,12 @@ func (x *executor) setupTarget(opts Options) (func(), error) {
 		seeds[name] = value
 	}
 	x.vars.seed(seeds)
+	if x.cli != "" {
+		x.startManagedRelay(listener)
+		// The managed relay is cleaned up through the part registry. The
+		// returned hook keeps the runner's server and HTTP teardown active.
+		return func() {}, nil
+	}
 	return startRelay(listener, x.vars.storedString("server.listen")), nil
 }
 
