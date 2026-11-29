@@ -1,6 +1,8 @@
 {
+  "accept_commit": "3fdced155c647575ec8ff3b9ea314484b0b9089f",
   "acceptance_history": [
     {
+      "accept_commit": "3fdced155c647575ec8ff3b9ea314484b0b9089f",
       "acceptance_mode": "pr",
       "accepted_at": "2026-11-29T07:59:22.073447+00:00",
       "accepted_by": "kgale",
