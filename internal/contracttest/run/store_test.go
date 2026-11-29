@@ -2,7 +2,9 @@ package run
 
 import (
 	"bytes"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -600,4 +602,58 @@ func TestStoreRejectsInvalidKey(t *testing.T) {
 			t.Errorf("invalid write key %s: %v", raw, err)
 		}
 	}
+}
+
+// A malformed database key can carry a secret. Storage errors reach the report
+// as plaintext (Put) or reversible hex (decode), so the seam must drop them.
+func TestStoreDiagnosticsAreValueFree(t *testing.T) {
+	const sentinel = "synthetic-marker-store-key"
+	forms := []string{sentinel, hex.EncodeToString([]byte(sentinel))}
+	assertFree := func(t *testing.T, label, text string) {
+		t.Helper()
+		for _, form := range forms {
+			if strings.Contains(text, form) {
+				t.Fatalf("%s exposed the sentinel %q", label, form)
+			}
+		}
+	}
+	t.Run("seam", func(t *testing.T) {
+		for _, cause := range []error{
+			fmt.Errorf("governance/projects key %x: trailing bytes", []byte(sentinel)),
+			fmt.Errorf("governance/projects key %v: broken", []any{sentinel}),
+		} {
+			err := storeSeamError("scan store", cause)
+			if err == nil || errors.Unwrap(err) != nil {
+				t.Fatalf("got %v, want a value-free unwrapped error", err)
+			}
+			assertFree(t, "seam error", err.Error())
+		}
+	})
+	t.Run("report", func(t *testing.T) {
+		x, root, cases := storeExecutor(t)
+		seedTestStore(t, root, projectBucket, projectFamily, projectRecord(projectKey, cases.body("guards-read", 0)))
+		// Plant a record whose key cannot decode and holds the sentinel.
+		db := openTestStore(t, root, false)
+		if err := db.Update(func(tx *bolt.Tx) error {
+			return tx.Bucket([]byte(projectBucket)).Bucket([]byte(projectFamily)).Put([]byte(sentinel+"\x00"), []byte("{}"))
+		}); err != nil {
+			t.Fatal(err)
+		}
+		closeTestStore(t, db)
+		err := cases.execute(t, x, "guards-read")
+		if err == nil {
+			t.Fatal("expected a scan failure")
+		}
+		result := VectorResult{ID: "guards-read", Outcome: "failed", Reason: err.Error()}
+		data, jerr := json.Marshal(Report{Failed: 1, Total: 1, Results: []VectorResult{result}})
+		if jerr != nil {
+			t.Fatal(jerr)
+		}
+		text := fmt.Sprintf("%s %s %s", result.Outcome, result.ID, result.Reason)
+		assertFree(t, "text report", text)
+		assertFree(t, "json report", string(data))
+		if !strings.Contains(text, "scan store failed") {
+			t.Fatalf("unexpected reason %q", text)
+		}
+	})
 }

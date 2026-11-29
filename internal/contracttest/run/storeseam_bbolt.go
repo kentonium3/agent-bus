@@ -60,6 +60,9 @@ func storeSeamError(operation string, err error) error {
 	case errors.Is(err, stoppedstore.ErrUnknownFamily):
 		return errUnknownFamily
 	default:
-		return fmt.Errorf("%s: %w", operation, err)
+		// Storage errors can carry a key, and a key can hold a bearer or retry
+		// key (plaintext, or hex from a decode failure). Report only the
+		// operation, never the storage text or a wrapped cause.
+		return fmt.Errorf("%s failed", operation)
 	}
 }

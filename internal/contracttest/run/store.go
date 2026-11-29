@@ -196,6 +196,11 @@ func (x *executor) withStore(ctx context.Context, write bool, act func(storeHand
 			return errors.New("server is running")
 		}
 	}
+	// Trust boundary: the harness opens a store.db only under a temp root it
+	// created itself (x.tmp), never one named by the target or the vector.
+	// storeRoot refuses any root outside that area (including symlink and ..
+	// escapes) and any store.db that is not a regular file. Within that area
+	// we assume nothing else is racing the path swap, so the open is by name.
 	root, err := x.storeRoot()
 	if err != nil {
 		return err
