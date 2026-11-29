@@ -1,0 +1,137 @@
+package core
+
+import "time"
+
+type SessionView struct {
+	ID              string  `json:"id"`
+	Agent           string  `json:"agent"`
+	ConversationRef string  `json:"conversation_ref"`
+	Project         string  `json:"project"`
+	Role            string  `json:"role"`
+	State           string  `json:"state"`
+	Presence        string  `json:"presence"`
+	LeaseDeadline   string  `json:"lease_deadline"`
+	RetireDeadline  *string `json:"retire_deadline"`
+	Incarnation     uint64  `json:"incarnation"`
+	Seat            *string `json:"seat"`
+	LastNotifiedAt  *string `json:"last_notified_at"`
+}
+type IntentScope struct {
+	Project string `json:"project"`
+	Role    string `json:"role"`
+}
+type IntentView struct {
+	ID       string       `json:"id"`
+	State    string       `json:"state"`
+	Scope    *IntentScope `json:"scope"`
+	Deadline string       `json:"deadline"`
+	LaunchID *string      `json:"launch_id"`
+}
+type AgentView struct {
+	ID                   string   `json:"id"`
+	Machine              string   `json:"machine"`
+	Provider             string   `json:"provider"`
+	Model                string   `json:"model"`
+	CapabilitiesDeclared []string `json:"capabilities_declared"`
+	RegisteredAt         string   `json:"registered_at"`
+}
+type AgentSpec struct {
+	BaseID, Machine, Provider, Model string
+	CapabilitiesDeclared             []string
+}
+type AgentWaiting struct {
+	Agent        AgentView `json:"agent"`
+	WaitingSince string    `json:"waiting_since"`
+}
+type PolicyView struct {
+	Digest      string // Project digest for the policy returned by Current.
+	Role        RoleEntry
+	Expiry      Expiry
+	RoleDigests map[string]string // Published digests keyed by role name.
+}
+type RoleEntry struct {
+	Role          string   `json:"role"`
+	Limit         int      `json:"limit"`
+	Capacity      int      `json:"capacity"`
+	NeedsApproval bool     `json:"needs_approval"`
+	Instructions  string   `json:"instructions"`
+	Grants        []string `json:"grants"`
+}
+type Expiry struct {
+	SessionLeaseSeconds        int `json:"session_lease_seconds"`
+	HeartbeatSeconds           int `json:"heartbeat_seconds"`
+	RetirementSeconds          int `json:"retirement_seconds"`
+	ObservationIntervalSeconds int `json:"observation_interval_seconds"`
+	HandoverLeaseSeconds       int `json:"handover_lease_seconds"`
+	JoinIntentSeconds          int `json:"join_intent_seconds"`
+	LaunchJoinSeconds          int `json:"launch_join_seconds"`
+	StallNotBegunSeconds       int `json:"stall_not_begun_seconds"`
+}
+type ApprovalView struct {
+	ID, Kind, BoundTo, ApprovedBy, ApprovedAt, State string
+}
+type DeliveryRef struct {
+	ID, MessageID string
+	Sequence      uint64
+	Recipient     string
+	Request       *string
+	Project       string
+}
+type DeliveryState struct {
+	Consumption      string
+	Episode          uint64
+	Project, Request string
+}
+type AlertEvent struct {
+	Rule     string  `json:"rule"`
+	Delivery string  `json:"delivery"`
+	Request  *string `json:"request"`
+	Episode  uint64  `json:"episode"`
+}
+type ReadinessView struct {
+	Value      *string `json:"value"`
+	ObservedAt *string `json:"observed_at"`
+	ReceivedAt *string `json:"received_at"`
+	Fresh      bool    `json:"fresh"`
+}
+type Due struct {
+	Deadline             time.Time
+	Rule, Subject, Owner string
+}
+type NewMessage struct {
+	Project, Kind, Body                     string
+	Sender                                  MessageSender
+	To, Recipients                          []string
+	Subject, ReplyTo, WorkRef, IntentSHA256 *string
+	Outcome                                 *string
+	Alert                                   *AlertEvent
+}
+type Published struct {
+	ID         string
+	Sequence   uint64
+	Deliveries []DeliveryRef
+}
+type HeldClaim struct {
+	DeliveryID      string
+	RequestSequence uint64
+}
+type ProjectRole struct {
+	Project, Role string
+	Limit         int
+	NeedsApproval bool
+}
+
+// EligibilityOptions carries the assignee's resolved session and request filters.
+type EligibilityOptions struct {
+	Session                       SessionView
+	AllowNotWakeReady             bool
+	Machine, Provider, Capability string
+}
+
+type MessageSender struct {
+	Kind      string `json:"kind"`
+	Agent     string `json:"agent,omitempty"`
+	Session   string `json:"session,omitempty"`
+	Role      string `json:"role,omitempty"`
+	Component string `json:"component,omitempty"`
+}

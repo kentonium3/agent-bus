@@ -1,0 +1,167 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	jsonv2 "encoding/json/v2"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+
+	"github.com/kentonium3/agent-bus/internal/contract"
+)
+
+func Main(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	return MainWithHandlers(args, stdin, stdout, stderr, nil)
+}
+
+func MainWithHandlers(args []string, stdin io.Reader, stdout, stderr io.Writer, handlers Handlers) int {
+	inv, refusal := parseArgs(args)
+	if inv.help {
+		return printHelp(stdout, inv.command)
+	}
+	if refusal != nil {
+		return render(stdout, inv.operation, Reply{}, refusal, inv.json)
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if inv.method == "" {
+		handler, ok := handlers[inv.operation]
+		if !ok {
+			return render(stdout, inv.operation, Reply{}, contract.ErrNotBuilt, inv.json)
+		}
+		options := make(map[string]string, len(inv.values))
+		for key, values := range inv.values {
+			options[key] = values[0]
+		}
+		result, err := handler(ctx, options, stdin)
+		var reply Reply
+		if err == nil {
+			reply = resultReply(inv.operation, result)
+		}
+		return render(stdout, inv.operation, reply, err, inv.json)
+	}
+
+	reply, err := inv.call(ctx, stdin, stderr)
+	return render(stdout, inv.operation, reply, err, inv.json)
+}
+
+func (inv invocation) call(ctx context.Context, stdin io.Reader, stderr io.Writer) (Reply, error) {
+	req, err := inv.request(stdin)
+	if err != nil {
+		return Reply{}, err
+	}
+	local, err := DefaultLocal()
+	if err != nil {
+		return Reply{}, err
+	}
+	client := NewClient(local, nil)
+	if inv.keyed {
+		options := make(map[string]string, len(inv.values))
+		for key, values := range inv.values {
+			options[key] = values[0]
+		}
+		return client.executeWrite(ctx, writeCommand{req, strings.Fields(inv.path()), options, stdin, stderr})
+	}
+	return client.callUnkeyed(ctx, inv.command, req, inv.values["root"] != nil, inv.values["conversation"] != nil)
+}
+
+func resultReply(operation string, result contract.Result) Reply {
+	return Reply{Code: result.Code, Raw: contract.Envelope(operation, result)}
+}
+
+func render(w io.Writer, operation string, reply Reply, err error, asJSON bool) int {
+	if operation == "" {
+		operation = "cli.unresolved"
+	}
+	if err != nil || reply.Code == "" {
+		var refusal *contract.Refusal
+		if !errors.As(err, &refusal) {
+			refusal = contract.Refuse(contract.CodeInternalError)
+		}
+		reply = Reply{Code: refusal.Code, Raw: contract.RefusalEnvelope(operation, refusal)}
+	}
+	if len(reply.Raw) == 0 {
+		result := contract.Result{Code: reply.Code, Scope: reply.Scope, Warnings: reply.Warnings, Replayed: reply.Replayed}
+		if len(reply.Data) != 0 {
+			result.Data = reply.Data
+		}
+		var attempt []any
+		if len(reply.Attempt) != 0 {
+			attempt = []any{reply.Attempt}
+		}
+		if contract.Status(reply.Code) == "ok" {
+			reply.Raw = contract.Envelope(operation, result, attempt...)
+		} else {
+			refusal := contract.Refuse(reply.Code).WithData(result.Data).WithCommand(reply.Command).WithScope(result.Scope)
+			refusal.RetryAfter = reply.RetryAfter
+			reply.Raw = contract.RefusalEnvelope(operation, refusal, attempt...)
+		}
+	}
+	exit := contract.ExitCode(reply.Code)
+	if asJSON {
+		line := append(bytes.Clone(bytes.TrimRight(reply.Raw, " \t\r\n")), '\n')
+		return writeOutput(w, line, exit)
+	}
+
+	var decoded decodedReply
+	if err := jsonv2.Unmarshal(reply.Raw, &decoded); err != nil {
+		return writeOutput(w, []byte(contract.Message(reply.Code)+"\n"), exit)
+	}
+	var human bytes.Buffer
+	fmt.Fprintf(&human, "%s: %s\n", reply.Code, contract.Message(reply.Code))
+	if len(decoded.Data) != 0 && !bytes.Equal(bytes.TrimSpace(decoded.Data), []byte("null")) {
+		if json.Indent(&human, decoded.Data, "", "  ") == nil {
+			human.WriteByte('\n')
+		}
+	}
+	if decoded.NextStep != nil {
+		fmt.Fprintln(&human, contract.NextStepText(reply.Code))
+		if decoded.NextStep.Command != "" {
+			fmt.Fprintln(&human, decoded.NextStep.Command)
+		}
+	}
+	return writeOutput(w, human.Bytes(), exit)
+}
+
+func writeOutput(w io.Writer, data []byte, exit int) int {
+	if w == os.Stdout {
+		// Let a broken stdout pipe reach the write error and exit-code path.
+		_, stop := signal.NotifyContext(context.Background(), syscall.SIGPIPE)
+		defer stop()
+	}
+	if n, err := w.Write(data); err != nil || n != len(data) {
+		return 1
+	}
+	return exit
+}
+
+// LocalHandlers adapts the controller runner and defers server family wiring
+// until controller configure has passed grammar validation.
+func LocalHandlers(configure func() Handler, run func(context.Context, string) error, install Handler) Handlers {
+	return Handlers{
+		"controller.configure": func(ctx context.Context, opts map[string]string, stdin io.Reader) (result contract.Result, err error) {
+			defer func() {
+				switch failure := recover(); failure {
+				case nil:
+				case contract.ErrNotBuilt:
+					err = contract.ErrNotBuilt
+				default:
+					panic(failure)
+				}
+			}()
+			return configure()(ctx, opts, stdin)
+		},
+		"controller.run": func(ctx context.Context, opts map[string]string, _ io.Reader) (contract.Result, error) {
+			root := opts["root"]
+			return contract.Result{Code: contract.CodeOK, Data: map[string]string{"root": root}}, run(ctx, root)
+		},
+		"install.configure": install,
+	}
+}

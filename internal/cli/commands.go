@@ -1,0 +1,153 @@
+package cli
+
+import (
+	"github.com/kentonium3/agent-bus/internal/contract"
+	"net/http"
+	"strings"
+)
+
+type bearerKind uint8
+
+const (
+	noBearer bearerKind = iota
+	operatorBearer
+	sessionBearer
+	sessionOrOperatorBearer
+	baseBearer
+	registrationBearer
+	joinBearer
+)
+
+type command struct {
+	operation, method, route string
+	bearer                   bearerKind
+	okStatus                 int
+	keyed                    bool
+	options                  []option
+	oneOf                    []string
+}
+
+type option struct {
+	name, member, kind string
+	required, repeat   bool
+}
+
+// Option specs follow help order. Brackets mark optional options, ... marks
+// repetition, and : separates the name from its value placeholder.
+func define(operation, method string, bearer bearerKind, status int, keyed bool, specs, oneOf string) command {
+	c := command{operation: operation, method: method, bearer: bearer, okStatus: status, keyed: keyed}
+	if method != "" {
+		c.route = "/v1/" + strings.NewReplacer(".", "/", "_", "-").Replace(operation)
+		specs += " [root:P]"
+	}
+	if keyed {
+		specs += " [retry-key-file:F|-] [attempt:A] [discard]"
+	}
+	c.oneOf = strings.Fields(oneOf)
+	for _, spec := range strings.Fields(specs + " [json] [help]") {
+		spec, repeat := strings.CutSuffix(spec, "...")
+		name, kind, _ := strings.Cut(strings.Trim(spec, "[]"), ":")
+		o := option{name, strings.ReplaceAll(name, "-", "_"), kind, !strings.HasPrefix(spec, "["), repeat}
+		switch name {
+		case "root", "json", "help", "channel-nonce", "retry-key-file", "attempt", "discard", "secret-out", "registration-secret-file", "confirm":
+			o.member = ""
+		case "conversation":
+			o.member = ""
+			if operation == "session.join" {
+				o.member = "conversation_ref"
+			}
+		case "capability":
+			if operation == "identity.register" {
+				o.member = "capabilities_declared"
+			}
+		case "digest":
+			if operation == "governance.publish" {
+				o.member = "approved_digest"
+			}
+		case "create":
+			o.member = ""
+		case "approve-intent":
+			o.member = "intent"
+		case "delivery":
+			if repeat {
+				o.member = "deliveries"
+			}
+		case "body-file":
+			o.member = "body"
+		case "export-file":
+			o.member = "export"
+		case "wait":
+			o.member = "wait_seconds"
+		case "effect-key", "reference", "evidence":
+			o.member = "evidence." + o.member
+			if name == "evidence" {
+				o.member = "evidence.kind"
+			}
+		case "note-file":
+			o.member = "evidence.note"
+		}
+		c.options = append(c.options, o)
+	}
+	return c
+}
+
+const get, post = http.MethodGet, http.MethodPost
+const evidence = " [evidence:K] [effect-key:E] [reference:R] [note-file:F]"
+
+var commands = []command{
+	define("controller.configure", "", noBearer, 0, false, "root:P hat:H origin:URL listen:HOST:PORT", ""),
+	define("controller.run", "", noBearer, 0, false, "root:P", ""),
+	define("install.configure", "", noBearer, 0, false, "origin:URL hat:H machine:M trust-root-file:F [operator-bearer-file:F] [connect:HOST:PORT] [wake-config:F] [provider-program:F]", ""),
+	define("attach", "", noBearer, 0, false, "conversation:C [channel-nonce:NONCE]", ""),
+	define("identity.issue", post, operatorBearer, 201, true, "max-registrations:N expires-in-seconds:S secret-out:F", ""),
+	define("identity.register", post, registrationBearer, 201, true, "registration-secret-file:F provider:P model:M [capability:C]...", ""),
+	define("identity.revoke", post, operatorBearer, 200, true, "[agent:A] [registration-key:K]", "agent registration-key"),
+	define("governance.plan", post, operatorBearer, 200, false, "export-file:F", ""),
+	define("governance.publish", post, operatorBearer, 200, true, "export-file:F digest:D expected-revision:N", ""),
+	define("project.configure", post, operatorBearer, 200, true, "project:P [create] [approve-intent:J]", "create approve-intent"),
+	define("session.join", post, joinBearer, 200, true, "conversation:C [project:P] [role:R] [from-intent:J] [launch-id:L]", ""),
+	define("governance.acknowledge", post, baseBearer, 200, true, "conversation:C intent:J digest:D [channel-nonce:NONCE]", ""),
+	define("session.refresh", post, sessionBearer, 200, true, "conversation:C [presence:idle|working]", ""),
+	define("session.leave", post, sessionBearer, 200, true, "conversation:C", ""),
+	define("session.status", get, sessionOrOperatorBearer, 200, false, "project:P [conversation:C] [session:ID] [include-departed]", ""),
+	define("session.remove", post, sessionOrOperatorBearer, 200, true, "[conversation:C] session:ID [dry-run] [confirm]", "dry-run confirm"),
+	define("message.send", post, sessionBearer, 201, true, "conversation:C kind:K to:A... [subject:T] body-file:F|-", ""),
+	define("message.reply", post, sessionBearer, 201, true, "conversation:C reply-to:M body-file:F|-", ""),
+	define("message.read", get, sessionBearer, 200, false, "conversation:C [kind:K] [limit:N] [after:SEQ] [wait:S]", ""),
+	define("message.ack", post, sessionBearer, 200, true, "conversation:C [delivery:D]... [cursor:N]", ""),
+	define("message.plan", get, sessionBearer, 200, false, "conversation:C intent:I", ""),
+	define("message.delivery", get, sessionOrOperatorBearer, 200, false, "[conversation:C] message:M", ""),
+	define("message.reconcile", post, sessionBearer, 200, true, "conversation:C delivery:D facet:consumption outcome:O evidence:K [effect-key:E] [reference:R] [note-file:F]", ""),
+	define("work.assign", post, sessionBearer, 201, true, "conversation:C assignee:ID subject:T body-file:F|- [work-ref:R] [allow-not-wake-ready]", ""),
+	define("work.begin", post, sessionBearer, 200, true, "conversation:C delivery:D"+evidence, ""),
+	define("work.finish", post, sessionBearer, 200, true, "conversation:C request:M outcome:O body-file:F|-"+evidence, ""),
+	define("work.cancel", post, sessionBearer, 200, true, "conversation:C request:M [force]", ""),
+	define("work.read", get, sessionBearer, 200, false, "conversation:C view:requested|assigned", ""),
+	define("project.roster", get, sessionBearer, 200, false, "conversation:C role:R [machine:M] [provider:P] [capability:C]", ""),
+}
+
+func (c command) path() string { return strings.ReplaceAll(c.operation, ".", " ") }
+
+func usage(c command) *contract.Refusal {
+	help := "agent-bus --help"
+	if c.operation != "" {
+		help = "agent-bus " + c.path() + " --help"
+	}
+	return contract.Refuse(contract.CodeUsageInvalid).WithCommand(help)
+}
+
+func commandFor(operation string) (command, bool) {
+	for _, c := range commands {
+		if c.operation == operation {
+			return c, true
+		}
+	}
+	switch operation {
+	case "health.live", "health.ready":
+		return define(operation, get, noBearer, 200, false, "", ""), true
+	case "observation.report":
+		return define(operation, post, sessionBearer, 200, false, "", ""), true
+	default:
+		return command{}, false
+	}
+}
