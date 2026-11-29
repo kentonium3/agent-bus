@@ -1,7 +1,7 @@
 {
-  "event_count": 81,
-  "last_event_id": "01M8MT3AR048WPM6S5W3W8NAPT",
-  "materialized_at": "2026-11-29T23:26:30.656470+00:00",
+  "event_count": 82,
+  "last_event_id": "01M8MT4FK1C4NYR0PSNMMJWYRC",
+  "materialized_at": "2026-11-29T23:27:08.385593+00:00",
   "mission_number": "",
   "mission_slug": "slice-5-status-operations-01M8MM1N",
   "mission_type": "",
@@ -12,9 +12,9 @@
     "canceled": 0,
     "claimed": 0,
     "done": 0,
-    "for_review": 1,
+    "for_review": 0,
     "in_progress": 2,
-    "in_review": 0,
+    "in_review": 1,
     "planned": 5
   },
   "work_packages": {
@@ -426,23 +426,23 @@
       "last_transition_at": "2026-11-29T22:01:50.274335+00:00"
     },
     "WP17": {
-      "actor": "codex",
-      "agent": "codex:gpt-6.2-sol:implementer-ivan",
-      "agent_profile": "__resolved_profile_absent__",
-      "agent_profile_version": "__resolved_profile_version_absent__",
+      "actor": "claude",
+      "agent": "claude",
+      "agent_profile": "reviewer-renata",
+      "agent_profile_version": "1.0",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
-      "lane": "for_review",
-      "last_event_id": "01M8MT3AR048WPM6S5W3W8NAPT",
-      "last_transition_at": "2026-11-29T23:26:30.656470+00:00",
+      "lane": "in_review",
+      "last_event_id": "01M8MT4FK1C4NYR0PSNMMJWYRC",
+      "last_transition_at": "2026-11-29T23:27:08.385593+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "WP17 harness actions, base inheritance, C15 subtest; checks green"
       ],
       "provider": "__resolved_provider_absent__",
-      "role": "implementer",
-      "shell_pid": 376581,
-      "shell_pid_created_at": "1795993841.66",
+      "role": "reviewer",
+      "shell_pid": 1105610,
+      "shell_pid_created_at": "1795994826.45",
       "subtasks": {
         "T075": "done",
         "T076": "done",
