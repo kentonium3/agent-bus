@@ -1,0 +1,398 @@
+package cli
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"io"
+	"math/big"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/platform"
+)
+
+type attemptRecord struct {
+	Version   int           `json:"schema_version"`
+	Ref       string        `json:"attempt"`
+	Operation string        `json:"operation"`
+	State     string        `json:"state"`
+	Key       string        `json:"retry_key"`
+	Scope     attemptScope  `json:"scope"`
+	Intent    attemptIntent `json:"intent"`
+	Digest    string        `json:"intent_sha256"`
+	Local     attemptInputs `json:"local"`
+	Created   string        `json:"created_at"`
+	Updated   string        `json:"updated_at"`
+}
+
+type attemptScope struct {
+	Origin       string  `json:"origin"`
+	Conversation *string `json:"conversation_ref"`
+	Project      *string `json:"project"`
+	Session      *string `json:"session"`
+}
+
+type attemptIntent struct {
+	Method string          `json:"method"`
+	Path   string          `json:"path"`
+	Body   json.RawMessage `json:"body"`
+}
+
+type attemptInputs struct {
+	Nonce              *string `json:"channel_nonce"`
+	Output             *string `json:"secret_out"`
+	Registration       *string `json:"registration_secret_file"`
+	RegistrationDigest *string `json:"registration_secret_sha256"`
+}
+
+var (
+	attemptRef  = pattern(`^[a-z0-9]{6,16}$`)
+	retryKey    = pattern(`^[A-Za-z0-9_-]{16,128}$`)
+	hexDigest   = pattern(`^[0-9a-f]{64}$`)
+	attemptTime = pattern(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$`)
+
+	attemptShape = versioned(object(
+		required("attempt", attemptRef), required("operation", str), required("retry_key", retryKey),
+		required("state", pattern(`^(recorded|sent|settled|unknown|pending_reconciliation|discarded)$`)),
+		required("scope", object(required("origin", originShape), required("conversation_ref", nullable(conversationRef)),
+			required("project", nullable(slugShape)), required("session", nullable(sessionID)))),
+		required("intent", object(required("method", pattern(`^POST$`)), required("path", str), required("body", open()))),
+		required("intent_sha256", hexDigest), required("created_at", attemptTime), required("updated_at", attemptTime),
+		required("local", object(required("channel_nonce", nullable(retryKey)), required("secret_out", nullable(str)),
+			required("registration_secret_file", nullable(str)), required("registration_secret_sha256", nullable(hexDigest)))),
+		optional("dispatch", object(required("launch_id", pattern(`^l-[0-9a-z]{26}$`)),
+			required("state", pattern(`^(dispatching|dispatched)$`)))),
+	))
+
+	crashPoint func(string)
+	writeDial  = dialTLS
+)
+
+func published(step string) {
+	if crashPoint != nil {
+		crashPoint(step)
+	}
+}
+
+func (l *Local) attemptFile(ref string) string {
+	return filepath.Join(l.stateDir, "attempts", ref+".json")
+}
+
+func (l *Local) readAttempt(ref string) (attemptRecord, error) {
+	var a attemptRecord
+	if !attemptRef.Pattern.MatchString(ref) {
+		return a, os.ErrNotExist
+	}
+	path, err := l.stateFile("attempts", ref, ".json", false)
+	if err != nil {
+		return a, err
+	}
+	raw, err := readOwnerFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return a, err
+	}
+	if err != nil {
+		return a, unsafeLocation("attempts")
+	}
+	bad := contract.Refuse(contract.CodeRecordCorrupt)
+	if err := decodeMachine(raw, attemptShape, &a, bad); err != nil {
+		return a, err
+	}
+	cmd, found := commandFor(a.Operation)
+	digest, err := contract.IntentSHA256(a.Operation, a.Intent.Body)
+	if !found || !cmd.keyed || a.Intent.Path != cmd.route || a.Ref != ref || err != nil || digest != a.Digest ||
+		(a.Scope.Project == nil) != (a.Scope.Session == nil) ||
+		a.Local.Output != nil && !filepath.IsAbs(*a.Local.Output) ||
+		a.Local.Registration != nil && !filepath.IsAbs(*a.Local.Registration) {
+		return a, bad
+	}
+	return a, nil
+}
+
+func (c *Client) record(a *attemptRecord, state string) error {
+	a.State, a.Updated = state, c.clock.Now().UTC().Format("2006-01-02T15:04:05.000Z")
+	raw := jsonValue(a)
+	if _, invalid := contract.Decode(raw, attemptShape); invalid != nil {
+		return invalid
+	}
+	if err := platform.WriteAtomic(c.local.attemptFile(a.Ref), raw, 0600); err != nil {
+		return unsafeLocation("attempts")
+	}
+	published(state)
+	return nil
+}
+
+func (l *Local) newReference() (string, error) {
+	for _, dir := range []string{l.stateDir, filepath.Dir(l.attemptFile(""))} {
+		if err := ensureDirectory(dir, "attempts"); err != nil {
+			return "", err
+		}
+	}
+	for {
+		n, err := rand.Int(rand.Reader, big.NewInt(3656158440062976)) // 36^10
+		if err != nil {
+			return "", err
+		}
+		digits := n.Text(36)
+		ref := strings.Repeat("0", 10-len(digits)) + digits
+		if _, err := os.Lstat(l.attemptFile(ref)); errors.Is(err, os.ErrNotExist) {
+			return ref, nil
+		} else if err != nil {
+			return "", unsafeLocation("attempts")
+		}
+	}
+}
+
+func (l *Local) settle(ref string, dropPending, discard bool) error {
+	if err := os.Remove(l.attemptFile(ref)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return unsafeLocation("attempts")
+	}
+	if dropPending {
+		if err := l.mutateBearers(func(st *bearerStore) (bool, error) {
+			p := st.pending(ref)
+			return p != nil && (discard || p.Intent == nil) && st.dropPending(ref), nil
+		}); err != nil {
+			return err
+		}
+	}
+	published("settled")
+	return nil
+}
+
+func (w writeCommand) key(cmd command) (string, error) {
+	key := w.Request.RetryKey
+	if path, ok := w.Options["retry-key-file"]; ok {
+		var raw []byte
+		var err error
+		if path == "-" && w.Stdin != nil {
+			raw, err = io.ReadAll(io.LimitReader(w.Stdin, 130))
+		} else {
+			raw, err = readOwnerFile(path)
+		}
+		if err != nil {
+			return "", unsafeLocation("retry_key_file")
+		}
+		key = strings.TrimSuffix(string(raw), "\n")
+	} else if key == "" {
+		return GenerateSecret()
+	}
+	if !retryKey.Pattern.MatchString(key) {
+		return "", usage(cmd)
+	}
+	return key, nil
+}
+
+type writeRun struct {
+	client  *Client
+	cmd     command
+	attempt attemptRecord
+	store   bearerStore
+	session sessionEntry
+	dst     target
+	bearer  string
+	stderr  io.Writer
+}
+
+func (c *Client) writeTarget(cmd command, root, conversation string, stderr io.Writer) (writeRun, Config, error) {
+	run := writeRun{client: c, cmd: cmd, stderr: stderr}
+	if err := c.local.CheckProvisioningLocations(); err != nil {
+		return run, Config{}, err
+	}
+	cfg, err := c.local.ReadConfig()
+	if err != nil {
+		return run, cfg, err
+	}
+	run.store, err = c.local.loadBearers()
+	if err != nil {
+		return run, cfg, err
+	}
+	var endpoint *rootEndpoint
+	if root != "" {
+		endpoint, err = readEndpoint(root)
+		if err != nil {
+			return run, cfg, err
+		}
+	}
+
+	if cmd.bearer == registrationBearer && run.store.SchemaVersion == 0 {
+		certs, err := os.ReadFile(cfg.TrustRootFile)
+		if err != nil {
+			return run, cfg, contract.Refuse(contract.CodeInsecureEndpoint)
+		}
+		run.store.Origin, run.store.Hat, run.store.TrustRootSHA256 = cfg.Origin, cfg.Hat, sha256Hex(certs)
+	} else if cmd.bearer != registrationBearer {
+		run.bearer, err = selectBearer(&run.store, cmd.bearer, conversation, conversation != "")
+		if err != nil {
+			return run, cfg, err
+		}
+		if cmd.bearer == sessionBearer || cmd.bearer == sessionOrOperatorBearer && conversation != "" || cmd.bearer == joinBearer {
+			run.session, _ = run.store.sessionFor(conversation)
+		}
+	}
+	bound := run.store.tuple()
+	run.dst, err = connectTarget(cfg, endpoint, &bound)
+	return run, cfg, err
+}
+
+func (c *Client) executeWrite(ctx context.Context, w writeCommand) (Reply, error) {
+	req := w.Request
+	cmd, _ := commandFor(req.Operation)
+	if ref, ok := w.Options["attempt"]; ok {
+		return c.replay(ctx, ref, cmd, w.Options["discard"] != "", w.Stderr)
+	}
+	if _, hasConversation := w.Options["conversation"]; w.Options["discard"] != "" || hasConversation && req.Conversation == "" {
+		return Reply{}, usage(cmd)
+	}
+	if cmd.operation == "session.remove" && w.Options["confirm"] == "" && w.Options["dry-run"] == "" {
+		return Reply{}, contract.Refuse(contract.CodeConfirmationRequired)
+	}
+	run, cfg, err := c.writeTarget(cmd, req.Root, req.Conversation, w.Stderr)
+	if err != nil {
+		return Reply{}, err
+	}
+	var body map[string]json.RawMessage
+	if json.Unmarshal(req.Body, &body) != nil || body == nil {
+		return Reply{}, contract.Refuse(contract.CodeRequestInvalid)
+	}
+	a := &run.attempt
+	if w.Options["dry-run"] == "" {
+		a.Key, err = w.key(cmd)
+		if err != nil {
+			return Reply{}, err
+		}
+	}
+	var preview removeView
+	if cmd.operation == "session.remove" {
+		reply, view, err := run.previewRemove(ctx, body)
+		if err != nil || reply.Code != contract.CodeOK || w.Options["dry-run"] != "" {
+			return reply, err
+		}
+		preview = view
+		if err := run.confirmRemove(body, preview); err != nil {
+			return Reply{}, err
+		}
+	}
+	a.Version, a.Operation, a.Created = 1, cmd.operation, c.clock.Now().UTC().Format("2006-01-02T15:04:05.000Z")
+	a.Scope.Origin, a.Scope.Conversation = cfg.Origin, optionalString(req.Conversation)
+	if bound := run.session; bound.Session != "" {
+		a.Scope.Project, a.Scope.Session = &bound.Project, &bound.Session
+		if cmd.operation == "message.send" {
+			body["project"], body["session"] = jsonValue(run.session.Project), jsonValue(run.session.Session)
+		}
+	}
+	a.Ref, err = c.local.newReference()
+	if err != nil {
+		return Reply{}, err
+	}
+	pending, err := run.prepareSecret(w, cfg, body)
+	if err != nil {
+		return Reply{}, err
+	}
+	a.Intent = attemptIntent{post, cmd.route, jsonValue(body)}
+	a.Digest, err = contract.IntentSHA256(cmd.operation, a.Intent.Body)
+	if err != nil {
+		return Reply{}, err
+	}
+	if err := c.record(a, "recorded"); err != nil {
+		return Reply{}, err
+	}
+	if pending {
+		valid := false
+		err := c.local.withBearersLocked(func(st *bearerStore) (bool, error) {
+			valid = st.pending(a.Ref) != nil
+			return false, nil
+		})
+		if err != nil {
+			return Reply{}, err
+		}
+		if !valid {
+			if err := c.local.settle(a.Ref, false, false); err != nil {
+				return Reply{}, err
+			}
+			return Reply{}, contract.Refuse(contract.CodeInterrupted)
+		}
+	}
+	reply, used := run.dispatch(ctx, false)
+	if reply.Code == contract.CodeOutcomeUnknown && cmd.operation == "session.remove" {
+		reply = run.verifyRemoval(ctx, reply, preview)
+	}
+	return run.finish(reply, used, false)
+}
+
+func (run *writeRun) transmit(ctx context.Context, bearer string) (Reply, bool) {
+	a := &run.attempt
+	raw := sendWithDial(ctx, run.dst, request{method: a.Intent.Method, path: a.Intent.Path, body: a.Intent.Body,
+		bearer: bearer, retryKey: a.Key, sent: func() error { return run.client.record(a, "sent") }}, writeDial)
+	if raw.outcome == completeReply {
+		if reply, err := acceptReply(run.cmd, raw); err == nil {
+			return reply, true
+		}
+	}
+	if raw.written != 0 {
+		return localReply(a.Operation, contract.Refuse(contract.CodeOutcomeUnknown)), true
+	}
+	return localReply(a.Operation, raw.readError().(*contract.Refusal)), false
+}
+
+func (run *writeRun) finish(reply Reply, sent, replay bool) (Reply, error) {
+	a := &run.attempt
+	if reply.Code == contract.CodeOK {
+		if err := run.promote(reply); err != nil {
+			reply = localReply(a.Operation, contract.Refuse(contract.CodeOutcomeUnknown))
+		}
+	}
+	if replay && reply.Code != contract.CodeOK || sent && reply.Status == "uncertain" {
+		state := "unknown"
+		if replay {
+			state = "pending_reconciliation"
+		}
+		// The earlier durable record is still replayable if this publication fails.
+		_ = run.client.record(a, state)
+		return withAttempt(reply, run.cmd, a.Ref, false), nil
+	}
+	if err := run.client.local.settle(a.Ref, reply.Code != contract.CodeOK, false); err != nil && reply.Status == "ok" {
+		return withAttempt(localReply(a.Operation, contract.Refuse(contract.CodeOutcomeUnknown)), run.cmd, a.Ref, false), nil
+	}
+	if reply.Code == contract.CodeOK {
+		run.cachePolicy(reply)
+	}
+	return reply, nil
+}
+
+func jsonValue(value any) json.RawMessage {
+	raw, err := json.Marshal(value)
+	if err != nil {
+		panic(err)
+	}
+	return raw
+}
+
+func optionalString(value string) *string {
+	if value == "" {
+		return nil
+	}
+	return &value
+}
+
+func localReply(op string, refusal *contract.Refusal) Reply {
+	raw := contract.RefusalEnvelope(op, refusal)
+	return Reply{Operation: op, Code: refusal.Code, Status: contract.Status(refusal.Code), Raw: raw, Data: jsonValue(refusal.Data)}
+}
+
+func withAttempt(reply Reply, cmd command, ref string, discard bool) Reply {
+	var envelope map[string]json.RawMessage
+	_ = json.Unmarshal(reply.Raw, &envelope)
+	next := map[string]json.RawMessage{"text": jsonValue(contract.NextStepText(reply.Code))}
+	reply.Attempt, reply.Command = jsonValue(ref), "agent-bus "+cmd.path()+" --attempt "+ref
+	if discard {
+		reply.Command += " --discard"
+	}
+	next["command"], envelope["attempt"] = jsonValue(reply.Command), reply.Attempt
+	envelope["next_step"] = jsonValue(next)
+	reply.Raw = jsonValue(envelope)
+	return reply
+}
