@@ -358,6 +358,9 @@
       "last_event_id": "01M8MSX6ZV6A0E1R9DVS71WA37",
       "last_transition_at": "2026-11-29T23:23:10.203786+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "migrate --plan/--journal wrapper in install; gates green"
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 784669,
