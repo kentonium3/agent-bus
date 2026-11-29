@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
@@ -76,6 +77,7 @@ func (s *Store) create(meta Meta, ordered []Family, first func(*Store, *Tx) erro
 }
 
 func Open(root string, families []Family, opts Options) (*Store, error) {
+	start := time.Now()
 	s, ordered, err := newStore(families)
 	if err != nil {
 		return nil, err
@@ -98,8 +100,12 @@ func Open(root string, families []Family, opts Options) (*Store, error) {
 		s.Close()
 		return nil, err
 	}
+	s.reopenTime = time.Since(start)
 	return s, nil
 }
+
+// ReopenTime reports the duration of the strict open, or zero for a created store.
+func (s *Store) ReopenTime() time.Duration { return s.reopenTime }
 
 func (s *Store) validate(ordered []Family, format int) error {
 	tx, err := s.engine.Begin(false)
