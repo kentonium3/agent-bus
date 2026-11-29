@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "suite": "managed",
+  "setup": "root",
+  "vectors": [
+    {
+      "id": "hold-server",
+      "title": "Hold an HTTP request open on the managed server",
+      "steps": [
+        {
+          "http": {"actor": "operator", "method": "GET", "path": "/test/hold"},
+          "expect": {"status": 200}
+        }
+      ]
+    },
+    {
+      "id": "hold-server-group",
+      "title": "Hold the server open with a child that ignores SIGTERM",
+      "steps": [
+        {
+          "http": {"actor": "operator", "method": "GET", "path": "/test/hold-group"},
+          "expect": {"status": 200}
+        }
+      ]
+    }
+  ]
+}

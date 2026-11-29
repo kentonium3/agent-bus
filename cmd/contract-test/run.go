@@ -8,8 +8,10 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"os/signal"
 	"strconv"
 	"strings"
+	"syscall"
 
 	"github.com/kentonium3/agent-bus/internal/contracttest/load"
 	"github.com/kentonium3/agent-bus/internal/contracttest/run"
@@ -83,7 +85,9 @@ func runCommand(args []string, stdout, stderr io.Writer) int {
 			opts.Only = append(opts.Only, id)
 		}
 	}
-	report := run.Run(context.Background(), pkg, opts)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	report := run.Run(ctx, pkg, opts)
 	if *asJSON {
 		_ = json.NewEncoder(stdout).Encode(report)
 	} else {
@@ -96,7 +100,7 @@ func runCommand(args []string, stdout, stderr io.Writer) int {
 		}
 		fmt.Fprintf(stdout, "passed=%d failed=%d pending=%d total=%d\n", report.Passed, report.Failed, report.Pending, report.Total)
 	}
-	if report.Failed > 0 || (report.Pending > 0 && (given["cli"] || given["server"])) {
+	if ctx.Err() != nil || report.Failed > 0 || (report.Pending > 0 && (given["cli"] || given["server"])) {
 		return 1
 	}
 	return 0

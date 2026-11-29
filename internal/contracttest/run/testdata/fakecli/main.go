@@ -18,6 +18,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"slices"
@@ -78,6 +79,12 @@ func main() {
 	case "log-on-eof":
 		_, _ = io.Copy(io.Discard, os.Stdin)
 		fmt.Fprintln(os.Stderr, "synthetic-log-marker")
+	case "hold-child":
+		signal.Ignore(syscall.SIGTERM)
+		write(args[1], []byte(strconv.Itoa(os.Getpid())))
+		for {
+			time.Sleep(time.Hour)
+		}
 	case "stdin":
 		data, err := io.ReadAll(os.Stdin)
 		check(err)
@@ -168,9 +175,22 @@ func newCertificates(caPath, leafPath, keyPath string) {
 }
 
 func serve(root string) {
+	holding := filepath.Join(root, "holding.pid")
 	server := http.Server{
 		Addr: string(read(filepath.Join(root, "endpoint"))),
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/test/hold" || r.URL.Path == "/test/hold-group" {
+				if r.URL.Path == "/test/hold-group" {
+					exe, err := os.Executable()
+					check(err)
+					child := exec.Command(exe, "hold-child", filepath.Join(root, "held-child.pid"))
+					check(child.Start())
+					go func() { _ = child.Wait() }()
+				}
+				write(holding, []byte(strconv.Itoa(os.Getpid())))
+				<-r.Context().Done()
+				return
+			}
 			if r.URL.Path != "/v1/health/ready" || r.Host != "bus.example.test:8443" {
 				http.NotFound(w, r)
 				return
@@ -183,7 +203,9 @@ func serve(root string) {
 	defer stop()
 	go func() {
 		_, _ = io.Copy(io.Discard, os.Stdin)
-		stop()
+		if _, err := os.Stat(holding); os.IsNotExist(err) {
+			stop()
+		}
 	}()
 	go func() {
 		<-ctx.Done()
