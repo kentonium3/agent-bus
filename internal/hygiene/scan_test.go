@@ -79,6 +79,50 @@ func TestDetectors(t *testing.T) {
 	}
 }
 
+func TestCredentialPathsInGo(t *testing.T) {
+	t.Chdir(t.TempDir())
+	call := "dec.To" + "ken()"
+	path := "saved.To" + "ken("
+	writeFixture(t, "sample.go", strings.Join([]string{
+		"package sample",
+		"func scan() {",
+		"    " + call,
+		"    token, err := " + call,
+		"    " + strings.ToLower(call),
+		`    _ = "` + path + `"`,
+		`    _ = "folder/` + path + `"`,
+		"    _ = `",
+		"    " + call,
+		"    `",
+		`    _ = "escaped \"` + path + `"`,
+		"    " + call + "; _ = " + `"` + path + `"`,
+		"    // " + path,
+		"    obj.",
+		"        " + call,
+		"}",
+	}, "\r\n"))
+	writeFixture(t, path, "ordinary\n")
+	result, err := Scan([]string{"sample.go", path}, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Files != 2 || len(result.Hits) != 8 {
+		t.Fatalf("unexpected result: %+v", result)
+	}
+	nameHit := result.Hits[0]
+	if nameHit.Line != 0 || nameHit.Detector != "credential_path" || !nameHit.Blocking ||
+		!strings.HasPrefix(nameHit.Path, "<redacted-name-") {
+		t.Fatalf("unexpected filename hit: %+v", nameHit)
+	}
+	var want []Hit
+	for _, line := range []int{6, 7, 9, 11, 12, 13, 15} {
+		want = append(want, Hit{Path: "sample.go", Line: line, Detector: "credential_path", Blocking: true})
+	}
+	if !reflect.DeepEqual(result.Hits[1:], want) {
+		t.Fatalf("Go hits = %+v, want %+v", result.Hits[1:], want)
+	}
+}
+
 func TestPrivatePatternsAndPaths(t *testing.T) {
 	t.Chdir(t.TempDir())
 	host := "example" + "host"
