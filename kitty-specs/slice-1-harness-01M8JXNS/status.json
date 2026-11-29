@@ -158,7 +158,8 @@
       "last_transition_at": "2026-11-29T07:16:45.683567+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Implemented stopped-store reads and writes through the real seam, with guarded access and real-file negative controls. Commit e439756. Full tests, vet, hygiene, slice-1 validation, and three Store iterations passed."
+        "Implemented stopped-store reads and writes through the real seam, with guarded access and real-file negative controls. Commit e439756. Full tests, vet, hygiene, slice-1 validation, and three Store iterations passed.",
+        "Review passed (round 1). AC-1..AC-16 verified; tests rerun (Store x3, full go test ./..., vet, hygiene green). Mutation checks all caught: key filter dropped, family schema skipped, confinement removed, raw_text canonicalised, server check removed, schema_valid ignored, where ignored, symlink check removed. stoppedstore imported only by storeseam_bbolt.go; bbolt only in tests; no go.mod or internal/storage changes. Note: non-test code 442 lines vs ~350 target."
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
