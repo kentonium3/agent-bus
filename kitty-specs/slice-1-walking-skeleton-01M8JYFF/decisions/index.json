@@ -23,6 +23,30 @@
       "status": "resolved",
       "step_id": null,
       "summary_json": null
+    },
+    {
+      "created_at": "2026-11-29T06:12:20.804864Z",
+      "decision_id": "01M8JYXQ64TENE7XJXP9TQGJJ3",
+      "final_answer": "confirm: the operator's brief and mission input (sections 1-8) define every planning answer; the lead's 2026-11-29 rulings fix the sweep-timing seam and no fake terminal; the planner decides N1, N4 and N6 within the frozen contracts and lists any contract change as a change request",
+      "input_key": "engineering_alignment",
+      "mission_id": "01M8JYFF35DZGKC520SBHP7E9V",
+      "mission_slug": "slice-1-walking-skeleton-01M8JYFF",
+      "opened_by": "cli",
+      "options": [
+        "confirm",
+        "revise",
+        "Other"
+      ],
+      "origin_flow": "plan",
+      "other_answer": false,
+      "question": "Confirm the Engineering Alignment for slice-1-walking-skeleton: the plan content the operator's brief requires (layout, frozen interfaces, refusal type, strict decoder, store transactions over bbolt and keylayout, pipeline, expiry and restart floor, CLI stores, attach, size and module gates, live-check runbook, N1/N4/N6, a 12-14 WP split)?",
+      "rationale": null,
+      "resolved_at": "2026-11-29T06:12:22.141679Z",
+      "resolved_by": null,
+      "slot_key": "plan.alignment.confirm",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
     }
   ],
   "mission_id": "01M8JYFF35DZGKC520SBHP7E9V",
