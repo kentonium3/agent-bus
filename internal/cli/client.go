@@ -50,6 +50,7 @@ func (c *Client) callUnkeyed(ctx context.Context, cmd command, input Request, us
 		}
 	}
 	var bearer string
+	var session sessionEntry
 	var tuple *ProvisioningTuple
 	if cmd.bearer != noBearer {
 		st, err := c.local.loadBearers()
@@ -60,6 +61,9 @@ func (c *Client) callUnkeyed(ctx context.Context, cmd command, input Request, us
 		if err != nil {
 			return Reply{}, err
 		}
+		if cmd.bearer == sessionBearer || cmd.bearer == sessionOrOperatorBearer && hasConversation {
+			session, _ = st.sessionFor(input.Conversation)
+		}
 		bound := st.tuple()
 		tuple = &bound
 	}
@@ -67,7 +71,7 @@ func (c *Client) callUnkeyed(ctx context.Context, cmd command, input Request, us
 	if err != nil {
 		return Reply{}, err
 	}
-	return callTarget(ctx, cmd, input, destination, bearer)
+	return c.callWithRotation(ctx, cmd, input, destination, &session, &bearer)
 }
 
 func callTarget(ctx context.Context, cmd command, input Request, destination target, bearer string) (Reply, error) {
