@@ -2,10 +2,9 @@
   "event_count": 103,
   "last_event_id": "01M8JHZ47NCSEW32KW59K4MQSF",
   "materialized_at": "2026-11-29T02:25:55.445537+00:00",
-  "mission_number": "1",
+  "mission_number": "",
   "mission_slug": "slice-1-contracts-01M8HWBH",
-  "mission_type": "software-dev",
-  "schema_version": 2,
+  "mission_type": "",
   "summary": {
     "approved": 0,
     "blocked": 0,
@@ -20,480 +19,241 @@
   "work_packages": {
     "WP01": {
       "actor": "merge",
-      "agent": "claude::reviewer-renata",
-      "agent_profile": "reviewer-renata",
-      "agent_profile_version": "1.0",
+      "agent": "codex",
       "force_count": 0,
       "implementer_of_record": "codex",
       "lane": "done",
       "last_event_id": "01M8JHYPQKVD4YVG800FRQ7KM8",
       "last_transition_at": "2026-11-29T02:25:41.619131+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Shared schemas, catalogue, harness, schemacheck and 3 fragments built; go vet/test ./... exit 0, schemacheck tests incl. new ones pass, hygiene 0 on changed files, windows build 0",
-        "Review passed (Claude Sonnet 5.5, 2026-11-28): all acceptance criteria verified (vet/test/schemacheck/hygiene/Win+macOS build green; compilePattern gone; abs_path compiles in Go regexp; R2-1/R2-4/R2-6/R2-8, OI-43, catalogue 37 = envelope enum). Notes: harness per-action if/then lacks required:[action] (vacuous only if action missing, which the enum already rejects); stderr_assert check only sees CLI-step labels; cli-start.json is the only known-red vector under the new schema, as listed."
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "feedback_path": "kitty-specs/slice-1-contracts-01M8HWBH/tasks/WP01-shared-groundwork/review-cycle-1.md",
         "reference": "review-cycle://slice-1-contracts-01M8HWBH/WP01-shared-groundwork/review-cycle-1.md",
         "reviewer": "claude::reviewer-renata",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 602240,
-      "shell_pid_created_at": "1795902780.97",
-      "subtasks": {
-        "T001": "done",
-        "T002": "done",
-        "T003": "done",
-        "T004": "done",
-        "T005": "done",
-        "T006": "done",
-        "T007": "done"
-      }
+      "shell_pid": 525488,
+      "shell_pid_created_at": "1795902262.85"
     },
     "WP02": {
       "actor": "merge",
-      "agent": "claude",
-      "agent_profile": "reviewer-renata",
-      "agent_profile_version": "1.0",
+      "agent": "codex",
       "force_count": 0,
       "implementer_of_record": "codex",
       "lane": "done",
       "last_event_id": "01M8JHYQRR9Y0NHHTA0D6KZPAQ",
       "last_transition_at": "2026-11-29T02:25:42.680550+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Slice-4 package built (41 vectors, 72 schemas), 24 files moved, 4 WP02 fragments; vet/test/hygiene/windows build exit 0",
-        "Review passed (claude-sonnet-5-5, 2026-11-28): 24 renames byte-identical, 41 vector ids exact and copied verbatim, 72-schema closure self-consistent (no unresolved $ref/urn/store family/fixture), abs_path R1 compiles in Go regexp, fragments' scope-string check clean, no slice-1 prose/vector edits; vet/test/schemacheck/hygiene exit 0. Notes: slice-4 validate --deferred not run (runner absent); profile resolved as architect-alphonso not reviewer-renata."
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "feedback_path": "kitty-specs/slice-1-contracts-01M8HWBH/tasks/WP02-slice-4-move/review-cycle-1.md",
         "reference": "review-cycle://slice-1-contracts-01M8HWBH/WP02-slice-4-move/review-cycle-1.md",
         "reviewer": "claude",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 575837,
-      "shell_pid_created_at": "1795902639.28",
-      "subtasks": {
-        "T008": "done",
-        "T009": "done",
-        "T010": "done",
-        "T011": "done",
-        "T012": "done",
-        "T013": "done"
-      }
+      "shell_pid": 525454,
+      "shell_pid_created_at": "1795902262.33"
     },
     "WP03": {
       "actor": "merge",
-      "agent": "claude::reviewer-renata",
-      "agent_profile": "reviewer-renata",
-      "agent_profile_version": "1.0",
+      "agent": "codex",
       "force_count": 1,
       "implementer_of_record": "codex",
       "lane": "done",
       "last_event_id": "01M8JHYTWXJ51WHE9CC38QJSVR",
       "last_transition_at": "2026-11-29T02:25:45.885345+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Launch-free attach: cli-attach.json (9 vectors), WP03 surfaces/contract-tests/freeze fragments, cli-start.json removed; vet/test/win-build/hygiene exit 0; contract-test validate unavailable in lane (WP11 not in base)",
-        "Round 2: attach-readiness-timing now sets interval 4 on first publication (own project, rev 0->1), no revision-2 dependency; Known-red bullet and CR-WP03-4 dropped. validate with WP04 overlay errors=0; vet/test/hygiene/windows build exit 0",
-        "Review passed (Claude Sonnet 5.5, 2026-11-28, round 2): readiness-timing now publishes revision 1 under its own placeholder project example-readiness-timing, no revision-2 dependency; validate with WP04 overlay errors=0; hygiene, vet, test pass; Known-red bullet and CR-WP03-4 removed. Notes: live-session confirmation has no positive vector (WP14 freeze review)."
-      ],
-      "provider": "__resolved_provider_absent__",
-      "review": null,
       "review_result": {
         "feedback_path": "kitty-specs/slice-1-contracts-01M8HWBH/tasks/WP03-launch-free-attach/review-cycle-2.md",
         "reference": "review-cycle://slice-1-contracts-01M8HWBH/WP03-launch-free-attach/review-cycle-2.md",
         "reviewer": "claude::reviewer-renata",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 849504,
-      "shell_pid_created_at": "1795903745.37",
-      "subtasks": {
-        "T014": "done",
-        "T015": "done",
-        "T016": "done",
-        "T017": "done",
-        "T018": "done"
-      }
+      "shell_pid": 839107,
+      "shell_pid_created_at": "1795903580.65"
     },
     "WP04": {
       "actor": "merge",
-      "agent": "claude",
-      "agent_profile": "reviewer-renata",
-      "agent_profile_version": "1.0",
+      "agent": "codex",
       "force_count": 0,
       "implementer_of_record": "codex",
       "lane": "done",
       "last_event_id": "01M8JHYVZ73AHW5VFDFX77DSJS",
       "last_transition_at": "2026-11-29T02:25:46.983173+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Provider floor, per-conversation wake config, tuple refusal: 3 vectors + schema + fragments; vet/test/windows build/hygiene exit 0; contract-test absent in lane",
-        "Review passed (Claude Sonnet 5.5, 2026-11-28): validate --files exit 0 (errors=0), vet/test/schemacheck exit 0, hygiene with patterns exit 0, scope grep clean, 5 owned files only. Floor fixtures 1.0.0/0.9.0/1.1.0 accepted (OI-63). prerequisite_missing body has program+minimum. Notes: tuple vector tests origin and hat but not trust-root hash difference; cl-install-tuple, cl-provider-floor rely on harness semantics for version default."
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "feedback_path": "kitty-specs/slice-1-contracts-01M8HWBH/tasks/WP04-local-operations/review-cycle-1.md",
         "reference": "review-cycle://slice-1-contracts-01M8HWBH/WP04-local-operations/review-cycle-1.md",
         "reviewer": "claude",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 745203,
-      "shell_pid_created_at": "1795903186.81",
-      "subtasks": {
-        "T019": "done",
-        "T020": "done",
-        "T021": "done",
-        "T022": "done",
-        "T023": "done"
-      }
+      "shell_pid": 629138,
+      "shell_pid_created_at": "1795902905.81"
     },
     "WP05": {
       "actor": "merge",
-      "agent": "claude",
-      "agent_profile": "reviewer-renata",
-      "agent_profile_version": "1.0",
+      "agent": "codex",
       "force_count": 0,
       "implementer_of_record": "codex",
       "lane": "done",
       "last_event_id": "01M8JHYX05KFX5T07D5077QG3W",
       "last_transition_at": "2026-11-29T02:25:48.037067+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Built CLI recovery/attempt/session-removal contracts: 3 vectors files, 5 schemas, 4 fragments; vet/test/hygiene/windows build exit 0, WP11 validate --files exit 0",
-        "Review passed (claude sonnet, 2026-11-28): R2-1/R2-6/R-05/R-32 verified; validate errors=0, vet/test/hygiene clean. NOTE: freeze Known-red harness limits (nonce compare, confirmation-file inspection) share one bullet with no owner."
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "feedback_path": "kitty-specs/slice-1-contracts-01M8HWBH/tasks/WP05-cli-and-sessions/review-cycle-1.md",
         "reference": "review-cycle://slice-1-contracts-01M8HWBH/WP05-cli-and-sessions/review-cycle-1.md",
         "reviewer": "claude",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 812953,
-      "shell_pid_created_at": "1795903437.2",
-      "subtasks": {
-        "T024": "done",
-        "T025": "done",
-        "T026": "done",
-        "T027": "done",
-        "T028": "done",
-        "T029": "done",
-        "T030": "done"
-      }
+      "shell_pid": 628707,
+      "shell_pid_created_at": "1795902905.01"
     },
     "WP06": {
       "actor": "merge",
-      "agent": "claude",
-      "agent_profile": "reviewer-renata",
-      "agent_profile_version": "1.0",
+      "agent": "codex",
       "force_count": 0,
       "implementer_of_record": "codex",
       "lane": "done",
       "last_event_id": "01M8JHYY19ZDPMZ56NVJXMGE8X",
       "last_transition_at": "2026-11-29T02:25:49.097501+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Join/identity/governance contracts built (13 files, 9 new vectors, 10 freeze rows + CR-WP06-1); go vet/test/schemacheck/windows build/hygiene exit 0; contract-test validate unavailable (cmd/contract-test absent in lane), offline schema+vector check passed",
-        "Review passed (claude sonnet 5.5, 2026-11-28): K-16 verbatim, F2 launch_id unsupported, R2-4 argv:menu.choice on /cli/argv/0, R2-5 pairing only launch-free, R2-7 404 vector, F4 install configure; validate errors=0, vet/test/hygiene green. Notes: WP09 step 7 lists hash uniqueness after launch_id without 'launch-free' qualifier (WP14 reconcile)."
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "feedback_path": "kitty-specs/slice-1-contracts-01M8HWBH/tasks/WP06-join-identity-governance/review-cycle-1.md",
         "reference": "review-cycle://slice-1-contracts-01M8HWBH/WP06-join-identity-governance/review-cycle-1.md",
         "reviewer": "claude",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 807014,
-      "shell_pid_created_at": "1795903408.89",
-      "subtasks": {
-        "T031": "done",
-        "T032": "done",
-        "T033": "done",
-        "T034": "done",
-        "T035": "done",
-        "T036": "done"
-      }
+      "shell_pid": 628668,
+      "shell_pid_created_at": "1795902904.25"
     },
     "WP07": {
       "actor": "merge",
-      "agent": "claude",
-      "agent_profile": "reviewer-renata",
-      "agent_profile_version": "1.0",
+      "agent": "codex",
       "force_count": 0,
       "implementer_of_record": "codex",
       "lane": "done",
       "last_event_id": "01M8JHYZ3XHVKQYZB0SKWGSBMF",
       "last_transition_at": "2026-11-29T02:25:50.205443+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Messaging contracts: 4 new vectors, 44 sends migrated, ack effects form, reconcile facet narrowed, 4 fragments; validate --files errors=0, vet/test/hygiene/windows build exit 0",
-        "Review passed (Claude Sonnet 5.5, 2026-11-28): 21 files validate clean (0 errors), vet/test/hygiene green; 31 vectors = 31 original + 4 new minus 0 missing... see report; all 44 sends carry session+project; digest bound by dry run only for non-dry-run removals; effect-key text in Messages fragment. Notes: prompt miscount (31 base vectors, not 32; 44 sends not 38)."
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "feedback_path": "kitty-specs/slice-1-contracts-01M8HWBH/tasks/WP07-messaging/review-cycle-1.md",
         "reference": "review-cycle://slice-1-contracts-01M8HWBH/WP07-messaging/review-cycle-1.md",
         "reviewer": "claude",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 803701,
-      "shell_pid_created_at": "1795903395.3",
-      "subtasks": {
-        "T037": "done",
-        "T038": "done",
-        "T039": "done",
-        "T040": "done",
-        "T041": "done"
-      }
+      "shell_pid": 628676,
+      "shell_pid_created_at": "1795902904.42"
     },
     "WP08": {
       "actor": "merge",
-      "agent": "claude",
-      "agent_profile": "reviewer-renata",
-      "agent_profile_version": "1.0",
+      "agent": "codex",
       "force_count": 0,
       "implementer_of_record": "codex",
       "lane": "done",
       "last_event_id": "01M8JHZ03Z8QWYEYVHMGBCJXQC",
       "last_transition_at": "2026-11-29T02:25:51.231678+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Work/roster vectors, schemas, 3 fragments built; vet/test/hygiene/windows build exit 0; contract-test validate not runnable (no cmd/contract-test in lane)",
-        "Review passed (Claude Sonnet 5.5, 2026-11-28): validate --files exit 0 (errors=0), vet/test/schemacheck/hygiene clean; K-18 cancel vectors, narrow override flag, no-dedup steps 8-9 bind job.receipt. Notes: cite O6 per WP prompt vs spec label O4; no-dedup vector never submits twice so effects:1 is weak"
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "feedback_path": "kitty-specs/slice-1-contracts-01M8HWBH/tasks/WP08-work-and-roster/review-cycle-1.md",
         "reference": "review-cycle://slice-1-contracts-01M8HWBH/WP08-work-and-roster/review-cycle-1.md",
         "reviewer": "claude",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 795798,
-      "shell_pid_created_at": "1795903365.19",
-      "subtasks": {
-        "T042": "done",
-        "T043": "done",
-        "T044": "done",
-        "T045": "done",
-        "T046": "done",
-        "T047": "done"
-      }
+      "shell_pid": 628689,
+      "shell_pid_created_at": "1795902904.65"
     },
     "WP09": {
       "actor": "merge",
-      "agent": "claude",
-      "agent_profile": "reviewer-renata",
-      "agent_profile_version": "1.0",
+      "agent": "codex",
       "force_count": 0,
       "implementer_of_record": "codex",
       "lane": "done",
       "last_event_id": "01M8JHZ13Z1ZGPXBPB4N54HX4G",
       "last_transition_at": "2026-11-29T02:25:52.255782+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "HTTP pipeline: http-common.json 21 vectors + 3 WP09 fragments; vet/test/hygiene/windows build exit 0; contract-test validate not runnable (cmd/contract-test absent in lane)",
-        "Review passed (Claude Sonnet 5.5, 2026-11-28): validate --files exit 0 errors=0, vet/test/hygiene clean, 21 vectors, OI-27/45/46 rows match; notes: join precedence text says hash uniqueness follows unsupported while WP06 says launch-free joins only (wording drift), http-common.json unchanged for Content-Type charset case"
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "feedback_path": "kitty-specs/slice-1-contracts-01M8HWBH/tasks/WP09-http-pipeline/review-cycle-1.md",
         "reference": "review-cycle://slice-1-contracts-01M8HWBH/WP09-http-pipeline/review-cycle-1.md",
         "reviewer": "claude",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 778392,
-      "shell_pid_created_at": "1795903279.41",
-      "subtasks": {
-        "T048": "done",
-        "T049": "done",
-        "T050": "done",
-        "T051": "done"
-      }
+      "shell_pid": 628729,
+      "shell_pid_created_at": "1795902905.41"
     },
     "WP10": {
       "actor": "merge",
-      "agent": "claude",
-      "agent_profile": "reviewer-renata",
-      "agent_profile_version": "1.0",
+      "agent": "codex",
       "force_count": 0,
       "implementer_of_record": "codex",
       "lane": "done",
       "last_event_id": "01M8JHZ25HTF4DZZ28ZPHEEDGN",
       "last_transition_at": "2026-11-29T02:25:53.329631+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "K-17 floor vectors (lx-restart-floor, -live; margin fixed to R+8), st-c1 rewrite, st-request-expiry, st-b/e/g/a1/a2 migrations, store.json slice-1 only, schemas, 3 fragments; go vet/test exit 0, hygiene 0, windows build 0; contract-test validate not runnable (cmd absent)",
-        "Review passed (Claude Sonnet 5.5, 2026-11-28): K-17 floor vectors (lx-restart-floor, -live, st-c1) have >=1 s margins; R-38 st-request-expiry; R-40/OI-5 unix_ms keys; OI-51 digest; st-c2/st-i removed; all sends carry session+project; no removals left. Validate shows 2 errors, both st-b ack effects (WP07 ack schema pending, listed Known-red). Notes: status/counters row lacks backticks in surfaces fragment."
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "feedback_path": "kitty-specs/slice-1-contracts-01M8HWBH/tasks/WP10-rules-leases-store/review-cycle-1.md",
         "reference": "review-cycle://slice-1-contracts-01M8HWBH/WP10-rules-leases-store/review-cycle-1.md",
         "reviewer": "claude",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 799698,
-      "shell_pid_created_at": "1795903379.42",
-      "subtasks": {
-        "T052": "done",
-        "T053": "done",
-        "T054": "done",
-        "T055": "done",
-        "T056": "done",
-        "T057": "done"
-      }
+      "shell_pid": 628677,
+      "shell_pid_created_at": "1795902904.42"
     },
     "WP11": {
       "actor": "merge",
-      "agent": "claude::reviewer-renata",
-      "agent_profile": "reviewer-renata",
-      "agent_profile_version": "1.0",
+      "agent": "codex",
       "force_count": 0,
       "implementer_of_record": "codex",
       "lane": "done",
       "last_event_id": "01M8JHYRRE6EBBZ1ZVGTSEJ1VQ",
       "last_transition_at": "2026-11-29T02:25:43.694500+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Offline contract-test runner (model/load/validate, validate --files/--deferred, CI steps); go vet/test/windows build/hygiene exit 0; slice-1 validate known-red exit 1",
-        "Review passed (Claude Sonnet 5.5, 2026-11-28; implementer Codex gpt-6.2-sol): vet/test/schemacheck/hygiene (explicit paths, with private patterns) pass; win/mac build ok; 1377 findings reproduced and drop to 666 with WP01 overlay (cf065c6), all in wave-2 known-red files; index exactly-once, --deferred, exit codes verified. NOTES: terse check-3/4 messages omit missing property; ci.yml validate step is red on the PR until WP14."
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "feedback_path": "kitty-specs/slice-1-contracts-01M8HWBH/tasks/WP11-runner-load-validate/review-cycle-1.md",
         "reference": "review-cycle://slice-1-contracts-01M8HWBH/WP11-runner-load-validate/review-cycle-1.md",
         "reviewer": "claude::reviewer-renata",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 660386,
-      "shell_pid_created_at": "1795903002.73",
-      "subtasks": {
-        "T058": "done",
-        "T059": "done",
-        "T060": "done",
-        "T061": "done",
-        "T062": "done",
-        "T063": "done",
-        "T064": "done"
-      }
+      "shell_pid": 525462,
+      "shell_pid_created_at": "1795902262.53"
     },
     "WP12": {
       "actor": "merge",
-      "agent": "claude",
-      "agent_profile": "reviewer-renata",
-      "agent_profile_version": "1.0",
+      "agent": "codex",
       "force_count": 0,
       "implementer_of_record": "codex",
       "lane": "done",
       "last_event_id": "01M8JHYSVH0XEEV8E6JWMS76D1",
       "last_transition_at": "2026-11-29T02:25:44.817717+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Built internal/contracttest/match (equal, pointer, body rules, HTTP/CLI match, typed subst incl unix_ms/argv, OI-44); go vet/test ./... exit 0, hygiene exit 0, windows build exit 0",
-        "Review passed (Claude Sonnet 5.5, adversarial, 2026-11-28): vet/test/schemacheck pass, cover 90.7%, windows/darwin build ok, stdlib only, no model import, hygiene clean; 10 mutations killed. Notes: json.Marshal of a secret Value would expose V; differs rebinds the variable (seat.json launch.a, last use is the differs); Equal/vars assume JSON-decoded Value.V types."
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "feedback_path": "kitty-specs/slice-1-contracts-01M8HWBH/tasks/WP12-runner-matcher/review-cycle-1.md",
         "reference": "review-cycle://slice-1-contracts-01M8HWBH/WP12-runner-matcher/review-cycle-1.md",
         "reviewer": "claude",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 613912,
-      "shell_pid_created_at": "1795902827.93",
-      "subtasks": {
-        "T065": "done",
-        "T066": "done",
-        "T067": "done",
-        "T068": "done",
-        "T069": "done"
-      }
+      "shell_pid": 525469,
+      "shell_pid_created_at": "1795902262.62"
     },
     "WP13": {
       "actor": "merge",
-      "agent": "claude",
-      "agent_profile": "reviewer-renata",
-      "agent_profile_version": "1.0",
+      "agent": "codex",
       "force_count": 0,
       "implementer_of_record": "codex",
       "lane": "done",
       "last_event_id": "01M8JHZ37ZT9QQGGHC7FR3A8KW",
       "last_transition_at": "2026-11-29T02:25:54.431758+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Runner executor built; vet/test/hygiene/win build exit 0; run gives 214 pending, exit 0",
-        "Review passed (Claude Sonnet 5.5, 2026-11-28): all 13 acceptance criteria verified; WP12 notes a-c, R2-6, R2-2, R2-9 met; notes: R2-2 four-combination coverage is split across cmd and Run tests, not one table; Windows/macOS run unverified locally (cross-build+vet ok, CI matrix covers); workflow triggers unpinned like ci.yml"
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "feedback_path": "kitty-specs/slice-1-contracts-01M8HWBH/tasks/WP13-runner-executor/review-cycle-1.md",
         "reference": "review-cycle://slice-1-contracts-01M8HWBH/WP13-runner-executor/review-cycle-1.md",
         "reviewer": "claude",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 911683,
-      "shell_pid_created_at": "1795904375.07",
-      "subtasks": {
-        "T070": "done",
-        "T071": "done",
-        "T072": "done",
-        "T073": "done",
-        "T074": "done",
-        "T075": "done",
-        "T076": "done"
-      }
+      "shell_pid": 692735,
+      "shell_pid_created_at": "1795903116.53"
     },
     "WP14": {
       "actor": "merge",
-      "agent": "claude",
-      "agent_profile": "reviewer-renata",
-      "agent_profile_version": "1.0",
+      "agent": "codex",
       "force_count": 0,
       "implementer_of_record": "codex",
       "lane": "done",
       "last_event_id": "01M8JHZ47NCSEW32KW59K4MQSF",
       "last_transition_at": "2026-11-29T02:25:55.445537+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "WP14 built: freeze.md 61 rows, spliced prose, FR-016 notes, gates; validate 213 vectors errors=0, run 0/0/213 pending, vet+test exit 0, hygiene exit 0",
-        "Review passed (Claude Sonnet 5.5, 2026-11-28): gates green (validate slice1 errors=0 vectors=213; slice4 deferred exit0 vectors=41; run passed0 failed0 pending213; vet/test/gates ok; hygiene explicit paths ok). 61 ids match input; R-16 closed externally, OI-57 retired; CR-WP05-4/CR-WP14-1 out-of-map edits correct. NOTE: R-16 disposition says private design record."
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "feedback_path": "kitty-specs/slice-1-contracts-01M8HWBH/tasks/WP14-freeze-and-gates/review-cycle-1.md",
         "reference": "review-cycle://slice-1-contracts-01M8HWBH/WP14-freeze-and-gates/review-cycle-1.md",
         "reviewer": "claude",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 987526,
-      "shell_pid_created_at": "1795905175.98",
-      "subtasks": {
-        "T077": "done",
-        "T078": "done",
-        "T079": "done",
-        "T080": "done",
-        "T081": "done",
-        "T082": "done",
-        "T083": "done"
-      }
+      "shell_pid": 940471,
+      "shell_pid_created_at": "1795904498.34"
     }
   }
 }
