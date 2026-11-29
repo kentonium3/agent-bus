@@ -226,7 +226,8 @@
       "last_transition_at": "2026-11-29T23:23:36.958716+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "storage reopen time, digest, OpenPinned, CompactTo; storage 2383/2600"
+        "storage reopen time, digest, OpenPinned, CompactTo; storage 2383/2600",
+        "Review passed (Claude Sonnet 5.5, 2026-11-29): digest deterministic and read-tx based; OpenPinned hashes the same fd bbolt maps, takes no lock; CompactTo exclusive owner-only create, sync, removes only its own partial file, store.db never touched; Open only timed; no seam edits; tests, race, vet, gofmt, win/mac builds, buildgate pass"
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
