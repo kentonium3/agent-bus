@@ -1,0 +1,109 @@
+package manager
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/storage"
+)
+
+func tempStore(t testing.TB, families []storage.Family, first func(*storage.Store, *storage.Tx) error) *storage.Store {
+	t.Helper()
+	store, err := storage.Create(t.TempDir(), storage.Meta{Hat: "example", BusOrigin: "https://bus.example.test"}, families, first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := store.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	return store
+}
+
+type fakePublisher struct {
+	Publisher
+	PublishAlertFunc  func(tx *storage.Tx, project, to string, event core.AlertEvent, at time.Time) (string, error)
+	DeliveryStateFunc func(tx *storage.Tx, deliveryID string) (core.DeliveryState, error)
+}
+
+var _ Publisher = (*fakePublisher)(nil)
+
+func (f *fakePublisher) PublishAlert(tx *storage.Tx, project, to string, event core.AlertEvent, at time.Time) (string, error) {
+	if f.PublishAlertFunc != nil {
+		return f.PublishAlertFunc(tx, project, to, event, at)
+	}
+	return f.Publisher.PublishAlert(tx, project, to, event, at)
+}
+func (f *fakePublisher) DeliveryState(tx *storage.Tx, deliveryID string) (core.DeliveryState, error) {
+	if f.DeliveryStateFunc != nil {
+		return f.DeliveryStateFunc(tx, deliveryID)
+	}
+	return f.Publisher.DeliveryState(tx, deliveryID)
+}
+
+type fakeLeads struct {
+	Leads
+	LiveLeadAtFunc func(tx *storage.Tx, project string, at time.Time) (string, bool, error)
+}
+
+var _ Leads = (*fakeLeads)(nil)
+
+func (f *fakeLeads) LiveLeadAt(tx *storage.Tx, project string, at time.Time) (string, bool, error) {
+	if f.LiveLeadAtFunc != nil {
+		return f.LiveLeadAtFunc(tx, project, at)
+	}
+	return f.Leads.LiveLeadAt(tx, project, at)
+}
+
+type fakeRuleSource struct {
+	RuleSource
+	DueFunc   func(tx *storage.Tx, upTo time.Time) ([]core.Due, error)
+	ApplyFunc func(tx *storage.Tx, due core.Due) error
+}
+
+var _ RuleSource = (*fakeRuleSource)(nil)
+
+func (f *fakeRuleSource) Due(tx *storage.Tx, upTo time.Time) ([]core.Due, error) {
+	if f.DueFunc != nil {
+		return f.DueFunc(tx, upTo)
+	}
+	return f.RuleSource.Due(tx, upTo)
+}
+func (f *fakeRuleSource) Apply(tx *storage.Tx, due core.Due) error {
+	if f.ApplyFunc != nil {
+		return f.ApplyFunc(tx, due)
+	}
+	return f.RuleSource.Apply(tx, due)
+}
+
+type fakeBroadcaster struct {
+	Broadcaster
+	BroadcastFunc func()
+}
+
+var _ Broadcaster = (*fakeBroadcaster)(nil)
+
+func (f *fakeBroadcaster) Broadcast() {
+	if f.BroadcastFunc != nil {
+		f.BroadcastFunc()
+		return
+	}
+	f.Broadcaster.Broadcast()
+}
+
+type fakeScheduler struct {
+	Scheduler
+	TicksFunc func(ctx context.Context) <-chan time.Time
+}
+
+var _ Scheduler = (*fakeScheduler)(nil)
+
+func (f *fakeScheduler) Ticks(ctx context.Context) <-chan time.Time {
+	if f.TicksFunc != nil {
+		return f.TicksFunc(ctx)
+	}
+	return f.Scheduler.Ticks(ctx)
+}

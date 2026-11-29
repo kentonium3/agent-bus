@@ -1,0 +1,154 @@
+package membership
+
+import (
+	"encoding/json"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/kentonium3/agent-bus/internal/api/op"
+	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/platform"
+	"github.com/kentonium3/agent-bus/internal/storage"
+)
+
+type Credentials interface {
+	HashTaken(tx *storage.Tx, hash string) (bool, error)
+	CreateSession(tx *storage.Tx, hash, agent, sessionID string) (string, error)
+	ReplaceSession(tx *storage.Tx, oldCredID, hash string) (string, error)
+	RevokeSession(tx *storage.Tx, credID string) error
+}
+
+// Policies.Current returns the project's published policy and per-role
+// digests. Join pairs the selected role's digest with its Role entry.
+// Policies.Project distinguishes unknown projects from known projects the caller cannot access.
+type Policies interface {
+	Current(tx *storage.Tx, project string) (core.PolicyView, bool, error)
+	Role(tx *storage.Tx, project, role string) (core.RoleEntry, bool, error)
+	Roles(tx *storage.Tx) ([]core.ProjectRole, error)
+	Approval(tx *storage.Tx, intentID string) (core.ApprovalView, bool, error)
+	ConsumeApproval(tx *storage.Tx, id string) error
+	Project(tx *storage.Tx, project string) (bool, error)
+}
+
+type Holds interface {
+	HeldClaims(tx *storage.Tx, sessionID string) ([]core.HeldClaim, error)
+	StallHeldBy(tx *storage.Tx, sessionID string, at time.Time) ([]contract.Effect, error)
+}
+
+type LeadHook interface {
+	LeadArrived(tx *storage.Tx, project, sessionID string, at time.Time) error
+}
+
+type Notifications interface {
+	LastNotified(tx *storage.Tx, sessionID string) (*time.Time, error)
+}
+
+type Deps struct {
+	Credentials   Credentials
+	Policies      Policies
+	Holds         Holds
+	LeadHook      LeadHook
+	Notifications Notifications
+	Origin, Hat   string
+}
+
+type Service struct {
+	owned     *storage.Owned
+	clock     platform.Clock
+	deps      Deps
+	idleMu    sync.RWMutex
+	idleSince map[string]time.Time
+}
+
+func New(owned *storage.Owned, clock platform.Clock, deps Deps) *Service {
+	return &Service{owned: owned, clock: clock, deps: deps}
+}
+func (s *Service) Ops() []op.Op               { return slices.Concat(s.joinOps(), s.sessionOps()) }
+func Families() []storage.Family              { return membershipFamilies() }
+func (s *Service) Families() []storage.Family { return Families() }
+
+// SetCredentials, SetHolds and SetLeadHook complete wiring before use.
+func (s *Service) SetCredentials(credentials Credentials) { s.deps.Credentials = credentials }
+func (s *Service) SetHolds(holds Holds)                   { s.deps.Holds = holds }
+func (s *Service) SetLeadHook(hook LeadHook)              { s.deps.LeadHook = hook }
+
+type agentRecord struct {
+	storage.RecordMeta
+	Machine              string   `json:"machine"`
+	Provider             string   `json:"provider"`
+	Model                string   `json:"model"`
+	CapabilitiesDeclared []string `json:"capabilities_declared"`
+	Base                 string   `json:"base"`
+}
+type intentPrincipal struct {
+	Agent string `json:"agent"`
+	Base  string `json:"base"`
+}
+type intentChoice struct {
+	Number   int     `json:"number"`
+	Label    string  `json:"label"`
+	Command  *string `json:"command"`
+	Approver string  `json:"approver"`
+}
+type intentRecord struct {
+	storage.RecordMeta
+	State           string            `json:"state"`
+	Principal       intentPrincipal   `json:"principal"`
+	ConversationRef string            `json:"conversation_ref"`
+	Hat             string            `json:"hat"`
+	Origin          string            `json:"origin"`
+	Scope           *core.IntentScope `json:"scope"`
+	PresentedDigest *string           `json:"presented_digest"`
+	Approval        *string           `json:"approval"`
+	Choices         []intentChoice    `json:"choices"`
+	Deadline        string            `json:"deadline"`
+	LaunchID        *string           `json:"launch_id"`
+	BearerSHA256    string            `json:"bearer_sha256"`
+	Session         *string           `json:"session"`
+}
+type sessionRecord struct {
+	storage.RecordMeta
+	Agent           string  `json:"agent"`
+	ConversationRef string  `json:"conversation_ref"`
+	Project         string  `json:"project"`
+	Role            string  `json:"role"`
+	State           string  `json:"state"`
+	Presence        string  `json:"presence"`
+	Restriction     string  `json:"restriction"`
+	LeaseDeadline   string  `json:"lease_deadline"`
+	RetireDeadline  *string `json:"retire_deadline"`
+	Incarnation     uint64  `json:"incarnation"`
+	Seat            *string `json:"seat"`
+}
+type acknowledgementRecord struct {
+	storage.RecordMeta
+	Session        string `json:"session"`
+	Scope          string `json:"scope"`
+	Digest         string `json:"digest"`
+	State          string `json:"state"`
+	AcknowledgedAt string `json:"acknowledged_at"`
+}
+type seatRecord struct {
+	storage.RecordMeta
+	Project         string          `json:"project"`
+	Role            string          `json:"role"`
+	Machine         string          `json:"machine"`
+	Backend         string          `json:"backend"`
+	Provider        string          `json:"provider"`
+	Workspace       *string         `json:"workspace"`
+	State           string          `json:"state"`
+	Hold            bool            `json:"hold"`
+	HoldEpoch       uint64          `json:"hold_epoch"`
+	Reservation     json.RawMessage `json:"reservation"`
+	BoundSession    *string         `json:"bound_session"`
+	ConversationRef *string         `json:"conversation_ref"`
+}
+type deadlineRecord struct {
+	SchemaVersion int `json:"schema_version"`
+}
+type sessionByConversationRecord struct {
+	SchemaVersion int    `json:"schema_version"`
+	Target        string `json:"target"`
+}
