@@ -1,0 +1,417 @@
+{
+  "schema_version": 1,
+  "suite": "store",
+  "vectors": [
+    {
+      "id": "round-trip",
+      "title": "round-trip",
+      "steps": [
+        {
+          "store_write": {
+            "bucket": "governance",
+            "family": "projects",
+            "key": [
+              "example-project"
+            ],
+            "record": {"schema_version": 1, "id": "example-project", "revision": 1, "generation": 1, "created_at": "2030-01-01T00:00:00.000Z", "updated_at": "2030-01-01T00:00:00.000Z", "last_change": {"by": "command", "name": "configure", "actor": null}, "enabled": true}
+          }
+        },
+        {
+          "store": {
+            "bucket": "governance",
+            "family": "projects",
+            "count": 1,
+            "records": [
+              {
+                "body": {"schema_version": 1, "id": "example-project", "revision": 1, "generation": 1, "created_at": "2030-01-01T00:00:00.000Z", "updated_at": "2030-01-01T00:00:00.000Z", "last_change": {"by": "command", "name": "configure", "actor": null}, "enabled": true}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "record-canonical",
+      "title": "record-canonical",
+      "steps": [
+        {
+          "store_write": {
+            "bucket": "governance",
+            "family": "projects",
+            "key": [
+              "example-project"
+            ],
+            "schema_valid": false,
+            "record": {"schema_version": 1, "id": "example-<&\u0001\b\t\n\f\r\u2028\u2029", "revision": 1, "generation": 1, "created_at": "2030-01-01T00:00:00.000Z", "updated_at": "2030-01-01T00:00:00.000Z", "last_change": {"by": "command", "name": "configure", "actor": "example-actor"}, "enabled": true, "extra": {"\ue000": 0, "\ud800\udc00": [true, null]}}
+          }
+        }
+      ]
+    },
+    {
+      "id": "fractional",
+      "title": "fractional",
+      "steps": [
+        {
+          "store_write": {
+            "bucket": "governance",
+            "family": "projects",
+            "key": [
+              "example-project"
+            ],
+            "schema_valid": false,
+            "record": {"schema_version": 1, "id": "example-project", "revision": 1.5, "generation": 1, "created_at": "2030-01-01T00:00:00.000Z", "updated_at": "2030-01-01T00:00:00.000Z", "last_change": {"by": "command", "name": "configure", "actor": null}, "enabled": true}
+          }
+        }
+      ]
+    },
+    {
+      "id": "raw-text",
+      "title": "raw-text",
+      "steps": [
+        {
+          "store_write": {
+            "bucket": "storage",
+            "family": "meta",
+            "key": [
+              "meta"
+            ],
+            "raw_text": "{ \"id\" : \"meta\",  \"format_version\": 0 }\n",
+            "schema_valid": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "schema-invalid-write",
+      "title": "schema-invalid-write",
+      "steps": [
+        {
+          "store_write": {
+            "bucket": "governance",
+            "family": "projects",
+            "key": [
+              "example-project"
+            ],
+            "record": {"schema_version": 1, "id": "example-project", "revision": 1, "generation": 1, "created_at": "2030-01-01T00:00:00.000Z", "updated_at": "2030-01-01T00:00:00.000Z", "last_change": {"by": "command", "name": "configure", "actor": null}, "enabled": true, "extra": true}
+          }
+        }
+      ]
+    },
+    {
+      "id": "schema-invalid-write-allowed",
+      "title": "schema-invalid-write-allowed",
+      "steps": [
+        {
+          "store_write": {
+            "bucket": "governance",
+            "family": "projects",
+            "key": [
+              "example-project"
+            ],
+            "schema_valid": false,
+            "record": {"schema_version": 1, "id": "example-project", "revision": 1, "generation": 1, "created_at": "2030-01-01T00:00:00.000Z", "updated_at": "2030-01-01T00:00:00.000Z", "last_change": {"by": "command", "name": "configure", "actor": null}, "enabled": true, "extra": true}
+          }
+        }
+      ]
+    },
+    {
+      "id": "deadline-exact",
+      "title": "deadline-exact",
+      "steps": [
+        {
+          "store": {
+            "bucket": "membership",
+            "family": "deadlines",
+            "count": 1,
+            "records": [
+              {
+                "body": {"schema_version": 1}
+              }
+            ],
+            "key_parts": [
+              0,
+              "session_lease",
+              null
+            ]
+          },
+          "subst": {"/store/key_parts/0": "unix_ms:deadline"}
+        }
+      ]
+    },
+    {
+      "id": "deadline-adjacent-wrong",
+      "title": "deadline-adjacent-wrong",
+      "steps": [
+        {
+          "store": {
+            "bucket": "membership",
+            "family": "deadlines",
+            "count": 1,
+            "records": [
+              {
+                "body": {"schema_version": 1}
+              }
+            ],
+            "key_parts": [
+              0,
+              "session_lease",
+              null
+            ]
+          },
+          "subst": {"/store/key_parts/0": "unix_ms:next"}
+        }
+      ]
+    },
+    {
+      "id": "deadline-adjacent-zero",
+      "title": "deadline-adjacent-zero",
+      "steps": [
+        {
+          "store": {
+            "bucket": "membership",
+            "family": "deadlines",
+            "count": 0,
+            "records": [],
+            "key_parts": [
+              0,
+              "session_lease",
+              null
+            ]
+          },
+          "subst": {"/store/key_parts/0": "unix_ms:next"}
+        }
+      ]
+    },
+    {
+      "id": "null-key-part",
+      "title": "null-key-part",
+      "steps": [
+        {
+          "store": {
+            "bucket": "governance",
+            "family": "projects",
+            "count": 2,
+            "records": [
+              {
+                "body": {"schema_version": 1, "id": "example-a", "revision": 1, "generation": 1, "created_at": "2030-01-01T00:00:00.000Z", "updated_at": "2030-01-01T00:00:00.000Z", "last_change": {"by": "command", "name": "configure", "actor": null}, "enabled": true}
+              },
+              {
+                "body": {"schema_version": 1, "id": "example-b", "revision": 1, "generation": 1, "created_at": "2030-01-01T00:00:00.000Z", "updated_at": "2030-01-01T00:00:00.000Z", "last_change": {"by": "command", "name": "configure", "actor": null}, "enabled": false}
+              }
+            ],
+            "key_parts": [
+              null
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "wrong-count",
+      "title": "wrong-count",
+      "steps": [
+        {
+          "store": {
+            "bucket": "governance",
+            "family": "projects",
+            "count": 1,
+            "records": [
+              {
+                "body": {"schema_version": 1, "id": "example-a", "revision": 1, "generation": 1, "created_at": "2030-01-01T00:00:00.000Z", "updated_at": "2030-01-01T00:00:00.000Z", "last_change": {"by": "command", "name": "configure", "actor": null}, "enabled": true}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "right-count",
+      "title": "right-count",
+      "steps": [
+        {
+          "store": {
+            "bucket": "governance",
+            "family": "projects",
+            "count": 2,
+            "records": [
+              {
+                "body": {"schema_version": 1, "id": "example-a", "revision": 1, "generation": 1, "created_at": "2030-01-01T00:00:00.000Z", "updated_at": "2030-01-01T00:00:00.000Z", "last_change": {"by": "command", "name": "configure", "actor": null}, "enabled": true}
+              },
+              {
+                "body": {"schema_version": 1, "id": "example-b", "revision": 1, "generation": 1, "created_at": "2030-01-01T00:00:00.000Z", "updated_at": "2030-01-01T00:00:00.000Z", "last_change": {"by": "command", "name": "configure", "actor": null}, "enabled": false}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "wrong-value",
+      "title": "wrong-value",
+      "steps": [
+        {
+          "store": {
+            "bucket": "governance",
+            "family": "projects",
+            "count": 1,
+            "records": [
+              {
+                "body": {"schema_version": 1, "id": "expected-sentinel", "revision": 1, "generation": 1, "created_at": "2030-01-01T00:00:00.000Z", "updated_at": "2030-01-01T00:00:00.000Z", "last_change": {"by": "command", "name": "configure", "actor": null}, "enabled": true}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "right-value",
+      "title": "right-value",
+      "steps": [
+        {
+          "store": {
+            "bucket": "governance",
+            "family": "projects",
+            "count": 1,
+            "records": [
+              {
+                "body": {"schema_version": 1, "id": "actual-sentinel", "revision": 1, "generation": 1, "created_at": "2030-01-01T00:00:00.000Z", "updated_at": "2030-01-01T00:00:00.000Z", "last_change": {"by": "command", "name": "configure", "actor": null}, "enabled": true}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "schema-invalid-record",
+      "title": "schema-invalid-record",
+      "steps": [
+        {
+          "store": {
+            "bucket": "governance",
+            "family": "projects",
+            "count": 1,
+            "records": [
+              {
+                "body": {"schema_version": 1, "id": "example-project", "revision": 1, "generation": 1, "created_at": "2030-01-01T00:00:00.000Z", "updated_at": "2030-01-01T00:00:00.000Z", "last_change": {"by": "command", "name": "configure", "actor": null}, "enabled": true},
+                "ignore": [
+                  "/extra"
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "schema-valid-record",
+      "title": "schema-valid-record",
+      "steps": [
+        {
+          "store": {
+            "bucket": "governance",
+            "family": "projects",
+            "count": 1,
+            "records": [
+              {
+                "body": {"schema_version": 1, "id": "example-project", "revision": 1, "generation": 1, "created_at": "2030-01-01T00:00:00.000Z", "updated_at": "2030-01-01T00:00:00.000Z", "last_change": {"by": "command", "name": "configure", "actor": null}, "enabled": true}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "where-in-order",
+      "title": "where-in-order",
+      "steps": [
+        {
+          "store": {
+            "bucket": "governance",
+            "family": "projects",
+            "count": 2,
+            "records": [
+              {
+                "body": {"schema_version": 1, "id": "example-a", "revision": 1, "generation": 1, "created_at": "2030-01-01T00:00:00.000Z", "updated_at": "2030-01-01T00:00:00.000Z", "last_change": {"by": "command", "name": "configure", "actor": null}, "enabled": true}
+              },
+              {
+                "body": {"schema_version": 1, "id": "example-project", "revision": 1, "generation": 1, "created_at": "2030-01-01T00:00:00.000Z", "updated_at": "2030-01-01T00:00:00.000Z", "last_change": {"by": "command", "name": "configure", "actor": null}, "enabled": true}
+              }
+            ],
+            "where": {"/enabled": true}
+          }
+        }
+      ]
+    },
+    {
+      "id": "where-out-of-order",
+      "title": "where-out-of-order",
+      "steps": [
+        {
+          "store": {
+            "bucket": "governance",
+            "family": "projects",
+            "count": 2,
+            "records": [
+              {
+                "body": {"schema_version": 1, "id": "example-project", "revision": 1, "generation": 1, "created_at": "2030-01-01T00:00:00.000Z", "updated_at": "2030-01-01T00:00:00.000Z", "last_change": {"by": "command", "name": "configure", "actor": null}, "enabled": true}
+              },
+              {
+                "body": {"schema_version": 1, "id": "example-a", "revision": 1, "generation": 1, "created_at": "2030-01-01T00:00:00.000Z", "updated_at": "2030-01-01T00:00:00.000Z", "last_change": {"by": "command", "name": "configure", "actor": null}, "enabled": true}
+              }
+            ],
+            "where": {"/enabled": true}
+          }
+        }
+      ]
+    },
+    {
+      "id": "guards-read",
+      "title": "guards-read",
+      "steps": [
+        {
+          "store": {
+            "bucket": "governance",
+            "family": "projects",
+            "count": 1,
+            "records": [
+              {
+                "body": {"schema_version": 1, "id": "example-project", "revision": 1, "generation": 1, "created_at": "2030-01-01T00:00:00.000Z", "updated_at": "2030-01-01T00:00:00.000Z", "last_change": {"by": "command", "name": "configure", "actor": null}, "enabled": true}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "guards-write",
+      "title": "guards-write",
+      "steps": [
+        {
+          "store_write": {
+            "bucket": "governance",
+            "family": "projects",
+            "key": [
+              "example-project"
+            ],
+            "record": {"schema_version": 1, "id": "example-project", "revision": 1, "generation": 1, "created_at": "2030-01-01T00:00:00.000Z", "updated_at": "2030-01-01T00:00:00.000Z", "last_change": {"by": "command", "name": "configure", "actor": null}, "enabled": false}
+          }
+        }
+      ]
+    },
+    {
+      "id": "where-missing",
+      "title": "where-missing",
+      "steps": [
+        {
+          "store": {
+            "bucket": "governance",
+            "family": "projects",
+            "count": 0,
+            "records": [],
+            "where": {"/absent": null}
+          }
+        }
+      ]
+    }
+  ]
+}

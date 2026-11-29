@@ -25,106 +25,150 @@ func (x *executor) bind(name string, value any) error {
 	return nil
 }
 
-func (x *executor) runHarness(ctx context.Context, step *model.HarnessStep, original []byte, pointer string) error {
-	if step.Action == "background" || step.Action == "schedule" {
-		var args groupArgs
-		if json.Unmarshal(step.Args, &args) != nil {
-			return errors.New("invalid background arguments")
-		}
-		if len(args.Steps) == 0 {
-			return errors.New("background or schedule requires steps")
-		}
-		delay, err := seconds(args.AfterSeconds)
-		if err != nil || delay < 0 {
-			return errors.New("invalid background delay")
-		}
-		if step.Action == "background" && args.Name == "" {
-			return errors.New("missing background name")
-		}
-		if step.Action == "schedule" {
-			args.Name = ""
-		}
-		var before struct {
-			Harness struct{ Args groupArgs }
-		}
-		_ = json.Unmarshal(original, &before)
-		return x.startBackground(ctx, args.Name, func(ctx context.Context) error {
-			if err := pause(ctx, delay); err != nil {
-				return err
-			}
-			return x.runSteps(ctx, args.Steps, before.Harness.Args.Steps, pointer+"/harness/args")
-		})
-	}
-	var args struct {
-		Actor, Path, Content, Mode, Into, Name, Step, Connect string
-		Seconds                                               float64
-		OffsetSeconds                                         float64  `json:"offset_seconds"`
-		NotContains                                           []string `json:"not_contains"`
-		NotContainsVars                                       []string `json:"not_contains_vars"`
-		ExpectState                                           *string  `json:"expect_state"`
-	}
-	if len(step.Args) != 0 && json.Unmarshal(step.Args, &args) != nil {
-		return errors.New("invalid harness arguments")
-	}
-	switch step.Action {
-	case "server_start":
-		return x.startServer(ctx)
-	case "server_stop":
-		return x.stopServer()
-	case "server_restart_after":
-		delay, err := seconds(args.Seconds)
-		if err != nil || delay < 0 {
-			return errors.New("invalid restart delay")
-		}
-		return x.startBackground(ctx, "", func(ctx context.Context) error {
-			if err := pause(ctx, delay); err != nil {
-				return err
-			}
-			if err := x.restartServer(ctx); err != nil {
-				return fmt.Errorf("%s: %w", pointer, err)
-			}
-			return nil
-		})
-	case "wait_ready":
-		return x.waitReady(ctx, nil)
-	case "server_log_assert":
-		return x.assertServerLog(pointer, args.NotContains, args.NotContainsVars)
-	case "wait":
-		delay, err := seconds(args.Seconds)
-		if err != nil || delay < 0 {
-			return errors.New("invalid wait duration")
-		}
-		return pause(ctx, delay)
-	case "set_time":
-		offset, err := seconds(args.OffsetSeconds)
-		if err != nil {
-			return err
-		}
-		return x.bind(args.Into, x.clock.stamp(offset))
-	case "read_file":
-		return x.readFile(args.Path, args.Into)
-	case "write_file", "make_dir", "loosen_config_dir":
-		return x.changeFile(step.Action, args.Actor, args.Path, args.Content, args.Mode)
-	case "set_cli_connect":
-		return x.updateClient(args.Actor, "connect", args.Connect)
-	case "replace_trust_root":
-		return x.replaceTrustRoot(args.Actor)
-	case "write_cli_state":
-		return x.writeCLIState(step.Args)
-	case "read_attempt":
-		return x.readAttempt(args.Actor, args.Into, args.ExpectState)
-	case "stderr_assert":
-		return x.assertStderr(ctx, args.Step, args.NotContainsVars)
-	case "heartbeat":
-		return x.startHeartbeat(step.Args)
-	case "heartbeat_stop":
-		x.stopHeartbeat(args.Actor)
-		return nil
-	case "join_background":
-		return x.joinBackground(ctx, args.Name)
-	default:
+func (x *executor) runHarness(ctx context.Context, step model.Step, original []byte, pointer string) error {
+	entry, ok := x.actionRegistry().lookup(step.Harness.Action)
+	if !ok || entry.handler == nil {
 		return errors.New("unknown harness action")
 	}
+	return entry.handler(ctx, x, step, original, pointer)
+}
+
+func handleGroup(ctx context.Context, x *executor, step model.Step, original []byte, pointer string) error {
+	var args groupArgs
+	if json.Unmarshal(step.Harness.Args, &args) != nil {
+		return errors.New("invalid background arguments")
+	}
+	if len(args.Steps) == 0 {
+		return errors.New("background or schedule requires steps")
+	}
+	delay, err := seconds(args.AfterSeconds)
+	if err != nil || delay < 0 {
+		return errors.New("invalid background delay")
+	}
+	if step.Harness.Action == "background" && args.Name == "" {
+		return errors.New("missing background name")
+	}
+	if step.Harness.Action == "schedule" {
+		args.Name = ""
+	}
+	var before struct {
+		Harness struct{ Args groupArgs }
+	}
+	_ = json.Unmarshal(original, &before)
+	return x.startBackground(ctx, args.Name, func(ctx context.Context) error {
+		if err := pause(ctx, delay); err != nil {
+			return err
+		}
+		return x.runSteps(ctx, args.Steps, before.Harness.Args.Steps, pointer+"/harness/args")
+	})
+}
+
+type harnessArgs struct {
+	Actor, Path, Content, Mode, Into, Name, Step, Connect string
+	Seconds                                               float64
+	OffsetSeconds                                         float64  `json:"offset_seconds"`
+	NotContains                                           []string `json:"not_contains"`
+	NotContainsVars                                       []string `json:"not_contains_vars"`
+	ExpectState                                           *string  `json:"expect_state"`
+}
+
+func withHarnessArgs(handle func(context.Context, *executor, model.Step, harnessArgs, string) error) handlerFunc {
+	return func(ctx context.Context, x *executor, step model.Step, _ []byte, pointer string) error {
+		var args harnessArgs
+		if len(step.Harness.Args) != 0 && json.Unmarshal(step.Harness.Args, &args) != nil {
+			return errors.New("invalid harness arguments")
+		}
+		return handle(ctx, x, step, args, pointer)
+	}
+}
+
+func handleServerStart(ctx context.Context, x *executor, _ model.Step, _ harnessArgs, _ string) error {
+	return x.startServer(ctx)
+}
+
+func handleServerStop(_ context.Context, x *executor, _ model.Step, _ harnessArgs, _ string) error {
+	return x.stopServer()
+}
+
+func handleServerRestartAfter(ctx context.Context, x *executor, _ model.Step, args harnessArgs, pointer string) error {
+	delay, err := seconds(args.Seconds)
+	if err != nil || delay < 0 {
+		return errors.New("invalid restart delay")
+	}
+	return x.startBackground(ctx, "", func(ctx context.Context) error {
+		if err := pause(ctx, delay); err != nil {
+			return err
+		}
+		if err := x.restartServer(ctx); err != nil {
+			return fmt.Errorf("%s: %w", pointer, err)
+		}
+		return nil
+	})
+}
+
+func handleWaitReady(ctx context.Context, x *executor, _ model.Step, _ harnessArgs, _ string) error {
+	return x.waitReady(ctx, nil)
+}
+
+func handleServerLogAssert(_ context.Context, x *executor, _ model.Step, args harnessArgs, pointer string) error {
+	return x.assertServerLog(pointer, args.NotContains, args.NotContainsVars)
+}
+
+func handleWait(ctx context.Context, _ *executor, _ model.Step, args harnessArgs, _ string) error {
+	delay, err := seconds(args.Seconds)
+	if err != nil || delay < 0 {
+		return errors.New("invalid wait duration")
+	}
+	return pause(ctx, delay)
+}
+
+func handleSetTime(_ context.Context, x *executor, _ model.Step, args harnessArgs, _ string) error {
+	offset, err := seconds(args.OffsetSeconds)
+	if err != nil {
+		return err
+	}
+	return x.bind(args.Into, x.clock.stamp(offset))
+}
+
+func handleReadFile(_ context.Context, x *executor, _ model.Step, args harnessArgs, _ string) error {
+	return x.readFile(args.Path, args.Into)
+}
+
+func handleChangeFile(_ context.Context, x *executor, step model.Step, args harnessArgs, _ string) error {
+	return x.changeFile(step.Harness.Action, args.Actor, args.Path, args.Content, args.Mode)
+}
+
+func handleSetCLIConnect(_ context.Context, x *executor, _ model.Step, args harnessArgs, _ string) error {
+	return x.updateClient(args.Actor, "connect", args.Connect)
+}
+
+func handleReplaceTrustRoot(_ context.Context, x *executor, _ model.Step, args harnessArgs, _ string) error {
+	return x.replaceTrustRoot(args.Actor)
+}
+
+func handleWriteCLIState(_ context.Context, x *executor, step model.Step, _ harnessArgs, _ string) error {
+	return x.writeCLIState(step.Harness.Args)
+}
+
+func handleReadAttempt(_ context.Context, x *executor, step model.Step, _ harnessArgs, _ string) error {
+	return x.readAttempt(step.Harness.Args)
+}
+
+func handleStderrAssert(ctx context.Context, x *executor, _ model.Step, args harnessArgs, _ string) error {
+	return x.assertStderr(ctx, args.Step, args.NotContainsVars)
+}
+
+func handleHeartbeat(_ context.Context, x *executor, step model.Step, _ harnessArgs, _ string) error {
+	return x.startHeartbeat(step.Harness.Args)
+}
+
+func handleHeartbeatStop(_ context.Context, x *executor, _ model.Step, args harnessArgs, _ string) error {
+	x.stopHeartbeat(args.Actor)
+	return nil
+}
+
+func handleJoinBackground(ctx context.Context, x *executor, _ model.Step, args harnessArgs, _ string) error {
+	return x.joinBackground(ctx, args.Name)
 }
 
 func pause(ctx context.Context, delay time.Duration) error {

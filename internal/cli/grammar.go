@@ -1,0 +1,217 @@
+package cli
+
+import (
+	"encoding/json"
+	"io"
+	"math/big"
+	"os"
+	"slices"
+	"strings"
+
+	"github.com/kentonium3/agent-bus/internal/contract"
+)
+
+type invocation struct {
+	command
+	values     map[string][]string
+	help, json bool
+}
+
+func parseArgs(args []string) (invocation, *contract.Refusal) {
+	inv := invocation{json: wantsJSON(args), values: make(map[string][]string)}
+	if slices.Equal(args, []string{"--help"}) {
+		inv.help = true
+		return inv, nil
+	}
+	for _, c := range commands {
+		path := strings.Fields(c.path())
+		if len(args) >= len(path) && slices.Equal(path, args[:len(path)]) {
+			inv.command, args = c, args[len(path):]
+			break
+		}
+	}
+	if inv.operation == "" {
+		return inv, usage(inv.command)
+	}
+	for _, token := range args {
+		if token == "--" {
+			break
+		}
+		if token == "--help" {
+			inv.help = true
+			return inv, nil
+		}
+	}
+	stdin := false
+	for len(args) > 0 {
+		token := args[0]
+		args = args[1:]
+		if token == "--" && len(args) == 0 {
+			break
+		}
+		name, value, hasValue := strings.Cut(strings.TrimPrefix(token, "--"), "=")
+		index := slices.IndexFunc(inv.options, func(o option) bool { return o.name == name })
+		if !strings.HasPrefix(token, "--") || index < 0 {
+			return inv, usage(inv.command)
+		}
+		o := inv.options[index]
+		if !o.repeat && inv.values[name] != nil {
+			return inv, usage(inv.command)
+		}
+		if o.kind == "" {
+			if hasValue {
+				return inv, usage(inv.command)
+			}
+			value = "true"
+		} else if !hasValue {
+			if len(args) == 0 || strings.HasPrefix(args[0], "--") {
+				return inv, usage(inv.command)
+			}
+			value, args = args[0], args[1:]
+		}
+		if o.integer() {
+			if _, ok := new(big.Int).SetString(value, 10); !ok {
+				return inv, usage(inv.command)
+			}
+		}
+		if o.kind == "F|-" && value == "-" {
+			if stdin {
+				return inv, usage(inv.command)
+			}
+			stdin = true
+		}
+		inv.values[name] = append(inv.values[name], value)
+	}
+	if inv.values["attempt"] != nil {
+		for name := range inv.values {
+			if name != "attempt" && name != "json" && name != "discard" {
+				return inv, usage(inv.command)
+			}
+		}
+		return inv, nil
+	}
+	if inv.values["discard"] != nil {
+		return inv, usage(inv.command)
+	}
+	for _, o := range inv.options {
+		if o.required && inv.values[o.name] == nil {
+			return inv, usage(inv.command)
+		}
+	}
+	choices := 0
+	for _, name := range inv.oneOf {
+		if inv.values[name] != nil {
+			choices++
+		}
+	}
+	if len(inv.oneOf) > 0 && choices != 1 {
+		if inv.operation == "session.remove" && choices == 0 {
+			return inv, contract.Refuse(contract.CodeConfirmationRequired)
+		}
+		return inv, usage(inv.command)
+	}
+	return inv, nil
+}
+
+func wantsJSON(args []string) bool {
+	for _, token := range args {
+		if token == "--" {
+			break
+		}
+		if token == "--json" || strings.HasPrefix(token, "--json=") {
+			return true
+		}
+	}
+	return false
+}
+
+func (o option) integer() bool { return o.kind == "N" || o.kind == "S" || o.kind == "SEQ" }
+
+func (inv invocation) request(stdin io.Reader) (Request, error) {
+	req := Request{Operation: inv.operation, Query: map[string]string{}}
+	if inv.values["attempt"] != nil {
+		return req, nil
+	}
+	body, evidence := map[string]any{"schema_version": 1}, map[string]any{}
+	switch inv.operation {
+	case "message.ack":
+		body["deliveries"] = []string{}
+	case "identity.register":
+		body["capabilities_declared"] = []string{}
+	case "session.remove":
+		body["dry_run"] = inv.values["dry-run"] != nil
+	case "project.configure":
+		body["action"] = "approve_intent"
+		if inv.values["create"] != nil {
+			body["action"] = "create"
+		}
+	}
+	for _, o := range inv.options {
+		values := inv.values[o.name]
+		if len(values) == 0 {
+			continue
+		}
+		value := values[0]
+		switch o.name {
+		case "conversation":
+			req.Conversation = value
+		case "root":
+			req.Root = value
+		}
+		if o.member == "" {
+			continue
+		}
+		if inv.method == get {
+			req.Query[o.member] = value
+			continue
+		}
+		switch {
+		case o.kind == "":
+			body[o.member] = true
+		case o.repeat:
+			body[o.member] = values
+		case o.integer():
+			n, _ := new(big.Int).SetString(value, 10)
+			body[o.member] = json.Number(n.String())
+		case o.kind == "F" || o.kind == "F|-":
+			var data []byte
+			var err error
+			if o.kind == "F|-" && value == "-" {
+				data, err = io.ReadAll(stdin)
+			} else {
+				data, err = os.ReadFile(value)
+			}
+			if err != nil {
+				return Request{}, usage(inv.command)
+			}
+			switch o.member {
+			case "export":
+				if !json.Valid(data) {
+					return Request{}, usage(inv.command)
+				}
+				body[o.member] = json.RawMessage(data)
+			case "evidence.note":
+				evidence["note"] = string(data)
+			default:
+				body[o.member] = string(data)
+			}
+		default:
+			if key, ok := strings.CutPrefix(o.member, "evidence."); ok {
+				evidence[key] = value
+			} else {
+				body[o.member] = value
+			}
+		}
+	}
+	if len(evidence) > 0 {
+		body["evidence"] = evidence
+	}
+	if inv.method == post {
+		var err error
+		req.Body, err = json.Marshal(body)
+		if err != nil {
+			return Request{}, err
+		}
+	}
+	return req, nil
+}

@@ -488,6 +488,7 @@
                 "set_cli_connect",
                 "write_cli_state",
                 "read_attempt",
+                "channel_candidate_assert",
                 "fault_injector",
                 "reboot_client",
                 "attempt_files_assert",
@@ -509,6 +510,119 @@
             }
           },
           "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "action": {
+                    "const": "relay_assert"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "args": {
+                    "type": "object",
+                    "properties": {
+                      "requests": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "connections": {
+                        "type": "integer",
+                        "minimum": 0
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "requests"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "action": {
+                    "const": "read_attempt"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "args": {
+                    "type": "object",
+                    "properties": {
+                      "actor": {
+                        "type": "string"
+                      },
+                      "into": {
+                        "type": "string"
+                      },
+                      "expect_state": {
+                        "type": "string"
+                      },
+                      "channel_nonce": {
+                        "type": "string",
+                        "description": "Variable whose value must equal the attempt record's local.channel_nonce"
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "actor",
+                      "into"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "action": {
+                    "const": "channel_candidate_assert"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "args": {
+                    "type": "object",
+                    "properties": {
+                      "actor": {
+                        "type": "string"
+                      },
+                      "conversation": {
+                        "$ref": "urn:agent-bus:contract:common:1#/$defs/conversation_ref"
+                      },
+                      "nonce": {
+                        "type": "string"
+                      },
+                      "absent": {
+                        "const": true
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "actor",
+                      "conversation"
+                    ],
+                    "oneOf": [
+                      {
+                        "required": [
+                          "nonce"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "absent"
+                        ]
+                      }
+                    ]
+                  }
+                }
+              }
+            },
             {
               "if": {
                 "properties": {

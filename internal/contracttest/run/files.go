@@ -119,8 +119,18 @@ func (x *executor) workspaceChmod(relative string, mode os.FileMode) error {
 	return file.Chmod(mode)
 }
 
-func (x *executor) readAttempt(actor, into string, expectState *string) error {
-	dirs, err := x.actor(actor)
+type readAttemptArgs struct {
+	Actor, Into  string
+	ExpectState  *string `json:"expect_state"`
+	ChannelNonce *string `json:"channel_nonce"`
+}
+
+func (x *executor) readAttempt(raw []byte) error {
+	var args readAttemptArgs
+	if len(raw) != 0 && json.Unmarshal(raw, &args) != nil {
+		return errors.New("invalid harness arguments")
+	}
+	dirs, err := x.actor(args.Actor)
 	if err != nil {
 		return err
 	}
@@ -143,19 +153,29 @@ func (x *executor) readAttempt(actor, into string, expectState *string) error {
 	var record struct {
 		Attempt, State string
 		RetryKey       string `json:"retry_key"`
+		Local          struct {
+			ChannelNonce *string `json:"channel_nonce"`
+		}
 	}
-	if json.Unmarshal(data, &record) != nil || record.Attempt == "" || record.RetryKey == "" || into == "" {
+	if json.Unmarshal(data, &record) != nil || record.Attempt == "" || record.RetryKey == "" || args.Into == "" {
 		return errors.New("invalid attempt binding")
 	}
-	if expectState != nil && record.State != *expectState {
+	if args.ExpectState != nil && record.State != *args.ExpectState {
 		return errors.New("attempt state differs")
 	}
 	if strings.Contains(record.Attempt, "example") || strings.Contains(record.RetryKey, "example") {
 		return errors.New("CLI-minted attempt or retry key contains the reserved infix (OI-44)")
 	}
+	if args.ChannelNonce != nil {
+		value, err := x.vars.Lookup(*args.ChannelNonce)
+		nonce, ok := value.V.(string)
+		if err != nil || !ok || record.Local.ChannelNonce == nil || *record.Local.ChannelNonce != nonce {
+			return errors.New("attempt channel nonce differs")
+		}
+	}
 	x.vars.commit(map[string]match.Value{
-		into:                {V: record.Attempt},
-		into + ".retry_key": {V: record.RetryKey, Secret: true},
+		args.Into:                {V: record.Attempt},
+		args.Into + ".retry_key": {V: record.RetryKey, Secret: true},
 	})
 	return nil
 }
@@ -238,6 +258,7 @@ type cliStateArgs struct {
 	Conversation  *string
 	Include       []string
 	SessionBearer string `json:"session_bearer"`
+	Programs      string
 }
 
 func (x *executor) writeCLIState(raw []byte) error {
@@ -248,6 +269,15 @@ func (x *executor) writeCLIState(raw []byte) error {
 	client, store, err := x.buildCLIState(args)
 	if err != nil {
 		return err
+	}
+	if args.Programs != "" {
+		if args.Programs != "fake" && args.Programs != "logged_out" {
+			return errors.New("invalid CLI state programs")
+		}
+		if err := x.configureProviderProgram(args.Programs == "logged_out"); err != nil {
+			return err
+		}
+		client["provider_program"] = x.providerPath()
 	}
 	docs := []struct {
 		file, schema string

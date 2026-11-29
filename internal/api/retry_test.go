@@ -1,0 +1,177 @@
+package api
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/kentonium3/agent-bus/internal/api/op"
+	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/platform"
+	"github.com/kentonium3/agent-bus/internal/storage"
+)
+
+func keyedPolicy(renew op.RenewRule) func(json.RawMessage, op.Principal) op.Policy {
+	return func(json.RawMessage, op.Principal) op.Policy {
+		return op.Policy{Header: op.HeaderRequired, Key: op.KeyFromHeader, Renew: renew}
+	}
+}
+
+func TestRetryInOneTransaction(t *testing.T) {
+	operation := testOp("message.send", "POST", op.Session)
+	operation.Grant, operation.OK, operation.Policy = "send", http.StatusCreated, keyedPolicy(op.RenewOnSuccess)
+	operation.Shape = &contract.Shape{Kind: contract.ObjectKind, Open: true}
+	var handled, renewed, replayed int
+	operation.Handle = func(*op.Call) (contract.Result, error) {
+		handled++
+		data := struct{ Z, A string }{Z: "example", A: "<example>"}
+		return contract.Result{Code: contract.CodeOK, Data: data, Warnings: []contract.Code{contract.WarnKindSynonym}}, nil
+	}
+	operation.Replay = func(call *op.Call, saved contract.Result) (contract.Result, error) {
+		replayed++
+		reservation, found, err := call.Tx.Reservation([]any{"session", call.Principal.SessionID}, exampleKey)
+		if err != nil || !found || reservation.Replays != 0 {
+			t.Errorf("replay callback did not see the saved receipt before the count write")
+		}
+		return saved, nil
+	}
+	operation.Warnings = func(json.RawMessage, any) []contract.Code { return []contract.Code{contract.WarnKindSynonym} }
+	other := operation
+	other.Name = "message.reply"
+	store, app := fixture(t, operation, other)
+	gate := app.SessionGate.(*fakeSessionGate)
+	gate.RenewFunc = func(*storage.Tx, string, time.Time) (core.SessionView, error) {
+		renewed++
+		return core.SessionView{}, nil
+	}
+	h := testHandler(store, app)
+	post := func(path, body string) *http.Request {
+		req := request("POST", path, body, "example-session")
+		req.Header.Set("Idempotency-Key", exampleKey)
+		return req
+	}
+	first := respond(h, post("/v1/message/send", "{}"))
+	before := generation(t, store)
+	second := respond(h, post("/v1/message/send", "{}"))
+	if first.Code != 201 || second.Code != 201 ||
+		!bytes.Contains(second.Body.Bytes(), []byte(`,"replayed":true`)) ||
+		!bytes.Equal(first.Body.Bytes(), bytes.Replace(second.Body.Bytes(), []byte(`,"replayed":true`), nil, 1)) {
+		t.Fatalf("original: %d %s\nreplay: %d %s", first.Code, first.Body, second.Code, second.Body)
+	}
+	if generation(t, store) != before+1 || handled != 1 || renewed != 1 || replayed != 1 {
+		t.Fatalf("handler=%d renewals=%d replay callbacks=%d", handled, renewed, replayed)
+	}
+	assertRefusal(t, respond(h, post("/v1/message/send", `{"changed":true}`)), operation.Name, contract.Refuse(contract.CodeRetryKeyReused))
+	assertRefusal(t, respond(h, post("/v1/message/reply", "{}")), other.Name, contract.Refuse(contract.CodeRetryKeyReused))
+	gate.GrantsFunc = func(*storage.Tx, string) ([]string, error) { return nil, nil }
+	assertRefusal(t, respond(h, post("/v1/message/send", "{}")), operation.Name, forbidden("send"))
+	if generation(t, store) != before+1 || replayed != 1 {
+		t.Fatal("refused retries mutated the registry or exposed the result")
+	}
+}
+
+func TestMembershipRetryScope(t *testing.T) {
+	store := tempStore(t, Families(), nil)
+	app := wire(store, platform.SystemClock{}, testOrigin, "example")
+	base := op.Principal{Kind: op.Base, AgentID: "a-00000000000000000000000001", CredentialID: "c-" + id26(1)}
+	gone := op.Principal{Kind: op.Session, AgentID: base.AgentID, CredentialID: "c-" + id26(2), SessionID: "s-00000000000000000000000001"}
+	other := op.Principal{Kind: op.Base, AgentID: "a-00000000000000000000000002", CredentialID: "c-" + id26(3)}
+	app.Authenticator = &fakeAuthenticator{LookupFunc: func(_ *storage.Tx, _ op.BearerKind, bearer string) (op.Principal, error) {
+		switch bearer {
+		case base.CredentialID:
+			return base, nil
+		case gone.CredentialID:
+			return gone, nil
+		case other.CredentialID:
+			return other, nil
+		default:
+			return op.Principal{}, contract.Refuse(contract.CodeUnauthenticated)
+		}
+	}}
+	app.SessionGate = &fakeSessionGate{StateFunc: func(*storage.Tx, string) (string, bool, error) { return "gone", true, nil }}
+	h := testHandler(store, app)
+	post := func(path, body, bearer string) *http.Request {
+		req := request("POST", path, body, bearer)
+		req.Header.Set("Idempotency-Key", exampleKey)
+		return req
+	}
+	const joinPath = "/v1/session/join"
+	const ackPath = "/v1/governance/acknowledge"
+	const digest = "0000000000000000000000000000000000000000000000000000000000000001"
+	joinBody := `{"schema_version":1,"conversation_ref":"example-conversation","bearer_sha256":"` + digest + `"}`
+	first := respond(h, post(joinPath, joinBody, base.CredentialID))
+	var joined struct {
+		Data struct{ Intent core.IntentView }
+	}
+	if err := json.Unmarshal(first.Body.Bytes(), &joined); err != nil || first.Code != 200 || joined.Data.Intent.ID == "" {
+		t.Fatalf("initial join: %d %s (%v)", first.Code, first.Body, err)
+	}
+	for _, tc := range []struct {
+		body, bearer string
+		replayed     bool
+	}{
+		{joinBody, base.CredentialID, true},
+		{joinBody, gone.CredentialID, true},
+		{joinBody, other.CredentialID, false},
+		{strings.Replace(joinBody, "example-conversation", "other-conversation", 1), base.CredentialID, false},
+	} {
+		w := respond(h, post(joinPath, tc.body, tc.bearer))
+		if w.Code != 200 || bytes.Contains(w.Body.Bytes(), []byte(`"replayed":true`)) != tc.replayed {
+			t.Errorf("join with %s (want replay %t): %d %s", tc.bearer, tc.replayed, w.Code, w.Body)
+		}
+	}
+	ackBody := `{"schema_version":1,"intent":"` + joined.Data.Intent.ID + `","digest":"` + digest + `"}`
+	assertRefusal(t, respond(h, post(ackPath, ackBody, base.CredentialID)), "governance.acknowledge", contract.Refuse(contract.CodeRetryKeyReused))
+	assertRefusal(t, respond(h, post(ackPath, ackBody, other.CredentialID)), "governance.acknowledge", contract.Refuse(contract.CodeNotFound))
+	unknown := strings.Replace(ackBody, joined.Data.Intent.ID, "j-00000000000000000000000000", 1)
+	assertRefusal(t, respond(h, post(ackPath, unknown, base.CredentialID)), "governance.acknowledge", contract.Refuse(contract.CodeNotFound))
+}
+
+func TestPerRequestRetryPolicy(t *testing.T) {
+	operation := testOp("observation.report", "POST", op.Session)
+	operation.Shape = &contract.Shape{Kind: contract.ObjectKind, Open: true}
+	operation.Scope = func(c *op.Call) ([]any, error) {
+		return []any{"session", c.Principal.SessionID}, nil
+	}
+	operation.Policy = func(body json.RawMessage, _ op.Principal) op.Policy {
+		if bytes.Equal(body, []byte("{}")) {
+			return op.Policy{Header: op.HeaderForbidden, Key: op.KeyNone}
+		}
+		return op.Policy{Header: op.HeaderForbidden, Key: op.KeyFromObservationID}
+	}
+	store, app := fixture(t, operation)
+	h := testHandler(store, app)
+	before := generation(t, store)
+	for i := range 3 {
+		body := `{"observation_id":"example-observation"}`
+		if i == 0 {
+			body = "{}"
+		}
+		req := request("POST", "/v1/observation/report", body, "example-session")
+		w := respond(h, req)
+		if w.Code != 200 || bytes.Contains(w.Body.Bytes(), []byte(`"replayed":true`)) != (i == 2) {
+			t.Fatalf("request %d: %d %s", i, w.Code, w.Body)
+		}
+		if got := generation(t, store); got != before+uint64(i) {
+			t.Fatalf("request %d: generation %d", i, got)
+		}
+	}
+	req := request("POST", "/v1/observation/report", "{}", "example-session")
+	req.Header.Set("Idempotency-Key", "")
+	assertRefusal(t, respond(h, req), operation.Name, invalid("header", "Idempotency-Key", "not_allowed"))
+}
+
+func TestRetryHeaderFormat(t *testing.T) {
+	for _, values := range [][]string{{""}, {"too-short"}, {"invalid key characters"}, {exampleKey, exampleKey}} {
+		if _, err := checkRetryHeader(op.HeaderRequired, values); err == nil {
+			t.Errorf("invalid key values accepted: %q", values)
+		}
+	}
+}
+
+func id26(n int) string { return fmt.Sprintf("%026d", n) }

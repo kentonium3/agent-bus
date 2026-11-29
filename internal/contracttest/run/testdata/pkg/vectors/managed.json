@@ -281,9 +281,9 @@
               "steps": [
                 {
                   "harness": {
-                    "action": "relay",
+                    "action": "rule_sweep_hold",
                     "args": {
-                      "mode": "partial_write"
+                      "hold": true
                     }
                   }
                 }
@@ -295,8 +295,8 @@
       "setup": "ext"
     },
     {
-      "id": "store-pending",
-      "title": "store-pending",
+      "id": "rehearsal-pending",
+      "title": "rehearsal-pending",
       "steps": [
         {
           "cli": {
@@ -318,7 +318,10 @@
           }
         },
         {
-          "store_write": {}
+          "harness": {
+            "action": "rule_sweep_hold",
+            "args": { "hold": true }
+          }
         }
       ],
       "setup": "ext"

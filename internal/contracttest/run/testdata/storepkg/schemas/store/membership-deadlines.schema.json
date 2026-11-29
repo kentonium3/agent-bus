@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:store.membership.deadlines:1",
+  "title": "Stored record membership/deadlines, format version 1",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    }
+  },
+  "required": [
+    "schema_version"
+  ],
+  "additionalProperties": false
+}

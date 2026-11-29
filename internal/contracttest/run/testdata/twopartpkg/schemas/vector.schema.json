@@ -1,0 +1,1127 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:vector:1",
+  "title": "Slice-1 vector and fixture files, version 1",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": [
+        "schema_version",
+        "suite",
+        "title",
+        "surface",
+        "setup",
+        "vectors"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "suite": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]+$"
+        },
+        "title": {
+          "type": "string"
+        },
+        "surface": {
+          "enum": [
+            "http",
+            "cli",
+            "store",
+            "rehearsal"
+          ]
+        },
+        "setup": {
+          "type": "string"
+        },
+        "vectors": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "title",
+              "cites",
+              "steps"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9-]+$"
+              },
+              "title": {
+                "type": "string"
+              },
+              "cites": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1
+              },
+              "steps": {
+                "type": "array",
+                "items": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/$defs/http_step"
+                    },
+                    {
+                      "$ref": "#/$defs/cli_step"
+                    },
+                    {
+                      "$ref": "#/$defs/harness_step"
+                    },
+                    {
+                      "$ref": "#/$defs/store_step"
+                    },
+                    {
+                      "$ref": "#/$defs/store_write_step"
+                    }
+                  ]
+                },
+                "minItems": 1
+              },
+              "setup": {
+                "type": "string"
+              },
+              "ci": {
+                "type": "boolean"
+              },
+              "note": {
+                "type": "string"
+              }
+            }
+          },
+          "minItems": 1
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "schema_version",
+        "fixture",
+        "title",
+        "extends",
+        "steps"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "fixture": {
+          "type": "string",
+          "pattern": "^[a-z0-9_-]+$"
+        },
+        "title": {
+          "type": "string"
+        },
+        "extends": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/http_step"
+              },
+              {
+                "$ref": "#/$defs/cli_step"
+              },
+              {
+                "$ref": "#/$defs/harness_step"
+              },
+              {
+                "$ref": "#/$defs/store_step"
+              },
+              {
+                "$ref": "#/$defs/store_write_step"
+              }
+            ]
+          },
+          "minItems": 1
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "http_step": {
+      "type": "object",
+      "required": [
+        "http",
+        "expect"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "http": {
+          "type": "object",
+          "required": [
+            "actor",
+            "method",
+            "path",
+            "auth",
+            "idempotency_key"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "actor": {
+              "type": "string",
+              "pattern": "^[a-z0-9_.-]+$"
+            },
+            "method": {
+              "enum": [
+                "GET",
+                "POST",
+                "PUT",
+                "DELETE",
+                "PATCH"
+              ]
+            },
+            "path": {
+              "type": "string",
+              "pattern": "^/"
+            },
+            "auth": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "bearer"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "bearer": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9_.-]+$"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "literal"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "literal": {
+                      "type": "string"
+                    }
+                  }
+                }
+              ]
+            },
+            "idempotency_key": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "headers": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "query": {
+              "type": "object",
+              "additionalProperties": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "minItems": 2
+                  }
+                ]
+              }
+            },
+            "body": {},
+            "body_text": {
+              "type": "string"
+            },
+            "pad_to_bytes": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "request_schema": {
+          "type": "string"
+        },
+        "subst": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Each source is a variable name, sha256:<secret>, template:<text>, unix_ms:<variable>, or argv:<variable>."
+        },
+        "note": {
+          "type": "string"
+        },
+        "expect": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/expect_fields"
+            },
+            {
+              "required": [
+                "status"
+              ],
+              "properties": {
+                "status": {
+                  "type": "integer"
+                }
+              }
+            }
+          ]
+        },
+        "omit_content_type": {
+          "const": true,
+          "description": "Send the POST with no Content-Type header."
+        }
+      }
+    },
+    "cli_step": {
+      "type": "object",
+      "required": [
+        "cli",
+        "expect"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "cli": {
+          "type": "object",
+          "required": [
+            "actor",
+            "argv"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "actor": {
+              "type": "string",
+              "pattern": "^[a-z0-9_.-]+$"
+            },
+            "argv": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1
+            },
+            "stdin_text": {
+              "type": "string"
+            },
+            "stdin_hold": {
+              "type": "boolean"
+            },
+            "stdout_closed": {
+              "type": "boolean"
+            },
+            "env": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "signal": {
+              "type": "object",
+              "required": [
+                "name"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "enum": [
+                    "SIGINT",
+                    "SIGTERM",
+                    "SIGKILL"
+                  ]
+                },
+                "after_seconds": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "on": {
+                  "enum": [
+                    "relay_reply"
+                  ]
+                }
+              },
+              "oneOf": [
+                {
+                  "required": [
+                    "after_seconds"
+                  ]
+                },
+                {
+                  "required": [
+                    "on"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        "subst": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Each source is a variable name, sha256:<secret>, template:<text>, unix_ms:<variable>, or argv:<variable>."
+        },
+        "note": {
+          "type": "string"
+        },
+        "expect": {
+          "oneOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/expect_fields"
+                },
+                {
+                  "required": [
+                    "exit"
+                  ],
+                  "properties": {
+                    "exit": {
+                      "enum": [
+                        0,
+                        2,
+                        3
+                      ]
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "required": [
+                "killed"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "killed": {
+                  "const": true
+                },
+                "stderr_not_contains": {
+                  "type": "array"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": [
+                "exit",
+                "stdout_closed"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "exit": {
+                  "const": 1
+                },
+                "stdout_closed": {
+                  "const": true
+                }
+              }
+            }
+          ]
+        },
+        "label": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$"
+        }
+      }
+    },
+    "harness_step": {
+      "type": "object",
+      "required": [
+        "harness"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "harness": {
+          "type": "object",
+          "required": [
+            "action",
+            "args"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "action": {
+              "enum": [
+                "server_start",
+                "server_stop",
+                "server_restart_after",
+                "wait_ready",
+                "wait",
+                "read_file",
+                "write_file",
+                "make_dir",
+                "loosen_config_dir",
+                "heartbeat",
+                "heartbeat_stop",
+                "set_time",
+                "relay",
+                "relay_reset_count",
+                "relay_assert",
+                "proxy_start",
+                "proxy_assert",
+                "replace_trust_root",
+                "set_cli_connect",
+                "write_cli_state",
+                "read_attempt",
+                "channel_candidate_assert",
+                "fault_injector",
+                "reboot_client",
+                "attempt_files_assert",
+                "background",
+                "join_background",
+                "schedule",
+                "provider_handover",
+                "provider_assert",
+                "fake_provider_assert",
+                "fake_provider",
+                "attach_restart",
+                "server_log_assert",
+                "rule_sweep_hold",
+                "stderr_assert"
+              ]
+            },
+            "args": {
+              "type": "object"
+            }
+          },
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "action": {
+                    "const": "read_attempt"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "args": {
+                    "type": "object",
+                    "properties": {
+                      "actor": {
+                        "type": "string"
+                      },
+                      "into": {
+                        "type": "string"
+                      },
+                      "expect_state": {
+                        "type": "string"
+                      },
+                      "channel_nonce": {
+                        "type": "string",
+                        "description": "Variable whose value must equal the attempt record's local.channel_nonce"
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "actor",
+                      "into"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "action": {
+                    "const": "channel_candidate_assert"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "args": {
+                    "type": "object",
+                    "properties": {
+                      "actor": {
+                        "type": "string"
+                      },
+                      "conversation": {
+                        "$ref": "urn:agent-bus:contract:common:1#/$defs/conversation_ref"
+                      },
+                      "nonce": {
+                        "type": "string"
+                      },
+                      "absent": {
+                        "const": true
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "actor",
+                      "conversation"
+                    ],
+                    "oneOf": [
+                      {
+                        "required": [
+                          "nonce"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "absent"
+                        ]
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "action": {
+                    "const": "fake_provider"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "args": {
+                    "type": "object",
+                    "properties": {
+                      "channel": {
+                        "enum": [
+                          "consented",
+                          "declined",
+                          "consent_pending"
+                        ],
+                        "default": "consented"
+                      },
+                      "version": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "description": "Version reported when install configure checks the provider floor. Defaults to the recorded floor."
+                      },
+                      "actor": {
+                        "type": "string"
+                      },
+                      "wake_config": {
+                        "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path",
+                        "description": "The per-conversation MCP configuration written by install configure. With this path, start the fake provider now as actor with --mcp-config <wake_config> and run its configured command and args. Without it, set behaviour for the next start."
+                      },
+                      "into": {
+                        "type": "string",
+                        "description": "Binds <into>.conv from the configured args and <into>.intent, <into>.digest and <into>.nonce from the first instructions notification."
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "action": {
+                    "const": "fake_provider_assert"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "args": {
+                    "type": "object",
+                    "properties": {
+                      "mcp_initialized": {
+                        "type": "boolean"
+                      },
+                      "wake_config_args": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "notification_menu_choice": {
+                        "type": "string",
+                        "description": "An exact command in an earlier join-menu notification."
+                      },
+                      "notification_deliveries_include": {
+                        "$ref": "urn:agent-bus:contract:common:1#/$defs/delivery_id"
+                      },
+                      "notification_deliveries_exclude": {
+                        "$ref": "urn:agent-bus:contract:common:1#/$defs/delivery_id"
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "action": {
+                    "const": "provider_handover"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "args": {
+                    "type": "object",
+                    "properties": {
+                      "effect_key": {
+                        "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+                      },
+                      "expect": {
+                        "enum": [
+                          "accepted",
+                          "duplicate"
+                        ]
+                      },
+                      "note": {
+                        "type": "string"
+                      },
+                      "dedup": {
+                        "type": "boolean",
+                        "default": true,
+                        "description": "When false, the destination applies every handover and never answers duplicate."
+                      },
+                      "result": {
+                        "enum": [
+                          "applied",
+                          "failed"
+                        ],
+                        "default": "applied",
+                        "description": "On failure, record the effect as failed and issue a failure receipt."
+                      },
+                      "into": {
+                        "type": "string",
+                        "description": "Binds the issued reference as <into> and, when result is failed, the failure receipt as <into>.receipt."
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "effect_key",
+                      "expect"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "action": {
+                    "const": "relay"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "args": {
+                    "type": "object",
+                    "properties": {
+                      "mode": {
+                        "enum": [
+                          "drop_reply",
+                          "respond",
+                          "forward_then_respond",
+                          "hold_then_drop",
+                          "hold_reply",
+                          "partial_write"
+                        ]
+                      },
+                      "match": {
+                        "type": "object"
+                      },
+                      "times": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "response": {
+                        "type": "object"
+                      },
+                      "release_after_seconds": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "after_bytes": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "default": 1,
+                        "description": "In partial_write mode, read this many bytes from the client for the matching request, forward none, and close the client connection without replying."
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "mode",
+                      "match",
+                      "times"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "action": {
+                    "const": "write_cli_state"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "args": {
+                    "type": "object",
+                    "properties": {
+                      "actor": {
+                        "type": "string"
+                      },
+                      "conversation": {
+                        "oneOf": [
+                          {
+                            "type": "null"
+                          },
+                          {
+                            "$ref": "urn:agent-bus:contract:common:1#/$defs/conversation_ref"
+                          }
+                        ]
+                      },
+                      "include": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "programs": {
+                        "enum": [
+                          "fake",
+                          "logged_out"
+                        ]
+                      },
+                      "session_bearer": {
+                        "type": "string"
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "actor",
+                      "conversation"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "action": {
+                    "const": "stderr_assert"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "args": {
+                    "type": "object",
+                    "properties": {
+                      "step": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$",
+                        "description": "Label of exactly one unique earlier CLI step in the same vector."
+                      },
+                      "not_contains_vars": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "minItems": 1,
+                        "description": "The captured stderr of the labeled step contains none of these variables' values."
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "step",
+                      "not_contains_vars"
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "subst": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Each source is a variable name, sha256:<secret>, template:<text>, unix_ms:<variable>, or argv:<variable>."
+        },
+        "note": {
+          "type": "string"
+        }
+      }
+    },
+    "store_step": {
+      "type": "object",
+      "required": [
+        "store"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "store": {
+          "type": "object",
+          "required": [
+            "bucket",
+            "family",
+            "where",
+            "count",
+            "records"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "bucket": {
+              "type": "string"
+            },
+            "family": {
+              "type": "string"
+            },
+            "where": {
+              "type": "object"
+            },
+            "count": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "key_parts": {
+              "type": "array"
+            },
+            "records": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "schema",
+                  "body"
+                ],
+                "properties": {
+                  "schema": {
+                    "type": "string",
+                    "pattern": "^urn:agent-bus:contract:"
+                  },
+                  "body": {},
+                  "ignore": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "bind": {
+                    "type": "object",
+                    "propertyNames": {
+                      "pattern": "^(/[^/]*)*$"
+                    },
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  },
+                  "vars": {
+                    "type": "object",
+                    "propertyNames": {
+                      "pattern": "^(/[^/]*)*$"
+                    },
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  },
+                  "templates": {
+                    "type": "object",
+                    "propertyNames": {
+                      "pattern": "^(/[^/]*)*$"
+                    },
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  },
+                  "differs": {
+                    "type": "object",
+                    "propertyNames": {
+                      "pattern": "^(/[^/]*)*$"
+                    },
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "subst": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Each source is a variable name, sha256:<secret>, template:<text>, unix_ms:<variable>, or argv:<variable>."
+        },
+        "note": {
+          "type": "string"
+        }
+      }
+    },
+    "store_write_step": {
+      "type": "object",
+      "required": [
+        "store_write"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "store_write": {
+          "type": "object",
+          "required": [
+            "bucket",
+            "family",
+            "key"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "bucket": {
+              "type": "string"
+            },
+            "family": {
+              "type": "string"
+            },
+            "key": {
+              "type": "array"
+            },
+            "record": {
+              "type": "object"
+            },
+            "raw_text": {
+              "type": "string"
+            },
+            "schema_valid": {
+              "type": "boolean"
+            }
+          },
+          "oneOf": [
+            {
+              "required": [
+                "record"
+              ]
+            },
+            {
+              "required": [
+                "raw_text"
+              ]
+            }
+          ]
+        },
+        "subst": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Each source is a variable name, sha256:<secret>, template:<text>, unix_ms:<variable>, or argv:<variable>."
+        },
+        "note": {
+          "type": "string"
+        }
+      }
+    },
+    "expect_fields": {
+      "type": "object",
+      "required": [
+        "schema",
+        "body"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schema": {
+          "type": "string",
+          "pattern": "^urn:agent-bus:contract:"
+        },
+        "body": {},
+        "ignore": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "bind": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^(/[^/]*)*$"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "vars": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^(/[^/]*)*$"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "templates": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^(/[^/]*)*$"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "differs": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^(/[^/]*)*$"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "status": {},
+        "exit": {},
+        "headers": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "elapsed_min_seconds": {
+          "type": "number"
+        },
+        "stderr_not_contains": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

@@ -55,7 +55,7 @@ func ScanRange(revisions string, options Options) (Result, error) {
 			return result, errors.New("could not parse Git commit record")
 		}
 		for line, content := range strings.Split(message, "\n") {
-			result.addHits("message", commit, line+1, "", nil, detectors(strings.TrimSuffix(content, "\r"), patterns))
+			result.addHits("message", commit, line+1, "", nil, detectors(strings.TrimSuffix(content, "\r"), patterns, nil))
 		}
 		if err := scanPatch(&result, commit, patch, patterns, allowances); err != nil {
 			return result, err
@@ -67,10 +67,13 @@ func ScanRange(revisions string, options Options) (Result, error) {
 func scanPatch(result *Result, commit, patch string, patterns []pattern, allowances []allowance) error {
 	var path, label string
 	line := 0
+	var goCalls map[int][]int
+	goCallsLoaded := false
 	for entry := range strings.SplitSeq(patch, "\n") {
 		switch {
 		case strings.HasPrefix(entry, "diff --git "):
 			path, label, line = "", "", 0
+			goCalls, goCallsLoaded = nil, false
 		case line == 0 && strings.HasPrefix(entry, "+++ "):
 			path = strings.TrimSuffix(entry[4:], "\t")
 			if strings.HasPrefix(path, "\"") {
@@ -99,9 +102,37 @@ func scanPatch(result *Result, commit, patch string, patterns []pattern, allowan
 			}
 		case line > 0 && strings.HasPrefix(entry, "+"):
 			content := strings.TrimSuffix(entry[1:], "\r")
-			result.addHits(label, commit, line, path, allowances, detectors(content, patterns))
+			if !goCallsLoaded && filepath.Ext(path) == ".go" &&
+				(strings.Contains(content, ".Token(") || strings.Contains(content, ".token(")) {
+				var err error
+				goCalls, err = patchGoTokenCalls(commit, path)
+				if err != nil {
+					return err
+				}
+				goCallsLoaded = true
+			}
+			result.addHits(label, commit, line, path, allowances, detectors(content, patterns, goCalls[line]))
 			line++
 		}
 	}
 	return nil
+}
+
+func patchGoTokenCalls(commit, path string) (map[int][]int, error) {
+	// A zero-context patch can start inside a raw string or block comment.
+	// Read the committed source to recover its lexical context.
+	entry, err := gitOutput("", nil, "--literal-pathspecs", "ls-tree", "--full-tree", "-z", commit, "--", path)
+	if err != nil {
+		return nil, errors.New("could not look up Go patch source")
+	}
+	metadata, _, _ := strings.Cut(string(entry), "\t")
+	fields := strings.Fields(metadata)
+	if len(fields) != 3 || fields[0] != "100644" && fields[0] != "100755" {
+		return nil, nil
+	}
+	source, err := gitOutput("", nil, "cat-file", "blob", fields[2])
+	if err != nil {
+		return nil, errors.New("could not read Go patch source")
+	}
+	return goTokenCalls(source), nil
 }
