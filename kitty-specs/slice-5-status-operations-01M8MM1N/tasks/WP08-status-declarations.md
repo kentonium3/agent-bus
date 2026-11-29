@@ -9,12 +9,15 @@ requirement_refs:
 - FR-005
 planning_base_branch: feat/slice-5-status-operations
 merge_target_branch: feat/slice-5-status-operations
-branch_strategy: Planning artifacts for this mission were generated on feat/slice-5-status-operations. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes
-  must merge back into feat/slice-5-status-operations unless the human explicitly redirects the landing branch.
+branch_strategy: Planning artifacts for this mission were generated on feat/slice-5-status-operations. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/slice-5-status-operations unless the human explicitly redirects the landing branch.
+base_branch: kitty/mission-slice-5-status-operations-01M8MM1N
+base_commit: 9bacd3c1f5282e5142c9d8600d966a2cc3668de8
+created_at: '2026-11-29T23:17:27.017538+00:00'
 subtasks:
 - T033
 - T034
 - T035
+agent: codex
 history: []
 agent_profile: implementer-ivan
 authoritative_surface: internal/status/
@@ -30,7 +33,6 @@ owned_files:
 role: implementer
 tags: []
 tracker_refs: []
-agent: codex
 ---
 
 # WP08: status: declarations (Deps, beats, retention views, StatusData, Service)
