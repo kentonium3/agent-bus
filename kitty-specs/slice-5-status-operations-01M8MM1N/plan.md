@@ -197,7 +197,7 @@ func (s *Store) Registered() []Family
 func (tx *Tx) FamilyStats() ([]FamilyStat, error)
 func (tx *Tx) InspectRecords(family, afterID string, limit int) (MetaPage, error)
 // refused for index families and for storage/retry_keys, whose ids are registry hashes: those are counted
-// (retry_keys by operation and state) and never listed.
+// (record count, like any family) and never listed.
 func (s *Store) FileBytes() (int64, error)
 // WP06 receipts.go
 type Receipt struct { Hash, Operation, Owner, State string; CommittedAt time.Time; Data json.RawMessage }
@@ -228,6 +228,9 @@ type Deps struct {
     Ended      func(*storage.Tx) ([]string, error)               // ids of left or retired sessions
     Pending    func(tx *storage.Tx, before time.Time) ([]PendingGroup, error)
     Migrations func(*storage.Tx) ([]storage.MigrationView, error)
+    Ready      func() error                                      // in-process health.ready; Maintain beats `api`
+    FileBytes  func() (int64, error)                             // Store.FileBytes (WP06)
+    ReopenTime func() time.Duration                              // Store.ReopenTime (WP07)
     Logger     *platform.Logger
     Server     ServerInfo
     Root       string                                            // counters carry file only
@@ -320,6 +323,17 @@ frozen schema changes (R1-10):
 | Snapshot format differs from the binary's | `migration_required` | `from_version` |
 | Restore without `--confirm <digest>` | `confirmation_required` | `expected_digest` = lowercase hex SHA-256 of the UTF-8 JSON array `["<manifest sha256>","<live store.db sha256>"]` (no spaces), computed under the held lock |
 | Compaction output's content digest differs | `internal_error` (nothing replaced) | none |
+| `controller.status` unknown `family` | `not_found` | none |
+| `controller.status` malformed query (`limit` outside 1 to 100, `after`/`limit` without `family`) | `request_invalid` | none |
+| `controller.status` listing of an index family or `storage/retry_keys` | `request_invalid` | `member` `family` |
+
+**Restore check order (binding).** (a) snapshot name → `not_found`; (b) owner-only → `unsafe_location`;
+(c) manifest present and valid → `record_corrupt` `snapshot_manifest`; (d) manifest hat/origin vs the root →
+`state_conflict`; (e) manifest format vs the binary → `migration_required`; (f) candidate bytes vs
+`manifest.sha256` → `record_corrupt` `snapshot` `sha256`; (g) strict open and decoded format, generation,
+last sequence, hat and origin vs the manifest → `record_corrupt` `snapshot` `member`; (h) `--confirm`. An
+edited manifest format answers (e) and an edited manifest hat or origin answers (d); (g) is reached by an
+edited generation or last sequence, or by a consistent snapshot of a foreign store (unit tests only).
 
 ## Strict decoding without a JSON Schema engine (criterion 3)
 
@@ -350,7 +364,8 @@ every manifest member and the destination; (3) run `api.Reset` on the candidate;
 (5) write the new operator secret to `operator.bearer.next` (owner-only, durable publication); (6) atomically
 replace `store.db` with the candidate; (7) atomically replace `operator.bearer` with `.next`. A crash at any
 step leaves either the old store or the new one at `store.db`; re-running the same restore completes it (it
-needs no bearer and is idempotent from the same snapshot). The secret is never printed; the result names
+needs no bearer and is idempotent from the same snapshot). If `store.db` was already replaced, the live hash
+has changed, so the re-run answers `confirmation_required` with a new digest, which the operator confirms. The secret is never printed; the result names
 only the file.
 
 **Compact publication.** Under the lock: `CompactTo` `store.db.next`, strictly reopen it, check its content
@@ -608,7 +623,7 @@ Common acceptance for every product WP: `go build ./...`, `go vet ./...`, its ow
 | WP10 | messaging pending groups, `StallOpenWork` | as listed | threshold ±1 s, any handover state; legal lease-then-stall; same ids and effect keys kept | 90 | WP04 |
 | WP11 | status heartbeats, counters and carry, retention, maintenance | as listed | the three rules at age − 1 ms, age, age + 1 ms; same-body and changed-body replays of a live session after 24 h; a stored observation's receipt kept; carry applied once across crashes on either side of its commit; no generation advance after a snapshot without domain work | 340 | WP06, WP08 |
 | WP12 | status `controller.status` and page | as listed | result matches the schema; every family through its read; no secret, body or path | 300 | WP08, WP11 |
-| WP13 | api routes, `Outside`, snapshot, page, observe, logging, maintenance start, `Reset` composition; manager `Observe` | as listed | 401 and 403 before rendering; snapshot with a concurrent writer; failed publication; logs for malformed, transport, panic; healthy, blocked, failing sweeps; `Reset` on a populated store | 165 + 6 | WP05, WP09, WP10, WP12 |
+| WP13 | api routes, `Outside`, snapshot, page, observe, logging, maintenance start, `Reset` composition; manager `Observe` | as listed | 401 and 403 before rendering; snapshot with a concurrent writer; failed publication; logs for malformed, transport, panic; healthy, blocked, failing sweeps; `Reset` on a populated store | 165 + 6 | WP05, WP07, WP09, WP10, WP12 |
 | WP14 | install `controller restore` and `controller compact`; `SnapshotFiles` and `ReadManifest` in the new `internal/storage/migrate/snapshot_read.go` (**extra Codex astra review**) | as listed | `SnapshotFiles` names exactly what a real `Snapshot` published; a snapshot without its manifest is refused; each refusal leaves `store.db` unchanged; each manifest mismatch; interrupt at each publication step then re-run; start racing restore is `busy`; operator file never printed | 260 | WP06, WP07 (Reset via a fake) |
 | WP15 | `controller migrate` plan and journal, wrapping the seam's `api.Migrate` (whose Result already reports each step's generations); no edit of `internal/api/migrate.go` is needed | as listed | plan logic over a given binary format and step list; a registered test-only step at the binary format gives `unchanged`; the run path's step report through a fake run; the journal read of seeded rows (S-10) | 120 | WP06 |
 | WP16 | cli rows, recursive shapes, handler slots; cmd wiring incl. `api.Reset` (direct, via identical aliases) and `install.ControllerMigrate(api.Migrate)` | as listed | a snapshot result missing a nested `sha256` is `response_invalid`; the seam's migrate vectors still pass; cli ≤ 3,700 (stop and report if not) | 38 (exact, above) | WP13, WP14, WP15 |
@@ -617,7 +632,7 @@ Common acceptance for every product WP: `go build ./...`, `go vet ./...`, its ow
 | WP19 | CI, runbooks, report | as listed | the slice-1 full-suite gate stays Linux-only (existing pattern, `cl-install` needs `loosen_config_dir`); slice-5 vectors and the restore rehearsals run on all three OSes with a per-runner executable suffix; live-check dry run with both guards | fixes within gates | WP01-WP18 |
 
 Waves (each builds on merged predecessors): 1: WP01. 2: WP02, WP03. 3: WP04. 4: WP05, WP06, WP09, WP10,
-WP17. 5: WP07, WP08, WP15. 6: WP11, WP14. 7: WP12. 8: WP13. 9: WP16. 10: WP18. 11: WP19.
+WP17. 5: WP07, WP08, WP15. 6: WP11, WP14. 7: WP12. 8: WP13 (also after WP07). 9: WP16. 10: WP18. 11: WP19.
 
 ## Workflow-rule check
 

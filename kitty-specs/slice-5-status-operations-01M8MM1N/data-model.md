@@ -11,14 +11,14 @@ stored format.
 |---|---|---|---|---|
 | `status/counters` | status / `internal/status` | first real rows; key = counter name | `store.status.counters:1` (frozen) | WP11 |
 | `status/observations` | status | deleted by `superseded_observation` | `store.status.observations:1` | WP11 |
-| `storage/retry_keys` | storage / `internal/storage` | receipts deleted by `replay_receipt` and `settled_reservation` | `store.storage.retry_keys:1` | WP07, WP11 |
-| `storage/migrations` | storage (written by the seam) | read and projected (no snapshot path) | `store.storage.migrations:1` | WP07, WP15 |
+| `storage/retry_keys` | storage / `internal/storage` | receipts deleted by `replay_receipt` and `settled_reservation` | `store.storage.retry_keys:1` | WP06, WP11 |
+| `storage/migrations` | storage (written by the seam) | read and projected (no snapshot path) | `store.storage.migrations:1` | WP06, WP15 |
 | `storage/meta` | storage | read: format, generation, hat, origin | `store.storage.meta:1` | WP07, WP14 |
 | `identity/credentials`, `identity/registration_keys` | identity / `internal/identity` | restore: all revoked; a new operator credential minted | frozen | WP09 |
 | `membership/sessions` | membership / `internal/membership` | restore: every non-terminal session retired; counts, scope, ended list | frozen | WP09 |
 | `messaging/deliveries`, `messaging/inbox`, `messaging/obligations` | messaging / `internal/messaging` | pending groups; restore stalls every open obligation's delivery | frozen | WP10 |
 | `manager/alerts` | manager | `delivery_stalled` alerts raised by the restore stall, kept for the next lead | frozen | WP13 (composition) |
-| every family | its owner | counts; record metadata paged by id | frozen | WP07, WP12 |
+| every family | its owner | counts; record metadata paged by id | frozen | WP06, WP12 |
 
 ## Counter names
 

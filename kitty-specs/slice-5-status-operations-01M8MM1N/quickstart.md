@@ -38,7 +38,8 @@ retired, all open work is stalled (alerts kept for the next lead), and a fresh o
 1. Stop the server.
 2. `agent-bus controller restore --root R --snapshot <name>`: the refusal `confirmation_required` returns the
    `expected_digest`; re-run with `--confirm <digest>`. Any refusal leaves `store.db` unchanged. If the command
-   is interrupted, re-run the same restore; it completes.
+   is interrupted, re-run the same restore; it completes (if `store.db` was already replaced, it asks for
+   a new `--confirm` digest).
 3. Start the server (`agent-bus controller run --root R`).
 4. Re-provision the operator: `agent-bus install configure` with the new `R/operator.bearer`.
 5. Issue registration keys; each agent registers and joins again (pre-restore bearers answer

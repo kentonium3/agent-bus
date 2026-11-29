@@ -77,7 +77,7 @@ the result against `cli.controller.status.response`, and check that a non-operat
    filesystem path, and lists every registered family exactly once.
 2. **Given** a component whose heartbeat stopped for more than three intervals, **When** status is read,
    **Then** that component reads `stale`; a component never observed reads `unknown`, never `ok`.
-3. **Given** a delivery pending longer than `pending_stall_seconds` for a live session, **When** status is
+3. **Given** a delivery pending longer than 300 s for a live session, **When** status is
    read, **Then** that session is listed with the count and the oldest pending time, with no message
    content (kentonium3/agent-bus#12 item 7).
 4. **Given** the status page, **When** it is fetched with the operator bearer, **Then** it is plain HTML
@@ -185,7 +185,7 @@ key, a request value or a path.
 - Only receipts of ended sessions are deleted; an ended session's bearer is refused before the registry is
   read, so a deleted receipt can never be replayed against.
 - A crash during restore leaves either the old or the new `store.db`; re-running the same restore completes
-  it. Mail addressed to pre-restore sessions is lost (accepted data loss); open work survives as stalled.
+  it (with a new `--confirm` digest if `store.db` was already replaced). Mail addressed to pre-restore sessions is lost (accepted data loss); open work survives as stalled.
 - A carry-file batch is applied exactly once, on either side of a crash.
 ## Requirements *(mandatory)*
 
@@ -194,7 +194,7 @@ key, a request value or a path.
 | ID | Title | User Story | Priority | Status | Delivery | No-op passable? |
 |----|-------|------------|----------|--------|----------|-----------------|
 | FR-001 | Contracts first | As a maintainer, I want slice 5's contracts (schemas, vectors, surface text, test index) to land first, in `docs/design/slice-5-contracts/`, validate with `contract-test validate`, and sit inside every contract gate (CI validate step, vectorgate selection, frozen-id check). | High | Open | [build] | no — validate fails on a package with no vectors; the frozen-id check fails if a slice-5 vector and its index row are removed together |
-| FR-002 | controller.status | As the operator, I want `controller.status` (GET, operator bearer) to return the server, store, components, counters, families, retention, migrations and stalled-pending sections defined in its schema. | High | Open | [build] | no — the status vectors fail against the slice-1 binary (no route) |
+| FR-002 | controller.status | As the operator, I want `controller.status` (GET, operator bearer) to return the server, store, components, counters, families, retention, migrations, sessions and stalled-pending sections defined in its schema. | High | Open | [build] | no — the status vectors fail against the slice-1 binary (no route) |
 | FR-003 | Every family has a read | As the operator, I want every registered family in `controller.status` with owner, record count and its read; record families also readable as common-field metadata, paged by id (`--family F --after ID --limit N`, N ≤ 100); index families counted, never listed; no hash, raw key or value exposed. | High | Open | [build] | no — a page-two read of `messaging/messages` and a refused index-family listing |
 | FR-004 | Status page | As the operator, I want one status page, `GET /`, operator bearer: invalid bearer 401 opaque, valid other kind 403 `forbidden` (`capability` `operator`), as JSON routes; on success plain HTML from the same result. | High | Open | [build] | no — the page vectors assert 401, 403 and the rendered sections |
 | FR-005 | Heartbeats | As the operator, I want heartbeats for `api`, `sweeper` and `maintenance` that record completed work and its outcome, with states `fresh`, `failing`, `stale`, `unknown`, kept in memory (CR-S5-2). | High | Open | [build] | no — a never-observed component reads `unknown`, a stopped one `stale`, an error outcome `failing` |
@@ -207,7 +207,7 @@ key, a request value or a path.
 | FR-012 | Retention rules | As the operator, I want retention rules with values: `superseded_observation` (an ended session's observation and its receipt, 7 days), `replay_receipt` (a receipt of a non-stored observation of an ended session, 24 h), `settled_reservation` (an ended session's `session.refresh` receipt, 7 days); receipts whose effect survives are kept, and every other receipt is kept with its missing datum named. | High | Open | [build] | no — the retention vector deletes only past-age eligible records; same-fixture survivors are asserted present |
 | FR-013 | Retention timing | As the operator, I want retention's first pass 5 s after ready, then every 600 s; one transaction per rule with its deletion counter; a log line after commit; no write when nothing qualifies. | High | Open | [build] | no — fake-clock unit tests at the boundaries; an idle run leaves the generation unchanged |
 | FR-014 | Post-restore runbook | As the operator, I want the post-restore runbook (re-provision the operator, re-register agents, reconcile or reassign stalled work, discard old attempts) in the mission's quickstart. | Medium | Open | [build] | no — the live check follows it through issuing one key with the new operator bearer |
-| FR-015 | Migrate extension | As the operator, I want `controller migrate` to gain `--plan`, a step report with generations, and `--journal` (the `storage/migrations` rows, projected without the snapshot path), still one command. | Medium | Open | [build] | no — with the synthetic test step, plan lists it, migrate reports it and the journal returns its row |
+| FR-015 | Migrate extension | As the operator, I want `controller migrate` to gain `--plan`, a step report with generations, and `--journal` (the `storage/migrations` rows, projected without the snapshot path), still one command. | Medium | Open | [build] | no — the plan logic lists the steps of a given step list above a given format, the journal read returns seeded rows, and the `--plan`/`--journal` vectors fail against the seam's minimal command (plan S-10) |
 | FR-016 | OI-56 reopen time | As the maintainer, I want OI-56 measured at 50 sessions, 5,000 messages, 500 obligations and 100 observations: the complete `storage.Open` on the stopped store under 1 s on Linux CI; counts, time and runner class recorded; `controller.status` measured at the same population. | High | Open | [build] | no — the measurement test fails over 1 s and records its values in the vector report |
 | FR-017 | Stalled pending delivery (kentonium3/agent-bus#12 item 7) | As a lead, I want a delivery whose consumption is `pending` for more than 300 s since it last became `pending`, addressed to an `idle` or `working` session, listed by session with count and oldest time, regardless of the handover facet. | Medium | Open | [build] | no — tests at the threshold ±1 s, for both live states and after a handover |
 
