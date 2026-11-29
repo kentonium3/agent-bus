@@ -472,9 +472,9 @@
     },
     "WP14": {
       "actor": "codex",
-      "agent": "claude",
-      "agent_profile": "reviewer-renata",
-      "agent_profile_version": "1.0",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
       "lane": "in_progress",
@@ -483,7 +483,8 @@
       "model": "__resolved_model_absent__",
       "notes": [
         "attach built (wake 866/1900, cli 2950/3200); 10 attach+rec-attach vectors pass unpatched; http-only 152/0/0; tests+vet exit 0",
-        "Review passed (claude-sonnet-5-5, 2026-11-29): go test ./... 0, vet/gofmt clean, win/mac build ok; 10/10 attach ids + 22/22 join ids pass; 3 sanctioned edits OK. Notes: local-state poll is 250ms not heartbeat_seconds (harmless); readiness stops on a mismatched candidate (matches spec)."
+        "Review passed (claude-sonnet-5-5, 2026-11-29): go test ./... 0, vet/gofmt clean, win/mac build ok; 10/10 attach ids + 22/22 join ids pass; 3 sanctioned edits OK. Notes: local-state poll is 250ms not heartbeat_seconds (harmless); readiness stops on a mismatched candidate (matches spec).",
+        "F21 repair re-stamp (spec-kitty/spec-kitty#7927); content unchanged; lead ruling 2026-11-29"
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
@@ -492,9 +493,9 @@
         "reviewer": "claude",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 2618976,
-      "shell_pid_created_at": "1795953065.33",
+      "role": "implementer",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
         "T083": "done",
         "T084": "done",
