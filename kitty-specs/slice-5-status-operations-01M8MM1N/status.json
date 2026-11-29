@@ -427,7 +427,7 @@
     },
     "WP17": {
       "actor": "codex",
-      "agent": null,
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
@@ -437,7 +437,8 @@
       "last_transition_at": "2026-11-29T23:28:40.627825+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "WP17 harness actions, base inheritance, C15 subtest; checks green"
+        "WP17 harness actions, base inheritance, C15 subtest; checks green",
+        "Round 2: R1-1 revert shapes_test edits; shapetest base loader only for declared base"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
