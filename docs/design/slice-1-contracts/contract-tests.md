@@ -45,6 +45,7 @@ File `vectors/identity.json`, surface `http`, setup `project`.
 | `id-issue-forbidden` | A non-operator cannot issue a registration key | `forbidden` | TD-identity |
 | `id-register-replay` | Register replay returns the original agent; changed intent is retry_key_reused | `ok`, `retry_key_reused`, `unauthenticated` | CS-RK, R4 |
 | `id-wrong-secret` | Wrong registration secret is 401 unauthenticated, never forbidden (required vector 7) | `unauthenticated` | CS-RV7, rule-d |
+| `id-register-other-bearer` | A valid operator or base bearer on identity.register is the same opaque 401 unauthenticated as a wrong secret | `unauthenticated` | CS-RV7, CS-HTTP |
 | `id-revoke-registration-key` | A registration key is revoked by id: later registrations and receipt replays with it are refused | `ok`, `unauthenticated`, `unchanged` | TD-identity, XV-04 |
 | `id-hash-taken` | Hash collisions leave both existing base credentials usable | `state_conflict`, `ok` | TD-identity, OI-48 |
 
