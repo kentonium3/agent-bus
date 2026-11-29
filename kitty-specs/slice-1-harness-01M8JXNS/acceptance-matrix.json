@@ -88,10 +88,10 @@
       "criterion_id": "FR-009",
       "description": "Verify FR-009 is satisfied",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "evidence": "WP02-06, WP09, WP11 approved; lane-j go test -count=1 ./... green 2026-11-29: negative self-tests per part (RelayAssertWrongCountFails, ProxyPackage negatives, FakeProviderMissingMenuCommand, DoubleDuplicateAnsweredAcceptedFails, StoreWrongCount, HTTPStatusPair, HeartbeatLeasePair); lane-k: TestBearerStubLostUpdate, TestBearerStubMemoryOnly",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-11-29T07:58:48.979843+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     },
     {
