@@ -114,7 +114,10 @@
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 2324164,
-      "shell_pid_created_at": "1795936114.82"
+      "shell_pid_created_at": "1795936114.82",
+      "subtasks": {
+        "T024": "done"
+      }
     },
     "WP06": {
       "actor": "codex",
