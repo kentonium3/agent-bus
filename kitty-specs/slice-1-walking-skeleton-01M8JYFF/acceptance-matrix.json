@@ -156,13 +156,13 @@
     },
     {
       "criterion_id": "FR-016",
-      "description": "Verify FR-016 is satisfied",
+      "description": "The five seams are interfaces with one implementation each; other adapters and launch_id answer unsupported; deferred operations have no route.",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "evidence": "seam and unsupported vectors; TestImportGraph PASS; WP01, WP04, WP05, WP13 approved; vectorgate --select all-ci on the integrated build (lane-o 037744b, binary 00c33ee lineage): 210 selected, 210 passed, 0 product failures, 0 harness gaps (docs/reports/slice-1-walking-skeleton/vector-report.md; re-run 2026-11-29); independent harness hand-in: 214 total, 210 passed, 0 failed, 4 ci:false pending",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-11-29T17:07:02.744656+00:00",
+      "notes": "Verified 2026-11-29 before acceptance."
     },
     {
       "criterion_id": "FR-017",
