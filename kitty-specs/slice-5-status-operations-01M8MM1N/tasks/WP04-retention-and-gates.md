@@ -11,13 +11,16 @@ requirement_refs:
 - SC-001
 planning_base_branch: feat/slice-5-status-operations
 merge_target_branch: feat/slice-5-status-operations
-branch_strategy: Planning artifacts for this mission were generated on feat/slice-5-status-operations. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes
-  must merge back into feat/slice-5-status-operations unless the human explicitly redirects the landing branch.
+branch_strategy: Planning artifacts for this mission were generated on feat/slice-5-status-operations. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/slice-5-status-operations unless the human explicitly redirects the landing branch.
+base_branch: kitty/mission-slice-5-status-operations-01M8MM1N
+base_commit: 74281c6135d8e8b493e1e226b697455c5ba7e185
+created_at: '2026-11-29T22:55:15.736292+00:00'
 subtasks:
 - T017
 - T018
 - T019
 - T020
+agent: codex
 history: []
 agent_profile: implementer-ivan
 authoritative_surface: docs/design/slice-5-contracts/
@@ -32,7 +35,6 @@ owned_files:
 role: implementer
 tags: []
 tracker_refs: []
-agent: codex
 ---
 
 # WP04: Contracts: retention vectors, the full contracts gate, and the new package inside every gate
