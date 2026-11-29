@@ -108,10 +108,10 @@
       "criterion_id": "FR-011",
       "description": "Verify FR-011 is satisfied",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "evidence": "WP07 approved; lane-h go test -count=1 ./... green 2026-11-29: TestC17SeededDefects, TestCatalogueEnvelope (replayed const true, retry_after_seconds only on busy)",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-11-29T07:58:53.288038+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     },
     {
