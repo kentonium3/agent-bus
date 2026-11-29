@@ -1,0 +1,63 @@
+package governance
+
+import (
+	"encoding/json"
+
+	"github.com/kentonium3/agent-bus/internal/api/op"
+	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/platform"
+	"github.com/kentonium3/agent-bus/internal/storage"
+)
+
+// Intents.Intent supports the unchanged response without moving the intent.
+// ApproveIntent also sets presented_digest to the selected role's published digest.
+type Intents interface {
+	Intent(tx *storage.Tx, project, intentID string) (core.IntentView, bool, error)
+	ApproveIntent(tx *storage.Tx, project, intentID, approvalID string) (core.IntentView, error)
+}
+
+type Deps struct {
+	Intents Intents
+	Source  Source
+}
+
+type Service struct {
+	owned *storage.Owned
+	clock platform.Clock
+	deps  Deps
+}
+
+func New(owned *storage.Owned, clock platform.Clock, deps Deps) *Service {
+	return &Service{owned: owned, clock: clock, deps: deps}
+}
+func (s *Service) Ops() []op.Op               { return s.governanceOps() }
+func Families() []storage.Family              { return governanceFamilies() }
+func (s *Service) Families() []storage.Family { return Families() }
+
+type Source interface {
+	Compile(export json.RawMessage) (Compiled, error)
+}
+type Compiled struct {
+	Project       string
+	Source        ExportSource
+	ProjectDigest string
+	Roles         []core.RoleEntry
+	RoleDigests   []RoleDigest
+	Policy        json.RawMessage
+	Expiry        core.Expiry
+}
+type ExportSource struct {
+	Name     string `json:"name"`
+	Revision string `json:"revision"`
+}
+type RoleDigest struct {
+	Role   string `json:"role"`
+	Digest string `json:"digest"`
+}
+
+type SpecKittyExport struct{}
+
+var _ Source = SpecKittyExport{}
+
+// SetIntents completes wiring before use.
+func (s *Service) SetIntents(intents Intents) { s.deps.Intents = intents }
