@@ -356,7 +356,7 @@ func TestRelayUncompletedDrops(t *testing.T) {
 	}
 }
 
-func TestRelayDroppedJoinRequiresRotation(t *testing.T) {
+func TestRelayDroppedJoinRequiresCommittedJoin(t *testing.T) {
 	const path = "/v1/session/join"
 	const rotation = `{"operation":"session.join","status":"ok","code":"ok","data":{"intent":{"state":"joined"},"session":{"incarnation":2}}}`
 	for _, tc := range []struct {
@@ -366,7 +366,8 @@ func TestRelayDroppedJoinRequiresRotation(t *testing.T) {
 		fail   bool
 	}{
 		{"refused", http.StatusUnauthorized, `{"code":"unauthenticated"}`, true},
-		{"ordinary join", http.StatusOK, `{"operation":"session.join","status":"ok","code":"ok","data":{"intent":{"state":"awaiting_acknowledgement"},"session":null}}`, true},
+		{"refused body", http.StatusOK, strings.Replace(rotation, `"status":"ok"`, `"status":"refused"`, 1), true},
+		{"ordinary join", http.StatusOK, `{"operation":"session.join","status":"ok","code":"ok","data":{"intent":{"state":"awaiting_acknowledgement"},"session":null}}`, false},
 		{"replayed rotation", http.StatusOK, strings.TrimSuffix(rotation, "}") + `,"replayed":true}`, true},
 		{"fresh rotation", http.StatusOK, rotation, false},
 	} {
