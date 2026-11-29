@@ -192,7 +192,7 @@
     },
     "WP09": {
       "actor": "codex",
-      "agent": "codex:gpt-6.2-sol:PROFILE",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
@@ -201,6 +201,9 @@
       "last_event_id": "01M8KAZKS78D9VYGS1K5FBDAA0",
       "last_transition_at": "2026-11-29T09:43:05.767147+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "Manager sweeper/scheduler/alerts/catch-up and status observations built; go vet, go test ./... (outside sandbox), windows build exit 0; manager 472/700, status 280/1600"
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 53959,
