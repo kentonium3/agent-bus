@@ -240,7 +240,8 @@
       "last_transition_at": "2026-11-29T23:16:49.749813+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Identity ResetAll/MintOperator, membership RetireAll/Summary/EndedSessions/SessionScope with tests"
+        "Identity ResetAll/MintOperator, membership RetireAll/Summary/EndedSessions/SessionScope with tests",
+        "Review passed (Claude Sonnet 5.5, 2026-11-29): ResetAll revokes every credential kind and every non-revoked key unconditionally in the caller's tx, no re-activation path, MintOperator hash-only/empty secret on error, summary read-only with no secret fields, OperatorID one-line edit sanctioned, sizes 666/1928, tests/vet/gate/win/mac green"
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
