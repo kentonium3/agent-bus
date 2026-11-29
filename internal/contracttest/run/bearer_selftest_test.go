@@ -4,12 +4,21 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"crypto/tls"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
+	"log"
 	"maps"
 	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -463,20 +472,145 @@ type bearerStoredSecrets struct {
 	Pending []struct{ Bearer string }
 }
 
-func checkBearerReplacements(before, after map[string]string, proposedDir string) error {
+func checkBearerReplacements(before, after, proposed map[string]string) error {
 	for _, conversation := range []string{bearerA, bearerB} {
 		previous, current := before[conversation], after[conversation]
-		if previous == "" || current == "" || current == previous {
+		if previous == "" || current == "" || current == previous || current != proposed[conversation] {
 			return errBearerStore
-		}
-		if proposedDir != "" {
-			proposed, err := os.ReadFile(processlog.Marker(proposedDir, "replacement", conversation))
-			if err != nil || string(proposed) != current {
-				return errBearerStore
-			}
 		}
 	}
 	return nil
+}
+
+type bearerJoinObserver struct {
+	mu           sync.Mutex
+	fingerprints map[string]string
+}
+
+func (o *bearerJoinObserver) fingerprintsAfterJoins(proposedDir string) map[string]string {
+	if proposedDir != "" {
+		fingerprints := make(map[string]string)
+		for _, conversation := range []string{bearerA, bearerB} {
+			if raw, err := os.ReadFile(processlog.Marker(proposedDir, "replacement", conversation)); err == nil {
+				fingerprints[conversation] = string(raw)
+			}
+		}
+		return fingerprints
+	}
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return maps.Clone(o.fingerprints)
+}
+
+func (o *bearerJoinObserver) observe(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && r.URL.Path == "/v1/session/join" {
+			body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<10))
+			_ = r.Body.Close()
+			if err != nil {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			r.Body = io.NopCloser(bytes.NewReader(body))
+			var join struct {
+				Conversation string `json:"conversation_ref"`
+				Fingerprint  string `json:"bearer_sha256"`
+			}
+			if json.Unmarshal(body, &join) == nil && (join.Conversation == bearerA || join.Conversation == bearerB) {
+				digest, err := hex.DecodeString(join.Fingerprint)
+				o.mu.Lock()
+				prior, seen := o.fingerprints[join.Conversation]
+				if err != nil || len(digest) != sha256.Size || (seen && prior != join.Fingerprint) {
+					// Conflicting or invalid evidence cannot be repaired by a later retry.
+					join.Fingerprint = ""
+				}
+				o.fingerprints[join.Conversation] = join.Fingerprint
+				o.mu.Unlock()
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// Route the worker through a test-only observer after setup and before its rejoins.
+func (o *bearerJoinObserver) start(x *executor) error {
+	relay := x.relayState()
+	cert, err := relay.certificate(x)
+	if err != nil {
+		return errBearerStore
+	}
+	roots := relay.trustRoots(x)
+	if roots == nil {
+		return errBearerStore
+	}
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return errBearerStore
+	}
+	if err := x.updateClient("worker", "connect", listener.Addr().String()); err != nil {
+		listener.Close()
+		return err
+	}
+	target := &url.URL{Scheme: "https", Host: x.vars.storedString("relay.connect")}
+	transport := &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, ServerName: "bus.example.test"}}
+	proxy := &httputil.ReverseProxy{
+		Rewrite: func(r *httputil.ProxyRequest) {
+			r.SetURL(target)
+			r.Out.Host = r.In.Host
+		},
+		Transport: transport,
+		ErrorLog:  log.New(io.Discard, "", 0),
+	}
+	server := &http.Server{
+		Handler: o.observe(proxy), ErrorLog: proxy.ErrorLog,
+		TLSConfig: &tls.Config{Certificates: []tls.Certificate{*cert}},
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_ = server.Serve(tls.NewListener(listener, server.TLSConfig))
+	}()
+	x.cleanup(func() error {
+		defer transport.CloseIdleConnections()
+		err := server.Close()
+		// Close the listener even if Serve has not registered it yet.
+		_ = listener.Close()
+		<-done
+		return err
+	})
+	return nil
+}
+
+func TestBearerReplacementFingerprints(t *testing.T) {
+	before := map[string]string{bearerA: stubseed.Fingerprint("before-a"), bearerB: stubseed.Fingerprint("before-b")}
+	after := map[string]string{bearerA: stubseed.Fingerprint("after-a"), bearerB: stubseed.Fingerprint("after-b")}
+	for _, mismatch := range []bool{false, true} {
+		name := "matching"
+		if mismatch {
+			name = "changed but mismatched"
+		}
+		t.Run(name, func(t *testing.T) {
+			observer := bearerJoinObserver{fingerprints: make(map[string]string)}
+			for _, conversation := range []string{bearerA, bearerB} {
+				fingerprint := after[conversation]
+				if mismatch && conversation == bearerB {
+					fingerprint = after[bearerA]
+				}
+				body := fmt.Sprintf(`{"conversation_ref":%q,"bearer_sha256":%q}`, conversation, fingerprint)
+				handler := observer.observe(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+					raw, err := io.ReadAll(r.Body)
+					if err != nil || string(raw) != body {
+						t.Fatal("observer changed the forwarded join body")
+					}
+				}))
+				handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/v1/session/join", strings.NewReader(body)))
+			}
+			got := checkBearerReplacements(before, after, observer.fingerprintsAfterJoins(""))
+			if mismatch && got != errBearerStore || !mismatch && got != nil {
+				t.Fatalf("replacement check returned %v", got)
+			}
+		})
+	}
 }
 
 // Observe the synthetic workspace while the runner still owns it. Instrument
@@ -489,6 +623,7 @@ func runBearerTrial(t *testing.T, pkg *model.Package, id, cli, recordDir, propos
 	trial := bearerTrial{storeErr: errBearerStore}
 	var before map[string]string
 	var collect func() (map[string]string, error)
+	observer := bearerJoinObserver{fingerprints: make(map[string]string)}
 	secrets := []string{stubseed.Base}
 	reg := defaultRegistry()
 	entry := reg.byName["background"]
@@ -527,6 +662,11 @@ func runBearerTrial(t *testing.T, pkg *model.Package, id, cli, recordDir, propos
 			before, err = collect()
 			if err != nil {
 				return err
+			}
+			if proposedDir == "" {
+				if err := observer.start(x); err != nil {
+					return err
+				}
 			}
 			x.cleanup(func() error {
 				x.vars.mu.Lock()
@@ -583,7 +723,7 @@ func runBearerTrial(t *testing.T, pkg *model.Package, id, cli, recordDir, propos
 			after, err := collect()
 			trial.storeErr = err
 			if err == nil {
-				trial.storeErr = checkBearerReplacements(before, after, proposedDir)
+				trial.storeErr = checkBearerReplacements(before, after, observer.fingerprintsAfterJoins(proposedDir))
 			}
 		}
 		return nil
