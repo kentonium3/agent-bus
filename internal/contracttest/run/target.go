@@ -25,12 +25,13 @@ func (x *executor) setupTarget(opts Options) (func(), error) {
 	put := func(key, value string) { seeds[key] = match.Value{V: value} }
 	for name, file := range map[string]string{
 		"root": "root", "missing.root": "missing", "loose.root": "loose",
-		"workspace.dir": "workspace", "provider.program": "provider",
+		"workspace.dir":  "workspace",
 		"worker.keyfile": "worker-key", "worker.keyfile2": "worker-key2",
 		"worker4.regfile": "worker4-registration",
 	} {
 		put(name, filepath.Join(x.tmp, file))
 	}
+	put("provider.program", x.providerPath())
 	if err := x.workspace.Mkdir("workspace", 0700); err != nil {
 		return nil, errors.New("cannot create workspace directory")
 	}

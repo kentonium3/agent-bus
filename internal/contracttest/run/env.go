@@ -27,12 +27,13 @@ type promisedBinding struct {
 }
 
 type variables struct {
-	mu       sync.Mutex
-	values   map[string]match.Value
-	sessions map[string]sessionScope
-	promises map[string]*promisedBinding
-	wait     time.Duration
-	done     <-chan struct{}
+	mu               sync.Mutex
+	values           map[string]match.Value
+	providerDefaults map[string]bool
+	sessions         map[string]sessionScope
+	promises         map[string]*promisedBinding
+	wait             time.Duration
+	done             <-chan struct{}
 }
 
 func (v *variables) Lookup(name string) (match.Value, error) {
@@ -84,6 +85,7 @@ func (v *variables) freshPromises(prefix string, suffixes []string) map[string]*
 	for _, suffix := range suffixes {
 		name := prefix + suffix
 		delete(v.values, name)
+		delete(v.providerDefaults, name)
 		v.failLocked(name, "binding superseded by a new provider launch")
 		future := &promisedBinding{ready: make(chan struct{})}
 		v.promises[name], bindings[name] = future, future
@@ -123,11 +125,12 @@ func (v *variables) failLocked(name, reason string) {
 	}
 }
 
-func (v *variables) bindDefault(name string, value match.Value) {
+func (v *variables) bindProviderDefault(name string, value match.Value) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	if _, bound := v.values[name]; !bound {
+	if _, bound := v.values[name]; !bound || v.providerDefaults[name] {
 		v.commitLocked(map[string]match.Value{name: value})
+		v.providerDefaults[name] = true
 	}
 }
 
@@ -152,6 +155,7 @@ func (v *variables) commitLocked(bound map[string]match.Value) {
 	for name, value := range bound {
 		value.Secret = value.Secret || match.IsSecretName(name) || v.values[name].Secret
 		v.values[name] = value
+		delete(v.providerDefaults, name)
 		if future := v.promises[name]; future != nil {
 			if future.err == nil {
 				future.value = value
@@ -249,6 +253,7 @@ func observationID() string {
 
 func (v *variables) seed(values map[string]match.Value) {
 	v.values = make(map[string]match.Value, len(values))
+	v.providerDefaults = make(map[string]bool)
 	v.sessions = make(map[string]sessionScope)
 	v.promises = make(map[string]*promisedBinding)
 	v.wait = promiseWait
