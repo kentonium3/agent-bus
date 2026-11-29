@@ -111,7 +111,7 @@ func TestJoinOps(t *testing.T) {
 		d := s.Ops()[i]
 		if d.Name != want.name || d.Bearers != want.bearers || d.Shape != want.shape || d.Method != "POST" ||
 			d.Owner != "membership" || d.OK != 200 || d.Grant != "" || d.Handle == nil || d.Warnings == nil ||
-			d.Scope != nil || d.Wait != nil || d.Replay != nil ||
+			d.Scope == nil || d.Wait != nil || d.Replay != nil ||
 			d.Policy(nil, op.Principal{}) != (op.Policy{Header: op.HeaderRequired, Key: op.KeyFromHeader, Renew: op.RenewNever}) {
 			t.Fatalf("unexpected descriptor for %s: %#v", want.name, d)
 		}

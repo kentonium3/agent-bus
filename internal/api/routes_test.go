@@ -39,7 +39,7 @@ func TestTransportTable(t *testing.T) {
 		{"message.reconcile", "POST", "/v1/message/reconcile", 200},
 		{"work.assign", "POST", "/v1/work/assign", 201},
 		{"work.begin", "POST", "/v1/work/begin", 200},
-		{"work.finish", "POST", "/v1/work/finish", 200},
+		{"work.finish", "POST", "/v1/work/finish", 201},
 		{"work.cancel", "POST", "/v1/work/cancel", 200},
 		{"work.read", "GET", "/v1/work/read", 200},
 		{"project.roster", "GET", "/v1/project/roster", 200},

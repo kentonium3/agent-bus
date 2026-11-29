@@ -431,7 +431,7 @@ func TestFirstIntegratedPath(t *testing.T) {
 	join(worker, "worker", workerRef)
 
 	var sent struct{ Message struct{ ID string } }
-	decodeData(t, runOK(t, lead, "send message", "message", "send", "--conversation", leadRef, "--to", "role:worker", "--kind", "note",
+	decodeData(t, runOK(t, lead, "send message", "message", "send", "--conversation", leadRef, "--to", "role:worker", "--kind", "question",
 		"--body-file", writeFile(t, "message.txt", []byte(noteBody))), &sent)
 	type inbox struct {
 		Items []struct {

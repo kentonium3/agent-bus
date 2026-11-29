@@ -10,6 +10,10 @@ func (h *handler) renew(call *op.Call) error {
 	return err
 }
 
+func (h *handler) renewRead(call *op.Call) error {
+	return call.Tx.WithPreservedLastChange(func() error { return h.renew(call) })
+}
+
 func (h *handler) renewWrite(call *op.Call, rule op.RenewRule) error {
 	if call.Principal.Kind != op.Session {
 		return nil

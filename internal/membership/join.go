@@ -57,12 +57,20 @@ func joinPolicy(json.RawMessage, op.Principal) op.Policy {
 	return op.Policy{Header: op.HeaderRequired, Key: op.KeyFromHeader, Renew: op.RenewNever}
 }
 
+func joinRetryScope(c *op.Call) ([]any, error) {
+	var body joinBody
+	if err := json.Unmarshal(c.Body, &body); err != nil {
+		return nil, err
+	}
+	return []any{"base", c.Principal.AgentID, body.ConversationRef}, nil
+}
+
 func (s *Service) joinOps() []op.Op {
 	return []op.Op{
 		{Name: "session.join", Method: "POST", Bearers: op.Base | op.Session, Owner: "membership",
-			OK: 200, Shape: joinShape, Policy: joinPolicy, Handle: s.join, Warnings: joinWarnings},
+			OK: 200, Shape: joinShape, Policy: joinPolicy, Scope: joinRetryScope, Handle: s.join, Warnings: joinWarnings},
 		{Name: "governance.acknowledge", Method: "POST", Bearers: op.Base, Owner: "membership",
-			OK: 200, Shape: acknowledgeShape, Policy: joinPolicy, Handle: s.acknowledge, Warnings: acknowledgementWarnings},
+			OK: 200, Shape: acknowledgeShape, Policy: joinPolicy, Scope: s.acknowledgeRetryScope, Handle: s.acknowledge, Warnings: acknowledgementWarnings},
 	}
 }
 
