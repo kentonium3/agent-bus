@@ -157,13 +157,9 @@ func Scan(paths []string, options Options) (result Result, err error) {
 			return result, fmt.Errorf("%s: input is not valid UTF-8", label)
 		}
 		result.Files++
-		var goCalls map[int][]int
-		if filepath.Ext(file) == ".go" && info.Mode().IsRegular() {
-			goCalls = goTokenCalls(raw)
-		}
 		for index, line := range strings.Split(string(raw), "\n") {
 			line = strings.TrimSuffix(line, "\r")
-			hits := detectors(line, patterns, goCalls[index+1])
+			hits := detectors(line, patterns)
 			if strings.Contains(line, allowMarker) {
 				// Inline exceptions never apply to private patterns.
 				hits = slices.DeleteFunc(hits, func(hit string) bool { return !strings.HasPrefix(hit, "pattern:") })
@@ -252,7 +248,7 @@ func fileLabel(base, file, relative string, patterns []pattern) (string, []strin
 }
 
 func redactLabel(label string, patterns []pattern) (string, []string) {
-	hits := detectors(label, patterns, nil)
+	hits := detectors(label, patterns)
 	if len(hits) > 0 || strings.ContainsAny(label, "\r\n\t") || !utf8.ValidString(label) {
 		sum := sha256.Sum256([]byte(label))
 		label = fmt.Sprintf("<redacted-name-%x>", sum[:6])

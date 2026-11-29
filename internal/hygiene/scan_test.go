@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -76,50 +77,6 @@ func TestDetectors(t *testing.T) {
 				t.Fatalf("result = %+v, want one file and hits %v", result, want)
 			}
 		})
-	}
-}
-
-func TestCredentialPathsInGo(t *testing.T) {
-	t.Chdir(t.TempDir())
-	call := "dec.To" + "ken()"
-	path := "saved.To" + "ken("
-	writeFixture(t, "sample.go", strings.Join([]string{
-		"package sample",
-		"func scan() {",
-		"    " + call,
-		"    token, err := " + call,
-		"    " + strings.ToLower(call),
-		`    _ = "` + path + `"`,
-		`    _ = "folder/` + path + `"`,
-		"    _ = `",
-		"    " + call,
-		"    `",
-		`    _ = "escaped \"` + path + `"`,
-		"    " + call + "; _ = " + `"` + path + `"`,
-		"    // " + path,
-		"    obj.",
-		"        " + call,
-		"}",
-	}, "\r\n"))
-	writeFixture(t, path, "ordinary\n")
-	result, err := Scan([]string{"sample.go", path}, Options{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if result.Files != 2 || len(result.Hits) != 8 {
-		t.Fatalf("unexpected result: %+v", result)
-	}
-	nameHit := result.Hits[0]
-	if nameHit.Line != 0 || nameHit.Detector != "credential_path" || !nameHit.Blocking ||
-		!strings.HasPrefix(nameHit.Path, "<redacted-name-") {
-		t.Fatalf("unexpected filename hit: %+v", nameHit)
-	}
-	var want []Hit
-	for _, line := range []int{6, 7, 9, 11, 12, 13, 15} {
-		want = append(want, Hit{Path: "sample.go", Line: line, Detector: "credential_path", Blocking: true})
-	}
-	if !reflect.DeepEqual(result.Hits[1:], want) {
-		t.Fatalf("Go hits = %+v, want %+v", result.Hits[1:], want)
 	}
 }
 
@@ -259,4 +216,54 @@ func writeFixture(t *testing.T, path, text string) {
 	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestCredentialPathIsPathShapedInAnyFileType(t *testing.T) {
+	negatives := []string{
+		"dec.Token()",
+		"tok, err := dec.Token()",
+		`{"note":"dec.Token() returns the next JSON token"}`,
+		"call dec.Token() then check err",
+		"this is a false positive on encoding/json's Decoder.Token. Fix it",
+	}
+	positives := []string{
+		`path := "/home/u/.config/agent-bus/` + `bearers.json"`,
+		"see `/home/u/.config/agent-bus/" + "bearers.json` for the file",
+		`{"file":"C:\\Users\\u\\saved.` + `token"}`,
+		`C:\Users\u\saved.` + "token",
+		"folder/credentials." + "json",
+		"~/.ssh/id_" + "ed25519",
+		"run with --token" + "-file ./x." + "token",
+		"--secret" + "-out=./out/secret.bin",
+		"--secret" + "-out ./out/secret.bin",
+	}
+	for _, name := range []string{"a.go", "a.md", "a.jsonl", "a.txt"} {
+		for _, line := range negatives {
+			if hits := detectors(line, nil); slices.Contains(hits, "credential_path") {
+				t.Errorf("%s: %q matched credential_path", name, line)
+			}
+		}
+		for _, line := range positives {
+			if hits := detectors(line, nil); !slices.Contains(hits, "credential_path") {
+				t.Errorf("%s: %q did not match credential_path", name, line)
+			}
+			writeFixtureIn(t, name, line)
+		}
+	}
+}
+
+func writeFixtureIn(t *testing.T, name, line string) {
+	t.Helper()
+	t.Chdir(t.TempDir())
+	writeFixture(t, name, line+"\n")
+	result, err := Scan([]string{name}, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, hit := range result.Hits {
+		if hit.Detector == "credential_path" {
+			return
+		}
+	}
+	t.Errorf("%s: %q: scan produced no credential_path hit", name, line)
 }

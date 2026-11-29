@@ -1,9 +1,6 @@
 package hygiene
 
 import (
-	"bytes"
-	"go/scanner"
-	gotoken "go/token"
 	"net/netip"
 	"regexp"
 	"slices"
@@ -32,7 +29,7 @@ var (
 	token           = regexp.MustCompile(`(?i)\b(?:gh[pousr]_[a-z0-9]{20,}|github_pat_[a-z0-9_]{20,}|sk-(?:ant-|proj-)?[a-z0-9_-]{20,}|xox[a-z]-[a-z0-9_-]{20,}|(?:AKIA|ASIA)[a-z0-9]{16}|AIza[a-z0-9_-]{35})`)
 	privateKey      = regexp.MustCompile(`(?i)-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----`)
 	assignment      = regexp.MustCompile(`(?i)\b[\w-]*(?:token|secret|password|passwd|credential|api[-_ ]?key)[\w-]*["']?\s*[:=]\s*["']([a-z0-9_./+=-]{16,})["']`)
-	credentialPath  = regexp.MustCompile(`(?i)(?:[\w.-]+\.token|credentials\.json|id_(?:rsa|ed25519)|\.net` + `rc)|(?:\.config|config|\$XDG_CONFIG_HOME|\$\{XDG_CONFIG_HOME\})[/\\](?:[\w.-]+[/\\])*tokens?\b`)
+	credentialPath  = regexp.MustCompile(`(?i)(?:--[\w-]*(?:token|secret)[\w-]*-(?:file|out)(?:=|[ \t]+)[^\s$<>]*[/\\][^\s$<>]*|[\w.-]+\.token|bearers\.json|credentials\.json|id_(?:rsa|ed25519)|\.net` + `rc)|(?:\.config|config|\$XDG_CONFIG_HOME|\$\{XDG_CONFIG_HOME\})[/\\](?:[\w.-]+[/\\])*tokens?\b`)
 	issue           = regexp.MustCompile(`#[0-9]+\b`)
 	markdownHeading = regexp.MustCompile(`^ {0,3}#{1,6}(?:[ \t]|$)`)
 	issueExceptions = regexp.MustCompile(`(?i)\{#[0-9]+\}|<(?:a|h[1-6])\b[^>]*\b(?:id|name)=["']?#[0-9]+[^>]*>|\]\((?:[^\s:/()]+/)*[^\s:/()]*#[0-9]+\)|(?:\b(?:[\w-]*color|background(?:-[\w-]+)?|(?:[\w-]+-)?border|fill|stroke)['"]?\s*[:=]\s*['"]?|\b(?:hex|colou?r)\s+)#(?:[0-9]{8}|[0-9]{6}|[0-9]{4}|[0-9]{3})\b`)
@@ -47,7 +44,7 @@ func isBlocking(detector string) bool {
 	}
 }
 
-func detectors(line string, patterns []pattern, goCalls []int) []string {
+func detectors(line string, patterns []pattern) []string {
 	var hits []string
 	for _, candidate := range []struct {
 		name string
@@ -95,7 +92,10 @@ func detectors(line string, patterns []pattern, goCalls []int) []string {
 	}
 	for _, match := range credentialPath.FindAllStringIndex(line, -1) {
 		start, end := match[0], match[1]
-		if !slices.Contains(goCalls, start) && !wordBefore(line, start) && !wordAfter(line, end) &&
+		if strings.EqualFold(line[start:end], "bearers.json") && !rootedPath(line[:start]) {
+			continue
+		}
+		if !codeToken(line, start, end) && !wordBefore(line, start) && !wordAfter(line, end) &&
 			(start == 0 || !strings.ContainsRune(".-", rune(line[start-1]))) &&
 			(end == len(line) || line[end] != '-') &&
 			(end == len(line) || line[end] != '.' || !wordAfter(line, end+1)) {
@@ -114,34 +114,6 @@ func detectors(line string, patterns []pattern, goCalls []int) []string {
 	}
 	slices.Sort(hits)
 	return slices.Compact(hits)
-}
-
-// goTokenCalls returns the zero-based byte offsets on each line where a bare
-// identifier starts a token method call. Scan the whole source so multiline
-// raw strings and block comments retain their lexical context.
-func goTokenCalls(source []byte) map[int][]int {
-	var calls map[int][]int
-	file := gotoken.NewFileSet().AddFile("", -1, len(source))
-	var lexer scanner.Scanner
-	lexer.Init(file, source, nil, 0)
-	previous := gotoken.ILLEGAL
-	for pos, kind, literal := lexer.Scan(); kind != gotoken.EOF; pos, kind, literal = lexer.Scan() {
-		bareIdentifier := kind == gotoken.IDENT && previous != gotoken.PERIOD
-		previous = kind
-		if !bareIdentifier {
-			continue
-		}
-		tail := source[file.Offset(pos)+len(literal):]
-		if !bytes.HasPrefix(tail, []byte(".Token(")) && !bytes.HasPrefix(tail, []byte(".token(")) {
-			continue
-		}
-		position := file.PositionFor(pos, false)
-		if calls == nil {
-			calls = make(map[int][]int)
-		}
-		calls[position.Line] = append(calls[position.Line], position.Column-1)
-	}
-	return calls
 }
 
 func allowedAddress(address netip.Addr) bool {
@@ -245,4 +217,30 @@ func wordAfter(line string, offset int) bool {
 
 func isWord(r rune) bool {
 	return r == '_' || unicode.IsLetter(r) || unicode.IsNumber(r)
+}
+
+// rootedPath reports whether the path-like text ending the prefix is absolute,
+// home-relative or drive-rooted, so placeholder and repository-relative paths
+// to the bearer store are not mistaken for a real one.
+func rootedPath(prefix string) bool {
+	field := prefix[strings.LastIndexAny(prefix, " \t\"'`(<=")+1:]
+	if field == "" || !strings.ContainsAny(field[len(field)-1:], `/\\`) {
+		return false
+	}
+	return field[0] == '/' || field[0] == '~' || len(field) > 2 && field[1] == ':' && unicode.IsLetter(rune(field[0]))
+}
+
+// codeToken reports whether a name-dot-token match is a Go-style identifier
+// access (dec.Token(), Decoder.Token) rather than a *.token filename: a call
+// with an open parenthesis, or a capitalised Token with no path separator
+// before it.
+func codeToken(line string, start, end int) bool {
+	match := line[start:end]
+	if !strings.HasSuffix(strings.ToLower(match), ".token") {
+		return false
+	}
+	if end < len(line) && line[end] == '(' {
+		return true
+	}
+	return strings.HasSuffix(match, ".Token") && (start == 0 || !strings.ContainsRune(`/\\`, rune(line[start-1])))
 }
