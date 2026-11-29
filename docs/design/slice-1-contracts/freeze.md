@@ -118,19 +118,6 @@ affected behaviour, including the security and attach paths.
 | --- | --- | --- |
 | Post-merge review C17: `validate` accepts `replayed: false`, `retry_after_seconds` on a non-`busy` envelope, and either 200 or 201 for an `ok` route | Resolved by slice-1-harness WP07. The envelope schema requires `replayed` to be `true` when present and allows `retry_after_seconds` only with `busy`. Validation checks each `ok` HTTP step against its operation's single Transport-table success status. WP07 required no frozen vector fixes. | https://github.com/kentonium3/agent-bus/issues/4 |
 
-## Notes for the freeze review
-
-- Confirm the fixture provider floor of `1.0.0` in Local operations and `cl-provider-floor`. The phase-4 conformance run establishes the real-provider floor.
-- Decide whether live-session confirmation via `agent-bus attach --conversation C --channel-nonce N` needs a positive harness vector before phase 4.
-- Decide whether to retain the reserved `seat_paused` and `handover_uncertain` values, delivery and obligation `handover` members, session and envelope `seat` members and Transport `wake` grant.
-- Confirm the `status/counters` Slice 1 cell reads `no (slice 5)`.
-- Confirm that the list of deferred features specifies cooperative cancellation of begun work.
-- Confirm the rebuilt Contents omit Handover and the catalogue count is 37.
-- Decide whether the restart floor `session_lease_floor` should be stored or computed.
-- Confirm that read timeouts return `bus_unreachable`, the long-poll margin equals `response_timeout_seconds`, and an already retired session returns `unchanged` before digest comparison.
-- Confirm R-19 returns the read command, R-17 returns `choice_required` with the operator as approver and R-02 uses `not_member`.
-- Confirm that “not held” means still `pending` and that the OI-46 media type check precedes size and authentication.
-
 ## Phase-4 contract changes (slice-1-harness)
 
 This section records the slice-1-harness contract changes and freeze-note dispositions with their reasons.
@@ -152,3 +139,16 @@ WP04 strengthens `rec-ack-nonce-lost` in `vectors/cli-recovery.json` (lead appro
 checks that the candidate file is absent before acknowledgement replay and holds
 the retained nonce with owner-only permissions after replay. These checks cover
 the two harness limits above.
+
+## Notes for the freeze review
+
+- Confirm the fixture provider floor of `1.0.0` in Local operations and `cl-provider-floor`. The phase-4 conformance run establishes the real-provider floor.
+- Decide whether live-session confirmation via `agent-bus attach --conversation C --channel-nonce N` needs a positive harness vector before phase 4.
+- Decide whether to retain the reserved `seat_paused` and `handover_uncertain` values, delivery and obligation `handover` members, session and envelope `seat` members and Transport `wake` grant.
+- Confirm the `status/counters` Slice 1 cell reads `no (slice 5)`.
+- Confirm that the list of deferred features specifies cooperative cancellation of begun work.
+- Confirm the rebuilt Contents omit Handover and the catalogue count is 37.
+- Decide whether the restart floor `session_lease_floor` should be stored or computed.
+- Confirm that read timeouts return `bus_unreachable`, the long-poll margin equals `response_timeout_seconds`, and an already retired session returns `unchanged` before digest comparison.
+- Confirm R-19 returns the read command, R-17 returns `choice_required` with the operator as approver and R-02 uses `not_member`.
+- Confirm that “not held” means still `pending` and that the OI-46 media type check precedes size and authentication.
