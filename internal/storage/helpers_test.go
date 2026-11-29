@@ -3,7 +3,6 @@ package storage
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"testing"
 	"time"
 
@@ -29,9 +28,6 @@ func TestReservationReadAfterReopenAndReplay(t *testing.T) {
 	store, err := Create(root, Meta{Hat: "example", BusOrigin: "https://bus.example.test"}, nil, func(*Store, *Tx) error {
 		return nil
 	})
-	if errors.Is(err, contract.ErrNotBuilt) {
-		t.Skip("storage is still the WP03 stub")
-	}
 	if err != nil {
 		t.Fatal(err)
 	}

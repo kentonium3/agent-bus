@@ -26,12 +26,25 @@ listening() {
     '
 }
 
-empty_location() {
-    [ ! -L "$1" ] || return 1
-    [ -e "$1" ] || return 0
-    [ -d "$1" ] || return 1
-    entry=$(find "$1/." ! -name . -prune -print -quit) || return 1
-    [ -z "$entry" ]
+lexical_absolute() {
+    case $1 in /*) rest=$1 ;; *) rest=$base_dir/$1 ;; esac
+    path=
+    while [ -n "$rest" ]; do
+        component=${rest%%/*}
+        case $component in
+            ''|.) ;;
+            ..) path=${path%/*} ;;
+            *) path=$path/$component ;;
+        esac
+        case $rest in */*) rest=${rest#*/} ;; *) rest= ;; esac
+    done
+    printf '%s\n' "${path:-/}"
+}
+
+# Keep the output newline until after command substitution so pathnames
+# that end with a newline are compared without truncation.
+physical_directory() {
+    CDPATH= cd -P "$1" && pwd -P && printf '.'
 }
 
 bin= root= hat= port= dry_run=0 guards=0 guard_ports=0
@@ -73,14 +86,23 @@ done
 case $bin in /*) ;; *) bin=./$bin ;; esac
 [ -f "$bin" ] && [ -x "$bin" ] || usage
 [ "$hat" != personal ] || refuse 'the personal hat is excluded'
+base_dir=$(physical_directory .) || refuse 'could not resolve the working directory'
+base_dir=${base_dir%??}
 while [ "$root" != / ] && [ "${root%/}" != "$root" ]; do root=${root%/}; done
 case $root in
     /*) ;;
-    *) base_dir=$(pwd -P) || refuse 'could not resolve the root'; root=$base_dir/$root ;;
+    *) root=$base_dir/$root ;;
 esac
-work=$root.live-check
-empty_location "$root" || refuse 'the root already exists and is not empty'
-empty_location "$work" || refuse 'the work directory already exists and is not empty'
+[ ! -e "$root" ] && [ ! -L "$root" ] || refuse 'the root already exists'
+parent=${root%/*}
+parent=${parent:-/}
+[ -d "$parent" ] && [ ! -L "$parent" ] || refuse 'the root parent must be an existing directory'
+parent=$(physical_directory "$parent") || refuse 'could not resolve the root parent'
+parent=${parent%??}
+root=${parent%/}/${root##*/}
+[ ! -e "$root" ] && [ ! -L "$root" ] || refuse 'the root already exists'
+controller=$root/controller
+work=$root/work
 if [ "$dry_run" -eq 0 ] && { [ "$guards" -eq 0 ] || [ "$guard_ports" -eq 0 ]; }; then
     refuse 'a real run needs at least one --guard and one --guard-port'
 fi
@@ -91,9 +113,18 @@ preflight_guards() {
     while [ "$#" -gt 0 ]; do
         case $1 in
             --guard)
-                if [ "$dry_run" -eq 0 ] && [ ! -e "$2" ] && [ ! -L "$2" ]; then
+                if [ -d "$2" ]; then
+                    guard=$(physical_directory "$2") || refuse 'could not resolve a guard path'
+                elif [ -e "$2" ]; then
+                    guard=$(realpath -e -- "$2" && printf '.') || refuse 'could not resolve a guard path'
+                elif [ "$dry_run" -eq 0 ]; then
                     refuse 'a guard path does not exist'
+                else
+                    guard=$(lexical_absolute "$2" && printf '.')
                 fi
+                guard=${guard%??}
+                case $root/ in "${guard%/}/"*) refuse 'the root overlaps a guard path' ;; esac
+                case $guard/ in "$root/"*) refuse 'the root overlaps a guard path' ;; esac
                 ;;
             --guard-port)
                 [ "$port" != "$2" ] || refuse 'the requested port is a guard port'
@@ -111,12 +142,13 @@ note='note: start-launch-boundary moved to slice 4; this check needs no launch a
 if [ "$dry_run" -eq 1 ]; then
     cat <<'DRY_RUN'
 For each command, use the named actor's private config and state directories.
+Use <root>/controller for the controller and <root>/work for all work files.
 Prefix it with XDG_CONFIG_HOME=<work>/<actor>/config XDG_STATE_HOME=<work>/<actor>/state.
 Save each command's JSON in <work>/steps/NN-<name>.json.
-01 operator: controller configure --root <root> --hat <hat> --origin https://127.0.0.1:<port> --listen 127.0.0.1:<port> --json
-02 operator: controller run --root <root> --json (background; wait up to 15 s for the port)
-03 operator, lead, worker: install configure --origin <origin> --hat <hat> --machine live-check --trust-root-file <root>/trust-root.crt --json
-   Operator also passes --operator-bearer-file <root>/operator.bearer.
+01 operator: controller configure --root <root>/controller --hat <hat> --origin https://127.0.0.1:<port> --listen 127.0.0.1:<port> --json
+02 operator: controller run --root <root>/controller --json (background; wait up to 15 s for the port)
+03 operator, lead, worker: install configure --origin <origin> --hat <hat> --machine live-check --trust-root-file <root>/controller/trust-root.crt --json
+   Operator also passes --operator-bearer-file <root>/controller/operator.bearer.
 04 operator, once per lead and worker: identity issue --max-registrations 1 --expires-in-seconds 600 --secret-out <work>/<actor>/registration.secret --json
 05 lead and worker: identity register --registration-secret-file <work>/<actor>/registration.secret --provider claude_code --model generic-model --json
 06 operator: project configure --project live-check --create --json
@@ -144,9 +176,9 @@ DRY_RUN
 fi
 
 umask 077
-mkdir -p -- "$work" || refuse 'could not create the work directory'
-chmod 700 -- "$work" || refuse 'could not secure the work directory'
-mkdir -- "$work/evidence" "$work/steps" "$work/operator" "$work/lead" "$work/worker" || exit 2
+mkdir -- "$root" || refuse 'could not create the scratch root'
+mkdir -- "$controller" "$work" || refuse 'could not create the controller and work directories'
+mkdir -- "$work/evidence" "$work/steps" "$work/operator" "$work/lead" "$work/worker" || refuse 'could not create the work subdirectories'
 evidence=$work/evidence
 pid=
 before_ready=0
@@ -174,7 +206,6 @@ write_guards() {
         fi
         shift 2
     done
-    rm -- "$manifest.raw"
 }
 
 guard_section() {
@@ -275,10 +306,10 @@ field() {
 origin=https://127.0.0.1:$port
 export_file=$work/export.json
 body_file=$work/body.txt
-step 01 configure operator controller configure --root "$root" --hat "$hat" --origin "$origin" --listen "127.0.0.1:$port"
+step 01 configure operator controller configure --root "$controller" --hat "$hat" --origin "$origin" --listen "127.0.0.1:$port"
 run_reply=$work/steps/02-run.json
 XDG_CONFIG_HOME="$work/operator/config" XDG_STATE_HOME="$work/operator/state" \
-    "$bin" controller run --root "$root" --json > "$run_reply" 2> "$work/controller.log" &
+    "$bin" controller run --root "$controller" --json > "$run_reply" 2> "$work/controller.log" &
 pid=$!
 elapsed=0
 while :; do
@@ -293,10 +324,10 @@ while :; do
 done
 
 step 03 install-operator operator install configure --origin "$origin" --hat "$hat" --machine live-check \
-    --trust-root-file "$root/trust-root.crt" --operator-bearer-file "$root/operator.bearer"
+    --trust-root-file "$controller/trust-root.crt" --operator-bearer-file "$controller/operator.bearer"
 for member in lead worker; do
     step 03 "install-$member" "$member" install configure --origin "$origin" --hat "$hat" --machine live-check \
-        --trust-root-file "$root/trust-root.crt"
+        --trust-root-file "$controller/trust-root.crt"
 done
 for member in lead worker; do
     step 04 "issue-$member" operator identity issue --max-registrations 1 --expires-in-seconds 600 \

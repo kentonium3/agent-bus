@@ -113,6 +113,12 @@ func reconfigure(root, path string, requested endpoint, families []storage.Famil
 	if err := decodeMachine(raw, endpointShape, &ep); err != nil {
 		return ep, "", "", err
 	}
+	for _, path := range []*string{&ep.TrustRoot, &ep.Certificate, &ep.PrivateKey} {
+		*path, err = platform.FromContractPath(*path)
+		if err != nil {
+			return ep, "", "", contract.Refuse(contract.CodeStateConflict)
+		}
+	}
 	if ep.Hat != requested.Hat || ep.Origin != requested.Origin {
 		return ep, "", "", contract.Refuse(contract.CodeStateConflict)
 	}
@@ -132,7 +138,7 @@ func reconfigure(root, path string, requested endpoint, families []storage.Famil
 		return ep, id, contract.CodeUnchanged, nil
 	}
 	ep.Listen = requested.Listen
-	raw, err = json.Marshal(ep)
+	raw, err = marshalEndpoint(ep)
 	if err != nil {
 		return ep, "", "", err
 	}
@@ -141,9 +147,9 @@ func reconfigure(root, path string, requested endpoint, families []storage.Famil
 
 func configureRoot(root, endpointFile, bearerFile string, ep endpoint, families []storage.Family, first operatorWriter) (id string, err error) {
 	// Check the machine-file shape before creating the root or generating keys.
-	raw, err := json.Marshal(ep)
+	raw, err := marshalEndpoint(ep)
 	if err != nil {
-		return "", err
+		return "", unsafeLocation("root")
 	}
 	if _, refusal := contract.Decode(raw, endpointShape); refusal != nil {
 		return "", unsafeLocation("root")
@@ -210,6 +216,16 @@ func configureRoot(root, endpointFile, bearerFile string, ep endpoint, families 
 	}
 	created = append(created, endpointFile)
 	return id, platform.WriteAtomic(endpointFile, append(raw, '\n'), 0600)
+}
+
+func marshalEndpoint(ep endpoint) ([]byte, error) {
+	for _, path := range []*string{&ep.TrustRoot, &ep.Certificate, &ep.PrivateKey} {
+		*path = platform.ToContractPath(*path)
+		if _, err := platform.FromContractPath(*path); err != nil {
+			return nil, err
+		}
+	}
+	return json.Marshal(ep)
 }
 
 func readOwnerFile(path string) ([]byte, error) {
