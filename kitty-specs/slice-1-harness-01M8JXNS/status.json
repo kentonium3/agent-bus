@@ -29,6 +29,9 @@
       "last_event_id": "01M8K20Z7PR904S4AXMRTZSSSE",
       "last_transition_at": "2026-11-29T07:06:33.078734+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "T001-T006 complete. Lane commit 3cb026d includes the 54-entry pre-refactor baseline, negative control, timing evidence and pending-reason audit. Focused tests: 265 cases across 7 packages. Full suite: 465 across 13 packages. Vet, build, offline validation and hygiene passed."
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 2271691,
