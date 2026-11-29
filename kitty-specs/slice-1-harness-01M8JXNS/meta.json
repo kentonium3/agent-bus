@@ -1,4 +1,19 @@
 {
+  "acceptance_history": [
+    {
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-11-29T07:59:22.073447+00:00",
+      "accepted_by": "kgale",
+      "accepted_from_commit": "23744cb080fefc120e95a167a1b7b9a8f0caff6b",
+      "path_conventions_waived": {
+        "reason": "Go repository: code lives in cmd/ and internal/, tests are colocated *_test.go files; same waiver as slice-1-contracts-01M8HWBH. Path-convention remap deferred to phase 4."
+      }
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-11-29T07:59:22.073447+00:00",
+  "accepted_by": "kgale",
+  "accepted_from_commit": "23744cb080fefc120e95a167a1b7b9a8f0caff6b",
   "coordination_branch": "kitty/mission-slice-1-harness-01M8JXNS",
   "create_return_branch": "feat/slice-1-harness",
   "created_at": "2026-11-29T05:50:32.732540+00:00",
