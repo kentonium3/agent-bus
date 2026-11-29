@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:op.governance.plan.request:1",
+  "title": "governance.plan request body, version 1",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "export": {
+      "$ref": "urn:agent-bus:contract:input.governance-export:1"
+    }
+  },
+  "required": [
+    "schema_version",
+    "export"
+  ],
+  "additionalProperties": false
+}
