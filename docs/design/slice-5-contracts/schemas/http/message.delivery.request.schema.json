@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:op.message.delivery.request:1",
+  "title": "message.delivery request query, version 1",
+  "type": "object",
+  "properties": {
+    "message": {
+      "type": "string",
+      "pattern": "^m-[0-9a-z]{26}$"
+    }
+  },
+  "required": [
+    "message"
+  ],
+  "additionalProperties": false
+}
