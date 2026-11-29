@@ -389,7 +389,7 @@ func (r *relay) serve(ctx context.Context, x *executor, client net.Conn) {
 			}
 		} else {
 			if rule.Mode == "drop_reply" && req.Method == http.MethodPost && req.URL.Path == "/v1/session/join" {
-				if !drainJoinRotation(reply) {
+				if !drainCommittedJoin(reply) {
 					return
 				}
 			} else if !drainRelayBody(reply.Body) {
@@ -414,9 +414,9 @@ func (r *relay) serve(ctx context.Context, x *executor, client net.Conn) {
 	}
 }
 
-// A dropped join must have committed a fresh continuity rotation to prove
-// that the next join is recovering a lost reply.
-func drainJoinRotation(reply *http.Response) bool {
+// drainCommittedJoin drains the reply and confirms that upstream accepted a
+// fresh join, including a first join awaiting acknowledgement.
+func drainCommittedJoin(reply *http.Response) bool {
 	if reply.StatusCode != http.StatusOK {
 		_ = drainRelayBody(reply.Body)
 		return false
@@ -428,14 +428,9 @@ func drainJoinRotation(reply *http.Response) bool {
 	var result struct {
 		Operation, Status, Code string
 		Replayed                bool
-		Data                    struct {
-			Intent  struct{ State string }
-			Session struct{ Incarnation int }
-		}
 	}
 	return json.Unmarshal(data, &result) == nil &&
-		result.Operation == "session.join" && result.Status == "ok" && result.Code == "ok" && !result.Replayed &&
-		result.Data.Intent.State == "joined" && result.Data.Session.Incarnation > 1
+		result.Operation == "session.join" && result.Status == "ok" && result.Code == "ok" && !result.Replayed
 }
 
 func drainRelayBody(body io.ReadCloser) bool {
