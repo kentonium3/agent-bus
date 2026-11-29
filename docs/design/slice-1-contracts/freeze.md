@@ -163,6 +163,7 @@ the two harness limits above.
 | CR-4 | Roster idle time | Keep `idle_since` in memory and reset it at restart. | The frozen session record has no durable idle timestamp. |
 | CR-5 | Identity vectors and index | `id-register-other-bearer` asserts the opaque 401 for valid operator and base bearers and checks registration uses. | Verify the registration route discloses no bearer-kind distinction. |
 | CR-6 | Choice `command` length | `$defs/choice/properties/command` maxLength rises from 300 to 400. The longest composed menu command is 324 characters (conversation 128, project 48, role 48, intent 28 plus the fixed text), so 400 leaves headroom. | The composed menu command must always fit its schema. |
+| CR-7 | Vector `rec-rejoin-rotation-lost`, step 6 actor | The actor changes from `worker3` to `worker`. | Step 6 reads the worker's own conversation after the worker's rotation recovery (see the vector title), so its actor must be the worker; `worker3` has no CLI state in `team_cli`. Lead approval 2026-11-29. |
 
 Implementation decision: a rejoin supersedes pending join intents in the same conversation, so a later acknowledge cannot mint a second live session. The surfaces text is silent on this and no vector contradicts it.
 

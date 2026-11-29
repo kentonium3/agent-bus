@@ -17,11 +17,11 @@ go run ./internal/buildgate/vectorgate --bin bin/agent-bus --select all-ci docs/
 
 | selected | passed | product failures | harness gaps |
 |---|---|---|---|
-| 210 | 209 | 1 | 0 |
+| 210 | 210 | 0 | 0 |
 
-Runner totals: passed 209, failed 1, pending 0, total 210.
+Runner totals: passed 210, failed 0, pending 0, total 210.
 
-Earlier runs on the same day, for the record: baseline before the WP15 fixes 208 passed, 2 failures (`rec-rejoin-rotation-lost`, `cli-interrupted`), 0 gaps; after the first fix pass 209 passed, 1 failure. `hc-too-large` failed in 6 of 20 isolated runs before the fix and in 0 of 20 after it.
+Earlier runs on the same day, for the record: baseline before the WP15 fixes 208 passed, 2 failures (`rec-rejoin-rotation-lost`, `cli-interrupted`), 0 gaps; after the first fix pass 209 passed, 1 failure (the frozen-vector actor, closed by CR-7); final run 210 passed. `hc-too-large` failed in 6 of 20 isolated runs before the fix and in 0 of 20 after it.
 
 ## Harness gaps
 
@@ -32,9 +32,7 @@ None. No vector is pending, so there is no pending reason to record. `id-registe
 
 ## Product failures
 
-| id | file | step | owner | disposition |
-|---|---|---|---|---|
-| `rec-rejoin-rotation-lost` | `vectors/cli-recovery.json` | `/vectors/0/steps/6` | frozen vector (lead ruling needed) | Open. The CLI now returns the replayed `ok` join (step 5 passes). Step 6 is a `message read` by actor `worker3`, which has no CLI state in the `team_cli` fixture, so the CLI answers `credential_missing`. Every other step in the vector uses actor `worker`. With the step's actor changed to `worker` in a scratch copy of the package, the vector passes. The frozen vector needs a contract change, not a product change. |
+None. `rec-rejoin-rotation-lost` step 6 named actor `worker3`, which has no CLI state in `team_cli`; CR-7 (lead approval 2026-11-29) changed it to `worker`.
 
 ## Not in CI
 
@@ -46,7 +44,6 @@ Signed off by the orchestrator's rehearsal run: `lx-expired-before-sweep`, `st-r
 - Done criterion 2, after the harness mission merges (orchestrator).
 - The 4 rehearsals (orchestrator).
 - A real `scripts/live-check.sh` run with `--guard` and `--guard-port` evidence (orchestrator). WP15 ran the script only with `--dry-run` and on refusal paths.
-- The `rec-rejoin-rotation-lost` step 6 actor, above.
 
 ## Size and module evidence
 
@@ -114,7 +111,7 @@ See the size table above: every one of the 15 gated components is at or below it
 
 ### Vectors
 
-209 of 210 CI vectors pass, 0 harness gaps, 1 open item (`rec-rejoin-rotation-lost` step 6, a frozen-vector actor, see "Product failures"). Open sign-off rows are listed above.
+210 of 210 CI vectors pass, 0 harness gaps, 0 product failures. CR-7 is a one-value vector change (`rec-rejoin-rotation-lost` step 6 actor). Open sign-off rows are listed above.
 
 ### Live check
 
