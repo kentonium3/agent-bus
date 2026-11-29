@@ -46,8 +46,8 @@ requires reading them.
 | `schemas/local/*.schema.json` | Machine files: client configuration, bearer store, attempt record, the bus root's endpoint file, the per-conversation wake configuration. |
 | `schemas/vector.schema.json` | The format of every file under `vectors/`. |
 | `vectors/fixtures/*.json` | Four setups the vectors start from. |
-| `vectors/fixtures/store-slice1.db` | Format-1 store fixture for the slice-2 migration rehearsal (added with its generation recipe). |
-| `vectors/*.json` | 26 suite files, 26 suites and 258 vectors. |
+| `vectors/fixtures/store-slice1.db`, `vectors/fixtures/store-slice1.README` | Format-1 store fixture and its generation recipe, checksum and record IDs. |
+| `vectors/*.json` | 27 suites and 259 vectors. |
 | `../slice-4-contracts/` | The deferred headless-launch package (seats, handover, terminal backend), moved out of slice 1 |
 
 ## What a test runs against

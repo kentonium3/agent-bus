@@ -231,6 +231,7 @@ st-f
 st-format-2-unknown-member
 st-g
 st-lockout-record
+st-migrate-slice1
 st-newer-format-3
 st-older-format
 st-program-record

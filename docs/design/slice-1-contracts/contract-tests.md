@@ -524,3 +524,11 @@ File `vectors/store.json`, surface `store`, default setup `team`.
 | `st-program-record` | A governance/programs record survives strict reopen | none | D8, R1-1 |
 | `st-exception-record` | A governance/exceptions record survives strict reopen | none | D8, R1-1 |
 | `st-lockout-record` | A identity/lockouts record survives strict reopen | none | D8, R1-1 |
+
+### Offline migration of the slice-1 store
+
+File `vectors/store-migrate.json`, surface `store`, default setup `root`.
+
+| Vector | What the test asserts | Codes asserted | Cites |
+|---|---|---|---|
+| `st-migrate-slice1` | Migrate the checksummed slice-1 store offline from format 1 to 2. After strict reopen, the pending delivery and open obligation are unchanged at their original keys. | `ok` | FR-021, R1-3, N2-5 |
