@@ -9,6 +9,9 @@ requirement_refs:
 planning_base_branch: feat/slice-1-walking-skeleton
 merge_target_branch: feat/slice-1-walking-skeleton
 branch_strategy: Planning artifacts for this mission were generated on feat/slice-1-walking-skeleton. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/slice-1-walking-skeleton unless the human explicitly redirects the landing branch.
+base_branch: kitty/mission-slice-1-walking-skeleton-01M8JYFF
+base_commit: a785d39ff07c98ddd05fd43154a438ea8b31f801
+created_at: '2026-11-29T11:07:18.338970+00:00'
 subtasks:
 - T083
 - T084
