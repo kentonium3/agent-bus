@@ -1,7 +1,7 @@
 {
-  "event_count": 7,
-  "last_event_id": "01M8K171WXYYETJNTQD4ZP1PJ9",
-  "materialized_at": "2026-11-29T06:52:23.837682+00:00",
+  "event_count": 8,
+  "last_event_id": "01M8K1721Y4MCANRBXXH1FXD2D",
+  "materialized_at": "2026-11-29T06:52:23.998772+00:00",
   "mission_number": "",
   "mission_slug": "slice-1-harness-01M8JXNS",
   "mission_type": "software-dev",
@@ -15,7 +15,7 @@
     "for_review": 0,
     "in_progress": 0,
     "in_review": 0,
-    "planned": 7
+    "planned": 8
   },
   "work_packages": {
     "WP01": {
@@ -66,6 +66,13 @@
       "lane": "planned",
       "last_event_id": "01M8K171WXYYETJNTQD4ZP1PJ9",
       "last_transition_at": "2026-11-29T06:52:23.837682+00:00"
+    },
+    "WP08": {
+      "actor": "finalize-tasks",
+      "force_count": 0,
+      "lane": "planned",
+      "last_event_id": "01M8K1721Y4MCANRBXXH1FXD2D",
+      "last_transition_at": "2026-11-29T06:52:23.998772+00:00"
     }
   }
 }
