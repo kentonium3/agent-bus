@@ -316,3 +316,36 @@ without exercising what it claims) counts as likely in normal use.
 No finding was rejected. Out of scope as before: no fake terminal; `rule_sweep_hold`,
 `fault_injector`, `reboot_client` and `attempt_files_assert` are not built, and the four
 `ci: false` vectors stay pending (agent-bus#8).
+
+### Post-plan round 2 (lead ruling 2026-11-29)
+
+Reviewer: Codex, model gpt-6.2-astra, reasoning max, 2026-11-29 (round 2 of 2; verdict
+Revise: 8 round-1 items still open, 4 new findings). The review cap is reached, so there is
+no round 3. Lead ruling: every still-open and new finding becomes an acceptance criterion
+on the owning WP, because each is a false-green path, except the two items marked note.
+
+| Item | Round-2 finding | Lands as | Where |
+|---|---|---|---|
+| 1 | Rotation copy reaches incarnation 2 even if the reply gets through | Criterion | WP10: the copy requires evidence that the restarted attach's join committed upstream and its reply was dropped; a control where the reply gets through fails |
+| 2 | WP10 reads back only the runner's own writes | Criterion | WP09 seeds a known record in the stub's `store.db` and reports it on each start; WP10 reads it after stop, updates it, and the restarted stub reports the update; wrong-value control fails |
+| 6 | `partial_write` passes if the relay drains the body | Criterion | WP02: paced client; the relay closes at `after_bytes` while the rest is withheld; a draining relay fails |
+| 8 | `consent_pending` never handshakes | Criterion | WP04: return on configuration read in that mode, immediately for mode-only setup; instruction text validated on receipt before the nonce promise is released |
+| 9 | Identity check misses `consent_pending` configurations | Criterion | WP04: identity checked at each accepted configuration and on `attach_restart`; wrong-command control in pending mode |
+| 10 | Candidate written in the uncertain attempt satisfies the check | Criterion | WP04: `channel_candidate_assert` checks absence before replay, then nonce and owner-only mode after; control CLI that skips the replay write fails |
+| 12 | Only the stub proves rejoin overlap | Criterion | WP11: the package requires observed overlap in the mission-A run (serialised control fails) and authenticates each rotated session from a fresh CLI process with the same actor home |
+| 13 | Migration literals are already canonical | Criterion | WP06: noncanonical `raw_text` control, reopened bytes equal the original input |
+| 15 | `cl-run` expects `os:windows` on Windows | Criterion in WP09 (the stub self-test runs `cl-run` in Windows CI); note in WP04 and WP10 | Slice 1 supports Linux only |
+| New | Report coverage: `root` has no row; omitted CI vectors can be missed | Criterion | WP10 (all 213 ids exactly once, 209 CI graded, 4 named rehearsals pending on Linux, `root` inferred from named passes); WP09 (graded ids appear once, `root` inferred) |
+| New | Relay counter stuck at zero passes | Criterion | WP02: several unarmed requests over one managed TLS connection, exact count after reset |
+| New | Global double counter; failure receipt never bound | Criterion | WP05: two interleaved keys with per-key counts; the failure receipt is consumed by a later step |
+| New | `store.db` symlink can redirect a write | Note | WP06: the harness opens stores only under temp roots it created; WP06 refuses a root outside the harness temp area |
+| 3 (closed) | Remark: keep the 54-reason snapshot to the pre-extension registry | Note | WP01 |
+
+Coordination rules added at tasks (lead, 2026-11-29): only the four approved contract
+changes may touch `docs/design/slice-1-contracts` (vector schema arguments with README
+rows; C17 schema and status check, with no vector fix - a WP that finds one stops and
+reports; our freeze.md rows and the `Phase-4 contract changes (slice-1-harness)` section;
+README N2/N3 and the `cli-join.json` N5 note). WP04 therefore no longer edits
+`rec-ack-nonce-lost` in `cli-recovery.json`, and WP07 owns no vector file; wiring the two
+new steps into `rec-ack-nonce-lost` needs a separate lead approval. WP10 records the
+cross-mission re-run of `validate` and the C15 test by whichever mission merges second.
