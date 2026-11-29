@@ -158,10 +158,10 @@
       "criterion_id": "FR-016",
       "description": "Verify FR-016 is satisfied",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "evidence": "WP04+WP08 approved; README.md fake_provider_assert row states most recent provider; lane-j go test -count=1 ./... green 2026-11-29: TestProvider/TestFakeProviderAssertMostRecent",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-11-29T07:59:03.850486+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     },
     {
