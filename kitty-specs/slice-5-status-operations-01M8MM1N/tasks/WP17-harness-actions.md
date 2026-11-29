@@ -10,13 +10,16 @@ requirement_refs:
 - SC-002
 planning_base_branch: feat/slice-5-status-operations
 merge_target_branch: feat/slice-5-status-operations
-branch_strategy: Planning artifacts for this mission were generated on feat/slice-5-status-operations. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes
-  must merge back into feat/slice-5-status-operations unless the human explicitly redirects the landing branch.
+branch_strategy: Planning artifacts for this mission were generated on feat/slice-5-status-operations. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/slice-5-status-operations unless the human explicitly redirects the landing branch.
+base_branch: kitty/mission-slice-5-status-operations-01M8MM1N
+base_commit: 9bf343eb79448a968d9f25f5563ed2a3e4635eba
+created_at: '2026-11-29T23:10:43.633037+00:00'
 subtasks:
 - T075
 - T076
 - T077
 - T078
+agent: codex
 history: []
 agent_profile: implementer-ivan
 authoritative_surface: internal/contracttest/run/
@@ -31,7 +34,6 @@ owned_files:
 role: implementer
 tags: []
 tracker_refs: []
-agent: codex
 ---
 
 # WP17: contract-test harness actions for slice 5: counter wait, aged store_write, snapshot and file inspection, log capture
