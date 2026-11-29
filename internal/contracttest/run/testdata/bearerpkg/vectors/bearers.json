@@ -1,0 +1,1807 @@
+{
+  "schema_version": 1,
+  "suite": "bearers",
+  "title": "Shared bearer-store continuity",
+  "surface": "cli",
+  "setup": "team_cli",
+  "vectors": [
+    {
+      "id": "bearer-concurrent-rejoin",
+      "title": "Concurrent continuity rejoins",
+      "cites": [
+        "surfaces.md"
+      ],
+      "steps": [
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "session",
+              "join",
+              "--conversation",
+              "example-conv-worker-b",
+              "--project",
+              "example-project",
+              "--role",
+              "worker",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000086",
+                  "state": "awaiting_acknowledgement",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "worker"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Acknowledge the presented instructions",
+                    "command": "agent-bus governance acknowledge --conversation example-conv-worker-b --intent j-example0000000000000000086 --digest 0000000000000000000000000000000000000000000000000000000000000010",
+                    "approver": "agent"
+                  }
+                ],
+                "policy": {
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000010",
+                  "policy": {
+                    "schema_version": 1,
+                    "project": "example-project",
+                    "role": {
+                      "role": "worker",
+                      "limit": 3,
+                      "capacity": 2,
+                      "needs_approval": false,
+                      "instructions": "Example worker instructions.",
+                      "grants": [
+                        "send",
+                        "respond",
+                        "work",
+                        "observe",
+                        "wake",
+                        "reconcile"
+                      ]
+                    },
+                    "expiry": {
+                      "session_lease_seconds": 6,
+                      "heartbeat_seconds": 2,
+                      "retirement_seconds": 12,
+                      "observation_interval_seconds": 2,
+                      "handover_lease_seconds": 4,
+                      "join_intent_seconds": 120,
+                      "launch_join_seconds": 4,
+                      "stall_not_begun_seconds": 8
+                    }
+                  }
+                },
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "bind": {
+              "/data/intent/id": "worker.intent.b"
+            },
+            "vars": {
+              "/data/policy/digest": "worker.digest"
+            },
+            "templates": {
+              "/data/choices/0/command": "agent-bus governance acknowledge --conversation example-conv-worker-b --intent {worker.intent.b} --digest {worker.digest}"
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "governance",
+              "acknowledge",
+              "--conversation",
+              "example-conv-worker-b",
+              "--intent",
+              "j-example0000000000000000118",
+              "--digest",
+              "0000000000000000000000000000000000000000000000000000000000000010",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/6": "worker.intent.b",
+            "/cli/argv/8": "worker.digest"
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.governance.acknowledge.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.acknowledge",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000118",
+                  "state": "joined",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "worker"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "session": {
+                  "id": "s-example0000000000000000119",
+                  "agent": "a-example0000000000000000008",
+                  "conversation_ref": "example-conv-worker-b",
+                  "project": "example-project",
+                  "role": "worker",
+                  "state": "idle",
+                  "presence": "idle",
+                  "lease_deadline": "2000-01-01T00:00:00.000Z",
+                  "retire_deadline": null,
+                  "incarnation": 1,
+                  "seat": null,
+                  "last_notified_at": null
+                },
+                "acknowledgement": {
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000010",
+                  "state": "current",
+                  "acknowledged_at": "2000-01-01T00:00:00.000Z"
+                }
+              },
+              "next_step": null,
+              "warnings": [
+                {
+                  "code": "wake_not_observed",
+                  "message": "No wake readiness has been observed for this session yet; it is not eligible for wake-dependent work until it is."
+                }
+              ],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline",
+              "/data/session/lease_deadline",
+              "/data/acknowledgement/acknowledged_at"
+            ],
+            "bind": {
+              "/data/session/id": "worker.session.b"
+            },
+            "vars": {
+              "/data/intent/id": "worker.intent.b",
+              "/data/session/agent": "worker.agent",
+              "/data/acknowledgement/digest": "worker.digest"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "worker"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "wait",
+            "args": {
+              "seconds": 8
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "background",
+            "args": {
+              "name": "rejoin-a",
+              "steps": [
+                {
+                  "cli": {
+                    "actor": "worker",
+                    "argv": [
+                      "agent-bus",
+                      "session",
+                      "join",
+                      "--conversation",
+                      "example-conv-worker",
+                      "--project",
+                      "example-project",
+                      "--role",
+                      "worker",
+                      "--json"
+                    ]
+                  },
+                  "expect": {
+                    "schema": "urn:agent-bus:contract:cli.session.join.response:1",
+                    "body": {
+                      "schema_version": 1,
+                      "operation": "session.join",
+                      "status": "ok",
+                      "code": "ok",
+                      "message": "The operation completed.",
+                      "data": {
+                        "intent": {
+                          "id": "j-example0000000000000000100",
+                          "state": "joined",
+                          "scope": {
+                            "project": "example-project",
+                            "role": "worker"
+                          },
+                          "deadline": "2000-01-01T00:00:00.000Z",
+                          "launch_id": null
+                        },
+                        "choices": [],
+                        "policy": null,
+                        "session": {
+                          "id": "s-example0000000000000000023",
+                          "agent": "a-example0000000000000000008",
+                          "conversation_ref": "example-conv-worker",
+                          "project": "example-project",
+                          "role": "worker",
+                          "state": "idle",
+                          "presence": "idle",
+                          "lease_deadline": "2000-01-01T00:00:00.000Z",
+                          "retire_deadline": null,
+                          "incarnation": 2,
+                          "seat": null,
+                          "last_notified_at": null
+                        }
+                      },
+                      "next_step": null,
+                      "warnings": [],
+                      "exclusions": []
+                    },
+                    "ignore": [
+                      "/data/intent/deadline",
+                      "/data/session/lease_deadline"
+                    ],
+                    "bind": {
+                      "/data/intent/id": "worker.rejoin.a"
+                    },
+                    "vars": {
+                      "/data/session/id": "worker.session",
+                      "/data/session/agent": "worker.agent"
+                    },
+                    "exit": 0
+                  },
+                  "label": "rejoin-a"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "background",
+            "args": {
+              "name": "rejoin-b",
+              "steps": [
+                {
+                  "cli": {
+                    "actor": "worker",
+                    "argv": [
+                      "agent-bus",
+                      "session",
+                      "join",
+                      "--conversation",
+                      "example-conv-worker-b",
+                      "--project",
+                      "example-project",
+                      "--role",
+                      "worker",
+                      "--json"
+                    ]
+                  },
+                  "expect": {
+                    "schema": "urn:agent-bus:contract:cli.session.join.response:1",
+                    "body": {
+                      "schema_version": 1,
+                      "operation": "session.join",
+                      "status": "ok",
+                      "code": "ok",
+                      "message": "The operation completed.",
+                      "data": {
+                        "intent": {
+                          "id": "j-example0000000000000000100",
+                          "state": "joined",
+                          "scope": {
+                            "project": "example-project",
+                            "role": "worker"
+                          },
+                          "deadline": "2000-01-01T00:00:00.000Z",
+                          "launch_id": null
+                        },
+                        "choices": [],
+                        "policy": null,
+                        "session": {
+                          "id": "s-example0000000000000000023",
+                          "agent": "a-example0000000000000000008",
+                          "conversation_ref": "example-conv-worker-b",
+                          "project": "example-project",
+                          "role": "worker",
+                          "state": "idle",
+                          "presence": "idle",
+                          "lease_deadline": "2000-01-01T00:00:00.000Z",
+                          "retire_deadline": null,
+                          "incarnation": 2,
+                          "seat": null,
+                          "last_notified_at": null
+                        }
+                      },
+                      "next_step": null,
+                      "warnings": [],
+                      "exclusions": []
+                    },
+                    "ignore": [
+                      "/data/intent/deadline",
+                      "/data/session/lease_deadline"
+                    ],
+                    "bind": {
+                      "/data/intent/id": "worker.rejoin.b"
+                    },
+                    "vars": {
+                      "/data/session/id": "worker.session.b",
+                      "/data/session/agent": "worker.agent"
+                    },
+                    "exit": 0
+                  },
+                  "label": "rejoin-b"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "join_background",
+            "args": {
+              "name": "rejoin-a"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "join_background",
+            "args": {
+              "name": "rejoin-b"
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "message",
+              "read",
+              "--conversation",
+              "example-conv-worker",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.message.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.read",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "cursor": 0,
+                "items": [],
+                "more": false
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000023"
+              }
+            },
+            "vars": {
+              "/scope/session": "worker.session"
+            },
+            "ignore": [
+              "/data"
+            ]
+          },
+          "label": "read-a"
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "message",
+              "read",
+              "--conversation",
+              "example-conv-worker-b",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.message.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.read",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "cursor": 0,
+                "items": [],
+                "more": false
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000023"
+              }
+            },
+            "vars": {
+              "/scope/session": "worker.session.b"
+            },
+            "ignore": [
+              "/data"
+            ]
+          },
+          "label": "read-b"
+        }
+      ]
+    },
+    {
+      "id": "bearer-serial-rejoin",
+      "title": "Serial continuity rejoins",
+      "cites": [
+        "surfaces.md"
+      ],
+      "steps": [
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "session",
+              "join",
+              "--conversation",
+              "example-conv-worker-b",
+              "--project",
+              "example-project",
+              "--role",
+              "worker",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000086",
+                  "state": "awaiting_acknowledgement",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "worker"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Acknowledge the presented instructions",
+                    "command": "agent-bus governance acknowledge --conversation example-conv-worker-b --intent j-example0000000000000000086 --digest 0000000000000000000000000000000000000000000000000000000000000010",
+                    "approver": "agent"
+                  }
+                ],
+                "policy": {
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000010",
+                  "policy": {
+                    "schema_version": 1,
+                    "project": "example-project",
+                    "role": {
+                      "role": "worker",
+                      "limit": 3,
+                      "capacity": 2,
+                      "needs_approval": false,
+                      "instructions": "Example worker instructions.",
+                      "grants": [
+                        "send",
+                        "respond",
+                        "work",
+                        "observe",
+                        "wake",
+                        "reconcile"
+                      ]
+                    },
+                    "expiry": {
+                      "session_lease_seconds": 6,
+                      "heartbeat_seconds": 2,
+                      "retirement_seconds": 12,
+                      "observation_interval_seconds": 2,
+                      "handover_lease_seconds": 4,
+                      "join_intent_seconds": 120,
+                      "launch_join_seconds": 4,
+                      "stall_not_begun_seconds": 8
+                    }
+                  }
+                },
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "bind": {
+              "/data/intent/id": "worker.intent.b"
+            },
+            "vars": {
+              "/data/policy/digest": "worker.digest"
+            },
+            "templates": {
+              "/data/choices/0/command": "agent-bus governance acknowledge --conversation example-conv-worker-b --intent {worker.intent.b} --digest {worker.digest}"
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "governance",
+              "acknowledge",
+              "--conversation",
+              "example-conv-worker-b",
+              "--intent",
+              "j-example0000000000000000118",
+              "--digest",
+              "0000000000000000000000000000000000000000000000000000000000000010",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/6": "worker.intent.b",
+            "/cli/argv/8": "worker.digest"
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.governance.acknowledge.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.acknowledge",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000118",
+                  "state": "joined",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "worker"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "session": {
+                  "id": "s-example0000000000000000119",
+                  "agent": "a-example0000000000000000008",
+                  "conversation_ref": "example-conv-worker-b",
+                  "project": "example-project",
+                  "role": "worker",
+                  "state": "idle",
+                  "presence": "idle",
+                  "lease_deadline": "2000-01-01T00:00:00.000Z",
+                  "retire_deadline": null,
+                  "incarnation": 1,
+                  "seat": null,
+                  "last_notified_at": null
+                },
+                "acknowledgement": {
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000010",
+                  "state": "current",
+                  "acknowledged_at": "2000-01-01T00:00:00.000Z"
+                }
+              },
+              "next_step": null,
+              "warnings": [
+                {
+                  "code": "wake_not_observed",
+                  "message": "No wake readiness has been observed for this session yet; it is not eligible for wake-dependent work until it is."
+                }
+              ],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline",
+              "/data/session/lease_deadline",
+              "/data/acknowledgement/acknowledged_at"
+            ],
+            "bind": {
+              "/data/session/id": "worker.session.b"
+            },
+            "vars": {
+              "/data/intent/id": "worker.intent.b",
+              "/data/session/agent": "worker.agent",
+              "/data/acknowledgement/digest": "worker.digest"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "worker"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "wait",
+            "args": {
+              "seconds": 8
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "background",
+            "args": {
+              "name": "rejoin-a",
+              "steps": [
+                {
+                  "cli": {
+                    "actor": "worker",
+                    "argv": [
+                      "agent-bus",
+                      "session",
+                      "join",
+                      "--conversation",
+                      "example-conv-worker",
+                      "--project",
+                      "example-project",
+                      "--role",
+                      "worker",
+                      "--json"
+                    ]
+                  },
+                  "expect": {
+                    "schema": "urn:agent-bus:contract:cli.session.join.response:1",
+                    "body": {
+                      "schema_version": 1,
+                      "operation": "session.join",
+                      "status": "ok",
+                      "code": "ok",
+                      "message": "The operation completed.",
+                      "data": {
+                        "intent": {
+                          "id": "j-example0000000000000000100",
+                          "state": "joined",
+                          "scope": {
+                            "project": "example-project",
+                            "role": "worker"
+                          },
+                          "deadline": "2000-01-01T00:00:00.000Z",
+                          "launch_id": null
+                        },
+                        "choices": [],
+                        "policy": null,
+                        "session": {
+                          "id": "s-example0000000000000000023",
+                          "agent": "a-example0000000000000000008",
+                          "conversation_ref": "example-conv-worker",
+                          "project": "example-project",
+                          "role": "worker",
+                          "state": "idle",
+                          "presence": "idle",
+                          "lease_deadline": "2000-01-01T00:00:00.000Z",
+                          "retire_deadline": null,
+                          "incarnation": 2,
+                          "seat": null,
+                          "last_notified_at": null
+                        }
+                      },
+                      "next_step": null,
+                      "warnings": [],
+                      "exclusions": []
+                    },
+                    "ignore": [
+                      "/data/intent/deadline",
+                      "/data/session/lease_deadline"
+                    ],
+                    "bind": {
+                      "/data/intent/id": "worker.rejoin.a"
+                    },
+                    "vars": {
+                      "/data/session/id": "worker.session",
+                      "/data/session/agent": "worker.agent"
+                    },
+                    "exit": 0
+                  },
+                  "label": "rejoin-a"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "join_background",
+            "args": {
+              "name": "rejoin-a"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "background",
+            "args": {
+              "name": "rejoin-b",
+              "steps": [
+                {
+                  "cli": {
+                    "actor": "worker",
+                    "argv": [
+                      "agent-bus",
+                      "session",
+                      "join",
+                      "--conversation",
+                      "example-conv-worker-b",
+                      "--project",
+                      "example-project",
+                      "--role",
+                      "worker",
+                      "--json"
+                    ]
+                  },
+                  "expect": {
+                    "schema": "urn:agent-bus:contract:cli.session.join.response:1",
+                    "body": {
+                      "schema_version": 1,
+                      "operation": "session.join",
+                      "status": "ok",
+                      "code": "ok",
+                      "message": "The operation completed.",
+                      "data": {
+                        "intent": {
+                          "id": "j-example0000000000000000100",
+                          "state": "joined",
+                          "scope": {
+                            "project": "example-project",
+                            "role": "worker"
+                          },
+                          "deadline": "2000-01-01T00:00:00.000Z",
+                          "launch_id": null
+                        },
+                        "choices": [],
+                        "policy": null,
+                        "session": {
+                          "id": "s-example0000000000000000023",
+                          "agent": "a-example0000000000000000008",
+                          "conversation_ref": "example-conv-worker-b",
+                          "project": "example-project",
+                          "role": "worker",
+                          "state": "idle",
+                          "presence": "idle",
+                          "lease_deadline": "2000-01-01T00:00:00.000Z",
+                          "retire_deadline": null,
+                          "incarnation": 2,
+                          "seat": null,
+                          "last_notified_at": null
+                        }
+                      },
+                      "next_step": null,
+                      "warnings": [],
+                      "exclusions": []
+                    },
+                    "ignore": [
+                      "/data/intent/deadline",
+                      "/data/session/lease_deadline"
+                    ],
+                    "bind": {
+                      "/data/intent/id": "worker.rejoin.b"
+                    },
+                    "vars": {
+                      "/data/session/id": "worker.session.b",
+                      "/data/session/agent": "worker.agent"
+                    },
+                    "exit": 0
+                  },
+                  "label": "rejoin-b"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "join_background",
+            "args": {
+              "name": "rejoin-b"
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "message",
+              "read",
+              "--conversation",
+              "example-conv-worker",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.message.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.read",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "cursor": 0,
+                "items": [],
+                "more": false
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000023"
+              }
+            },
+            "vars": {
+              "/scope/session": "worker.session"
+            },
+            "ignore": [
+              "/data"
+            ]
+          },
+          "label": "read-a"
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "message",
+              "read",
+              "--conversation",
+              "example-conv-worker-b",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.message.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.read",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "cursor": 0,
+                "items": [],
+                "more": false
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000023"
+              }
+            },
+            "vars": {
+              "/scope/session": "worker.session.b"
+            },
+            "ignore": [
+              "/data"
+            ]
+          },
+          "label": "read-b"
+        }
+      ]
+    },
+    {
+      "id": "bearer-concurrent-rejoin-root",
+      "title": "Concurrent continuity rejoins against the stub",
+      "cites": [
+        "surfaces.md"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "write_cli_state",
+            "args": {
+              "actor": "worker",
+              "conversation": "example-conv-worker",
+              "include": [
+                "base"
+              ]
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "session",
+              "join",
+              "--conversation",
+              "example-conv-worker",
+              "--project",
+              "example-project",
+              "--role",
+              "worker",
+              "--json"
+            ]
+          },
+          "expect": {
+            "schema": "urn:agent-bus:contract:cli.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000100",
+                  "state": "joined",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "worker"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [],
+                "policy": null,
+                "session": {
+                  "id": "s-example0000000000000000023",
+                  "agent": "a-example0000000000000000008",
+                  "conversation_ref": "example-conv-worker",
+                  "project": "example-project",
+                  "role": "worker",
+                  "state": "idle",
+                  "presence": "idle",
+                  "lease_deadline": "2000-01-01T00:00:00.000Z",
+                  "retire_deadline": null,
+                  "incarnation": 1,
+                  "seat": null,
+                  "last_notified_at": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline",
+              "/data/session/lease_deadline"
+            ],
+            "bind": {
+              "/data/intent/id": "worker.initial.a",
+              "/data/session/id": "worker.session"
+            },
+            "vars": {
+              "/data/session/agent": "worker.agent"
+            },
+            "exit": 0
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "session",
+              "join",
+              "--conversation",
+              "example-conv-worker-b",
+              "--project",
+              "example-project",
+              "--role",
+              "worker",
+              "--json"
+            ]
+          },
+          "expect": {
+            "schema": "urn:agent-bus:contract:cli.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000100",
+                  "state": "joined",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "worker"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [],
+                "policy": null,
+                "session": {
+                  "id": "s-example0000000000000000023",
+                  "agent": "a-example0000000000000000008",
+                  "conversation_ref": "example-conv-worker-b",
+                  "project": "example-project",
+                  "role": "worker",
+                  "state": "idle",
+                  "presence": "idle",
+                  "lease_deadline": "2000-01-01T00:00:00.000Z",
+                  "retire_deadline": null,
+                  "incarnation": 1,
+                  "seat": null,
+                  "last_notified_at": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline",
+              "/data/session/lease_deadline"
+            ],
+            "bind": {
+              "/data/intent/id": "worker.initial.b",
+              "/data/session/id": "worker.session.b"
+            },
+            "vars": {
+              "/data/session/agent": "worker.agent"
+            },
+            "exit": 0
+          }
+        },
+        {
+          "harness": {
+            "action": "background",
+            "args": {
+              "name": "rejoin-a",
+              "steps": [
+                {
+                  "cli": {
+                    "actor": "worker",
+                    "argv": [
+                      "agent-bus",
+                      "session",
+                      "join",
+                      "--conversation",
+                      "example-conv-worker",
+                      "--project",
+                      "example-project",
+                      "--role",
+                      "worker",
+                      "--json"
+                    ]
+                  },
+                  "expect": {
+                    "schema": "urn:agent-bus:contract:cli.session.join.response:1",
+                    "body": {
+                      "schema_version": 1,
+                      "operation": "session.join",
+                      "status": "ok",
+                      "code": "ok",
+                      "message": "The operation completed.",
+                      "data": {
+                        "intent": {
+                          "id": "j-example0000000000000000100",
+                          "state": "joined",
+                          "scope": {
+                            "project": "example-project",
+                            "role": "worker"
+                          },
+                          "deadline": "2000-01-01T00:00:00.000Z",
+                          "launch_id": null
+                        },
+                        "choices": [],
+                        "policy": null,
+                        "session": {
+                          "id": "s-example0000000000000000023",
+                          "agent": "a-example0000000000000000008",
+                          "conversation_ref": "example-conv-worker",
+                          "project": "example-project",
+                          "role": "worker",
+                          "state": "idle",
+                          "presence": "idle",
+                          "lease_deadline": "2000-01-01T00:00:00.000Z",
+                          "retire_deadline": null,
+                          "incarnation": 2,
+                          "seat": null,
+                          "last_notified_at": null
+                        }
+                      },
+                      "next_step": null,
+                      "warnings": [],
+                      "exclusions": []
+                    },
+                    "ignore": [
+                      "/data/intent/deadline",
+                      "/data/session/lease_deadline"
+                    ],
+                    "bind": {
+                      "/data/intent/id": "worker.rejoin.a"
+                    },
+                    "vars": {
+                      "/data/session/id": "worker.session",
+                      "/data/session/agent": "worker.agent"
+                    },
+                    "exit": 0
+                  },
+                  "label": "rejoin-a"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "background",
+            "args": {
+              "name": "rejoin-b",
+              "steps": [
+                {
+                  "cli": {
+                    "actor": "worker",
+                    "argv": [
+                      "agent-bus",
+                      "session",
+                      "join",
+                      "--conversation",
+                      "example-conv-worker-b",
+                      "--project",
+                      "example-project",
+                      "--role",
+                      "worker",
+                      "--json"
+                    ]
+                  },
+                  "expect": {
+                    "schema": "urn:agent-bus:contract:cli.session.join.response:1",
+                    "body": {
+                      "schema_version": 1,
+                      "operation": "session.join",
+                      "status": "ok",
+                      "code": "ok",
+                      "message": "The operation completed.",
+                      "data": {
+                        "intent": {
+                          "id": "j-example0000000000000000100",
+                          "state": "joined",
+                          "scope": {
+                            "project": "example-project",
+                            "role": "worker"
+                          },
+                          "deadline": "2000-01-01T00:00:00.000Z",
+                          "launch_id": null
+                        },
+                        "choices": [],
+                        "policy": null,
+                        "session": {
+                          "id": "s-example0000000000000000023",
+                          "agent": "a-example0000000000000000008",
+                          "conversation_ref": "example-conv-worker-b",
+                          "project": "example-project",
+                          "role": "worker",
+                          "state": "idle",
+                          "presence": "idle",
+                          "lease_deadline": "2000-01-01T00:00:00.000Z",
+                          "retire_deadline": null,
+                          "incarnation": 2,
+                          "seat": null,
+                          "last_notified_at": null
+                        }
+                      },
+                      "next_step": null,
+                      "warnings": [],
+                      "exclusions": []
+                    },
+                    "ignore": [
+                      "/data/intent/deadline",
+                      "/data/session/lease_deadline"
+                    ],
+                    "bind": {
+                      "/data/intent/id": "worker.rejoin.b"
+                    },
+                    "vars": {
+                      "/data/session/id": "worker.session.b",
+                      "/data/session/agent": "worker.agent"
+                    },
+                    "exit": 0
+                  },
+                  "label": "rejoin-b"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "join_background",
+            "args": {
+              "name": "rejoin-a"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "join_background",
+            "args": {
+              "name": "rejoin-b"
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "message",
+              "read",
+              "--conversation",
+              "example-conv-worker",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.message.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.read",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "cursor": 0,
+                "items": [],
+                "more": false
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000023"
+              }
+            },
+            "vars": {
+              "/scope/session": "worker.session"
+            },
+            "ignore": [
+              "/data"
+            ]
+          },
+          "label": "read-a"
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "message",
+              "read",
+              "--conversation",
+              "example-conv-worker-b",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.message.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.read",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "cursor": 0,
+                "items": [],
+                "more": false
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000023"
+              }
+            },
+            "vars": {
+              "/scope/session": "worker.session.b"
+            },
+            "ignore": [
+              "/data"
+            ]
+          },
+          "label": "read-b"
+        }
+      ],
+      "setup": "root"
+    },
+    {
+      "id": "bearer-serial-rejoin-root",
+      "title": "Serial continuity rejoins against the stub",
+      "cites": [
+        "surfaces.md"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "write_cli_state",
+            "args": {
+              "actor": "worker",
+              "conversation": "example-conv-worker",
+              "include": [
+                "base"
+              ]
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "session",
+              "join",
+              "--conversation",
+              "example-conv-worker",
+              "--project",
+              "example-project",
+              "--role",
+              "worker",
+              "--json"
+            ]
+          },
+          "expect": {
+            "schema": "urn:agent-bus:contract:cli.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000100",
+                  "state": "joined",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "worker"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [],
+                "policy": null,
+                "session": {
+                  "id": "s-example0000000000000000023",
+                  "agent": "a-example0000000000000000008",
+                  "conversation_ref": "example-conv-worker",
+                  "project": "example-project",
+                  "role": "worker",
+                  "state": "idle",
+                  "presence": "idle",
+                  "lease_deadline": "2000-01-01T00:00:00.000Z",
+                  "retire_deadline": null,
+                  "incarnation": 1,
+                  "seat": null,
+                  "last_notified_at": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline",
+              "/data/session/lease_deadline"
+            ],
+            "bind": {
+              "/data/intent/id": "worker.initial.a",
+              "/data/session/id": "worker.session"
+            },
+            "vars": {
+              "/data/session/agent": "worker.agent"
+            },
+            "exit": 0
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "session",
+              "join",
+              "--conversation",
+              "example-conv-worker-b",
+              "--project",
+              "example-project",
+              "--role",
+              "worker",
+              "--json"
+            ]
+          },
+          "expect": {
+            "schema": "urn:agent-bus:contract:cli.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000100",
+                  "state": "joined",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "worker"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [],
+                "policy": null,
+                "session": {
+                  "id": "s-example0000000000000000023",
+                  "agent": "a-example0000000000000000008",
+                  "conversation_ref": "example-conv-worker-b",
+                  "project": "example-project",
+                  "role": "worker",
+                  "state": "idle",
+                  "presence": "idle",
+                  "lease_deadline": "2000-01-01T00:00:00.000Z",
+                  "retire_deadline": null,
+                  "incarnation": 1,
+                  "seat": null,
+                  "last_notified_at": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline",
+              "/data/session/lease_deadline"
+            ],
+            "bind": {
+              "/data/intent/id": "worker.initial.b",
+              "/data/session/id": "worker.session.b"
+            },
+            "vars": {
+              "/data/session/agent": "worker.agent"
+            },
+            "exit": 0
+          }
+        },
+        {
+          "harness": {
+            "action": "background",
+            "args": {
+              "name": "rejoin-a",
+              "steps": [
+                {
+                  "cli": {
+                    "actor": "worker",
+                    "argv": [
+                      "agent-bus",
+                      "session",
+                      "join",
+                      "--conversation",
+                      "example-conv-worker",
+                      "--project",
+                      "example-project",
+                      "--role",
+                      "worker",
+                      "--json"
+                    ]
+                  },
+                  "expect": {
+                    "schema": "urn:agent-bus:contract:cli.session.join.response:1",
+                    "body": {
+                      "schema_version": 1,
+                      "operation": "session.join",
+                      "status": "ok",
+                      "code": "ok",
+                      "message": "The operation completed.",
+                      "data": {
+                        "intent": {
+                          "id": "j-example0000000000000000100",
+                          "state": "joined",
+                          "scope": {
+                            "project": "example-project",
+                            "role": "worker"
+                          },
+                          "deadline": "2000-01-01T00:00:00.000Z",
+                          "launch_id": null
+                        },
+                        "choices": [],
+                        "policy": null,
+                        "session": {
+                          "id": "s-example0000000000000000023",
+                          "agent": "a-example0000000000000000008",
+                          "conversation_ref": "example-conv-worker",
+                          "project": "example-project",
+                          "role": "worker",
+                          "state": "idle",
+                          "presence": "idle",
+                          "lease_deadline": "2000-01-01T00:00:00.000Z",
+                          "retire_deadline": null,
+                          "incarnation": 2,
+                          "seat": null,
+                          "last_notified_at": null
+                        }
+                      },
+                      "next_step": null,
+                      "warnings": [],
+                      "exclusions": []
+                    },
+                    "ignore": [
+                      "/data/intent/deadline",
+                      "/data/session/lease_deadline"
+                    ],
+                    "bind": {
+                      "/data/intent/id": "worker.rejoin.a"
+                    },
+                    "vars": {
+                      "/data/session/id": "worker.session",
+                      "/data/session/agent": "worker.agent"
+                    },
+                    "exit": 0
+                  },
+                  "label": "rejoin-a"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "join_background",
+            "args": {
+              "name": "rejoin-a"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "background",
+            "args": {
+              "name": "rejoin-b",
+              "steps": [
+                {
+                  "cli": {
+                    "actor": "worker",
+                    "argv": [
+                      "agent-bus",
+                      "session",
+                      "join",
+                      "--conversation",
+                      "example-conv-worker-b",
+                      "--project",
+                      "example-project",
+                      "--role",
+                      "worker",
+                      "--json"
+                    ]
+                  },
+                  "expect": {
+                    "schema": "urn:agent-bus:contract:cli.session.join.response:1",
+                    "body": {
+                      "schema_version": 1,
+                      "operation": "session.join",
+                      "status": "ok",
+                      "code": "ok",
+                      "message": "The operation completed.",
+                      "data": {
+                        "intent": {
+                          "id": "j-example0000000000000000100",
+                          "state": "joined",
+                          "scope": {
+                            "project": "example-project",
+                            "role": "worker"
+                          },
+                          "deadline": "2000-01-01T00:00:00.000Z",
+                          "launch_id": null
+                        },
+                        "choices": [],
+                        "policy": null,
+                        "session": {
+                          "id": "s-example0000000000000000023",
+                          "agent": "a-example0000000000000000008",
+                          "conversation_ref": "example-conv-worker-b",
+                          "project": "example-project",
+                          "role": "worker",
+                          "state": "idle",
+                          "presence": "idle",
+                          "lease_deadline": "2000-01-01T00:00:00.000Z",
+                          "retire_deadline": null,
+                          "incarnation": 2,
+                          "seat": null,
+                          "last_notified_at": null
+                        }
+                      },
+                      "next_step": null,
+                      "warnings": [],
+                      "exclusions": []
+                    },
+                    "ignore": [
+                      "/data/intent/deadline",
+                      "/data/session/lease_deadline"
+                    ],
+                    "bind": {
+                      "/data/intent/id": "worker.rejoin.b"
+                    },
+                    "vars": {
+                      "/data/session/id": "worker.session.b",
+                      "/data/session/agent": "worker.agent"
+                    },
+                    "exit": 0
+                  },
+                  "label": "rejoin-b"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "join_background",
+            "args": {
+              "name": "rejoin-b"
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "message",
+              "read",
+              "--conversation",
+              "example-conv-worker",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.message.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.read",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "cursor": 0,
+                "items": [],
+                "more": false
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000023"
+              }
+            },
+            "vars": {
+              "/scope/session": "worker.session"
+            },
+            "ignore": [
+              "/data"
+            ]
+          },
+          "label": "read-a"
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "message",
+              "read",
+              "--conversation",
+              "example-conv-worker-b",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.message.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.read",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "cursor": 0,
+                "items": [],
+                "more": false
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000023"
+              }
+            },
+            "vars": {
+              "/scope/session": "worker.session.b"
+            },
+            "ignore": [
+              "/data"
+            ]
+          },
+          "label": "read-b"
+        }
+      ],
+      "setup": "root"
+    }
+  ]
+}

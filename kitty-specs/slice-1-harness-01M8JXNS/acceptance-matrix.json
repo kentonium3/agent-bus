@@ -1,0 +1,181 @@
+{
+  "mission_slug": "slice-1-harness-01M8JXNS",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Verify FR-001 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP02 approved (status.json); lane-j go test -count=1 ./... green 2026-11-29: TestRelay* incl DropReplyCommitsThenEOF, RespondDoesNotForward, ForwardThenRespond, HoldThenDrop, HoldReplyNeverDelivers, PartialWriteBoundary, MatchIdempotencyKeyPresent, TestRelayPackage",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-11-29T07:58:18.313221+00:00",
+      "notes": "All six relay modes covered by passing self-tests; reviewer mutation checks recorded in WP02 approval."
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Verify FR-002 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP02 approved; lane-j go test -count=1 ./... green 2026-11-29: TestRelayCountsUnarmedRequests, TestRelayAssertWrongCountFails, TestRelayPackage (relay_reset_count, relay_assert, signal on relay_reply)",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-11-29T07:58:33.244646+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Verify FR-003 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP03 approved; lane-j go test -count=1 ./... green 2026-11-29: TestProxyPackage, TestProxyCountsRealConnect, TestProxyCountsImmediateClose, TestProxyAssertArguments, TestProxyClosedAfterVector",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-11-29T07:58:35.313687+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Verify FR-004 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP04 approved; lane-j go test -count=1 ./... green 2026-11-29: TestProvider subtests (version, consented, declined, consent_pending, missing menu command, attach_restart, candidate/nonce), TestProviderPreflight, fakeprovider pkg",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-11-29T07:58:37.447302+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "Verify FR-005 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP05 approved; lane-j go test -count=1 ./... green 2026-11-29: TestDoubleLedgerDedup/NoDedup/FailedCounts/PerKey, TestDoubleRun, TestDoubleDuplicateAnsweredAcceptedFails, TestDoubleFailureReceiptConsumed",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-11-29T07:58:39.579481+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "Verify FR-006 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP06 approved; lane-j go test -count=1 ./... green 2026-11-29: TestStoreRoundTripRealFile, StoreWhere, StoreWrongCount, StoreWrongValue, StoreSchemaInvalidRecord, StoreWriteSchemaValid, StoreRefusesRunningServer; stoppedstore pkg green",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-11-29T07:58:41.727811+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "Verify FR-007 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP09 approved; lane-j go test -count=1 ./... green 2026-11-29: TestHTTPStatusPair, TestHeartbeatLeasePair, TestHTTPStepWire, TestHeartbeatRoundWire, TestHeartbeatReplaceAndStopDrain",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-11-29T07:58:44.383956+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "Verify FR-008 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP01+WP10 approved; lane-j go test -count=1 ./... green 2026-11-29: TestConformanceFrozenPackage, TestFrozenPendingSnapshot, TestRelayLiftsFrozenPending, TestStoreFrozenNotPending; 209 CI / 4 pending recount on consolidated branch",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-11-29T07:58:46.827533+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "Verify FR-009 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP02-06, WP09, WP11 approved; lane-j go test -count=1 ./... green 2026-11-29: negative self-tests per part (RelayAssertWrongCountFails, ProxyPackage negatives, FakeProviderMissingMenuCommand, DoubleDuplicateAnsweredAcceptedFails, StoreWrongCount, HTTPStatusPair, HeartbeatLeasePair); lane-k: TestBearerStubLostUpdate, TestBearerStubMemoryOnly",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-11-29T07:58:48.979843+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-010",
+      "description": "Verify FR-010 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP09 approved; lane-j go test -count=1 ./... green 2026-11-29: TestStubPinnedVectors, TestStubBrokenTuple, TestStubBrokenStop, TestStubBrokenHealth",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-11-29T07:58:51.158049+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-011",
+      "description": "Verify FR-011 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP07 approved; lane-h go test -count=1 ./... green 2026-11-29: TestC17SeededDefects, TestCatalogueEnvelope (replayed const true, retry_after_seconds only on busy)",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-11-29T07:58:53.288038+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-012",
+      "description": "Verify FR-012 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP07 approved; lane-h go test -count=1 ./... green 2026-11-29: TestC17SeededDefects, TestTransportSliceOne, TestTransportCoversSliceOneOkSteps, TestTransportTableParsing",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-11-29T07:58:55.417464+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-013",
+      "description": "Verify FR-013 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP07 approved: stricter checks exposed no frozen vector (vector fixes: none; slice-1 validate 0 errors); lane-h go test -count=1 ./... green 2026-11-29",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-11-29T07:58:57.530493+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-014",
+      "description": "Verify FR-014 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP08 approved; lane-h go test -count=1 ./... green 2026-11-29: TestFrozenVectorIDs, TestReadFrozenIDsRejects (temp-copy removal and rename controls)",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-11-29T07:58:59.657907+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-015",
+      "description": "Verify FR-015 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP08 approved; README.md line 112 'The exemption applies only to menu.choice.'; freeze.md N2 row (checked lane-h 2026-11-29)",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-11-29T07:59:01.775858+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-016",
+      "description": "Verify FR-016 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP04+WP08 approved; README.md fake_provider_assert row states most recent provider; lane-j go test -count=1 ./... green 2026-11-29: TestProvider/TestFakeProviderAssertMostRecent",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-11-29T07:59:03.850486+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-017",
+      "description": "Verify FR-017 is satisfied",
+      "proof_type": "manual_review",
+      "evidence": "WP08 approved; lane-h vectors/cli-join.json note now 'The CLI sends launch_id without launch_proof...' (N5 done); freeze.md line 146 records OI-57 deferral",
+      "pass_fail": "deferred",
+      "verified_by": "claude",
+      "verified_at": "2026-11-29T07:59:11.011724+00:00",
+      "notes": "TODO: replace with a real acceptance criterion",
+      "deferral_reason": "N5 half done. OI-57 specific retirement reason deferred to the lead: no local source states one (freeze.md Phase-4 row, plan.md WP08 allows an explicit recorded deferral).",
+      "deferral_follow_up": "lead tasks ruling 2026-11-29 (OI-57 deferral, freeze.md line 146)"
+    }
+  ],
+  "negative_invariants": []
+}

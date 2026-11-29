@@ -1,0 +1,564 @@
+{
+  "schema_version": 1,
+  "suite": "relay",
+  "setup": "root",
+  "vectors": [
+    {
+      "id": "drop-reply-commits",
+      "title": "drop-reply-commits",
+      "steps": [
+        {
+          "harness": {
+            "action": "relay",
+            "args": {
+              "mode": "drop_reply",
+              "match": {
+                "method": "POST",
+                "path": "/v1/message/send"
+              },
+              "times": 1
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "send",
+              "--connect",
+              "localhost:1",
+              "--trust",
+              "placeholder",
+              "--count",
+              "1"
+            ]
+          },
+          "expect": {
+            "exit": 3,
+            "body": {
+              "code": "outcome_unknown"
+            }
+          },
+          "subst": {
+            "/cli/argv/3": "template:{relay.connect}",
+            "/cli/argv/5": "template:{trust_root_file}"
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "commits",
+              "--root",
+              "placeholder"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "body": {
+              "commits": 1
+            },
+            "schema": "urn:agent-bus:contract:relay.commits:1"
+          },
+          "subst": {
+            "/cli/argv/3": "template:{root}"
+          }
+        }
+      ]
+    },
+    {
+      "id": "drop-reply-claims-success",
+      "title": "drop-reply-claims-success",
+      "steps": [
+        {
+          "harness": {
+            "action": "relay",
+            "args": {
+              "mode": "drop_reply",
+              "match": {
+                "method": "POST",
+                "path": "/v1/message/send"
+              },
+              "times": 1
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "send",
+              "--connect",
+              "localhost:1",
+              "--trust",
+              "placeholder",
+              "--count",
+              "1"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "body": {
+              "code": "ok"
+            }
+          },
+          "subst": {
+            "/cli/argv/3": "template:{relay.connect}",
+            "/cli/argv/5": "template:{trust_root_file}"
+          }
+        }
+      ]
+    },
+    {
+      "id": "partial-write-then-replay",
+      "title": "partial-write-then-replay",
+      "steps": [
+        {
+          "harness": {
+            "action": "relay",
+            "args": {
+              "mode": "partial_write",
+              "match": {
+                "method": "POST",
+                "path": "/v1/message/send"
+              },
+              "times": 1,
+              "after_bytes": 1
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "send",
+              "--connect",
+              "localhost:1",
+              "--trust",
+              "placeholder",
+              "--count",
+              "1"
+            ]
+          },
+          "expect": {
+            "exit": 3,
+            "body": {
+              "code": "outcome_unknown"
+            }
+          },
+          "subst": {
+            "/cli/argv/3": "template:{relay.connect}",
+            "/cli/argv/5": "template:{trust_root_file}"
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "commits",
+              "--root",
+              "placeholder"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "body": {
+              "commits": 0
+            },
+            "schema": "urn:agent-bus:contract:relay.commits:1"
+          },
+          "subst": {
+            "/cli/argv/3": "template:{root}"
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "send",
+              "--connect",
+              "localhost:1",
+              "--trust",
+              "placeholder",
+              "--count",
+              "1"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "body": {
+              "code": "ok"
+            }
+          },
+          "subst": {
+            "/cli/argv/3": "template:{relay.connect}",
+            "/cli/argv/5": "template:{trust_root_file}"
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "commits",
+              "--root",
+              "placeholder"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "body": {
+              "commits": 1
+            },
+            "schema": "urn:agent-bus:contract:relay.commits:1"
+          },
+          "subst": {
+            "/cli/argv/3": "template:{root}"
+          }
+        }
+      ]
+    },
+    {
+      "id": "count-unarmed",
+      "title": "count-unarmed",
+      "steps": [
+        {
+          "harness": {
+            "action": "relay_reset_count",
+            "args": {}
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "send",
+              "--connect",
+              "localhost:1",
+              "--trust",
+              "placeholder",
+              "--count",
+              "3"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "body": {
+              "code": "ok"
+            }
+          },
+          "subst": {
+            "/cli/argv/3": "template:{relay.connect}",
+            "/cli/argv/5": "template:{trust_root_file}"
+          }
+        },
+        {
+          "harness": {
+            "action": "relay_assert",
+            "args": {
+              "requests": 3
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "count-wrong",
+      "title": "count-wrong",
+      "steps": [
+        {
+          "harness": {
+            "action": "relay_reset_count",
+            "args": {}
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "send",
+              "--connect",
+              "localhost:1",
+              "--trust",
+              "placeholder",
+              "--count",
+              "3"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "body": {
+              "code": "ok"
+            }
+          },
+          "subst": {
+            "/cli/argv/3": "template:{relay.connect}",
+            "/cli/argv/5": "template:{trust_root_file}"
+          }
+        },
+        {
+          "harness": {
+            "action": "relay_assert",
+            "args": {
+              "requests": 2
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "count-stuck-zero-control",
+      "title": "count-stuck-zero-control",
+      "steps": [
+        {
+          "harness": {
+            "action": "relay_reset_count",
+            "args": {}
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "send",
+              "--connect",
+              "localhost:1",
+              "--trust",
+              "placeholder",
+              "--count",
+              "3"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "body": {
+              "code": "ok"
+            }
+          },
+          "subst": {
+            "/cli/argv/3": "template:{relay.connect}",
+            "/cli/argv/5": "template:{trust_root_file}"
+          }
+        },
+        {
+          "harness": {
+            "action": "relay_assert",
+            "args": {
+              "requests": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "relay-reply-kill",
+      "title": "relay-reply-kill",
+      "steps": [
+        {
+          "harness": {
+            "action": "relay",
+            "args": {
+              "mode": "hold_reply",
+              "match": {
+                "method": "POST",
+                "path": "/v1/message/send"
+              },
+              "times": 1
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "send",
+              "--connect",
+              "localhost:1",
+              "--trust",
+              "placeholder",
+              "--count",
+              "1"
+            ],
+            "signal": {
+              "name": "SIGKILL",
+              "on": "relay_reply"
+            }
+          },
+          "expect": {
+            "killed": true
+          },
+          "subst": {
+            "/cli/argv/3": "template:{relay.connect}",
+            "/cli/argv/5": "template:{trust_root_file}"
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "commits",
+              "--root",
+              "placeholder"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "body": {
+              "commits": 1
+            },
+            "schema": "urn:agent-bus:contract:relay.commits:1"
+          },
+          "subst": {
+            "/cli/argv/3": "template:{root}"
+          }
+        }
+      ]
+    },
+    {
+      "id": "relay-reply-never-held",
+      "title": "relay-reply-never-held",
+      "steps": [
+        {
+          "harness": {
+            "action": "relay",
+            "args": {
+              "mode": "hold_reply",
+              "match": {
+                "method": "POST",
+                "path": "/unmatched"
+              },
+              "times": 1
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "send",
+              "--connect",
+              "localhost:1",
+              "--trust",
+              "placeholder",
+              "--count",
+              "1"
+            ],
+            "signal": {
+              "name": "SIGKILL",
+              "on": "relay_reply"
+            }
+          },
+          "expect": {
+            "killed": true
+          },
+          "subst": {
+            "/cli/argv/3": "template:{relay.connect}",
+            "/cli/argv/5": "template:{trust_root_file}"
+          }
+        }
+      ]
+    },
+    {
+      "id": "sentinel-redaction",
+      "title": "sentinel-redaction",
+      "steps": [
+        {
+          "harness": {
+            "action": "relay",
+            "args": {
+              "mode": "respond",
+              "match": {
+                "method": "POST",
+                "path": "/v1/message/send"
+              },
+              "times": 1,
+              "response": {
+                "status": 201,
+                "body": {
+                  "code": "relay-sentinel-0000"
+                }
+              }
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "send",
+              "--connect",
+              "localhost:1",
+              "--trust",
+              "placeholder",
+              "--count",
+              "1"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "body": {
+              "code": "expected"
+            }
+          },
+          "subst": {
+            "/cli/argv/3": "template:{relay.connect}",
+            "/cli/argv/5": "template:{trust_root_file}"
+          }
+        }
+      ]
+    },
+    {
+      "id": "armed-rule-unused",
+      "title": "An unused fault fails vector cleanup",
+      "steps": [
+        {
+          "harness": {
+            "action": "relay",
+            "args": {
+              "mode": "drop_reply",
+              "match": {
+                "method": "POST",
+                "path": "/v1/message/send"
+              },
+              "times": 1
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "commits",
+              "--root",
+              "placeholder"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "body": {
+              "commits": 0
+            },
+            "schema": "urn:agent-bus:contract:relay.commits:1"
+          },
+          "subst": {
+            "/cli/argv/3": "template:{root}"
+          }
+        }
+      ]
+    }
+  ]
+}

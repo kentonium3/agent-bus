@@ -1,0 +1,281 @@
+{
+  "schema_version": 1,
+  "suite": "proxy",
+  "setup": "none",
+  "vectors": [
+    {
+      "id": "proxy-connect-observed",
+      "title": "proxy-connect-observed",
+      "steps": [
+        {
+          "harness": {
+            "action": "proxy_start",
+            "args": {
+              "into": "proxy.url"
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "connect",
+              "example-value"
+            ]
+          },
+          "subst": {
+            "/cli/argv/2": "proxy.url"
+          },
+          "expect": {
+            "exit": 0,
+            "body": {
+              "code": "ok"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "proxy_assert",
+            "args": {
+              "connections": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "proxy-connect-wrong-count",
+      "title": "proxy-connect-wrong-count",
+      "steps": [
+        {
+          "harness": {
+            "action": "proxy_start",
+            "args": {
+              "into": "proxy.url"
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "connect",
+              "example-value"
+            ]
+          },
+          "subst": {
+            "/cli/argv/2": "proxy.url"
+          },
+          "expect": {
+            "exit": 0,
+            "body": {
+              "code": "ok"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "proxy_assert",
+            "args": {
+              "connections": 2
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "proxy-connect-zero-control",
+      "title": "proxy-connect-zero-control",
+      "steps": [
+        {
+          "harness": {
+            "action": "proxy_start",
+            "args": {
+              "into": "proxy.url"
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "connect",
+              "example-value"
+            ]
+          },
+          "subst": {
+            "/cli/argv/2": "proxy.url"
+          },
+          "expect": {
+            "exit": 0,
+            "body": {
+              "code": "ok"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "proxy_assert",
+            "args": {
+              "connections": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "proxy-env-honoured",
+      "title": "proxy-env-honoured",
+      "steps": [
+        {
+          "harness": {
+            "action": "proxy_start",
+            "args": {
+              "into": "proxy.url"
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "honour-env"
+            ],
+            "env": {
+              "HTTPS_PROXY": "example-value",
+              "HTTP_PROXY": "example-value",
+              "ALL_PROXY": "example-value"
+            }
+          },
+          "subst": {
+            "/cli/env/HTTPS_PROXY": "proxy.url",
+            "/cli/env/HTTP_PROXY": "proxy.url",
+            "/cli/env/ALL_PROXY": "proxy.url"
+          },
+          "expect": {
+            "exit": 0,
+            "body": {
+              "code": "ok"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "proxy_assert",
+            "args": {
+              "connections": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "proxy-env-ignored",
+      "title": "proxy-env-ignored",
+      "steps": [
+        {
+          "harness": {
+            "action": "proxy_start",
+            "args": {
+              "into": "proxy.url"
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "ignore-env"
+            ],
+            "env": {
+              "HTTPS_PROXY": "example-value",
+              "HTTP_PROXY": "example-value",
+              "ALL_PROXY": "example-value"
+            }
+          },
+          "subst": {
+            "/cli/env/HTTPS_PROXY": "proxy.url",
+            "/cli/env/HTTP_PROXY": "proxy.url",
+            "/cli/env/ALL_PROXY": "proxy.url"
+          },
+          "expect": {
+            "exit": 0,
+            "body": {
+              "code": "ok"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "proxy_assert",
+            "args": {
+              "connections": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "proxy-assert-before-start",
+      "title": "proxy-assert-before-start",
+      "steps": [
+        {
+          "harness": {
+            "action": "proxy_assert",
+            "args": {
+              "connections": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "proxy-url-recorded",
+      "title": "proxy-url-recorded",
+      "steps": [
+        {
+          "harness": {
+            "action": "proxy_start",
+            "args": {
+              "into": "proxy.url"
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "record",
+              "example-value",
+              "example-value"
+            ]
+          },
+          "subst": {
+            "/cli/argv/2": "marker",
+            "/cli/argv/3": "proxy.url"
+          },
+          "expect": {
+            "exit": 0,
+            "body": {
+              "code": "ok"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "proxy_assert",
+            "args": {
+              "connections": 0
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

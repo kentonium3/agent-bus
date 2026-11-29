@@ -3,7 +3,6 @@ package run
 import (
 	"encoding/json"
 	"slices"
-	"strings"
 
 	"github.com/kentonium3/agent-bus/internal/contracttest/model"
 )
@@ -18,72 +17,50 @@ const (
 
 // Preflight finds the first unsupported step in fixture and vector order.
 func Preflight(chain []*model.Fixture, v *model.Vector, mode Mode, goos string) (string, bool) {
+	return preflightWith(defaultRegistry(), chain, v, mode, goos)
+}
+
+func preflightWith(reg *registry, chain []*model.Fixture, v *model.Vector, mode Mode, goos string) (string, bool) {
 	if mode == NoTarget {
 		return "no-target", true
 	}
 	for _, fixture := range chain {
-		if reason := pendingSteps(fixture.Steps, mode, goos); reason != "" {
+		if reason := reg.pendingSteps(fixture.Steps, mode, goos); reason != "" {
 			return reason, true
 		}
 	}
-	reason := pendingSteps(v.Steps, mode, goos)
+	reason := reg.pendingSteps(v.Steps, mode, goos)
 	return reason, reason != ""
 }
 
-func pendingSteps(steps []model.Step, mode Mode, goos string) string {
+func (r *registry) pendingSteps(steps []model.Step, mode Mode, goos string) string {
 	for _, step := range steps {
-		switch step.Kind {
-		case "store", "store_write":
-			return "store"
-		case "cli":
-			if step.CLI == nil || len(step.CLI.Signal) == 0 || string(step.CLI.Signal) == "null" {
-				continue
-			}
-			var signal signalArgs
-			_ = json.Unmarshal(step.CLI.Signal, &signal)
-			if signal.On == "relay_reply" {
-				return "harness:relay"
-			}
-			if goos == "windows" {
-				return "os:windows"
-			}
-		case "harness":
-			if step.Harness == nil {
-				continue
-			}
-			action := step.Harness.Action
-			for _, prefix := range []string{"fake_provider", "fake_terminal", "relay", "proxy_", "provider_"} {
-				if strings.HasPrefix(action, prefix) {
-					return "harness:" + action
-				}
-			}
-			switch action {
-			case "fault_injector", "reboot_client", "attempt_files_assert", "rule_sweep_hold", "attach_restart", "on_launch":
-				return "harness:" + action
-			case "server_start", "server_stop", "server_restart_after", "wait_ready", "server_log_assert":
-				if mode == External {
-					return "managed-only"
-				}
-			case "write_cli_state", "write_file", "make_dir":
-				var args map[string]json.RawMessage
-				_ = json.Unmarshal(step.Harness.Args, &args)
-				if action == "write_cli_state" && args["programs"] != nil {
-					return "harness:fake_provider"
-				}
-				if action != "write_cli_state" && goos == "windows" && args["mode"] != nil {
-					return "os:windows"
-				}
-			case "loosen_config_dir":
-				if goos == "windows" {
-					return "os:windows"
-				}
-			case "background", "schedule":
-				var args groupArgs
-				_ = json.Unmarshal(step.Harness.Args, &args)
-				if reason := pendingSteps(args.Steps, mode, goos); reason != "" {
-					return reason
-				}
-			}
+		if reason := r.pendingStep(step, mode, goos); reason != "" {
+			return reason
+		}
+	}
+	return ""
+}
+
+func (r *registry) pendingStep(step model.Step, mode Mode, goos string) string {
+	switch step.Kind {
+	case storeKey, storeWriteKey:
+		if step.Store != nil || step.StoreWrite != nil {
+			return r.reason(step.Kind, step, mode, goos)
+		}
+	case "cli":
+		if step.CLI == nil || len(step.CLI.Signal) == 0 || string(step.CLI.Signal) == "null" {
+			return ""
+		}
+		var signal signalArgs
+		_ = json.Unmarshal(step.CLI.Signal, &signal)
+		if signal.On == "" {
+			return nonWindows(step, mode, goos)
+		}
+		return r.reason("cli:"+signal.On, step, mode, goos)
+	case "harness":
+		if step.Harness != nil {
+			return r.reason(step.Harness.Action, step, mode, goos)
 		}
 	}
 	return ""

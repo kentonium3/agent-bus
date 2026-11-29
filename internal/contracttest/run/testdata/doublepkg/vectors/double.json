@@ -1,0 +1,101 @@
+{
+  "schema_version": 1,
+  "suite": "double",
+  "setup": "ext",
+  "vectors": [
+    {
+      "id": "double-dedup-on",
+      "title": "Deduplication applies one effect per key",
+      "steps": [
+        {"harness": {"action": "provider_handover", "args": {"effect_key": "00000000000000000000000000000000000000000000000000000000000000a1", "expect": "accepted", "into": "job"}}},
+        {"harness": {"action": "provider_handover", "args": {"effect_key": "00000000000000000000000000000000000000000000000000000000000000a1", "expect": "duplicate"}}},
+        {"harness": {"action": "provider_assert", "args": {"effect_key": "00000000000000000000000000000000000000000000000000000000000000a1", "effects": 1}}}
+      ]
+    },
+    {
+      "id": "double-dedup-off",
+      "title": "Disabled deduplication applies each handover",
+      "steps": [
+        {"harness": {"action": "provider_handover", "args": {"effect_key": "00000000000000000000000000000000000000000000000000000000000000a1", "expect": "accepted", "dedup": false}}},
+        {"harness": {"action": "provider_handover", "args": {"effect_key": "00000000000000000000000000000000000000000000000000000000000000a1", "expect": "accepted", "dedup": false}}},
+        {"harness": {"action": "provider_assert", "args": {"effect_key": "00000000000000000000000000000000000000000000000000000000000000a1", "effects": 2}}}
+      ]
+    },
+    {
+      "id": "double-duplicate-as-accepted",
+      "title": "Expecting acceptance on a duplicate fails",
+      "steps": [
+        {"harness": {"action": "provider_handover", "args": {"effect_key": "00000000000000000000000000000000000000000000000000000000000000a1", "expect": "accepted"}}},
+        {"harness": {"action": "provider_handover", "args": {"effect_key": "00000000000000000000000000000000000000000000000000000000000000a1", "expect": "accepted"}}}
+      ]
+    },
+    {
+      "id": "double-first-as-duplicate",
+      "title": "Expecting a duplicate on a first handover fails",
+      "steps": [
+        {"harness": {"action": "provider_handover", "args": {"effect_key": "00000000000000000000000000000000000000000000000000000000000000a1", "expect": "duplicate"}}}
+      ]
+    },
+    {
+      "id": "double-interleave-dedup",
+      "title": "Deduplication tracks interleaved keys independently",
+      "steps": [
+        {"harness": {"action": "provider_handover", "args": {"effect_key": "00000000000000000000000000000000000000000000000000000000000000a1", "expect": "accepted"}}},
+        {"harness": {"action": "provider_handover", "args": {"effect_key": "00000000000000000000000000000000000000000000000000000000000000b2", "expect": "accepted"}}},
+        {"harness": {"action": "provider_handover", "args": {"effect_key": "00000000000000000000000000000000000000000000000000000000000000a1", "expect": "duplicate"}}},
+        {"harness": {"action": "provider_handover", "args": {"effect_key": "00000000000000000000000000000000000000000000000000000000000000b2", "expect": "duplicate"}}},
+        {"harness": {"action": "provider_assert", "args": {"effect_key": "00000000000000000000000000000000000000000000000000000000000000a1", "effects": 1}}},
+        {"harness": {"action": "provider_assert", "args": {"effect_key": "00000000000000000000000000000000000000000000000000000000000000b2", "effects": 1}}}
+      ]
+    },
+    {
+      "id": "double-interleave-counts",
+      "title": "Effects accumulate independently for each key",
+      "steps": [
+        {"harness": {"action": "provider_handover", "args": {"effect_key": "00000000000000000000000000000000000000000000000000000000000000a1", "expect": "accepted", "dedup": false}}},
+        {"harness": {"action": "provider_handover", "args": {"effect_key": "00000000000000000000000000000000000000000000000000000000000000b2", "expect": "accepted", "dedup": false}}},
+        {"harness": {"action": "provider_handover", "args": {"effect_key": "00000000000000000000000000000000000000000000000000000000000000a1", "expect": "accepted", "dedup": false}}},
+        {"harness": {"action": "provider_handover", "args": {"effect_key": "00000000000000000000000000000000000000000000000000000000000000b2", "expect": "accepted", "dedup": false}}},
+        {"harness": {"action": "provider_handover", "args": {"effect_key": "00000000000000000000000000000000000000000000000000000000000000a1", "expect": "accepted", "dedup": false}}},
+        {"harness": {"action": "provider_assert", "args": {"effect_key": "00000000000000000000000000000000000000000000000000000000000000a1", "effects": 3}}},
+        {"harness": {"action": "provider_assert", "args": {"effect_key": "00000000000000000000000000000000000000000000000000000000000000b2", "effects": 2}}}
+      ]
+    },
+    {
+      "id": "double-failure-receipt",
+      "title": "A subsequent request consumes the failure receipt",
+      "steps": [
+        {"harness": {"action": "provider_handover", "args": {"effect_key": "00000000000000000000000000000000000000000000000000000000000000a1", "expect": "accepted", "dedup": false, "result": "failed", "into": "job"}}},
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/echo",
+            "body": {
+              "reference": "placeholder",
+              "receipt": "placeholder"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:common:1#/$defs/double_echo",
+          "subst": {
+            "/http/body/reference": "job",
+            "/http/body/receipt": "job.receipt"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:common:1#/$defs/double_echo",
+            "body": {
+              "reference": "placeholder",
+              "receipt": "placeholder"
+            },
+            "vars": {
+              "/reference": "job",
+              "/receipt": "job.receipt"
+            }
+          }
+        },
+        {"harness": {"action": "provider_assert", "args": {"effect_key": "00000000000000000000000000000000000000000000000000000000000000a1", "effects": 1}}}
+      ]
+    }
+  ]
+}

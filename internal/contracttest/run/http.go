@@ -180,6 +180,8 @@ func (x *executor) sendHTTP(ctx context.Context, step *model.HTTPStep, query str
 	}
 	if step.IdempotencyKey != nil {
 		req.Header.Set("Idempotency-Key", *step.IdempotencyKey)
+	} else {
+		req.Header.Del("Idempotency-Key")
 	}
 	if len(step.Auth) != 0 && string(step.Auth) != "null" {
 		var auth struct{ Bearer, Literal *string }

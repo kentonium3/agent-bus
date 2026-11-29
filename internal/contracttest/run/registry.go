@@ -1,0 +1,151 @@
+package run
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+
+	"github.com/kentonium3/agent-bus/internal/contracttest/model"
+)
+
+const (
+	storeKey      = "store"
+	storeWriteKey = "store_write"
+	// The CLI relay-reply handler receives the substituted CLI step, the
+	// original step JSON and the step's report pointer.
+	cliRelayReplyKey = "cli:relay_reply"
+	programsKey      = "write_cli_state:programs"
+)
+
+type handlerFunc func(ctx context.Context, x *executor, step model.Step, original []byte, pointer string) error
+
+type registration struct {
+	name      string
+	handler   handlerFunc
+	supported func(step model.Step, mode Mode, goos string) string
+}
+
+type registry struct {
+	byName map[string]registration
+}
+
+func (r *registry) lookup(key string) (registration, bool) {
+	entry, ok := r.byName[key]
+	return entry, ok
+}
+
+func (r *registry) add(entry registration) {
+	if _, exists := r.lookup(entry.name); exists {
+		panic("duplicate harness registration: " + entry.name)
+	}
+	r.byName[entry.name] = entry
+}
+
+func defaultReason(key string) string {
+	switch key {
+	case storeKey, storeWriteKey:
+		return "store"
+	case cliRelayReplyKey:
+		return "harness:relay"
+	case programsKey:
+		return "harness:fake_provider"
+	default:
+		return "harness:" + strings.TrimPrefix(key, "cli:")
+	}
+}
+
+func (r *registry) reason(key string, step model.Step, mode Mode, goos string) string {
+	entry, ok := r.lookup(key)
+	if !ok {
+		return defaultReason(key)
+	}
+	if entry.supported != nil {
+		return entry.supported(step, mode, goos)
+	}
+	return ""
+}
+
+func builtinRegistry() *registry {
+	r := &registry{byName: make(map[string]registration)}
+	programsSupport := func(step model.Step, mode Mode, goos string) string {
+		if hasHarnessArg(step, "programs") {
+			return r.reason(programsKey, step, mode, goos)
+		}
+		return ""
+	}
+	groupSupport := func(step model.Step, mode Mode, goos string) string {
+		var args groupArgs
+		_ = json.Unmarshal(step.Harness.Args, &args)
+		return r.pendingSteps(args.Steps, mode, goos)
+	}
+	for _, entry := range []registration{
+		{"server_start", withHarnessArgs(handleServerStart), managedOnly},
+		{"server_stop", withHarnessArgs(handleServerStop), managedOnly},
+		{"server_restart_after", withHarnessArgs(handleServerRestartAfter), managedOnly},
+		{"wait_ready", withHarnessArgs(handleWaitReady), managedOnly},
+		{"server_log_assert", withHarnessArgs(handleServerLogAssert), managedOnly},
+		{"wait", withHarnessArgs(handleWait), nil},
+		{"set_time", withHarnessArgs(handleSetTime), nil},
+		{"read_file", withHarnessArgs(handleReadFile), nil},
+		{"write_file", withHarnessArgs(handleChangeFile), fileModeSupport},
+		{"make_dir", withHarnessArgs(handleChangeFile), fileModeSupport},
+		{"loosen_config_dir", withHarnessArgs(handleChangeFile), nonWindows},
+		{"set_cli_connect", withHarnessArgs(handleSetCLIConnect), nil},
+		{"replace_trust_root", withHarnessArgs(handleReplaceTrustRoot), nil},
+		{"write_cli_state", withHarnessArgs(handleWriteCLIState), programsSupport},
+		{"read_attempt", withHarnessArgs(handleReadAttempt), nil},
+		{"stderr_assert", withHarnessArgs(handleStderrAssert), nil},
+		{"heartbeat", withHarnessArgs(handleHeartbeat), nil},
+		{"heartbeat_stop", withHarnessArgs(handleHeartbeatStop), nil},
+		{"join_background", withHarnessArgs(handleJoinBackground), nil},
+		{"background", handleGroup, groupSupport},
+		{"schedule", handleGroup, groupSupport},
+	} {
+		r.add(entry)
+	}
+	return r
+}
+
+// Extensions register during package initialization, before any run starts.
+var extensions []registration
+
+func register(entry registration) {
+	r := defaultRegistry()
+	r.add(entry)
+	extensions = append(extensions, entry)
+}
+
+func defaultRegistry() *registry {
+	r := builtinRegistry()
+	for _, entry := range extensions {
+		r.add(entry)
+	}
+	return r
+}
+
+func managedOnly(_ model.Step, mode Mode, _ string) string {
+	if mode == External {
+		return "managed-only"
+	}
+	return ""
+}
+
+func nonWindows(_ model.Step, _ Mode, goos string) string {
+	if goos == "windows" {
+		return "os:windows"
+	}
+	return ""
+}
+
+func fileModeSupport(step model.Step, mode Mode, goos string) string {
+	if hasHarnessArg(step, "mode") {
+		return nonWindows(step, mode, goos)
+	}
+	return ""
+}
+
+func hasHarnessArg(step model.Step, name string) bool {
+	var args map[string]json.RawMessage
+	_ = json.Unmarshal(step.Harness.Args, &args)
+	return args[name] != nil
+}

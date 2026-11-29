@@ -1,0 +1,175 @@
+{
+  "schema_version": 1,
+  "suite": "provider",
+  "title": "Synthetic fake provider controls",
+  "surface": "cli",
+  "setup": "",
+  "vectors": [
+    {
+      "id": "provider-sentinel-valid",
+      "title": "Failed provider run keeps nonce private (valid)",
+      "cites": [
+        "NFR-002"
+      ],
+      "steps": [
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "install",
+              "configure",
+              "--wake-config",
+              "path",
+              "--conversation",
+              "example-conversation"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "body": "ok"
+          },
+          "subst": {
+            "/cli/argv/4": "template:{workspace.dir}/wake.json"
+          }
+        },
+        {
+          "harness": {
+            "action": "write_file",
+            "args": {
+              "path": "actors/worker/home/behavior",
+              "content": "{\"instructions\":\"valid\"}"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider",
+            "args": {
+              "actor": "worker",
+              "wake_config": "path",
+              "into": "wake"
+            }
+          },
+          "subst": {
+            "/harness/args/wake_config": "template:{workspace.dir}/wake.json"
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "check",
+              "--conversation",
+              "conv",
+              "--intent",
+              "intent",
+              "--digest",
+              "digest",
+              "--channel-nonce",
+              "nonce"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "body": "ok"
+          },
+          "subst": {
+            "/cli/argv/3": "wake.conv",
+            "/cli/argv/5": "wake.intent",
+            "/cli/argv/7": "wake.digest",
+            "/cli/argv/9": "wake.nonce"
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider_assert",
+            "args": {
+              "notification_menu_choice": "unlisted command"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "provider-sentinel-malformed",
+      "title": "Failed provider run keeps nonce private (malformed)",
+      "cites": [
+        "NFR-002"
+      ],
+      "steps": [
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "install",
+              "configure",
+              "--wake-config",
+              "path",
+              "--conversation",
+              "example-conversation"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "body": "ok"
+          },
+          "subst": {
+            "/cli/argv/4": "template:{workspace.dir}/wake.json"
+          }
+        },
+        {
+          "harness": {
+            "action": "write_file",
+            "args": {
+              "path": "actors/worker/home/behavior",
+              "content": "{\"instructions\":\"malformed\"}"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider",
+            "args": {
+              "actor": "worker",
+              "wake_config": "path",
+              "into": "wake"
+            }
+          },
+          "subst": {
+            "/harness/args/wake_config": "template:{workspace.dir}/wake.json"
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "check",
+              "--conversation",
+              "conv",
+              "--intent",
+              "intent",
+              "--digest",
+              "digest",
+              "--channel-nonce",
+              "nonce"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "body": "ok"
+          },
+          "subst": {
+            "/cli/argv/3": "wake.conv",
+            "/cli/argv/5": "wake.intent",
+            "/cli/argv/7": "wake.digest",
+            "/cli/argv/9": "wake.nonce"
+          }
+        }
+      ]
+    }
+  ]
+}

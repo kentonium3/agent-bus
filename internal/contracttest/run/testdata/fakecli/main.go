@@ -128,6 +128,8 @@ func configure(root, listen string) {
 	leafPath := filepath.Join(root, "leaf.pem")
 	keyPath := filepath.Join(root, "leaf-key.pem")
 	newCertificates(caPath, leafPath, keyPath)
+	write(filepath.Join(root, "tls-server.crt"), read(leafPath))
+	write(filepath.Join(root, "tls-server.private"), read(keyPath))
 	bearer := filepath.Join(root, "operator")
 	write(bearer, []byte("unit-test-operator\n"))
 	endpoint := filepath.Join(root, "endpoint")
