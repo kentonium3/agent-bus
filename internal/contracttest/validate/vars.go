@@ -135,6 +135,8 @@ func checkHarnessVariables(h *model.HarnessStep, defined map[string]bool, use fu
 	var args struct {
 		Into            string
 		NotContainsVars []string `json:"not_contains_vars"`
+		ChannelNonce    *string  `json:"channel_nonce"`
+		Nonce           *string
 	}
 	if json.Unmarshal(h.Args, &args) != nil {
 		return
@@ -143,6 +145,14 @@ func checkHarnessVariables(h *model.HarnessStep, defined map[string]bool, use fu
 	case "server_log_assert", "stderr_assert":
 		for i, name := range args.NotContainsVars {
 			use(fmt.Sprintf("/harness/args/not_contains_vars/%d", i), name)
+		}
+	case "read_attempt":
+		if args.ChannelNonce != nil {
+			use("/harness/args/channel_nonce", *args.ChannelNonce)
+		}
+	case "channel_candidate_assert":
+		if args.Nonce != nil {
+			use("/harness/args/nonce", *args.Nonce)
 		}
 	}
 	if args.Into == "" {
