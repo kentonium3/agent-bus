@@ -401,10 +401,10 @@
       "shell_pid": null,
       "shell_pid_created_at": null,
       "subtasks": {
-        "T050": "planned",
-        "T051": "planned",
-        "T052": "planned",
-        "T053": "planned"
+        "T050": "done",
+        "T051": "done",
+        "T052": "done",
+        "T053": "done"
       }
     },
     "WP13": {
