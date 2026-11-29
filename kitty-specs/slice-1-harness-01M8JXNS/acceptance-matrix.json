@@ -98,10 +98,10 @@
       "criterion_id": "FR-010",
       "description": "Verify FR-010 is satisfied",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "evidence": "WP09 approved; lane-j go test -count=1 ./... green 2026-11-29: TestStubPinnedVectors, TestStubBrokenTuple, TestStubBrokenStop, TestStubBrokenHealth",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-11-29T07:58:51.158049+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     },
     {
