@@ -83,6 +83,8 @@ func Layout(bucket, family string) ([]PartKind, error) {
 }
 
 // Encode validates a typed key and joins its encoded parts with NUL separators.
+// A json.Number part must be a plain decimal integer token containing only
+// digits, with no sign, exponent, or fraction.
 func Encode(bucket, family string, key []any) ([]byte, error) {
 	layout, ok := layouts[bucket][family]
 	if !ok {

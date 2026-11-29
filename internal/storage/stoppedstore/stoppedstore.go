@@ -1,6 +1,10 @@
 // Package stoppedstore gives the contract-test harness raw access to a stopped
-// server's store. The harness handles RFC 8785 canonicalisation of store_write
-// records before calling this package.
+// server's store. The caller is responsible for RFC 8785 canonicalisation of
+// store_write records (R8).
+//
+// Open checks for a zero-length store file before bbolt acquires its lock.
+// Callers must not truncate or reset the file concurrently with Open. The
+// harness serialises those operations with Open.
 package stoppedstore
 
 import (

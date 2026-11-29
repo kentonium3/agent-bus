@@ -185,8 +185,7 @@ func TestScanSkipsBucketsAndReportsMalformedKey(t *testing.T) {
 
 func TestRawAfterCloseAndReopen(t *testing.T) {
 	root := createStore(t)
-	raw := []byte{0xff, 0, 1}
-	got := func() []Record {
+	got, raw := func() ([]byte, []byte) {
 		store, err := Open(root, ReadWrite)
 		if err != nil {
 			t.Fatal(err)
@@ -196,21 +195,52 @@ func TestRawAfterCloseAndReopen(t *testing.T) {
 				t.Error(err)
 			}
 		}()
+		// A page-sized value keeps the bucket out of line. bbolt can copy
+		// unaligned inline buckets even in a read transaction.
+		raw := make([]byte, store.db.Info().PageSize)
+		copy(raw, []byte{0xff, 0, 1})
 		if err := store.Put("identity", "credentials", []any{"id"}, raw); err != nil {
 			t.Fatal(err)
 		}
-		got, err := store.Scan("identity", "credentials")
-		if err != nil || len(got) != 1 {
-			t.Fatalf("Scan = %+v, %v", got, err)
+		scanRaw := func() []byte {
+			t.Helper()
+			records, err := store.Scan("identity", "credentials")
+			if err != nil || len(records) != 1 {
+				t.Fatalf("Scan returned %d records, %v, want one record", len(records), err)
+			}
+			if !bytes.Equal(records[0].Raw, raw) {
+				t.Fatal("Scan Raw differs from the original value")
+			}
+			return records[0].Raw
 		}
-		return got
+		first, second := scanRaw(), scanRaw()
+		if &first[0] == &second[0] {
+			t.Fatal("two scans share Raw backing storage")
+		}
+		if err := store.db.View(func(tx *bolt.Tx) error {
+			bucket := tx.Bucket([]byte("identity")).Bucket([]byte("credentials"))
+			if bucket.RootPage() == 0 {
+				t.Fatal("test requires a non-inline bbolt bucket")
+			}
+			stored := bucket.Get([]byte("id"))
+			if !bytes.Equal(stored, raw) {
+				t.Fatal("bbolt value differs from the original value")
+			}
+			if &first[0] == &stored[0] || &second[0] == &stored[0] {
+				t.Fatal("Scan Raw aliases bbolt's mapped value")
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return first, raw
 	}()
 	reopened := openStore(t, root, ReadWrite)
 	if err := reopened.Put("identity", "credentials", []any{"id"}, []byte{0}); err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Equal(got[0].Raw, raw) {
-		t.Fatalf("Raw after Close and replacement = %x, want %x", got[0].Raw, raw)
+	if !bytes.Equal(got, raw) {
+		t.Fatal("Raw changed after Close and replacement")
 	}
 }
 

@@ -102,6 +102,8 @@ func TestEncodeRejectsMalformedParts(t *testing.T) {
 		{"infinity", []any{"policy", math.Inf(1)}},
 		{"float32", []any{"policy", float32(1)}},
 		{"fractional JSON number", []any{"policy", json.Number("1.5")}},
+		{"JSON number with exponent", []any{"policy", json.Number("1e3")}},
+		{"JSON number with zero fractional part", []any{"policy", json.Number("1.0")}},
 		{"out of range JSON number", []any{"policy", json.Number("18446744073709551616")}},
 	}
 	for _, tt := range tests {
