@@ -83,6 +83,18 @@
       "title": "Not an issue: post-plan review finding number",
       "verdict": "not-applicable",
       "wp": null
+    },
+    "#7": {
+      "evidence_ref": "Bare '#7' in the mission artifacts is a post-plan review finding number ('round 1/2 #7', 'R1 #7'), not a GitHub issue; the findings are dispositioned in plan.md's review-round sections.",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "Not an issue: post-plan review finding number",
+      "verdict": "not-applicable",
+      "wp": null
     }
   },
   "schema_version": 1
