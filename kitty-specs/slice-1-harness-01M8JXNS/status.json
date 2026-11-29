@@ -111,6 +111,9 @@
       "last_event_id": "01M8K2CSWWWPYDFZSF55RHPHX6",
       "last_transition_at": "2026-11-29T07:13:00.828128+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "Provider double implemented in 0ff899f. Vet, tests, three Double runs, offline validation and hygiene passed. The duplicate-answer, global-counter and missing-receipt controls failed at the expected steps."
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 2324164,
