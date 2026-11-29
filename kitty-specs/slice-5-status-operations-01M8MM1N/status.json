@@ -388,7 +388,8 @@
       "model": "__resolved_model_absent__",
       "notes": [
         "WP12 Status and RenderPage; status 1359/1600",
-        "Round 2: family refusals before limit, Limit 0 = default 100, surfaces.md paging reword"
+        "Round 2: family refusals before limit, Limit 0 = default 100, surfaces.md paging reword",
+        "Review passed (Claude Sonnet 5.5, 2026-11-29, round 2): family refusals precede limit handling with data member=family, Limit 0 defaults to 100, surfaces.md reword is paging order and default size only, slice-5 validate 0 errors, build/vet/test/race/gofmt/win/mac clean, status 1365/1600"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
