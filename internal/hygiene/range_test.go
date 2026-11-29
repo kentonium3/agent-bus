@@ -58,25 +58,6 @@ func TestScanRange(t *testing.T) {
 	}
 }
 
-func TestScanRangeCredentialPathsInGo(t *testing.T) {
-	gitFixture(t)
-	call := "dec.To" + "ken()"
-	const path = "sample.go"
-	prefix := "package sample\nfunc scan() {\n    _ = `\n"
-	base := gitCommit(t, "", "Base\n", map[string]string{
-		path: prefix + "    `\n}\n",
-	})
-	head := gitCommit(t, base, "Add a raw string line and a call\n", map[string]string{
-		path: prefix + "    " + call + "\n    `\n    " + call + "\n}\n",
-	})
-	writeFixture(t, ".git/refs/heads/main", head+"\n")
-	result, err := ScanRange(base+"..HEAD", Options{})
-	want := []Hit{{Path: path, Line: 4, Detector: "credential_path", Blocking: true, Commit: head[:7]}}
-	if err != nil || !reflect.DeepEqual(result.Hits, want) {
-		t.Fatalf("range hits = %+v, error = %v, want %+v", result.Hits, err, want)
-	}
-}
-
 func TestScanMissingTrackedPaths(t *testing.T) {
 	gitFixture(t)
 	var index bytes.Buffer
