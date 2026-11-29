@@ -1,20 +1,20 @@
 {
-  "event_count": 17,
-  "last_event_id": "01M8K1WN3RB9D917XVYD4WCA6Z",
-  "materialized_at": "2026-11-29T07:04:11.640848+00:00",
+  "event_count": 18,
+  "last_event_id": "01M8K1WWAK04YDP7SXR692AFGC",
+  "materialized_at": "2026-11-29T07:04:19.027612+00:00",
   "mission_number": "",
   "mission_slug": "slice-1-harness-01M8JXNS",
   "mission_type": "software-dev",
   "schema_version": 2,
   "summary": {
-    "approved": 0,
+    "approved": 1,
     "blocked": 0,
     "canceled": 0,
     "claimed": 0,
     "done": 0,
     "for_review": 0,
     "in_progress": 1,
-    "in_review": 1,
+    "in_review": 0,
     "planned": 9
   },
   "work_packages": {
@@ -76,14 +76,20 @@
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer",
-      "lane": "in_review",
-      "last_event_id": "01M8K1WN3RB9D917XVYD4WCA6Z",
-      "last_transition_at": "2026-11-29T07:04:11.640848+00:00",
+      "lane": "approved",
+      "last_event_id": "01M8K1WWAK04YDP7SXR692AFGC",
+      "last_transition_at": "2026-11-29T07:04:19.027612+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "C17 implemented in ef2ed1b. Slice 1: zero errors, 399 code-ok HTTP steps over 28 routes. Deferred warnings: 348 before and after. Vet, full tests, two validator runs, hygiene and negative proofs passed. Vector fixes (FR-013): none."
       ],
       "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/slice-1-harness-01M8JXNS-coord/kitty-specs/slice-1-harness-01M8JXNS/tasks/WP07-c17-envelope-checks/review-cycle-1.md",
+        "reference": "review-cycle://slice-1-harness-01M8JXNS/WP07-c17-envelope-checks/review-cycle-1.md",
+        "reviewer": "claude:sonnet:reviewer",
+        "verdict": "approved"
+      },
       "role": "reviewer",
       "shell_pid": 2295106,
       "shell_pid_created_at": "1795935849.64",
