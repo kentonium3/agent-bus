@@ -32,7 +32,7 @@ func readFormat(tx EngineTx) (int, error) {
 	}
 	value, _ := decoded.(*contract.Object).Get("format_version")
 	version, integer := value.(json.Number)
-	if !integer || strings.ContainsAny(string(version), ".eE") {
+	if !integer || strings.ContainsAny(string(version), "-.eE") {
 		return 0, corrupt("storage", "meta")
 	}
 	number, err := strconv.Atoi(string(version))

@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"os"
 	"path/filepath"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -52,15 +51,21 @@ func snapshot(store interface {
 	WithSnapshot(func(storage.Meta, uint64, func(io.Writer) error) error) error
 }, dest string, afterDatabase func() error) (Manifest, string, error) {
 	var manifest Manifest
-	var dir, name string
+	var dir *platform.PublicationDir
+	var name string
+	defer func() {
+		if dir != nil {
+			dir.Close()
+		}
+	}()
 	err := store.WithSnapshot(func(meta storage.Meta, last uint64, write func(io.Writer) error) error {
 		var err error
-		dir, err = platform.EnsurePublicationDir(dest)
+		dir, err = platform.OpenPublicationDir(dest)
 		if err != nil {
 			return err
 		}
 		hash := sha256.New()
-		return platform.PublishAtomic(dir, func(w io.Writer) error {
+		return dir.Publish(func(w io.Writer) error {
 			if err := write(io.MultiWriter(w, hash)); err != nil {
 				return err
 			}
@@ -72,16 +77,21 @@ func snapshot(store interface {
 			name = fmt.Sprintf("store-f%d-g%d-%s.db", meta.FormatVersion, meta.Generation, manifest.SHA256[:12])
 			return nil
 		}, func() (string, error) {
-			if _, err := os.Lstat(filepath.Join(dir, name+".manifest.json")); !errors.Is(err, fs.ErrNotExist) {
-				return "", errors.Join(err, fs.ErrExist)
+			if _, err := dir.Lstat(name + ".manifest.json"); !errors.Is(err, fs.ErrNotExist) {
+				if err == nil {
+					err = fs.ErrExist
+				}
+				return "", err
 			}
 			return name, nil
 		})
 	})
-	path := filepath.Join(dir, name)
 	if errors.Is(err, fs.ErrExist) && name != "" {
 		// A retry may find identical bytes, with or without their manifest.
-		err = checkSnapshotBytes(path, manifest.SHA256)
+		err = checkSnapshotBytes(dir, name, manifest.SHA256)
+		if err == nil {
+			err = dir.Sync()
+		}
 	}
 	if err != nil {
 		return Manifest{}, "", err
@@ -91,20 +101,29 @@ func snapshot(store interface {
 			return Manifest{}, "", err
 		}
 	}
-	err = platform.PublishAtomic(dir, func(w io.Writer) error {
+	if err := dir.Verify(); err != nil {
+		return Manifest{}, "", err
+	}
+	err = dir.Publish(func(w io.Writer) error {
 		return json.NewEncoder(w).Encode(manifest)
 	}, func() (string, error) { return name + ".manifest.json", nil })
 	if errors.Is(err, fs.ErrExist) {
-		manifest, err = existingManifest(path+".manifest.json", manifest)
+		manifest, err = existingManifest(dir, name+".manifest.json", manifest)
+		if err == nil {
+			err = dir.Sync()
+		}
 	}
 	if err != nil {
 		return Manifest{}, "", err
 	}
-	return manifest, path, nil
+	if err := dir.Verify(); err != nil {
+		return Manifest{}, "", err
+	}
+	return manifest, filepath.Join(dir.Name(), name), nil
 }
 
-func checkSnapshotBytes(path, want string) error {
-	f, err := platform.OpenOwnerOnly(path)
+func checkSnapshotBytes(dir *platform.PublicationDir, name, want string) error {
+	f, err := dir.OpenOwnerFile(name)
 	if err != nil {
 		return fmt.Errorf("snapshot name is occupied: %w", fs.ErrExist)
 	}
@@ -119,9 +138,9 @@ func checkSnapshotBytes(path, want string) error {
 	return nil
 }
 
-func existingManifest(path string, want Manifest) (Manifest, error) {
+func existingManifest(dir *platform.PublicationDir, name string, want Manifest) (Manifest, error) {
 	var existing Manifest
-	f, err := platform.OpenOwnerOnly(path)
+	f, err := dir.OpenOwnerFile(name)
 	if err != nil {
 		return existing, err
 	}

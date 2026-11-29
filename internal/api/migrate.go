@@ -12,12 +12,13 @@ import (
 )
 
 // Migrate runs the offline store upgrade to the format supported by this binary.
-func Migrate(_ context.Context, root string) (contract.Result, error) {
+func Migrate(ctx context.Context, root string) (contract.Result, error) {
 	if root == "" {
 		return contract.Result{}, contract.Refuse(contract.CodeUsageInvalid)
 	}
-	migration, err := migrate.Migrate(root, storage.CurrentFormat, filepath.Join(root, "snapshots"))
-	if errors.Is(err, fs.ErrNotExist) {
+	migration, err := migrate.MigrateContext(ctx, root, storage.CurrentFormat, filepath.Join(root, "snapshots"))
+	var refusal *contract.Refusal
+	if errors.Is(err, fs.ErrNotExist) && !errors.As(err, &refusal) {
 		return contract.Result{}, rootNotFound(root)
 	}
 	if err != nil {

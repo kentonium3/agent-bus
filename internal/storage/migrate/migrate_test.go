@@ -2,6 +2,7 @@ package migrate
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -12,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -20,6 +22,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
 	"github.com/kentonium3/agent-bus/internal/storage/stoppedstore"
+	bolt "go.etcd.io/bbolt"
 )
 
 func must(t *testing.T, err error) {
@@ -135,7 +138,7 @@ func TestInterruptedMigration(t *testing.T) {
 			temp := filepath.Join(dest, ".agent-bus-interrupted")
 			must(t, platform.WriteAtomic(temp, []byte("partial"), 0600))
 			r := syntheticSteps(t, noOp(1))
-			first, err := migrate(root, 2, dest, 2, r, tc.hooks)
+			first, err := migrate(t.Context(), root, 2, dest, 2, r, tc.hooks)
 			var stepErr *StepError
 			if errors.As(err, &stepErr) {
 				err = stepErr.Err
@@ -159,7 +162,7 @@ func TestInterruptedMigration(t *testing.T) {
 				t.Fatalf("database publication count = %d", len(databases))
 			}
 			original := read(t, databases[0])
-			result, err := migrate(root, 2, dest, 2, r, checkpoints{})
+			result, err := migrate(t.Context(), root, 2, dest, 2, r, checkpoints{})
 			must(t, err)
 			if tc.rows == 0 {
 				if result.FromVersion != 1 || result.ToVersion != 2 || len(result.Steps) != 1 ||
@@ -194,7 +197,7 @@ func TestExclusiveThroughSnapshotAndReopen(t *testing.T) {
 		}
 		return nil
 	}
-	result, err := migrate(root, 3, filepath.Join(root, "snapshots"), 3, r,
+	result, err := migrate(t.Context(), root, 3, filepath.Join(root, "snapshots"), 3, r,
 		checkpoints{afterDatabase: busy, beforeCommit: busy, afterCommit: busy, beforeReopen: busy})
 	must(t, err)
 	if checks != 6 || len(result.Steps) != 2 {
@@ -221,7 +224,7 @@ func TestRegistryValidation(t *testing.T) {
 
 	for _, r := range []registry{syntheticSteps(t, noOp(2)), syntheticSteps(t, noOp(1), noOp(3))} {
 		requireRegistry(r.validate(3))
-		_, err := migrate("", 3, "", 3, r, checkpoints{})
+		_, err := migrate(t.Context(), "", 3, "", 3, r, checkpoints{})
 		requireRegistry(err)
 	}
 	r := syntheticSteps(t, noOp(2), noOp(1))
@@ -293,7 +296,7 @@ func TestFailureResumesAndSnapshotRestores(t *testing.T) {
 		}
 		return fmt.Errorf("wrapped: %w", contract.Refuse(contract.CodeStateConflict).Committing())
 	}
-	first, err := migrate(root, 3, dest, 3, syntheticSteps(t, noOp(1), step), checkpoints{})
+	first, err := migrate(t.Context(), root, 3, dest, 3, syntheticSteps(t, noOp(1), step), checkpoints{})
 	var typed *StepError
 	r := refusal(t, err, contract.CodeStateConflict)
 	if !errors.As(err, &typed) || r.Commit || !reflect.DeepEqual(r.Data, map[string]any{
@@ -328,7 +331,7 @@ func TestFailureResumesAndSnapshotRestores(t *testing.T) {
 		legacy["state"] = json.RawMessage(`"completed"`)
 		return b.PutRecord("obligations", []any{requestID, assignee}, legacy)
 	}
-	retry, err := migrate(root, 3, dest, 3, syntheticSteps(t, noOp(1), step), checkpoints{})
+	retry, err := migrate(t.Context(), root, 3, dest, 3, syntheticSteps(t, noOp(1), step), checkpoints{})
 	must(t, err)
 	if retry.FromVersion != 2 || retry.ToVersion != 3 || len(retry.Steps) != 1 || retry.Steps[0].GenerationBefore != 2 ||
 		retry.Steps[0].GenerationAfter != 3 || retry.Snapshot == nil || *retry.Snapshot == *first.Snapshot {
@@ -403,7 +406,7 @@ func TestRefusalsAndCurrentDoNotWrite(t *testing.T) {
 	assertAbsent(t, missing)
 
 	r := syntheticSteps(t, noOp(1))
-	upgrade, err := migrate(root, 2, filepath.Join(root, "elsewhere"), 2, r, checkpoints{})
+	upgrade, err := migrate(t.Context(), root, 2, filepath.Join(root, "elsewhere"), 2, r, checkpoints{})
 	must(t, err)
 	// Restore the equivalent of a compact format-newer database, so a writable
 	// probe could change the file size even without running a step on Windows.
@@ -473,4 +476,230 @@ func TestReadFormatCreatesLockForLegacyStore(t *testing.T) {
 	must(t, os.Remove(lock))
 	assertFormat(t, root, storage.CurrentFormat)
 	must(t, platform.CheckOwnerOnly(lock))
+}
+
+func TestDestinationRotationDoesNotSplitPublication(t *testing.T) {
+	root := fixture(t, nil)
+	dest, moved := filepath.Join(root, "snapshots"), filepath.Join(root, "moved")
+	rotated := false
+	result, err := migrate(t.Context(), root, 2, dest, 2, syntheticSteps(t, noOp(1)), checkpoints{
+		afterDatabase: func() error {
+			if err := os.Rename(dest, moved); err != nil {
+				if runtime.GOOS == "windows" {
+					return nil // The open directory handle may prevent the rename.
+				}
+				return err
+			}
+			rotated = true
+			return platform.CreateOwnerOnlyDir(dest)
+		},
+	})
+	if !rotated && runtime.GOOS == "windows" {
+		must(t, err)
+		if result.Snapshot == nil {
+			t.Fatal("migration failed to record its snapshot after the OS refused the rotation")
+		}
+		manifestFor(t, *result.Snapshot)
+		assertAbsent(t, moved)
+		return
+	}
+	if !rotated || !errors.Is(err, fs.ErrPermission) || result.Snapshot != nil {
+		t.Fatalf("rotation returned %+v, %v", result, err)
+	}
+	entries, err := os.ReadDir(dest)
+	must(t, err)
+	if len(entries) != 0 {
+		t.Fatalf("replacement directory contains %v", entries)
+	}
+	entries, err = os.ReadDir(moved)
+	must(t, err)
+	if len(entries) != 1 || !strings.HasSuffix(entries[0].Name(), ".db") {
+		t.Fatalf("original directory contents = %v", entries)
+	}
+	assertFormat(t, root, 1)
+	journal(t, root, 0)
+}
+
+func TestFailedSnapshotLeavesCompactStoreUnmodified(t *testing.T) {
+	root := fixture(t, nil)
+	compact := filepath.Join(root, "compact.db")
+	dest := filepath.Join(root, "snapshots")
+	storePath := filepath.Join(root, "store.db")
+	must(t, storage.WithMigrationStore(root, Families(), false, func(store *storage.MigrationStore, _ int) error {
+		var data bytes.Buffer
+		if _, _, err := store.WriteSnapshot(&data); err != nil {
+			return err
+		}
+		return platform.WriteAtomic(compact, data.Bytes(), 0600)
+	}))
+	copySnapshot(t, compact, storePath)
+	original := read(t, storePath)
+	blocked := errors.New("cannot publish manifest")
+	result, err := migrate(t.Context(), root, 2, dest, 2, syntheticSteps(t, noOp(1)), checkpoints{
+		afterDatabase: func() error {
+			if !bytes.Equal(read(t, storePath), original) {
+				t.Error("source bytes changed before manifest publication")
+			}
+			return blocked
+		},
+	})
+	if !errors.Is(err, blocked) || result.Snapshot != nil || !bytes.Equal(read(t, storePath), original) {
+		t.Fatalf("snapshot failure changed the source: %+v, %v", result, err)
+	}
+	assertFormat(t, root, 1)
+}
+
+func TestMigrationCreatesMissingFamily(t *testing.T) {
+	root := fixture(t, seedPending)
+	db, err := bolt.Open(filepath.Join(root, "store.db"), 0600, nil)
+	must(t, err)
+	must(t, db.Update(func(tx *bolt.Tx) error {
+		return tx.Bucket([]byte("messaging")).DeleteBucket([]byte("message_ids"))
+	}))
+	must(t, db.Close())
+	step := noOp(1)
+	step.Apply = func(tx *storage.Tx) error {
+		b, err := tx.MigrationBucket("messaging")
+		if err != nil {
+			return err
+		}
+		if _, _, err := b.Get("message_ids", []any{requestID}); err == nil {
+			t.Fatal("fixture already contains message_ids")
+		}
+		if err := tx.CreateMigrationFamily("messaging", "message_ids"); err != nil {
+			return err
+		}
+		return b.PutIndex("message_ids", []any{requestID}, sequence)
+	}
+	_, err = migrate(t.Context(), root, 2, filepath.Join(root, "snapshots"), 2, syntheticSteps(t, step), checkpoints{})
+	must(t, err)
+	stored, err := stoppedstore.Open(root, stoppedstore.ReadOnly)
+	must(t, err)
+	defer func() { must(t, stored.Close()) }()
+	rows, err := stored.Scan("messaging", "message_ids")
+	must(t, err)
+	if len(rows) != 1 || !reflect.DeepEqual(rows[0].Key, []any{requestID}) || !bytes.Contains(rows[0].Raw, []byte(`"target":7`)) {
+		t.Fatalf("new family = %+v", rows)
+	}
+}
+
+func TestMigrationValidatesOnlyFinalStepAndRollsItBack(t *testing.T) {
+	root := fixture(t, seedPending)
+	dest := filepath.Join(root, "snapshots")
+	first, final := noOp(1), noOp(2)
+	var original map[string]json.RawMessage
+	first.Apply = func(tx *storage.Tx) error {
+		b, err := tx.MigrationBucket("messaging")
+		if err != nil {
+			return err
+		}
+		raw, _, err := b.Get("messages", []any{sequence})
+		if err != nil {
+			return err
+		}
+		if err := json.Unmarshal(raw, &original); err != nil {
+			return err
+		}
+		return b.PutRecord("messages", []any{sequence}, map[string]any{"id": requestID, "intermediate_body": "legacy"})
+	}
+	final.Apply = func(tx *storage.Tx) error {
+		b, err := tx.MigrationBucket("messaging")
+		if err != nil {
+			return err
+		}
+		return b.Delete("obligations", []any{requestID, assignee})
+	}
+	result, err := migrate(t.Context(), root, 3, dest, 3, syntheticSteps(t, first, final), checkpoints{})
+	refusal(t, err, contract.CodeStateConflict)
+	var failed *StepError
+	if !errors.As(err, &failed) || failed.Step.From != 2 || result.ToVersion != 2 {
+		t.Fatalf("validation did not roll back only final step: %+v, %v", result, err)
+	}
+	refusal(t, failed.Err, contract.CodeRecordCorrupt)
+	assertFormat(t, root, 2)
+	journal(t, root, 1)
+
+	final.Apply = func(tx *storage.Tx) error {
+		b, err := tx.MigrationBucket("messaging")
+		if err != nil {
+			return err
+		}
+		if _, found, err := b.Get("obligations", []any{requestID, assignee}); !found || err != nil {
+			return fmt.Errorf("failed final step removed obligation: %v", err)
+		}
+		return b.PutRecord("messages", []any{sequence}, original)
+	}
+	_, err = migrate(t.Context(), root, 3, dest, 3, syntheticSteps(t, first, final), checkpoints{})
+	must(t, err)
+	assertFormat(t, root, 3)
+	journal(t, root, 2)
+}
+
+func TestMigrationCommitErrorsAreUncertainAndResumable(t *testing.T) {
+	fault := errors.New("injected commit error")
+	for _, tc := range []struct {
+		name      string
+		committed bool
+	}{{"before metadata committed", false}, {"after metadata committed", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := fixture(t, nil)
+			dest := filepath.Join(root, "snapshots")
+			r := syntheticSteps(t, noOp(1))
+			_, err := migrate(t.Context(), root, 2, dest, 2, r, checkpoints{commit: func(commit func() error) error {
+				if tc.committed {
+					if err := commit(); err != nil {
+						return err
+					}
+				}
+				return fault
+			}})
+			code := refusal(t, err, contract.CodeInternalError)
+			var stepErr *StepError
+			var engineErr *storage.MigrationCommitError
+			if !errors.Is(err, fault) || errors.As(err, &stepErr) || !errors.As(err, &engineErr) ||
+				contract.ExitCode(code.Code) != 3 || !strings.Contains(err.Error(), resume) {
+				t.Fatalf("commit fault = %v", err)
+			}
+			from := 1
+			if tc.committed {
+				from = 2
+			}
+			assertFormat(t, root, from)
+			result, err := migrate(t.Context(), root, 2, dest, 2, r, checkpoints{})
+			must(t, err)
+			if result.FromVersion != from || result.ToVersion != 2 {
+				t.Fatalf("resume = %+v", result)
+			}
+			journal(t, root, 1)
+		})
+	}
+}
+
+func TestMigrationStopsBetweenStepsOnCancellation(t *testing.T) {
+	root := fixture(t, nil)
+	dest := filepath.Join(root, "snapshots")
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	second := noOp(2)
+	second.Apply = func(*storage.Tx) error {
+		t.Fatal("second step started after cancellation")
+		return nil
+	}
+	result, err := migrate(ctx, root, 3, dest, 3, syntheticSteps(t, noOp(1), second), checkpoints{
+		afterCommit: func() error { cancel(); return nil },
+	})
+	refusal(t, err, contract.CodeInternalError)
+	if !errors.Is(err, context.Canceled) || result.ToVersion != 2 || len(result.Steps) != 1 {
+		t.Fatalf("cancellation returned %+v, %v", result, err)
+	}
+	assertFormat(t, root, 2)
+	journal(t, root, 1)
+}
+
+func TestReadFormatSharesExistingRootLock(t *testing.T) {
+	root := fixture(t, nil)
+	st, err := storage.Open(root, Families(), storage.Options{ReadOnly: true})
+	must(t, err)
+	defer func() { must(t, st.Close()) }()
+	assertFormat(t, root, storage.CurrentFormat)
 }

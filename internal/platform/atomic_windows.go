@@ -93,3 +93,28 @@ func publishNew(from, to string) error {
 	}
 	return nil
 }
+
+// os.OpenRoot holds the directory without FILE_SHARE_DELETE on Windows.
+// Keep it open while using the write-through rename for directory durability.
+func (d *PublicationDir) createTemp(name string) (*os.File, error) {
+	if err := d.Verify(); err != nil {
+		return nil, err
+	}
+	return CreateOwnerOnly(filepath.Join(d.Name(), name))
+}
+
+func (d *PublicationDir) OpenOwnerFile(name string) (*os.File, error) {
+	if err := d.Verify(); err != nil {
+		return nil, err
+	}
+	return OpenOwnerOnly(filepath.Join(d.Name(), name))
+}
+
+func (d *PublicationDir) publishNew(from, to string) error {
+	if err := d.Verify(); err != nil {
+		return err
+	}
+	return publishNew(filepath.Join(d.Name(), from), filepath.Join(d.Name(), to))
+}
+
+func (d *PublicationDir) Sync() error { return d.Verify() }

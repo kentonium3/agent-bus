@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -74,5 +75,16 @@ func TestMigrateCurrentStrictlyValidatesProductFamilies(t *testing.T) {
 	}
 	if _, err := os.Lstat(filepath.Join(root, "snapshots")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("unexpected snapshot directory: %v", err)
+	}
+}
+
+func TestMigrateHonorsCanceledContext(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	root := filepath.Join(physicalTempDir(t), "not-created")
+	_, err := Migrate(ctx, root)
+	var r *contract.Refusal
+	if !errors.Is(err, context.Canceled) || !errors.As(err, &r) || r.Code != contract.CodeInternalError {
+		t.Fatalf("canceled migration = %v", err)
 	}
 }

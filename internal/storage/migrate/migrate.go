@@ -1,6 +1,9 @@
 package migrate
 
 import (
+	"context"
+	"errors"
+
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
@@ -35,6 +38,25 @@ func (e *StepError) Unwrap() error {
 	})
 }
 
+type migrationFault struct {
+	message string
+	cause   error
+}
+
+func (e *migrationFault) Error() string { return e.message }
+func (e *migrationFault) Unwrap() []error {
+	return []error{contract.Refuse(contract.CodeInternalError).WithData(map[string]string{"message": e.message}), e.cause}
+}
+
+const resume = "Rerunning Migrate is safe and resumes from the committed format."
+
+func canceled(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return &migrationFault{message: "Migration was canceled before starting the next step. " + resume, cause: err}
+	}
+	return nil
+}
+
 func offline(root string, shared bool, fn func(*storage.MigrationStore, int) error) error {
 	return storage.WithMigrationStore(root, Families(), shared, fn)
 }
@@ -51,16 +73,25 @@ func ReadFormat(root string) (format int, err error) {
 // Migrate upgrades an offline store to target. Slice 2 can place a fixture
 // store built by a pinned older binary at <root>/store.db and migrate it here.
 func Migrate(root string, target int, snapshotDest string) (Result, error) {
-	return migrate(root, target, snapshotDest, storage.CurrentFormat, registered(), checkpoints{})
+	return MigrateContext(context.Background(), root, target, snapshotDest)
+}
+
+// MigrateContext stops on cancellation before beginning another step.
+func MigrateContext(ctx context.Context, root string, target int, snapshotDest string) (Result, error) {
+	return migrate(ctx, root, target, snapshotDest, storage.CurrentFormat, registered(), checkpoints{})
 }
 
 // Tests supply checkpoints directly to migrate. Production leaves them empty.
 type checkpoints struct {
 	afterDatabase, beforeCommit, afterCommit, beforeReopen func() error
+	commit                                                 func(func() error) error
 }
 
-func migrate(root string, target int, snapshotDest string, current int, r registry, hooks checkpoints) (Result, error) {
+func migrate(ctx context.Context, root string, target int, snapshotDest string, current int, r registry, hooks checkpoints) (Result, error) {
 	result := Result{Steps: []AppliedStep{}}
+	if err := canceled(ctx); err != nil {
+		return result, err
+	}
 	if err := r.validate(current); err != nil {
 		return result, err
 	}
@@ -72,18 +103,34 @@ func migrate(root string, target int, snapshotDest string, current int, r regist
 		if format == target {
 			return store.Validate(target)
 		}
-		if err := store.OpenWritable(format); err != nil {
-			return err
-		}
-		_, path, err := snapshot(store, snapshotDest, hooks.afterDatabase)
+		manifest, path, err := snapshot(store, snapshotDest, hooks.afterDatabase)
 		if err != nil {
 			return err
 		}
 		result.Snapshot = &path
+		if err := canceled(ctx); err != nil {
+			return err
+		}
+		if err := store.OpenWritable(format, manifest.Generation); err != nil {
+			return err
+		}
 		for _, step := range r.steps[format-1 : target-1] {
-			row, err := store.Apply(step.From, step.To, path, step.Apply, hooks.beforeCommit)
+			if err := canceled(ctx); err != nil {
+				return err
+			}
+			row, err := store.Apply(step.From, step.To, path, step.Apply, storage.MigrationStepOptions{
+				Final: step.To == target, BeforeCommit: hooks.beforeCommit, Commit: hooks.commit,
+			})
 			if err != nil {
-				return &StepError{Step: step, Err: err}
+				var rollback *storage.MigrationRollbackError
+				if errors.As(err, &rollback) {
+					return &StepError{Step: step, Err: rollback.Err}
+				}
+				var commit *storage.MigrationCommitError
+				if errors.As(err, &commit) {
+					return &migrationFault{message: "The migration commit outcome could not be verified. " + resume, cause: commit}
+				}
+				return &migrationFault{message: "The migration step could not be completed. " + resume, cause: err}
 			}
 			result.ToVersion = step.To
 			result.Steps = append(result.Steps, AppliedStep{step.From, step.To, step.Name, row.GenerationBefore, row.GenerationAfter})

@@ -2,6 +2,7 @@ package platform
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"time"
 )
@@ -27,4 +28,15 @@ func lockFile(path string, timeout time.Duration, try func() error, retry func(e
 		}
 		time.Sleep(min(remaining, 25*time.Millisecond))
 	}
+}
+
+func openLockFile(path string, shared bool) (*os.File, error) {
+	f, err := openExistingLock(path, shared)
+	if errors.Is(err, fs.ErrNotExist) {
+		f, err = createLockFile(path)
+		if errors.Is(err, fs.ErrExist) {
+			return openExistingLock(path, shared)
+		}
+	}
+	return f, err
 }

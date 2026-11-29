@@ -90,23 +90,23 @@ func (m *MigrationStore) reopen(readOnly bool) error {
 }
 
 // OpenWritable promotes the read-only probe under the existing exclusive lock.
-func (m *MigrationStore) OpenWritable(format int) error {
-	if err := m.store.View(func(tx *Tx) error {
-		return m.store.validateFamilies(tx.engine, m.ordered[:1])
-	}); err != nil {
-		return err
-	}
+func (m *MigrationStore) OpenWritable(format int, generation uint64) error {
 	if err := m.reopen(false); err != nil {
 		return err
 	}
-	version, err := m.format()
-	if err != nil {
-		return err
-	}
-	if version != format {
-		return FormatRequired(version)
-	}
-	return nil
+	return m.store.View(func(tx *Tx) error {
+		version, err := readFormat(tx.engine)
+		if err != nil {
+			return err
+		}
+		if version != format {
+			return FormatRequired(version)
+		}
+		if tx.Generation() != generation {
+			return errors.New("store generation changed after the pre-migration snapshot")
+		}
+		return nil
+	})
 }
 
 // Validate checks the probed store without opening it for writes.
@@ -163,7 +163,7 @@ func (s *Store) WithSnapshot(publish func(Meta, uint64, func(io.Writer) error) e
 }
 
 // MigrationBucket lends a product bucket only during a format step. Get and
-// Scan can read old record shapes. Put validates transformed bytes.
+// Scan and Put can work with record shapes from different formats.
 func (tx *Tx) MigrationBucket(owner string) (*Bucket, error) {
 	if !tx.migration || !tx.writable || owner == "storage" {
 		return nil, errors.New("product buckets are available only during a migration step")
@@ -172,6 +172,18 @@ func (tx *Tx) MigrationBucket(owner string) (*Bucket, error) {
 		return nil, fmt.Errorf("unknown storage owner %q", owner)
 	}
 	return &Bucket{&Owned{tx.store, owner}, tx}, nil
+}
+
+// CreateMigrationFamily creates a registered product family in the step transaction.
+func (tx *Tx) CreateMigrationFamily(owner, family string) error {
+	bucket, err := tx.MigrationBucket(owner)
+	if err != nil {
+		return err
+	}
+	if _, err := bucket.family(family); err != nil {
+		return err
+	}
+	return tx.write(func() error { return tx.engine.CreateFamily(owner, family) })
 }
 
 type JournalRow struct {
@@ -186,14 +198,43 @@ type JournalRow struct {
 	Result           string `json:"result"`
 }
 
+// MigrationRollbackError confirms that the step transaction rolled back.
+type MigrationRollbackError struct{ Err error }
+
+func (e *MigrationRollbackError) Error() string { return e.Err.Error() }
+func (e *MigrationRollbackError) Unwrap() error { return e.Err }
+
+// MigrationCommitError indicates that the outcome of the engine commit is unverified.
+type MigrationCommitError struct{ Err error }
+
+func (e *MigrationCommitError) Error() string { return e.Err.Error() }
+func (e *MigrationCommitError) Unwrap() error { return e.Err }
+
+type MigrationStepOptions struct {
+	Final        bool
+	BeforeCommit func() error
+	Commit       func(func() error) error // Optional engine commit override for tests.
+}
+
 // Apply runs one step and writes its journal and format stamp atomically.
 // Any callback error aborts the whole transaction, including committing refusals.
-func (m *MigrationStore) Apply(from, to int, snapshot string, apply func(*Tx) error, beforeCommit func() error) (JournalRow, error) {
+func (m *MigrationStore) Apply(from, to int, snapshot string, apply func(*Tx) error, opts MigrationStepOptions) (JournalRow, error) {
 	var row JournalRow
 	s := m.store
 	s.writerMu.Lock()
 	defer s.writerMu.Unlock()
-	err := s.transactWithPolicy(true, false, func(tx *Tx) error {
+	commit := &migrationCommit{engineCommit: opts.Commit, validate: func(tx *Tx) error {
+		if opts.Final {
+			if err := s.validateFamilies(tx.engine, m.ordered); err != nil {
+				return err
+			}
+		}
+		if opts.BeforeCommit != nil {
+			return opts.BeforeCommit()
+		}
+		return nil
+	}}
+	err := s.transactWithPolicy(true, commit, func(tx *Tx) error {
 		meta, err := tx.Meta()
 		if err != nil {
 			return err
@@ -228,25 +269,9 @@ func (m *MigrationStore) Apply(from, to int, snapshot string, apply func(*Tx) er
 			return err
 		}
 		meta.FormatVersion = to
-		if err := tx.writeMeta(meta); err != nil {
-			return err
-		}
-		if beforeCommit != nil {
-			return beforeCommit()
-		}
-		return nil
+		return tx.writeMeta(meta)
 	})
 	return row, err
-}
-
-func (m *MigrationStore) SnapshotGeneration() (uint64, error) {
-	var generation uint64
-	err := m.store.View(func(tx *Tx) error {
-		meta, _, err := m.store.snapshotMetadata(tx)
-		generation = meta.Generation
-		return err
-	})
-	return generation, err
 }
 
 func (s *Store) snapshotMetadata(tx *Tx) (Meta, uint64, error) {

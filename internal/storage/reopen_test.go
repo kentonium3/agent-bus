@@ -165,7 +165,14 @@ func TestRootLockSurvivesDatabaseReplacement(t *testing.T) {
 	replacement := filepath.Join(root, "replacement")
 	mustOK(t, os.WriteFile(replacement, []byte("different database"), 0600))
 	err = os.Rename(replacement, filepath.Join(root, storeFile))
-	if runtime.GOOS != "windows" || !errors.Is(err, os.ErrPermission) {
+	if err != nil {
+		if runtime.GOOS != "windows" {
+			t.Fatal(err)
+		}
+		// Windows can refuse replacement. Both files should still exist.
+		_, err = os.Stat(replacement)
+		mustOK(t, err)
+		_, err = os.Stat(filepath.Join(root, storeFile))
 		mustOK(t, err)
 	}
 	second, err := LockRoot(root)
@@ -215,6 +222,8 @@ func TestOpenRefusals(t *testing.T) {
 		{"missing meta", "storage", "meta", "meta", "", contract.CodeRecordCorrupt, metaData},
 		{"malformed meta", "storage", "meta", "meta", "{", contract.CodeRecordCorrupt, metaData},
 		{"missing version", "storage", "meta", "meta", "{}", contract.CodeRecordCorrupt, metaData},
+		{"negative version", "storage", "meta", "meta", `{"format_version":-1}`, contract.CodeRecordCorrupt, metaData},
+		{"negative overflow", "storage", "meta", "meta", `{"format_version":-9999999999999999999999999}`, contract.CodeRecordCorrupt, metaData},
 		{"fractional syntax", "storage", "meta", "meta", `{"format_version":1.0}`, contract.CodeRecordCorrupt, metaData},
 		{"string version", "storage", "meta", "meta", `{"format_version":"1"}`, contract.CodeRecordCorrupt, metaData},
 		{"bad current meta", "storage", "meta", "meta", `{"format_version":1}`, contract.CodeRecordCorrupt, metaData},

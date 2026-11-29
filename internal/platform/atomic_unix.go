@@ -4,6 +4,8 @@ package platform
 
 import (
 	"os"
+
+	"golang.org/x/sys/unix"
 )
 
 func atomicTemp(dir string) (*os.File, error) {
@@ -30,3 +32,13 @@ func syncPublicationDir(path string) error {
 	defer d.Close()
 	return d.Sync()
 }
+
+func (d *PublicationDir) createTemp(name string) (*os.File, error) {
+	return d.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+}
+
+func (d *PublicationDir) OpenOwnerFile(name string) (*os.File, error) {
+	return openOwnerOnlyAt(int(d.handle.Fd()), name, unix.O_RDONLY, false)
+}
+
+func (d *PublicationDir) Sync() error { return d.handle.Sync() }

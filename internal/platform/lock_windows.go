@@ -4,7 +4,7 @@ package platform
 
 import (
 	"errors"
-	"io/fs"
+	"os"
 	"sync"
 	"time"
 
@@ -22,11 +22,7 @@ func LockWithin(path string, shared bool, timeout time.Duration) (func() error, 
 }
 
 func lock(path string, shared bool, timeout time.Duration) (func() error, error) {
-	const share = windows.FILE_SHARE_READ | windows.FILE_SHARE_WRITE
-	f, err := createOwnerOnly(path, share)
-	if errors.Is(err, fs.ErrExist) {
-		f, err = openOwnerOnly(path, windows.GENERIC_READ|windows.GENERIC_WRITE, share, false)
-	}
+	f, err := openLockFile(path, shared)
 	if err != nil {
 		return nil, err
 	}
@@ -51,3 +47,15 @@ func lock(path string, shared bool, timeout time.Duration) (func() error, error)
 		return errors.Join(err, f.Close())
 	}), nil
 }
+
+const lockShare = windows.FILE_SHARE_READ | windows.FILE_SHARE_WRITE
+
+func openExistingLock(path string, shared bool) (*os.File, error) {
+	access := uint32(windows.GENERIC_READ | windows.GENERIC_WRITE)
+	if shared {
+		access = windows.GENERIC_READ
+	}
+	return openOwnerOnly(path, access, lockShare, false)
+}
+
+func createLockFile(path string) (*os.File, error) { return createOwnerOnly(path, lockShare) }

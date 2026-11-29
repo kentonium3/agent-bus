@@ -1,6 +1,7 @@
 package platform
 
 import (
+	"crypto/rand"
 	"errors"
 	"io"
 	"io/fs"
@@ -8,40 +9,68 @@ import (
 	"path/filepath"
 )
 
-// EnsurePublicationDir creates or verifies an owner-only directory and
+// PublicationDir holds the verified directory through a group of publications.
+type PublicationDir struct {
+	*os.Root
+	handle *os.File
+}
+
+// OpenPublicationDir creates or verifies an owner-only directory and
 // persists its entry in the parent before files are published into it.
-func EnsurePublicationDir(path string) (string, error) {
+func OpenPublicationDir(path string) (*PublicationDir, error) {
 	path, err := filepath.Abs(path)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	parent := filepath.Dir(path)
 	if _, err := VerifiedPath(parent); err != nil {
-		return "", err
+		return nil, err
 	}
 	if _, err := os.Lstat(path); errors.Is(err, fs.ErrNotExist) {
 		if err := createPublicationDir(path); err != nil && !errors.Is(err, fs.ErrExist) {
-			return "", err
+			return nil, err
 		}
 	} else if err != nil {
-		return "", err
+		return nil, err
 	}
 	dir, err := OpenOwnerRoot(path)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	defer dir.Close()
-	return dir.Name(), syncPublicationDir(parent)
+	handle, err := dir.Open(".")
+	if err != nil {
+		dir.Close()
+		return nil, err
+	}
+	publication := &PublicationDir{Root: dir, handle: handle}
+	if err := syncPublicationDir(parent); err != nil {
+		publication.Close()
+		return nil, err
+	}
+	return publication, nil
 }
 
-// PublishAtomic durably publishes an owner-only stream under a name chosen
-// after writing, without replacing an existing destination.
-func PublishAtomic(dir string, write func(io.Writer) error, name func() (string, error)) error {
-	f, err := atomicTemp(dir)
+func (d *PublicationDir) Close() error {
+	return errors.Join(d.handle.Close(), d.Root.Close())
+}
+
+func (d *PublicationDir) Verify() error {
+	opened, err := d.handle.Stat()
 	if err != nil {
 		return err
 	}
-	defer os.Remove(f.Name())
+	return MatchOwnerPath(d.Name(), opened)
+}
+
+// Publish durably publishes an owner-only stream under a name chosen
+// after writing, without replacing an existing destination.
+func (d *PublicationDir) Publish(write func(io.Writer) error, name func() (string, error)) error {
+	temp := ".agent-bus-" + rand.Text()
+	f, err := d.createTemp(temp)
+	if err != nil {
+		return err
+	}
+	defer d.Remove(temp)
 	defer f.Close()
 	if err := atomicMode(f, 0600); err != nil {
 		return err
@@ -59,5 +88,8 @@ func PublishAtomic(dir string, write func(io.Writer) error, name func() (string,
 	if err != nil {
 		return err
 	}
-	return publishNew(f.Name(), filepath.Join(dir, base))
+	if err := d.publishNew(temp, base); err != nil {
+		return err
+	}
+	return d.Sync()
 }

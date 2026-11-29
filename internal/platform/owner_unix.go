@@ -54,8 +54,12 @@ func CheckOwnerOnly(path string) error {
 }
 
 func openOwnerOnly(path string, access int, allowDir bool) (*os.File, error) {
+	return openOwnerOnlyAt(unix.AT_FDCWD, path, access, allowDir)
+}
+
+func openOwnerOnlyAt(dir int, path string, access int, allowDir bool) (*os.File, error) {
 	// Nonblocking prevents a FIFO from hanging the caller before the type check.
-	fd, err := unix.Open(path, access|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+	fd, err := unix.Openat(dir, path, access|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return nil, &os.PathError{Op: "open", Path: path, Err: err}
 	}

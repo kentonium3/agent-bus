@@ -17,7 +17,14 @@ func (tx *Tx) OnCommitted(fn func()) {
 	tx.onCommitted = append(tx.onCommitted, fn)
 }
 
-func (tx *Tx) commit() error {
+type migrationCommit struct {
+	validate     func(*Tx) error
+	engineCommit func(func() error) error
+}
+
+func (tx *Tx) commit() error { return tx.commitWith(nil) }
+
+func (tx *Tx) commitWith(migration *migrationCommit) error {
 	if !tx.writable {
 		return errReadOnly
 	}
@@ -26,8 +33,20 @@ func (tx *Tx) commit() error {
 			return err
 		}
 	}
+	commit := tx.engine.Commit
+	if migration != nil {
+		if err := migration.validate(tx); err != nil {
+			return err
+		}
+		if migration.engineCommit != nil {
+			commit = func() error { return migration.engineCommit(tx.engine.Commit) }
+		}
+	}
 	tx.writable = false
-	if err := tx.engine.Commit(); err != nil {
+	if err := commit(); err != nil {
+		if migration != nil {
+			return &MigrationCommitError{Err: err}
+		}
 		return err
 	}
 	tx.committed = true

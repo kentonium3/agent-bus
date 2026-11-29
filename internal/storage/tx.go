@@ -28,16 +28,21 @@ func (s *Store) Update(fn func(*Tx) error) error {
 func (s *Store) View(fn func(*Tx) error) error { return s.transact(false, fn) }
 
 func (s *Store) transact(writable bool, fn func(*Tx) error) error {
-	return s.transactWithPolicy(writable, true, fn)
+	return s.transactWithPolicy(writable, nil, fn)
 }
 
-func (s *Store) transactWithPolicy(writable, commitRefusals bool, fn func(*Tx) error) error {
+func (s *Store) transactWithPolicy(writable bool, migration *migrationCommit, fn func(*Tx) error) (err error) {
 	engine, err := s.engine.Begin(writable)
 	if err != nil {
 		return err
 	}
-	defer engine.Rollback()
 	tx := &Tx{store: s, engine: engine, writable: writable}
+	defer func() {
+		rollback := engine.Rollback()
+		if _, uncertain := err.(*MigrationCommitError); migration != nil && err != nil && !uncertain && (rollback == nil || tx.rolledBack) {
+			err = &MigrationRollbackError{Err: err}
+		}
+	}()
 	if writable && s.clock != nil {
 		tx.SetNow(s.clock.Now())
 	}
@@ -48,10 +53,10 @@ func (s *Store) transactWithPolicy(writable, commitRefusals bool, fn func(*Tx) e
 	tx.generation = meta.Generation
 	result := fn(tx)
 	var refusal *contract.Refusal
-	if !writable || result != nil && !(commitRefusals && errors.As(result, &refusal) && refusal.Commit) {
+	if !writable || result != nil && !(migration == nil && errors.As(result, &refusal) && refusal.Commit) {
 		return result
 	}
-	if err := tx.commit(); err != nil {
+	if err := tx.commitWith(migration); err != nil {
 		return err
 	}
 	return result
@@ -113,7 +118,7 @@ func (tx *Tx) write(mutate func() error) error {
 	if err := tx.writeMeta(meta); err != nil {
 		// The mutation cannot safely commit without the matching metadata.
 		tx.writable = false
-		tx.engine.Rollback()
+		tx.rolledBack = tx.engine.Rollback() == nil
 		return err
 	}
 	tx.wrote, tx.generation = true, meta.Generation

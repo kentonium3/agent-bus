@@ -4,7 +4,7 @@ package platform
 
 import (
 	"errors"
-	"io/fs"
+	"os"
 	"sync"
 	"time"
 
@@ -22,10 +22,7 @@ func LockWithin(path string, shared bool, timeout time.Duration) (func() error, 
 }
 
 func lock(path string, shared bool, timeout time.Duration) (func() error, error) {
-	f, err := CreateOwnerOnly(path)
-	if errors.Is(err, fs.ErrExist) {
-		f, err = openOwnerOnly(path, unix.O_RDWR, false)
-	}
+	f, err := openLockFile(path, shared)
 	if err != nil {
 		return nil, err
 	}
@@ -53,3 +50,13 @@ func lock(path string, shared bool, timeout time.Duration) (func() error, error)
 	// Closing this descriptor releases the lock.
 	return sync.OnceValue(f.Close), nil
 }
+
+func openExistingLock(path string, shared bool) (*os.File, error) {
+	access := unix.O_RDWR
+	if shared {
+		access = unix.O_RDONLY
+	}
+	return openOwnerOnly(path, access, false)
+}
+
+func createLockFile(path string) (*os.File, error) { return CreateOwnerOnly(path) }

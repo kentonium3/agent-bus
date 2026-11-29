@@ -71,6 +71,7 @@ type Tx struct {
 	generation      uint64
 	writable, wrote bool
 	committed       bool
+	rolledBack      bool
 	onCommitting    []func(*Tx) error
 	onCommitted     []func()
 

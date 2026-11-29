@@ -1310,15 +1310,20 @@ finishes open transactions, writes `ok` with `data.root` and exits 0.
 **`controller migrate`** (`--root` required) is the minimal offline upgrade
 command. It holds the store exclusively while taking an owner-only snapshot in
 `<root>/snapshots`, applying pending steps and strictly reopening the store.
+Snapshot filenames are `store-f<format>-g<generation>-<hash>.db`, where
+`<hash>` is the first 12 hexadecimal characters of the snapshot SHA-256.
+The matching `.db.manifest.json` contains the full digest.
 The result contains `root`, `from_version`, `to_version`, `steps` and
 `snapshot`. Each applied step reports `from`, `to`, `name`,
 `generation_before` and `generation_after`. A valid current store returns
 `unchanged` with an empty `steps` array and `snapshot` null and takes no
 snapshot. A held lock returns `busy`, a missing store `root_not_found`, an
 unsupported format `migration_required` and invalid records `record_corrupt`.
-A failed step rolls back and returns `state_conflict` with `from_version`,
-`to_version` and `step`. Earlier commits and the snapshot survive. Slice 5
-extends this command.
+A confirmed step rollback returns `state_conflict` with `from_version`,
+`to_version` and `step`. An unverified commit outcome or cancellation before
+the next step returns `internal_error` with a resumption message in
+`data.message`. Rerunning resumes from the committed format. Slice 5 extends
+this command.
 
 **`install configure`** requires `--origin`, `--hat`, `--machine` and
 `--trust-root-file`. Missing required options return `usage_invalid`.
