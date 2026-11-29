@@ -451,10 +451,10 @@
       "shell_pid": null,
       "shell_pid_created_at": null,
       "subtasks": {
-        "T075": "planned",
-        "T076": "planned",
-        "T077": "planned",
-        "T078": "planned"
+        "T075": "done",
+        "T076": "done",
+        "T077": "done",
+        "T078": "done"
       }
     },
     "WP18": {
