@@ -481,6 +481,9 @@
       "last_event_id": "01M8KJ8J7QYKY1QVC7FV6BTQ05",
       "last_transition_at": "2026-11-29T11:50:19.127294+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "attach built (wake 866/1900, cli 2950/3200); 10 attach+rec-attach vectors pass unpatched; http-only 152/0/0; tests+vet exit 0"
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 2068934,
