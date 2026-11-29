@@ -56,7 +56,9 @@
               "example-project",
               "--role",
               "worker",
-              "--json"
+              "--json",
+              "--workspace-ref",
+              "example-workspace-worker"
             ]
           },
           "expect": {
@@ -104,7 +106,9 @@
               "example-project",
               "--role",
               "worker",
-              "--json"
+              "--json",
+              "--workspace-ref",
+              "example-workspace-worker"
             ]
           },
           "expect": {
@@ -371,7 +375,9 @@
               "example-project",
               "--role",
               "worker",
-              "--json"
+              "--json",
+              "--workspace-ref",
+              "example-workspace-worker3"
             ]
           },
           "expect": {
@@ -538,7 +544,7 @@
               "warnings": [
                 {
                   "code": "wake_not_observed",
-                  "message": "No wake readiness has been observed for this session yet; it is not eligible for wake-dependent work until it is."
+                  "message": "No wake readiness has been observed for this session yet. Check project.roster for wake readiness before assigning wake-dependent work."
                 }
               ],
               "exclusions": []
@@ -778,7 +784,9 @@
               "example-project",
               "--role",
               "worker",
-              "--json"
+              "--json",
+              "--workspace-ref",
+              "example-workspace-worker3"
             ]
           },
           "expect": {
@@ -1003,7 +1011,7 @@
               "warnings": [
                 {
                   "code": "wake_not_observed",
-                  "message": "No wake readiness has been observed for this session yet; it is not eligible for wake-dependent work until it is."
+                  "message": "No wake readiness has been observed for this session yet. Check project.roster for wake readiness before assigning wake-dependent work."
                 }
               ],
               "exclusions": [],
@@ -1440,7 +1448,9 @@
               "example-project",
               "--role",
               "worker",
-              "--json"
+              "--json",
+              "--workspace-ref",
+              "example-workspace-worker4"
             ]
           },
           "expect": {
@@ -1587,7 +1597,7 @@
               "warnings": [
                 {
                   "code": "wake_not_observed",
-                  "message": "No wake readiness has been observed for this session yet; it is not eligible for wake-dependent work until it is."
+                  "message": "No wake readiness has been observed for this session yet. Check project.roster for wake readiness before assigning wake-dependent work."
                 }
               ],
               "exclusions": []

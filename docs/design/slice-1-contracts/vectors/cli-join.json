@@ -23,7 +23,9 @@
               "join",
               "--conversation",
               "example-conv-worker-menu",
-              "--json"
+              "--json",
+              "--workspace-ref",
+              "example-workspace-worker"
             ]
           },
           "expect": {
@@ -191,7 +193,9 @@
               "example-conv-worker-launch",
               "--launch-id",
               "l-example0000000000000000099",
-              "--json"
+              "--json",
+              "--workspace-ref",
+              "example-workspace-worker"
             ]
           },
           "expect": {

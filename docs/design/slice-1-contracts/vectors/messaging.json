@@ -4979,7 +4979,8 @@
               "conversation_ref": "example-conv-lead2",
               "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000055",
               "project": "example-other",
-              "role": "lead"
+              "role": "lead",
+              "workspace_ref": "example-workspace-lead2"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
@@ -5164,7 +5165,7 @@
               "warnings": [
                 {
                   "code": "wake_not_observed",
-                  "message": "No wake readiness has been observed for this session yet; it is not eligible for wake-dependent work until it is."
+                  "message": "No wake readiness has been observed for this session yet. Check project.roster for wake readiness before assigning wake-dependent work."
                 }
               ],
               "exclusions": []
@@ -6421,7 +6422,8 @@
               "conversation_ref": "example-conv-lead2",
               "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000055",
               "project": "example-other",
-              "role": "lead"
+              "role": "lead",
+              "workspace_ref": "example-workspace-lead2"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
@@ -6606,7 +6608,7 @@
               "warnings": [
                 {
                   "code": "wake_not_observed",
-                  "message": "No wake readiness has been observed for this session yet; it is not eligible for wake-dependent work until it is."
+                  "message": "No wake readiness has been observed for this session yet. Check project.roster for wake readiness before assigning wake-dependent work."
                 }
               ],
               "exclusions": []
@@ -7432,7 +7434,8 @@
               "conversation_ref": "example-conv-lead2",
               "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000055",
               "project": "example-other",
-              "role": "lead"
+              "role": "lead",
+              "workspace_ref": "example-workspace-lead2"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
@@ -7617,7 +7620,7 @@
               "warnings": [
                 {
                   "code": "wake_not_observed",
-                  "message": "No wake readiness has been observed for this session yet; it is not eligible for wake-dependent work until it is."
+                  "message": "No wake readiness has been observed for this session yet. Check project.roster for wake readiness before assigning wake-dependent work."
                 }
               ],
               "exclusions": []
@@ -7723,7 +7726,8 @@
               "conversation_ref": "example-conv-worker",
               "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000015",
               "project": "example-other",
-              "role": "worker"
+              "role": "worker",
+              "workspace_ref": "example-workspace-worker"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
@@ -7874,7 +7878,7 @@
               "warnings": [
                 {
                   "code": "wake_not_observed",
-                  "message": "No wake readiness has been observed for this session yet; it is not eligible for wake-dependent work until it is."
+                  "message": "No wake readiness has been observed for this session yet. Check project.roster for wake readiness before assigning wake-dependent work."
                 }
               ],
               "exclusions": []
@@ -8416,7 +8420,8 @@
               "conversation_ref": "example-conv-worker",
               "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000032",
               "project": "example-project",
-              "role": "worker"
+              "role": "worker",
+              "workspace_ref": "example-workspace-worker"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.join.request:1",

@@ -230,7 +230,8 @@
               "conversation_ref": "example-conv-worker",
               "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000032",
               "project": "example-project",
-              "role": "worker"
+              "role": "worker",
+              "workspace_ref": "example-workspace-worker"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
@@ -271,7 +272,8 @@
               "conversation_ref": "example-conv-worker",
               "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000032",
               "project": "example-project",
-              "role": "worker"
+              "role": "worker",
+              "workspace_ref": "example-workspace-worker"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
@@ -569,7 +571,13 @@
                     "retire_deadline": null,
                     "incarnation": 1,
                     "seat": null,
-                    "last_notified_at": null
+                    "last_notified_at": null,
+                    "readiness": {
+                      "value": null,
+                      "observed_at": null,
+                      "received_at": null,
+                      "fresh": false
+                    }
                   },
                   {
                     "id": "s-example0000000000000000026",
@@ -1533,7 +1541,13 @@
                     "retire_deadline": null,
                     "incarnation": 1,
                     "seat": null,
-                    "last_notified_at": null
+                    "last_notified_at": null,
+                    "readiness": {
+                      "value": null,
+                      "observed_at": null,
+                      "received_at": null,
+                      "fresh": false
+                    }
                   }
                 ]
               },
