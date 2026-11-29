@@ -33,8 +33,16 @@ var (
 	issue           = regexp.MustCompile(`#[0-9]+\b`)
 	markdownHeading = regexp.MustCompile(`^ {0,3}#{1,6}(?:[ \t]|$)`)
 	issueExceptions = regexp.MustCompile(`(?i)\{#[0-9]+\}|<(?:a|h[1-6])\b[^>]*\b(?:id|name)=["']?#[0-9]+[^>]*>|\]\((?:[^\s:/()]+/)*[^\s:/()]*#[0-9]+\)|(?:\b(?:[\w-]*color|background(?:-[\w-]+)?|(?:[\w-]+-)?border|fill|stroke)['"]?\s*[:=]\s*['"]?|\b(?:hex|colou?r)\s+)#(?:[0-9]{8}|[0-9]{6}|[0-9]{4}|[0-9]{3})\b`)
-	repoIdentity    = strings.NewReplacer("github.com/kentonium3/agent-bus", " ", "kentonium3/agent-bus", " ")
 )
+
+func isBlocking(detector string) bool {
+	switch detector {
+	case "email", "home_path", "uuid", "bare_issue_ref":
+		return false
+	default:
+		return true
+	}
+}
 
 func detectors(line string, patterns []pattern) []string {
 	var hits []string
@@ -96,9 +104,8 @@ func detectors(line string, patterns []pattern) []string {
 		hits = append(hits, "bare_issue_ref")
 	}
 
-	privateLine := repoIdentity.Replace(line)
 	for _, pattern := range patterns {
-		if pattern.re.MatchString(privateLine) {
+		if pattern.re.MatchString(line) {
 			hits = append(hits, pattern.name)
 		}
 	}

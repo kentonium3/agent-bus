@@ -7,5 +7,4 @@ go build ./cmd/agent-bus
 go test ./...
 ```
 
-Keep machine names, personal paths, network addresses, account identifiers, and credentials out of committed files. Run `go run ./cmd/hygiene` before committing and pass paths explicitly to scan new files that Git does not yet track. To add private patterns, point `AGENT_BUS_HYGIENE_PATTERNS_FILE` at a file kept outside the repository.
-The root `.hygiene-allow` file exempts specific path globs and detectors, and `--identities FILE` or `AGENT_BUS_HYGIENE_IDENTITIES_FILE` enables Spec Kitty node ID checks against a private `hostname:username` list kept outside the repository.
+The public-repo hygiene gate blocks secrets, tokens, credential and token paths, tailnet names, and IP addresses outside the scanner's allowed ranges. Run `go run ./cmd/hygiene` before pushing. CI also checks commit messages and added lines with `--range`. Keep documentation and examples generic. To check extra blocking patterns, point `AGENT_BUS_HYGIENE_PATTERNS_FILE` at a private file outside the repository.

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 
 	"github.com/kentonium3/agent-bus/internal/hygiene"
 )
@@ -18,17 +19,33 @@ func run(args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("hygiene", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	patterns := flags.String("patterns", os.Getenv("AGENT_BUS_HYGIENE_PATTERNS_FILE"), "read extra regexes from FILE")
-	identities := flags.String("identities", os.Getenv("AGENT_BUS_HYGIENE_IDENTITIES_FILE"), "read private identities from FILE")
+	revisionRange := flags.String("range", "", "scan commit messages and additions in BASE..HEAD")
+	advisory := flags.Bool("advisory", false, "show advisory hits in text output")
 	asJSON := flags.Bool("json", false, "emit JSON")
-	if err := flags.Parse(args); err != nil {
-		fmt.Fprintln(stderr, "usage: hygiene [--json] [--patterns FILE] [--identities FILE] [PATH ...]")
+	parseErr := flags.Parse(args)
+	rangeSet := false
+	flags.Visit(func(option *flag.Flag) {
+		if option.Name == "range" {
+			rangeSet = true
+		}
+	})
+	if parseErr != nil || rangeSet && flags.NArg() != 0 {
+		fmt.Fprintln(stderr, "usage: hygiene [--json] [--advisory] [--patterns FILE] [--range BASE..HEAD | PATH ...]")
 		return 2
 	}
 
-	result, err := hygiene.Scan(flags.Args(), hygiene.Options{
-		PatternsFile: *patterns, IdentitiesFile: *identities,
-	})
-	ok := err == nil && len(result.Hits) == 0
+	options := hygiene.Options{PatternsFile: *patterns}
+	var result hygiene.Result
+	var err error
+	if rangeSet {
+		result, err = hygiene.ScanRange(*revisionRange, options)
+	} else {
+		result, err = hygiene.Scan(flags.Args(), options)
+	}
+	if result.Missing > 0 {
+		fmt.Fprintf(stderr, "note: skipped %d missing tracked paths\n", result.Missing)
+	}
+	ok := err == nil && !slices.ContainsFunc(result.Hits, func(hit hygiene.Hit) bool { return hit.Blocking })
 	if *asJSON {
 		response := struct {
 			OK   bool           `json:"ok"`
@@ -40,7 +57,18 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 	} else {
 		for _, hit := range result.Hits {
-			if _, writeErr := fmt.Fprintf(stdout, "%s:%d: %s\n", hit.Path, hit.Line, hit.Detector); writeErr != nil {
+			prefix := ""
+			if !hit.Blocking {
+				if !*advisory {
+					continue
+				}
+				prefix = "advisory: "
+			}
+			location := fmt.Sprintf("%s:%d", hit.Path, hit.Line)
+			if hit.Commit != "" {
+				location = hit.Commit + ":" + hit.Path
+			}
+			if _, writeErr := fmt.Fprintf(stdout, "%s%s: %s\n", prefix, location, hit.Detector); writeErr != nil {
 				fmt.Fprintln(stderr, "hygiene: could not write output")
 				return 2
 			}
