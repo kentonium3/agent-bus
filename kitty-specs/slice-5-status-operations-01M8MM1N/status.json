@@ -130,7 +130,8 @@
       "last_transition_at": "2026-11-29T23:07:13.799224+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "WP04: retention vectors, full gate exit 0, frozen-id + CI wiring"
+        "WP04: retention vectors, full gate exit 0, frozen-id + CI wiring",
+        "Review passed (Claude Sonnet 5.5, 2026-11-29): retention ages/protections match plan table with 60s margins; frozen-id gate controls verified by mutation (restored, cmp ok); list prefix byte-identical; ci.yml exactly two additions"
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
