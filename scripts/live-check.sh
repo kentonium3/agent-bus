@@ -331,7 +331,7 @@ project_digest=$(field 's/^.*"data":{[^}]*"project_digest":"\([0-9a-f]\{64\}\)".
 revision=$(field 's/^.*"data":{[^}]*"expected_revision":\([0-9][0-9]*\)[,}].*/\1/p') || exit 1
 step 07 publish operator governance publish --export-file "$export_file" --digest "$project_digest" --expected-revision "$revision"
 
-intent_pattern='s/^.*"data":{.*"intent":{"id":"\(j-[a-z0-9]\{26\}\)".*/\1/p'
+intent_pattern='s/^.*"data":{.*"intent":{[^}]*"id":"\(j-[a-z0-9]\{26\}\)".*/\1/p'
 digest_pattern='s/^.*"data":{.*"policy":{"digest":"\([0-9a-f]\{64\}\)".*/\1/p'
 step 08 lead-join lead session join --conversation live-check-lead --project live-check --role lead
 lead_intent=$(field "$intent_pattern") || exit 1
@@ -344,12 +344,12 @@ step 09 worker-join worker session join --conversation live-check-worker --proje
 worker_intent=$(field "$intent_pattern") || exit 1
 worker_digest=$(field "$digest_pattern") || exit 1
 step 09 worker-acknowledge worker governance acknowledge --conversation live-check-worker --intent "$worker_intent" --digest "$worker_digest"
-worker_session=$(field 's/^.*"data":{.*"session":{"id":"\(s-[a-z0-9]\{26\}\)".*/\1/p') || exit 1
+worker_session=$(field 's/^.*"data":{.*"session":{[^}]*"id":"\(s-[a-z0-9]\{26\}\)".*/\1/p') || exit 1
 
 printf '%s\n' 'Can you acknowledge this live-check message?' > "$body_file"
 step 10 send lead message send --conversation live-check-lead --kind question --to "$worker_session" --body-file "$body_file"
 step 11 read worker message read --conversation live-check-worker
-delivery=$(field 's/^.*"data":{[^}]*"items":\[{"delivery":{"id":"\(d-[a-z0-9]\{26\}\)".*/\1/p') || exit 1
+delivery=$(field 's/^.*"data":{.*"items":\[{.*"delivery":{[^}]*"id":"\(d-[a-z0-9]\{26\}\)".*/\1/p') || exit 1
 step 11 ack worker message ack --conversation live-check-worker --delivery "$delivery"
 step 12 leave-lead lead session leave --conversation live-check-lead
 step 12 leave-worker worker session leave --conversation live-check-worker
