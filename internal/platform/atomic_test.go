@@ -1,11 +1,36 @@
 package platform
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
 	"testing"
 )
+
+func TestWriteAtomicWithOpenReader(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		return
+	}
+	path := filepath.Join(t.TempDir(), "record.json")
+	if err := WriteAtomic(path, []byte("old"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	reader, err := OpenOwnerOnly(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	if err := WriteAtomic(path, []byte("replacement"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := ReadFile(path); err != nil || string(data) != "replacement" {
+		t.Fatalf("replacement = %q, %v", data, err)
+	}
+	if data, err := io.ReadAll(reader); err != nil || string(data) != "old" {
+		t.Fatalf("old handle = %q, %v", data, err)
+	}
+}
 
 func TestWriteAtomic(t *testing.T) {
 	dir := t.TempDir()

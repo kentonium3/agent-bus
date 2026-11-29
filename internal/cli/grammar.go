@@ -4,11 +4,11 @@ import (
 	"encoding/json"
 	"io"
 	"math/big"
-	"os"
 	"slices"
 	"strings"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
 type invocation struct {
@@ -179,7 +179,7 @@ func (inv invocation) request(stdin io.Reader) (Request, error) {
 			if o.kind == "F|-" && value == "-" {
 				data, err = io.ReadAll(stdin)
 			} else {
-				data, err = os.ReadFile(value)
+				data, err = platform.ReadFile(value)
 			}
 			if err != nil {
 				return Request{}, usage(inv.command)

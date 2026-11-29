@@ -12,6 +12,7 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
 func confirmation(t *testing.T, msg peerMessage) string {
@@ -57,7 +58,7 @@ func TestCandidateCommand(t *testing.T) {
 	runCandidate(t, nonce)
 	file := filepath.Join(state, "channel", conversation+".nonce")
 	must(t, ownerOnly(file, 0600))
-	raw, err := os.ReadFile(file)
+	raw, err := platform.ReadFile(file)
 	must(t, err)
 	if string(raw) != nonce+"\n" {
 		t.Fatal("candidate file has incorrect mode or contents")

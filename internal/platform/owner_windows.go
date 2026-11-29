@@ -3,11 +3,40 @@
 package platform
 
 import (
+	"io"
 	"os"
+	"strings"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
+
+const shareReplace = windows.FILE_SHARE_READ | windows.FILE_SHARE_WRITE | windows.FILE_SHARE_DELETE
+
+// ReadFile reads a file while allowing concurrent atomic replacement.
+func ReadFile(path string) ([]byte, error) {
+	f, err := openWindowsFile(extendedReadPath(path), windows.GENERIC_READ, shareReplace, windows.OPEN_EXISTING, windows.FILE_FLAG_BACKUP_SEMANTICS, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return io.ReadAll(f)
+}
+
+func extendedReadPath(path string) string {
+	// Preserve the long-path support of os.ReadFile for user-supplied paths.
+	if path == "" {
+		return path
+	}
+	full, err := windows.FullPath(path)
+	if err != nil || len(full) < 248 || strings.HasPrefix(full, `\\?\`) || strings.HasPrefix(full, `\\.\`) {
+		return path
+	}
+	if strings.HasPrefix(full, `\\`) {
+		return `\\?\UNC\` + full[2:]
+	}
+	return `\\?\` + full
+}
 
 func currentSID() (*windows.SID, error) {
 	user, err := windows.GetCurrentProcessToken().GetTokenUser()
@@ -37,7 +66,7 @@ func ownerSecurity() (*windows.SecurityAttributes, error) {
 
 // CreateOwnerOnly creates a new regular file with a protected owner-only DACL.
 func CreateOwnerOnly(path string) (*os.File, error) {
-	return createOwnerOnly(path, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE)
+	return createOwnerOnly(path, shareReplace)
 }
 
 func createOwnerOnly(path string, share uint32) (*os.File, error) {
@@ -68,13 +97,13 @@ func CreateOwnerOnlyDir(path string) error {
 // OpenOwnerOnly opens a regular file read-only without following a final
 // reparse point and verifies ownership and permissions on the opened handle.
 func OpenOwnerOnly(path string) (*os.File, error) {
-	return openOwnerOnly(path, windows.GENERIC_READ, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE, false)
+	return openOwnerOnly(path, windows.GENERIC_READ, shareReplace, false)
 }
 
 // CheckOwnerOnly verifies the owner and DACL of a regular file or directory.
 func CheckOwnerOnly(path string) error {
 	f, err := openOwnerOnly(path, windows.READ_CONTROL|windows.FILE_READ_ATTRIBUTES,
-		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE, true)
+		shareReplace, true)
 	if err != nil {
 		return err
 	}
