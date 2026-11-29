@@ -1,0 +1,73 @@
+package roster
+
+import (
+	"errors"
+	"slices"
+	"time"
+
+	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/storage"
+)
+
+func (s *Service) Check(tx *storage.Tx, project, sessionID string, opts core.EligibilityOptions) ([]string, error) {
+	if opts.Session.ID != sessionID || opts.Session.Project != project {
+		return nil, errors.New("eligibility session does not match the requested session and project")
+	}
+	role, found, err := s.deps.Roles.Role(tx, project, opts.Session.Role)
+	if err != nil {
+		return nil, err
+	}
+	if !found {
+		role = core.RoleEntry{}
+	}
+	_, reasons, err := s.evaluate(tx, tx.Now(), role, opts)
+	return reasons, err
+}
+
+// evaluate is shared by the roster snapshot and assignment revalidation.
+func (s *Service) evaluate(tx *storage.Tx, now time.Time, role core.RoleEntry, opts core.EligibilityOptions) (candidate, []string, error) {
+	session := opts.Session
+	readiness, err := s.deps.Readiness.Readiness(tx, session.ID, now)
+	if err != nil {
+		return candidate{}, nil, err
+	}
+	open, err := s.deps.Load.OpenObligations(tx, session.ID)
+	if err != nil {
+		return candidate{}, nil, err
+	}
+	agent, err := s.deps.Sessions.Agent(tx, session.Agent)
+	if err != nil {
+		return candidate{}, nil, err
+	}
+	view := candidate{
+		Session: session.ID, Agent: agent, State: session.State, LeaseDeadline: session.LeaseDeadline,
+		OpenWork: open, CapacityAvailable: max(0, role.Capacity-open),
+	}
+	if readiness.Value != nil {
+		view.Readiness = &readiness
+	}
+	var reasons []string
+	if session.State == "gone" {
+		reasons = append(reasons, "lease_expired")
+	}
+	if !opts.AllowNotWakeReady {
+		switch {
+		case view.Readiness == nil:
+			reasons = append(reasons, "wake_unknown")
+		case !readiness.Fresh:
+			reasons = append(reasons, "wake_stale")
+		case *readiness.Value == "not_ready":
+			reasons = append(reasons, "wake_not_ready")
+		}
+	}
+	if view.CapacityAvailable == 0 {
+		reasons = append(reasons, "no_capacity")
+	}
+	if !slices.Contains(role.Grants, "work") ||
+		opts.Machine != "" && opts.Machine != agent.Machine ||
+		opts.Provider != "" && opts.Provider != agent.Provider ||
+		opts.Capability != "" && !slices.Contains(agent.CapabilitiesDeclared, opts.Capability) {
+		reasons = append(reasons, "requirement_unmet")
+	}
+	return view, reasons, nil
+}

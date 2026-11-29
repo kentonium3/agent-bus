@@ -1,0 +1,38 @@
+package storage
+
+// OnCommitting runs fn before commit. A hook can register further hooks.
+func (tx *Tx) OnCommitting(fn func(*Tx) error) {
+	if !tx.writable {
+		panic(errReadOnly)
+	}
+	tx.onCommitting = append(tx.onCommitting, fn)
+}
+
+// OnCommitted runs fn after durable commit and before the next writer starts.
+// Callbacks cannot access the transaction or reenter the store.
+func (tx *Tx) OnCommitted(fn func()) {
+	if !tx.writable {
+		panic(errReadOnly)
+	}
+	tx.onCommitted = append(tx.onCommitted, fn)
+}
+
+func (tx *Tx) commit() error {
+	if !tx.writable {
+		return errReadOnly
+	}
+	for i := 0; i < len(tx.onCommitting); i++ {
+		if err := tx.onCommitting[i](tx); err != nil {
+			return err
+		}
+	}
+	tx.writable = false
+	if err := tx.engine.Commit(); err != nil {
+		return err
+	}
+	tx.committed = true
+	for _, fn := range tx.onCommitted {
+		fn()
+	}
+	return nil
+}
