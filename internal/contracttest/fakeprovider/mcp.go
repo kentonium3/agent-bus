@@ -20,16 +20,19 @@ type rpcMessage struct {
 
 const protocolVersion = "2025-06-18"
 
-type initializeResult struct {
-	ProtocolVersion string
-	Capabilities    struct {
-		Experimental struct {
-			Channel *struct{} `json:"claude/channel"`
-		}
-	}
-	ServerInfo struct {
-		Name, Version string
-	}
+func acceptsInitializeResult(raw json.RawMessage) bool {
+	// Map lookups require exact field names. Struct decoding folds case.
+	var result, capabilities, experimental, serverInfo map[string]json.RawMessage
+	var protocol, name, version string
+	var channel *struct{}
+	return json.Unmarshal(raw, &result) == nil &&
+		json.Unmarshal(result["protocolVersion"], &protocol) == nil && protocol == protocolVersion &&
+		json.Unmarshal(result["capabilities"], &capabilities) == nil &&
+		json.Unmarshal(capabilities["experimental"], &experimental) == nil &&
+		json.Unmarshal(experimental["claude/channel"], &channel) == nil && channel != nil &&
+		json.Unmarshal(result["serverInfo"], &serverInfo) == nil &&
+		json.Unmarshal(serverInfo["name"], &name) == nil && name == "agent-bus" &&
+		json.Unmarshal(serverInfo["version"], &version) == nil && strings.TrimSpace(version) != ""
 }
 
 func handshake(input *json.Decoder, output io.Writer, version string) error {
@@ -50,10 +53,7 @@ func handshake(input *json.Decoder, output io.Writer, version string) error {
 			return err
 		}
 		if string(response.ID) == "1" && response.Method == "" {
-			var result initializeResult
-			if response.JSONRPC != "2.0" || response.Error != nil || json.Unmarshal(response.Result, &result) != nil ||
-				result.ProtocolVersion != protocolVersion || result.Capabilities.Experimental.Channel == nil ||
-				result.ServerInfo.Name != "agent-bus" || strings.TrimSpace(result.ServerInfo.Version) == "" {
+			if response.JSONRPC != "2.0" || response.Error != nil || !acceptsInitializeResult(response.Result) {
 				return errors.New("MCP initialization rejected")
 			}
 			return wire.Encode(map[string]string{"jsonrpc": "2.0", "method": "notifications/initialized"})
