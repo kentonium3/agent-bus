@@ -266,6 +266,9 @@
       "last_event_id": "01M8K2RD7F7CF03CH9AB23HBSX",
       "last_transition_at": "2026-11-29T07:19:21.071594+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "WP09 implementation cf80c70. Both pinned vectors pass on Linux, all three broken modes fail at their intended steps, and HTTP and heartbeat controls pass. Vet, full tests, hygiene, contract validation, and Windows cross-build passed."
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 2324577,
