@@ -7,7 +7,7 @@
   "vectors": [
     {
       "id": "attach-wake-hint",
-      "title": "A pending delivery wakes the attached conversation and stays pending",
+      "title": "A fresh attach guides the join and acknowledgement, then hints a pending delivery",
       "cites": [
         "E5",
         "attach",
@@ -150,6 +150,43 @@
           }
         },
         {
+          "harness": {
+            "action": "fake_provider",
+            "args": {
+              "actor": "worker3",
+              "wake_config": "/example/path",
+              "into": "w3.channel"
+            }
+          },
+          "subst": {
+            "/harness/args/wake_config": "template:{root}.conv/worker3.json"
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider_assert",
+            "args": {
+              "mcp_initialized": true,
+              "wake_config_args": [
+                "attach",
+                "--conversation",
+                "00000000-0000-4000-8000-000000000122"
+              ]
+            }
+          },
+          "subst": {
+            "/harness/args/wake_config_args/2": "w3.conv"
+          }
+        },
+        {
+          "harness": {
+            "action": "wait",
+            "args": {
+              "seconds": 2
+            }
+          }
+        },
+        {
           "cli": {
             "actor": "worker3",
             "argv": [
@@ -158,15 +195,84 @@
               "join",
               "--conversation",
               "00000000-0000-4000-8000-000000000122",
-              "--project",
-              "example-project",
-              "--role",
-              "worker",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000022",
+                  "state": "available",
+                  "scope": null,
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Join example-project as worker",
+                    "command": "agent-bus session join --conversation 00000000-0000-4000-8000-000000000122 --project example-project --role worker --from-intent j-example0000000000000000022",
+                    "approver": "agent"
+                  },
+                  {
+                    "number": 2,
+                    "label": "Wait to be assigned",
+                    "command": null,
+                    "approver": "agent"
+                  }
+                ],
+                "policy": null,
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "bind": {
+              "/data/intent/id": "menu.intent",
+              "/data/choices/0/command": "menu.choice"
+            },
+            "templates": {
+              "/data/choices/0/command": "agent-bus session join --conversation {w3.conv} --project example-project --role worker --from-intent {menu.intent}"
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "w3.conv"
+          },
+          "note": "Read the menu for the same pending intent so the provider notification can be checked against the CLI choice."
+        },
+        {
+          "harness": {
+            "action": "fake_provider_assert",
+            "args": {
+              "notification_menu_choice": "agent-bus session join --conversation 00000000-0000-4000-8000-000000000122 --project example-project --role worker --from-intent j-example0000000000000000022"
+            }
+          },
+          "subst": {
+            "/harness/args/notification_menu_choice": "menu.choice"
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker3",
+            "argv": [
+              "<choice>",
               "--json"
             ]
           },
           "subst": {
-            "/cli/argv/4": "w3.conv"
+            "/cli/argv/0": "argv:menu.choice"
           },
           "expect": {
             "schema": "urn:agent-bus:contract:cli.session.join.response:1",
@@ -237,51 +343,22 @@
               "/data/intent/deadline"
             ],
             "bind": {
-              "/data/intent/id": "w3.intent"
+              "/data/intent/id": "w3.scoped_intent"
             },
             "vars": {
               "/data/policy/digest": "worker.digest"
             },
             "templates": {
-              "/data/choices/0/command": "agent-bus governance acknowledge --conversation {w3.conv} --intent {w3.intent} --digest {worker.digest}"
+              "/data/choices/0/command": "agent-bus governance acknowledge --conversation {w3.conv} --intent {w3.scoped_intent} --digest {worker.digest}"
             },
             "exit": 0
           }
         },
         {
           "harness": {
-            "action": "fake_provider",
-            "args": {
-              "actor": "worker3",
-              "wake_config": "/example/path",
-              "into": "w3"
-            }
-          },
-          "subst": {
-            "/harness/args/wake_config": "template:{root}.conv/worker3.json"
-          }
-        },
-        {
-          "harness": {
-            "action": "fake_provider_assert",
-            "args": {
-              "mcp_initialized": true,
-              "wake_config_args": [
-                "attach",
-                "--conversation",
-                "00000000-0000-4000-8000-000000000122"
-              ]
-            }
-          },
-          "subst": {
-            "/harness/args/wake_config_args/2": "w3.conv"
-          }
-        },
-        {
-          "harness": {
             "action": "wait",
             "args": {
-              "seconds": 2
+              "seconds": 3
             }
           }
         },
@@ -305,9 +382,9 @@
           },
           "subst": {
             "/cli/argv/4": "w3.conv",
-            "/cli/argv/6": "w3.intent",
-            "/cli/argv/8": "worker.digest",
-            "/cli/argv/10": "w3.nonce"
+            "/cli/argv/6": "w3.channel.intent",
+            "/cli/argv/8": "w3.channel.digest",
+            "/cli/argv/10": "w3.channel.nonce"
           },
           "expect": {
             "schema": "urn:agent-bus:contract:cli.governance.acknowledge.response:1",
@@ -366,13 +443,14 @@
               "/data/session/id": "worker3.session"
             },
             "vars": {
-              "/data/intent/id": "w3.intent",
+              "/data/intent/id": "w3.scoped_intent",
               "/data/session/agent": "worker3.agent",
               "/data/session/conversation_ref": "w3.conv",
               "/data/acknowledgement/digest": "worker.digest"
             },
             "exit": 0
-          }
+          },
+          "note": "Run the instructions notification command. It must acknowledge the same scoped intent after the CLI has settled its join attempt."
         },
         {
           "http": {

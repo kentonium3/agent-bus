@@ -992,6 +992,9 @@
             ],
             "differs": {
               "/data/conversation_ref": "conv.a"
+            },
+            "bind": {
+              "/data/conversation_ref": "conv.b"
             }
           }
         },
@@ -1022,6 +1025,35 @@
           },
           "subst": {
             "/harness/args/wake_config_args/2": "conv.a"
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider",
+            "args": {
+              "actor": "operator",
+              "channel": "consent_pending",
+              "wake_config": "/example/path",
+              "into": "prov.b"
+            }
+          },
+          "subst": {
+            "/harness/args/wake_config": "template:{root}.conv/b.json"
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider_assert",
+            "args": {
+              "wake_config_args": [
+                "attach",
+                "--conversation",
+                "00000000-0000-4000-8000-000000000012"
+              ]
+            }
+          },
+          "subst": {
+            "/harness/args/wake_config_args/2": "conv.b"
           }
         }
       ]

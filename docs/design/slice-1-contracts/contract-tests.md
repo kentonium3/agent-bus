@@ -269,7 +269,7 @@ File `vectors/cli.json`, surface `cli`, setup `team_cli`.
 | `cli-option-first` | No option is accepted before the command | `usage_invalid` | CS-FLAGS |
 | `cli-send-any-order` | Options in any order after the command; one envelope on stdout | `ok` | CS-FLAGS, CS-STREAMS |
 | `cli-lost-reply` | A lost send reply is recovered once and the original send and replay keep the retry key out of stderr | `outcome_unknown`, `ok` | A1, CS-RV4, rule-b, E4, XV-21, R-32 |
-| `cli-replay-not-ok` | An uncertain replay keeps its attempt; removal uses its preview digest and a different membership cannot replay the attempt | `outcome_unknown`, `forbidden`, `busy`, `could_not_check`, `ok`, `not_member` | CS-RV1, A2, rule-b, V-a2, XV-01, ARCH-02 |
+| `cli-replay-not-ok` | An uncertain replay keeps its attempt; the CLI confirms departure before rejoining after remote removal; the new membership cannot replay the old attempt | `outcome_unknown`, `forbidden`, `busy`, `could_not_check`, `ok`, `not_member` | CS-RV1, A2, rule-b, V-a2, XV-01, ARCH-02 |
 | `cli-lost-finish` | Lost reply to work finish: the replay returns the one reply (A3) | `ok`, `outcome_unknown` | A3, SEM-3, R3 |
 | `cli-first-uncertain` | A first response that is uncertain keeps the attempt (round 3 rule 2) | `internal_error`, `ok` | rule-2, rule-b |
 | `cli-discard` | An unknown attempt ends only by an explicit local discard | `outcome_unknown`, `usage_invalid`, `ok` | rule-b, attempt |
@@ -335,7 +335,7 @@ to `attach-restart`, `start-attach-restart-expired` to
 
 | Vector | What the test asserts | Codes asserted | Cites |
 |---|---|---|---|
-| `attach-wake-hint` | The provider loads the three MCP arguments, receives the delivery hint and leaves the delivery pending. | `ok` | E5, attach, SEM-2, R2 |
+| `attach-wake-hint` | A fresh provider receives the menu, then the scoped instructions and acknowledgement command. After acknowledgement it receives the delivery hint and leaves the delivery pending. | `ok` | E5, attach, SEM-2, R2 |
 | `attach-restart` | A restart within the lease keeps the session id and incarnation and hints pending mail. | `ok` | attach, ARCH-03, XV-12 |
 | `attach-restart-expired` | A restart after expiry rejoins with the same session id and incarnation 2 and hints pending mail. | `ok` | attach, ARCH-03, XV-12 |
 | `attach-channel-unconfirmed` | The muted provider completes its MCP handshake while the conversation remains absent from the roster and session status. | `ok` | TD-wake, channel, s2 |
@@ -389,5 +389,5 @@ File `vectors/rehearsal.json`, surface `rehearsal`, setup `team_cli`.
 |---|---|---|
 | `root` | none | A configured bus root with a running server and an operator CLI |
 | `project` | `root` | Project example-project with a published policy and three registered agents |
-| `team` | `project` | Lead, worker and reviewer joined; lead and worker heartbeating with fresh wake readiness |
+| `team` | `project` | Lead, worker and reviewer joined. The lead reads to stay live, the worker refreshes and reports readiness, and the reviewer refreshes. |
 | `team_cli` | `team` | The team fixture plus CLI state (client configuration and bearer store) for each actor |

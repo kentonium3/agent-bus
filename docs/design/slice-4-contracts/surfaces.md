@@ -186,6 +186,11 @@ and the switch rule names one command:
 
 ## CLI: agent-bus start and launch-child
 
+Slice 4 adds the `install configure` options `--terminal-program F`,
+`--launch-account U` and `--account-switch-program F` for headless launch.
+The corresponding client settings default to `tmux`, null and `sudo`,
+respectively.
+
 | Command | Operation | Options |
 |---|---|---|
 | `agent-bus seat configure` | `seat.configure` | `--seat S --project P --role R --machine M --backend B --provider V [--workspace W] [--remove]` |

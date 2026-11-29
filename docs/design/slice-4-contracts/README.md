@@ -23,10 +23,9 @@
 ## Launch host prerequisites
 
 The vectors stand in for the seat machine's accounts with the fake account
-switch, so they need none of the following. A real `agent-bus start` (and
-slice 1's live check, slice plan done criterion 5) needs all four on the seat
-machine, and creating them is a host decision for the program owner, outside
-the product ([surfaces.md, `agent-bus start`](surfaces.md#cli-agent-bus-start-and-launch-child)):
+switch, so they need none of the following. A real slice-4 `agent-bus start`
+needs all four on the seat machine. The program owner provisions them
+on that host ([surfaces.md, `agent-bus start`](surfaces.md#cli-agent-bus-start-and-launch-child)).
 
 1. **A launch account**, `<launch_account>`: a second OS account, distinct
    from the operator's, with its own home and `$XDG_CONFIG_HOME`, and

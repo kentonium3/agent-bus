@@ -74,7 +74,8 @@
             "templates": {
               "/data/choices/0/command": "agent-bus session join --conversation example-conv-worker-menu --project example-project --role worker --from-intent {menu.intent}"
             }
-          }
+          },
+          "note": "Check the echoed command against the template, then execute the captured command verbatim."
         },
         {
           "label": "choice",

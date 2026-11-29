@@ -518,6 +518,44 @@
       ],
       "steps": [
         {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "session",
+              "join",
+              "--conversation",
+              "example-conv-worker",
+              "--project",
+              "example-project",
+              "--role",
+              "worker",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "refused",
+              "code": "forbidden",
+              "message": "The credential does not allow this action on this resource.",
+              "data": {
+                "capability": "base"
+              },
+              "next_step": {
+                "text": "Ask the operator or lead for the capability in data.capability.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "note": "The probe finds the session still live. The CLI returns the original refusal and keeps the session bearer for the following send."
+        },
+        {
           "harness": {
             "action": "relay",
             "args": {
@@ -1000,6 +1038,12 @@
           }
         },
         {
+          "harness": {
+            "action": "relay_reset_count",
+            "args": {}
+          }
+        },
+        {
           "cli": {
             "actor": "worker",
             "argv": [
@@ -1093,7 +1137,17 @@
             "templates": {
               "/data/choices/0/command": "agent-bus governance acknowledge --conversation example-conv-worker --intent {worker.intent.new} --digest {worker.digest}"
             }
-          }
+          },
+          "note": "The real join first gets forbidden with capability base. The status probe with the stored session bearer confirms departure with not_member. The base-bearer retry returns the new intent."
+        },
+        {
+          "harness": {
+            "action": "relay_assert",
+            "args": {
+              "requests": 3
+            }
+          },
+          "note": "The CLI made the original join, the departure probe and one base-bearer retry."
         },
         {
           "cli": {

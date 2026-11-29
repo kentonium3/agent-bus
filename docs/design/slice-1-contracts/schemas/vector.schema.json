@@ -544,7 +544,7 @@
                       },
                       "into": {
                         "type": "string",
-                        "description": "Binds <into>.conv from the configured args and <into>.intent, <into>.digest and <into>.nonce from the first channel notification."
+                        "description": "Binds <into>.conv from the configured args and <into>.intent, <into>.digest and <into>.nonce from the first instructions notification."
                       }
                     },
                     "additionalProperties": false
@@ -573,6 +573,10 @@
                         "items": {
                           "type": "string"
                         }
+                      },
+                      "notification_menu_choice": {
+                        "type": "string",
+                        "description": "An exact command in an earlier join-menu notification."
                       },
                       "notification_deliveries_include": {
                         "$ref": "urn:agent-bus:contract:common:1#/$defs/delivery_id"

@@ -1,7 +1,8 @@
 # Slice-1 freeze table
 
-The 61 tracked ids comprise 17 MUST-CLOSE residuals, 11 phase-3-open residuals
-and 33 open slice-1 items. Each is closed or retired at the freeze. Retirement
+The table covers 17 MUST-CLOSE residuals, 11 of the 14 phase-3-open residuals
+and 33 open slice-1 items. WP18 already resolved R-07, R-22 and R-37 in
+`work-lead-rejoin-alert`. Each listed item is closed or retired at the freeze. Retirement
 with a reason counts as frozen. Locations refer to this contract package unless
 they name a later slice or an external record.
 
@@ -18,7 +19,7 @@ they name a later slice or an external record.
 | R-10 | closed | The replay contract uses the retained nonce. Nullable `local.channel_nonce` cannot prove the nonce was retained. | surfaces.md CLI Attempts; local.attempt local.channel_nonce; cli-recovery.json rec-ack-nonce-lost |
 | R-11 | closed | A stalled delivery can finish as `failed` with `recovered_result` evidence carrying the destination's failure receipt. | surfaces.md "Work" (`work.finish`), vector `work-destination-no-dedup` |
 | R-13 | closed | The CLI runs the displayed menu command verbatim. | vector `cli-join-menu-verbatim` |
-| R-15 | retired | A reply to a work request is refused with the `agent-bus work finish` command. OI-54 covers the same rule. | OI-54; `msg-reply-work` |
+| R-15 | closed | A reply to a work request is refused with the `agent-bus work finish` command. OI-54 covers the same rule. | OI-54; `msg-reply-work` |
 | R-16 | closed | closed externally (private design record) | outside this repository (audit document) |
 | R-17 | closed | Sending to `role:operator` requests an explicit human handoff and writes nothing. | surfaces.md "Messages"; `msg-operator-handoff` |
 | R-19 | closed | A stale answer returns the exact read command before asking for acknowledgement. | surfaces.md "Join flow", vector `join-stale-awaiting-ack` |
@@ -61,7 +62,7 @@ they name a later slice or an external record.
 | OI-51 | closed | The message intent digest equals its keyed write reservation's digest and is null on rule-created messages. | schema store.messaging.messages:1; vector st-a1 |
 | OI-52 | retired | Slice 2 handles machine binding and the grant ceiling with `identity configure`. K-16 defines the slice-1 boundary. | slice 2 |
 | OI-53 | closed | The lead re-reads the roster and assignment rechecks project, grant, lead, capacity and readiness, with an override for readiness alone. | surfaces.md "Work" and "Roster", vector `work-assign-override-ineligible` |
-| OI-54 | retired | Accepted. A reply to a work request is refused with the `agent-bus work finish` command. | `message.reply` in surfaces.md "Messages"; `msg-reply-work` |
+| OI-54 | closed | A reply to a work request is refused with the `agent-bus work finish` command. | `message.reply` in surfaces.md "Messages"; `msg-reply-work` |
 | OI-55 | retired | A sender who loses its local record asks the recipient. Sent-history read is deferred. | `message.send` in surfaces.md "Messages"; later slice |
 | OI-56 | closed | A strict reopen-time bound is the phase-4 load test's pass criterion. | contract-tests.md “Strict reopen of the store at server start” |
 | OI-57 | retired | Outside the contract scope. | outside this repository |
@@ -87,7 +88,7 @@ they name a later slice or an external record.
 | CR-WP05-1 | surfaces.md The wake channel (WP03) | applied by owner WP03 | Reconnect points to the Sessions rotation recovery rule. |
 | CR-WP05-2 | README.md Matching an expectation (WP14) | applied | Elapsed minimum also applies to CLI completion. |
 | CR-WP05-4 | vectors/cli-recovery.json (WP05) | applied | The install step now names the merged install response schema. |
-| CR-WP06-1 | surfaces.md CLI (WP05) | applied by owner WP05 | The owner text keeps an optional proof attach. Either form reaches the server refusal. |
+| CR-WP06-1 | surfaces.md CLI (WP05) | applied at freeze review | Slice 1 sends the launch id alone to reach the server refusal. |
 | CR-WP07-1 | vectors/store.json st-b (WP10) | applied by owner WP10 | Effect uses kind, target and result with the target binding. |
 | CR-WP07-2 | vectors/store.json st-c1 (WP10) | applied by owner WP10 | The operator's nonparty delivery view omits evidence. |
 | CR-WP07-3 | surfaces.md Contents (WP14) | applied | Rebuilt the contents after removing the deferred section. |
@@ -97,21 +98,34 @@ they name a later slice or an external record.
 
 ## Harness limits
 
+The freeze review found 54 pending vectors even with a managed target.
+Phase 4 needs the actions below before it can claim conformance for the
+affected behaviour, including the security and attach paths.
+
 | Limit | Handling | Owner |
 |---|---|---|
+| No fake provider program or attach lifecycle | Implement provider version and channel modes, MCP startup, menu and instruction checks, notification assertions and `attach_restart`. This covers all nine `attach-*` vectors, `cl-provider-floor`, `cl-install-conversation` and `rec-attach-rotation-lost`. | phase-4 harness |
+| No relay or proxy | Implement relay response, fault and count actions, relay-triggered interruption, and the CONNECT proxy assertions. The review counted 24 vectors, including `cli-bearer-bound`, `cli-insecure-endpoint` and `cli-proxy`. | phase-4 harness |
+| No stopped-store access | Implement bbolt inspection and fixture writes for `store` and `store_write`. The review counted 12 store-inspection vectors. | phase-4 harness |
+| No sweep, crash or destination controls | Implement `rule_sweep_hold`, `fault_injector`, `reboot_client`, `attempt_files_assert`, `provider_handover` and `provider_assert`. | phase-4 harness |
 | No retained-nonce comparison | Compare the retained nonce with the original notification during acknowledgement replay. | phase-4 harness |
 | No confirmation-file inspection | Check the channel confirmation file after acknowledgement replay. | phase-4 harness |
+| Shared bearer-store concurrency | Run concurrent continuity rejoins from separate processes under one OS account and verify both replacement bearers persist and work. | phase-4 harness |
+
+## Deferred review findings
+
+| Finding | Disposition | Tracking |
+| --- | --- | --- |
+| Post-merge review C17: `validate` accepts `replayed: false`, `retry_after_seconds` on a non-`busy` envelope, and either 200 or 201 for an `ok` route | deferred; tightening during the freeze could break frozen vectors | https://github.com/kentonium3/agent-bus/issues/4 |
 
 ## Notes for the freeze review
 
-- Decide whether to retain the launch-only client configuration members, install options and Local files defaults as deferred seams.
 - Confirm the fixture provider floor of `1.0.0` in Local operations and `cl-provider-floor`. The phase-4 conformance run establishes the real-provider floor.
 - Decide whether live-session confirmation via `agent-bus attach --conversation C --channel-nonce N` needs a positive harness vector before phase 4.
 - Decide whether to retain the reserved `seat_paused` and `handover_uncertain` values, delivery and obligation `handover` members, session and envelope `seat` members and Transport `wake` grant.
 - Confirm the `status/counters` Slice 1 cell reads `no (slice 5)`.
 - Confirm that the list of deferred features specifies cooperative cancellation of begun work.
 - Confirm the rebuilt Contents omit Handover and the catalogue count is 37.
-- Review the optional CLI launch proof attachment in CR-WP06-1. WP06 requested sending no proof.
 - Decide whether the restart floor `session_lease_floor` should be stored or computed.
 - Confirm that read timeouts return `bus_unreachable`, the long-poll margin equals `response_timeout_seconds`, and an already retired session returns `unchanged` before digest comparison.
 - Confirm R-19 returns the read command, R-17 returns `choice_required` with the operator as approver and R-02 uses `not_member`.

@@ -891,74 +891,12 @@
             },
             "differs": {
               "/data/sessions/0/lease_deadline": "lease.before"
-            }
-          },
-          "note": "The worker's own filtered read renewed its lease (WP18 FR-01)."
-        },
-        {
-          "http": {
-            "actor": "operator",
-            "method": "GET",
-            "path": "/v1/session/status",
-            "auth": {
-              "bearer": "operator.bearer"
-            },
-            "idempotency_key": null,
-            "query": {
-              "project": "example-project",
-              "session": "s-example0000000000000000023"
-            }
-          },
-          "request_schema": "urn:agent-bus:contract:op.session.status.request:1",
-          "subst": {
-            "/http/query/session": "worker.session"
-          },
-          "expect": {
-            "status": 200,
-            "schema": "urn:agent-bus:contract:op.session.status.response:1",
-            "body": {
-              "schema_version": 1,
-              "operation": "session.status",
-              "status": "ok",
-              "code": "ok",
-              "message": "The operation completed.",
-              "data": {
-                "sessions": [
-                  {
-                    "id": "s-example0000000000000000023",
-                    "agent": "a-example0000000000000000008",
-                    "conversation_ref": "example-conv-worker",
-                    "project": "example-project",
-                    "role": "worker",
-                    "state": "idle",
-                    "presence": "idle",
-                    "lease_deadline": "2000-01-01T00:00:00.000Z",
-                    "retire_deadline": null,
-                    "incarnation": 1,
-                    "seat": null,
-                    "last_notified_at": null
-                  }
-                ]
-              },
-              "next_step": null,
-              "warnings": [],
-              "exclusions": [],
-              "scope": {
-                "origin": "https://bus.example.test:8443",
-                "project": "example-project"
-              }
-            },
-            "ignore": [
-              "/data/sessions/0/last_notified_at"
-            ],
-            "vars": {
-              "/data/sessions/0/id": "worker.session",
-              "/data/sessions/0/agent": "worker.agent"
             },
             "bind": {
               "/data/sessions/0/lease_deadline": "lease.read"
             }
-          }
+          },
+          "note": "The worker's own filtered read renewed its lease (WP18 FR-01)."
         },
         {
           "harness": {
@@ -2547,7 +2485,8 @@
             "differs": {
               "/data/sessions/0/lease_deadline": "lease.before"
             }
-          }
+          },
+          "note": "Keep the pre-restart lease for the absent-key check and capture the effective floor for the present-key check."
         },
         {
           "http": {

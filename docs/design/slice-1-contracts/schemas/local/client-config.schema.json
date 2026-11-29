@@ -69,10 +69,7 @@
     "machine",
     "connect",
     "trust_root_file",
-    "terminal_program",
-    "provider_program",
-    "launch_account",
-    "account_switch_program"
+    "provider_program"
   ],
   "additionalProperties": false
 }

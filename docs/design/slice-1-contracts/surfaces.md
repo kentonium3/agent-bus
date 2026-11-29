@@ -264,10 +264,13 @@ body>]` are equal, so a reordered recipient list is the same intent.
   registry and the session scope, instead of the header.
 
 **What a refusal writes.** A refused or uncertain result writes no
-reservation and no domain change, with exactly one exception, recorded
-in the same transaction as the refusal: a `governance.acknowledge` refused
-with `choice_required` because the slot filled returns its intent to
-`available`. The key stays free after it.
+reservation and leaves its retry key free. An uncertain result makes no
+domain changes. A refusal transaction can commit
+the request-time lease expiry and retirement transitions due under
+[Expiry, rules and timing](#expiry-rules-and-timing), with their deadline
+updates and any resulting claim stalls. It can also return a join intent to
+`available` when `governance.acknowledge` refuses with `choice_required`
+because the slot filled. It writes no other domain changes.
 
 ## Expiry, rules and timing
 
@@ -389,7 +392,8 @@ a base credential or a session bearer, revoked ones included), the result is `st
 `data` null, and nothing changes: the existing credential keeps working and no mapping is replaced.
 It is checked after the retry-key registry and before any other rule of the operation (for
 `session.join`, right after the `launch_id` rule). A pending intent's prospective hash is not a
-credential (that case is OI-29).
+credential (that case is OI-29). Acknowledgement rechecks its prospective
+hash in the mint transaction.
 
 ## Governance and project operations
 
@@ -507,7 +511,11 @@ agent's or an unknown intent is `not_found`). The mint guards, in order:
 2. `digest` equals the digest presented; otherwise `state_conflict`.
 3. A role that needs approval has an approval bound to this intent in state
    `approved`. It is consumed only by a successful mint, in the mint transaction.
-4. The role still has an open slot. Otherwise no session is minted, the
+4. In the mint transaction, recheck the intent's prospective hash against
+   the credential index, including revoked credentials. If it is taken,
+   return `state_conflict` with `data` null before consuming approval or
+   changing the intent or the existing mapping.
+5. The role still has an open slot. Otherwise no session is minted, the
    intent returns to `available` with scope null, the result is
    `choice_required` with `data` `{"choices": <menu>, "intent": <intent>}`,
    and the approval stays `approved`.
@@ -916,7 +924,7 @@ any JSON, with or without `--json` (OI-47 retired, F12).
 |---|---|---|
 | `agent-bus controller configure` | `controller.configure` | `--root P --hat H --origin URL --listen HOST:PORT` |
 | `agent-bus controller run` | `controller.run` | `--root P` |
-| `agent-bus install configure` | `install.configure` | `--origin URL --hat H --machine M --trust-root-file F [--operator-bearer-file F] [--connect HOST:PORT] [--wake-config F] [--terminal-program F] [--provider-program F] [--launch-account U] [--account-switch-program F]` |
+| `agent-bus install configure` | `install.configure` | `--origin URL --hat H --machine M --trust-root-file F [--operator-bearer-file F] [--connect HOST:PORT] [--wake-config F] [--provider-program F]` |
 | `agent-bus attach` | (none: the MCP stdio server, below) | `--conversation C [--channel-nonce N]` |
 | `agent-bus identity issue` | `identity.issue` | `--max-registrations N --expires-in-seconds S --secret-out F` |
 | `agent-bus identity register` | `identity.register` | `--registration-secret-file F --provider P --model M [--capability C]...` |
@@ -964,12 +972,20 @@ stored for C (a conversation has at most one live session), or, for
 bearer stored for C when the store holds one (the gone session's own bearer is
 the conversation's proof of continuity, [Join flow](#join-flow)), else the
 base bearer. On `unauthenticated`, first apply the rotation recovery rule
-in [Sessions](#sessions). The stale-entry rule applies to a join that answers
-`not_member` or to an `unauthenticated` join for which recovery did not apply
-or was refused. The CLI removes the stale session entry and sends the same
-join once with the base bearer, under the same retry key (both bearers share
-the join's retry scope, and the initial refusal wrote nothing). The result
-is that second answer.
+in [Sessions](#sessions). A join that answers `not_member`, or
+`unauthenticated` after rotation recovery was ruled out or refused, uses the
+stale-entry rule. For `forbidden` with `data.capability` `base`, first send
+`GET /v1/session/status` with the same session bearer and its stored
+`project` and `session` as query parameters. Only a verified `not_member`
+confirms departure on this path. Any other probe result leaves the local
+entry in place and returns the original join refusal.
+
+Under the stale-entry rule, remove the entry only if it still matches the
+one used for the refusal, under the bearer-store lock. If it changed, keep
+it and return the original refusal. Otherwise clear the pending join's
+`replaces_session` in the same publication and send the same join once
+with the base bearer and original retry key. Both bearers share the join's
+retry scope and the initial refusal left the key free. Return the base-bearer result.
 
 **Prospective secrets are durable before they are sent** (every command that
 registers a new secret's hash: `identity issue`, `identity register`, `session
@@ -981,19 +997,21 @@ session id. A first join and a secret of another kind set it to null. The CLI
 publishes the entry and attempt record together. `--attempt` reuses the entry,
 so a lost first reply leaves the secret available for recovery. On a verified
 result the CLI promotes `registration` to the file named by
-`local.secret_out` and `base` to the store's base entry. A `session` entry gets
-the intent id and stays pending until `governance acknowledge` mints the
-session. On a `joined` result that carries a session (a continuity rejoin), the
-CLI replaces the conversation's stored session bearer in one publication.
+`local.secret_out` and `base` to the store's base entry. A verified join
+records the returned intent id and scope on its pending `session` entry.
+The successful join settles its attempt record. When acknowledgement mints
+the session, promotion removes the pending entry in the same publication.
+When a verified newer join supersedes an intent, remove that intent's
+pending entry for the conversation, including an unscoped menu entry
+superseded by its scoped choice. On a `joined` result that carries a session
+(a continuity rejoin), the CLI replaces the conversation's stored session
+bearer in one publication.
 A later join of the same conversation and scope reuses its pending secret.
 `--discard` also removes the attempt's pending entry. A rejoin whose reply was
 lost uses the bearer sequence under [Sessions](#sessions) on `--attempt`.
-`session join --launch-id L` sends `launch_id`. The CLI's proof-file precheck
-is skipped when no proof is given: it attaches `launch_proof` only when the
-file that `AGENT_BUS_LAUNCH_PROOF_FILE` names exists, and a missing proof is
-never refused locally, so the server's `unsupported` refusal of a non-null
-`launch_id` ([Join flow](#join-flow)) reaches the caller unchanged (exit 2,
-code `unsupported`). A command without `--conversation` uses the operator
+`session join --launch-id L` sends `launch_id` without `launch_proof`, so
+the server's `unsupported` refusal ([Join flow](#join-flow)) reaches the
+caller unchanged (exit 2). A command without `--conversation` uses the operator
 bearer; `identity register` uses the registration secret file. A needed bearer
 that is not stored is `credential_missing` (exit 2), with nothing sent.
 
@@ -1112,9 +1130,14 @@ response deadline is `bus_unreachable` (3).
 `urn:agent-bus:contract:local.bearer-store:1`) live in a directory of mode
 0700 with files of mode 0600; any other mode is `unsafe_location` with
 `data.role` `config` or `bearer_store`. The attempts directory has the same
-rule (`attempts`). `install configure` writes `terminal_program` `tmux` and
-`provider_program` `claude` when not given, `account_switch_program` `sudo`
-and `launch_account` null; a bare name is looked up on `PATH` when used.
+rule (`attempts`). `install configure` defaults `provider_program` to
+`claude`. A bare program name is looked up on `PATH` when used.
+
+Every CLI or attach process on the OS account takes an exclusive OS file
+lock on the stable sibling file `bearers.json.lock` for every read-modify-write
+of the shared bearer store. Hold the lock from before reading the current
+store through durable publication of the replacement. Read-only consumers
+can read the atomically published store without the lock.
 
 **Connection.** The CLI dials `connect` (or the origin's host and port when
 `connect` is null) and verifies TLS against `trust_root_file` only, with the
@@ -1177,9 +1200,13 @@ Diagnostics go to stderr.
      `not_member` or `unauthenticated` ends attach with exit 2 and a
      diagnostic on stderr.
    - **Resume a join:** With a pending join and no session entry for `C`,
-     attach re-sends the join with the retained attempt and the same retry
-     key. The server replays the stored intent. Attach delivers its
-     instructions when the intent is `awaiting_acknowledgement`.
+     attach uses the base bearer and a fresh retry key to join for the
+     pending entry's scope and prospective secret hash, without
+     `from_intent`. Join step 5 returns the pending intent in its current
+     state with its choices and policy. Attach sends instructions when the
+     intent is `awaiting_acknowledgement`, or the menu when it is
+     `available`. The pending entry remains until mint or supersession
+     under the CLI's pending-entry rules.
    - **First join:** With neither entry, attach sends `session.join` for `C`
      with the base bearer and no scope, storing the prospective session
      secret in the pending entry. It sends the menu result in one
@@ -1188,7 +1215,9 @@ Diagnostics go to stderr.
      conversation runs a choice command, the CLI records the scoped join for
      `C`. Attach checks local state every `heartbeat_seconds` and takes the
      resume path when it sees that scoped join.
-3. **Instructions and confirmation.** For an intent
+3. **Instructions and confirmation.** The menu notification carries only
+   the intent in `params.meta`. The separate instructions notification
+   carries the acknowledgement command, digest and nonce. For an intent
    `awaiting_acknowledgement`, attach generates a **channel nonce** (32 random
    bytes, base64url without padding, held only in process memory) and sends
    the provider one notification:
