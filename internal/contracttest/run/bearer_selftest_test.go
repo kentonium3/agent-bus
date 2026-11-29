@@ -1,0 +1,698 @@
+package run
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"maps"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"reflect"
+	"runtime"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/kentonium3/agent-bus/internal/contracttest/load"
+	"github.com/kentonium3/agent-bus/internal/contracttest/match"
+	"github.com/kentonium3/agent-bus/internal/contracttest/model"
+	"github.com/kentonium3/agent-bus/internal/contracttest/run/testdata/bearerpkg/processlog"
+	"github.com/kentonium3/agent-bus/internal/contracttest/run/testdata/bearerpkg/stubseed"
+)
+
+const (
+	bearerConcurrent = "bearer-concurrent-rejoin"
+	bearerSerial     = "bearer-serial-rejoin"
+	bearerA          = "example-conv-worker"
+	bearerB          = "example-conv-worker-b"
+)
+
+func bearerFrozenSources(t *testing.T) (string, []string) {
+	t.Helper()
+	frozen := filepath.Join("..", "..", "..", "docs", "design", "slice-1-contracts")
+	paths := []string{"catalogue.json", "surfaces.md"}
+	for _, fixture := range []string{"root", "project", "team", "team_cli"} {
+		paths = append(paths, filepath.Join("vectors", "fixtures", fixture+".json"))
+	}
+	err := filepath.WalkDir(filepath.Join(frozen, "schemas"), func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		relative, err := filepath.Rel(frozen, path)
+		if err == nil {
+			paths = append(paths, relative)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return frozen, paths
+}
+
+func bearerPackage(t *testing.T) *model.Package {
+	t.Helper()
+	frozen, paths := bearerFrozenSources(t)
+	dir := t.TempDir()
+	copyFile := func(source, path string) {
+		t.Helper()
+		data, err := os.ReadFile(filepath.Join(source, path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		dest := filepath.Join(dir, path)
+		if err := os.MkdirAll(filepath.Dir(dest), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(dest, data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, path := range paths {
+		copyFile(frozen, path)
+	}
+	synthetic := filepath.Join("testdata", "bearerpkg")
+	err := filepath.WalkDir(filepath.Join(synthetic, "vectors"), func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		relative, err := filepath.Rel(synthetic, path)
+		if err == nil {
+			copyFile(synthetic, relative)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	copyFile(synthetic, "contract-tests.md")
+	pkg, findings := load.Load(dir)
+	if len(findings) != 0 {
+		t.Fatalf("load bearer package: %+v", findings)
+	}
+	return pkg
+}
+
+func TestBearerPackageLoads(t *testing.T) {
+	pkg := bearerPackage(t)
+	var ids []string
+	for _, suite := range pkg.Suites {
+		for _, vector := range suite.Vectors {
+			ids = append(ids, vector.ID)
+		}
+	}
+	want := []string{bearerConcurrent, bearerSerial, bearerConcurrent + "-root", bearerSerial + "-root"}
+	if !slices.Equal(ids, want) || len(pkg.Index) != len(want) {
+		t.Fatalf("unexpected vector IDs or index: %v", ids)
+	}
+	frozen, paths := bearerFrozenSources(t)
+	for _, path := range paths {
+		original, sourceErr := os.ReadFile(filepath.Join(frozen, path))
+		copied, copyErr := os.ReadFile(filepath.Join(pkg.Root, path))
+		if sourceErr != nil || copyErr != nil || !bytes.Equal(original, copied) {
+			t.Errorf("frozen copy differs: %s", path)
+		}
+	}
+}
+
+func bearerAction(step model.Step) string {
+	if step.Harness != nil {
+		return step.Harness.Action
+	}
+	return step.Kind
+}
+
+func bearerCLIConversation(step model.Step, noun, verb string) string {
+	if step.CLI == nil || step.CLI.Actor != "worker" {
+		return ""
+	}
+	args := step.CLI.Argv
+	if len(args) < 3 || !slices.Equal(args[:3], []string{"agent-bus", noun, verb}) {
+		return ""
+	}
+	if noun == "session" && (bearerArg(args, "--project") == "" || bearerArg(args, "--role") == "") {
+		return ""
+	}
+	return bearerArg(args, "--conversation")
+}
+
+func bearerArg(argv []string, flag string) string {
+	if i := slices.Index(argv, flag); i >= 0 && i+1 < len(argv) && !strings.HasPrefix(argv[i+1], "--") {
+		return argv[i+1]
+	}
+	return ""
+}
+
+func bearerSafeSuffix(steps []model.Step) bool {
+	for _, step := range steps {
+		if step.HTTP != nil {
+			return false
+		}
+		for _, binding := range step.Subst {
+			if strings.Contains(strings.ToLower(binding), "bearer") {
+				return false
+			}
+		}
+		if bearerAction(step) == "background" {
+			var group groupArgs
+			if json.Unmarshal(step.Harness.Args, &group) != nil || !bearerSafeSuffix(group.Steps) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func TestBearerVectorShape(t *testing.T) {
+	pkg := bearerPackage(t)
+	suffixes := make(map[bool][]any)
+	commands := make(map[string]any)
+	for _, vector := range pkg.Suites[0].Vectors {
+		t.Run(vector.ID, func(t *testing.T) {
+			first := slices.IndexFunc(vector.Steps, func(step model.Step) bool { return bearerAction(step) == "background" })
+			if first < 0 {
+				t.Fatal("rejoin background groups missing")
+			}
+			suffix := vector.Steps[first:]
+			if !bearerSafeSuffix(suffix) {
+				t.Fatal("suffix contains an HTTP step or a bearer substitution")
+			}
+			serial := strings.HasPrefix(vector.ID, bearerSerial)
+			groupOrder := []string{"background", "background", "join_background", "join_background"}
+			if serial {
+				groupOrder[1], groupOrder[2] = groupOrder[2], groupOrder[1]
+			}
+			if len(suffix) != 6 {
+				t.Fatal("expected both rejoin groups and waits followed by two top-level reads")
+			}
+			joins := make(map[string]string)
+			joinedConversations := make(map[string]bool)
+			for i, action := range groupOrder {
+				step := suffix[i]
+				if bearerAction(step) != action {
+					t.Fatal("background and join_background order differs")
+				}
+				var group groupArgs
+				if json.Unmarshal(step.Harness.Args, &group) != nil || group.Name == "" {
+					t.Fatal("invalid rejoin group arguments")
+				}
+				if action == "join_background" {
+					if joins[group.Name] == "" {
+						t.Fatal("wait does not name a distinct preceding rejoin group")
+					}
+					joins[group.Name] = ""
+					continue
+				}
+				if len(group.Steps) != 1 {
+					t.Fatal("each rejoin group must hold one worker session join")
+				}
+				join := group.Steps[0]
+				conversation := bearerCLIConversation(join, "session", "join")
+				if _, duplicate := joins[group.Name]; duplicate || joinedConversations[conversation] || (conversation != bearerA && conversation != bearerB) {
+					t.Fatal("expected distinct groups with worker session joins carrying conversation, project and role")
+				}
+				joins[group.Name] = conversation
+				joinedConversations[conversation] = true
+				checkBearerCommand(t, commands, "join "+conversation, join)
+			}
+			reads := make(map[string]bool)
+			for _, read := range suffix[4:] {
+				conversation := bearerCLIConversation(read, "message", "read")
+				if reads[conversation] || (conversation != bearerA && conversation != bearerB) {
+					t.Fatal("expected top-level worker message reads for both conversations after both waits")
+				}
+				reads[conversation] = true
+				checkBearerCommand(t, commands, "read "+conversation, read)
+			}
+			if !strings.HasSuffix(vector.ID, "-root") {
+				stopped, waited := false, false
+				for _, step := range vector.Steps[:first] {
+					if step.Harness == nil {
+						continue
+					}
+					args, _ := step.Harness.DecodeArgs()
+					stopped = stopped || (step.Harness.Action == "heartbeat_stop" && args["actor"] == "worker")
+					waited = waited || (stopped && step.Harness.Action == "wait" && args["seconds"] == json.Number("8"))
+				}
+				if !waited {
+					t.Fatal("team prefix must stop the worker heartbeat and wait eight seconds before rejoining")
+				}
+			}
+			var decoded []any
+			for _, step := range suffix {
+				doc, err := match.Decode(step.Raw)
+				if err != nil {
+					t.Fatal(err)
+				}
+				decoded = append(decoded, doc)
+			}
+			if prior, seen := suffixes[serial]; seen && !reflect.DeepEqual(prior, decoded) {
+				t.Fatal("team and root suffixes differ")
+			}
+			suffixes[serial] = decoded
+		})
+	}
+}
+
+func checkBearerCommand(t *testing.T, commands map[string]any, key string, step model.Step) {
+	t.Helper()
+	doc, err := match.Decode(step.Raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if prior, seen := commands[key]; seen && !reflect.DeepEqual(prior, doc) {
+		t.Fatalf("same command differs between suffixes: %s", key)
+	}
+	commands[key] = doc
+}
+
+type processRecord = processlog.Record
+
+var (
+	errBearerRecord  = errors.New("bearer process record missing")
+	errBearerOverlap = errors.New("bearer rejoins not overlapped")
+	errBearerFresh   = errors.New("bearer read not from a fresh process")
+)
+
+func readBearerProcesses(data []byte) ([]processRecord, error) {
+	var records []processRecord
+	lines := bufio.NewScanner(bytes.NewReader(data))
+	for lines.Scan() {
+		var record processRecord
+		var fields map[string]json.RawMessage
+		if json.Unmarshal(lines.Bytes(), &fields) != nil || len(fields) != 5 ||
+			json.Unmarshal(lines.Bytes(), &record) != nil || record.Conversation == "" ||
+			record.PID <= 0 || record.Start <= 0 || record.Exit <= record.Start {
+			return nil, errBearerRecord
+		}
+		records = append(records, record)
+	}
+	if lines.Err() != nil {
+		return nil, errBearerRecord
+	}
+	return records, nil
+}
+
+func checkBearerProcesses(records []processRecord) error {
+	joins := make(map[string]processRecord)
+	reads := make(map[string]processRecord)
+	for _, record := range records {
+		var group map[string]processRecord
+		switch record.Kind {
+		case "join":
+			group = joins
+		case "read":
+			group = reads
+		default:
+			return errBearerRecord
+		}
+		if _, duplicate := group[record.Conversation]; duplicate {
+			return errBearerRecord
+		}
+		group[record.Conversation] = record
+	}
+	if len(joins) != 2 || len(reads) != 2 {
+		return errBearerRecord
+	}
+	for conversation := range joins {
+		if _, found := reads[conversation]; !found {
+			return errBearerRecord
+		}
+	}
+	pair := slices.Collect(maps.Values(joins))
+	a, b := pair[0], pair[1]
+	if a.Start >= b.Exit || b.Start >= a.Exit {
+		return errBearerOverlap
+	}
+	for _, read := range reads {
+		if read.PID == a.PID || read.PID == b.PID || read.Start <= max(a.Exit, b.Exit) {
+			return errBearerFresh
+		}
+	}
+	return nil
+}
+
+func gradeBearer(t *testing.T, report Report, vectorID string, records []processRecord) (outcome, reason string) {
+	t.Helper()
+	if report.Total != 1 || len(report.Results) != 1 || report.Results[0].ID != vectorID {
+		t.Fatal("bearer runner did not report exactly the requested vector")
+	}
+	result := report.Results[0]
+	if result.Outcome != "passed" {
+		return result.Outcome, result.Reason
+	}
+	if err := checkBearerProcesses(records); err != nil {
+		return "failed", err.Error()
+	}
+	return "passed", ""
+}
+
+func TestCheckBearerProcesses(t *testing.T) {
+	good := []processRecord{
+		{Kind: "join", Conversation: bearerA, PID: 1, Start: 10, Exit: 20},
+		{Kind: "join", Conversation: bearerB, PID: 2, Start: 15, Exit: 25},
+		{Kind: "read", Conversation: bearerA, PID: 3, Start: 26, Exit: 30},
+		{Kind: "read", Conversation: bearerB, PID: 4, Start: 31, Exit: 35},
+	}
+	for _, tc := range []struct {
+		name string
+		edit func([]processRecord) []processRecord
+		want error
+	}{
+		{"overlap with fresh reads", nil, nil},
+		{"touching", func(r []processRecord) []processRecord { r[1].Start = 20; return r }, errBearerOverlap},
+		{"disjoint", func(r []processRecord) []processRecord { r[1].Start = 21; return r }, errBearerOverlap},
+		{"reused PID", func(r []processRecord) []processRecord { r[3].PID = 1; return r }, errBearerFresh},
+		{"early read", func(r []processRecord) []processRecord { r[2].Start = 24; return r }, errBearerFresh},
+		{"read at join exit", func(r []processRecord) []processRecord { r[2].Start = 25; return r }, errBearerFresh},
+		{"missing join", func(r []processRecord) []processRecord { return r[1:] }, errBearerRecord},
+		{"duplicate conversation", func(r []processRecord) []processRecord { r[1].Conversation = bearerA; return r }, errBearerRecord},
+		{"unmatched read", func(r []processRecord) []processRecord { r[2].Conversation = "other"; return r }, errBearerRecord},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			records := slices.Clone(good)
+			if tc.edit != nil {
+				records = tc.edit(records)
+			}
+			if got := checkBearerProcesses(records); got != tc.want {
+				t.Errorf("process evidence error = %v, want %v", got, tc.want)
+			}
+		})
+	}
+	t.Run("malformed line", func(t *testing.T) {
+		if _, err := readBearerProcesses([]byte("{broken}\n")); err != errBearerRecord {
+			t.Errorf("malformed record error = %v, want %v", err, errBearerRecord)
+		}
+	})
+}
+
+type bearerBuild struct {
+	sync.Once
+	data []byte
+	err  error
+}
+
+var bearerBuilds sync.Map // Build arguments → *bearerBuild.
+
+func installBearerBinary(t *testing.T, dir, name, source string, flags ...string) string {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	ldflags := strings.Join(flags, " ")
+	buildValue, _ := bearerBuilds.LoadOrStore(source+"\n"+ldflags, new(bearerBuild))
+	build := buildValue.(*bearerBuild)
+	build.Do(func() {
+		output := filepath.Join(t.TempDir(), name)
+		cmd := exec.Command("go", "build", "-ldflags", ldflags, "-o", output, source)
+		if data, err := cmd.CombinedOutput(); err != nil {
+			build.err = fmt.Errorf("build bearer test binary: %w\n%s", err, data)
+			return
+		}
+		build.data, build.err = os.ReadFile(output)
+	})
+	if build.err != nil {
+		t.Fatal(build.err)
+	}
+	binary := filepath.Join(dir, name)
+	if err := os.WriteFile(binary, build.data, 0700); err != nil {
+		t.Fatal(err)
+	}
+	return binary
+}
+
+func installBearerStub(t *testing.T, dir, mode string) string {
+	return installBearerBinary(t, dir, "stubtarget", "./testdata/stubtarget",
+		"-X main.stubMode="+mode, "-X main.bearerControlDir=stub-records")
+}
+
+func installBearerWrapper(t *testing.T, dir, target string) string {
+	return installBearerBinary(t, dir, "overlapcli", "./testdata/bearerpkg/overlapcli",
+		"-X 'main.target="+target+"'", "-X main.recordDir=wrapper-records")
+}
+
+type bearerTrial struct {
+	report  Report
+	records []processRecord
+	address string
+}
+
+type bearerStoredSecrets struct {
+	Base     *struct{ Bearer string }
+	Sessions []struct{ Session, Bearer string }
+	Pending  []struct{ Bearer string }
+}
+
+// Observe the synthetic workspace while the runner still owns it. Instrument
+// only the test registry; both the fixture and vector run through their normal handlers.
+func runBearerTrial(t *testing.T, pkg *model.Package, id, cli, recordDir string, preset map[string]match.Value) bearerTrial {
+	t.Helper()
+	if err := os.Mkdir(recordDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	var trial bearerTrial
+	secrets := []string{stubseed.Base}
+	reg := defaultRegistry()
+	entry := reg.byName["background"]
+	background := entry.handler
+	entry.handler = func(ctx context.Context, x *executor, step model.Step, original []byte, pointer string) error {
+		if trial.address == "" {
+			trial.address = x.vars.storedString("server.listen")
+			dirs, err := x.actor("worker")
+			if err != nil {
+				return err
+			}
+			collect := func() error {
+				raw, err := x.workspaceRead(filepath.Join(dirs.config, "agent-bus", "bearers.json"))
+				var store bearerStoredSecrets
+				if err != nil || json.Unmarshal(raw, &store) != nil {
+					return errors.New("cannot inspect synthetic actor store")
+				}
+				if store.Base != nil {
+					secrets = append(secrets, store.Base.Bearer)
+				}
+				for _, item := range store.Sessions {
+					secrets = append(secrets, item.Bearer)
+					if strings.HasSuffix(id, "-root") {
+						secrets = append(secrets, stubseed.Session(item.Session, 1), stubseed.Session(item.Session, 2))
+					}
+				}
+				for _, item := range store.Pending {
+					secrets = append(secrets, item.Bearer)
+				}
+				return nil
+			}
+			if err := collect(); err != nil {
+				return err
+			}
+			x.cleanup(func() error {
+				x.vars.mu.Lock()
+				for _, value := range x.vars.values {
+					if text, ok := value.V.(string); ok && value.Secret {
+						secrets = append(secrets, text)
+					}
+				}
+				x.vars.mu.Unlock()
+				if err := collect(); err != nil {
+					return err
+				}
+				retryDir := filepath.Join(dirs.state, "agent-bus", "attempts")
+				names, err := os.ReadDir(retryDir)
+				if errors.Is(err, fs.ErrNotExist) {
+					return nil
+				}
+				if err != nil {
+					return errors.New("cannot inspect synthetic attempts")
+				}
+				for _, name := range names {
+					if name.IsDir() || filepath.Ext(name.Name()) != ".json" {
+						continue
+					}
+					var attempt struct {
+						RetryKey string `json:"retry_key"`
+					}
+					raw, err := x.workspaceRead(filepath.Join(retryDir, name.Name()))
+					if err != nil || json.Unmarshal(raw, &attempt) != nil {
+						return errors.New("cannot inspect synthetic attempt keys")
+					}
+					secrets = append(secrets, attempt.RetryKey)
+				}
+				return nil
+			})
+			if err := os.WriteFile(filepath.Join(recordDir, "rejoins"), nil, 0600); err != nil {
+				return errors.New("cannot mark bearer rejoin phase")
+			}
+		}
+		return background(ctx, x, step, original, pointer)
+	}
+	reg.byName["background"] = entry
+
+	trial.report = runWithRegistry(t.Context(), pkg, Options{CLI: cli, Only: []string{id}, Preset: preset}, reg)
+	raw, err := os.ReadFile(filepath.Join(recordDir, "processes.jsonl"))
+	if err == nil {
+		trial.records, _ = readBearerProcesses(raw)
+	}
+	setupRaw, _ := os.ReadFile(filepath.Join(recordDir, "setup-processes.jsonl"))
+	wire, err := json.Marshal(trial.report)
+	if err != nil {
+		t.Fatal("cannot encode bearer report")
+	}
+	for _, row := range trial.report.Results {
+		wire = fmt.Appendf(wire, "\n%s %s %s", row.Outcome, row.ID, row.Reason)
+	}
+	for _, secret := range secrets {
+		if secret != "" && (bytes.Contains(wire, []byte(secret)) || bytes.Contains(raw, []byte(secret)) || bytes.Contains(setupRaw, []byte(secret))) {
+			t.Fatal("bearer evidence contains a credential or retry key")
+		}
+	}
+	return trial
+}
+
+func stubBearerPreset() map[string]match.Value {
+	return map[string]match.Value{
+		"worker.base":        {V: stubseed.BaseID},
+		"worker.agent":       {V: stubseed.AgentID},
+		"worker.base_bearer": {V: stubseed.Base, Secret: true},
+	}
+}
+
+func bearerReadPointer(t *testing.T, pkg *model.Package, id, label string) string {
+	t.Helper()
+	for _, vector := range pkg.Suites[0].Vectors {
+		if vector.ID == id {
+			for _, step := range vector.Steps {
+				if step.Label == label {
+					return step.Pointer
+				}
+			}
+		}
+	}
+	t.Fatal("named bearer read step missing")
+	return ""
+}
+
+func runStubBearer(t *testing.T, mode, id, wantOutcome, wantReason, failedRead string) {
+	t.Helper()
+	requireLoopback(t)
+	dir := t.TempDir()
+	pkg := bearerPackage(t)
+	stub := installBearerStub(t, dir, mode)
+	trial := runBearerTrial(t, pkg, id, stub, filepath.Join(dir, "stub-records"), stubBearerPreset())
+	outcome, reason := gradeBearer(t, trial.report, id, trial.records)
+	if runtime.GOOS == "windows" && outcome == "pending" {
+		if reason != "os:windows" {
+			t.Fatalf("%s %s %s", id, outcome, reason)
+		}
+		t.Skip(reason)
+	}
+	if failedRead == "" && trial.report.Results[0].Outcome != "passed" {
+		t.Fatalf("runner expected to pass: %s %s %s", id, outcome, reason)
+	}
+	if failedRead != "" {
+		wantReason = bearerReadPointer(t, pkg, id, failedRead) + ": CLI exit code differs"
+	}
+	if mode == "lost-update" {
+		if err := checkBearerProcesses(trial.records); err != nil {
+			t.Errorf("lost-update control did not observe overlapping rejoins followed by fresh reads: %v", err)
+		}
+	}
+	if outcome != wantOutcome || reason != wantReason {
+		t.Fatalf("%s graded %s (%s); want %s (%s)", id, outcome, reason, wantOutcome, wantReason)
+	}
+	if wantOutcome == "failed" {
+		if failedRead != "" {
+			t.Logf("%s %s %s (%s)", id, outcome, reason, failedRead)
+		} else {
+			t.Logf("%s runner passed, graded %s: %s", id, outcome, reason)
+		}
+	}
+}
+
+func TestBearerStubConcurrent(t *testing.T) {
+	runStubBearer(t, "", bearerConcurrent+"-root", "passed", "", "")
+}
+
+func TestBearerStubSerialised(t *testing.T) {
+	runStubBearer(t, "", bearerSerial+"-root", "failed", errBearerOverlap.Error(), "")
+}
+
+func TestBearerStubLostUpdate(t *testing.T) {
+	runStubBearer(t, "lost-update", bearerConcurrent+"-root", "failed", "", "read-b")
+}
+
+func TestBearerStubMemoryOnly(t *testing.T) {
+	runStubBearer(t, "memory-only", bearerConcurrent+"-root", "failed", "", "read-a")
+}
+
+func TestBearerWrapperOverStub(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("the bearer wrapper requires Linux")
+	}
+	requireLoopback(t)
+	runWrappedBearer(t, true, "")
+}
+
+func TestBearerStoreHandIn(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("CONTRACT_TEST_BEARER_CLI hand-in requires Linux")
+	}
+	target := os.Getenv("CONTRACT_TEST_BEARER_CLI")
+	if target == "" {
+		t.Skip("CONTRACT_TEST_BEARER_CLI is unset")
+	}
+	absolute, err := filepath.Abs(target)
+	if err != nil {
+		t.Skip("CONTRACT_TEST_BEARER_CLI does not name an existing file")
+	}
+	if info, err := os.Stat(absolute); err != nil || !info.Mode().IsRegular() {
+		t.Skip("CONTRACT_TEST_BEARER_CLI does not name an existing file")
+	}
+	requireLoopback(t)
+	runWrappedBearer(t, false, absolute)
+}
+
+func runWrappedBearer(t *testing.T, stub bool, target string) {
+	t.Helper()
+	pkg := bearerPackage(t)
+	for _, tc := range []struct{ id, outcome, reason string }{
+		{bearerConcurrent, "passed", ""},
+		{bearerSerial, "failed", errBearerOverlap.Error()},
+	} {
+		id := tc.id
+		if stub {
+			id += "-root"
+		}
+		dir := t.TempDir()
+		var preset map[string]match.Value
+		if stub {
+			target = filepath.Base(installBearerStub(t, dir, ""))
+			if err := os.Mkdir(filepath.Join(dir, "stub-records"), 0700); err != nil {
+				t.Fatal(err)
+			}
+			preset = stubBearerPreset()
+		}
+		wrapper := installBearerWrapper(t, dir, target)
+		trial := runBearerTrial(t, pkg, id, wrapper, filepath.Join(dir, "wrapper-records"), preset)
+		outcome, reason := gradeBearer(t, trial.report, id, trial.records)
+		if outcome != tc.outcome || reason != tc.reason {
+			t.Errorf("%s %s %s", id, outcome, reason)
+		} else {
+			t.Logf("%s %s %s", id, outcome, reason)
+		}
+		if stub && trial.address != "" {
+			conn, err := net.DialTimeout("tcp", trial.address, time.Second)
+			if err == nil {
+				conn.Close()
+				t.Error("wrapped fixture left a listening process")
+			}
+		}
+	}
+}
