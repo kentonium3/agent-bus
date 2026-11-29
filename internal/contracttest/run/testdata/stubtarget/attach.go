@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -25,7 +26,7 @@ const (
 	joinPath   = "/v1/session/join"
 	ackPath    = "/v1/governance/acknowledge"
 	ackOp      = "governance.acknowledge"
-	wakeNonce  = "synthetic-notification-nonce"
+	wakeNonce  = "synthetic-notification-nonceAAAAAAAAAAAAAAA"
 	wakeIntent = "j-synthetic00000000000000001"
 	attemptRef = "acklost001"
 	stubTime   = "2000-01-01T00:00:00.000Z"
@@ -49,6 +50,11 @@ func wakeScript() attachScript {
 	script := attachScript{Nonce: wakeNonce}
 	raw, _ := os.ReadFile(filepath.Join(os.Getenv("HOME"), "attach-script.json"))
 	_ = json.Unmarshal(raw, &script)
+	// Scripts may supply a short marker for the report redaction controls.
+	// Keep it visible within a canonical 32-byte nonce.
+	if size := base64.RawURLEncoding.EncodedLen(32); len(script.Nonce) < size {
+		script.Nonce += strings.Repeat("A", size-len(script.Nonce))
+	}
 	return script
 }
 
@@ -97,7 +103,12 @@ func attach(inv *invocation) int {
 	if reader.Decode(&message) != nil || message.Method != "initialize" {
 		return 1
 	}
-	if writer.Encode(map[string]any{"jsonrpc": "2.0", "id": message.ID, "result": map[string]any{}}) != nil ||
+	result := map[string]any{
+		"protocolVersion": "2025-06-18",
+		"capabilities":    map[string]any{"experimental": map[string]any{"claude/channel": map[string]any{}}},
+		"serverInfo":      map[string]string{"name": "agent-bus", "version": "1.0.0"},
+	}
+	if writer.Encode(map[string]any{"jsonrpc": "2.0", "id": message.ID, "result": result}) != nil ||
 		reader.Decode(&message) != nil || message.Method != "notifications/initialized" {
 		return 1
 	}
@@ -105,7 +116,8 @@ func attach(inv *invocation) int {
 		_ = writer.Encode(map[string]any{"jsonrpc": "2.0", "method": "notifications/claude/channel",
 			"params": map[string]any{"content": content, "meta": meta}})
 	}
-	notify("agent-bus governance choose --conversation "+conversation, map[string]any{"intent": wakeIntent})
+	notify("agent-bus session join --conversation "+conversation+" --project fixture --role worker --from-intent "+wakeIntent,
+		map[string]any{"intent": wakeIntent})
 	notify("A delivery arrived.", map[string]any{"deliveries": []string{"d-synthetic00000000000000001"}})
 	digest := hash([]byte("instructions"))
 	content := "Acknowledge the instructions:\nagent-bus governance acknowledge --conversation " +

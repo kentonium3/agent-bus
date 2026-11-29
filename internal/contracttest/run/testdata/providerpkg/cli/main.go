@@ -8,19 +8,22 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 )
 
 const (
-	nonce     = "SENTINELnonce0123456789"
-	intent    = "j-fixture"
-	digest    = "sample-digest"
+	nonce     = "SENTINELnonce0123456789AAAAAAAAAAAAAAAAAAAA"
+	intent    = "j-fixture0000000000000000000"
+	digest    = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	attemptID = "fixture000001"
 )
 
 type behavior struct {
 	Instructions           string
+	Menu                   string
+	Initialize             string
 	Deliveries             []string
 	Candidate              string
 	AttemptNonce           string `json:"attempt_nonce"`
@@ -125,7 +128,11 @@ func writeJSON(path string, value any) {
 }
 
 func probe(program, arg string) int {
-	if !filepath.IsAbs(program) || filepath.Base(program) != "provider" {
+	name := "provider"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	if !filepath.IsAbs(program) || filepath.Base(program) != name {
 		reply("provider path invalid")
 		return 1
 	}
@@ -181,13 +188,49 @@ func attach(conversation string, b behavior) {
 		initialize.ID != 1 || initialize.Method != "initialize" || initialize.Params.ProtocolVersion != "2025-06-18" {
 		return
 	}
-	reply(map[string]any{"jsonrpc": "2.0", "id": initialize.ID, "result": map[string]any{}})
+	result := map[string]any{
+		"protocolVersion": "2025-06-18",
+		"capabilities":    map[string]any{"experimental": map[string]any{"claude/channel": map[string]any{}}},
+		"serverInfo":      map[string]string{"name": "agent-bus", "version": "1.0.0"},
+	}
+	if b.Initialize == "empty" {
+		result = map[string]any{}
+	}
+	reply(map[string]any{"jsonrpc": "2.0", "id": initialize.ID, "result": result})
 	var initialized struct{ Method string }
 	if reader.Decode(&initialized) != nil || initialized.Method != "notifications/initialized" {
 		return
 	}
-	notify("Choose a role:\nagent-bus governance choose --conversation "+conversation, map[string]any{"intent": intent})
+	if b.Instructions == "silent" {
+		return
+	}
+	var menuIntent any = intent
+	switch b.Menu {
+	case "null":
+		menuIntent = nil
+	case "unrelated":
+		menuIntent = "j-unrelated00000000000000000"
+	}
+	notify("Choose a role:\nagent-bus session join --conversation "+conversation+
+		" --project fixture --role worker --from-intent "+intent, map[string]any{"intent": menuIntent})
 	if b.Instructions != "none" {
+		intent, digest, nonce := intent, digest, nonce
+		switch b.Instructions {
+		case "bad-intent":
+			intent = "wrong-intent"
+		case "bad-digest":
+			digest = "invalid-digest"
+		case "example-intent":
+			intent = "j-example0000000000000000000"
+		case "example-nonce":
+			nonce = "example" + nonce[7:]
+		case "short-nonce":
+			nonce = nonce[:22]
+		case "padded-nonce":
+			nonce += "="
+		case "noncanonical-nonce":
+			nonce = nonce[:len(nonce)-1] + "B"
+		}
 		meta := map[string]any{"intent": intent, "digest": digest, "channel_nonce": nonce}
 		content := "Acknowledge the instructions:\nagent-bus governance acknowledge --conversation " +
 			conversation + " --intent " + intent + " --digest " + digest + " --channel-nonce " + nonce

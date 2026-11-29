@@ -22,7 +22,9 @@ import (
 
 const (
 	providerConversation = "example-conversation"
-	providerSentinel     = "SENTINELnonce0123456789"
+	providerIntent       = "j-fixture0000000000000000000"
+	providerDigest       = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	providerSentinel     = "SENTINELnonce0123456789AAAAAAAAAAAAAAAAAAAA"
 )
 
 type providerStep = map[string]any
@@ -150,15 +152,18 @@ func TestProvider(t *testing.T) {
 		{"TestHiddenProviderEntry", testHiddenProviderEntry},
 		{"TestProviderVersionThroughCLI", testProviderVersion},
 		{"TestFakeProviderConsented", testProviderConsented},
+		{"TestFakeProviderEmptyInitialize", testProviderEmptyInitialize},
 		{"TestFakeProviderMissingMenuCommand", testProviderMenu},
 		{"TestFakeProviderAssertMostRecent", testProviderMostRecent},
 		{"TestFakeProviderDeclined", testProviderDeclined},
 		{"TestFakeProviderWrongNonce", testProviderWrongNonce},
+		{"TestSilentAttachWithExistingBindings", testSilentAttachWithExistingBindings},
 		{"TestConsentPendingReturnsAtConfiguration", testConsentPending},
 		{"TestModeOnlySetupReturnsImmediately", testModeOnlySetup},
 		{"TestInstructionsValidatedBeforeNonce", testInstructionsValidation},
 		{"TestWakeCommandIdentity", testWakeCommandIdentity},
 		{"TestAttachRestart", testProviderRestart},
+		{"TestWakeArgsAgainstIndependentConversation", testWakeArgsAgainstIndependentConversation},
 		{"TestReadAttemptChannelNonce", testAttemptNonce},
 		{"TestChannelCandidateReplayOrder", testCandidateReplayOrder},
 		{"TestChannelCandidateNegative", testCandidateNegative},
@@ -170,8 +175,8 @@ func TestProvider(t *testing.T) {
 }
 
 func testHiddenProviderEntry(t *testing.T, bins providerBinaries) {
-	program := filepath.Join(t.TempDir(), fakeprovider.ProgramName)
-	if err := os.Link(bins.runner, program); err != nil {
+	program := filepath.Join(t.TempDir(), providerProgramName(runtime.GOOS))
+	if err := installProvider(program); err != nil {
 		t.Fatal(err)
 	}
 	for _, expected := range []string{"1.0.0", "0.9.0"} {
@@ -191,6 +196,43 @@ func testHiddenProviderEntry(t *testing.T, bins providerBinaries) {
 	if !ok || exit.ExitCode() != 2 || !strings.Contains(string(out), "usage: contract-test {") ||
 		strings.Contains(string(out), "provider") {
 		t.Fatal("hidden entry changed the runner usage")
+	}
+}
+
+func TestInstallProviderPrivateCopy(t *testing.T) {
+	dir := t.TempDir()
+	x := &executor{tmp: dir}
+	source, installed := filepath.Join(dir, "runner"), x.providerPath()
+	x.vars.seed(map[string]match.Value{"provider.program": {V: filepath.Join(dir, "provider")}})
+	if err := os.WriteFile(source, []byte("synthetic launcher"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	old := providerLauncher
+	providerLauncher = func() (string, error) { return source, nil }
+	t.Cleanup(func() { providerLauncher = old })
+	if err := x.provider().install(); err != nil {
+		t.Fatal(err)
+	}
+	if program := x.vars.storedString("provider.program"); program != installed {
+		t.Fatal("provider program binding does not point to the installed launcher")
+	}
+	if err := os.Chmod(installed, 0400); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(installed, 0700) })
+	original, sourceErr := os.Stat(source)
+	copied, copyErr := os.Stat(installed)
+	if sourceErr != nil || copyErr != nil || os.SameFile(original, copied) {
+		t.Fatal("installed launcher does not have a separate file identity")
+	}
+	if runtime.GOOS != "windows" && original.Mode().Perm() != 0700 {
+		t.Fatal("changing installed launcher permissions changed the source")
+	}
+}
+
+func TestProviderProgramName(t *testing.T) {
+	if providerProgramName("windows") != "provider.exe" || providerProgramName("linux") != "provider" {
+		t.Fatal("unexpected platform launcher name")
 	}
 }
 
@@ -253,15 +295,30 @@ func testProviderConsented(t *testing.T, bins providerBinaries) {
 }
 
 func testProviderMenu(t *testing.T, bins providerBinaries) {
-	for _, choice := range []string{"agent-bus governance choose --conversation " + providerConversation, "agent-bus governance choose"} {
-		steps := append(providerBase(t, providerStep{}, "consented"), providerCheck("wake.nonce"),
-			providerAssert(providerStep{"notification_menu_choice": choice}))
-		want := ""
-		if !strings.HasSuffix(choice, providerConversation) {
-			want = "/vectors/0/steps/4: fake_provider_assert: notification_menu_choice not found"
-		}
-		providerRun(t, bins, nil, steps, want)
+	choice := "agent-bus session join --conversation " + providerConversation +
+		" --project fixture --role worker --from-intent " + providerIntent
+	for _, tc := range []struct{ name, menu, command string }{
+		{"matching", "", choice},
+		{"missing command", "", "agent-bus session join"},
+		{"null intent", "null", choice},
+		{"unrelated intent", "unrelated", choice},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			steps := append(providerBase(t, providerStep{"menu": tc.menu}, "consented"), providerCheck("wake.nonce"),
+				providerAssert(providerStep{"notification_menu_choice": tc.command}))
+			want := ""
+			if tc.name != "matching" {
+				want = "/vectors/0/steps/4: fake_provider_assert: notification_menu_choice not found"
+			}
+			providerRun(t, bins, nil, steps, want)
+		})
 	}
+}
+
+func testProviderEmptyInitialize(t *testing.T, bins providerBinaries) {
+	steps := append(providerBase(t, providerStep{"initialize": "empty"}, "consented"),
+		providerAssert(providerStep{"mcp_initialized": true}))
+	providerRun(t, bins, nil, steps, "/vectors/0/steps/2: "+errHandshake.Error())
 }
 
 func testProviderMostRecent(t *testing.T, bins providerBinaries) {
@@ -288,6 +345,16 @@ func testProviderWrongNonce(t *testing.T, bins providerBinaries) {
 		}
 		providerRun(t, bins, preset, append(providerBase(t, providerStep{}, "consented"), providerCheck(name)), want)
 	}
+}
+
+func testSilentAttachWithExistingBindings(t *testing.T, bins providerBinaries) {
+	preset := map[string]match.Value{"wake.intent": {V: providerIntent}}
+	check := providerSubst(providerCLI(0, "ok", "check", "--intent", "intent",
+		"--digest", providerDigest,
+		"--channel-nonce", providerSentinel), map[string]string{"/cli/argv/3": "wake.intent"})
+	providerRun(t, bins, preset, append(providerBase(t, providerStep{}, "consented"), check), "")
+	providerRun(t, bins, preset, append(providerBase(t, providerStep{"instructions": "silent"}, "consented"), check),
+		"/vectors/0/steps/3: no instructions notification")
 }
 
 func testConsentPending(t *testing.T, bins providerBinaries) {
@@ -361,6 +428,31 @@ func testProviderRestart(t *testing.T, bins providerBinaries) {
 
 	steps[4] = providerAssert(providerStep{"mcp_initialized": false})
 	providerRun(t, bins, nil, steps, "fake_provider_assert: mcp_initialized differs")
+}
+
+func testWakeArgsAgainstIndependentConversation(t *testing.T, bins providerBinaries) {
+	const different = "different-conversation"
+	rewrite := providerSubst(providerHarness("write_file", providerStep{
+		"path": "wake", "content": string(providerJSON(t, providerStep{"mcpServers": providerStep{"agent-bus": providerStep{
+			"command": bins.cli, "args": providerWakeArgs(different), "env": providerStep{},
+		}}})),
+	}), map[string]string{"/harness/args/path": "template:" + filepath.Join("{workspace.dir}", providerConversation+".json")})
+	assert := providerSubst(providerAssert(providerStep{"wake_config_args": providerWakeArgs("placeholder")}),
+		map[string]string{"/harness/args/wake_config_args/2": "wake.conv"})
+	preset := map[string]match.Value{"wake.conv": {V: providerConversation}}
+	configure, start := providerConfigure(providerConversation, false), providerStart(providerConversation, "wake", "consent_pending")
+	providerRun(t, bins, preset, []providerStep{configure, start, assert}, "")
+	const failure = "/vectors/0/steps/3: fake_provider_assert: wake_config_args differs"
+	t.Run("already wrong at startup", func(t *testing.T) {
+		providerRun(t, bins, preset, []providerStep{configure, rewrite, start, assert}, failure)
+	})
+	t.Run("changed after startup", func(t *testing.T) {
+		providerRun(t, bins, preset, []providerStep{configure, start, rewrite, assert}, failure)
+	})
+	t.Run("restored after startup", func(t *testing.T) {
+		providerRun(t, bins, preset, []providerStep{configure, rewrite, start, configure, assert},
+			"/vectors/0/steps/4: fake_provider_assert: wake_config_args differs")
+	})
 }
 
 func checkProviderProcesses(t *testing.T, path string, absent bool) [][]string {
@@ -536,7 +628,8 @@ func testModeOnlySetup(t *testing.T, bins providerBinaries) {
 }
 
 func testInstructionsValidation(t *testing.T, bins providerBinaries) {
-	for _, kind := range []string{"malformed", "missing-digest", "none"} {
+	for _, kind := range []string{"malformed", "missing-digest", "none", "bad-intent", "bad-digest",
+		"example-intent", "example-nonce", "short-nonce", "padded-nonce", "noncanonical-nonce"} {
 		t.Run(kind, func(t *testing.T) {
 			reason := "instructions notification malformed"
 			if kind == "none" {
