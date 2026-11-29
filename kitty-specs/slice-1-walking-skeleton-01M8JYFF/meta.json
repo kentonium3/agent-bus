@@ -32,6 +32,7 @@
   "purpose_context": "Phase 4 builds the agent bus as thin slices against frozen contracts. The slice-1 contract package is frozen; this mission builds the walking skeleton that implements it: the server operations over HTTPS, the local operations, the attach wake channel and the CLI, each component inside its size estimate, with the seams in place for later slices.",
   "purpose_tldr": "Build the first working agent-bus binary: one Go program that serves the frozen slice-1 contract from one local store and passes its contract vectors.",
   "slug": "slice-1-walking-skeleton-01M8JYFF",
+  "status_phase": "1",
   "target_branch": "feat/slice-1-walking-skeleton",
   "topology": "lanes_with_coord",
   "topology_decision": {
