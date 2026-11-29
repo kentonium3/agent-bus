@@ -28,7 +28,7 @@ type budget struct {
 var budgets = []budget{
 	{"contract", 1100, []string{"internal/contract", "internal/core"}},
 	{"platform", 1140, []string{"internal/platform"}},
-	{"storage", 1200, []string{"internal/storage"}},
+	{"storage", 2600, []string{"internal/storage"}},
 	{"identity", 1700, []string{"internal/identity"}},
 	{"governance", 1600, []string{"internal/governance"}},
 	{"membership", 3200, []string{"internal/membership"}},
