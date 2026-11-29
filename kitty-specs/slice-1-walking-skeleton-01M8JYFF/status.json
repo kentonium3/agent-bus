@@ -140,7 +140,8 @@
       "last_transition_at": "2026-11-29T10:04:58.178771+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Identity (Lookup, issue/register/revoke, hash reservation, opaque 401) and governance (plan/publish/project) built; unit tests, vet, go test ./... (outside sandbox), windows build exit 0; identity 578/1700, governance 588/1600 lines"
+        "Identity (Lookup, issue/register/revoke, hash reservation, opaque 401) and governance (plan/publish/project) built; unit tests, vet, go test ./... (outside sandbox), windows build exit 0; identity 578/1700, governance 588/1600 lines",
+        "Review passed (sonnet-5.5, 2026-11-29; implementer gpt-6.2-sol): go test -race, vet, gofmt, win/darwin build clean; hygiene only accepted pattern 11. Notes: hash compares not constant-time (digests of secrets, low risk); uses-before-hash-uniqueness order differs from literal OI-48 wording, defensible; vectors need server (WP13)"
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
