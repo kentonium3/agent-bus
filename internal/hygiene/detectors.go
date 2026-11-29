@@ -21,15 +21,24 @@ var (
 		netip.MustParsePrefix("fe80::/10"),
 	}
 
-	email           = regexp.MustCompile("(?i)[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(?:\\.[a-z0-9-]+)*\\.[a-z]{2,}\\b")
-	home            = regexp.MustCompile(`(?i)(?:/(?:home|users)/|\b[a-z]:\\users\\|~/)[\pL\pN_.-]+|~[\pL\pN_.-]+/`)
-	uuid            = regexp.MustCompile(`(?i)\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b`)
-	exampleUUID     = regexp.MustCompile(`^00000000-0000-(?:0000-0000-000000000000|4000-8000-00000000[0-9]{4})$`)
-	tailnetName     = regexp.MustCompile(`(?i)\b(?:[a-z0-9-]+\.)+ts\.net\b`)
-	token           = regexp.MustCompile(`(?i)\b(?:gh[pousr]_[a-z0-9]{20,}|github_pat_[a-z0-9_]{20,}|sk-(?:ant-|proj-)?[a-z0-9_-]{20,}|xox[a-z]-[a-z0-9_-]{20,}|(?:AKIA|ASIA)[a-z0-9]{16}|AIza[a-z0-9_-]{35})`)
-	privateKey      = regexp.MustCompile(`(?i)-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----`)
-	assignment      = regexp.MustCompile(`(?i)\b[\w-]*(?:token|secret|password|passwd|credential|api[-_ ]?key)[\w-]*["']?\s*[:=]\s*["']([a-z0-9_./+=-]{16,})["']`)
-	credentialPath  = regexp.MustCompile(`(?i)(?:--[\w-]*(?:token|secret)[\w-]*-(?:file|out)(?:=|[ \t]+)[^\s$<>]*[/\\][^\s$<>]*|[\w.-]+\.token|bearers\.json|credentials\.json|id_(?:rsa|ed25519)|\.net` + `rc)|(?:\.config|config|\$XDG_CONFIG_HOME|\$\{XDG_CONFIG_HOME\})[/\\](?:[\w.-]+[/\\])*tokens?\b`)
+	email          = regexp.MustCompile("(?i)[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(?:\\.[a-z0-9-]+)*\\.[a-z]{2,}\\b")
+	home           = regexp.MustCompile(`(?i)(?:/(?:home|users)/|\b[a-z]:\\users\\|~/)[\pL\pN_.-]+|~[\pL\pN_.-]+/`)
+	uuid           = regexp.MustCompile(`(?i)\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b`)
+	exampleUUID    = regexp.MustCompile(`^00000000-0000-(?:0000-0000-000000000000|4000-8000-00000000[0-9]{4})$`)
+	tailnetName    = regexp.MustCompile(`(?i)\b(?:[a-z0-9-]+\.)+ts\.net\b`)
+	token          = regexp.MustCompile(`(?i)\b(?:gh[pousr]_[a-z0-9]{20,}|github_pat_[a-z0-9_]{20,}|sk-(?:ant-|proj-)?[a-z0-9_-]{20,}|xox[a-z]-[a-z0-9_-]{20,}|(?:AKIA|ASIA)[a-z0-9]{16}|AIza[a-z0-9_-]{35})`)
+	privateKey     = regexp.MustCompile(`(?i)-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----`)
+	assignment     = regexp.MustCompile(`(?i)\b[\w-]*(?:token|secret|password|passwd|credential|api[-_ ]?key)[\w-]*["']?\s*[:=]\s*["']([a-z0-9_./+=-]{16,})["']`)
+	credentialRoot = `(?:/|~/|\$HOME/|[a-zA-Z]:[/\\]|\\{2,})`
+	rootedArgument = regexp.MustCompile(`^` + credentialRoot)
+	pathStart      = regexp.MustCompile(`(?:^|[\s"'\x60=(\[,;])(` + credentialRoot + `)`)
+	credentialFlag = regexp.MustCompile(`(?:^|[\s"'\x60=(\[,;])(?i:--[\w-]*(?:token|secret)[\w-]*-(?:file|out))(?:=|[ \t]+)`)
+	pathArgument   = regexp.MustCompile(`^(?:\\"([^"]*?)\\"|"([^"]+)"|'([^']+)'|\x60([^\x60]+)\x60|([^\s"'\x60<>,;()\[\]|&]+))`)
+	pathEscapes    = strings.NewReplacer(
+		"%2F", "/", "%2f", "/", "%5C", `\`, "%5c", `\`,
+		"%7E", "~", "%7e", "~", "%3A", ":", "%3a", ":",
+		"%24", "$", "%2E", ".", "%2e", ".",
+	)
 	issue           = regexp.MustCompile(`#[0-9]+\b`)
 	markdownHeading = regexp.MustCompile(`^ {0,3}#{1,6}(?:[ \t]|$)`)
 	issueExceptions = regexp.MustCompile(`(?i)\{#[0-9]+\}|<(?:a|h[1-6])\b[^>]*\b(?:id|name)=["']?#[0-9]+[^>]*>|\]\((?:[^\s:/()]+/)*[^\s:/()]*#[0-9]+\)|(?:\b(?:[\w-]*color|background(?:-[\w-]+)?|(?:[\w-]+-)?border|fill|stroke)['"]?\s*[:=]\s*['"]?|\b(?:hex|colou?r)\s+)#(?:[0-9]{8}|[0-9]{6}|[0-9]{4}|[0-9]{3})\b`)
@@ -90,18 +99,8 @@ func detectors(line string, patterns []pattern) []string {
 	if hasProviderToken(line) || privateKey.MatchString(line) || hasSecretAssignment(line) {
 		hits = append(hits, "api_token")
 	}
-	for _, match := range credentialPath.FindAllStringIndex(line, -1) {
-		start, end := match[0], match[1]
-		if strings.EqualFold(line[start:end], "bearers.json") && !rootedPath(line[:start]) {
-			continue
-		}
-		if !codeToken(line, start, end) && !wordBefore(line, start) && !wordAfter(line, end) &&
-			(start == 0 || !strings.ContainsRune(".-", rune(line[start-1]))) &&
-			(end == len(line) || line[end] != '-') &&
-			(end == len(line) || line[end] != '.' || !wordAfter(line, end+1)) {
-			hits = append(hits, "credential_path")
-			break
-		}
+	if hasCredentialPath(line) {
+		hits = append(hits, "credential_path")
 	}
 	if hasBareIssue(line) {
 		hits = append(hits, "bare_issue_ref")
@@ -219,28 +218,55 @@ func isWord(r rune) bool {
 	return r == '_' || unicode.IsLetter(r) || unicode.IsNumber(r)
 }
 
-// rootedPath reports whether the path-like text ending the prefix is absolute,
-// home-relative or drive-rooted, so placeholder and repository-relative paths
-// to the bearer store are not mistaken for a real one.
-func rootedPath(prefix string) bool {
-	field := prefix[strings.LastIndexAny(prefix, " \t\"'`(<=")+1:]
-	if field == "" || !strings.ContainsAny(field[len(field)-1:], `/\\`) {
-		return false
+// hasCredentialPath implements the credential_path rule.
+// credential_path flags a rooted location of a credential file; names and relative examples are fine.
+func hasCredentialPath(line string) bool {
+	line = pathEscapes.Replace(line)
+	for _, match := range credentialFlag.FindAllStringIndex(line, -1) {
+		if credentialPathName(readPathArgument(line[match[1]:])) != "" {
+			return true
+		}
 	}
-	return field[0] == '/' || field[0] == '~' || len(field) > 2 && field[1] == ':' && unicode.IsLetter(rune(field[0]))
+	for _, match := range pathStart.FindAllStringSubmatchIndex(line, -1) {
+		start := match[2]
+		if start > 0 && strings.ContainsRune("\"'`", rune(line[start-1])) {
+			start--
+			if line[start] == '"' && start > 0 && line[start-1] == '\\' {
+				start--
+			}
+		}
+		name := strings.ToLower(credentialPathName(readPathArgument(line[start:])))
+		switch name {
+		case "bearers.json", "credentials.json", "id_rsa", "id_ed25519", "token", "secret", "secrets":
+			return true
+		default:
+			if strings.HasSuffix(name, ".token") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
-// codeToken reports whether a name-dot-token match is a Go-style identifier
-// access (dec.Token(), Decoder.Token) rather than a *.token filename: a call
-// with an open parenthesis, or a capitalised Token with no path separator
-// before it.
-func codeToken(line string, start, end int) bool {
-	match := line[start:end]
-	if !strings.HasSuffix(strings.ToLower(match), ".token") {
-		return false
+func readPathArgument(text string) string {
+	match := pathArgument.FindStringSubmatch(text)
+	if match == nil {
+		return ""
 	}
-	if end < len(line) && line[end] == '(' {
-		return true
+	return match[1] + match[2] + match[3] + match[4] + strings.TrimRight(match[5], ".")
+}
+
+func credentialPathName(path string) string {
+	if !rootedArgument.MatchString(path) {
+		return ""
 	}
-	return strings.HasSuffix(match, ".Token") && (start == 0 || !strings.ContainsRune(`/\\`, rune(line[start-1])))
+	if strings.HasPrefix(path, `\\`) {
+		// A UNC root includes both a server and a share. Runs of backslashes
+		// also cover the spelling used in Go and JSON string literals.
+		hostAndShare := strings.FieldsFunc(path, func(r rune) bool { return r == '\\' || r == '/' })
+		if len(hostAndShare) < 2 {
+			return ""
+		}
+	}
+	return path[strings.LastIndexAny(path, `/\`)+1:]
 }

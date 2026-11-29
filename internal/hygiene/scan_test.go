@@ -5,7 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
-	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -52,14 +52,6 @@ func TestDetectors(t *testing.T) {
 		{"PEM header", "-----BEGIN " + "OPENSSH PRIVATE KEY-----", "api_token"},
 		{"assigned token", `api_key = "` + long + `"`, "api_token"},
 		{"short and example tokens", `ghp_short sk-short api_key = "example-sample-123456789" password = "short"`, ""},
-		{"token file", "saved." + "token", "credential_path"},
-		{"credentials file", "folder/credentials." + "json", "credential_path"},
-		{"credentials file followed by punctuation", "folder/credentials." + "json. More text.", "credential_path"},
-		{"SSH RSA key", "folder/id_" + "rsa", "credential_path"},
-		{"SSH Ed25519 key", "folder/id_" + "ed25519", "credential_path"},
-		{"netrc file", "folder/." + "netrc", "credential_path"},
-		{"config token directory", `$XDG_CONFIG_HOME\app\` + `tokens\sample`, "credential_path"},
-		{"other files", "folder/id_rsa.pub folder/credentials.json.example docs/tokens/README.md", ""},
 		{"inline allowance", "100.64." + "1.2 hygiene:allow", ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -218,52 +210,81 @@ func writeFixture(t *testing.T, path, text string) {
 	}
 }
 
-func TestCredentialPathIsPathShapedInAnyFileType(t *testing.T) {
-	negatives := []string{
-		"dec.Token()",
-		"tok, err := dec.Token()",
-		`{"note":"dec.Token() returns the next JSON token"}`,
-		"call dec.Token() then check err",
-		"this is a false positive on encoding/json's Decoder.Token. Fix it",
+func TestCredentialPathInAnyFileType(t *testing.T) {
+	tokenFile := "--token" + "-file"
+	secretOut := "--secret" + "-out"
+	tests := []struct {
+		name string
+		text string
+		want bool
+	}{
+		{"absolute", "/run/" + "secrets/token", true},
+		{"drive backslash", `C:\Users\u\` + "saved.token", true},
+		{"drive slash", "C:/Users/u/" + "saved.token", true},
+		{"UNC", `\\host\share\` + "c.token", true},
+		{"encoded slash", "%2Fetc%2F" + "credentials.json", true},
+		{"encoded drive", "C%3a%5cUsers%5C" + "saved.Token", true},
+		{"encoded UNC", "%5c%5Chost%5Cshare%5c" + "c.token", true},
+		{"encoded tilde", "%7e%2F.ssh%2f" + "id_rsa", true},
+		{"encoded HOME", "%24HOME%2f.ssh%2F" + "id_rsa", true},
+		{"HOME", "$HOME/.ssh/" + "id_rsa", true},
+		{"flag space", tokenFile + " /home/u/" + "x.token", true},
+		{"flag equals", tokenFile + "=/home/u/" + "Saved.Token", true},
+		{"flag with arbitrary filename", secretOut + "=/home/u/" + "output.bin", true},
+		{"flag with quoted spaces", secretOut + "='/home/u/team keys/" + "output.bin'", true},
+		{"flag with double-quoted spaces", secretOut + `="/home/u/team keys/` + `output.bin"`, true},
+		{"quoted filename with spaces", `"/srv/team keys/` + "saved." + `token"`, true},
+		{"sentence punctuation", "Read /etc/" + "credentials.json. Then exit.", true},
+		{"tilde", "~/.ssh/" + "id_ed25519", true},
+		{"MSYS", "/c/Users/Kent/.config/agent-bus/" + "bearers.json", true},
+		{"secret segment", "/var/lib/" + "secrets", true},
+		{"store family", "identity/credentials", false},
+		{"bare store file", "bearers.json", false},
+		{"bare token file", "x.token", false},
+		{"dot relative", "./x.token", false},
+		{"relative", "a/b/token", false},
+		{"relative encoded", "a%2fb%2Ftoken", false},
+		{"relative credentials file", "folder/credentials.json", false},
+		{"drive relative", "C:saved.token", false},
+		{"UNC missing share", `\\host.token`, false},
+		{"config placeholder", "$XDG_CONFIG_HOME/agent-bus/bearers.json", false},
+		{"state placeholder", "$XDG_STATE_HOME/agent-bus/bearers.json", false},
+		{"braced placeholder", "${XDG_CONFIG_HOME}/agent-bus/bearers.json", false},
+		{"home placeholder", "<home>/.ssh/id_ed25519", false},
+		{"method call", "dec.Token()", false},
+		{"relative flag argument", tokenFile + " ./x.token", false},
+		{"placeholder flag argument", secretOut + "=$XDG_STATE_HOME/output.bin", false},
+		{"empty flag argument", tokenFile + "=", false},
+		{"non-final credential segment", "/run/" + "secrets/README.md", false},
+		{"unlisted filename", "/srv/" + ".netrc", false},
+		{"public key", "/srv/" + "id_rsa.pub", false},
 	}
-	positives := []string{
-		`path := "/home/u/.config/agent-bus/` + `bearers.json"`,
-		"see `/home/u/.config/agent-bus/" + "bearers.json` for the file",
-		`{"file":"C:\\Users\\u\\saved.` + `token"}`,
-		`C:\Users\u\saved.` + "token",
-		"folder/credentials." + "json",
-		"~/.ssh/id_" + "ed25519",
-		"run with --token" + "-file ./x." + "token",
-		"--secret" + "-out=./out/secret.bin",
-		"--secret" + "-out ./out/secret.bin",
-	}
-	for _, name := range []string{"a.go", "a.md", "a.jsonl", "a.txt"} {
-		for _, line := range negatives {
-			if hits := detectors(line, nil); slices.Contains(hits, "credential_path") {
-				t.Errorf("%s: %q matched credential_path", name, line)
-			}
-		}
-		for _, line := range positives {
-			if hits := detectors(line, nil); !slices.Contains(hits, "credential_path") {
-				t.Errorf("%s: %q did not match credential_path", name, line)
-			}
-			writeFixtureIn(t, name, line)
-		}
-	}
-}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			goText := "package fixture\nconst value = " + strconv.Quote(test.text) + "\n"
+			jsonText := "{\"file\":" + strconv.Quote(test.text) + "}\n"
+			writeFixture(t, "a.go", goText)
+			writeFixture(t, "a.md", test.text+"\n")
+			writeFixture(t, "a.jsonl", jsonText)
 
-func writeFixtureIn(t *testing.T, name, line string) {
-	t.Helper()
-	t.Chdir(t.TempDir())
-	writeFixture(t, name, line+"\n")
-	result, err := Scan([]string{name}, Options{})
-	if err != nil {
-		t.Fatal(err)
+			result, err := Scan([]string{"a.go", "a.md", "a.jsonl"}, Options{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var matched []string
+			for _, hit := range result.Hits {
+				if hit.Detector == "credential_path" {
+					matched = append(matched, hit.Path)
+				}
+			}
+			var want []string
+			if test.want {
+				want = []string{"a.go", "a.jsonl", "a.md"}
+			}
+			if result.Files != 3 || !reflect.DeepEqual(matched, want) {
+				t.Errorf("%q: scanned %d files, credential_path matched %v, want %v", test.text, result.Files, matched, want)
+			}
+		})
 	}
-	for _, hit := range result.Hits {
-		if hit.Detector == "credential_path" {
-			return
-		}
-	}
-	t.Errorf("%s: %q: scan produced no credential_path hit", name, line)
 }
