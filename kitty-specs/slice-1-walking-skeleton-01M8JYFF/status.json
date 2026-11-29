@@ -1,7 +1,7 @@
 {
-  "event_count": 20,
-  "last_event_id": "01M8K681KEJPPY4519SPX2EV97",
-  "materialized_at": "2026-11-29T08:20:19.182949+00:00",
+  "event_count": 22,
+  "last_event_id": "01M8K68JX3J1G16N4HKDGW93TJ",
+  "materialized_at": "2026-11-29T08:20:36.857255+00:00",
   "mission_number": "",
   "mission_slug": "slice-1-walking-skeleton-01M8JYFF",
   "mission_type": "software-dev",
@@ -13,21 +13,21 @@
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 0,
+    "in_progress": 1,
     "in_review": 0,
-    "planned": 15
+    "planned": 14
   },
   "work_packages": {
     "WP01": {
-      "actor": "claude",
+      "actor": "codex",
       "agent": null,
-      "agent_profile": "__resolved_profile_absent__",
-      "agent_profile_version": "__resolved_profile_version_absent__",
+      "agent_profile": "architect-alphonso",
+      "agent_profile_version": "1.0",
       "force_count": 1,
       "implementer_of_record": "codex",
-      "lane": "planned",
-      "last_event_id": "01M8K681KEJPPY4519SPX2EV97",
-      "last_transition_at": "2026-11-29T08:20:19.182949+00:00",
+      "lane": "in_progress",
+      "last_event_id": "01M8K68JX3J1G16N4HKDGW93TJ",
+      "last_transition_at": "2026-11-29T08:20:36.857255+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "Interfaces frozen (80 files), CR-1/2/5 applied, 214 vectors; vet/test/validate/windows build exit 0 (loopback tests rerun outside sandbox)"
@@ -40,7 +40,7 @@
         "reviewer": "claude",
         "verdict": "changes_requested"
       },
-      "role": "reviewer",
+      "role": "implementer",
       "shell_pid": null,
       "shell_pid_created_at": null,
       "subtasks": {
