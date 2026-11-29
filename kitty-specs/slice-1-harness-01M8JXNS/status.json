@@ -1,21 +1,21 @@
 {
-  "event_count": 25,
-  "last_event_id": "01M8K24WBKHQ7EYQT3ZVZ2BEG3",
-  "materialized_at": "2026-11-29T07:08:41.152626+00:00",
+  "event_count": 43,
+  "last_event_id": "01M8K2EPYQFDC8N7Y6HN15JTSW",
+  "materialized_at": "2026-11-29T07:14:03.351747+00:00",
   "mission_number": "",
   "mission_slug": "slice-1-harness-01M8JXNS",
   "mission_type": "software-dev",
   "schema_version": 2,
   "summary": {
-    "approved": 2,
+    "approved": 4,
     "blocked": 0,
     "canceled": 0,
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 2,
-    "in_review": 0,
-    "planned": 7
+    "in_progress": 4,
+    "in_review": 1,
+    "planned": 2
   },
   "work_packages": {
     "WP01": {
@@ -53,13 +53,6 @@
       }
     },
     "WP02": {
-      "actor": "finalize-tasks",
-      "force_count": 0,
-      "lane": "planned",
-      "last_event_id": "01M8K1713CKNNK73MFF5J02DCH",
-      "last_transition_at": "2026-11-29T06:52:23.020736+00:00"
-    },
-    "WP03": {
       "actor": "codex",
       "agent": "codex:gpt-6.2-sol:implementer",
       "agent_profile": "__resolved_profile_absent__",
@@ -67,34 +60,100 @@
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer",
       "lane": "in_progress",
-      "last_event_id": "01M8K24WBKHQ7EYQT3ZVZ2BEG3",
-      "last_transition_at": "2026-11-29T07:08:41.152626+00:00",
+      "last_event_id": "01M8K2527RHNWCG1PBYWD4MHQ4",
+      "last_transition_at": "2026-11-29T07:08:47.172852+00:00",
       "model": "__resolved_model_absent__",
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
-      "shell_pid": 2323784,
-      "shell_pid_created_at": "1795936114.38"
+      "shell_pid": 2325775,
+      "shell_pid_created_at": "1795936118.56"
+    },
+    "WP03": {
+      "actor": "claude",
+      "agent": "claude:sonnet:reviewer",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer",
+      "lane": "in_review",
+      "last_event_id": "01M8K2EPYQFDC8N7Y6HN15JTSW",
+      "last_transition_at": "2026-11-29T07:14:03.351747+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "WP03 committed as 740afa8. Loopback CONNECT counts, accept barrier, cleanup and frozen preflight verified. Vet, repeated and race-enabled proxy tests, full tests, hygiene and offline validation passed. Both negative vectors failed at proxy_assert and the reverted zero-counter mutation failed both positive controls."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "role": "reviewer",
+      "shell_pid": 2382712,
+      "shell_pid_created_at": "1795936441.32",
+      "subtasks": {
+        "T013": "done",
+        "T014": "done",
+        "T015": "done"
+      }
     },
     "WP04": {
-      "actor": "finalize-tasks",
+      "actor": "codex",
+      "agent": "codex:gpt-6.2-sol:implementer",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
-      "lane": "planned",
-      "last_event_id": "01M8K171DCTZC0MGYMAPAFZ719",
-      "last_transition_at": "2026-11-29T06:52:23.340630+00:00"
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer",
+      "lane": "in_progress",
+      "last_event_id": "01M8K2581V9GHXHBEQVGZV4AFB",
+      "last_transition_at": "2026-11-29T07:08:53.126361+00:00",
+      "model": "__resolved_model_absent__",
+      "provider": "__resolved_provider_absent__",
+      "role": "implementer",
+      "shell_pid": 2325435,
+      "shell_pid_created_at": "1795936118.44"
     },
     "WP05": {
-      "actor": "finalize-tasks",
+      "actor": "claude",
+      "agent": "claude:sonnet:reviewer",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
-      "lane": "planned",
-      "last_event_id": "01M8K171JNBW1CGMJPAS6N3S4Y",
-      "last_transition_at": "2026-11-29T06:52:23.509382+00:00"
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer",
+      "lane": "approved",
+      "last_event_id": "01M8K2EMPYKB2DB7NFMAA84HTE",
+      "last_transition_at": "2026-11-29T07:14:01.054446+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Provider double implemented in 0ff899f. Vet, tests, three Double runs, offline validation and hygiene passed. The duplicate-answer, global-counter and missing-receipt controls failed at the expected steps.",
+        "Approved. All 13 ACs verified: per-key ledger, failed counts+accepted, receipt consumed by later HTTP step and distinct; controls (global counter, receipt unbound, dup-as-accepted) each fail at stated step; go vet, go test ./..., -count=3 Double, hygiene pass; only owned files touched; double.go 129 lines."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/slice-1-harness-01M8JXNS-coord/kitty-specs/slice-1-harness-01M8JXNS/tasks/WP05-provider-double/review-cycle-1.md",
+        "reference": "review-cycle://slice-1-harness-01M8JXNS/WP05-provider-double/review-cycle-1.md",
+        "reviewer": "claude:sonnet:reviewer",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 2376989,
+      "shell_pid_created_at": "1795936427.39",
+      "subtasks": {
+        "T024": "done",
+        "T025": "done",
+        "T026": "done"
+      }
     },
     "WP06": {
-      "actor": "finalize-tasks",
+      "actor": "codex",
+      "agent": "codex:gpt-6.2-sol:implementer",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
-      "lane": "planned",
-      "last_event_id": "01M8K171QVDXEM1T5D4QYYGV5D",
-      "last_transition_at": "2026-11-29T06:52:23.675572+00:00"
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer",
+      "lane": "in_progress",
+      "last_event_id": "01M8K255HMAF4C92RGWNKR3WRY",
+      "last_transition_at": "2026-11-29T07:08:50.553526+00:00",
+      "model": "__resolved_model_absent__",
+      "provider": "__resolved_provider_absent__",
+      "role": "implementer",
+      "shell_pid": 2324991,
+      "shell_pid_created_at": "1795936117.0"
     },
     "WP07": {
       "actor": "claude",
@@ -130,6 +189,40 @@
       }
     },
     "WP08": {
+      "actor": "claude",
+      "agent": "claude:sonnet:reviewer",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer",
+      "lane": "approved",
+      "last_event_id": "01M8K27W9AS96WDNSY4M72AWRA",
+      "last_transition_at": "2026-11-29T07:10:19.434679+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Ready for review. 5069b41 freezes baseline IDs with set-based checks and documents N2 (menu.choice), N3 (most recently started provider), N5 (launch_id refusal passthrough), and WP04 candidate and retained-nonce checks. 8c2bef4 records C17 after WP07. WP04 schema cross-check pending. OI-57 deferred to the lead. Contract tests, vet, gates x3, both validators, hygiene, and go test ./... exited 0. Scratch list omission failed as expected: vector id not in frozen list: hc-method (vectors/http-common.json). No out-of-map edits.",
+        "Approved round 1. AC-1..17 checked. Set-based gate; controls assert validate has 0 errors so they cannot false-green; negative self-test quoted; gates -count=3, contracttest, go test ./..., hygiene pass on go1.27.4. C17 commit parent has transport.go. OI-57 deferred. README rows follow WP04 task file: schema cross-check pending until WP04 lands. Notes: readFrozenIDs would panic on a zero-byte list (fails loudly, acceptable)."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/slice-1-harness-01M8JXNS-coord/kitty-specs/slice-1-harness-01M8JXNS/tasks/WP08-c15-frozen-ids-and-notes/review-cycle-1.md",
+        "reference": "review-cycle://slice-1-harness-01M8JXNS/WP08-c15-frozen-ids-and-notes/review-cycle-1.md",
+        "reviewer": "claude:sonnet:reviewer",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 2348194,
+      "shell_pid_created_at": "1795936205.61",
+      "subtasks": {
+        "T038": "done",
+        "T039": "done",
+        "T040": "done",
+        "T041": "done",
+        "T042": "done",
+        "T043": "done"
+      }
+    },
+    "WP09": {
       "actor": "codex",
       "agent": "codex:gpt-6.2-sol:implementer",
       "agent_profile": "__resolved_profile_absent__",
@@ -137,27 +230,16 @@
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer",
       "lane": "in_progress",
-      "last_event_id": "01M8K1YJ2W67EM1YGJQJZHMVXV",
-      "last_transition_at": "2026-11-29T07:05:14.032993+00:00",
+      "last_event_id": "01M8K250T4KHK8SX81YD7Y8X7N",
+      "last_transition_at": "2026-11-29T07:08:45.712829+00:00",
       "model": "__resolved_model_absent__",
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
-      "shell_pid": 2301298,
-      "shell_pid_created_at": "1795935906.83",
+      "shell_pid": 2324577,
+      "shell_pid_created_at": "1795936115.41",
       "subtasks": {
-        "T038": "done",
-        "T039": "done",
-        "T040": "done",
-        "T041": "done",
-        "T042": "done"
+        "T044": "done"
       }
-    },
-    "WP09": {
-      "actor": "finalize-tasks",
-      "force_count": 0,
-      "lane": "planned",
-      "last_event_id": "01M8K1726VGMD29QFMTVXKBW90",
-      "last_transition_at": "2026-11-29T06:52:24.155503+00:00"
     },
     "WP10": {
       "actor": "finalize-tasks",
