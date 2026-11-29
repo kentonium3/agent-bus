@@ -81,7 +81,8 @@
       "last_transition_at": "2026-11-29T07:04:19.027612+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "C17 implemented in ef2ed1b. Slice 1: zero errors, 399 code-ok HTTP steps over 28 routes. Deferred warnings: 348 before and after. Vet, full tests, two validator runs, hygiene and negative proofs passed. Vector fixes (FR-013): none."
+        "C17 implemented in ef2ed1b. Slice 1: zero errors, 399 code-ok HTTP steps over 28 routes. Deferred warnings: 348 before and after. Vet, full tests, two validator runs, hygiene and negative proofs passed. Vector fixes (FR-013): none.",
+        "Approved round 1. Diff limited to 5 owned files; envelope schema change is replayed const true plus one allOf entry. Reran vet, full go test, both validators (slice-1 0 errors; deferred 348 warnings before and after), hygiene. Verified negative proof: reverting replayed const fails replayed_false (0 errors want 1). Seeded cases assert exactly 1 finding with file/check/pointer; per-package Transport table; absent surfaces.md means no check. No vector edited. Notes: base schema already required retry delay on busy (preserved); doc.go sentence not updated."
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
