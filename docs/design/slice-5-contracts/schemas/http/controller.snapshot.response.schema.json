@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:op.controller.snapshot.response:1",
+  "title": "controller.snapshot http result",
+  "allOf": [
+    {"$ref": "urn:agent-bus:contract:envelope:1"},
+    {
+      "properties": {
+        "operation": {"const": "controller.snapshot"},
+        "code": {
+          "enum": [
+            "ok",
+            "state_conflict",
+            "unauthenticated",
+            "forbidden",
+            "request_invalid",
+            "request_too_large",
+            "version_unsupported",
+            "method_not_allowed",
+            "internal_error"
+          ]
+        }
+      }
+    },
+    {
+      "if": {"properties": {"status": {"const": "ok"}}, "required": ["status"]},
+      "then": {"properties": {"data": {"$ref": "#/$defs/success"}}},
+      "else": {"properties": {"data": {"$ref": "#/$defs/refusal_data"}}}
+    },
+    {
+      "if": {"properties": {"code": {"const": "state_conflict"}}, "required": ["code"]},
+      "then": {"properties": {"data": {"$ref": "#/$defs/directory_refusal"}}}
+    }
+  ],
+  "$defs": {
+    "refusal_data": {
+      "oneOf": [
+        {"$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"},
+        {"$ref": "#/$defs/directory_refusal"}
+      ]
+    },
+    "directory_refusal": {
+      "type": "object",
+      "properties": {"role": {"const": "snapshot_directory"}},
+      "required": ["role"],
+      "additionalProperties": false
+    },
+    "success": {
+      "type": "object",
+      "properties": {
+        "snapshot": {"$ref": "#/$defs/snapshot"},
+        "manifest": {"$ref": "urn:agent-bus:contract:local.snapshot-manifest:1"}
+      },
+      "required": ["snapshot", "manifest"],
+      "additionalProperties": false
+    },
+    "snapshot": {"type": "string", "pattern": "^store-f[0-9]+-g[0-9]+-[0-9a-f]{12}\\.db$"}
+  }
+}

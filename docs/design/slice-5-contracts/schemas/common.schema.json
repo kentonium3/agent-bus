@@ -1,0 +1,1557 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:common:1",
+  "title": "Slice-1 shared definitions, version 1",
+  "$defs": {
+    "time": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "slug": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,47}$"
+    },
+    "abs_path": {
+      "type": "string",
+      "maxLength": 4096,
+      "pattern": "^/[^\\r\\n\u2028\u2029]*$"
+    },
+    "origin": {
+      "type": "string",
+      "pattern": "^https://[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?$"
+    },
+    "conversation_ref": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+    },
+    "agent_id": {
+      "type": "string",
+      "pattern": "^a-[0-9a-z]{26}$"
+    },
+    "registration_id": {
+      "type": "string",
+      "pattern": "^r-[0-9a-z]{26}$"
+    },
+    "bearer_id": {
+      "type": "string",
+      "pattern": "^c-[0-9a-z]{26}$"
+    },
+    "intent_id": {
+      "type": "string",
+      "pattern": "^j-[0-9a-z]{26}$"
+    },
+    "session_id": {
+      "type": "string",
+      "pattern": "^s-[0-9a-z]{26}$"
+    },
+    "message_id": {
+      "type": "string",
+      "pattern": "^m-[0-9a-z]{26}$"
+    },
+    "delivery_id": {
+      "type": "string",
+      "pattern": "^d-[0-9a-z]{26}$"
+    },
+    "launch_id": {
+      "type": "string",
+      "pattern": "^l-[0-9a-z]{26}$"
+    },
+    "observation_id": {
+      "type": "string",
+      "pattern": "^o-[0-9a-z]{26}$"
+    },
+    "approval_id": {
+      "type": "string",
+      "pattern": "^p-[0-9a-z]{26}$"
+    },
+    "attempt_ref": {
+      "type": "string",
+      "pattern": "^[a-z0-9]{6,16}$"
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "epoch": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "address": {
+      "type": "string",
+      "pattern": "^(s-[0-9a-z]{26}|role:[a-z][a-z0-9-]{0,47})$"
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 65536
+    },
+    "subject_text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "grant": {
+      "enum": [
+        "send",
+        "respond",
+        "assign",
+        "roster",
+        "remove",
+        "work",
+        "observe",
+        "wake",
+        "reconcile"
+      ]
+    },
+    "kind": {
+      "enum": [
+        "request",
+        "question",
+        "progress",
+        "blocker",
+        "reply",
+        "note",
+        "proposal",
+        "decision",
+        "alert",
+        "instruction_changed"
+      ]
+    },
+    "provider": {
+      "enum": [
+        "claude_code",
+        "codex"
+      ]
+    },
+    "backend": {
+      "enum": [
+        "terminal",
+        "hosted"
+      ]
+    },
+    "capability_declared": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,47}$"
+    },
+    "expiry": {
+      "type": "object",
+      "properties": {
+        "session_lease_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 31536000
+        },
+        "heartbeat_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3600
+        },
+        "retirement_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 31536000
+        },
+        "observation_interval_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3600
+        },
+        "handover_lease_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 31536000
+        },
+        "join_intent_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 31536000
+        },
+        "launch_join_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 31536000
+        },
+        "stall_not_begun_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 31536000
+        }
+      },
+      "required": [
+        "session_lease_seconds",
+        "heartbeat_seconds",
+        "retirement_seconds",
+        "observation_interval_seconds",
+        "handover_lease_seconds",
+        "join_intent_seconds",
+        "launch_join_seconds",
+        "stall_not_begun_seconds"
+      ],
+      "additionalProperties": false
+    },
+    "effect": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "session_record",
+            "access",
+            "addressed_mail",
+            "work_claim",
+            "attempt",
+            "credential",
+            "message",
+            "delivery",
+            "obligation",
+            "registration_key"
+          ]
+        },
+        "target": {
+          "type": "string",
+          "minLength": 1
+        },
+        "result": {
+          "enum": [
+            "will_apply",
+            "will_keep",
+            "applied",
+            "kept",
+            "not_attempted",
+            "unknown"
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "target",
+        "result"
+      ],
+      "additionalProperties": false
+    },
+    "choice": {
+      "type": "object",
+      "properties": {
+        "number": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "command": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 400
+        },
+        "approver": {
+          "enum": [
+            "agent",
+            "operator"
+          ]
+        }
+      },
+      "required": [
+        "number",
+        "label",
+        "command",
+        "approver"
+      ],
+      "additionalProperties": false
+    },
+    "agent_view": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/agent_id"
+        },
+        "machine": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+        },
+        "provider": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/provider"
+        },
+        "model": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._-]{1,64}$"
+        },
+        "capabilities_declared": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/capability_declared"
+          },
+          "maxItems": 16,
+          "uniqueItems": true
+        },
+        "registered_at": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+        }
+      },
+      "required": [
+        "id",
+        "machine",
+        "provider",
+        "model",
+        "capabilities_declared",
+        "registered_at"
+      ],
+      "additionalProperties": false
+    },
+    "intent_view": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/intent_id"
+        },
+        "state": {
+          "enum": [
+            "available",
+            "awaiting_approval",
+            "awaiting_acknowledgement",
+            "joined",
+            "cancelled",
+            "expired",
+            "superseded"
+          ]
+        },
+        "scope": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "project": {
+                  "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+                },
+                "role": {
+                  "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+                }
+              },
+              "required": [
+                "project",
+                "role"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "deadline": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+        },
+        "launch_id": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/launch_id"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "state",
+        "scope",
+        "deadline",
+        "launch_id"
+      ],
+      "additionalProperties": false
+    },
+    "role_entry": {
+      "type": "object",
+      "properties": {
+        "role": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        },
+        "capacity": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 64
+        },
+        "needs_approval": {
+          "type": "boolean"
+        },
+        "instructions": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32768
+        },
+        "grants": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/grant"
+          },
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "role",
+        "limit",
+        "capacity",
+        "needs_approval",
+        "instructions",
+        "grants"
+      ],
+      "additionalProperties": false
+    },
+    "role_policy": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "project": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+        },
+        "role": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/role_entry"
+        },
+        "expiry": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/expiry"
+        }
+      },
+      "required": [
+        "schema_version",
+        "project",
+        "role",
+        "expiry"
+      ],
+      "additionalProperties": false
+    },
+    "presented_policy": {
+      "type": "object",
+      "properties": {
+        "digest": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+        },
+        "policy": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/role_policy"
+        }
+      },
+      "required": [
+        "digest",
+        "policy"
+      ],
+      "additionalProperties": false
+    },
+    "role_digest": {
+      "type": "object",
+      "properties": {
+        "role": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+        },
+        "digest": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+        }
+      },
+      "required": [
+        "role",
+        "digest"
+      ],
+      "additionalProperties": false
+    },
+    "session_view": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
+        },
+        "agent": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/agent_id"
+        },
+        "conversation_ref": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/conversation_ref"
+        },
+        "project": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+        },
+        "role": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+        },
+        "state": {
+          "enum": [
+            "idle",
+            "working",
+            "gone",
+            "left",
+            "retired"
+          ]
+        },
+        "presence": {
+          "enum": [
+            "idle",
+            "working"
+          ]
+        },
+        "lease_deadline": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+        },
+        "retire_deadline": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+            }
+          ]
+        },
+        "incarnation": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "seat": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+            }
+          ]
+        },
+        "last_notified_at": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "agent",
+        "conversation_ref",
+        "project",
+        "role",
+        "state",
+        "presence",
+        "lease_deadline",
+        "retire_deadline",
+        "incarnation",
+        "seat",
+        "last_notified_at"
+      ],
+      "additionalProperties": false
+    },
+    "sender": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "session"
+            },
+            "agent": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/agent_id"
+            },
+            "session": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
+            },
+            "role": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+            }
+          },
+          "required": [
+            "kind",
+            "agent",
+            "session",
+            "role"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "system"
+            },
+            "component": {
+              "enum": [
+                "manager",
+                "governance"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "component"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "alert": {
+      "type": "object",
+      "properties": {
+        "rule": {
+          "enum": [
+            "delivery_stalled",
+            "handover_uncertain",
+            "not_begun"
+          ]
+        },
+        "delivery": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/delivery_id"
+        },
+        "request": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/message_id"
+            }
+          ]
+        },
+        "episode": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "rule",
+        "delivery",
+        "request",
+        "episode"
+      ],
+      "additionalProperties": false
+    },
+    "message_view": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/message_id"
+        },
+        "sequence": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/sequence"
+        },
+        "conversation": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+        },
+        "kind": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/kind"
+        },
+        "sender": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/sender"
+        },
+        "to": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/address"
+          }
+        },
+        "subject": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/subject_text"
+            }
+          ]
+        },
+        "body": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/text"
+        },
+        "reply_to": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/message_id"
+            }
+          ]
+        },
+        "outcome": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "enum": [
+                "completed",
+                "failed",
+                "cancelled"
+              ]
+            }
+          ]
+        },
+        "work_ref": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 200
+            }
+          ]
+        },
+        "alert": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:agent-bus:contract:event.alert:1"
+            }
+          ]
+        },
+        "created_at": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+        }
+      },
+      "required": [
+        "id",
+        "sequence",
+        "conversation",
+        "kind",
+        "sender",
+        "to",
+        "subject",
+        "body",
+        "reply_to",
+        "outcome",
+        "work_ref",
+        "alert",
+        "created_at"
+      ],
+      "additionalProperties": false
+    },
+    "message_header": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/message_id"
+        },
+        "sequence": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/sequence"
+        },
+        "conversation": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+        },
+        "kind": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/kind"
+        },
+        "sender": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/sender"
+        },
+        "to": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/address"
+          }
+        },
+        "reply_to": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/message_id"
+            }
+          ]
+        },
+        "outcome": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "enum": [
+                "completed",
+                "failed",
+                "cancelled"
+              ]
+            }
+          ]
+        },
+        "work_ref": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 200
+            }
+          ]
+        },
+        "alert": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:agent-bus:contract:event.alert:1"
+            }
+          ]
+        },
+        "created_at": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+        }
+      },
+      "required": [
+        "id",
+        "sequence",
+        "conversation",
+        "kind",
+        "sender",
+        "to",
+        "reply_to",
+        "outcome",
+        "work_ref",
+        "alert",
+        "created_at"
+      ],
+      "additionalProperties": false,
+      "description": "A message without its subject and body: what a non-party (the operator, or a roster reader that is neither sender nor recipient) sees in message.delivery (XV-07, ARCH-02)."
+    },
+    "consumption": {
+      "enum": [
+        "pending",
+        "leased",
+        "stalled",
+        "acknowledged",
+        "withdrawn"
+      ]
+    },
+    "handover": {
+      "enum": [
+        "not_handed",
+        "handing",
+        "handed",
+        "handover_uncertain"
+      ]
+    },
+    "delivery_view": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/delivery_id"
+        },
+        "consumption": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/consumption"
+        },
+        "handover": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/handover"
+        }
+      },
+      "required": [
+        "id",
+        "consumption",
+        "handover"
+      ],
+      "additionalProperties": false
+    },
+    "evidence": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "provider_received",
+            "provider_rejected",
+            "provider_idempotent",
+            "holder_no_effect",
+            "destination_absent",
+            "destination_idempotent",
+            "recovered_result"
+          ]
+        },
+        "effect_key": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "reference": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "The destination's own record under this effect key: its receipt or job id. Required with destination_idempotent (WP17 XV-16). With recovered_result on a work finish whose outcome is failed, the destination's failure receipt (R-11)."
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "additionalProperties": false
+    },
+    "delivery_detail": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/delivery_id"
+            },
+            "message": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/message_id"
+            },
+            "recipient": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
+            },
+            "consumption": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/consumption"
+            },
+            "handover": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/handover"
+            },
+            "claim_epoch": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/epoch"
+            },
+            "handover_epoch": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/epoch"
+            },
+            "effect_key": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+            },
+            "evidence": {
+              "type": "array",
+              "items": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/evidence"
+              }
+            },
+            "external_effect": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "const": "unknown"
+                }
+              ]
+            },
+            "updated_at": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+            }
+          },
+          "required": [
+            "id",
+            "message",
+            "recipient",
+            "consumption",
+            "handover",
+            "claim_epoch",
+            "handover_epoch",
+            "effect_key",
+            "evidence",
+            "external_effect",
+            "updated_at"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/delivery_id"
+            },
+            "message": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/message_id"
+            },
+            "recipient": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
+            },
+            "consumption": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/consumption"
+            },
+            "handover": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/handover"
+            },
+            "claim_epoch": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/epoch"
+            },
+            "handover_epoch": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/epoch"
+            },
+            "effect_key": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+            },
+            "external_effect": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "const": "unknown"
+                }
+              ]
+            },
+            "updated_at": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+            }
+          },
+          "required": [
+            "id",
+            "message",
+            "recipient",
+            "consumption",
+            "handover",
+            "claim_epoch",
+            "handover_epoch",
+            "effect_key",
+            "external_effect",
+            "updated_at"
+          ],
+          "additionalProperties": false,
+          "description": "Receipt metadata only: the view a caller who is not a party to the delivery gets (R-36)."
+        }
+      ]
+    },
+    "obligation_view": {
+      "type": "object",
+      "properties": {
+        "request": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/message_id"
+        },
+        "assignee": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
+        },
+        "requester": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
+        },
+        "state": {
+          "enum": [
+            "open",
+            "completed",
+            "failed",
+            "cancelled"
+          ]
+        },
+        "reply": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/message_id"
+            }
+          ]
+        },
+        "delivery": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/delivery_view"
+        }
+      },
+      "required": [
+        "request",
+        "assignee",
+        "requester",
+        "state",
+        "reply",
+        "delivery"
+      ],
+      "additionalProperties": false
+    },
+    "readiness_view": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "enum": [
+            "ready",
+            "not_ready"
+          ]
+        },
+        "observed_at": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+        },
+        "received_at": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+        },
+        "fresh": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "value",
+        "observed_at",
+        "received_at",
+        "fresh"
+      ],
+      "additionalProperties": false
+    },
+    "reservation_view": {
+      "type": "object",
+      "properties": {
+        "launch_id": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/launch_id"
+        },
+        "conversation_ref": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/conversation_ref"
+        },
+        "mode": {
+          "enum": [
+            "new",
+            "resume"
+          ]
+        },
+        "reserved_at": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+        },
+        "join_deadline": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+        },
+        "dispatch": {
+          "enum": [
+            "outstanding",
+            "completed",
+            "abandoned",
+            "unknown"
+          ]
+        },
+        "process": {
+          "enum": [
+            "alive",
+            "absent",
+            "unknown"
+          ]
+        }
+      },
+      "required": [
+        "launch_id",
+        "conversation_ref",
+        "mode",
+        "reserved_at",
+        "join_deadline",
+        "dispatch",
+        "process"
+      ],
+      "additionalProperties": false
+    },
+    "seat_view": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+        },
+        "project": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+        },
+        "role": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+        },
+        "machine": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+        },
+        "backend": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/backend"
+        },
+        "provider": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/provider"
+        },
+        "workspace": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"
+            }
+          ]
+        },
+        "state": {
+          "enum": [
+            "vacant",
+            "starting",
+            "ready",
+            "paused",
+            "uncertain",
+            "retired"
+          ]
+        },
+        "hold": {
+          "type": "boolean"
+        },
+        "hold_epoch": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/epoch"
+        },
+        "reservation": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/reservation_view"
+            }
+          ]
+        },
+        "bound_session": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
+            }
+          ]
+        },
+        "readiness": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/readiness_view"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "project",
+        "role",
+        "machine",
+        "backend",
+        "provider",
+        "workspace",
+        "state",
+        "hold",
+        "hold_epoch",
+        "reservation",
+        "bound_session",
+        "readiness"
+      ],
+      "additionalProperties": false
+    },
+    "candidate": {
+      "type": "object",
+      "properties": {
+        "session": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
+        },
+        "agent": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/agent_view"
+        },
+        "state": {
+          "enum": [
+            "idle",
+            "working"
+          ]
+        },
+        "lease_deadline": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+        },
+        "open_work": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "capacity_available": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "idle_since": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+            }
+          ]
+        },
+        "readiness": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/readiness_view"
+            }
+          ]
+        },
+        "seat": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+                },
+                "state": {
+                  "enum": [
+                    "vacant",
+                    "starting",
+                    "ready",
+                    "paused",
+                    "uncertain"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "state"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": [
+        "session",
+        "agent",
+        "state",
+        "lease_deadline",
+        "open_work",
+        "capacity_available",
+        "idle_since",
+        "readiness",
+        "seat"
+      ],
+      "additionalProperties": false
+    },
+    "exclusion": {
+      "type": "object",
+      "properties": {
+        "session": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
+        },
+        "reasons": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "lease_expired",
+              "wake_not_ready",
+              "wake_stale",
+              "wake_unknown",
+              "seat_paused",
+              "no_capacity",
+              "requirement_unmet"
+            ]
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "session",
+        "reasons"
+      ],
+      "additionalProperties": false
+    },
+    "available_agent": {
+      "type": "object",
+      "properties": {
+        "agent": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/agent_view"
+        },
+        "waiting_since": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+        }
+      },
+      "required": [
+        "agent",
+        "waiting_since"
+      ],
+      "additionalProperties": false
+    },
+    "discard_result": {
+      "type": "object",
+      "properties": {
+        "attempt": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/attempt_ref"
+        },
+        "effects": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/effect"
+          },
+          "minItems": 1,
+          "maxItems": 1
+        }
+      },
+      "required": [
+        "attempt",
+        "effects"
+      ],
+      "additionalProperties": false
+    },
+    "refusal_data": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "pointer": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "header": {
+              "enum": [
+                "Idempotency-Key",
+                "Content-Type",
+                "Authorization"
+              ]
+            },
+            "reason": {
+              "enum": [
+                "missing",
+                "type",
+                "format",
+                "unknown_member",
+                "duplicate_member",
+                "case_folded",
+                "not_json",
+                "not_allowed",
+                "kind_not_allowed",
+                "unknown_intent",
+                "self_address",
+                "membership_changed",
+                "duplicate_item",
+                "content_type"
+              ]
+            },
+            "limit_bytes": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "supported": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "choices": {
+              "type": "array",
+              "items": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/choice"
+              }
+            },
+            "intent": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/intent_view"
+            },
+            "reasons": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "lease_expired",
+                  "wake_not_ready",
+                  "wake_stale",
+                  "wake_unknown",
+                  "seat_paused",
+                  "no_capacity",
+                  "requirement_unmet"
+                ]
+              }
+            },
+            "valid_kinds": {
+              "type": "array",
+              "items": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/kind"
+              }
+            },
+            "valid_intents": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "capability": {
+              "enum": [
+                "send",
+                "respond",
+                "assign",
+                "roster",
+                "remove",
+                "work",
+                "observe",
+                "wake",
+                "reconcile",
+                "operator",
+                "session",
+                "base",
+                "lead"
+              ]
+            },
+            "minimum": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 64,
+              "description": "The lowest accepted version of data.program; null when the program is absent."
+            },
+            "path": {
+              "type": "string",
+              "maxLength": 4096
+            },
+            "role": {
+              "enum": [
+                "root",
+                "store",
+                "attempts",
+                "retry_key_file",
+                "config",
+                "bearer_store",
+                "output_file",
+                "launch_account",
+                "workspace"
+              ]
+            },
+            "seat": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+            },
+            "bucket": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+            },
+            "family": {
+              "type": "string",
+              "pattern": "^[a-z][a-z_]{0,47}$"
+            },
+            "from_version": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "program": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "effects": {
+              "type": "array",
+              "items": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/effect"
+              }
+            },
+            "current": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/seat_view"
+            },
+            "launch": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/reservation_view"
+            },
+            "own_reservation": {
+              "type": "boolean"
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "launch_proof": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{43}$"
+    }
+  }
+}
