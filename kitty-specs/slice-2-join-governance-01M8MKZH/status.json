@@ -72,7 +72,8 @@
       "last_transition_at": "2026-11-29T22:14:41.230699+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Read renewal moved to membership.RenewRead; per-write PutRecordKeepingLastChange; WithPreservedLastChange removed; tests added (commit 22e5375)"
+        "Read renewal moved to membership.RenewRead; per-write PutRecordKeepingLastChange; WithPreservedLastChange removed; tests added (commit 22e5375)",
+        "Approved round 1, no blockers. Verified: vet linux/darwin/windows, go test -count=1 ./... all ok, gofmt/grep/hygiene/contract-validate clean, sizes inside gates (storage 2023, membership 1894, api 1270). Revert-test (keep flag disabled) fails TestPutRecordKeepingLastChange, TestRenewReadKeepsLastChange, TestReadRenewalPreservesSessionLastChange. RenewRead differs from Activity only in the record write; Renew unchanged; owned files only. Observations R1-1: api grew +13 (plan expected -5) because of the renew helper param; R1-2: membership +49 vs ~25 planned (RenewRead body ~35 lines). Both within gates; accepted as residuals."
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
