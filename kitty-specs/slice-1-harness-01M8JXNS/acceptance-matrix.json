@@ -138,10 +138,10 @@
       "criterion_id": "FR-014",
       "description": "Verify FR-014 is satisfied",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "evidence": "WP08 approved; lane-h go test -count=1 ./... green 2026-11-29: TestFrozenVectorIDs, TestReadFrozenIDsRejects (temp-copy removal and rename controls)",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-11-29T07:58:59.657907+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     },
     {
