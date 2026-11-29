@@ -26,13 +26,13 @@
     },
     {
       "criterion_id": "FR-003",
-      "description": "Verify FR-003 is satisfied",
+      "description": "Every HTTP body and CLI --json result is the one envelope with catalogue text verbatim.",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "evidence": "whole-body matches in every vector; WP01, WP02 approved; vectorgate --select all-ci on the integrated build (lane-o 037744b, binary 00c33ee lineage): 210 selected, 210 passed, 0 product failures, 0 harness gaps (docs/reports/slice-1-walking-skeleton/vector-report.md; re-run 2026-11-29); independent harness hand-in: 214 total, 210 passed, 0 failed, 4 ci:false pending",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-11-29T17:06:35.273469+00:00",
+      "notes": "Verified 2026-11-29 before acceptance."
     },
     {
       "criterion_id": "FR-004",
