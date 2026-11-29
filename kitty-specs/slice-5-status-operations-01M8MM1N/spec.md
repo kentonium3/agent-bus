@@ -44,7 +44,7 @@ migration framework and the scope split, and the migrate seam interface as agree
 | Format 3 | slice 5b, a later follow-up mission | lead ruling 2026-11-29 (scope split) |
 | `controller migrate` | one command; the seam ships it minimal; slice 5 extends it with planning, reporting and the journal read | lead ruling (b); seam amendments |
 | Restore | slice 5 owns `controller restore` and the restore rehearsal with outstanding deliveries | lead ruling (c) |
-| Retention | binding FR-09: rules with values, compaction or snapshot-and-rewrite, a past-age-only deletion vector | slice plan, Slice 5 |
+| Retention | binding slice-plan retention requirement: rules with values, compaction or snapshot-and-rewrite, a past-age-only deletion vector | slice plan, Slice 5 |
 | Reopen time | binding OI-56: measured at a stated population and recorded as the pass criterion | slice plan, freeze.md OI-56 |
 | kentonium3/agent-bus#12 | item 7 only (stalled pending delivery); item 6 belongs to slice 2 | mission input 2 |
 | kentonium3/agent-bus#17 | N2 and N3 only where slice 5 touches those packages; it does not (see plan) | mission input 3 |
@@ -123,7 +123,7 @@ undoes a revocation).
 The server applies stated retention rules on a timer. Snapshot-then-restore rewrites the store into a
 compact file, which is the store's compaction.
 
-**Why this priority**: binding FR-09; slice 7 imports history on top, so it lands before slice 7.
+**Why this priority**: the binding slice-plan retention requirement; slice 7 imports history on top, so it lands before slice 7.
 
 **Independent Test**: the retention vector: with the server stopped, aged receipts and observations are
 seeded through `store_write` timestamps on both sides of each rule's age (60 s margins); the server starts;
