@@ -50,7 +50,8 @@ func (v *validation) checkCatalogue() []model.Finding {
 		warnings[warning.Code] = warning.Message
 	}
 
-	var findings []model.Finding
+	// Transport status checks run alongside the catalogue checks.
+	transport, findings := loadTransport(v.pkg.Root)
 	for _, group := range v.groups {
 		for _, step := range group.steps {
 			body := expectedBody(step)
@@ -65,6 +66,13 @@ func (v *validation) checkCatalogue() []model.Finding {
 			if !placeholder(expect, "/code") {
 				if entry, ok := catalogue.Code(code); ok {
 					checkEnvelope(step, body, entry, problem)
+					// The catalogue already reports missing or disallowed statuses.
+					if code == "ok" && step.HTTP != nil && expect.Status != nil && slices.Contains(entry.HTTP, *expect.Status) {
+						row, exists := transport[step.HTTP.Method+" "+step.HTTP.Path]
+						if exists && *expect.Status != row.okStatus {
+							problem("/status", fmt.Sprintf("operation %q: ok HTTP status %d != Transport table %d", row.operation, *expect.Status, row.okStatus))
+						}
+					}
 				} else {
 					problem("/body/code", fmt.Sprintf("code %q is absent from the catalogue", code))
 				}

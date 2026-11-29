@@ -116,7 +116,29 @@ affected behaviour, including the security and attach paths.
 
 | Finding | Disposition | Tracking |
 | --- | --- | --- |
-| Post-merge review C17: `validate` accepts `replayed: false`, `retry_after_seconds` on a non-`busy` envelope, and either 200 or 201 for an `ok` route | deferred; tightening during the freeze could break frozen vectors | https://github.com/kentonium3/agent-bus/issues/4 |
+| Post-merge review C17: `validate` accepts `replayed: false`, `retry_after_seconds` on a non-`busy` envelope, and either 200 or 201 for an `ok` route | Resolved by slice-1-harness WP07. The envelope schema requires `replayed` to be `true` when present and allows `retry_after_seconds` only with `busy`. Validation checks each `ok` HTTP step against its operation's single Transport-table success status. WP07 required no frozen vector fixes. | https://github.com/kentonium3/agent-bus/issues/4 |
+
+## Phase-4 contract changes (slice-1-harness)
+
+This section records the slice-1-harness contract changes and freeze-note dispositions with their reasons.
+
+| Item | Change | Location | Reason |
+| --- | --- | --- | --- |
+| C15 | Commit the frozen vector ID list and test for missing or unlisted IDs. The list is test data outside the contract package. | `internal/contracttest/gates/testdata/frozen-vector-ids.txt` | Validation alone accepted a vector removed together with its index row. |
+| C17 | Tighten the envelope schema and check each operation's single success HTTP status (WP07). | `schemas/envelope.schema.json`, `validate` | agent-bus#4 recorded gaps in envelope and HTTP status validation. |
+| Harness arguments | WP04 adds optional `channel_nonce` to `read_attempt` and defines `channel_candidate_assert`. WP08 documents both, including the `absent: true` form. WP04 uses both in `rec-ack-nonce-lost`. | `schemas/vector.schema.json`, `README.md` | Cover the retained-nonce comparison and confirmation-file inspection listed under Harness limits. |
+| N2 | Name `menu.choice` as the only variable exempt from the minted-value check. | `README.md`, Variables | The join-menu command can echo caller-supplied values. |
+| N3 | Document that `fake_provider_assert` checks the most recently started provider. | `README.md`, Harness actions | `cl-install-conversation` checks each provider immediately after starting it. |
+| N5 | Replace the precheck wording in the `cli-join-launch-id-unsupported` note. | `vectors/cli-join.json` | The CLI sends `launch_id` without `launch_proof` and passes through the server's refusal. |
+| Post-merge finding #4 | Add optional `connections` to `relay_assert` and assert zero accepted connections in `cli-bearer-bound`. | `schemas/vector.schema.json`, `README.md`, `vectors/cli.json` | Zero decoded HTTP requests alone cannot prove the CLI refused before connecting. Lead approval, 2026-11-29. |
+| Post-merge finding N4 | Reject unknown `relay_assert` arguments. | `schemas/vector.schema.json`, runner `relay_assert` | An unknown argument silently skipped the connection count check. Lead approval, 2026-11-29. |
+| OI-57 | OI-57 asked for the Directive 6 token-cost estimate to be recalculated (review notes D6-L-16 and XV-26). It concerns the design audit's cost figures, not any schema, vector or surface, so it is outside the contract package. The recalculation is owed against measured behaviour, and is carried to slice 1's measured-size and cost recalibration (done criterion 4). | Freeze table | Lead ruling, 2026-11-29. |
+
+WP04 strengthens `rec-ack-nonce-lost` in `vectors/cli-recovery.json` (lead approval,
+2026-11-29). `read_attempt` compares the retained nonce. `channel_candidate_assert`
+checks that the candidate file is absent before acknowledgement replay and holds
+the retained nonce with owner-only permissions after replay. These checks cover
+the two harness limits above.
 
 ## Notes for the freeze review
 
