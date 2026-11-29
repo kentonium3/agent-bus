@@ -9,7 +9,8 @@
     },
     "target": {
       "type": "integer",
-      "minimum": 1
+      "minimum": 1,
+      "description": "Current published revision of the project, including revisions after 1."
     }
   },
   "required": [

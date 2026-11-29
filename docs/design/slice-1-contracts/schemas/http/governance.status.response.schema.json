@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:op.governance.status.response:1",
+  "title": "governance.status result envelope, version 1",
+  "description": "Read the published revision and acknowledgement standing for a project.",
+  "allOf": [
+    {
+      "$ref": "urn:agent-bus:contract:envelope:1"
+    },
+    {
+      "properties": {
+        "operation": {
+          "const": "governance.status"
+        },
+        "code": {
+          "enum": [
+            "ok",
+            "not_found",
+            "not_member",
+            "session_expired",
+            "request_invalid",
+            "request_too_large",
+            "method_not_allowed",
+            "unauthenticated",
+            "forbidden",
+            "busy",
+            "internal_error"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "ok"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "project": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "project_digest": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+              },
+              "sessions": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "session": {
+                      "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
+                    },
+                    "standing": {
+                      "enum": [
+                        "none",
+                        "current",
+                        "stale"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "session",
+                    "standing"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "project",
+              "revision",
+              "project_digest",
+              "sessions"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "scope"
+        ]
+      },
+      "else": {
+        "properties": {
+          "data": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+          }
+        }
+      }
+    }
+  ]
+}

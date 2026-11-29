@@ -39,7 +39,8 @@
             "response_too_large",
             "could_not_check",
             "prerequisite_missing",
-            "busy"
+            "busy",
+            "acknowledgement_required"
           ]
         }
       }

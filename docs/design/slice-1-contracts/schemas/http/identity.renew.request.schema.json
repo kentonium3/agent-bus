@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:op.identity.renew.request:1",
+  "title": "identity.renew request body, version 1",
+  "description": "Renew the authenticated base or session credential. Replay a lost reply with the pending new bearer and the original key and body. A valid Idempotency-Key header is required.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "bearer_sha256": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+    }
+  },
+  "required": [
+    "schema_version",
+    "bearer_sha256"
+  ],
+  "additionalProperties": false
+}

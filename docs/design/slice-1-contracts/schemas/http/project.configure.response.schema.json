@@ -24,7 +24,8 @@
             "method_not_allowed",
             "unauthenticated",
             "internal_error",
-            "retry_key_reused"
+            "retry_key_reused",
+            "busy"
           ]
         }
       }
