@@ -97,14 +97,17 @@
     "WP03": {
       "actor": "codex",
       "agent": "codex",
-      "agent_profile": "implementer-ivan",
-      "agent_profile_version": "1.0",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
       "implementer_of_record": "codex",
       "lane": "for_review",
       "last_event_id": "01M8KA5QFEY7MN2RB87H7JZ7CD",
       "last_transition_at": "2026-11-29T09:28:57.582437+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "Storage built (engine seam, bbolt, create/open, tx, scans, retry); go test ./internal/storage/... exit 0, go vet 0, go test ./... 0, size 1136/1160"
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 3651817,
