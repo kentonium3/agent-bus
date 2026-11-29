@@ -259,8 +259,9 @@ violation.
   input's "2 rehearsal vectors" counts only the rehearsal suite; the lead's ruling names the 4.
 - The slice plan's 35 server operations include 7 deferred to slice 4; 28 are served (41 surfaces in
   all with the 4 local paths and 2 unresolved operations).
-- Contract changes CR-1 and CR-2 were taken by the lead on 2026-11-29 and are applied by this
-  mission (plan.md, "Contract changes"); CR-3 and CR-4 await the lead.
+- Contract changes CR-1 (three join vectors) and CR-2 were taken by the lead on 2026-11-29 and
+  are applied by this mission; CR-3 option (a) and CR-4 were approved the same day as recorded
+  notes (plan.md, "Contract changes"). CR-5 (a new registration-route vector) awaits the lead.
 - The harness mission lands the fake provider, relay, proxy and stopped-store actions; until then
   the affected vectors are reported `pending`, not failed.
 - `internal/storage/keylayout` is on `main` and counts under `storage`; `stoppedstore` is test

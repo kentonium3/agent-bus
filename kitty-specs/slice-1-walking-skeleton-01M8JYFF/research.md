@@ -195,6 +195,9 @@ made.
   is still landing actions. Reason classes come from the runner itself, so the gap set shrinks as
   the harness grows and no list can go stale.
 - **Alternative.** A committed expected-pending list: drifts as soon as the harness mission merges.
+- **Amended 2026-11-29 (round 2 new blocker 5).** Reason classes alone accept a valid reason on
+  the wrong vector (`pending: store` on `hc-method`). The gate compares exact (id, reason) pairs
+  with the runner's static `run.Preflight` for each vector, which still shrinks with the harness.
 
 ### D-20 `last_notified_at` projected; `idle_since` interim in memory (CR-4)
 
@@ -205,6 +208,8 @@ made.
   record fail strict reopen. Every vector ignores `idle_since`.
 - **Alternative.** Derive `idle_since` from delivery records: no durable trace exists for a
   working-to-idle refresh.
+- **Accepted by the lead 2026-11-29 (CR-4)** for slice 1; a read just after a restart shows
+  `idle_since` reset to the seeded value; recorded in the PR and in freeze.md.
 
 ### D-21 Attach timing cache (CR-3)
 
@@ -215,3 +220,32 @@ made.
   no policy and a continuity join returns `policy: null`.
 - **Alternative.** Contract-side: `expiry` in the `session.refresh` result (a schema change);
   offered to the lead in CR-3.
+- **Approved 2026-11-29 (CR-3 option (a)),** with a logged fallback to the state-machines.md timer
+  values when the cache is missing or unreadable; follow-up issue #10 for a server-side source.
+
+## Post-plan review round 2 additions (2026-11-29)
+
+### D-22 Per-request operation policy
+
+- **Decision.** `op.Op.Policy(body, principal)` returns the header rule, key source and renewal
+  rule after decoding.
+- **Rationale.** Round 2: a `session.remove` dry run and a confirmed removal share one route but
+  differ in all three; fixed per-route fields let a preview reach the registry.
+- **Alternative.** Two descriptors for one route chosen by a pre-decode peek: breaks the
+  pipeline order (decoding is step 4).
+
+### D-23 Departure keeps the session credential current
+
+- **Decision.** Only a continuity rejoin sets `revoked_at` on the old session credential; leave,
+  removal and revocation by agent end access through the session state, so the departed
+  session's current bearer resolves to the session kind and answers `forbidden` or `not_member`.
+- **Rationale.** `hc-bearer-kind-left` and `dep-revoke` require exactly those codes, while a
+  superseded incarnation must be opaque `unauthenticated` (`lx-rejoin`).
+- **Alternative.** A credential state enum: not in the frozen `identity/credentials` schema.
+
+### D-24 WP08 after WP07
+
+- **Decision.** WP08 depends on WP07 and calls its frozen internal `publish` helper.
+- **Rationale.** `work.assign` and `work.finish` publish messages and deliveries; a second
+  writer would break one-writer-per-record.
+- **Alternative.** Move the helper to WP01: it is messaging's core and too large for a freeze WP.

@@ -13,7 +13,7 @@ record to its owner package, the code that writes it, and the WP that builds it.
 | `storage/meta` | `storage` | `controller configure` (create, generation 1, with the operator credential; round 1 #1); every write transaction (generation) | WP03, WP13 |
 | `storage/migrations` | `storage` | none in slice 1 (shape only, for strict reopen) | WP03 |
 | `storage/retry_keys` | `storage` (written inside the owner's transaction by `api`) | every keyed write; replays (`replays`) | WP03, WP10 |
-| `identity/credentials`, `credential_by_hash` | `identity` | `controller configure` (operator, in the store's first transaction), `identity.register` (base), `governance.acknowledge` mint and continuity rejoin (session, through `membership.Credentials`), revocations | WP04 |
+| `identity/credentials`, `credential_by_hash` | `identity` (a session credential's `revoked_at` is set only when a continuity rejoin supersedes it; departures end access through the session state, D-23) | `controller configure` (operator, in the store's first transaction), `identity.register` (base), `governance.acknowledge` mint and continuity rejoin (session, through `membership.Credentials`), revocations | WP04 |
 | `identity/registration_keys` | `identity` | `identity.issue`, `identity.register` (`uses`), `identity.revoke` | WP04 |
 | `governance/projects` | `governance` | `project.configure` create | WP04 |
 | `governance/roles`, `policies`, `policy_current` | `governance` | `governance.publish` | WP04 |
@@ -50,7 +50,7 @@ fields stamped by `PutRecord`) or `Index` (`PutIndex` writes exactly `{"schema_v
 | Value | Source | Owner of the projection |
 |---|---|---|
 | Session `last_notified_at` | `received_at` of the session's accepted `wake_notification` observation in `status/observations` | `membership` session views, through `Notifications.LastNotified` |
-| Roster `idle_since` | interim: in memory, set at each transition to idle, seeded at startup from idle sessions' `updated_at`; CR-4 proposes a stored member | `membership`, through `Sessions.IdleSince` |
+| Roster `idle_since` | in memory, set at each transition to idle, seeded at startup from idle sessions' `updated_at` (CR-4, accepted for slice 1 on 2026-11-29: a read just after a restart shows it reset) | `membership`, through `Sessions.IdleSince` |
 
 ## Machine files
 
@@ -59,10 +59,10 @@ fields stamped by `PutRecord`) or `Index` (`PutIndex` writes exactly `{"schema_v
 | `<root>/endpoint.json` | `local.endpoint:1` | `install` | `controller configure`; read by `api` (`controller run`) and `cli` (`--root`) |
 | `<root>/operator.bearer`, `trust-root.crt`, `tls-server.crt`, `tls-server.private` | (files) | `install` | `controller configure` |
 | `$XDG_CONFIG_HOME/agent-bus/client.json` | `local.client-config:1` | `cli` (format); written by `install configure` through `cli.Local` | WP11, WP13 |
-| `$XDG_CONFIG_HOME/agent-bus/bearers.json` (+ `bearers.json.lock`, N4) | `local.bearer-store:1` | `cli` | WP11, WP12; `install configure` copies the operator bearer through `cli.Local` (WP13) |
+| `$XDG_CONFIG_HOME/agent-bus/bearers.json` (+ `bearers.json.lock`, N4) | `local.bearer-store:1` | `cli` (pending entries with `intent` set survive until acknowledgement or supersession) | WP11, WP12; `install configure` copies the operator bearer through `cli.Local` (WP13) |
 | `$XDG_STATE_HOME/agent-bus/attempts/<ref>.json` | `local.attempt:1` | `cli` | WP12 |
 | `$XDG_STATE_HOME/agent-bus/channel/<C>.nonce` | (one line) | `cli` writes candidates; `wake` reads and deletes | WP12, WP14 |
-| `$XDG_STATE_HOME/agent-bus/policy/<C>.json` (CR-3 interim) | the role policy's `expiry` object | `cli` writes on a verified join carrying `policy`; `wake` reads on reconnect | WP12, WP14 |
+| `$XDG_STATE_HOME/agent-bus/policy/<C>.json` (CR-3 option (a), approved 2026-11-29) | the role policy's `expiry` object | `cli` writes on a verified join carrying `policy`; `wake` reads on reconnect and, when it is missing or unreadable, falls back to the state-machines.md timer values with a stderr diagnostic | WP12, WP14 |
 | per-conversation MCP config (`--wake-config F`) | `local.wake-config:1` | `install` (an invalid existing file refused before any write) | WP13 |
 
 ## In-memory state (never persisted)
