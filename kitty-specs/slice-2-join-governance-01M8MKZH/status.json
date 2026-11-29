@@ -71,6 +71,9 @@
       "last_event_id": "01M8MNZ5S561AAAJCRK9V53FJY",
       "last_transition_at": "2026-11-29T22:14:20.197549+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "Read renewal moved to membership.RenewRead; per-write PutRecordKeepingLastChange; WithPreservedLastChange removed; tests added (commit 22e5375)"
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 4000106,
