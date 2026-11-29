@@ -427,7 +427,7 @@
     },
     "WP14": {
       "actor": "claude",
-      "agent": "claude",
+      "agent": "claude::reviewer-renata",
       "agent_profile": "reviewer-renata",
       "agent_profile_version": "1.0",
       "force_count": 2,
@@ -439,7 +439,8 @@
       "notes": [
         "Restore and compact implemented; tests, vet, windows build, size gates green",
         "Round 2: R1-1, R1-2, R1-3 fixed",
-        "Round 3 R2-1: recover inspection panic"
+        "Round 3 R2-1: recover inspection panic",
+        "Review passed (Claude Opus 5.5, round 3 narrow, 33dec91): recover wraps only the pre-restore read-only live inspection and maps a panic to the existing sha256/generation-0 fallback; candidate, reset, post-reset inspection and publish are unrecovered; ErrServerRunning still refused first (lock timeout is an error, not a panic); file handle closed on the panic path; inspectMaintenanceDB unchanged so compact is unaffected. Tests real: mutation without the recover fails with the bbolt page-type assertion panic; reset panic propagates. race/vet/windows+darwin build/acceptance/buildgate green. NOTE: on a panic inside OpenPinned validate the bbolt DB is never closed, so its mmap view stays mapped (lock released with the handle); harmless on Linux, Windows CI running TestRestoreLiveInspectionPanic decides the replace; fix belongs in storage.OpenPinned (close on panic), slice-6 follow-up."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
