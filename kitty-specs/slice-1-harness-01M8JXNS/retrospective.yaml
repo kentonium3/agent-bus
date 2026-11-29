@@ -1,0 +1,168 @@
+schema_version: 1
+mission_id: 01M8JXNSRDE9Q2N8MBFJPWQH93
+mission_slug: slice-1-harness-01M8JXNS
+mission_number: 2
+friendly_name: Slice 1 contract-test harness
+mission_type: software-dev
+target_branch: feat/slice-1-harness
+created_at: '2026-11-29T08:00:09.697664+00:00'
+created_by:
+  kind: runtime
+  id: spec-kitty-generator
+  display: Spec Kitty Generator
+provenance:
+  kind: runtime_post_completion
+  invoked_at: '2026-11-29T08:00:09.697664+00:00'
+  policy_resolved_from:
+    enabled: <default>
+    timing: <default>
+    failure_policy: <default>
+    write_record: <default>
+    generate_proposals: <default>
+    apply_proposals: <default>
+    permissions.write_record: <default>
+    permissions.inspect_mission_artifacts: <default>
+    permissions.propose_glossary_changes: <default>
+    permissions.propose_drg_changes: <default>
+    permissions.propose_doctrine_changes: <default>
+    permissions.apply_low_risk_changes: <default>
+    permissions.apply_structural_changes: <default>
+    precedence: <default>
+    generator: <default>
+policy_source:
+  enabled: <default>
+  timing: <default>
+  failure_policy: <default>
+  write_record: <default>
+  generate_proposals: <default>
+  apply_proposals: <default>
+  permissions.write_record: <default>
+  permissions.inspect_mission_artifacts: <default>
+  permissions.propose_glossary_changes: <default>
+  permissions.propose_drg_changes: <default>
+  permissions.propose_doctrine_changes: <default>
+  permissions.apply_low_risk_changes: <default>
+  permissions.apply_structural_changes: <default>
+  precedence: <default>
+  generator: <default>
+findings_status: has_findings
+helped:
+- id: h-001
+  category: implementation
+  summary: WP01 completed without rejection cycles
+  evidence_refs:
+  - e-016
+- id: h-002
+  category: implementation
+  summary: WP02 completed without rejection cycles
+  evidence_refs:
+  - e-016
+- id: h-003
+  category: implementation
+  summary: WP03 completed without rejection cycles
+  evidence_refs:
+  - e-016
+- id: h-004
+  category: implementation
+  summary: WP04 completed without rejection cycles
+  evidence_refs:
+  - e-016
+- id: h-005
+  category: implementation
+  summary: WP05 completed without rejection cycles
+  evidence_refs:
+  - e-016
+- id: h-006
+  category: implementation
+  summary: WP06 completed without rejection cycles
+  evidence_refs:
+  - e-016
+- id: h-007
+  category: implementation
+  summary: WP07 completed without rejection cycles
+  evidence_refs:
+  - e-016
+- id: h-008
+  category: implementation
+  summary: WP08 completed without rejection cycles
+  evidence_refs:
+  - e-016
+- id: h-009
+  category: implementation
+  summary: WP09 completed without rejection cycles
+  evidence_refs:
+  - e-016
+- id: h-010
+  category: implementation
+  summary: WP10 completed without rejection cycles
+  evidence_refs:
+  - e-016
+- id: h-011
+  category: implementation
+  summary: WP11 completed without rejection cycles
+  evidence_refs:
+  - e-016
+not_helpful:
+- id: n-001
+  category: doc
+  summary: analysis-report.md records 6 finding(s)
+  evidence_refs:
+  - e-017
+  details: The analysis-report.md artifact for this mission records 6 finding(s) in its structured frontmatter. Review
+    them to understand documented issues and decisions.
+gaps: []
+proposals: []
+evidence_refs:
+- id: e-001
+  kind: file
+  path: kitty-specs/slice-1-harness-01M8JXNS/meta.json
+- id: e-002
+  kind: file
+  path: kitty-specs/slice-1-harness-01M8JXNS/spec.md
+- id: e-003
+  kind: file
+  path: kitty-specs/slice-1-harness-01M8JXNS/plan.md
+- id: e-004
+  kind: file
+  path: kitty-specs/slice-1-harness-01M8JXNS/tasks.md
+- id: e-005
+  kind: file
+  path: kitty-specs/slice-1-harness-01M8JXNS/tasks/WP01-harness-action-registry.md
+- id: e-006
+  kind: file
+  path: kitty-specs/slice-1-harness-01M8JXNS/tasks/WP02-fault-injecting-relay.md
+- id: e-007
+  kind: file
+  path: kitty-specs/slice-1-harness-01M8JXNS/tasks/WP03-connect-proxy.md
+- id: e-008
+  kind: file
+  path: kitty-specs/slice-1-harness-01M8JXNS/tasks/WP04-fake-provider-and-attach.md
+- id: e-009
+  kind: file
+  path: kitty-specs/slice-1-harness-01M8JXNS/tasks/WP05-provider-double.md
+- id: e-010
+  kind: file
+  path: kitty-specs/slice-1-harness-01M8JXNS/tasks/WP06-stopped-store-access.md
+- id: e-011
+  kind: file
+  path: kitty-specs/slice-1-harness-01M8JXNS/tasks/WP07-c17-envelope-checks.md
+- id: e-012
+  kind: file
+  path: kitty-specs/slice-1-harness-01M8JXNS/tasks/WP08-c15-frozen-ids-and-notes.md
+- id: e-013
+  kind: file
+  path: kitty-specs/slice-1-harness-01M8JXNS/tasks/WP09-stub-server-and-self-tests.md
+- id: e-014
+  kind: file
+  path: kitty-specs/slice-1-harness-01M8JXNS/tasks/WP10-integration-and-conformance.md
+- id: e-015
+  kind: file
+  path: kitty-specs/slice-1-harness-01M8JXNS/tasks/WP11-bearer-store-concurrency.md
+- id: e-016
+  kind: file
+  path: kitty-specs/slice-1-harness-01M8JXNS/status.events.jsonl
+- id: e-017
+  kind: file
+  path: kitty-specs/slice-1-harness-01M8JXNS/analysis-report.md
+generator_version: '1.0'
+provenance_history: []
