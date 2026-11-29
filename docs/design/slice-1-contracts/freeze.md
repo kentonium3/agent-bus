@@ -144,6 +144,7 @@ This section records the slice-1-harness contract changes and freeze-note dispos
 | N3 | Document that `fake_provider_assert` checks the most recently started provider. | `README.md`, Harness actions | `cl-install-conversation` checks each provider immediately after starting it. |
 | N5 | Replace the precheck wording in the `cli-join-launch-id-unsupported` note. | `vectors/cli-join.json` | The CLI sends `launch_id` without `launch_proof` and passes through the server's refusal. |
 | Post-merge finding #4 | Add optional `connections` to `relay_assert` and assert zero accepted connections in `cli-bearer-bound`. | `schemas/vector.schema.json`, `README.md`, `vectors/cli.json` | Zero decoded HTTP requests alone cannot prove the CLI refused before connecting. Lead approval, 2026-11-29. |
+| Post-merge finding N4 | Reject unknown `relay_assert` arguments. | `schemas/vector.schema.json`, runner `relay_assert` | An unknown argument silently skipped the connection count check. Lead approval, 2026-11-29. |
 | OI-57 | OI-57 asked for the Directive 6 token-cost estimate to be recalculated (review notes D6-L-16 and XV-26). It concerns the design audit's cost figures, not any schema, vector or surface, so it is outside the contract package. The recalculation is owed against measured behaviour, and is carried to slice 1's measured-size and cost recalibration (done criterion 4). | Freeze table | Lead ruling, 2026-11-29. |
 
 WP04 strengthens `rec-ack-nonce-lost` in `vectors/cli-recovery.json` (lead approval,

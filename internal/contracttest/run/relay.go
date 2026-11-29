@@ -22,6 +22,7 @@ import (
 )
 
 const relayStateKey = "relay"
+const relayCLIReadLimit = 4 << 20
 
 type relay struct {
 	active   sync.WaitGroup
@@ -143,16 +144,22 @@ func handleRelayReset(_ context.Context, x *executor, _ model.Step, _ []byte, _ 
 }
 
 func handleRelayAssert(ctx context.Context, x *executor, step model.Step, _ []byte, _ string) error {
-	var args struct {
-		Requests    *int
-		Connections json.RawMessage
+	var args map[string]json.RawMessage
+	if json.Unmarshal(step.Harness.Args, &args) != nil {
+		return errors.New("relay_assert: invalid request count")
 	}
-	if json.Unmarshal(step.Harness.Args, &args) != nil || args.Requests == nil || *args.Requests < 0 {
+	for name := range args {
+		if name != "requests" && name != "connections" {
+			return errors.New("relay_assert: unknown argument")
+		}
+	}
+	var requests *int
+	if json.Unmarshal(args["requests"], &requests) != nil || requests == nil || *requests < 0 {
 		return errors.New("relay_assert: invalid request count")
 	}
 	var connections *int64
-	if args.Connections != nil {
-		if json.Unmarshal(args.Connections, &connections) != nil || connections == nil || *connections < 0 {
+	if raw := args["connections"]; raw != nil {
+		if json.Unmarshal(raw, &connections) != nil || connections == nil || *connections < 0 {
 			return errors.New("relay_assert: invalid connection count")
 		}
 		// Give the listener time to accept a connection that has already dialed.
@@ -165,8 +172,8 @@ func handleRelayAssert(ctx context.Context, x *executor, step model.Step, _ []by
 	r := x.relayState()
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.requests != *args.Requests {
-		return fmt.Errorf("relay_assert: decoded %d requests, expected %d", r.requests, *args.Requests)
+	if r.requests != *requests {
+		return fmt.Errorf("relay_assert: decoded %d requests, expected %d", r.requests, *requests)
 	}
 	if connections != nil {
 		if accepted := r.accepted.Load() - r.acceptedBaseline; accepted != *connections {
@@ -260,15 +267,14 @@ func (x *executor) startManagedRelay(listener net.Listener) {
 		}
 	}()
 	x.cleanup(func() error {
-		var err error
-		if pending := r.pendingFaults(); x.ctx.Err() == nil && pending > 0 {
-			err = fmt.Errorf("relay: %d armed faults did not complete", pending)
-		}
 		cancel()
 		_ = listener.Close()
 		<-acceptDone
 		r.active.Wait()
-		return err
+		if pending := r.pendingFaults(); x.ctx.Err() == nil && pending > 0 {
+			return fmt.Errorf("relay: %d armed faults did not complete", pending)
+		}
+		return nil
 	})
 }
 
@@ -346,14 +352,15 @@ func (r *relay) serve(ctx context.Context, x *executor, client net.Conn) {
 			}
 			return
 		case "hold_then_drop":
-			r.completeFault()
-			_ = pause(ctx, rule.delay)
+			if pause(ctx, rule.delay) == nil && ctx.Err() == nil {
+				_ = client.Close()
+				r.completeFault()
+			}
 			return
 		case "respond":
-			if !drainRelayBody(req.Body) || rule.Response.write(client, req) != nil {
+			if !drainRelayBody(req.Body) || r.writeResponse(client, req, rule.Response) != nil {
 				return
 			}
-			r.completeFault()
 			if req.Close {
 				return
 			}
@@ -381,7 +388,11 @@ func (r *relay) serve(ctx context.Context, x *executor, client net.Conn) {
 				return
 			}
 		} else {
-			if !drainRelayBody(reply.Body) {
+			if rule.Mode == "drop_reply" && req.Method == http.MethodPost && req.URL.Path == "/v1/session/join" {
+				if !drainJoinRotation(reply) {
+					return
+				}
+			} else if !drainRelayBody(reply.Body) {
 				return
 			}
 			switch rule.Mode {
@@ -392,16 +403,39 @@ func (r *relay) serve(ctx context.Context, x *executor, client net.Conn) {
 				}
 				return
 			case "forward_then_respond":
-				if rule.Response.write(client, req) != nil {
+				if r.writeResponse(client, req, rule.Response) != nil {
 					return
 				}
-				r.completeFault()
 			}
 		}
 		if req.Close || reply.Close {
 			return
 		}
 	}
+}
+
+// A dropped join must have committed a fresh continuity rotation to prove
+// that the next join is recovering a lost reply.
+func drainJoinRotation(reply *http.Response) bool {
+	if reply.StatusCode != http.StatusOK {
+		_ = drainRelayBody(reply.Body)
+		return false
+	}
+	data, err := io.ReadAll(io.LimitReader(reply.Body, maxHTTPBody+1))
+	if !drainRelayBody(reply.Body) || err != nil || len(data) > maxHTTPBody {
+		return false
+	}
+	var result struct {
+		Operation, Status, Code string
+		Replayed                bool
+		Data                    struct {
+			Intent  struct{ State string }
+			Session struct{ Incarnation int }
+		}
+	}
+	return json.Unmarshal(data, &result) == nil &&
+		result.Operation == "session.join" && result.Status == "ok" && result.Code == "ok" && !result.Replayed &&
+		result.Data.Intent.State == "joined" && result.Data.Session.Incarnation > 1
 }
 
 func drainRelayBody(body io.ReadCloser) bool {
@@ -434,13 +468,14 @@ func (response relayResponse) valid() bool {
 	return forms == 1 && (response.BodyBytes == nil || *response.BodyBytes >= 0)
 }
 
-func (response relayResponse) write(client io.Writer, req *http.Request) error {
+func (r *relay) writeResponse(client io.Writer, req *http.Request, response relayResponse) error {
 	header := make(http.Header)
 	for name, value := range response.Headers {
 		header.Set(name, value)
 	}
 	var body io.Reader
 	var size int64
+	complete := sync.OnceFunc(r.completeFault)
 	switch {
 	case response.Body != nil:
 		body, size = bytes.NewReader(response.Body), int64(len(response.Body))
@@ -452,7 +487,13 @@ func (response relayResponse) write(client io.Writer, req *http.Request) error {
 		body, size = bytes.NewReader(data), int64(len(data))
 	default:
 		size = *response.BodyBytes
-		body = io.LimitReader(relayXReader{}, size)
+		generated := &relayXReader{}
+		if size > relayCLIReadLimit {
+			// With a positive Content-Length, Response.Write sends the headers
+			// before reading the body. The CLI may close as soon as it sees them.
+			generated.onFirstRead = complete
+		}
+		body = io.LimitReader(generated, size)
 	}
 	header.Del("Content-Length")
 	reply := http.Response{
@@ -462,12 +503,17 @@ func (response relayResponse) write(client io.Writer, req *http.Request) error {
 	if err := reply.Write(client); err != nil {
 		return errors.New("relay: cannot write response")
 	}
+	complete()
 	return nil
 }
 
-type relayXReader struct{}
+type relayXReader struct{ onFirstRead func() }
 
-func (relayXReader) Read(p []byte) (int, error) {
+func (r *relayXReader) Read(p []byte) (int, error) {
+	if r.onFirstRead != nil {
+		r.onFirstRead()
+		r.onFirstRead = nil
+	}
 	for i := range p {
 		p[i] = 'x'
 	}

@@ -288,7 +288,10 @@ func rotationJoin(s *stubServer) http.HandlerFunc {
 		join.Committed = rotation.byConversation[join.Conversation].Committed + 1
 		rotation.byConversation[join.Conversation] = join.rotationEvidence
 		rotation.Unlock()
-		writeHTTP(w, 200, ok("stub.rotation", nil))
+		writeHTTP(w, 200, ok(bearerJoinOp, map[string]any{
+			"intent":  map[string]string{"state": "joined"},
+			"session": map[string]int{"incarnation": join.Incarnation + 1},
+		}))
 	}
 }
 

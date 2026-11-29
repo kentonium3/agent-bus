@@ -41,7 +41,7 @@ type relayProbe struct {
 	commits atomic.Int64
 }
 
-func newRelayProbe(t *testing.T, lateCert, badUpstream bool) *relayProbe {
+func newRelayProbe(t *testing.T, lateCert, badUpstream bool, handlers ...http.HandlerFunc) *relayProbe {
 	t.Helper()
 	p := &relayProbe{}
 	pair, ca := testCertificates(t)
@@ -78,6 +78,10 @@ func newRelayProbe(t *testing.T, lateCert, badUpstream bool) *relayProbe {
 			return
 		}
 		p.commits.Add(1)
+		if len(handlers) != 0 {
+			handlers[0](w, req)
+			return
+		}
 		w.Header().Set("X-Upstream", "present")
 		w.WriteHeader(http.StatusCreated)
 		_, _ = io.WriteString(w, "upstream reply")
@@ -352,6 +356,70 @@ func TestRelayUncompletedDrops(t *testing.T) {
 	}
 }
 
+func TestRelayDroppedJoinRequiresRotation(t *testing.T) {
+	const path = "/v1/session/join"
+	const rotation = `{"operation":"session.join","status":"ok","code":"ok","data":{"intent":{"state":"joined"},"session":{"incarnation":2}}}`
+	for _, tc := range []struct {
+		name   string
+		status int
+		body   string
+		fail   bool
+	}{
+		{"refused", http.StatusUnauthorized, `{"code":"unauthenticated"}`, true},
+		{"ordinary join", http.StatusOK, `{"operation":"session.join","status":"ok","code":"ok","data":{"intent":{"state":"awaiting_acknowledgement"},"session":null}}`, true},
+		{"replayed rotation", http.StatusOK, strings.TrimSuffix(rotation, "}") + `,"replayed":true}`, true},
+		{"fresh rotation", http.StatusOK, rotation, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var attempt atomic.Int32
+			p := newRelayProbe(t, false, false, func(w http.ResponseWriter, _ *http.Request) {
+				if attempt.Add(1) == 1 {
+					w.WriteHeader(tc.status)
+					_, _ = io.WriteString(w, tc.body)
+					return
+				}
+				_, _ = io.WriteString(w, rotation)
+			})
+			if err := p.action(t, "relay", `{"mode":"drop_reply","times":1,"match":{"method":"POST","path":"/v1/session/join"}}`); err != nil {
+				t.Fatal(err)
+			}
+			conn := p.rawClient(t)
+			if _, err := fmt.Fprintf(conn, "POST %s HTTP/1.1\r\nHost: bus.example.test:8443\r\nContent-Length: 0\r\n\r\n", path); err != nil {
+				t.Fatal(err)
+			}
+			if err := readRelayEOF(conn); err != nil {
+				t.Fatal(err)
+			}
+			res, err := p.client(t).Post(origin+path, "application/json", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			body, err := io.ReadAll(res.Body)
+			_ = res.Body.Close()
+			if err != nil || res.StatusCode != http.StatusOK || string(body) != rotation {
+				t.Fatal("expected a successful second join after the drop")
+			}
+			p.checkCleanup(t, tc.fail)
+		})
+	}
+}
+
+func (p *relayProbe) checkCleanup(t *testing.T, wantIncomplete bool) {
+	t.Helper()
+	cleanups := p.x.takeCleanups()
+	if len(cleanups) != 1 {
+		t.Fatalf("expected one relay cleanup, got %d", len(cleanups))
+	}
+	err := cleanups[0]()
+	if wantIncomplete {
+		if err == nil || err.Error() != "relay: 1 armed faults did not complete" {
+			t.Fatalf("expected one incomplete relay fault, got %v", err)
+		}
+	} else if err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestRelayRespondDoesNotForward(t *testing.T) {
 	p := newRelayProbe(t, false, false)
 	p.arm(t, "respond", `,"response":{"status":403,"body":{"code":"denied"}}`)
@@ -392,6 +460,34 @@ func TestRelayForwardThenRespond(t *testing.T) {
 	}
 }
 
+func TestRelayOversizedResponseCompletesAtHeaders(t *testing.T) {
+	for _, mode := range []string{"respond", "forward_then_respond"} {
+		t.Run(mode, func(t *testing.T) {
+			p := newRelayProbe(t, false, false)
+			p.arm(t, mode, `,"response":{"status":200,"body_bytes":4194305}`)
+			// An unbuffered pipe guarantees the response body write fails when
+			// the client closes immediately after the headers.
+			client, relayConn := net.Pipe()
+			t.Cleanup(func() { _ = client.Close() })
+			if err := client.SetDeadline(time.Now().Add(2 * time.Second)); err != nil {
+				t.Fatal(err)
+			}
+			p.state.active.Go(func() { p.state.serve(t.Context(), p.x, relayConn) })
+			writeRelayRequest(t, client, 0, "")
+			reply, err := http.ReadResponse(bufio.NewReader(client), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if reply.StatusCode != 200 || reply.ContentLength != 4194305 {
+				t.Fatalf("expected oversized response headers, got status %d length %d", reply.StatusCode, reply.ContentLength)
+			}
+			_ = client.Close()
+			p.state.active.Wait()
+			p.checkCleanup(t, false)
+		})
+	}
+}
+
 func TestRelayMatchIdempotencyKeyPresent(t *testing.T) {
 	p := newRelayProbe(t, false, false)
 	if err := p.action(t, "relay", `{"mode":"drop_reply","times":1,"match":{"method":"POST","path":"/v1/message/send","idempotency_key":"present"}}`); err != nil {
@@ -417,6 +513,33 @@ func TestRelayHoldThenDrop(t *testing.T) {
 	err := readRelayEOF(conn)
 	if elapsed := time.Since(start); err != nil || elapsed < 200*time.Millisecond || elapsed > 2*time.Second || p.commits.Load() != 0 {
 		t.Fatalf("expected a delayed close without forwarding: elapsed=%v err=%v", elapsed, err)
+	}
+	p.checkCleanup(t, false)
+}
+
+func TestRelayCleanupRejectsInterruptedHold(t *testing.T) {
+	p := newRelayProbe(t, false, false)
+	p.arm(t, "hold_then_drop", `,"release_after_seconds":3`)
+	conn := p.rawClient(t)
+	writeRelayRequest(t, conn, 0, "")
+	p.waitForRequests(t, 1)
+	p.checkCleanup(t, true)
+}
+
+func (p *relayProbe) waitForRequests(t *testing.T, want int) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		p.state.mu.Lock()
+		requests := p.state.requests
+		p.state.mu.Unlock()
+		if requests == want {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("relay decoded %d requests, want %d", requests, want)
+		}
+		time.Sleep(time.Millisecond)
 	}
 }
 
@@ -601,7 +724,11 @@ func TestRelayAssertCountsConnectionsWithoutRequests(t *testing.T) {
 	if err := p.action(t, "relay_assert", `{"requests":0}`); err != nil {
 		t.Fatalf("a TLS handshake alone should leave zero decoded requests: %v", err)
 	}
-	err := p.action(t, "relay_assert", `{"requests":0,"connections":0}`)
+	err := p.action(t, "relay_assert", `{"requests":0,"connection":0}`)
+	if err == nil || err.Error() != "relay_assert: unknown argument" {
+		t.Fatalf("singular connection bypassed the no-connection check: %v", err)
+	}
+	err = p.action(t, "relay_assert", `{"requests":0,"connections":0}`)
 	if err == nil || err.Error() != "relay_assert: accepted 1 connections, expected 0" {
 		t.Fatalf("TLS handshake bypassed the no-connection check: %v", err)
 	}
@@ -613,6 +740,27 @@ func TestRelayAssertCountsConnectionsWithoutRequests(t *testing.T) {
 		if err == nil || err.Error() != "relay_assert: invalid connection count" {
 			t.Errorf("accepted invalid connection count %s: %v", count, err)
 		}
+	}
+}
+
+func TestRelayAssertSchemaRejectsUnknownArgument(t *testing.T) {
+	pkg, findings := load.Load(filepath.Join("..", "..", "..", "docs", "design", "slice-1-contracts"))
+	if len(findings) != 0 {
+		t.Fatalf("load slice-1 package: %+v", findings)
+	}
+	schema, err := load.NewCompiler(pkg).Compile("urn:agent-bus:contract:vector:1#/$defs/harness_step")
+	if err != nil {
+		t.Fatal(err)
+	}
+	step := map[string]any{"harness": map[string]any{"action": "relay_assert"}}
+	harness := step["harness"].(map[string]any)
+	harness["args"] = map[string]any{"requests": 0, "connections": 0}
+	if err := schema.Validate(step); err != nil {
+		t.Fatalf("schema rejected valid relay_assert: %v", err)
+	}
+	harness["args"] = map[string]any{"requests": 0, "connection": 0}
+	if err := schema.Validate(step); err == nil {
+		t.Fatal("schema accepted singular connection")
 	}
 }
 
@@ -783,17 +931,7 @@ func TestRelayReplySignalsOnlyOwningCLI(t *testing.T) {
 		result, err := run("client-b")
 		bDone <- cliOutcome{result, err}
 	}()
-	deadline := time.Now().Add(3 * time.Second)
-	for p.state.pendingFaults() != 0 {
-		select {
-		case b := <-bDone:
-			t.Fatalf("client B exited before reaching the hold: %+v", b)
-		case <-time.After(10 * time.Millisecond):
-			if time.Now().After(deadline) {
-				t.Fatal("client B did not reach the hold")
-			}
-		}
-	}
+	p.waitForRequests(t, 1)
 	p.arm(t, "hold_reply", "")
 	a, err := run("client-a")
 	if err != nil || !a.Killed {
