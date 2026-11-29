@@ -455,6 +455,8 @@ Unless stated, tests live in `internal/contracttest/gates/frozen_ids_test.go`.
 
 ## Notes
 
+- U2 ruling (orchestrator, 2026-11-29, agreed between the two missions on the bus): whichever mission merges second adds any new frozen vector id (mission A adds `id-register-other-bearer`, lead-approved CR-5) to `internal/contracttest/gates/testdata/frozen-vector-ids.txt` and updates the freeze.md count. Code in this mission never hard-codes 213 or 209; counts come from the list. Where this file names 213 or 209, read it as "the count in the list at the time".
+  This supersedes the stop-and-report on a changed id count elsewhere in this file: if this mission merges second, add the new id(s) and update the count instead. `join-one-live-session` already exists in the frozen package (mission A changes its steps, not its id); the new id expected from mission A is `id-register-other-bearer`.
 - Post-plan round 2, lead ruling 2026-11-29: item 16 (CLOSED with requirements): the
   same-count rename must identify both ids (AC-4); OI-57 needs a sourced reason or a
   recorded deferral (AC-12); the C17 row waits for WP07 (AC-13). All three are criteria

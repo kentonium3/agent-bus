@@ -145,6 +145,7 @@ disposition, listed in the PR.
   slice 1's one supported platform is Linux.
 - A stricter C17 check exposes a frozen vector: the vector is fixed as a recorded
   contract change, with its reason, reported to the lead.
+  Amended 2026-11-29 (lead ruling): an exposed vector is not edited by WP07; WP07 stops and reports it to the lead, who approves any vector change first.
 
 ## Requirements *(mandatory)*
 
@@ -164,7 +165,7 @@ disposition, listed in the PR.
 | FR-010 | Stub server in the test tree | As the implementer, I want a stub target, built only from test code and never shipped, that answers a handful of vectors so the harness can be exercised before the product binary exists. | High | Open | [build] | no — its vectors must pass and a deliberately broken stub answer must fail |
 | FR-011 | Envelope literals (C17) | As a contract author, I want the envelope schema to accept only the literal `replayed: true` (or the member absent) and `retry_after_seconds` only on `busy`, so forbidden envelopes fail validation. | High | Open | [build] | no — seeded defects must each produce a finding |
 | FR-012 | One success status per operation (C17) | As a contract author, I want the catalogue's semantic check to require each operation's single `ok` HTTP status from the Transport table, so 200 and 201 are not interchangeable. | High | Open | [build] | no — a seeded wrong status produces a finding |
-| FR-013 | Vector fixes recorded (C17) | As the lead, I want every frozen vector the stricter checks expose fixed, each listed with its reason as a contract change. | High | Open | [build] | yes — if none is exposed the list is empty; paired with the FR-011 and FR-012 seeded-defect tests |
+| FR-013 | Vector fixes recorded (C17) | As the lead, I want every frozen vector the stricter checks expose fixed, each listed with its reason as a contract change. | High | Open | [build] | yes — if none is exposed the list is empty; paired with the FR-011 and FR-012 seeded-defect tests. Amended 2026-11-29 (lead ruling): an exposed vector is not edited by WP07; WP07 stops and reports it to the lead, who approves any vector change first. |
 | FR-014 | Frozen vector id list (C15) | As a reviewer, I want a committed list of the frozen vector ids and a test that fails when the package's ids differ from it, including a vector and its index row removed together. | High | Open | [build] | no — removing a vector in a temp copy fails the test |
 | FR-015 | Note N2 | As a test author, I want the README to say the OI-44 exemption applies only to the variable `menu.choice`. | Low | Open | [build] | no — text check |
 | FR-016 | Note N3 | As a test author, I want the README to state that `fake_provider_assert` checks the provider started by the most recent `fake_provider` action, matching `cl-install-conversation`'s order. | Low | Open | [build] | no — the fake provider self-test asserts against the second of two providers |

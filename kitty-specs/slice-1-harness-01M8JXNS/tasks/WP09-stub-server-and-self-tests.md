@@ -505,6 +505,7 @@ Shared helpers WP10/WP11 may call (names fixed): `writeEnvelope`, `ok`, `refused
 
 ## Notes
 
+- E1 note (orchestrator, 2026-11-29): WP10 measures the whole self-test budget (NFR-001); build each test binary once per package (TestMain or `sync.Once`), never per test.
 - R2-15 (post-plan round 2, lead ruling 2026-11-29: item R2-15): slice 1 supports Linux only;
   on Windows the stub test checks "no false pass" (`cl-run` `pending` `os:windows`).
 - Report coverage (post-plan round 2, lead ruling 2026-11-29: item R2-new, shared with WP10):

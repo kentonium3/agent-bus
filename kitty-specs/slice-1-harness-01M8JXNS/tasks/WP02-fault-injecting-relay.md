@@ -479,6 +479,7 @@ quoted failing in the review evidence.
 
 ## Notes
 
+- E1 note (orchestrator, 2026-11-29): WP10 measures the whole self-test budget (NFR-001); build each test binary once per package (TestMain or `sync.Once`), never per test.
 - R2 item 5 (relay startup) is closed by T007 (bound listener kept, certificate on first
   handshake, upstream verified, external pass-through kept). (post-plan round 2, lead
   ruling 2026-11-29: item 5, closed)

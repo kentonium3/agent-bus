@@ -448,6 +448,7 @@ AC-14. On Windows the stub tests either give the Linux outcomes or report the ro
 
 ## Notes
 
+- E1 note (orchestrator, 2026-11-29): WP10 measures the whole self-test budget (NFR-001); build each test binary once per package (TestMain or `sync.Once`), never per test.
 - Deviation from the plan wording (recorded for the lead): plan and round-2 item 12 say
   "the harness records each background CLI process's start and exit". WP11 owns no runner
   production file, and adding interval capture to `run/cli.go` would edit WP02's file.

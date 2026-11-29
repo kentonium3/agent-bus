@@ -356,3 +356,18 @@ change approved: they only tighten what the vector checks". WP04 again owns
 `channel_nonce` and the two `channel_candidate_assert` steps (absent before the replay,
 nonce and owner-only after it) into that vector; WP08 records the approval in its
 freeze.md section. This supersedes the sentence above saying WP04 no longer edits it.
+
+Rulings (orchestrator, 2026-11-29) on the analysis findings:
+
+- D1 (review tier): resolved by the phase-4 brief, which names Claude Sonnet as the per-WP
+  reviewer for Codex standard-tier implementation; charter section 5 places Claude Sonnet
+  and Codex standard tier at the same (medium) tier. No lead question needed.
+- U2 (frozen-id update owner): assigned by agreement between the two missions on the bus
+  (2026-11-29). Whichever mission merges second adds any new frozen vector id (mission A
+  adds `id-register-other-bearer`, lead-approved CR-5) to
+  `internal/contracttest/gates/testdata/frozen-vector-ids.txt` and updates the freeze.md
+  count. Mission B code never hard-codes 213 or 209; counts come from the list.
+- E1 (self-test time): note only. WP10 measures the whole self-test budget; WP02, WP03,
+  WP04, WP09 and WP11 build their test binaries once per package (TestMain or `sync.Once`).
+- I2: spec.md FR-013 and the C17 edge case carry a dated amendment sentence.
+- U1, I3, I4, U3, I5: accepted as low; no change.

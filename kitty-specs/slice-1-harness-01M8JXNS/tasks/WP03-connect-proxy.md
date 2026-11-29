@@ -290,6 +290,7 @@ part's preflight case, and hold the positive and negative controls.
 
 ## Notes
 
+- E1 note (orchestrator, 2026-11-29): WP10 measures the whole self-test budget (NFR-001); build each test binary once per package (TestMain or `sync.Once`), never per test.
 - No post-plan round-2 items apply to WP03.
 - The frozen `cli-proxy` vector needs the real `message read` command and the `team_cli`
   setup, so it is not run here; WP10's conformance run grades it. Here the

@@ -530,6 +530,8 @@ carries the numbers.
 
 ## Notes
 
+- U2 ruling (orchestrator, 2026-11-29, agreed between the two missions on the bus): whichever mission merges second adds any new frozen vector id (mission A adds `id-register-other-bearer`, lead-approved CR-5) to `internal/contracttest/gates/testdata/frozen-vector-ids.txt` and updates the freeze.md count. Code in this mission never hard-codes 213 or 209; counts come from the list. Where this file names 213 or 209, read it as "the count in the list at the time".
+  This supersedes the stop-and-report on a changed id count elsewhere in this file: if this mission merges second, add the new id(s) and update the count instead. `join-one-live-session` already exists in the frozen package (mission A changes its steps, not its id); the new id expected from mission A is `id-register-other-bearer`.
 - **Platform scope** (post-plan round 2, lead ruling 2026-11-29: item 15 - NOTE): on
   Windows the pass set excludes `cl-run` (pending `os:windows`, timed SIGTERM; see
   `vectors/cli-local.json` ~line 397); slice 1 supports Linux only. The exact

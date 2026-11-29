@@ -574,6 +574,7 @@ and grade the `Report` by vector id.
 
 ## Notes
 
+- E1 note (orchestrator, 2026-11-29): WP10 measures the whole self-test budget (NFR-001); build each test binary once per package (TestMain or `sync.Once`), never per test.
 - `vectors/cli-recovery.json`: WP04 edits `rec-ack-nonce-lost` only, with the three edits
   in T022 step 4 (lead approval, 2026-11-29: "rec-ack-nonce-lost change approved: they
   only tighten what the vector checks"). Amended after finalize on 2026-11-29; this
