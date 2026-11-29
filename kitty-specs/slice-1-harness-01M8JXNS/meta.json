@@ -1,0 +1,21 @@
+{
+  "create_return_branch": "feat/slice-1-harness",
+  "created_at": "2026-11-29T05:50:32.732540+00:00",
+  "flattened": false,
+  "friendly_name": "Slice 1 contract-test harness",
+  "mid8": "01M8JXNS",
+  "mission_base_sha": "d78849d768b8927f6a5d2dba83ccabb72cae3d35",
+  "mission_branch": "kitty/mission-slice-1-harness-01M8JXNS",
+  "mission_id": "01M8JXNSRDE9Q2N8MBFJPWQH93",
+  "mission_number": null,
+  "mission_slug": "slice-1-harness-01M8JXNS",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "Phase 4 builds the slice-1 walking skeleton. The contract-test runner already validates the frozen package and runs simple vectors, but every vector that needs the relay, proxy, fake provider, provider double or stopped-store access is still reported pending. This mission builds those harness parts with negative self-tests, a test-only stub server, tightens the envelope and catalogue checks (agent-bus#4), adds a frozen vector id list (C15) and documents the remaining README and vector notes, so the product binary can be measured against every CI vector.",
+  "purpose_tldr": "Build the contract-test harness so every slice-1 CI vector can run against a target, and close the runner items left from the freeze.",
+  "slug": "slice-1-harness-01M8JXNS",
+  "target_branch": "feat/slice-1-harness",
+  "topology": "single_branch",
+  "topology_settled": false,
+  "topology_source": "default"
+}
