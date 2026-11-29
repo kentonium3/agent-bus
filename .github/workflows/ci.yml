@@ -39,6 +39,8 @@ jobs:
         run: go test -count=1 -run '^TestCommandDoesNotImportStoppedStore$' ./internal/storage/stoppedstore
       - name: Validate slice-1 contracts
         run: go run ./cmd/contract-test validate docs/design/slice-1-contracts
+      - name: Validate slice-5 contracts
+        run: go run ./cmd/contract-test validate docs/design/slice-5-contracts
       - name: Validate slice-4 contracts (deferred)
         run: go run ./cmd/contract-test validate --deferred docs/design/slice-4-contracts
       - name: Check repository hygiene
@@ -85,6 +87,9 @@ jobs:
       - name: Vector gate (require zero harness gaps)
         shell: bash
         run: set -o pipefail; go run ./internal/buildgate/vectorgate --bin bin/agent-bus --select all-ci --require-zero-gaps docs/design/slice-1-contracts | tee "$RUNNER_TEMP/vectorgate.txt"
+      - name: Vector gate, slice 5 (require zero harness gaps)
+        shell: bash
+        run: set -o pipefail; go run ./internal/buildgate/vectorgate --bin bin/agent-bus --select all-ci --require-zero-gaps docs/design/slice-5-contracts | tee "$RUNNER_TEMP/vectorgate-slice5.txt"
       - name: Vector gate summary
         if: always()
         shell: bash
@@ -93,6 +98,9 @@ jobs:
             printf '%s\n' '```'
             if [[ -f "$RUNNER_TEMP/vectorgate.txt" ]]; then
               cat "$RUNNER_TEMP/vectorgate.txt"
+            fi
+            if [[ -f "$RUNNER_TEMP/vectorgate-slice5.txt" ]]; then
+              cat "$RUNNER_TEMP/vectorgate-slice5.txt"
             fi
             printf '%s\n' '```'
           } >> "$GITHUB_STEP_SUMMARY"

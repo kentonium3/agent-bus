@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:op.work.read.request:1",
+  "title": "work.read request query, version 1",
+  "type": "object",
+  "properties": {
+    "view": {
+      "enum": [
+        "requested",
+        "assigned"
+      ]
+    }
+  },
+  "required": [
+    "view"
+  ],
+  "additionalProperties": false
+}

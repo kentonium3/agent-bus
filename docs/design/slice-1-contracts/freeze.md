@@ -199,3 +199,27 @@ codes, including `state_conflict` for a rolled-back step.
 The new vectors `cl-migrate-busy` and `cl-migrate-current` pin the offline
 lock refusal and the unchanged result for a current store after server stop.
 The package now has 216 vectors, with 212 in CI.
+
+## Phase-5 contract changes (slice-5)
+
+Slice 5 adds the [status and operations contract package](../slice-5-contracts/README.md).
+The slice-1 contract stays frozen. Slice 5 supersedes no frozen vector.
+
+| Change request | Scope | State |
+|---|---|---|
+| CR-S5-1 | Exclusive offline maintenance with `LockRoot` | Approved |
+| CR-S5-2 | In-memory status heartbeats | Approved |
+| CR-S5-3 | Credential journal, superseded by the identity epoch reset | Withdrawn |
+| CR-S5-4 | Restore retires sessions and stalls open work by rule `restore`, with `controller compact` added | Approved |
+| CR-S5-5 | Structured log lines on `controller run` stderr | Approved |
+| CR-S5-6 | Content-hash snapshot names | Approved, in the migration seam |
+| CR-S5-7 | Stored identity epoch member | Proposed for 5b |
+
+Seam check at `8df45d9f` matches the plan. `storage.LockRoot` is
+non-blocking and returns `ErrServerRunning` (`busy`, retry after 1 s) when
+held. `migrate.Step`, `Register`, `Steps`, `Validate`, `ReadFormat`,
+`Manifest` and its JSON tags, `Snapshot`, `SnapshotStore`, `Migrate`,
+`MigrateContext`, `Result`, `AppliedStep`, `Families` and `api.Migrate`
+match the planned signatures and types. The snapshot basename is
+`store-f<format>-g<generation>-<sha256[:12]>.db` with a matching
+`<name>.manifest.json`. `storage.CurrentFormat` is 1.
