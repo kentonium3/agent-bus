@@ -1,0 +1,184 @@
+package membership
+
+import (
+	"encoding/json"
+	"reflect"
+	"testing"
+	"time"
+
+	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/storage"
+)
+
+func readIntent(t *testing.T, s *Service, tx *storage.Tx, id string) intentRecord {
+	t.Helper()
+	r, ok, err := s.loadIntent(tx, id)
+	if err != nil || !ok {
+		t.Fatalf("intent lookup = %t, %v", ok, err)
+	}
+	return r
+}
+
+func checkDeadline(t *testing.T, s *Service, tx *storage.Tx, rule, id, deadline string, want bool) error {
+	t.Helper()
+	at, err := contract.ParseTime(deadline)
+	if err != nil {
+		return err
+	}
+	raw, ok, err := s.owned.In(tx).Get("deadlines", deadlineKey(at, rule, id))
+	if err == nil && (ok != want || ok && string(raw) != `{"schema_version":1}`) {
+		t.Fatalf("%s deadline lookup = %t, %s, want found = %t", rule, ok, raw, want)
+	}
+	return err
+}
+
+func TestCreateAgent(t *testing.T) {
+	s, store, p := joinStore(t)
+	mustView(t, store, func(tx *storage.Tx) error {
+		raw, ok, err := s.owned.In(tx).Get("agents", []any{p.AgentID})
+		if err != nil || !ok {
+			t.Fatalf("agent lookup = %t, %v", ok, err)
+		}
+		for _, family := range Families() {
+			if family.Name == "membership/agents" {
+				if _, refusal := contract.Decode(raw, family.Shape); refusal != nil {
+					t.Fatalf("agent shape refusal: %#v", refusal)
+				}
+			}
+		}
+		var r agentRecord
+		if err := json.Unmarshal(raw, &r); err != nil {
+			return err
+		}
+		if r.ID != p.AgentID || !contract.ValidAgentID(r.ID) || r.Base != p.CredentialID || r.Machine != "example" ||
+			r.Provider != "codex" || r.Model != "example" || r.CapabilitiesDeclared == nil || r.Revision != 1 {
+			t.Fatalf("agent record = %#v", r)
+		}
+		return nil
+	})
+}
+
+func TestIntentDeadline(t *testing.T) {
+	for _, name := range []string{"due", "joined", "moved", "missing"} {
+		t.Run(name, func(t *testing.T) {
+			s, store, p := joinStore(t)
+			result, _ := mustJoin(t, s, store, p, 1, joinRequest("worker"))
+			id := result.Intent.ID
+			due := core.Due{Rule: core.RuleIntentDeadline, Subject: id, Deadline: exampleTime.Add(101 * time.Second)}
+			if result.Intent.Deadline != contract.FormatTime(due.Deadline) {
+				t.Fatalf("deadline = %s", result.Intent.Deadline)
+			}
+			mustView(t, store, func(tx *storage.Tx) error {
+				entries, err := s.Due(tx, due.Deadline)
+				if err == nil && (len(entries) != 1 || entries[0].Subject != id || entries[0].Rule != due.Rule) {
+					t.Fatalf("deadline entries: %v", entries)
+				}
+				return err
+			})
+			mustUpdate(t, store, due.Deadline, func(tx *storage.Tx) error {
+				r := readIntent(t, s, tx, id)
+				switch name {
+				case "joined":
+					r.State = intentJoined
+					if err := s.saveIntent(tx, &r); err != nil {
+						return err
+					}
+				case "moved":
+					next := due.Deadline.Add(time.Minute)
+					r.Deadline = contract.FormatTime(next)
+					if err := s.saveIntent(tx, &r); err != nil {
+						return err
+					}
+					if err := s.replaceDeadline(tx, due.Rule, id, nil, &next); err != nil {
+						return err
+					}
+				case "missing":
+					if err := s.owned.In(tx).Delete("join_intents", []any{id}); err != nil {
+						return err
+					}
+				}
+				return s.Apply(tx, due)
+			})
+			mustView(t, store, func(tx *storage.Tx) error {
+				if err := checkDeadline(t, s, tx, due.Rule, id, result.Intent.Deadline, false); err != nil {
+					return err
+				}
+				switch name {
+				case "due":
+					r := readIntent(t, s, tx, id)
+					if r.State != "expired" || r.LastChange != (storage.Change{By: "rule", Name: due.Rule}) {
+						t.Fatalf("expired record: %#v", r)
+					}
+				case "joined":
+					if r := readIntent(t, s, tx, id); r.State != intentJoined || r.Revision != 2 {
+						t.Fatalf("touched terminal intent: %#v", r)
+					}
+				case "moved":
+					r := readIntent(t, s, tx, id)
+					if r.State != intentAck || r.Revision != 2 {
+						t.Fatalf("touched moved intent: %#v", r)
+					}
+					return checkDeadline(t, s, tx, due.Rule, id, r.Deadline, true)
+				}
+				return nil
+			})
+		})
+	}
+}
+
+func TestConversationOfIntent(t *testing.T) {
+	s, store, p := joinStore(t)
+	r, _ := mustJoin(t, s, store, p, 1, joinRequest(""))
+	if r.Intent.Deadline != contract.FormatTime(exampleTime.Add(1801*time.Second)) {
+		t.Fatalf("default deadline = %s", r.Intent.Deadline)
+	}
+	before := generation(t, store)
+	mustView(t, store, func(tx *storage.Tx) error {
+		agent, conversation, ok, err := s.ConversationOfIntent(tx, r.Intent.ID)
+		if err != nil || !ok || agent != p.AgentID || conversation != exampleConversation {
+			t.Fatalf("intent conversation = (%q, %q, %t, %v)", agent, conversation, ok, err)
+		}
+		agent, conversation, ok, err = s.ConversationOfIntent(tx, exampleID('j', 1))
+		if err != nil || ok || agent != "" || conversation != "" {
+			t.Fatalf("unknown intent conversation = (%q, %q, %t, %v)", agent, conversation, ok, err)
+		}
+		return nil
+	})
+	if generation(t, store) != before {
+		t.Fatal("conversation lookup wrote to the store")
+	}
+}
+
+func TestApproveIntent(t *testing.T) {
+	s, store, p := joinStore(t)
+	r, _ := mustJoin(t, s, store, p, 1, joinRequest("lead"))
+	var view core.IntentView
+	mustUpdate(t, store, exampleTime.Add(2*time.Second), func(tx *storage.Tx) error {
+		var err error
+		view, err = s.ApproveIntent(tx, exampleProject, r.Intent.ID, exampleID('p', 1))
+		return err
+	})
+	before := generation(t, store)
+	mustUpdate(t, store, exampleTime.Add(3*time.Second), func(tx *storage.Tx) error {
+		stored := readIntent(t, s, tx, r.Intent.ID)
+		again, err := s.ApproveIntent(tx, exampleProject, r.Intent.ID, exampleID('p', 2))
+		if err != nil || !reflect.DeepEqual(again, view) || !reflect.DeepEqual(stored.view(), view) || stored.State != intentAck ||
+			stored.PresentedDigest == nil || *stored.PresentedDigest != exampleJoinHash ||
+			stored.Approval == nil || *stored.Approval != exampleID('p', 1) {
+			t.Fatalf("approved intent: %#v, %#v, %v", stored, again, err)
+		}
+		read, ok, err := s.Intent(tx, exampleProject, stored.ID)
+		if err != nil || !ok || !reflect.DeepEqual(read, view) {
+			t.Fatalf("read intent: %#v, %t, %v", read, ok, err)
+		}
+		_, ok, err = s.Intent(tx, "other-project", stored.ID)
+		if err != nil || ok {
+			t.Fatalf("other project's intent: %t, %v", ok, err)
+		}
+		return nil
+	})
+	if generation(t, store) != before {
+		t.Fatal("idempotent approval or intent lookup wrote to the store")
+	}
+}

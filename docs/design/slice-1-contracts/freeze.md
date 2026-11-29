@@ -162,6 +162,9 @@ the two harness limits above.
 | CR-3 | Policy cache | Option (a) stores expiry policy per conversation and logs a fallback to the state-machine defaults. Follow-up: kentonium3/agent-bus#10. | A replacement attach process needs timers before it can read current policy. |
 | CR-4 | Roster idle time | Keep `idle_since` in memory and reset it at restart. | The frozen session record has no durable idle timestamp. |
 | CR-5 | Identity vectors and index | `id-register-other-bearer` asserts the opaque 401 for valid operator and base bearers and checks registration uses. | Verify the registration route discloses no bearer-kind distinction. |
+| CR-6 | Choice `command` length | `$defs/choice/properties/command` maxLength rises from 300 to 400. The longest composed menu command is 324 characters (conversation 128, project 48, role 48, intent 28 plus the fixed text), so 400 leaves headroom. | The composed menu command must always fit its schema. |
+
+Implementation decision: a rejoin supersedes pending join intents in the same conversation, so a later acknowledge cannot mint a second live session. The surfaces text is silent on this and no vector contradicts it.
 
 The slice-1 vector count rises from 213 to 214 (210 CI).
 Whichever mission merges second reconciles mission B’s C15 frozen-id list.
