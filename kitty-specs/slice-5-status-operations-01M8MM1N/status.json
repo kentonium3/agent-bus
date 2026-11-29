@@ -257,6 +257,9 @@
       "last_event_id": "01M8MSY6J39TVAYBKX9F1Z19NM",
       "last_transition_at": "2026-11-29T23:23:42.531426+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "Status declarations committed; build/vet/test/windows green"
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 780999,
