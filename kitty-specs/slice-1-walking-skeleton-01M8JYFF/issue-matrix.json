@@ -13,7 +13,7 @@
       "wp": null
     },
     "#10": {
-      "evidence_ref": "https://github.com/kentonium3/agent-bus/issues/10 (CR-3 follow-up, slice 2; lead ruling 2026-11-29)",
+      "evidence_ref": "Follow-up: kentonium3/agent-bus#10 (CR-3, slice 2; lead ruling 2026-11-29)",
       "fr": null,
       "nfr": null,
       "repo": null,
