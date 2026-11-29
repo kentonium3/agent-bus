@@ -72,6 +72,18 @@
       "verdict": "not-applicable",
       "wp": null
     },
+    "#16": {
+      "evidence_ref": "Bare '#16' in the mission artifacts is a post-plan review finding number ('round 1/2 #16', 'R1 #16'), not a GitHub issue; the findings are dispositioned in plan.md's review-round sections.",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "Not an issue: post-plan review finding number",
+      "verdict": "not-applicable",
+      "wp": null
+    },
     "#17": {
       "evidence_ref": "Row generated from spec.md text 'round 1 #17', a post-plan review finding number, not a GitHub issue; finding 17 (scope counts) is fixed in the plan's round-1 section.",
       "fr": null,
