@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:cli.controller.snapshot.response:1",
+  "title": "controller.snapshot cli result",
+  "allOf": [
+    {"$ref": "urn:agent-bus:contract:envelope:1"},
+    {
+      "properties": {
+        "operation": {"const": "controller.snapshot"},
+        "code": {
+          "enum": ["ok", "state_conflict", "unauthenticated", "forbidden", "request_invalid", "request_too_large", "version_unsupported", "method_not_allowed", "internal_error", "usage_invalid", "response_invalid"]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {"code": {"enum": ["usage_invalid", "response_invalid"]}},
+        "required": ["code"]
+      },
+      "then": {"properties": {"data": {"type": "null"}}},
+      "else": {"$ref": "urn:agent-bus:contract:op.controller.snapshot.response:1"}
+    }
+  ]
+}

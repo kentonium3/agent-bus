@@ -309,7 +309,7 @@ WP17 implements these additions. The existing `server_start`, `server_stop`,
 | Action | Arguments | Effect |
 |---|---|---|
 | `counter_wait` | `counter`, `at_least` (non-negative integer), optional `timeout_seconds` (default 30 s, maximum 120 s) | Poll operator status every 250 ms until the named counter reaches the threshold. |
-| `snapshot_inspect` | `snapshot` (variable name), `expect_manifest` (object), `into` (variable name) | Locate and check the snapshot and its manifest, and bind the inspected result. |
+| `snapshot_inspect` | `snapshot` (variable name), `expect_manifest` (object), `into` (variable name) | Locate and check the snapshot and its manifest, and bind the inspected result. The bound result also carries `sha256_12`, the first 12 lowercase hex characters of the snapshot's sha256, exactly the prefix in `store-f<N>-g<G>-<hash12>.db`. |
 | `file_inspect` | `path_var`, `expect` with optional `exists`, `owner_only`, `size_less_than_var`, `sha256_var` | Check existence, owner-only mode, size against a bound size, or SHA-256, binding an unbound digest variable or comparing a bound one. |
 | `log_capture` | `into`, `validate_schema` fixed to `urn:agent-bus:contract:local.log-line:1`, `forbid_markers` (variable names), optional `events_in_order` | Check every non-empty captured stderr line against the schema and forbid the bound marker values. When supplied, require the named events in that order. |
 | `file_mutate` | `op`, exactly one of `path` or `path_var`, plus the operation arguments below | Alter a fixture file with the server stopped. Every path, including a resolved variable and a destination, must be root-relative and remain inside the bus root. |
