@@ -164,6 +164,7 @@ func TestProvider(t *testing.T) {
 		{"TestWakeCommandIdentity", testWakeCommandIdentity},
 		{"TestAttachRestart", testProviderRestart},
 		{"TestWakeArgsAgainstIndependentConversation", testWakeArgsAgainstIndependentConversation},
+		{"TestProviderReusesConversationBinding", testProviderReusesConversationBinding},
 		{"TestReadAttemptChannelNonce", testAttemptNonce},
 		{"TestChannelCandidateReplayOrder", testCandidateReplayOrder},
 		{"TestChannelCandidateNegative", testCandidateNegative},
@@ -233,6 +234,18 @@ func TestInstallProviderPrivateCopy(t *testing.T) {
 func TestProviderProgramName(t *testing.T) {
 	if providerProgramName("windows") != "provider.exe" || providerProgramName("linux") != "provider" {
 		t.Fatal("unexpected platform launcher name")
+	}
+}
+
+func TestProviderProgramSeed(t *testing.T) {
+	x := providerTestExecutor(t, providerBinaries{})
+	closeRelay, err := x.setupTarget(Options{Server: "https://127.0.0.1:1", ListenHost: "127.0.0.1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(closeRelay)
+	if got, want := x.vars.storedString("provider.program"), x.providerPath(); got != want {
+		t.Fatalf("initial provider.program = %q, want %q", got, want)
 	}
 }
 
@@ -453,6 +466,33 @@ func testWakeArgsAgainstIndependentConversation(t *testing.T, bins providerBinar
 		providerRun(t, bins, preset, []providerStep{configure, rewrite, start, configure, assert},
 			"/vectors/0/steps/4: fake_provider_assert: wake_config_args differs")
 	})
+}
+
+func testProviderReusesConversationBinding(t *testing.T, bins providerBinaries) {
+	// The fixture's install response is "ok". Use that same value for the
+	// first conversation so an independent capture only changes its source.
+	const first = "ok"
+	for _, tc := range []struct {
+		name             string
+		capture          bool
+		wantConversation string
+	}{
+		{"provider default refreshes", false, providerConversation},
+		{"install capture survives", true, first},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			configure := providerConfigure(providerConversation, false)
+			if tc.capture {
+				configure["expect"].(providerStep)["bind"] = map[string]string{"": "wake.conv"}
+			}
+			check := providerCheck("wake.nonce")
+			check["cli"].(providerStep)["argv"].([]string)[11] = tc.wantConversation
+			providerRun(t, bins, nil, []providerStep{
+				providerConfigure(first, false), providerStart(first, "wake", "consent_pending"),
+				configure, providerStart(providerConversation, "wake", "consented"), check,
+			}, "")
+		})
+	}
 }
 
 func checkProviderProcesses(t *testing.T, path string, absent bool) [][]string {

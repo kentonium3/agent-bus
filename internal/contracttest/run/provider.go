@@ -467,7 +467,7 @@ func (p *providerInstance) start(ctx context.Context, x *executor, control fakep
 			}
 			configured = true
 			if control.Op == "start" {
-				x.vars.bindDefault(p.into+".conv", match.Value{V: event.Args[2]})
+				x.vars.bindProviderDefault(p.into+".conv", match.Value{V: event.Args[2]})
 			}
 			if control.Mode == "consent_pending" {
 				return nil
