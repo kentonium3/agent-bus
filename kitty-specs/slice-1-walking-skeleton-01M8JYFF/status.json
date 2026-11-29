@@ -168,7 +168,8 @@
       "model": "__resolved_model_absent__",
       "notes": [
         "Join flow, acknowledge guards, mint, rejoin, intent deadline; 760 prod lines; vet/gofmt/go test ./... exit 0 (loopback outside sandbox)",
-        "CR-6 fix: command maxLength 400, freeze.md rows, max-length tests; vet/test/validate exit 0"
+        "CR-6 fix: command maxLength 400, freeze.md rows, max-length tests; vet/test/validate exit 0",
+        "Review passed (Claude Sonnet 5.5, 2026-11-29): CR-6 verified (schema 400, freeze row, tests, rules.go mirror sanctioned); notes: rejoin supersession documented"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
