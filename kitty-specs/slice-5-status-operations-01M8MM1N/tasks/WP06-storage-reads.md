@@ -9,14 +9,17 @@ requirement_refs:
 - FR-015
 planning_base_branch: feat/slice-5-status-operations
 merge_target_branch: feat/slice-5-status-operations
-branch_strategy: Planning artifacts for this mission were generated on feat/slice-5-status-operations. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes
-  must merge back into feat/slice-5-status-operations unless the human explicitly redirects the landing branch.
+branch_strategy: Planning artifacts for this mission were generated on feat/slice-5-status-operations. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/slice-5-status-operations unless the human explicitly redirects the landing branch.
+base_branch: kitty/mission-slice-5-status-operations-01M8MM1N
+base_commit: d20be8df8f084f9478fbe5a28b69402f79618a30
+created_at: '2026-11-29T23:09:25.711495+00:00'
 subtasks:
 - T024
 - T025
 - T026
 - T027
 - T028
+agent: codex
 history: []
 agent_profile: implementer-ivan
 authoritative_surface: internal/storage/
@@ -44,7 +47,6 @@ owned_files:
 role: implementer
 tags: []
 tracker_refs: []
-agent: codex
 ---
 
 # WP06: storage: inspection, receipts, migration journal read, rule capture, install-to-migrate import edge
