@@ -1,0 +1,157 @@
+package manager
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/santhosh-tekuri/jsonschema/v6"
+)
+
+var testTime = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+
+const (
+	delivery = "d-00000000000000000000000001"
+	message  = "m-00000000000000000000000001"
+)
+
+type fixedClock struct{ at time.Time }
+
+func (c fixedClock) Now() time.Time { return c.at }
+
+func managerStore(t *testing.T, publisher Publisher, leads Leads) (*storage.Store, *Service) {
+	t.Helper()
+	store := tempStore(t, Families(), nil)
+	return store, New(store.Owner("manager"), fixedClock{testTime.Add(time.Minute)}, Deps{Publisher: publisher, Leads: leads})
+}
+
+func readAlerts(t *testing.T, store *storage.Store, service *Service) []alertRecord {
+	t.Helper()
+	var records []alertRecord
+	err := store.View(func(tx *storage.Tx) error {
+		return service.owned.In(tx).Scan(alertsFamily, nil, func(_ []any, raw []byte) error {
+			var record alertRecord
+			if err := json.Unmarshal(raw, &record); err != nil {
+				return err
+			}
+			records = append(records, record)
+			return nil
+		})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return records
+}
+
+func TestAlertShape(t *testing.T) {
+	const schemaID = "urn:agent-bus:contract:store.manager.alerts:1"
+	compiler := jsonschema.NewCompiler()
+	for id, path := range map[string]string{
+		schemaID:                          "store/manager-alerts.schema.json",
+		"urn:agent-bus:contract:common:1": "common.schema.json",
+	} {
+		loadManagerSchema(t, compiler, id, path)
+	}
+	schema, err := compiler.Compile(schemaID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const base = `{"schema_version":1,"id":"example","revision":1,"generation":1,"created_at":"2026-01-01T00:00:00.000Z","updated_at":"2026-01-01T00:00:00.000Z","last_change":{"by":"rule","name":"not_begun","actor":null},"rule":"not_begun","subject":"` + delivery + `","episode":1,"raised_at":"2026-01-01T00:00:00.000Z","message":null}`
+	for _, tc := range []struct {
+		raw   string
+		valid bool
+	}{
+		{base, true},
+		{strings.Replace(base, `"message":null`, `"message":"`+message+`"`, 1), true},
+		{strings.Replace(base, `"episode":1`, `"episode":0`, 1), false},
+		{strings.Replace(base, `"message":null`, `"message":"invalid"`, 1), false},
+		{strings.Replace(base, `,"message":null`, "", 1), false},
+	} {
+		value, err := jsonschema.UnmarshalJSON(strings.NewReader(tc.raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, refusal := contract.Decode([]byte(tc.raw), alertShape)
+		if err := schema.Validate(value); (err == nil) != tc.valid || (refusal == nil) != tc.valid {
+			t.Errorf("valid=%v, JSON Schema error=%v, decoder error=%v", tc.valid, err, refusal)
+		}
+	}
+}
+
+func loadManagerSchema(t *testing.T, compiler *jsonschema.Compiler, id, path string) {
+	t.Helper()
+	file, err := os.Open("../../docs/design/slice-1-contracts/schemas/" + path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	value, err := jsonschema.UnmarshalJSON(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := compiler.AddResource(id, value); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestStalledCommittingRefusalAndRollback(t *testing.T) {
+	var published int
+	publisher := &fakePublisher{
+		DeliveryStateFunc: func(*storage.Tx, string) (core.DeliveryState, error) {
+			return core.DeliveryState{Episode: 1}, nil
+		},
+		PublishAlertFunc: func(_ *storage.Tx, project, to string, event core.AlertEvent, at time.Time) (string, error) {
+			published++
+			want := core.AlertEvent{Rule: core.RuleDeliveryStalled, Delivery: delivery, Episode: 1}
+			if event != want || project != "example" || to != "lead" || !at.Equal(testTime) {
+				t.Errorf("unexpected alert publication: %s %s %+v %s", project, to, event, at)
+			}
+			return message, nil
+		},
+	}
+	leads := &fakeLeads{LiveLeadAtFunc: func(*storage.Tx, string, time.Time) (string, bool, error) {
+		return "lead", true, nil
+	}}
+	store, service := managerStore(t, publisher, leads)
+	for _, failure := range []*contract.Refusal{
+		contract.Refuse(contract.CodeSessionExpired),
+		contract.Refuse(contract.CodeSessionExpired).Committing(),
+	} {
+		err := store.Update(func(tx *storage.Tx) error {
+			tx.SetNow(testTime.Add(time.Minute))
+			change := storage.Change{By: "command", Name: "example"}
+			tx.Change(change)
+			ref := core.DeliveryRef{ID: delivery, Project: "example"}
+			for range 2 {
+				if err := service.Stalled(tx, ref, core.RuleDeliveryStalled, testTime); err != nil {
+					return err
+				}
+			}
+			if tx.CurrentChange() != change || published != 0 {
+				t.Error("Stalled changed the caller stamp or published before commit")
+			}
+			return failure
+		})
+		if !errors.Is(err, failure) {
+			t.Fatalf("Update error = %v", err)
+		}
+		records := readAlerts(t, store, service)
+		if !failure.Commit {
+			if len(records) != 0 || published != 0 {
+				t.Fatal("rolled-back request left an alert")
+			}
+			continue
+		}
+		if published != 1 || len(records) != 1 || records[0].Message == nil || *records[0].Message != message ||
+			records[0].RaisedAt != contract.FormatTime(testTime) {
+			t.Fatalf("committing refusal: published=%d, records=%+v", published, records)
+		}
+	}
+}

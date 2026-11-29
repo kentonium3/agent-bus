@@ -1,0 +1,143 @@
+package manager
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"time"
+
+	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/platform"
+	"github.com/kentonium3/agent-bus/internal/storage"
+)
+
+func (Ticker) Ticks(ctx context.Context) <-chan time.Time {
+	return tickerTicks(ctx, platform.SystemClock{})
+}
+
+func tickerTicks(ctx context.Context, clock platform.Clock) <-chan time.Time {
+	ticks := make(chan time.Time)
+	go func() {
+		defer close(ticks)
+		ticker := time.NewTicker(SweepInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				now := clock.Now()
+				select {
+				case ticks <- now:
+				default:
+				}
+			}
+		}
+	}()
+	return ticks
+}
+
+func (s *Sweeper) Run(ctx context.Context) error {
+	var ticks <-chan time.Time
+	switch s.scheduler.(type) {
+	case Ticker, *Ticker:
+		ticks = tickerTicks(ctx, s.manager.clock)
+	default:
+		ticks = s.scheduler.Ticks(ctx)
+	}
+	var lastError error
+	for {
+		select {
+		case <-ctx.Done():
+			return lastError
+		case at, ok := <-ticks:
+			if !ok {
+				return lastError
+			}
+			if err := s.Sweep(at); err != nil {
+				lastError = err
+			}
+		}
+	}
+}
+
+func (s *Sweeper) Sweep(upTo time.Time) error {
+	var due []core.Due
+	err := s.store.View(func(tx *storage.Tx) error {
+		var err error
+		due, err = s.collectDue(tx, upTo)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	for len(due) > 0 {
+		deadline := due[0].Deadline
+		err := s.store.Update(func(tx *storage.Tx) error {
+			tx.SetNow(s.manager.clock.Now())
+			defer beginExplicitPublication(tx)()
+			return s.applyInstant(tx, deadline, false)
+		})
+		if err != nil {
+			return err
+		}
+		s.broadcaster.Broadcast()
+		for len(due) > 0 && due[0].Deadline.Equal(deadline) {
+			due = due[1:]
+		}
+	}
+	return nil
+}
+
+func (s *Sweeper) collectDue(tx *storage.Tx, upTo time.Time) ([]core.Due, error) {
+	var due []core.Due
+	for _, source := range []RuleSource{s.membership, s.messaging} {
+		entries, err := source.Due(tx, upTo)
+		if err != nil {
+			return nil, err
+		}
+		due = append(due, entries...)
+	}
+	slices.SortStableFunc(due, core.CompareDue)
+	return due, nil
+}
+
+func (s *Sweeper) applyInstant(tx *storage.Tx, at time.Time, startup bool) error {
+	due, err := s.collectDue(tx, at)
+	if err != nil {
+		return err
+	}
+	for _, entry := range due {
+		if !entry.Deadline.Equal(at) || startup && entry.Rule == core.RuleSessionLease {
+			continue
+		}
+		source, err := s.ruleOwner(entry.Owner)
+		if err != nil {
+			return err
+		}
+		current, err := source.Due(tx, at)
+		if err != nil {
+			return err
+		}
+		if slices.ContainsFunc(current, func(candidate core.Due) bool {
+			return candidate.Owner == entry.Owner && candidate.Rule == entry.Rule &&
+				candidate.Subject == entry.Subject && candidate.Deadline.Equal(at)
+		}) {
+			if err := source.Apply(tx, entry); err != nil {
+				return err
+			}
+		}
+	}
+	return s.manager.PublishPending(tx, at)
+}
+
+func (s *Sweeper) ruleOwner(owner string) (RuleSource, error) {
+	switch owner {
+	case "membership":
+		return s.membership, nil
+	case "messaging":
+		return s.messaging, nil
+	default:
+		return nil, errors.New("unknown deadline rule owner")
+	}
+}
