@@ -224,7 +224,8 @@
       "last_transition_at": "2026-11-29T09:45:59.385037+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Manager sweeper/scheduler/alerts/catch-up and status observations built; go vet, go test ./... (outside sandbox), windows build exit 0; manager 472/700, status 280/1600"
+        "Manager sweeper/scheduler/alerts/catch-up and status observations built; go vet, go test ./... (outside sandbox), windows build exit 0; manager 472/700, status 280/1600",
+        "Review passed (claude-sonnet-5-5, 2026-11-29): all WP09 checks met; race tests, vet, gofmt, win/mac builds, size gates (manager 472/700, status 280/1600) pass; hygiene only accepted pattern 11. Notes: sweep does not re-collect entries created by earlier instants within one sweep (picked up next 250 ms tick); vectors run end to end in WP13."
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
