@@ -70,7 +70,7 @@ func (h *handler) snapshot(ctx context.Context, operation op.Op, input requestIn
 			if empty {
 				out.pollUntil = started.Add(wait)
 			} else if scanning && call.Principal.Kind == op.Session {
-				if err := h.renew(call); err != nil {
+				if err := h.renewRead(call); err != nil {
 					return err
 				}
 			}
@@ -146,7 +146,7 @@ func (h *handler) authorize(operation op.Op, call *op.Call, headers []string, re
 	call.Tx.Change(change)
 	call.Principal.Grants, err = h.app.SessionGate.Grants(call.Tx, p.SessionID)
 	if err == nil && renewRead {
-		err = h.renew(call)
+		err = h.renewRead(call)
 	}
 	return err
 }

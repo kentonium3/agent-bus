@@ -11,20 +11,39 @@ import (
 
 var acknowledgeShape = versioned(required("intent", intentIDShape), required("digest", shaShape))
 
-func (s *Service) acknowledge(c *op.Call) (contract.Result, error) {
-	var body struct {
-		Intent string `json:"intent"`
-		Digest string `json:"digest"`
+type acknowledgeBody struct {
+	Intent string `json:"intent"`
+	Digest string `json:"digest"`
+}
+
+func (s *Service) acknowledgeRetryScope(c *op.Call) ([]any, error) {
+	var body acknowledgeBody
+	if err := json.Unmarshal(c.Body, &body); err != nil {
+		return nil, err
 	}
+	r, err := s.ownedAcknowledgementIntent(c, body.Intent)
+	if err != nil {
+		return nil, err
+	}
+	return []any{"base", c.Principal.AgentID, r.ConversationRef}, nil
+}
+
+func (s *Service) ownedAcknowledgementIntent(c *op.Call, id string) (intentRecord, error) {
+	r, ok, err := s.loadIntent(c.Tx, id)
+	if err == nil && (!ok || r.Principal.Agent != c.Principal.AgentID) {
+		err = contract.Refuse(contract.CodeNotFound)
+	}
+	return r, err
+}
+
+func (s *Service) acknowledge(c *op.Call) (contract.Result, error) {
+	var body acknowledgeBody
 	if err := json.Unmarshal(c.Body, &body); err != nil {
 		return contract.Result{}, err
 	}
-	r, ok, err := s.loadIntent(c.Tx, body.Intent)
+	r, err := s.ownedAcknowledgementIntent(c, body.Intent)
 	if err != nil {
 		return contract.Result{}, err
-	}
-	if !ok || r.Principal.Agent != c.Principal.AgentID {
-		return contract.Result{}, contract.Refuse(contract.CodeNotFound)
 	}
 	if r.State == intentApproval {
 		return contract.Result{}, choiceRequired(r, r.Choices)

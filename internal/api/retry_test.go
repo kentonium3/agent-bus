@@ -3,13 +3,16 @@ package api
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
@@ -72,6 +75,63 @@ func TestRetryInOneTransaction(t *testing.T) {
 	}
 }
 
+func TestMembershipRetryScope(t *testing.T) {
+	store := tempStore(t, Families(), nil)
+	app := wire(store, platform.SystemClock{}, testOrigin, "example")
+	base := op.Principal{Kind: op.Base, AgentID: "a-00000000000000000000000001", CredentialID: "c-" + id26(1)}
+	gone := op.Principal{Kind: op.Session, AgentID: base.AgentID, CredentialID: "c-" + id26(2), SessionID: "s-00000000000000000000000001"}
+	other := op.Principal{Kind: op.Base, AgentID: "a-00000000000000000000000002", CredentialID: "c-" + id26(3)}
+	app.Authenticator = &fakeAuthenticator{LookupFunc: func(_ *storage.Tx, _ op.BearerKind, bearer string) (op.Principal, error) {
+		switch bearer {
+		case base.CredentialID:
+			return base, nil
+		case gone.CredentialID:
+			return gone, nil
+		case other.CredentialID:
+			return other, nil
+		default:
+			return op.Principal{}, contract.Refuse(contract.CodeUnauthenticated)
+		}
+	}}
+	app.SessionGate = &fakeSessionGate{StateFunc: func(*storage.Tx, string) (string, bool, error) { return "gone", true, nil }}
+	h := testHandler(store, app)
+	post := func(path, body, bearer string) *http.Request {
+		req := request("POST", path, body, bearer)
+		req.Header.Set("Idempotency-Key", exampleKey)
+		return req
+	}
+	const joinPath = "/v1/session/join"
+	const ackPath = "/v1/governance/acknowledge"
+	const digest = "0000000000000000000000000000000000000000000000000000000000000001"
+	joinBody := `{"schema_version":1,"conversation_ref":"example-conversation","bearer_sha256":"` + digest + `"}`
+	first := respond(h, post(joinPath, joinBody, base.CredentialID))
+	var joined struct {
+		Data struct{ Intent core.IntentView }
+	}
+	if err := json.Unmarshal(first.Body.Bytes(), &joined); err != nil || first.Code != 200 || joined.Data.Intent.ID == "" {
+		t.Fatalf("initial join: %d %s (%v)", first.Code, first.Body, err)
+	}
+	for _, tc := range []struct {
+		body, bearer string
+		replayed     bool
+	}{
+		{joinBody, base.CredentialID, true},
+		{joinBody, gone.CredentialID, true},
+		{joinBody, other.CredentialID, false},
+		{strings.Replace(joinBody, "example-conversation", "other-conversation", 1), base.CredentialID, false},
+	} {
+		w := respond(h, post(joinPath, tc.body, tc.bearer))
+		if w.Code != 200 || bytes.Contains(w.Body.Bytes(), []byte(`"replayed":true`)) != tc.replayed {
+			t.Errorf("join with %s (want replay %t): %d %s", tc.bearer, tc.replayed, w.Code, w.Body)
+		}
+	}
+	ackBody := `{"schema_version":1,"intent":"` + joined.Data.Intent.ID + `","digest":"` + digest + `"}`
+	assertRefusal(t, respond(h, post(ackPath, ackBody, base.CredentialID)), "governance.acknowledge", contract.Refuse(contract.CodeRetryKeyReused))
+	assertRefusal(t, respond(h, post(ackPath, ackBody, other.CredentialID)), "governance.acknowledge", contract.Refuse(contract.CodeNotFound))
+	unknown := strings.Replace(ackBody, joined.Data.Intent.ID, "j-00000000000000000000000000", 1)
+	assertRefusal(t, respond(h, post(ackPath, unknown, base.CredentialID)), "governance.acknowledge", contract.Refuse(contract.CodeNotFound))
+}
+
 func TestPerRequestRetryPolicy(t *testing.T) {
 	operation := testOp("observation.report", "POST", op.Session)
 	operation.Shape = &contract.Shape{Kind: contract.ObjectKind, Open: true}
@@ -113,3 +173,5 @@ func TestRetryHeaderFormat(t *testing.T) {
 		}
 	}
 }
+
+func id26(n int) string { return fmt.Sprintf("%026d", n) }

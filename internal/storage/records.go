@@ -68,6 +68,15 @@ func (tx *Tx) stamp(meta RecordMeta, generation uint64) RecordMeta {
 	return meta
 }
 
+// WithPreservedLastChange keeps the attribution of existing records updated
+// by fn while still stamping their revision, generation and update time.
+func (tx *Tx) WithPreservedLastChange(fn func() error) error {
+	previous := tx.preserveLastChange
+	tx.preserveLastChange = true
+	defer func() { tx.preserveLastChange = previous }()
+	return fn()
+}
+
 // PutRecord overlays the common record fields on the owner's record.
 func (b *Bucket) PutRecord(family string, key []any, rec any) error {
 	if err := b.tx.checkStamp(); err != nil {
@@ -110,7 +119,11 @@ func (b *Bucket) PutRecord(family string, key []any, rec any) error {
 	if !b.tx.wrote {
 		generation++
 	}
+	priorChange := meta.LastChange
 	meta = b.tx.stamp(meta, generation)
+	if b.tx.preserveLastChange && previous != nil {
+		meta.LastChange = priorChange
+	}
 	fields := []contract.Field{
 		{Name: "schema_version", Value: meta.SchemaVersion}, {Name: "revision", Value: meta.Revision},
 		{Name: "generation", Value: meta.Generation}, {Name: "created_at", Value: meta.CreatedAt},

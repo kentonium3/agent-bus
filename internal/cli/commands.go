@@ -120,7 +120,7 @@ var commands = []command{
 	define("message.reconcile", post, sessionBearer, 200, true, "conversation:C delivery:D facet:consumption outcome:O evidence:K [effect-key:E] [reference:R] [note-file:F]", ""),
 	define("work.assign", post, sessionBearer, 201, true, "conversation:C assignee:ID subject:T body-file:F|- [work-ref:R] [allow-not-wake-ready]", ""),
 	define("work.begin", post, sessionBearer, 200, true, "conversation:C delivery:D"+evidence, ""),
-	define("work.finish", post, sessionBearer, 200, true, "conversation:C request:M outcome:O body-file:F|-"+evidence, ""),
+	define("work.finish", post, sessionBearer, 201, true, "conversation:C request:M outcome:O body-file:F|-"+evidence, ""),
 	define("work.cancel", post, sessionBearer, 200, true, "conversation:C request:M [force]", ""),
 	define("work.read", get, sessionBearer, 200, false, "conversation:C view:requested|assigned", ""),
 	define("project.roster", get, sessionBearer, 200, false, "conversation:C role:R [machine:M] [provider:P] [capability:C]", ""),
