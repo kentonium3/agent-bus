@@ -2,7 +2,7 @@
   "mission_slug": "slice-1-harness-01M8JXNS",
   "mission_number": "",
   "mission_type": "software-dev",
-  "overall_verdict": "pending",
+  "overall_verdict": "pass",
   "criteria": [
     {
       "criterion_id": "FR-001",
@@ -167,12 +167,14 @@
     {
       "criterion_id": "FR-017",
       "description": "Verify FR-017 is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "proof_type": "manual_review",
+      "evidence": "WP08 approved; lane-h vectors/cli-join.json note now 'The CLI sends launch_id without launch_proof...' (N5 done); freeze.md line 146 records OI-57 deferral",
+      "pass_fail": "deferred",
+      "verified_by": "claude",
+      "verified_at": "2026-11-29T07:59:11.011724+00:00",
+      "notes": "TODO: replace with a real acceptance criterion",
+      "deferral_reason": "N5 half done. OI-57 specific retirement reason deferred to the lead: no local source states one (freeze.md Phase-4 row, plan.md WP08 allows an explicit recorded deferral).",
+      "deferral_follow_up": "lead tasks ruling 2026-11-29 (OI-57 deferral, freeze.md line 146)"
     }
   ],
   "negative_invariants": []
