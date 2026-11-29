@@ -351,6 +351,21 @@ except the format-2 step file inside the seam's `internal/storage/migrate`.
 | WP09 | API, CLI and wake wiring | `internal/api/**` except `renew.go`, `renew_test.go`; `internal/cli/**` except WP02's three files; `internal/wake/**`; `cmd/agent-bus/**` | WP02, WP04, WP05, WP06, WP07, WP08 |
 | WP10 | Integration, size and hand-in | `internal/buildgate/**`, `.github/workflows/**`, `kitty-specs/slice-2-join-governance-01M8MKZH/handin.md` (new) | WP03, WP09 |
 
+**Ownership corrections at task generation (2026-11-29, `wps.yaml` is authoritative).** Found
+while writing the WP prompts, added here rather than rewriting the table: WP11 also owns
+`internal/contracttest/run/run.go` (an executor `pkgRoot` field, so the action can find the
+fixture directory); WP01 also owns `internal/contracttest/gates/testdata/frozen-fields/**` (the
+N2-1 gate's control trees) and adds the typed roster exclusion reason for a non-current
+standing (FR-008a); WP03 also owns the format-bound tests that turn red when `CurrentFormat`
+becomes 2 (`internal/storage/migration_test.go`, `internal/storage/migrate/migrate_test.go`,
+`internal/api/migrate_test.go`, `internal/api/run_test.go`, `internal/e2e/path_test.go`), so
+WP09 no longer owns the two api tests; WP07 also owns `internal/storage/api.go` (deleting the dead
+`preserveLastChange` field); WP09 also owns `internal/api/wiring_test.go`; the membership move-only
+edit in WP01 also touches `internal/membership/rules.go` (where `membershipFamilies()` lives); the
+WP10 hand-in is delivered as the PR body draft and a durable working file outside the repository,
+because a code WP cannot own `kitty-specs/` paths. Owned files are explicit path lists (no
+"except" globs).
+
 ### WP criteria (folded findings)
 
 - **WP11** (N2-5, harness criterion): a `load_store_fixture` harness action copies a named
