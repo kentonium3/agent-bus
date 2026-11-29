@@ -2,6 +2,7 @@ package install
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -109,28 +110,54 @@ func TestInstallRejectsInvalidWakeBeforeWriting(t *testing.T) {
 }
 
 func TestWakePublicationKeepsFirstReference(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		// prepareWake writes the native executable path, which the frozen
-		// local.wake-config abs_path form (slash-rooted) rejects on Windows.
-		t.Skip("Windows owner-only ACL / install behaviour is slice 6: kentonium3/agent-bus#21")
+	checkPublication := func(t *testing.T, path string, first, second wakePublication) {
+		t.Helper()
+		if !first.fresh || !second.fresh || first.ref == second.ref {
+			t.Fatal("expected two fresh publications with distinct references")
+		}
+		if err := first.publish(path); err != nil {
+			t.Fatal(err)
+		}
+		requireRefusal(t, second.publish(path), contract.CodeStateConflict, nil)
+		raw, err := readOwnerFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var current wakeConfig
+		if err := decodeMachine(raw, wakeShape, &current); err != nil {
+			t.Fatal(err)
+		}
+		if got := current.Servers.AgentBus.Args[2]; got != first.ref {
+			t.Fatalf("published reference = %q, want %q", got, first.ref)
+		}
 	}
-	path := filepath.Join(t.TempDir(), "wake.json")
-	first, err := prepareWake(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	second, err := prepareWake(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := first.publish(path); err != nil {
-		t.Fatal(err)
-	}
-	requireRefusal(t, second.publish(path), contract.CodeStateConflict, nil)
-	current, err := prepareWake(path)
-	if err != nil || current.ref != first.ref || current.content != nil {
-		t.Fatal("second publisher did not preserve the first reference")
-	}
+	t.Run("publish", func(t *testing.T) {
+		fresh := func(ref string) wakePublication {
+			content := fmt.Appendf(nil, `{"mcpServers":{"agent-bus":{"command":"/example/bus","args":["attach","--conversation",%q],"env":{}}}}`, ref)
+			return wakePublication{ref: ref, content: content, fresh: true}
+		}
+		path := filepath.Join(t.TempDir(), "wake.json")
+		checkPublication(t, path, fresh("first-ref"), fresh("second-ref"))
+	})
+	t.Run("prepare", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("prepareWake's native Windows executable path fails the slash-rooted schema (kentonium3/agent-bus#21)")
+		}
+		path := filepath.Join(t.TempDir(), "wake.json")
+		first, err := prepareWake(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		second, err := prepareWake(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		checkPublication(t, path, first, second)
+		current, err := prepareWake(path)
+		if err != nil || current.ref != first.ref || current.content != nil {
+			t.Fatalf("prepareWake did not reuse the first reference unchanged: %v", err)
+		}
+	})
 }
 
 func TestWakeDestinationCannotReplaceClientFiles(t *testing.T) {

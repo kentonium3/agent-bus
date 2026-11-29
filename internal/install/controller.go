@@ -154,7 +154,7 @@ func reconfigure(root, path string, requested endpoint, families []storage.Famil
 	if ep.Hat != requested.Hat || ep.Origin != requested.Origin {
 		return ep, "", "", contract.Refuse(contract.CodeStateConflict)
 	}
-	store, err := storage.Open(root, families, storage.Options{})
+	store, err := storage.Open(root, families, storage.Options{ReadOnly: true})
 	if err != nil {
 		return ep, "", "", err
 	}

@@ -45,6 +45,7 @@ type Change struct {
 type Options struct {
 	Clock    platform.Clock
 	OpenFile func(string, int, os.FileMode) (*os.File, error)
+	ReadOnly bool // Open an existing store with a shared lock and disallow writes.
 }
 type Store struct {
 	engine   Engine
