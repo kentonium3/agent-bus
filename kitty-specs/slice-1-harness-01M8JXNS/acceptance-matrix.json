@@ -8,11 +8,11 @@
       "criterion_id": "FR-001",
       "description": "Verify FR-001 is satisfied",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "evidence": "WP02 approved (status.json); lane-j go test -count=1 ./... green 2026-11-29: TestRelay* incl DropReplyCommitsThenEOF, RespondDoesNotForward, ForwardThenRespond, HoldThenDrop, HoldReplyNeverDelivers, PartialWriteBoundary, MatchIdempotencyKeyPresent, TestRelayPackage",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-11-29T07:58:18.313221+00:00",
+      "notes": "All six relay modes covered by passing self-tests; reviewer mutation checks recorded in WP02 approval."
     },
     {
       "criterion_id": "FR-002",
