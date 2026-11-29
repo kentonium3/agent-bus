@@ -1,0 +1,21 @@
+{
+  "create_return_branch": "feat/slice-1-walking-skeleton",
+  "created_at": "2026-11-29T06:04:33.778241+00:00",
+  "flattened": false,
+  "friendly_name": "Slice 1 walking skeleton",
+  "mid8": "01M8JYFF",
+  "mission_base_sha": "d78849d768b8927f6a5d2dba83ccabb72cae3d35",
+  "mission_branch": "kitty/mission-slice-1-walking-skeleton-01M8JYFF",
+  "mission_id": "01M8JYFF35DZGKC520SBHP7E9V",
+  "mission_number": null,
+  "mission_slug": "slice-1-walking-skeleton-01M8JYFF",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "Phase 4 builds the agent bus as thin slices against frozen contracts. The slice-1 contract package is frozen; this mission builds the walking skeleton that implements it: the server operations over HTTPS, the local operations, the attach wake channel and the CLI, each component inside its size estimate, with the seams in place for later slices.",
+  "purpose_tldr": "Build the first working agent-bus binary: one Go program that serves the frozen slice-1 contract from one local store and passes its contract vectors.",
+  "slug": "slice-1-walking-skeleton-01M8JYFF",
+  "target_branch": "feat/slice-1-walking-skeleton",
+  "topology": "single_branch",
+  "topology_settled": false,
+  "topology_source": "default"
+}
