@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:op.message.send.request:1",
+  "title": "message.send request body, version 1",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "kind": {
+      "enum": [
+        "question",
+        "progress",
+        "blocker",
+        "blocked",
+        "request",
+        "reply",
+        "response",
+        "note",
+        "proposal",
+        "decision",
+        "alert",
+        "instruction_changed"
+      ]
+    },
+    "to": {
+      "type": "array",
+      "items": {
+        "$ref": "urn:agent-bus:contract:common:1#/$defs/address"
+      },
+      "minItems": 1,
+      "maxItems": 32,
+      "uniqueItems": true
+    },
+    "subject": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/subject_text"
+    },
+    "body": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/text"
+    },
+    "session": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id",
+      "description": "The session the sender expects to send from"
+    },
+    "project": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug",
+      "description": "The project the sender expects to send in"
+    }
+  },
+  "required": [
+    "schema_version",
+    "kind",
+    "to",
+    "body",
+    "session",
+    "project"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:store.storage.migrations:1",
+  "title": "Stored record storage/migrations, format version 1",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "generation": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "created_at": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+    },
+    "updated_at": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+    },
+    "last_change": {
+      "type": "object",
+      "properties": {
+        "by": {
+          "enum": [
+            "command",
+            "rule"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.]{0,63}$"
+        },
+        "actor": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "by",
+        "name",
+        "actor"
+      ],
+      "additionalProperties": false
+    },
+    "from_version": {
+      "type": "integer"
+    },
+    "to_version": {
+      "type": "integer"
+    },
+    "snapshot": {
+      "type": "string"
+    },
+    "generation_before": {
+      "type": "integer"
+    },
+    "generation_after": {
+      "type": "integer"
+    },
+    "started_at": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+    },
+    "finished_at": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+        }
+      ]
+    },
+    "result": {
+      "enum": [
+        "applied",
+        "failed"
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "id",
+    "revision",
+    "generation",
+    "created_at",
+    "updated_at",
+    "last_change",
+    "from_version",
+    "to_version",
+    "snapshot",
+    "generation_before",
+    "generation_after",
+    "started_at",
+    "finished_at",
+    "result"
+  ],
+  "additionalProperties": false
+}
