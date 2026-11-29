@@ -163,7 +163,8 @@
       "last_transition_at": "2026-11-29T09:46:41.903408+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Membership sessions, expiry, restart floor built; go vet/gofmt/go test ./... exit 0 (outside sandbox), windows build 0; membership 1063/3200 lines"
+        "Membership sessions, expiry, restart floor built; go vet/gofmt/go test ./... exit 0 (outside sandbox), windows build 0; membership 1063/3200 lines",
+        "Review passed (claude-sonnet-5-5, 2026-11-29): N1 single transition fn shared by Authorize and Apply; one lease entry; K-17 floor; D-23; remove digest-bound; race tests pass; size 1063/3200. Points 1-4 accepted."
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
