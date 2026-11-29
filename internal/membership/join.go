@@ -117,7 +117,7 @@ func (s *Service) join(c *op.Call) (contract.Result, error) {
 		return s.rejoin(c, body, &gone, intents)
 	}
 	for _, r := range intents {
-		if r.pending() && r.Scope != nil && *r.Scope == scope {
+		if r.pending() && (r.Scope == nil && body.Project == "" || r.Scope != nil && *r.Scope == scope) {
 			if r.BearerSHA256 != body.BearerSHA256 {
 				return contract.Result{}, contract.Refuse(contract.CodeStateConflict).
 					WithData(map[string]any{"intent": r.view()})

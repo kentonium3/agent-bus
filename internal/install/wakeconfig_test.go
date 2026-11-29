@@ -141,3 +141,18 @@ func TestWakeDestinationCannotReplaceClientFiles(t *testing.T) {
 		requireMissing(t, opts["wake-config"])
 	}
 }
+
+func TestWakePublicationCreatesOwnerOnlyParent(t *testing.T) {
+	opts, _ := installOptions(t)
+	opts["provider-program"] = fakeProvider(t, "echo 1.0.0")
+	parent := filepath.Join(t.TempDir(), "missing", "conv")
+	opts["wake-config"] = filepath.Join(parent, "wake.json")
+	runConfigure(t, opts, contract.CodeOK)
+	if runtime.GOOS != "windows" {
+		info, err := os.Stat(parent)
+		if err != nil || info.Mode().Perm() != 0700 {
+			t.Fatal("parent directory is not owner-only")
+		}
+	}
+	requireOwners(t, opts["wake-config"])
+}

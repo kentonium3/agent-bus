@@ -142,6 +142,17 @@ func TestJoinMenu(t *testing.T) {
 		got.Policy != nil || got.Session != nil || len(warnings) != 0 {
 		t.Fatalf("unexpected menu: %#v, %v", got, warnings)
 	}
+	before := generation(t, store)
+	repeated, _ := mustJoin(t, s, store, p, 2, joinRequest(""))
+	if !reflect.DeepEqual(got, repeated) || generation(t, store) != before {
+		t.Fatal("rereading the menu changed the intent or choice commands")
+	}
+	body := joinRequest("")
+	body["bearer_sha256"] = exampleOtherHash
+	refusal := refuseMembership(t, store, p, s.join, body, contract.CodeStateConflict, "", false)
+	if !reflect.DeepEqual(refusal.Data, map[string]any{"intent": got.Intent}) {
+		t.Fatal("menu hash conflict did not return the pending intent")
+	}
 }
 
 func TestJoinWithMaxLengthReferences(t *testing.T) {
@@ -196,7 +207,8 @@ func TestJoinWithMaxLengthReferences(t *testing.T) {
 func TestJoinStaleChoice(t *testing.T) {
 	s, store, p := joinStore(t)
 	old, _ := mustJoin(t, s, store, p, 1, joinRequest(""))
-	latest, _ := mustJoin(t, s, store, p, 2, joinRequest(""))
+	mustJoin(t, s, store, p, 2, joinRequest("worker"))
+	latest, _ := mustJoin(t, s, store, p, 3, joinRequest(""))
 	body := joinRequest("worker")
 	body["from_intent"] = old.Intent.ID
 	r := refuseMembership(t, store, p, s.join, body, contract.CodeChoiceRequired, "", false)

@@ -9,11 +9,49 @@ import (
 )
 
 func (c *Client) Join(ctx context.Context, conversation string, scope *JoinScope) (Reply, error) {
+	return c.Call(ctx, joinRequest(conversation, scope))
+}
+
+func joinRequest(conversation string, scope *JoinScope) Request {
 	body := map[string]any{"schema_version": 1, "conversation_ref": conversation}
 	if scope != nil {
 		body["project"], body["role"] = scope.Project, scope.Role
 	}
-	return c.Call(ctx, Request{Operation: "session.join", Conversation: conversation, Body: jsonValue(body)})
+	return Request{Operation: "session.join", Conversation: conversation, Body: jsonValue(body)}
+}
+
+type attachJoinMode uint8
+
+const (
+	ordinaryWrite attachJoinMode = iota
+	firstAttachJoin
+	continuityAttachJoin
+)
+
+// AttachJoin starts or resumes a join before a session has been minted.
+func (c *Client) AttachJoin(ctx context.Context, conversation string, scope *JoinScope) (Reply, error) {
+	return c.executeWriteMode(ctx, writeCommand{Request: joinRequest(conversation, scope)}, firstAttachJoin)
+}
+
+// AttachRecover replays a pending session rotation before attach reconnects.
+// A zero reply means there was no matching retained attempt.
+func (c *Client) AttachRecover(ctx context.Context, conversation string) (Reply, error) {
+	st, err := c.local.loadBearers()
+	if err != nil {
+		return Reply{}, err
+	}
+	old, _ := st.sessionFor(conversation)
+	reply, _, err := c.replayRotation(ctx, old, "")
+	return reply, err
+}
+
+// AttachRejoin rotates the current session's bearer after expiry. The attach
+// path must preserve the stored membership if the server refuses continuity.
+func (c *Client) AttachRejoin(ctx context.Context, conversation string) (Reply, error) {
+	if reply, err := c.AttachRecover(ctx, conversation); err != nil || reply.Code != "" {
+		return reply, err
+	}
+	return c.executeWriteMode(ctx, writeCommand{Request: joinRequest(conversation, nil)}, continuityAttachJoin)
 }
 
 func (c *Client) Acknowledge(ctx context.Context, conversation, intentID, digest string, channelNonce *string) (Reply, error) {
@@ -44,6 +82,9 @@ func probeSession(ctx context.Context, dst target, bearer, project, session stri
 
 func (run *writeRun) dispatch(ctx context.Context, replay bool) (Reply, bool) {
 	reply, sent := run.transmit(ctx, run.bearer)
+	if run.continuity {
+		return verifiedRotation(run.session, reply), sent
+	}
 	if run.session.Session == "" {
 		return reply, sent
 	}

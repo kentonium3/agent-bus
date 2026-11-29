@@ -77,14 +77,21 @@ func (c *Client) replayRecord(ctx context.Context, a attemptRecord, stderr io.Wr
 		return Reply{}, contract.Refuse(contract.CodeUnauthenticated)
 	}
 	reply, sent := run.dispatch(ctx, true)
-	if rotating.Session != "" && reply.Code == contract.CodeOK {
-		var view membershipView
-		_ = json.Unmarshal(reply.Data, &view)
-		if view.Session == nil || view.Session.ID != rotating.Session || view.Intent.State != "joined" {
-			reply = localReply(a.Operation, contract.Refuse(contract.CodeOutcomeUnknown))
-		}
+	if rotating.Session != "" {
+		reply = verifiedRotation(rotating, reply)
 	}
 	return run.finish(reply, sent, true)
+}
+
+func verifiedRotation(old sessionEntry, reply Reply) Reply {
+	if reply.Code == contract.CodeOK {
+		var view membershipView
+		_ = json.Unmarshal(reply.Data, &view)
+		if view.Session == nil || view.Session.ID != old.Session || view.Intent.State != "joined" {
+			return localReply(reply.Operation, contract.Refuse(contract.CodeOutcomeUnknown))
+		}
+	}
+	return reply
 }
 
 func (run *writeRun) matchesMembership() bool {
@@ -106,6 +113,14 @@ func (c *Client) Recover(ctx context.Context, conversation string) (Reply, error
 }
 
 func (c *Client) recoverSession(ctx context.Context, old sessionEntry, exclude string) (Reply, sessionEntry, error) {
+	reply, next, err := c.replayRotation(ctx, old, exclude)
+	if err == nil && reply.Code == "" {
+		reply = localReply("session.join", contract.Refuse(contract.CodeUnauthenticated))
+	}
+	return reply, next, err
+}
+
+func (c *Client) replayRotation(ctx context.Context, old sessionEntry, exclude string) (Reply, sessionEntry, error) {
 	st, err := c.local.loadBearers()
 	if err != nil {
 		return Reply{}, sessionEntry{}, err
@@ -136,5 +151,5 @@ func (c *Client) recoverSession(ctx context.Context, old sessionEntry, exclude s
 		}
 		return reply, sessionEntry{}, err
 	}
-	return localReply("session.join", contract.Refuse(contract.CodeUnauthenticated)), sessionEntry{}, nil
+	return Reply{}, sessionEntry{}, nil
 }
