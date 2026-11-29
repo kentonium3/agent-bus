@@ -1,7 +1,7 @@
 {
-  "event_count": 100,
-  "last_event_id": "01M8MV7MJEQQJR5QS229NNNH71",
-  "materialized_at": "2026-11-29T23:46:20.366711+00:00",
+  "event_count": 101,
+  "last_event_id": "01M8MV8JX9NNG2J14BBHCSSDW5",
+  "materialized_at": "2026-11-29T23:46:51.433469+00:00",
   "mission_number": "",
   "mission_slug": "slice-5-status-operations-01M8MM1N",
   "mission_type": "",
@@ -12,8 +12,8 @@
     "canceled": 0,
     "claimed": 0,
     "done": 0,
-    "for_review": 0,
-    "in_progress": 1,
+    "for_review": 1,
+    "in_progress": 0,
     "in_review": 1,
     "planned": 4
   },
@@ -414,9 +414,9 @@
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
-      "lane": "in_progress",
-      "last_event_id": "01M8MV0RYZSM6DPP5KGJG5RW9M",
-      "last_transition_at": "2026-11-29T23:42:35.474857+00:00",
+      "lane": "for_review",
+      "last_event_id": "01M8MV8JX9NNG2J14BBHCSSDW5",
+      "last_transition_at": "2026-11-29T23:46:51.433469+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "Restore and compact implemented; tests, vet, windows build, size gates green"
