@@ -1,0 +1,435 @@
+work_packages:
+- id: WP11
+  title: 'Harness: load the pinned slice-1 store fixture (N2-5)'
+  dependencies: []
+  owned_files:
+  - internal/contracttest/run/registry.go
+  - internal/contracttest/run/run.go
+  - internal/contracttest/run/storefixture.go
+  - internal/contracttest/run/storefixture_test.go
+  - internal/contracttest/run/testdata/storefixture/**
+  - docs/design/slice-1-contracts/schemas/vector.schema.json
+  requirement_refs:
+  - FR-021
+  - C-003
+  plan_concern_refs:
+  - IC-01
+  subtasks:
+  - T053
+  - T054
+  - T055
+  prompt_file: tasks/WP11-harness-store-fixture.md
+- id: WP01
+  title: Slice-2 contract package, whole, with the gate-pinned Go
+  dependencies:
+  - WP11
+  owned_files:
+  - docs/design/slice-1-contracts/README.md
+  - docs/design/slice-1-contracts/surfaces.md
+  - docs/design/slice-1-contracts/freeze.md
+  - docs/design/slice-1-contracts/contract-tests.md
+  - docs/design/slice-1-contracts/schemas/common.schema.json
+  - docs/design/slice-1-contracts/schemas/envelope.schema.json
+  - docs/design/slice-1-contracts/schemas/http/**
+  - docs/design/slice-1-contracts/schemas/cli/**
+  - docs/design/slice-1-contracts/schemas/store/**
+  - docs/design/slice-1-contracts/schemas/inputs/**
+  - docs/design/slice-1-contracts/vectors/**
+  - docs/design/state-machines.md
+  - internal/contracttest/gates/testdata/frozen-vector-ids.txt
+  - internal/contracttest/gates/frozen_fields_test.go
+  - internal/contracttest/gates/testdata/pre-slice-2/**
+  - internal/contracttest/gates/testdata/frozen-fields/**
+  - internal/contracttest/run/registry_test.go
+  - internal/contracttest/validate/validate_test.go
+  - internal/schemacheck/check_test.go
+  - internal/contract/catalogue.json
+  - internal/contract/codes.go
+  - internal/contract/codes_test.go
+  - internal/contract/intent.go
+  - internal/storage/keylayout/keylayout.go
+  - internal/storage/keylayout/keylayout_test.go
+  - internal/storage/families_test.go
+  - internal/governance/shapes.go
+  - internal/governance/shapes_test.go
+  - internal/identity/shapes.go
+  - internal/identity/shapes_test.go
+  - internal/membership/shapes.go
+  - internal/membership/rules_test.go
+  requirement_refs:
+  - FR-001
+  - FR-017
+  - FR-018
+  - FR-019
+  - FR-020
+  - FR-021b
+  - C-001
+  - C-008
+  - C-009
+  - SC-001
+  plan_concern_refs:
+  - IC-01
+  subtasks:
+  - T001
+  - T002
+  - T003
+  - T004
+  - T005
+  - T006
+  - T007
+  - T008
+  - T009
+  - T010
+  prompt_file: tasks/WP01-contract-package.md
+- id: WP02
+  title: 'N7: CLI result shapes from schemas, honest cli re-measure, CLI code list'
+  dependencies:
+  - WP01
+  owned_files:
+  - internal/cli/client.go
+  - internal/cli/client_test.go
+  - internal/cli/shapes.go
+  - internal/cli/shapes_test.go
+  requirement_refs:
+  - FR-023
+  - FR-008
+  - NFR-001
+  plan_concern_refs:
+  - IC-06
+  subtasks:
+  - T011
+  - T012
+  - T013
+  - T014
+  prompt_file: tasks/WP02-n7-cli-shapes.md
+- id: WP03
+  title: Storage format-2 step on the merged seam
+  dependencies:
+  - WP01
+  owned_files:
+  - internal/storage/format.go
+  - internal/storage/reopen_test.go
+  - internal/storage/migrate/step2.go
+  - internal/storage/migrate/step2_test.go
+  - internal/storage/migration_test.go
+  - internal/storage/migrate/migrate_test.go
+  - internal/api/migrate_test.go
+  - internal/api/run_test.go
+  - internal/e2e/path_test.go
+  requirement_refs:
+  - FR-021
+  - FR-021a
+  - FR-013a
+  - NFR-006
+  - C-002
+  - SC-004
+  plan_concern_refs:
+  - IC-02
+  subtasks:
+  - T015
+  - T016
+  - T017
+  - T018
+  prompt_file: tasks/WP03-storage-format-2.md
+- id: WP04
+  title: 'Identity: per-peer lockout, renew with replay, list'
+  dependencies:
+  - WP01
+  owned_files:
+  - internal/identity/api.go
+  - internal/identity/credentials.go
+  - internal/identity/credentials_test.go
+  - internal/identity/helpers_test.go
+  - internal/identity/issuer.go
+  - internal/identity/issuer_test.go
+  - internal/identity/ops.go
+  - internal/identity/ops_test.go
+  - internal/identity/lockout.go
+  - internal/identity/lockout_test.go
+  - internal/identity/renew.go
+  - internal/identity/renew_test.go
+  - internal/identity/list.go
+  - internal/identity/list_test.go
+  requirement_refs:
+  - FR-014
+  - FR-015
+  - FR-015a
+  - FR-016
+  - NFR-004
+  - SC-007
+  plan_concern_refs:
+  - IC-05
+  subtasks:
+  - T019
+  - T020
+  - T021
+  - T022
+  - T023
+  prompt_file: tasks/WP04-identity.md
+- id: WP05
+  title: 'Governance: republication, export v1/v2, exceptions, programs, inspect, status, workspace mappings'
+  dependencies:
+  - WP01
+  owned_files:
+  - internal/governance/api.go
+  - internal/governance/digest.go
+  - internal/governance/digest_test.go
+  - internal/governance/helpers_test.go
+  - internal/governance/policies.go
+  - internal/governance/policies_test.go
+  - internal/governance/project.go
+  - internal/governance/project_test.go
+  - internal/governance/publish.go
+  - internal/governance/publish_test.go
+  - internal/governance/source.go
+  - internal/governance/source_test.go
+  - internal/governance/programs.go
+  - internal/governance/programs_test.go
+  - internal/governance/exceptions.go
+  - internal/governance/exceptions_test.go
+  - internal/governance/inspect.go
+  - internal/governance/inspect_test.go
+  - internal/governance/mappings.go
+  - internal/governance/mappings_test.go
+  requirement_refs:
+  - FR-003
+  - FR-003a
+  - FR-006
+  - FR-007
+  - FR-010
+  - FR-011
+  - FR-013
+  - FR-013a
+  plan_concern_refs:
+  - IC-03
+  - IC-04
+  subtasks:
+  - T024
+  - T025
+  - T026
+  - T027
+  - T028
+  prompt_file: tasks/WP05-governance.md
+- id: WP06
+  title: 'Membership: offer, cancel, workspace choice, acknowledgement standing, digest recheck, own readiness'
+  dependencies:
+  - WP01
+  owned_files:
+  - internal/membership/acknowledge.go
+  - internal/membership/acknowledge_test.go
+  - internal/membership/api.go
+  - internal/membership/choices.go
+  - internal/membership/choices_test.go
+  - internal/membership/expiry.go
+  - internal/membership/expiry_test.go
+  - internal/membership/floor.go
+  - internal/membership/floor_test.go
+  - internal/membership/helpers_test.go
+  - internal/membership/intents.go
+  - internal/membership/intents_test.go
+  - internal/membership/join.go
+  - internal/membership/join_test.go
+  - internal/membership/presence.go
+  - internal/membership/presence_test.go
+  - internal/membership/remove.go
+  - internal/membership/remove_test.go
+  - internal/membership/rules.go
+  - internal/membership/sessions.go
+  - internal/membership/sessions_test.go
+  - internal/membership/offer.go
+  - internal/membership/offer_test.go
+  - internal/membership/cancel.go
+  - internal/membership/cancel_test.go
+  - internal/membership/standing.go
+  - internal/membership/standing_test.go
+  - internal/membership/readiness.go
+  - internal/membership/readiness_test.go
+  requirement_refs:
+  - FR-002
+  - FR-004
+  - FR-005
+  - FR-008
+  - FR-009
+  - FR-009a
+  - FR-011
+  - FR-012
+  - FR-019
+  plan_concern_refs:
+  - IC-03
+  - IC-04
+  subtasks:
+  - T029
+  - T030
+  - T031
+  - T032
+  - T033
+  - T034
+  prompt_file: tasks/WP06-membership.md
+- id: WP07
+  title: 'N1: membership-owned renewal read'
+  dependencies: []
+  owned_files:
+  - internal/membership/renew.go
+  - internal/membership/renew_test.go
+  - internal/storage/api.go
+  - internal/storage/records.go
+  - internal/storage/records_test.go
+  - internal/api/renew.go
+  - internal/api/renew_test.go
+  requirement_refs:
+  - FR-024
+  plan_concern_refs:
+  - IC-06
+  subtasks:
+  - T035
+  - T036
+  - T037
+  prompt_file: tasks/WP07-n1-renewal-read.md
+- id: WP08
+  title: 'Messaging and roster: acknowledgement gate, instruction_changed, handoff, roster exclusion and selection'
+  dependencies:
+  - WP01
+  owned_files:
+  - internal/messaging/**
+  - internal/roster/**
+  requirement_refs:
+  - FR-006
+  - FR-008
+  - FR-008a
+  - FR-017
+  - FR-004
+  plan_concern_refs:
+  - IC-04
+  subtasks:
+  - T038
+  - T039
+  - T040
+  - T041
+  prompt_file: tasks/WP08-messaging-roster.md
+- id: WP09
+  title: API, CLI and wake wiring
+  dependencies:
+  - WP02
+  - WP04
+  - WP05
+  - WP06
+  - WP07
+  - WP08
+  owned_files:
+  - internal/api/api.go
+  - internal/api/endpoint.go
+  - internal/api/endpoint_test.go
+  - internal/api/gate_registration_test.go
+  - internal/api/health.go
+  - internal/api/health_test.go
+  - internal/api/helpers_test.go
+  - internal/api/intake.go
+  - internal/api/intake_test.go
+  - internal/api/longpoll.go
+  - internal/api/longpoll_test.go
+  - internal/api/migrate.go
+  - internal/api/pipeline.go
+  - internal/api/pipeline_test.go
+  - internal/api/retry.go
+  - internal/api/retry_test.go
+  - internal/api/routes.go
+  - internal/api/routes_test.go
+  - internal/api/run_files.go
+  - internal/api/run.go
+  - internal/api/server.go
+  - internal/api/server_test.go
+  - internal/api/wire.go
+  - internal/api/lockout.go
+  - internal/api/lockout_test.go
+  - internal/api/wiring_test.go
+  - internal/api/op/**
+  - internal/cli/api.go
+  - internal/cli/attempts.go
+  - internal/cli/attempts_test.go
+  - internal/cli/bearers.go
+  - internal/cli/bearers_test.go
+  - internal/cli/commands.go
+  - internal/cli/commands_test.go
+  - internal/cli/config.go
+  - internal/cli/config_test.go
+  - internal/cli/connect.go
+  - internal/cli/connect_test.go
+  - internal/cli/durable_unix.go
+  - internal/cli/durable_unix_test.go
+  - internal/cli/durable_windows.go
+  - internal/cli/grammar.go
+  - internal/cli/grammar_test.go
+  - internal/cli/helpers_test.go
+  - internal/cli/help.go
+  - internal/cli/help_test.go
+  - internal/cli/join.go
+  - internal/cli/join_test.go
+  - internal/cli/policycache.go
+  - internal/cli/policycache_test.go
+  - internal/cli/postmerge_test.go
+  - internal/cli/recovery.go
+  - internal/cli/recovery_test.go
+  - internal/cli/remove.go
+  - internal/cli/remove_test.go
+  - internal/cli/render.go
+  - internal/cli/render_test.go
+  - internal/cli/secrets.go
+  - internal/cli/secrets_test.go
+  - internal/cli/transport.go
+  - internal/cli/transport_test.go
+  - internal/cli/renew.go
+  - internal/cli/renew_test.go
+  - internal/cli/slice2.go
+  - internal/cli/slice2_test.go
+  - internal/wake/**
+  - cmd/agent-bus/**
+  requirement_refs:
+  - FR-022
+  - FR-004a
+  - FR-014
+  - FR-015a
+  - FR-008
+  - NFR-004
+  plan_concern_refs:
+  - IC-07
+  - IC-05
+  - IC-03
+  subtasks:
+  - T042
+  - T043
+  - T044
+  - T045
+  - T046
+  - T047
+  - T048
+  prompt_file: tasks/WP09-api-cli-wake.md
+- id: WP10
+  title: Integration, size, three-OS CI and hand-in
+  dependencies:
+  - WP03
+  - WP09
+  owned_files:
+  - internal/buildgate/**
+  - .github/workflows/**
+  requirement_refs:
+  - FR-025
+  - NFR-001
+  - NFR-002
+  - NFR-003
+  - NFR-005
+  - C-004
+  - C-005
+  - C-006
+  - C-007
+  - SC-002
+  - SC-003
+  - SC-005
+  - SC-006
+  plan_concern_refs:
+  - IC-07
+  subtasks:
+  - T049
+  - T050
+  - T051
+  - T052
+  prompt_file: tasks/WP10-integration-handin.md
