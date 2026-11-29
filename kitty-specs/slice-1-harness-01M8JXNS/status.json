@@ -1,7 +1,7 @@
 {
-  "event_count": 40,
-  "last_event_id": "01M8K2DH4Q3C6XZDE1QNHBNXMC",
-  "materialized_at": "2026-11-29T07:13:24.631129+00:00",
+  "event_count": 41,
+  "last_event_id": "01M8K2E9EB2WXM96Y3ZJ71GWBC",
+  "materialized_at": "2026-11-29T07:13:49.515962+00:00",
   "mission_number": "",
   "mission_slug": "slice-1-harness-01M8JXNS",
   "mission_type": "software-dev",
@@ -12,9 +12,9 @@
     "canceled": 0,
     "claimed": 0,
     "done": 0,
-    "for_review": 2,
+    "for_review": 1,
     "in_progress": 4,
-    "in_review": 0,
+    "in_review": 1,
     "planned": 2
   },
   "work_packages": {
@@ -109,23 +109,23 @@
       "shell_pid_created_at": "1795936118.44"
     },
     "WP05": {
-      "actor": "codex",
-      "agent": "codex:gpt-6.2-sol:implementer",
+      "actor": "claude",
+      "agent": "claude:sonnet:reviewer",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer",
-      "lane": "for_review",
-      "last_event_id": "01M8K2CSWWWPYDFZSF55RHPHX6",
-      "last_transition_at": "2026-11-29T07:13:00.828128+00:00",
+      "lane": "in_review",
+      "last_event_id": "01M8K2E9EB2WXM96Y3ZJ71GWBC",
+      "last_transition_at": "2026-11-29T07:13:49.515962+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "Provider double implemented in 0ff899f. Vet, tests, three Double runs, offline validation and hygiene passed. The duplicate-answer, global-counter and missing-receipt controls failed at the expected steps."
       ],
       "provider": "__resolved_provider_absent__",
-      "role": "implementer",
-      "shell_pid": 2324164,
-      "shell_pid_created_at": "1795936114.82",
+      "role": "reviewer",
+      "shell_pid": 2376989,
+      "shell_pid_created_at": "1795936427.39",
       "subtasks": {
         "T024": "done",
         "T025": "done",
