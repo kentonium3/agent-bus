@@ -71,7 +71,8 @@
       "model": "__resolved_model_absent__",
       "notes": [
         "contract decoder, RFC8785, intent, shapetest, platform built; gofmt/vet/go test ./... exit 0 (loopback rerun outside sandbox), win+darwin cross-vet 0, contract 1064/1100, platform 418/1140",
-        "round-2: hygiene credential_path ignores ident .Token( calls (own commit 00f7984); decode.go hygiene exit 0; fmt/vet/test exit 0"
+        "round-2: hygiene credential_path ignores ident .Token( calls (own commit 00f7984); decode.go hygiene exit 0; fmt/vet/test exit 0",
+        "Review passed (Claude sonnet 5.5, 2026-11-29, round 2): hygiene fix 00f7984 verified by mutation (strings, raw strings, comments, md/txt, chained calls still flagged; bare dec.Token() exempt), tests/vet/gofmt clean, range scan ok for non-Go and deleted files, no allow markers, decode.go hygiene exit 0. Note: review-cycle-1.md text contains dec.Token() and is flagged in range scans."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
