@@ -99,8 +99,10 @@ func (b *Bucket) PutRecord(family string, key []any, rec any) error {
 	}
 	var meta RecordMeta
 	if previous != nil {
-		if _, refusal := contract.Decode(previous, registered.Shape); refusal != nil {
-			return corrupt(b.owner.name, family)
+		if !b.tx.migration {
+			if _, refusal := contract.Decode(previous, registered.Shape); refusal != nil {
+				return corrupt(b.owner.name, family)
+			}
 		}
 		if err := json.Unmarshal(previous, &meta); err != nil || meta.Revision == 0 || meta.CreatedAt == "" {
 			return corrupt(b.owner.name, family)
@@ -136,7 +138,11 @@ func (b *Bucket) PutRecord(family string, key []any, rec any) error {
 			fields = append(fields, field)
 		}
 	}
-	raw, err := encodeStored(&contract.Object{Fields: fields}, registered.Shape)
+	shape := registered.Shape
+	if b.tx.migration {
+		shape = nil
+	}
+	raw, err := encodeStored(&contract.Object{Fields: fields}, shape)
 	if err != nil {
 		return err
 	}

@@ -23,7 +23,7 @@ var (
 		member("actor", &contract.Shape{Kind: contract.String, Nullable: true, HasMaxLen: true, MaxLen: 64}),
 	}}
 	metaShape = recordShape(
-		member("format_version", &contract.Shape{Kind: contract.Integer, HasMin: true, Min: 1, HasMax: true, Max: 1}),
+		member("format_version", positive),
 		member("hat", pattern(`^[a-z][a-z0-9-]{0,47}$`)),
 		member("bus_origin", pattern(`^https://[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?$`)),
 	)

@@ -28,7 +28,7 @@ type budget struct {
 var budgets = []budget{
 	{"contract", 1100, []string{"internal/contract", "internal/core"}},
 	{"platform", 1140, []string{"internal/platform"}},
-	{"storage", 1200, []string{"internal/storage"}},
+	{"storage", 2600, []string{"internal/storage"}},
 	{"identity", 1700, []string{"internal/identity"}},
 	{"governance", 1600, []string{"internal/governance"}},
 	{"membership", 3200, []string{"internal/membership"}},
@@ -188,8 +188,10 @@ const module = "github.com/kentonium3/agent-bus/"
 var allowedEdges = map[string][]string{
 	"internal/core":    {"internal/contract"},
 	"internal/storage": {"internal/contract", "internal/platform", "internal/storage/keylayout"},
-	"internal/api/op":  {"internal/core", "internal/storage", "internal/contract"},
-	"internal/api": {"internal/api/op", "internal/core", "internal/storage", "internal/contract", "internal/platform",
+	"internal/storage/migrate": {"internal/storage", "internal/contract", "internal/platform",
+		"internal/identity", "internal/governance", "internal/membership", "internal/messaging", "internal/roster", "internal/manager", "internal/status"},
+	"internal/api/op": {"internal/core", "internal/storage", "internal/contract"},
+	"internal/api": {"internal/api/op", "internal/storage/migrate", "internal/core", "internal/storage", "internal/contract", "internal/platform",
 		"internal/identity", "internal/governance", "internal/membership", "internal/messaging", "internal/roster", "internal/manager", "internal/status"},
 	"internal/cli":      {"internal/core", "internal/contract", "internal/platform", "internal/launcher"},
 	"internal/install":  {"internal/storage", "internal/identity", "internal/cli", "internal/launcher", "internal/platform", "internal/contract"},

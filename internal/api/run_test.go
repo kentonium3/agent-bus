@@ -87,7 +87,7 @@ func TestRunConfiguredThroughSymlinkedParent(t *testing.T) {
 	if err := Run(ctx, Config{Root: root}); err != nil {
 		t.Errorf("startup rejected physical paths: %v", err)
 	}
-	if _, err := controllerPath(throughAlias); !errors.Is(err, os.ErrPermission) {
+	if _, err := platform.VerifiedPath(throughAlias); !errors.Is(err, os.ErrPermission) {
 		t.Error("startup path validation accepted a symlink ancestor")
 	}
 }

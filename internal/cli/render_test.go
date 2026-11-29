@@ -102,3 +102,40 @@ func TestKeyedStubUsesInternalError(t *testing.T) {
 		t.Fatal("stub failure was not rendered as internal_error")
 	}
 }
+
+func TestControllerMigrateRendering(t *testing.T) {
+	for _, tc := range []struct {
+		code contract.Code
+		exit int
+	}{
+		{contract.CodeUnchanged, 0},
+		{contract.CodeBusy, 2},
+		{contract.CodeStateConflict, 2},
+	} {
+		t.Run(string(tc.code), func(t *testing.T) {
+			handlers := LocalHandlers(nil, nil, nil, func(_ context.Context, root string) (contract.Result, error) {
+				if root != "example" {
+					t.Errorf("migrate got root %q", root)
+				}
+				if tc.exit == 0 {
+					return contract.Result{Code: tc.code, Data: map[string]any{
+						"root": root, "from_version": 1, "to_version": 1, "steps": []any{}, "snapshot": nil,
+					}}, nil
+				}
+				r := contract.Refuse(tc.code)
+				if tc.code == contract.CodeBusy {
+					r.RetryAfter = 1
+				} else {
+					r.WithData(map[string]any{"from_version": 1, "to_version": 2, "step": "example-step"})
+				}
+				return contract.Result{}, r
+			})
+			var out bytes.Buffer
+			exit := MainWithHandlers(strings.Fields("controller migrate --root example --json"), nil, &out, io.Discard, handlers)
+			if exit != tc.exit || !strings.Contains(out.String(), `"operation":"controller.migrate"`) ||
+				!strings.Contains(out.String(), `"code":"`+string(tc.code)+`"`) {
+				t.Fatalf("migrate exit %d, stdout %s", exit, out.String())
+			}
+		})
+	}
+}

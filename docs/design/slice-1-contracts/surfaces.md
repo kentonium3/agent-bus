@@ -928,6 +928,7 @@ any JSON, with or without `--json` (OI-47 retired, F12).
 |---|---|---|
 | `agent-bus controller configure` | `controller.configure` | `--root P --hat H --origin URL --listen HOST:PORT` |
 | `agent-bus controller run` | `controller.run` | `--root P` |
+| `agent-bus controller migrate` | `controller.migrate` | `--root P` |
 | `agent-bus install configure` | `install.configure` | `--origin URL --hat H --machine M --trust-root-file F [--operator-bearer-file F] [--connect HOST:PORT] [--wake-config F] [--provider-program F]` |
 | `agent-bus attach` | (none: the MCP stdio server, below) | `--conversation C [--channel-nonce N]` |
 | `agent-bus identity issue` | `identity.issue` | `--max-registrations N --expires-in-seconds S --secret-out F` |
@@ -1285,8 +1286,8 @@ Diagnostics go to stderr.
 
 **`controller configure`** (all four options required, else
 `usage_invalid`). Creates the bus root directory with mode 0700 (an existing
-directory must be empty and mode 0700, else `unsafe_location`, `data.role`
-`root`), the store (`store.db`), a trust root (`trust-root.crt`), the server
+directory must be mode 0700 and may contain only the store lock left by an
+earlier failed configure, else `unsafe_location` with `data.role` `root`), the store (`store.db`), a trust root (`trust-root.crt`), the server
 certificate (`tls-server.crt`, key `tls-server.private`), the operator
 credential, whose secret is written to `operator.bearer` (mode 0600), and the
 **endpoint file** `endpoint.json` (mode 0600; hat, origin, listen and the
@@ -1305,6 +1306,24 @@ family schema is `record_corrupt` with `data.bucket` and `data.family`. These
 refusals exit 2 before listening. Then the start-up rules run and the server
 listens. Logs go to stderr. On SIGTERM or SIGINT it stops accepting requests,
 finishes open transactions, writes `ok` with `data.root` and exits 0.
+
+**`controller migrate`** (`--root` required) is the minimal offline upgrade
+command. It holds the store exclusively while taking an owner-only snapshot in
+`<root>/snapshots`, applying pending steps and strictly reopening the store.
+Snapshot filenames are `store-f<format>-g<generation>-<hash>.db`, where
+`<hash>` is the first 12 hexadecimal characters of the snapshot SHA-256.
+The matching `.db.manifest.json` contains the full digest.
+The result contains `root`, `from_version`, `to_version`, `steps` and
+`snapshot`. Each applied step reports `from`, `to`, `name`,
+`generation_before` and `generation_after`. A valid current store returns
+`unchanged` with an empty `steps` array and `snapshot` null and takes no
+snapshot. A held lock returns `busy`, a missing store `root_not_found`, an
+unsupported format `migration_required` and invalid records `record_corrupt`.
+A confirmed step rollback returns `state_conflict` with `from_version`,
+`to_version` and `step`. An unverified commit outcome or cancellation before
+the next step returns `internal_error` with a resumption message in
+`data.message`. Rerunning resumes from the committed format. Slice 5 extends
+this command.
 
 **`install configure`** requires `--origin`, `--hat`, `--machine` and
 `--trust-root-file`. Missing required options return `usage_invalid`.
@@ -1370,7 +1389,8 @@ wake configuration.
 
 ## Stored records
 
-**File.** `<root>/store.db`, a bbolt database opened by the server alone.
+**File.** `<root>/store.db` is a bbolt database. Controller and offline store
+openers coordinate through the stable owner-only `<root>/store.lock` file.
 
 **Buckets.** One top-level bucket per owner (`storage`, `identity`,
 `governance`, `membership`, `messaging`, `manager`, `status`), and inside it

@@ -13,6 +13,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/roster"
 	"github.com/kentonium3/agent-bus/internal/status"
 	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/migrate"
 )
 
 type components struct {
@@ -30,12 +31,8 @@ type components struct {
 	Ops           []op.Op
 }
 
-// Families supplies the complete product registration set to store opening
-// and controller provisioning, before any owner handles are allocated.
-func Families() []storage.Family {
-	return slices.Concat(identity.Families(), governance.Families(), membership.Families(),
-		messaging.Families(), roster.Families(), manager.Families(), status.Families())
-}
+// Families supplies the complete product registration set for the controller.
+func Families() []storage.Family { return migrate.Families() }
 
 func wire(store *storage.Store, clock platform.Clock, origin, hat string) *components {
 	governanceService := governance.New(store.Owner("governance"), clock, governance.Deps{Source: governance.SpecKittyExport{}})

@@ -97,6 +97,7 @@ const evidence = " [evidence:K] [effect-key:E] [reference:R] [note-file:F]"
 
 var commands = []command{
 	define("controller.configure", "", noBearer, 0, false, "root:P hat:H origin:URL listen:HOST:PORT", ""),
+	define("controller.migrate", "", noBearer, 0, false, "root:P", ""),
 	define("controller.run", "", noBearer, 0, false, "root:P", ""),
 	define(
 		"install.configure",

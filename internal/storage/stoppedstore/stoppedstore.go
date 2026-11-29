@@ -2,7 +2,7 @@
 // server's store. The caller is responsible for RFC 8785 canonicalisation of
 // store_write records (R8).
 //
-// Open checks for a zero-length store file before bbolt acquires its lock.
+// Open checks for a zero-length store file under the controller root lock.
 // Callers must not truncate or reset the file concurrently with Open. The
 // harness serialises those operations with Open.
 package stoppedstore
@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage/keylayout"
 	bolt "go.etcd.io/bbolt"
 )
@@ -43,8 +44,9 @@ var (
 
 // Store is an open handle to a stopped server's bbolt database.
 type Store struct {
-	db   *bolt.DB
-	mode Mode
+	db     *bolt.DB
+	mode   Mode
+	unlock func() error
 }
 
 // Record holds a decoded key and an owned copy of its stored bytes.
@@ -71,23 +73,24 @@ func DecodeKey(bucket, family string, raw []byte) ([]any, error) {
 // Open locks an existing store.db for access in the requested mode.
 func Open(root string, mode Mode) (*Store, error) {
 	path := filepath.Join(root, "store.db")
-	info, err := os.Stat(path)
+	if mode != ReadOnly && mode != ReadWrite {
+		return nil, fmt.Errorf("invalid store mode %d", mode)
+	}
+
+	const timeout = 250 * time.Millisecond
+	unlock, err := platform.LockWithin(filepath.Join(root, platform.StoreLockFile), mode == ReadOnly, 0)
+	if errors.Is(err, platform.ErrLockTimeout) {
+		return nil, ErrServerRunning
+	}
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, ErrNoStore
 	}
 	if err != nil {
 		return nil, err
 	}
-	if info.Size() == 0 {
-		return nil, ErrNoStore
-	}
-	if mode != ReadOnly && mode != ReadWrite {
-		return nil, fmt.Errorf("invalid store mode %d", mode)
-	}
-
 	db, err := bolt.Open(path, 0600, &bolt.Options{
 		ReadOnly: mode == ReadOnly,
-		Timeout:  250 * time.Millisecond,
+		Timeout:  timeout,
 		OpenFile: func(name string, flags int, perm fs.FileMode) (*os.File, error) {
 			// Check the opened file in case it was replaced after the path check.
 			file, err := os.OpenFile(name, flags&^os.O_CREATE, perm)
@@ -106,6 +109,9 @@ func Open(root string, mode Mode) (*Store, error) {
 			return file, nil
 		},
 	})
+	if err != nil {
+		_ = unlock()
+	}
 	switch {
 	case errors.Is(err, bolt.ErrTimeout):
 		return nil, ErrServerRunning
@@ -114,12 +120,12 @@ func Open(root string, mode Mode) (*Store, error) {
 	case err != nil:
 		return nil, err
 	}
-	return &Store{db: db, mode: mode}, nil
+	return &Store{db: db, mode: mode, unlock: unlock}, nil
 }
 
 // Close releases the database handle and its lock.
 func (s *Store) Close() error {
-	return s.db.Close()
+	return errors.Join(s.db.Close(), s.unlock())
 }
 
 // Scan returns the family's records in encoded key order.

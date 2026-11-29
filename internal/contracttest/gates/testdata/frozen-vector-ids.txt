@@ -11,6 +11,8 @@ cl-configure
 cl-install
 cl-install-conversation
 cl-install-tuple
+cl-migrate-busy
+cl-migrate-current
 cl-provider-floor
 cl-run
 cli-bearer-bound

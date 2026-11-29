@@ -187,3 +187,15 @@ Whichever mission merges second reconciles mission B’s C15 frozen-id list.
 CR-4 note: A status or roster read just after a restart shows `idle_since`
 reset to the idle session's `updated_at`. Membership keeps `idle_since`
 in memory and seeds it at restart. Every vector ignores `idle_since`.
+
+## Phase-5 contract changes (migrate seam)
+
+The minimal offline `controller migrate --root P` command adds
+`urn:agent-bus:contract:cli.controller.migrate.response:1` to the slice-1
+package so the migration seam can ship before slice 5 expands the operator
+surface. Format 1 remains current. The command reuses the existing catalogue
+codes, including `state_conflict` for a rolled-back step.
+
+The new vectors `cl-migrate-busy` and `cl-migrate-current` pin the offline
+lock refusal and the unchanged result for a current store after server stop.
+The package now has 216 vectors, with 212 in CI.

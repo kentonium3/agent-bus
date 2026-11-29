@@ -1,0 +1,247 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:cli.controller.migrate.response:1",
+  "title": "controller.migrate result envelope, version 1",
+  "allOf": [
+    {
+      "$ref": "urn:agent-bus:contract:envelope:1"
+    },
+    {
+      "properties": {
+        "operation": {
+          "const": "controller.migrate"
+        },
+        "code": {
+          "enum": [
+            "ok",
+            "unchanged",
+            "root_not_found",
+            "busy",
+            "migration_required",
+            "record_corrupt",
+            "state_conflict",
+            "usage_invalid",
+            "internal_error"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "ok"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "root": {
+                "type": "string"
+              },
+              "from_version": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "to_version": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "steps": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "from": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "to": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "generation_before": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "generation_after": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "from",
+                    "to",
+                    "name",
+                    "generation_before",
+                    "generation_after"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "snapshot": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "root",
+              "from_version",
+              "to_version",
+              "steps",
+              "snapshot"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "else": {
+        "if": {
+          "properties": {
+            "code": {
+              "const": "state_conflict"
+            }
+          },
+          "required": [
+            "code"
+          ]
+        },
+        "then": {
+          "properties": {
+            "data": {
+              "type": "object",
+              "properties": {
+                "from_version": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "to_version": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "step": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "from_version",
+                "to_version",
+                "step"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "else": {
+          "if": {
+            "properties": {
+              "code": {
+                "const": "internal_error"
+              }
+            },
+            "required": [
+              "code"
+            ]
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "oneOf": [
+                  {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "message": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 300
+                      }
+                    },
+                    "required": [
+                      "message"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "data": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "unchanged"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "properties": {
+              "steps": {
+                "maxItems": 0
+              },
+              "snapshot": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      },
+      "else": {
+        "if": {
+          "properties": {
+            "code": {
+              "const": "ok"
+            }
+          },
+          "required": [
+            "code"
+          ]
+        },
+        "then": {
+          "properties": {
+            "data": {
+              "properties": {
+                "steps": {
+                  "minItems": 1
+                },
+                "snapshot": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

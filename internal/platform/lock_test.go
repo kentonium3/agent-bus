@@ -101,3 +101,30 @@ func TestLockHelperProcess(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestExistingSharedLockOpensReadOnly(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "owner.lock")
+	initial, err := CreateOwnerOnly(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := initial.WriteString("keep"); err != nil {
+		initial.Close()
+		t.Fatal(err)
+	}
+	if err := initial.Close(); err != nil {
+		t.Fatal(err)
+	}
+	shared, err := openLockFile(path, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer shared.Close()
+	raw, err := io.ReadAll(shared)
+	if err != nil || string(raw) != "keep" {
+		t.Fatalf("existing lock contains %q, error %v", raw, err)
+	}
+	if _, err := shared.WriteAt([]byte("overwrite"), 0); err == nil {
+		t.Fatal("existing shared lock handle permits writes")
+	}
+}
