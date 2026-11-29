@@ -103,13 +103,16 @@ func TestRunPendingWithTarget(t *testing.T) {
 	for _, args := range [][]string{{"--cli", "agent-bus"}, {"--server", "https://bus.example.test:8443"}} {
 		t.Run(args[0], func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
-			args := append(args, "--only", "store-pending", "--json", dir)
+			args := append(args, "--only", "rehearsal-pending", "--json", dir)
 			if code := runCommand(args, &stdout, &stderr); code != 1 {
 				t.Fatalf("pending with target: exit %d, stderr %q", code, &stderr)
 			}
 			var report run.Report
 			if err := json.Unmarshal(stdout.Bytes(), &report); err != nil || report.Pending != 1 || report.Failed != 0 {
 				t.Fatalf("expected pending only, got %q", &stdout)
+			}
+			if len(report.Results) != 1 || report.Results[0].Reason != "harness:rule_sweep_hold" {
+				t.Fatalf("unexpected pending results: %+v", report.Results)
 			}
 		})
 	}
