@@ -1,0 +1,84 @@
+package cli
+
+import (
+	"bytes"
+	"encoding/json"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/kentonium3/agent-bus/internal/contract"
+)
+
+func TestGrammar(t *testing.T) {
+	for _, tc := range []struct {
+		name, args, operation string
+		code                  contract.Code
+	}{
+		{"option first", "--json message read", "", contract.CodeUsageInvalid},
+		{"unknown command", "seat assign --json", "", contract.CodeUsageInvalid},
+		{"unknown option", "message read --conversation c --wat", "message.read", contract.CodeUsageInvalid},
+		{"missing value", "message read --conversation --json", "message.read", contract.CodeUsageInvalid},
+		{"duplicate option", "work read --conversation c --view x --json --json", "work.read", contract.CodeUsageInvalid},
+		{"missing required", "controller run --json", "controller.run", contract.CodeUsageInvalid},
+		{"one-of missing", "identity revoke", "identity.revoke", contract.CodeUsageInvalid},
+		{"one-of duplicate", "identity revoke --agent a --registration-key r", "identity.revoke", contract.CodeUsageInvalid},
+		{"one-of present", "project configure --project p --create", "project.configure", ""},
+		{"confirmation missing", "session remove --session s", "session.remove", contract.CodeConfirmationRequired},
+		{"operand", "message read --conversation c x", "message.read", contract.CodeUsageInvalid},
+		{"operand after separator", "message read --conversation c -- --json", "message.read", contract.CodeUsageInvalid},
+		{"empty separator", "message read --conversation c --", "message.read", ""},
+		{"flag value", "session status --project p --include-departed=false", "session.status", contract.CodeUsageInvalid},
+		{"bad integer", "message read --conversation c --after 1.2", "message.read", contract.CodeUsageInvalid},
+		{"range goes to server", "message read --conversation c --wait -7", "message.read", ""},
+		{"enum goes to server", "work read --conversation c --view unknown", "work.read", ""},
+		{"empty value", "message read --conversation=", "message.read", ""},
+		{"two stdin readers", "message send --body-file - --to a --kind raw --conversation c --retry-key-file -", "message.send", contract.CodeUsageInvalid},
+		{"repeatable", "message send --json --to a --body-file=- --conversation c --kind raw --to=b", "message.send", ""},
+		{"attempt without required options", "message send --attempt ref --discard --json", "message.send", ""},
+		{"attempt with other options", "message send --attempt ref --conversation c", "message.send", contract.CodeUsageInvalid},
+		{"attempt with retry key file", "message send --attempt ref --retry-key-file -", "message.send", contract.CodeUsageInvalid},
+		{"unknown keyed option on read", "message read --attempt ref", "message.read", contract.CodeUsageInvalid},
+		{"standalone discard", "session refresh --conversation c --discard", "session.refresh", contract.CodeUsageInvalid},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			inv, refusal := parseArgs(strings.Fields(tc.args))
+			code := contract.Code("")
+			if refusal != nil {
+				code = refusal.Code
+			}
+			if code != tc.code || inv.operation != tc.operation {
+				t.Fatalf("operation = %q, code = %q", inv.operation, code)
+			}
+		})
+	}
+}
+
+func TestUnknownTokenNeverEchoed(t *testing.T) {
+	const marker = "example-secret-marker-7q4z"
+	for _, tc := range []struct {
+		args     []string
+		op, help string
+	}{
+		{[]string{marker, "--json"}, "cli.unresolved", "agent-bus --help"},
+		{[]string{"message", "read", "--" + marker, "--json"}, "message.read", "agent-bus message read --help"},
+		{[]string{"message", "read", "--no-such-option", marker, "--json"}, "message.read", "agent-bus message read --help"},
+		{[]string{"message", "read", "--limit", marker, "--json"}, "message.read", "agent-bus message read --help"},
+	} {
+		var stdout, stderr bytes.Buffer
+		if got := Main(tc.args, nil, &stdout, &stderr); got != 2 || strings.Contains(stdout.String()+stderr.String(), marker) {
+			t.Fatal("unknown token was echoed or accepted")
+		}
+		want := contract.RefusalEnvelope(tc.op, contract.Refuse(contract.CodeUsageInvalid).WithCommand(tc.help))
+		var actualObject, expectedObject any
+		if err := json.Unmarshal(stdout.Bytes(), &actualObject); err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(want, &expectedObject); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(actualObject, expectedObject) || stdout.Bytes()[stdout.Len()-1] != '\n' {
+			t.Fatal("usage envelope differs from the contract")
+		}
+	}
+}
