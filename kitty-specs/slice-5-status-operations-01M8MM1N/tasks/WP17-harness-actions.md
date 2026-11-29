@@ -10,7 +10,8 @@ requirement_refs:
 - SC-002
 planning_base_branch: feat/slice-5-status-operations
 merge_target_branch: feat/slice-5-status-operations
-branch_strategy: Planning artifacts for this mission were generated on feat/slice-5-status-operations. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/slice-5-status-operations unless the human explicitly redirects the landing branch.
+branch_strategy: Planning artifacts for this mission were generated on feat/slice-5-status-operations. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes
+  must merge back into feat/slice-5-status-operations unless the human explicitly redirects the landing branch.
 subtasks:
 - T075
 - T076
@@ -30,6 +31,7 @@ owned_files:
 role: implementer
 tags: []
 tracker_refs: []
+agent: codex
 ---
 
 # WP17: contract-test harness actions for slice 5: counter wait, aged store_write, snapshot and file inspection, log capture
@@ -87,10 +89,19 @@ one new file, so that every slice-5 CI vector can run against a built binary wit
   `snapshot_inspect` (args `snapshot` variable, `expect_manifest` object, `into` string),
   `file_inspect` (args `path_var`, `expect` with `exists` boolean, `owner_only` boolean,
   `size_less_than_var` string, `sha256_var` string) and `log_capture` (args `into` string,
-  `validate_schema` const `urn:agent-bus:contract:local.log-line:1`, `forbid_markers` array); and
+  `validate_schema` const `urn:agent-bus:contract:local.log-line:1`, `forbid_markers` array, optional
+  `events_in_order` array), `file_mutate` (server stopped; root-relative paths only; `op` one of `copy`,
+  `delete`, `rename`, `flip_byte`, `set_json_member`, `chmod`; args `path`/`path_var`, `to`, `offset`,
+  `pointer`, `value`, `mode`; `chmod` POSIX-only with supported reason `os:windows`; refuse any path that
+  escapes the root); and
   `$defs/store_write_step` `subst` gains the source form `ago:<seconds>` (the RFC 3339 UTC time now minus
   `<seconds>`), used to seed aged `committed_at` / `received_at`. Read the merged schema first; if its
   names or args differ from this list, the schema wins.
+- **Argument names:** where the descriptions below use other names (`min`, `smaller_than`,
+  `not_contains_vars`, an `events` member, `mode` for an inspection), the frozen names above win:
+  `at_least`, `size_less_than_var`, `forbid_markers`, `events_in_order`. Implement `file_mutate` as a fifth
+  action (one more subtask-sized piece inside T077), with a unit test per `op` and a test that a path
+  escaping the root is refused.
 - What the slice-5 vectors need (plan.md "Retention rules", spec US3 and US5, the restore/compact/snapshot
   vectors):
   1. **Counter wait** (`counter_wait`): poll `GET /v1/controller/status` with the operator

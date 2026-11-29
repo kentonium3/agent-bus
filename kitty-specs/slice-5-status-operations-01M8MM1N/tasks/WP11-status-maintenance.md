@@ -11,7 +11,8 @@ requirement_refs:
 - FR-013
 planning_base_branch: feat/slice-5-status-operations
 merge_target_branch: feat/slice-5-status-operations
-branch_strategy: Planning artifacts for this mission were generated on feat/slice-5-status-operations. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/slice-5-status-operations unless the human explicitly redirects the landing branch.
+branch_strategy: Planning artifacts for this mission were generated on feat/slice-5-status-operations. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes
+  must merge back into feat/slice-5-status-operations unless the human explicitly redirects the landing branch.
 subtasks:
 - T044
 - T045
@@ -45,6 +46,7 @@ owned_files:
 role: implementer
 tags: []
 tracker_refs: []
+agent: codex
 ---
 
 # WP11: status: heartbeats, counters and carry file, retention rules, maintenance loop
@@ -80,13 +82,16 @@ Design decisions this WP carries (plan "Expiry, rule sweeps, maintenance and the
 
   | Component | Source (who calls `Beat`) | Interval | Failure counter |
   |---|---|---|---|
-  | `api` | WP13: the in-process `health.ready` probe every 30 s | 30 s | `beats.api.failures` |
+  | `api` | this WP: `Maintain` calls `Deps.Ready()` (passed in by WP13) at start and every 30 s and beats `api` with the outcome | 30 s | `beats.api.failures` |
   | `sweeper` | WP13: `manager.Sweeper.Observe` after each sweep | `manager.SweepInterval` (250 ms) | `beats.sweeper.failures` |
-  | `maintenance` | this WP: end of each maintenance pass | 30 s | `beats.maintenance.failures` |
+  | `maintenance` | this WP: once at start, then at the end of each 30 s pass | 30 s | `beats.maintenance.failures` |
 
-  State, given `now` and the last beat `b`: never observed -> `unknown` (never `ok`, principle 9.6);
-  `now - b.At > 3 * b.Interval` -> `stale`; else `!b.OK` -> `failing`; else `fresh`. Precedence in that
-  order. Each `!OK` beat adds 1 to `beats.<component>.failures`.
+  State: use WP08's `BeatState(b, interval, now)` (never re-implement it): never observed -> `unknown`
+  (never `ok`, principle 9.6); `now - b.At > 3 * interval` -> `stale`; else `!b.OK` -> `failing`; else
+  `fresh`. `Beat()` is the ONLY place a failure is counted: each `!OK` beat adds 1 to
+  `beats.<component>.failures` (WP13's `Observe` only calls `Beat`). `LoadCounters` is the ONLY place
+  `server.starts` is incremented (WP13 does not count it). Maintain beats `api` and `maintenance` once
+  immediately when it starts (the caller starts it at ready), so heartbeats read `fresh` right after start.
 - **Counters** (data-model "Counter names"): `server.starts`; `requests.<status>` for `ok`, `refused`,
   `uncertain`; `codes.<code>`; `retention.<rule>`; `snapshots.taken`; `beats.<component>.failures`.
   Non-negative, never reset. Stored in `status/counters` (key `[name]`, record `{common fields, value}`,
@@ -157,8 +162,7 @@ func (s *Service) FlushCounters(tx *storage.Tx) error        // called at the ST
 func (s *Service) RetainRule(tx *storage.Tx, rule string, now time.Time) (int, error)
 func (s *Service) Maintain(ctx context.Context, store *storage.Store) error
 func (s *Service) WriteCarry() error                         // graceful shutdown only
-var RetentionRules = []RetentionRule{{"superseded_observation", 7 * 24 * time.Hour},
-    {"replay_receipt", 24 * time.Hour}, {"settled_reservation", 7 * 24 * time.Hour}}
+// RetentionRules is declared by WP08 in types.go (this order); use it, do not redeclare it.
 ```
 
 **Correction to the plan's `FlushCounters` sketch.** Storage has no "has this transaction written yet"

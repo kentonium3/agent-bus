@@ -13,7 +13,8 @@ requirement_refs:
 - FR-017
 planning_base_branch: feat/slice-5-status-operations
 merge_target_branch: feat/slice-5-status-operations
-branch_strategy: Planning artifacts for this mission were generated on feat/slice-5-status-operations. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/slice-5-status-operations unless the human explicitly redirects the landing branch.
+branch_strategy: Planning artifacts for this mission were generated on feat/slice-5-status-operations. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes
+  must merge back into feat/slice-5-status-operations unless the human explicitly redirects the landing branch.
 subtasks:
 - T008
 - T009
@@ -43,6 +44,7 @@ owned_files:
 role: implementer
 tags: []
 tracker_refs: []
+agent: codex
 ---
 
 # WP02: Contracts: status, status page, counters, carry file and log line schemas and vectors
@@ -83,26 +85,40 @@ validate against `local.log-line:1`; WP11 writes the carry file.
 - `controller.status` (`GET /v1/controller/status`, operator bearer, no body; query `family`, `after`,
   `limit` integer 1 to 100, all optional; `after` and `limit` only with `family`). Data sections:
   `server` (version, started_at, ready), `store` (format, binary_format, generation, file_bytes,
-  last_reopen_ms, migrations: array of journal views `{sequence, from_version, to_version,
-  generation_before, generation_after, started_at, finished_at (nullable), result}`, never a snapshot path),
+  last_reopen_ms), `migrations` (TOP-LEVEL section, as spec FR-002 lists it: array of journal views
+  `{sequence, from_version, to_version, generation_before, generation_after, started_at, finished_at
+  (nullable), result}`, never a snapshot path), `sessions` (`{idle, working, gone, left, retired}`
+  non-negative integers, from membership's summary),
   `components` (array of `{component: api|sweeper|maintenance, at (nullable), interval_ms, state:
   fresh|failing|stale|unknown, code (nullable)}`), `counters` (object name → non-negative integer; names
   `server.starts`, `requests.ok|refused|uncertain`, `codes.<code>`, `retention.<rule>`, `snapshots.taken`,
   `beats.<component>.failures`), `families` (array, every registered family exactly once: `{name, owner,
-  kind: record|index, records, read}`), `retention` (array `{rule, age_seconds, last_run (nullable),
+  kind: record|index, records, read}`, where `read` is the string surfaces.md's "Family reads" table gives
+  (an operation name such as `message.read`, or `controller.status` for the metadata read or count only);
+  `storage/retry_keys` and index families are counted by `records` like any family and never listed),
+  `retention` (array `{rule, age_seconds, last_run (nullable),
   deleted}` for `superseded_observation` 604800, `replay_receipt` 86400, `settled_reservation` 604800),
   `stalled_pending` (array `{session, project, role, count, oldest}`, no message content), and when `family`
   is given, `records` (`{items: [common-field metadata], next (nullable)}`). Nothing in the result may hold a
   filesystem path, a hash, a raw key, a value or a body.
+- Query refusals (existing codes): an unknown `family` is `not_found` (no data); a malformed query
+  (`limit` outside 1 to 100, `after` or `limit` without `family`, an unknown member) is `request_invalid`;
+  a listing request for an index family or `storage/retry_keys` is `request_invalid` with data
+  `member` `family`. WP12 implements exactly these.
 - Refusals use existing codes only. The status response schema defines its own refusal-data object (a
   superset of `common#refusal_data`, referenced read-only) and never edits `common.schema.json`.
 - `cli.controller.status.response` mirrors the HTTP result (the CLI passes the server envelope through) plus
   client-side codes the CLI can add.
-- `local.log-line:1`: one object per line with `schema_version` 1, `at`, `level` (`info`, `warn`,
-  `error`), `component`, `event` (registered: `start`, `ready`, `request`, `rule_applied`, `retention_run`,
-  `snapshot`, `transport_error`, `request_panic`, `shutdown`), optional `operation`, `status`, `code`,
-  `rule`, `duration_ms`, `count`, `generation`; `additionalProperties: false`; string fields enum- or
-  pattern-bound so no free text (and so no secret, key, request value or path) can appear.
+- `local.log-line:1`: one object per line with, in this member order, `schema_version` 1, `at` (the common
+  time format), `level` (`info`, `warn`, `error`), `component` (`api`, `sweeper`, `maintenance`, `storage`,
+  `status`), `event` (registered: `start`, `ready`, `request`, `rule_applied`, `retention_run`,
+  `snapshot`, `beat_failed`, `transport_error`, `request_panic`, `shutdown`), optional `operation`,
+  `status`, `code`, `rule`, `duration_ms`, `count`, `generation`; `additionalProperties: false`; string
+  fields enum- or pattern-bound so no free text (and so no secret, key, request value or path) can appear.
+  Every string enum (component, event, operation, code, rule) also admits the replacement token
+  `unregistered`, which the logger (WP05) writes in place of any value outside its registered set; a line
+  carrying it still validates. This schema is the authority for WP05's member names and WP05/WP11/WP13's
+  event names.
 - `local.counters-carry:1`: `{schema_version: 1, batch: <random id pattern>, counts: {name: integer ≥ 1}}`.
 
 **Coverage rule** (`internal/contracttest/validate/coverage.go`, check 7): every code your response schemas
@@ -178,8 +194,9 @@ shows no metaschema or reference finding.
 1. Create `schemas/local/log-line.schema.json` (`$id` `urn:agent-bus:contract:local.log-line:1`) as in
    Context. `at` uses the common time format definition (read-only `$ref`). `operation` matches the
    operation-name pattern of the envelope; `code` is an enum of the catalogue codes; `rule` an enum of the
-   rule names (`session_lease`, `retirement`, `intent_deadline`, `not_begun`, `delivery_stalled`, `restore`,
-   and the three retention rules); numeric fields integers ≥ 0.
+   rule names (every rule in `internal/core/due.go`: `session_lease`, `retirement`, `intent_deadline`,
+   `not_begun`, `delivery_stalled`, `session_lease_floor`, `holder_gone`; plus `restore` and the three
+   retention rules) plus `unregistered`; numeric fields integers ≥ 0.
 2. Create `schemas/local/counters-carry.schema.json` (`$id` `urn:agent-bus:contract:local.counters-carry:1`).
 3. Document in each schema's `description` that the product writes these files/lines and never reads a log
    line back.
@@ -226,7 +243,7 @@ to the package as the loader records it: `vectors/status.json`) shows no finding
 2. Use `log_capture` with `validate_schema` `urn:agent-bus:contract:local.log-line:1` and `forbid_markers`
    (the bearer secrets, a retry key, a request value, the root path variable) around: server start and
    ready, one ok request, one refused request, one early refusal (malformed JSON), and shutdown.
-3. Assert the expected `event` values appear in order.
+3. Assert the expected `event` values appear in order with `log_capture`'s `events_in_order` argument.
 
 **Files**: `vectors/logs.json` (~250 JSON lines).
 

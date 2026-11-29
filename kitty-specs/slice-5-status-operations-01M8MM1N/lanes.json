@@ -410,6 +410,7 @@
       ],
       "depends_on_lanes": [
         "lane-e",
+        "lane-g",
         "lane-i",
         "lane-j",
         "lane-l"
@@ -498,8 +499,8 @@
       "parallel_group": 10
     }
   ],
-  "computed_at": "2026-11-29T22:01:52.549475+00:00",
+  "computed_at": "2026-11-29T22:13:58.770317+00:00",
   "computed_from": "dependency_graph+ownership",
   "planning_artifact_wps": [],
-  "planning_commit_sha": "82ad9894db5f14c1c38f08628a204b29a8b78c3a"
+  "planning_commit_sha": "1ba05140765ea776dbbc2463de6e8fc380d60b83"
 }

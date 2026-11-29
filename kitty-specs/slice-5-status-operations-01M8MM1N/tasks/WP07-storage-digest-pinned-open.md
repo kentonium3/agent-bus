@@ -10,7 +10,8 @@ requirement_refs:
 - FR-016
 planning_base_branch: feat/slice-5-status-operations
 merge_target_branch: feat/slice-5-status-operations
-branch_strategy: Planning artifacts for this mission were generated on feat/slice-5-status-operations. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/slice-5-status-operations unless the human explicitly redirects the landing branch.
+branch_strategy: Planning artifacts for this mission were generated on feat/slice-5-status-operations. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes
+  must merge back into feat/slice-5-status-operations unless the human explicitly redirects the landing branch.
 subtasks:
 - T029
 - T030
@@ -37,6 +38,7 @@ owned_files:
 role: implementer
 tags: []
 tracker_refs: []
+agent: codex
 ---
 
 # WP07: storage: strict-reopen time, content digest, pinned open under a held lock, compaction copy

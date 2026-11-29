@@ -10,7 +10,8 @@ requirement_refs:
 - FR-011
 planning_base_branch: feat/slice-5-status-operations
 merge_target_branch: feat/slice-5-status-operations
-branch_strategy: Planning artifacts for this mission were generated on feat/slice-5-status-operations. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/slice-5-status-operations unless the human explicitly redirects the landing branch.
+branch_strategy: Planning artifacts for this mission were generated on feat/slice-5-status-operations. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes
+  must merge back into feat/slice-5-status-operations unless the human explicitly redirects the landing branch.
 subtasks:
 - T061
 - T062
@@ -40,6 +41,7 @@ owned_files:
 role: implementer
 tags: []
 tracker_refs: []
+agent: codex
 ---
 
 # WP14: install: controller restore (identity epoch reset) and controller compact; snapshot_read in the seam package
@@ -226,6 +228,14 @@ refused with their error.
 5. Cross-check the manifest against the root: `manifest.Hat != ep.Hat` or `manifest.Origin != ep.Origin` is
    `state_conflict` with `member` `hat` or `origin`; `manifest.FormatVersion != storage.CurrentFormat` is
    `migration_required` with `from_version` (restoring an older format is slice 5b).
+   **Binding check order** (plan.md "Restore check order"): (a) name → `not_found`; (b) owner-only →
+   `unsafe_location`; (c) `ReadManifest` → `record_corrupt` `snapshot_manifest`; (d) manifest hat/origin vs
+   root → `state_conflict`; (e) manifest format vs binary → `migration_required`; (f) pin and hash the
+   candidate vs `manifest.sha256` → `record_corrupt` `snapshot` `sha256`; (g) strict open of the candidate
+   and decoded format, generation, last sequence, hat, origin vs the manifest → `record_corrupt` `snapshot`
+   `member`; (h) `--confirm`. So an edited manifest `format_version` answers `migration_required` (e), an
+   edited manifest hat/origin answers `state_conflict` (d), and only generation/last_sequence edits (and a
+   consistent foreign snapshot, unit tests only) reach (g).
 6. Compute the confirmation digest under the held lock: `live` = sha256 hex of `<root>/store.db`'s bytes;
    `expected_digest` = lowercase hex SHA-256 of the UTF-8 JSON array `["<manifest.sha256>","<live>"]`
    (if WP03's restore schema or vectors define the digest differently, follow WP03 and note it). Without
@@ -273,8 +283,8 @@ refused with their error.
    A crash between the two replaces leaves a working new store whose operator file is stale; the re-run
    mints a fresh operator and publishes it.
 9. Result `ok` with the data WP03's schema defines: the counts from `ResetResult`, the backup basename, the
-   snapshot basename, `operator_bearer_file` (the path of the file under the root is the CLI-local contract
-   field if WP03's schema includes it; otherwise the basename), and NEVER the secret.
+   snapshot basename, `operator_bearer_file` = the constant `operator.bearer` (WP03), and NEVER the
+   secret.
 
 **Files**: `restore.go` (publication ~110 lines).
 
@@ -292,8 +302,8 @@ refused with their error.
 3. Strictly reopen `store.db.next` with `OpenPinned`; its `ContentDigest()` must equal the live digest and
    its generation must be unchanged; otherwise remove `.next` and return `internal_error` (nothing replaced).
 4. Back up `store.db` as in T063 step 1; atomically replace `store.db` with `store.db.next`; fsync the dir.
-5. Result `ok` with the data WP03's `controller.compact.response` defines (bytes before and after, the
-   digest, the generation, the backup basename). Writes no record.
+5. Result `ok` with the data WP03's `controller.compact.response` defines: `{root, bytes_before,
+   bytes_after, digest, generation, backup}`. Writes no record.
 
 **Files**: `compact.go` (~60).
 
@@ -314,8 +324,11 @@ real `migrate.Snapshot`, then stop):
    and an unknown name (`not_found`, data null, name not in the output); snapshots dir `0755` and snapshot
    file `0644` (`unsafe_location` `snapshot`); missing manifest and a manifest with an unknown member
    (`record_corrupt` `snapshot_manifest`); one flipped byte in the database (`record_corrupt` `snapshot`
-   `sha256`); a manifest edited to each of another `generation`, `last_sequence`, `format_version` (and the
-   file renamed to match) giving the member-specific refusal; a snapshot of ANOTHER root with a different
+   `sha256`); a manifest edited to each of another `generation` and `last_sequence` (and the file renamed
+   to match) giving the member-specific `record_corrupt` (g); a manifest edited to another
+   `format_version` giving `migration_required` (e); a store copied from ANOTHER root whose manifest is
+   consistent with it but whose hat/origin was then edited to this root's (decoded `hat`/`origin` member,
+   g); a snapshot of ANOTHER root with a different
    hat, and with a different origin (`state_conflict` `hat`/`origin`); a manifest at `CurrentFormat+1`
    (`migration_required`); no `--confirm` and a wrong `--confirm` (`confirmation_required`,
    `expected_digest` equal to the formula).

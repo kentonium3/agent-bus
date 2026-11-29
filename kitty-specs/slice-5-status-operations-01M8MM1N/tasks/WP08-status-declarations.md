@@ -9,7 +9,8 @@ requirement_refs:
 - FR-005
 planning_base_branch: feat/slice-5-status-operations
 merge_target_branch: feat/slice-5-status-operations
-branch_strategy: Planning artifacts for this mission were generated on feat/slice-5-status-operations. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/slice-5-status-operations unless the human explicitly redirects the landing branch.
+branch_strategy: Planning artifacts for this mission were generated on feat/slice-5-status-operations. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes
+  must merge back into feat/slice-5-status-operations unless the human explicitly redirects the landing branch.
 subtasks:
 - T033
 - T034
@@ -29,6 +30,7 @@ owned_files:
 role: implementer
 tags: []
 tracker_refs: []
+agent: codex
 ---
 
 # WP08: status: declarations (Deps, beats, retention views, StatusData, Service)
@@ -65,7 +67,7 @@ constructors and small pure helpers.
 - The `controller.status` result sections are defined by WP02's schemas (merged before you start):
   `docs/design/slice-5-contracts/schemas/http/controller.status.response.schema.json` (and the CLI one).
   READ THEM FIRST. `StatusData` must marshal to exactly the schema's `data` object: sections `server`,
-  `store`, `components`, `counters`, `families`, `retention`, `migrations`, `stalled_pending` (names and
+  `store`, `components`, `counters`, `families`, `retention`, `migrations`, `sessions`, `stalled_pending` (names and
   members as the schema states; the schema wins over this prompt). JSON tags are snake_case.
 - Heartbeat semantics (FR-005, CR-S5-2: in memory only): components `api`, `sweeper`, `maintenance`;
   intervals `api` 30 s, `sweeper` `manager.SweepInterval` (250 ms, `internal/manager/api.go`),
@@ -87,6 +89,8 @@ type Deps struct {
     Logger     *platform.Logger
     Server     ServerInfo
     Root       string                                         // counters carry file only
+    Ready      func() error                                   // in-process health.ready read, passed in by WP13;
+                                                              // WP11's Maintain calls it to beat `api`
     FileBytes  func() (int64, error)                          // WP06 Store.FileBytes, passed in by WP13
     ReopenTime func() time.Duration                           // WP07 Store.ReopenTime, passed in by WP13
 }
@@ -138,12 +142,14 @@ Implementation command (run by the orchestrator, not by the implementer):
    `Beat`, `BeatView`, `RetentionRule`, `RetentionView`, `StatusQuery`.
 3. Constants: `const (BeatFresh = "fresh"; BeatFailing = "failing"; BeatStale = "stale"; BeatUnknown =
    "unknown")`; the component names `api`, `sweeper`, `maintenance` with their intervals (30 s, 250 ms, 30 s);
-   `PendingStall = 300 * time.Second`; and `var Rules = []RetentionRule{{"replay_receipt", 24 * time.Hour},
-   {"settled_reservation", 7 * 24 * time.Hour}, {"superseded_observation", 7 * 24 * time.Hour}}` (sorted by
-   name; WP11 implements them, WP12 reports them).
+   `PendingStall = 300 * time.Second`; and `var RetentionRules = []RetentionRule{{"superseded_observation",
+   7 * 24 * time.Hour}, {"replay_receipt", 24 * time.Hour}, {"settled_reservation", 7 * 24 * time.Hour}}` in
+   THIS order (the order WP02's schema, WP11's passes and WP12's report use). This is the ONLY declaration;
+   WP11 and WP12 use it and never redeclare it.
 4. One pure helper (so WP11 and WP12 agree on states): `func BeatState(b *Beat, interval time.Duration,
-   now time.Time) string`: nil → `unknown`; `!b.OK` → `failing`; `now.Sub(b.At) > 3*interval` → `stale`;
-   else `fresh`.
+   now time.Time) string`, precedence in this order: nil → `unknown`; `now.Sub(b.At) > 3*interval` →
+   `stale`; `!b.OK` → `failing`; else `fresh`. (An old failing beat is `stale`.) WP11 and WP12 call this
+   helper and never re-implement the rule.
 
 **Files**: `internal/status/api.go` (~10 lines changed), `internal/status/types.go` (new, ~45 lines).
 

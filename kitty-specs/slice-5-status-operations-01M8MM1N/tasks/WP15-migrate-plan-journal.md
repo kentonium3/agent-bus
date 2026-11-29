@@ -7,7 +7,8 @@ requirement_refs:
 - FR-015
 planning_base_branch: feat/slice-5-status-operations
 merge_target_branch: feat/slice-5-status-operations
-branch_strategy: Planning artifacts for this mission were generated on feat/slice-5-status-operations. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/slice-5-status-operations unless the human explicitly redirects the landing branch.
+branch_strategy: Planning artifacts for this mission were generated on feat/slice-5-status-operations. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes
+  must merge back into feat/slice-5-status-operations unless the human explicitly redirects the landing branch.
 subtasks:
 - T067
 - T068
@@ -26,6 +27,7 @@ owned_files:
 role: implementer
 tags: []
 tracker_refs: []
+agent: codex
 ---
 
 # WP15: install: controller migrate --plan and --journal wrapping the seam handler
@@ -96,7 +98,7 @@ func ControllerMigrate(run func(context.Context, string) (contract.Result, error
 - no flag: `return run(ctx, opts["root"])` unchanged (the seam's frozen `controller.migrate` vectors in
   `docs/design/slice-1-contracts/vectors/cli-local.json` must still pass byte for byte);
 - `--plan`: read the store's format with `migrate.ReadFormat(root)`; list the steps from that format to
-  `storage.CurrentFormat` (`Steps()[format-1 : CurrentFormat-1]`); code `unchanged` with an empty `steps`
+  `storage.CurrentFormat` (`Steps()[format-1 : CurrentFormat-1]`); code `unchanged` with an empty `pending`
   array when none are pending, else `ok`; writes nothing; refuses as `ReadFormat` refuses (a store newer
   than the binary, `migration_required`; a held lock, `busy`; a missing root, `root_not_found`, as the seam
   maps it);
@@ -187,9 +189,9 @@ Implementation command (run by the orchestrator, not by the implementer):
    `format > binary` or `format < 1`; return the steps with `From >= format` and `To <= binary`, in order,
    each as `{from, to, name}`; refuse an internal error if the chain is not contiguous (the seam's
    `Validate` guarantees it in production).
-3. Result: `{root, from_version: format, to_version: binary, steps: [...]}` with code `unchanged` when
-   empty, `ok` otherwise (check WP03's schema for the plan form's exact members, e.g. a `plan: true`
-   discriminator).
+3. Result: `{root, from_version: format, to_version: binary, pending: [{from, to, name}]}` (WP03's plan
+   form; WP03's schema is the authority for every member) with code `unchanged` when empty, `ok`
+   otherwise.
 4. Write nothing: `ReadFormat` is read-only; assert the store's bytes are unchanged.
 
 **Files**: `migratereport.go` (~45).
@@ -208,7 +210,7 @@ registry test registers one synthetic step and still reads `unchanged` for this 
 1. Open the root owner-only (`platform.OpenOwnerRoot`), then `storage.Open(root, migrate.Families(),
    storage.Options{ReadOnly: true, OpenFile: platform.VerifiedDatabase(rootHandle)})` (shared lock; a
    running server answers `busy` via `ErrServerRunning`); `View` and `tx.Migrations()`; close.
-2. Result: `{root, migrations: [...]}` (member name per WP03's schema), each row the `MigrationView`
+2. Result: `{root, rows: [...]}` (WP03's journal form), each row the `MigrationView`
    projection (`sequence`, `from_version`, `to_version`, `generation_before`, `generation_after`,
    `started_at`, `finished_at` (nullable), `result`), never the `snapshot` path; code `ok` (an empty journal
    is `ok` with an empty array, unless the schema says `unchanged`).

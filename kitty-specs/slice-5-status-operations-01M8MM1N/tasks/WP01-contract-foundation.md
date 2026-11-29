@@ -9,7 +9,8 @@ requirement_refs:
 - C-004
 planning_base_branch: feat/slice-5-status-operations
 merge_target_branch: feat/slice-5-status-operations
-branch_strategy: Planning artifacts for this mission were generated on feat/slice-5-status-operations. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/slice-5-status-operations unless the human explicitly redirects the landing branch.
+branch_strategy: Planning artifacts for this mission were generated on feat/slice-5-status-operations. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes
+  must merge back into feat/slice-5-status-operations unless the human explicitly redirects the landing branch.
 subtasks:
 - T001
 - T002
@@ -120,6 +121,7 @@ owned_files:
 role: implementer
 tags: []
 tracker_refs: []
+agent: codex
 ---
 
 # WP01: Contract foundation: slice-5 package, surfaces, test index, copied schemas, package-aware shapetest, freeze section and CR text
@@ -330,8 +332,14 @@ Implementation command (run by the orchestrator, not by the implementer):
    those columns); the request pipeline (unchanged order; `controller.snapshot` is an `Outside` operation:
    authorized in a short read transaction, then the copy runs outside any write transaction; generation
    unchanged); `controller.status` (sections server, store, components, counters, families, retention,
-   migrations, stalled_pending; query `family`, `after`, `limit` 1 to 100; index families and
-   `storage/retry_keys` counted, never listed; no path, hash, raw key, value or body ever); the status page
+   migrations, sessions, stalled_pending; query `family`, `after`, `limit` 1 to 100; index families and
+   `storage/retry_keys` counted, never listed; no path, hash, raw key, value or body ever; query refusals:
+   unknown family `not_found`, malformed query or a listing of an index family or `storage/retry_keys`
+   `request_invalid`); a "Family reads" table: one row per registered family (every family that
+   `migrate.Families()` registers at 8df45d9f) naming its read, either the domain operation that exposes it
+   (for example `message.read`, `work.read`, `session.status`) or `controller.status` (the metadata read by
+   `--family`, or, for index families and `storage/retry_keys`, the count only), which is the value of
+   `families[].read`; the status page
    (401 opaque with `WWW-Authenticate` for an invalid bearer, 403 `forbidden` `capability` `operator` for a
    valid other kind, both before rendering; success is plain HTML from the same result); heartbeats and
    counters (names, states, three-interval staleness, intervals api 30 s, sweeper 250 ms, maintenance 30 s;
@@ -400,7 +408,14 @@ vector" findings of the missing-vector kind, never a format finding).
    `expect_manifest` object, `into` string), `file_inspect` (args `path_var`, `expect` with `exists`
    boolean, `owner_only` boolean, `size_less_than_var` string, `sha256_var` string), `log_capture` (args
    `into` string, `validate_schema` const `urn:agent-bus:contract:local.log-line:1`,
-   `forbid_markers` array). `server_start`, `server_stop`, `wait_ready`, `read_file`, `set_time` already
+   `forbid_markers` array, optional `events_in_order` array of event names that must appear in that
+   order), and `file_mutate` (server stopped; paths relative to the bus root, never absolute; args `op`
+   one of `copy`, `delete`, `rename`, `flip_byte`, `set_json_member`, `chmod`; `path` (or `path_var`),
+   `to` for copy and rename, `offset` integer for flip_byte, `pointer` (JSON pointer) and `value` for
+   set_json_member, `mode` (octal string) for chmod, which is POSIX-only and carries the supported reason
+   `os:windows` on Windows). `file_mutate` realizes the restore refusal vectors (a flipped database byte, a
+   deleted manifest, an edited manifest member with its file renamed, a manifest edited to another hat,
+   origin or format, an unsafe mode) without a fault injector. `server_start`, `server_stop`, `wait_ready`, `read_file`, `set_time` already
    exist; reuse them. Add `allOf` if/then clauses for each new action's args, in the style of `relay_assert`.
 3. In `$defs/store_write_step`, extend the `subst` description and pattern docs with a new source form
    `ago:<seconds>` meaning "the RFC 3339 UTC time now minus <seconds>", used to seed aged `committed_at` /

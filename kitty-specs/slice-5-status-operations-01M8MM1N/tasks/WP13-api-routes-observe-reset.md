@@ -3,6 +3,7 @@ work_package_id: WP13
 title: 'api: status, page and snapshot routes, Outside ops, observe and logging, maintenance start, Reset composition; manager Observe'
 dependencies:
 - WP05
+- WP07
 - WP09
 - WP10
 - WP12
@@ -15,7 +16,8 @@ requirement_refs:
 - FR-010
 planning_base_branch: feat/slice-5-status-operations
 merge_target_branch: feat/slice-5-status-operations
-branch_strategy: Planning artifacts for this mission were generated on feat/slice-5-status-operations. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/slice-5-status-operations unless the human explicitly redirects the landing branch.
+branch_strategy: Planning artifacts for this mission were generated on feat/slice-5-status-operations. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes
+  must merge back into feat/slice-5-status-operations unless the human explicitly redirects the landing branch.
 subtasks:
 - T054
 - T055
@@ -61,6 +63,7 @@ owned_files:
 role: implementer
 tags: []
 tracker_refs: []
+agent: codex
 ---
 
 # WP13: api: status, page and snapshot routes, Outside ops, observe and logging, maintenance start, Reset composition; manager Observe
@@ -167,9 +170,11 @@ maintenance", "api (WP13): the offline composition"):
   form and follow it.
 - **Maintenance.** `controller run` starts `status.Maintain(ctx, store)` next to the sweeper (beats every
   30 s; first retention pass 5 s after ready, then every 600 s; WP11 implements the loop) and calls
-  `WriteCarry` at graceful shutdown. `LoadCounters` runs in the startup transaction. The `api` heartbeat
-  source is the maintenance loop's in-process `health.ready` read (WP11 calls the function you pass in Deps
-  if WP08 declared one; check the merged Deps).
+  `WriteCarry` at graceful shutdown. `LoadCounters` runs in the startup transaction (it alone increments
+  `server.starts`). The `api` heartbeat: pass `Deps.Ready` = a func running the in-process `health.ready`
+  read (no HTTP round trip); WP11's `Maintain` calls it at start and every 30 s and beats `api`. Do not run
+  a probe loop of your own. manager cannot import status, so sweeper transactions do not call
+  `FlushCounters`; counts still flush on the next writing request or retention pass (accepted, L5).
 - **Logger.** `controller run`'s stderr carries the server log stream (CR-S5-5). Build the logger in
   `run.go` with `platform.NewLogger(os.Stderr, clock, registry)`. `api.Config` lives in `api.go`, which this
   WP does NOT own: do not add a field there; tests reach the logger through `wire`'s new parameter.
@@ -279,9 +284,10 @@ contract-test packages use, as other api tests do) and lists every registered fa
 2. Map errors: an unsafe snapshots directory (not owner-only, a symlink, not a directory) is `state_conflict`
    (409) with `data.role` `snapshot_directory` (plan "The refusal and result types", HTTP row); any other
    failure is `internal_error`; the error text never reaches the body.
-3. On success return `ok` with the data WP03's `http/controller.snapshot.response` schema defines: the
-   manifest members (`format_version`, `generation`, `last_sequence`, `sha256`, `taken_at`, `hat`,
-   `origin`) and the snapshot basename only, never a path. Call `app.Status.Count("snapshots.taken", 1)`.
+3. On success return `ok` with the data WP03's `http/controller.snapshot.response` schema defines:
+   `{snapshot: <basename>, manifest: {format_version, generation, last_sequence, sha256, taken_at, hat,
+   origin}}` (the manifest NESTED, as WP03 and WP16 use it), never a path. Call
+   `app.Status.Count("snapshots.taken", 1)` and log one `snapshot` line (component `api`).
 4. A second snapshot of identical bytes returns the existing manifest (the seam handles the reuse).
 
 **Files**: `snapshot.go` (~40).
@@ -335,13 +341,13 @@ body values, the root path. A transport error (write garbage to the TLS listener
    `wire` (tests included) in owned files.
 2. In `run.go`: build the logger on `os.Stderr` with a `platform.Registry` built from the registered sets
    (op names from `app.Ops`, catalogue codes, rule names, components `api`, `sweeper`, `maintenance`, and the
-   schema's events); log `start` after open, add `app.Status.LoadCounters` and `Count("server.starts", 1)` to
-   the `startup` transaction, log `ready` once listening; run `app.Status.Maintain(running, store)` as a third
+   schema's events); log `start` after open, add `app.Status.LoadCounters` to the `startup` transaction (it
+   increments `server.starts`; do NOT `Count` it here), log `ready` once listening; run `app.Status.Maintain(running, store)` as a third
    goroutine in `serve` beside the sweeper (join its error like the sweeper's); on graceful shutdown call
    `app.Status.WriteCarry()` after the server and loops stop, then log `shutdown`.
 3. Set `app.Sweeper.Observe` to a func that calls `app.Status.Beat(status.Beat{Component: "sweeper", At: at,
-   Interval: manager.SweepInterval, OK: err == nil, Code: ...})`, logs one `rule_applied` line per rule, and
-   on error `Count("beats.sweeper.failures", 1)`.
+   Interval: manager.SweepInterval, OK: err == nil, Code: ...})` and logs one `rule_applied` line per rule.
+   Do NOT count `beats.sweeper.failures` here: `Beat` counts a failing beat itself (WP11).
 
 **Files**: `wire.go` (+25), `run.go` (+20).
 

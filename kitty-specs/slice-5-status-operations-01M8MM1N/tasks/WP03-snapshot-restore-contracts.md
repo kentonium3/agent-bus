@@ -11,7 +11,8 @@ requirement_refs:
 - FR-015
 planning_base_branch: feat/slice-5-status-operations
 merge_target_branch: feat/slice-5-status-operations
-branch_strategy: Planning artifacts for this mission were generated on feat/slice-5-status-operations. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/slice-5-status-operations unless the human explicitly redirects the landing branch.
+branch_strategy: Planning artifacts for this mission were generated on feat/slice-5-status-operations. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes
+  must merge back into feat/slice-5-status-operations unless the human explicitly redirects the landing branch.
 subtasks:
 - T012
 - T013
@@ -50,6 +51,7 @@ owned_files:
 role: implementer
 tags: []
 tracker_refs: []
+agent: codex
 ---
 
 # WP03: Contracts: snapshot, restore, compact and migrate-report schemas and vectors
@@ -198,7 +200,8 @@ Implementation command (run by the orchestrator, not by the implementer):
    sessions_retired, work_stalled, alerts, operator_bearer_file: "operator.bearer", backup}` where `backup`
    is a basename and nothing carries the secret; `confirmation_required` data `{expected_digest}` 64 hex.
 2. `schemas/cli/controller.compact.response.schema.json` (`$id` `...cli.controller.compact.response:1`):
-   `ok` data `{root, bytes_before, bytes_after, digest, backup}` (digest = content digest hex), refusals
+   `ok` data `{root, bytes_before, bytes_after, digest, generation, backup}` (digest = content digest hex;
+   generation unchanged by compaction), refusals
    `busy`, `internal_error`, `usage_invalid`.
 3. `schemas/cli/controller.migrate.response.schema.json` (slice-5 copy; id as in Context): the seam's `ok`
    and `unchanged` data unchanged, plus a `plan` form (`{root, from_version, to_version, pending: [{from,
@@ -238,11 +241,15 @@ repository and validate them there with the test-only validator; add nothing to 
 1. `suite` `restore`, `surface` `cli` (or `rehearsal` per the index), setup `team`.
 2. Refusals, each followed by a `file_inspect` asserting `store.db`'s sha256 is unchanged: `busy` (server
    running); `not_found` (a name with `/` and an absent name; assert the name is not echoed);
-   `unsafe_location`; manifest removed (`record_corrupt` `snapshot_manifest`); one changed byte in the
-   database (`record_corrupt` `snapshot` `member` `sha256`); a manifest member edited for each of
-   `format_version`, `generation`, `last_sequence`, `hat`, `origin` where the index lists it; a snapshot of
-   another root's hat/origin (`state_conflict`); a snapshot at another format (`migration_required`
-   `from_version`); no `--confirm` (`confirmation_required` with `expected_digest` bound to a variable).
+   `unsafe_location` (`file_mutate` `chmod`, POSIX); manifest removed (`file_mutate` `delete`;
+   `record_corrupt` `snapshot_manifest`); one changed byte in the database (`file_mutate` `flip_byte`;
+   `record_corrupt` `snapshot` `member` `sha256`); a manifest edited to another `generation` and to another
+   `last_sequence` (`set_json_member`, then `rename` to match; `record_corrupt` `member`); a manifest edited
+   to another hat or origin (`state_conflict` `member` `hat`/`origin`); a manifest edited to another
+   `format_version` (`migration_required` `from_version`); no `--confirm` (`confirmation_required` with
+   `expected_digest` bound to a variable). The binding check order (plan.md "Restore check order")
+   decides each expected code. A consistent snapshot of a foreign store is covered by WP14 unit tests,
+   not a vector.
 3. Success: re-run with `--confirm <expected_digest>`; `ok`; then: the old operator bearer and a worker's old
    session and base bearers are refused (`unauthenticated`/as surfaces.md states); a registration key issued
    before the snapshot fails to register; a revocation made after the snapshot still holds;
@@ -296,8 +303,8 @@ No acceptance step needs a WP that is not in `dependencies`. The full package ga
   exactly one vector and no other id is present.
 - Every listed code is covered (check 7 clean for these schemas in a full validate).
 - The seam's frozen migrate outputs validate against the slice-5 migrate schema.
-- No result carries a bearer secret, a path other than the stated basenames, or a hash other than the
-  manifest/confirm/content digests.
+- No result carries a bearer secret, a path other than the stated basenames and the `root` the operator
+  passed (echoed as slice-1 local results do), or a hash other than the manifest/confirm/content digests.
 - Per-subtask completion recorded with `spec-kitty agent tasks mark-status <Txxx> --status done`.
 
 ## Risks

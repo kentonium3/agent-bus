@@ -15,7 +15,8 @@ requirement_refs:
 - SC-005
 planning_base_branch: feat/slice-5-status-operations
 merge_target_branch: feat/slice-5-status-operations
-branch_strategy: Planning artifacts for this mission were generated on feat/slice-5-status-operations. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/slice-5-status-operations unless the human explicitly redirects the landing branch.
+branch_strategy: Planning artifacts for this mission were generated on feat/slice-5-status-operations. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes
+  must merge back into feat/slice-5-status-operations unless the human explicitly redirects the landing branch.
 subtasks:
 - T079
 - T080
@@ -37,6 +38,7 @@ owned_files:
 role: implementer
 tags: []
 tracker_refs: []
+agent: codex
 ---
 
 # WP18: e2e: restore and compact rehearsals, OI-56 reopen measurement
@@ -85,7 +87,8 @@ OI-56 strict reopen; and run the slice-5 vector gate with zero gaps.
     registration key revoked; every non-terminal session retired; every open obligation's delivery stalled
     (`delivery_stalled` alert kept for the next lead); a fresh operator credential minted, its secret
     written ONLY to `R/operator.bearer` (owner-only), never printed;
-  - a crash leaves the old or the new `store.db`; re-running the same restore completes it.
+  - a crash leaves the old or the new `store.db`; re-running the same restore completes it (if `store.db` was
+    already replaced, the re-run answers `confirmation_required` with a NEW digest, which is then confirmed).
 - Compact: `controller compact --root R`, offline, holds `LockRoot`; `bbolt.Compact` into `store.db.next`,
   strict reopen, content digest equal, backup kept, atomic replace; no record changes; generation unchanged.
 - OI-56 (lead ruling 20:46Z item 2; NFR-005, FR-016): population **50 sessions, 5,000 messages, 500
@@ -182,7 +185,7 @@ Windows (WP19 adds the CI jobs; run locally on your OS).
 **Steps**:
 1. `compact_test.go` `TestCompactRehearsal`: populate (send 200 messages), delete enough to free pages
    (finish and ack, then let retention or a cancel remove records; or use the stopped-store `store_write`
-   path if the harness offers it), stop, record `store.db` size, content digest via `controller status`
+   path if the harness offers it), stop, record `store.db` size, content digest from the `controller compact` result's `digest` (status exposes no digest)
    before stop, and generation; run `controller compact --root R`; assert `ok`, the file is strictly smaller,
    the generation is unchanged, a backup exists (owner-only), and after start `controller status` reports the
    same family counts; with the server running, compact is `busy` and `store.db` is unchanged.

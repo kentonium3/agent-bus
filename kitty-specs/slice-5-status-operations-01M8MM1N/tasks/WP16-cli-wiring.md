@@ -14,7 +14,8 @@ requirement_refs:
 - NFR-001
 planning_base_branch: feat/slice-5-status-operations
 merge_target_branch: feat/slice-5-status-operations
-branch_strategy: Planning artifacts for this mission were generated on feat/slice-5-status-operations. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/slice-5-status-operations unless the human explicitly redirects the landing branch.
+branch_strategy: Planning artifacts for this mission were generated on feat/slice-5-status-operations. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes
+  must merge back into feat/slice-5-status-operations unless the human explicitly redirects the landing branch.
 subtasks:
 - T070
 - T071
@@ -24,7 +25,6 @@ subtasks:
 history: []
 agent_profile: implementer-ivan
 authoritative_surface: internal/cli/
-create_intent: []
 execution_mode: code_change
 model: gpt-6.2-sol
 owned_files:
@@ -39,6 +39,7 @@ owned_files:
 role: implementer
 tags: []
 tracker_refs: []
+agent: codex
 ---
 
 # WP16: cli and cmd wiring: rows, result shapes, handler slots, Reset wiring, migrate wrapper (cli budget 3,700)

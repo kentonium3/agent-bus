@@ -12,7 +12,8 @@ requirement_refs:
 - NFR-004
 planning_base_branch: feat/slice-5-status-operations
 merge_target_branch: feat/slice-5-status-operations
-branch_strategy: Planning artifacts for this mission were generated on feat/slice-5-status-operations. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/slice-5-status-operations unless the human explicitly redirects the landing branch.
+branch_strategy: Planning artifacts for this mission were generated on feat/slice-5-status-operations. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes
+  must merge back into feat/slice-5-status-operations unless the human explicitly redirects the landing branch.
 subtasks:
 - T050
 - T051
@@ -36,6 +37,7 @@ owned_files:
 role: implementer
 tags: []
 tracker_refs: []
+agent: codex
 ---
 
 # WP12: status: controller.status result and the status page renderer
@@ -74,7 +76,7 @@ HTML view of the same result.
 - **FR-003 / principle 9.7 (every family has a read)**: every registered family appears exactly once with
   owner, kind, record count and its read. Record families are also readable as common-field metadata paged by
   id (`StatusQuery{Family, After, Limit}`, `Limit` 1 to 100). Index families are counted, never listed;
-  `storage/retry_keys` (ids are registry hashes) is counted (by operation and state), never listed. No hash,
+  `storage/retry_keys` (ids are registry hashes) is counted, never listed. No hash,
   raw key or value is ever exposed (R1-11, R13).
 - **FR-004**: the page (`GET /`, operator bearer; WP13 routes it and does the 401/403 before rendering) is
   plain HTML rendered from the same `StatusData` the JSON route returns.
@@ -185,14 +187,15 @@ Implementation command (run by the orchestrator, not the implementer):
 1. `tx.FamilyStats()` gives every registered family; for each emit name, owner, kind (`record`/`index`),
    record count and the read (static map). Each family appears exactly once, in the order FamilyStats
    returns (registration order) or sorted by name, whichever the schema/vectors expect.
-2. `storage/retry_keys`: counted, and additionally counted by operation and state (WP06 accessor), never
-   listed.
+2. `storage/retry_keys`: counted by `records` like any family, never listed (no per-operation breakdown).
 3. When `q.Family != ""`: validate `1 <= q.Limit <= 100` (a zero `Limit` means the schema's default, or is a
    refusal; follow WP02's vectors); refuse an index family and `storage/retry_keys`; otherwise
    `tx.InspectRecords(q.Family, q.After, q.Limit)` and return its `Items` as common-field metadata only
    (`id`, `revision`, `generation`, `created_at`, `updated_at`, `last_change`) with `next` (null when done).
    Never return a record body.
-4. Unknown family: refusal per WP02's vectors.
+4. Refusals (WP02's contract): unknown family `not_found` (no data); malformed query (`Limit` outside
+   1 to 100, `After` without `Family`) `request_invalid`; a listing of an index family or
+   `storage/retry_keys` `request_invalid` with data `member` `family`.
 
 **Files**: in `controller.go`.
 

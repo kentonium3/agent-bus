@@ -7,7 +7,8 @@ requirement_refs:
 - FR-007
 planning_base_branch: feat/slice-5-status-operations
 merge_target_branch: feat/slice-5-status-operations
-branch_strategy: Planning artifacts for this mission were generated on feat/slice-5-status-operations. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/slice-5-status-operations unless the human explicitly redirects the landing branch.
+branch_strategy: Planning artifacts for this mission were generated on feat/slice-5-status-operations. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes
+  must merge back into feat/slice-5-status-operations unless the human explicitly redirects the landing branch.
 subtasks:
 - T021
 - T022
@@ -26,6 +27,7 @@ owned_files:
 role: implementer
 tags: []
 tracker_refs: []
+agent: codex
 ---
 
 # WP05: platform: structured logger with registered value sets
@@ -132,15 +134,16 @@ Implementation command (run by the orchestrator, not by the implementer):
 
 **Steps**:
 1. `Log(level, component, event string, f Fields)`:
-   - `ts` = `l.clock.Now().UTC()` formatted `2006-01-02T15:04:05.000Z`.
+   - `schema_version` = 1 (first member); `at` = `l.clock.Now().UTC()` formatted `2006-01-02T15:04:05.000Z`
+     (the common time format; confirm against the schema's `$ref`).
    - `level`, `component`, `event`: if the value is not in its set, write the schema's replacement token
-     (expected: `unregistered`; confirm in the schema). Never write the original value anywhere.
+     `unregistered` (WP02's schema admits it in every string enum). Never write the original value anywhere.
    - `operation`, `status`, `code`, `rule`: written only when non-empty; each checked against its set
      (operations, the fixed status set, codes, rules) and replaced the same way when unregistered.
    - `duration_ms`, `count`, `generation`: written only when the schema says so (if the schema makes them
      optional, omit zero values; if a member is required, always write it). Negative numbers are clamped to 0.
-   - Member names and order: exactly as the schema lists them (expected `ts`, `level`, `component`,
-     `event`, `operation`, `status`, `code`, `rule`, `duration_ms`, `count`, `generation`).
+   - Member names and order: exactly as WP02's schema lists them: `schema_version`, `at`, `level`,
+     `component`, `event`, `operation`, `status`, `code`, `rule`, `duration_ms`, `count`, `generation`.
 2. Build the whole line (JSON object + `\n`) in a buffer and write it with ONE `w.Write` call under
    `l.mu`, so concurrent callers never interleave partial lines.
 3. A write error is ignored (logging must never fail or block a request); do not retry, do not panic.
@@ -161,8 +164,9 @@ Implementation command (run by the orchestrator, not by the implementer):
    test-only `github.com/santhosh-tekuri/jsonschema/v6` (already in `go.mod`; see
    `internal/membership/choices_test.go` for the compile-and-validate pattern; locate the file from the
    module root by walking up to `go.mod`, as other tests do). Emit one line per event in a small registry
-   (`server_start`, `ready`, `request`, `rule_applied`, `retention_run`, `transport_error`,
-   `request_panic`, `shutdown`, or whatever the schema enumerates) and validate every line.
+   (`start`, `ready`, `request`, `rule_applied`, `retention_run`, `snapshot`, `beat_failed`,
+   `transport_error`, `request_panic`, `shutdown`: exactly the schema's enum) and validate every line,
+   including lines carrying the `unregistered` token.
 2. **Replacement**: register `Operations: ["message.send"]`; log `Operation: "message.send"` (kept) and
    `Operation: "abk_SECRETMARKER"`, `Code: "/example/path/store.db"`, `component: "nope"` (each replaced by
    the token). Assert the raw output contains neither `SECRETMARKER` nor `/example/path`.
@@ -170,7 +174,7 @@ Implementation command (run by the orchestrator, not by the implementer):
    fragment with a quote, a newline, a Windows path `C:\\example\\x`), every emitted line is exactly one line,
    parses as JSON, validates, and contains none of the input bytes.
 4. **Numbers**: `DurationMS: -5` writes 0; large values round-trip.
-5. **Clock**: a fixed fake clock gives the exact `ts` string (e.g. `2026-01-02T03:04:05.006Z`).
+5. **Clock**: a fixed fake clock gives the exact `at` string (e.g. `2026-01-02T03:04:05.006Z`).
 6. **Concurrency**: 32 goroutines × 100 `Log` calls into a `bytes.Buffer` guarded by the logger; split the
    output by `\n`; 3,200 lines, each valid JSON. Run with `-race` locally if available.
 7. **Nil logger**: `var l *Logger; l.Log("info", "api", "ready", Fields{})` does not panic.
