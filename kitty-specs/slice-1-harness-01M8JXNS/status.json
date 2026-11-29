@@ -1,7 +1,7 @@
 {
-  "event_count": 53,
-  "last_event_id": "01M8K2Y7M6AAC3DRVGKPPJKADJ",
-  "materialized_at": "2026-11-29T07:22:31.942348+00:00",
+  "event_count": 55,
+  "last_event_id": "01M8K2ZW448A6S4VHYTJ7N4WPB",
+  "materialized_at": "2026-11-29T07:23:25.646494+00:00",
   "mission_number": "",
   "mission_slug": "slice-1-harness-01M8JXNS",
   "mission_type": "software-dev",
@@ -13,9 +13,9 @@
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 1,
+    "in_progress": 2,
     "in_review": 0,
-    "planned": 2
+    "planned": 1
   },
   "work_packages": {
     "WP01": {
@@ -307,11 +307,20 @@
       "last_transition_at": "2026-11-29T06:52:24.317687+00:00"
     },
     "WP11": {
-      "actor": "finalize-tasks",
+      "actor": "codex",
+      "agent": "codex:gpt-6.2-sol:implementer",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
-      "lane": "planned",
-      "last_event_id": "01M8K172GWSGJGZZ93JR68X7MM",
-      "last_transition_at": "2026-11-29T06:52:24.476103+00:00"
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer",
+      "lane": "in_progress",
+      "last_event_id": "01M8K2ZW448A6S4VHYTJ7N4WPB",
+      "last_transition_at": "2026-11-29T07:23:25.646494+00:00",
+      "model": "__resolved_model_absent__",
+      "provider": "__resolved_provider_absent__",
+      "role": "implementer",
+      "shell_pid": 2487335,
+      "shell_pid_created_at": "1795936998.66"
     }
   }
 }
