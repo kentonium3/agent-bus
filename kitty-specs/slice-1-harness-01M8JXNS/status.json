@@ -1,21 +1,21 @@
 {
-  "event_count": 55,
-  "last_event_id": "01M8K2ZW448A6S4VHYTJ7N4WPB",
-  "materialized_at": "2026-11-29T07:23:25.646494+00:00",
+  "event_count": 62,
+  "last_event_id": "01M8K3KA05HY18SWRR7JD548QM",
+  "materialized_at": "2026-11-29T07:34:02.501541+00:00",
   "mission_number": "",
   "mission_slug": "slice-1-harness-01M8JXNS",
   "mission_type": "software-dev",
   "schema_version": 2,
   "summary": {
-    "approved": 8,
+    "approved": 9,
     "blocked": 0,
     "canceled": 0,
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 2,
-    "in_review": 0,
-    "planned": 1
+    "in_progress": 1,
+    "in_review": 1,
+    "planned": 0
   },
   "work_packages": {
     "WP01": {
@@ -118,20 +118,40 @@
       }
     },
     "WP04": {
-      "actor": "codex",
-      "agent": "codex:gpt-6.2-sol:implementer",
+      "actor": "claude",
+      "agent": "claude:sonnet:reviewer",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer",
-      "lane": "in_progress",
-      "last_event_id": "01M8K2581V9GHXHBEQVGZV4AFB",
-      "last_transition_at": "2026-11-29T07:08:53.126361+00:00",
+      "lane": "approved",
+      "last_event_id": "01M8K35MQDZ91HJXX7JPEEM2W8",
+      "last_transition_at": "2026-11-29T07:26:34.733428+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "WP04 fake provider, attach lifecycle, and retained nonce and replay candidate checks implemented. Out-of-map edit internal/contracttest/run/harness.go in 8ddb6e8 follows lead ruling 2026-11-29: out-of-map harness.go edit forwarding raw read_attempt args to WP04. WP01 tests passed unchanged. Scoped and full Go test and vet, hygiene, Slice 1 validation, and three provider test runs passed; Slice 4 deferred validation exited zero with catalogue coverage findings. Controls: /vectors/0/steps/3: attempt channel nonce differs (dropped and changed); /vectors/0/steps/4: fake_provider_assert: notification_menu_choice not found; /vectors/0/steps/2: wake configuration command is not the CLI under test (consent_pending); /vectors/0/steps/4: candidate file present. WP04 adds 935 net production Go lines, excluding the synthetic CLI fixture. WP08 README handoff: channel_candidate_assert accepts exactly one of nonce or absent: true. Freeze harness limits: retained-nonce comparison and confirmation-file inspection; lead approval, 2026-11-29.",
+        "Review passed (round 1). Re-ran go test ./... , contracttest+cmd tests, vet, hygiene: all green; WP01 tests unchanged. Out-of-map edit 8ddb6e8 (harness.go, forwards raw read_attempt args) approved by lead ruling 2026-11-29. Mutation checks failed as they should: wake identity, attempt nonce compare, candidate nonce compare, owner-only perm, absent, menu choice. Notes: the nonce-shape regex in the instructions validation is not covered by a test; README rows for channel_nonce/absent are WP08's."
+      ],
       "provider": "__resolved_provider_absent__",
-      "role": "implementer",
-      "shell_pid": 2325435,
-      "shell_pid_created_at": "1795936118.44"
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/slice-1-harness-01M8JXNS-coord/kitty-specs/slice-1-harness-01M8JXNS/tasks/WP04-fake-provider-and-attach/review-cycle-1.md",
+        "reference": "review-cycle://slice-1-harness-01M8JXNS/WP04-fake-provider-and-attach/review-cycle-1.md",
+        "reviewer": "claude:sonnet:reviewer",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 2516718,
+      "shell_pid_created_at": "1795937179.77",
+      "subtasks": {
+        "T016": "done",
+        "T017": "done",
+        "T018": "done",
+        "T019": "done",
+        "T020": "done",
+        "T021": "done",
+        "T022": "done",
+        "T023": "done"
+      }
     },
     "WP05": {
       "actor": "claude",
@@ -300,13 +320,6 @@
       }
     },
     "WP10": {
-      "actor": "finalize-tasks",
-      "force_count": 0,
-      "lane": "planned",
-      "last_event_id": "01M8K172BX13C1T72S6T6GWPSJ",
-      "last_transition_at": "2026-11-29T06:52:24.317687+00:00"
-    },
-    "WP11": {
       "actor": "codex",
       "agent": "codex:gpt-6.2-sol:implementer",
       "agent_profile": "__resolved_profile_absent__",
@@ -314,13 +327,38 @@
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer",
       "lane": "in_progress",
-      "last_event_id": "01M8K2ZW448A6S4VHYTJ7N4WPB",
-      "last_transition_at": "2026-11-29T07:23:25.646494+00:00",
+      "last_event_id": "01M8K382MGGRG2BVA7KYXFC01D",
+      "last_transition_at": "2026-11-29T07:27:54.457060+00:00",
       "model": "__resolved_model_absent__",
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
-      "shell_pid": 2487335,
-      "shell_pid_created_at": "1795936998.66"
+      "shell_pid": 2522488,
+      "shell_pid_created_at": "1795937267.05"
+    },
+    "WP11": {
+      "actor": "claude",
+      "agent": "claude:sonnet:reviewer",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer",
+      "lane": "in_review",
+      "last_event_id": "01M8K3KA05HY18SWRR7JD548QM",
+      "last_transition_at": "2026-11-29T07:34:02.501541+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Bearer vectors, overlap wrapper, and deterministic persistence controls verified. Three-run sweep passed. Serial control: bearer rejoins not overlapped. Lost update: /vectors/2/steps/8 (read-b). Memory only: /vectors/2/steps/7 (read-a). Always-nil checker made the serial test fail and was reverted."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "role": "reviewer",
+      "shell_pid": 2556076,
+      "shell_pid_created_at": "1795937640.41",
+      "subtasks": {
+        "T057": "done",
+        "T058": "done",
+        "T059": "done",
+        "T060": "done"
+      }
     }
   }
 }
