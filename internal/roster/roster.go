@@ -1,0 +1,135 @@
+package roster
+
+import (
+	"cmp"
+	"encoding/json"
+	"errors"
+	"regexp"
+	"slices"
+
+	"github.com/kentonium3/agent-bus/internal/api/op"
+	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/storage"
+)
+
+var rosterShape = &contract.Shape{
+	Kind: contract.ObjectKind,
+	Members: []contract.Member{
+		{Name: "role", Shape: slugShape, Required: true},
+		{Name: "machine", Shape: slugShape},
+		{Name: "provider", Shape: &contract.Shape{Kind: contract.String, Enum: []string{"claude_code", "codex"}}},
+		{Name: "capability", Shape: slugShape},
+	},
+}
+
+var slugShape = &contract.Shape{Kind: contract.String, Pattern: regexp.MustCompile(`^[a-z][a-z0-9-]{0,47}$`)}
+
+func (s *Service) rosterOps() []op.Op {
+	return []op.Op{{
+		Name: "project.roster", Method: "GET", Bearers: op.Session, Owner: "roster",
+		Grant: "roster", OK: 200, Shape: rosterShape, Handle: s.roster,
+		Policy: func(json.RawMessage, op.Principal) op.Policy {
+			return op.Policy{Header: op.HeaderForbidden, Key: op.KeyNone, Renew: op.RenewNever}
+		},
+	}}
+}
+
+func rosterFamilies() []storage.Family { return nil }
+
+type candidate struct {
+	Session           string              `json:"session"`
+	Agent             core.AgentView      `json:"agent"`
+	State             string              `json:"state"`
+	LeaseDeadline     string              `json:"lease_deadline"`
+	OpenWork          int                 `json:"open_work"`
+	CapacityAvailable int                 `json:"capacity_available"`
+	IdleSince         *string             `json:"idle_since"`
+	Readiness         *core.ReadinessView `json:"readiness"`
+	Seat              *string             `json:"seat"`
+}
+
+type exclusion struct {
+	Session string   `json:"session"`
+	Reasons []string `json:"reasons"`
+}
+
+func (s *Service) roster(c *op.Call) (contract.Result, error) {
+	// Session GETs renew during authorization. The resulting projection
+	// identifies the caller's project in the same transaction as this read.
+	caller := c.Renewed
+	if caller == nil || caller.ID != c.Principal.SessionID || caller.Project == "" {
+		return contract.Result{}, errors.New("authorized roster session projection missing")
+	}
+	project, roleName := caller.Project, c.Query["role"]
+	role, found, err := s.deps.Roles.Role(c.Tx, project, roleName)
+	if err != nil {
+		return contract.Result{}, err
+	}
+	if !found {
+		return contract.Result{}, contract.Refuse(contract.CodeNotFound)
+	}
+	sessions, err := s.deps.Sessions.Candidates(c.Tx, project, roleName)
+	if err != nil {
+		return contract.Result{}, err
+	}
+	eligible := make([]candidate, 0)
+	excluded := make([]exclusion, 0)
+	opts := core.EligibilityOptions{Machine: c.Query["machine"], Provider: c.Query["provider"], Capability: c.Query["capability"]}
+	for _, session := range sessions {
+		opts.Session = session
+		view, reasons, err := s.evaluate(c.Tx, c.Now, role, opts)
+		if err != nil {
+			return contract.Result{}, err
+		}
+		if len(reasons) != 0 {
+			excluded = append(excluded, exclusion{Session: session.ID, Reasons: reasons})
+			continue
+		}
+		if session.State == "idle" {
+			idle, err := s.deps.Sessions.IdleSince(c.Tx, session.ID)
+			if err != nil {
+				return contract.Result{}, err
+			}
+			if idle != nil {
+				formatted := contract.FormatTime(*idle)
+				view.IdleSince = &formatted
+			}
+		}
+		eligible = append(eligible, view)
+	}
+	slices.SortFunc(eligible, compareCandidates)
+	slices.SortFunc(excluded, func(a, b exclusion) int { return cmp.Compare(a.Session, b.Session) })
+	waiting, err := s.deps.Sessions.Available(c.Tx, project)
+	if err != nil {
+		return contract.Result{}, err
+	}
+	result := contract.Result{
+		Code: contract.CodeOK, Scope: &contract.Scope{Project: project},
+		Data: map[string]any{
+			"role": roleName, "revision": c.Tx.Generation(), "observed_at": contract.FormatTime(c.Now),
+			"eligible": eligible, "excluded": excluded, "available": append([]core.AgentWaiting{}, waiting...),
+		},
+	}
+	if len(eligible) == 0 {
+		result.Warnings = []contract.Code{contract.WarnNoEligibleCandidate}
+	}
+	return result, nil
+}
+
+func compareCandidates(a, b candidate) int {
+	if order := cmp.Compare(a.OpenWork, b.OpenWork); order != 0 {
+		return order
+	}
+	switch {
+	case a.IdleSince != nil && b.IdleSince != nil:
+		if order := cmp.Compare(*a.IdleSince, *b.IdleSince); order != 0 {
+			return order
+		}
+	case a.IdleSince == nil && b.IdleSince != nil:
+		return 1
+	case a.IdleSince != nil && b.IdleSince == nil:
+		return -1
+	}
+	return cmp.Compare(a.Session, b.Session)
+}
