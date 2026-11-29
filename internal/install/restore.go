@@ -39,6 +39,8 @@ const (
 
 var restoreCheckpoint = func(step int) error { return nil }
 
+var errLiveInspectionPanic = errors.New("live database inspection panicked")
+
 func ControllerRestore(families []storage.Family, reset func(*storage.Store, ResetInput) (ResetResult, error)) cli.Handler {
 	return func(_ context.Context, options map[string]string, _ io.Reader) (contract.Result, error) {
 		root, unlock, err := lockMaintenanceRoot(options["root"], unsafeLocation("root"))
@@ -136,7 +138,7 @@ func restore(root, name, confirm string, families []storage.Family, reset func(*
 	}
 
 	live := filepath.Join(root, maintenanceDB)
-	before, err := inspectMaintenanceDB(live, families, false)
+	before, err := inspectLiveMaintenanceDB(live, families)
 	if err != nil {
 		if errors.Is(err, storage.ErrServerRunning) {
 			return contract.Result{}, err
@@ -316,6 +318,47 @@ type maintenanceState struct {
 	generation uint64
 	hash       string
 	digest     string
+}
+
+func inspectLiveMaintenanceDB(path string, families []storage.Family) (state maintenanceState, err error) {
+	root, err := platform.OpenOwnerRoot(filepath.Dir(path))
+	if err != nil {
+		return maintenanceState{}, err
+	}
+	defer root.Close()
+
+	var file *os.File
+	var st *storage.Store
+	defer func() {
+		if st != nil {
+			err = errors.Join(err, st.Close())
+		} else if err == errLiveInspectionPanic && file != nil {
+			// OpenPinned validates before returning a Store. Release the file
+			// lock if the validation panicked before handing it back.
+			_ = file.Close()
+		}
+	}()
+	defer func() {
+		if recover() != nil {
+			state, err = maintenanceState{}, errLiveInspectionPanic
+		}
+	}()
+
+	open := platform.VerifiedDatabase(root)
+	var hash string
+	st, hash, err = storage.OpenPinned(path, families, storage.Options{
+		ReadOnly: true,
+		OpenFile: func(path string, flags int, mode os.FileMode) (*os.File, error) {
+			file, err = open(path, flags, mode)
+			return file, err
+		},
+	})
+	if err != nil {
+		return maintenanceState{}, err
+	}
+	state.hash = hash
+	err = state.read(st, false)
+	return state, err
 }
 
 func inspectMaintenanceDB(path string, families []storage.Family, digest bool) (maintenanceState, error) {

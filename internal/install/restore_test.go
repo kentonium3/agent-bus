@@ -785,3 +785,85 @@ func TestRestorePublishesStalledWorkAndPendingAlert(t *testing.T) {
 		return nil
 	}))
 }
+
+// inspectionPanics reports whether the unrecovered read-only inspection panics.
+func inspectionPanics(path string) (panicked bool) {
+	defer func() { panicked = recover() != nil }()
+	_, _ = inspectMaintenanceDB(path, migrate.Families(), false)
+	return false
+}
+
+// damageTreePage returns a copy of a real store with one data page's type
+// flags overwritten, leaving the header and meta pages valid, so that the tree
+// walk during inspection panics inside the storage library.
+func damageTreePage(t *testing.T, f restoreFixture) []byte {
+	t.Helper()
+	good, err := os.ReadFile(f.live())
+	maintenanceOK(t, err)
+	size := os.Getpagesize()
+	dir := filepath.Join(t.TempDir(), "probe")
+	maintenanceOK(t, os.Mkdir(dir, 0o700))
+	scratch := filepath.Join(dir, maintenanceDB)
+	// An unknown page type makes the storage library panic with a Go panic
+	// ("invalid page type") deterministically, unlike wild offsets, which can
+	// fault the process. Pages 0 and 1 are the meta pages, so the file still opens.
+	for page := 2; (page+1)*size <= len(good); page++ {
+		damaged := bytes.Clone(good)
+		damaged[page*size+8], damaged[page*size+9] = 0xff, 0xff // page flags
+		maintenanceOK(t, os.WriteFile(scratch, damaged, 0o600))
+		if inspectionPanics(scratch) {
+			return damaged
+		}
+	}
+	t.Fatal("no damaged tree page makes the inspection panic")
+	return nil
+}
+
+func TestRestoreLiveInspectionPanic(t *testing.T) {
+	f := newRestoreFixture(t)
+	damaged := damageTreePage(t, f)
+	maintenanceOK(t, platform.WriteAtomic(f.live(), damaged, 0600))
+
+	t.Run("unrecovered inspection panics", func(t *testing.T) {
+		if !inspectionPanics(f.live()) {
+			t.Fatal("fixture does not panic without the recover")
+		}
+	})
+	t.Run("recovered inspection is an error", func(t *testing.T) {
+		_, err := inspectLiveMaintenanceDB(f.live(), migrate.Families())
+		if !errors.Is(err, errLiveInspectionPanic) {
+			t.Fatalf("err = %v", err)
+		}
+	})
+	t.Run("restore uses the raw fallback", func(t *testing.T) {
+		handler := ControllerRestore(migrate.Families(), resetFixtureOperator)
+		confirm := expectedConfirmation(f, damaged)
+		result, err := handler(t.Context(), f.opts(confirm), nil)
+		maintenanceOK(t, err)
+		backup := result.Data.(map[string]any)["backup"].(string)
+		if !strings.HasPrefix(backup, maintenanceDB+".replaced-0-") ||
+			!bytes.Equal(snapshot(t, filepath.Join(f.root, backup)).data, damaged) {
+			t.Fatal("backup does not preserve the damaged bytes at generation zero")
+		}
+		store, err := storage.Open(f.root, migrate.Families(), storage.Options{ReadOnly: true})
+		maintenanceOK(t, err)
+		maintenanceOK(t, store.Close())
+		requireNoMaintenanceTemps(t, f.root)
+	})
+}
+
+func TestRestoreResetPanicNotSwallowed(t *testing.T) {
+	f := newRestoreFixture(t)
+	live, err := os.ReadFile(f.live())
+	maintenanceOK(t, err)
+	handler := ControllerRestore(migrate.Families(), func(*storage.Store, ResetInput) (ResetResult, error) {
+		panic("injected reset panic")
+	})
+	defer func() {
+		if recover() == nil {
+			t.Fatal("reset panic was swallowed")
+		}
+	}()
+	_, _ = handler(t.Context(), f.opts(expectedConfirmation(f, live)), nil)
+	t.Fatal("handler returned despite the reset panic")
+}
