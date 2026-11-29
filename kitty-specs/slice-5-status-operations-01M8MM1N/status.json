@@ -400,7 +400,7 @@
     },
     "WP14": {
       "actor": "claude",
-      "agent": "claude",
+      "agent": null,
       "agent_profile": "reviewer-renata",
       "agent_profile_version": "1.0",
       "force_count": 1,
@@ -413,6 +413,7 @@
         "Restore and compact implemented; tests, vet, windows build, size gates green"
       ],
       "provider": "__resolved_provider_absent__",
+      "review": null,
       "review_result": {
         "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-5-status-operations-01M8MM1N-coord/kitty-specs/slice-5-status-operations-01M8MM1N/tasks/WP14-restore-compact/review-cycle-1.md",
         "reference": "review-cycle://slice-5-status-operations-01M8MM1N/WP14-restore-compact/review-cycle-1.md",
@@ -420,15 +421,15 @@
         "verdict": "changes_requested"
       },
       "role": "reviewer",
-      "shell_pid": 1378065,
-      "shell_pid_created_at": "1795995457.47",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "T061": "done",
-        "T062": "done",
-        "T063": "done",
-        "T064": "done",
-        "T065": "done",
-        "T066": "done"
+        "T061": "planned",
+        "T062": "planned",
+        "T063": "planned",
+        "T064": "planned",
+        "T065": "planned",
+        "T066": "planned"
       }
     },
     "WP15": {
