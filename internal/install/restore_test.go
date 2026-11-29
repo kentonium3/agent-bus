@@ -364,6 +364,31 @@ func issueFixtureKey(tx *storage.Tx, service *identity.Service, principal op.Pri
 	return err
 }
 
+func TestRestoreCorruptLiveDatabase(t *testing.T) {
+	f := newRestoreFixture(t)
+	corrupt := []byte("corrupt database")
+	maintenanceOK(t, platform.WriteAtomic(f.live(), corrupt, 0600))
+	handler := ControllerRestore(migrate.Families(), resetFixtureOperator)
+	confirm := expectedConfirmation(f, corrupt)
+	_, err := handler(t.Context(), f.opts(""), nil)
+	requireRefusal(t, err, contract.CodeConfirmationRequired, map[string]string{"expected_digest": confirm})
+
+	result, err := handler(t.Context(), f.opts(confirm), nil)
+	maintenanceOK(t, err)
+	if result.Code != contract.CodeOK {
+		t.Fatalf("restore result = %s", result.Code)
+	}
+	backup := result.Data.(map[string]any)["backup"].(string)
+	if !strings.HasPrefix(backup, maintenanceDB+".replaced-0-") ||
+		!bytes.Equal(snapshot(t, filepath.Join(f.root, backup)).data, corrupt) {
+		t.Fatal("backup does not preserve the corrupt live bytes at generation zero")
+	}
+	store, err := storage.Open(f.root, migrate.Families(), storage.Options{ReadOnly: true})
+	maintenanceOK(t, err)
+	maintenanceOK(t, store.Close())
+	requireNoMaintenanceTemps(t, f.root)
+}
+
 func TestRestoreResetErrorSecrecy(t *testing.T) {
 	f := newRestoreFixture(t)
 	before := snapshot(t, f.live())
@@ -382,26 +407,33 @@ func TestRestoreResetErrorSecrecy(t *testing.T) {
 }
 
 func TestRestoreRefusesChangedPublicationBytes(t *testing.T) {
-	f := newRestoreFixture(t)
-	before := snapshot(t, f.live())
-	bearerPath := filepath.Join(f.root, operatorBearer)
-	beforeBearer := snapshot(t, bearerPath)
-	restoreCheckpoint = func(step int) error {
-		if step == 5 {
-			path := filepath.Join(f.root, restoreCandidate)
-			data := snapshot(t, path).data
-			data[len(data)-1] ^= 1
-			return platform.WriteAtomic(path, data, 0600)
-		}
-		return nil
+	for _, checkpoint := range []int{4, 5} {
+		t.Run(strconv.Itoa(checkpoint), func(t *testing.T) {
+			f := newRestoreFixture(t)
+			before := snapshot(t, f.live())
+			bearerPath := filepath.Join(f.root, operatorBearer)
+			beforeBearer := snapshot(t, bearerPath)
+			restoreCheckpoint = func(step int) error {
+				if step != checkpoint {
+					return nil
+				}
+				path := filepath.Join(f.root, restoreCandidate)
+				if step == 4 {
+					return platform.WriteAtomic(path, snapshot(t, f.db()).data, 0600)
+				}
+				data := snapshot(t, path).data
+				data[len(data)-1] ^= 1
+				return platform.WriteAtomic(path, data, 0600)
+			}
+			t.Cleanup(func() { restoreCheckpoint = func(int) error { return nil } })
+			_, err := ControllerRestore(migrate.Families(), resetFixtureOperator)(t.Context(),
+				f.opts(expectedConfirmation(f, before.data)), nil)
+			requireRefusal(t, err, contract.CodeInternalError, nil)
+			requireUnchanged(t, f.live(), before)
+			requireUnchanged(t, bearerPath, beforeBearer)
+			requireNoMaintenanceTemps(t, f.root)
+		})
 	}
-	t.Cleanup(func() { restoreCheckpoint = func(int) error { return nil } })
-	_, err := ControllerRestore(migrate.Families(), resetFixtureOperator)(t.Context(),
-		f.opts(expectedConfirmation(f, before.data)), nil)
-	requireRefusal(t, err, contract.CodeInternalError, nil)
-	requireUnchanged(t, f.live(), before)
-	requireUnchanged(t, bearerPath, beforeBearer)
-	requireNoMaintenanceTemps(t, f.root)
 }
 
 func TestRestoreProcessInterruptions(t *testing.T) {

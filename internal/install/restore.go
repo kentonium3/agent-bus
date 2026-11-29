@@ -85,7 +85,7 @@ func restore(root, name, confirm string, families []storage.Family, reset func(*
 			return contract.Result{}, err
 		}
 	}
-	source, err := openSnapshotSource(dir, name)
+	source, err := openMaintenanceSource(dir, name)
 	if errors.Is(err, os.ErrNotExist) {
 		return contract.Result{}, contract.Refuse(contract.CodeNotFound)
 	}
@@ -107,7 +107,16 @@ func restore(root, name, confirm string, families []storage.Family, reset func(*
 
 	// Pin once and perform the reset on the very store that was verified.
 	clock := platform.SystemClock{}
-	st, pinned, err := openMaintenanceDB(candidate, families, storage.Options{Clock: clock})
+	pin, err := platform.OpenOwnerOnly(candidate)
+	if err != nil {
+		return contract.Result{}, snapshotMismatch("format_version")
+	}
+	defer pin.Close()
+	identity, err := pin.Stat()
+	if err != nil {
+		return contract.Result{}, snapshotMismatch("format_version")
+	}
+	st, pinned, err := openMaintenanceDBMatching(candidate, families, storage.Options{Clock: clock}, identity)
 	if err != nil {
 		return contract.Result{}, snapshotMismatch("format_version")
 	}
@@ -129,7 +138,19 @@ func restore(root, name, confirm string, families []storage.Family, reset func(*
 	live := filepath.Join(root, maintenanceDB)
 	before, err := inspectMaintenanceDB(live, families, false)
 	if err != nil {
-		return contract.Result{}, err
+		if errors.Is(err, storage.ErrServerRunning) {
+			return contract.Result{}, err
+		}
+		// An unreadable database can still be backed up as owner-only bytes.
+		source, openErr := openMaintenanceSource(root, maintenanceDB)
+		if openErr != nil {
+			return contract.Result{}, err
+		}
+		rawHash, hashErr := maintenanceFileHash(source)
+		if errors.Join(hashErr, source.Close()) != nil {
+			return contract.Result{}, err
+		}
+		before = maintenanceState{hash: rawHash}
 	}
 	input, _ := json.Marshal([2]string{hash, before.hash})
 	expected := fmt.Sprintf("%x", sha256.Sum256(input))
@@ -152,17 +173,21 @@ func restore(root, name, confirm string, families []storage.Family, reset func(*
 		// A reset implementation can return an error containing sensitive input.
 		return contract.Result{}, contract.Refuse(contract.CodeInternalError)
 	}
+	resetHash, err := maintenanceFileHash(pin)
+	if err != nil {
+		return contract.Result{}, contract.Refuse(contract.CodeInternalError)
+	}
 	if err := restoreCheckpoint(4); err != nil {
 		return contract.Result{}, err
 	}
 	after, err := inspectMaintenanceDB(candidate, families, false)
-	if err != nil {
-		return contract.Result{}, err
+	if err != nil || after.hash != resetHash {
+		return contract.Result{}, contract.Refuse(contract.CodeInternalError)
 	}
 	if err := restoreCheckpoint(5); err != nil {
 		return contract.Result{}, err
 	}
-	if err := publishRestore(live, candidate, after.hash, next, resetResult.OperatorSecret); err != nil {
+	if err := publishRestore(live, candidate, resetHash, next, resetResult.OperatorSecret); err != nil {
 		return contract.Result{}, err
 	}
 	return contract.Result{Code: contract.CodeOK, Data: map[string]any{
@@ -228,7 +253,7 @@ func publishRestore(live, candidate, hash, next, secret string) error {
 	return restoreCheckpoint(8)
 }
 
-func openSnapshotSource(dir, name string) (*os.File, error) {
+func openMaintenanceSource(dir, name string) (*os.File, error) {
 	root, err := platform.OpenOwnerRoot(dir)
 	if err != nil {
 		return nil, err
@@ -251,13 +276,40 @@ func lockMaintenanceRoot(path string, invalid error) (string, func() error, erro
 }
 
 func openMaintenanceDB(path string, families []storage.Family, opts storage.Options) (*storage.Store, string, error) {
+	return openMaintenanceDBMatching(path, families, opts, nil)
+}
+
+func openMaintenanceDBMatching(path string, families []storage.Family, opts storage.Options, identity os.FileInfo) (*storage.Store, string, error) {
 	root, err := platform.OpenOwnerRoot(filepath.Dir(path))
 	if err != nil {
 		return nil, "", err
 	}
 	defer root.Close()
-	opts.OpenFile = platform.VerifiedDatabase(root)
+	open := platform.VerifiedDatabase(root)
+	opts.OpenFile = open
+	if identity != nil {
+		opts.OpenFile = func(path string, flags int, mode os.FileMode) (*os.File, error) {
+			file, err := open(path, flags, mode)
+			if err != nil {
+				return nil, err
+			}
+			info, err := file.Stat()
+			if err != nil || !os.SameFile(identity, info) {
+				file.Close()
+				return nil, os.ErrPermission
+			}
+			return file, nil
+		}
+	}
 	return storage.OpenPinned(path, families, opts)
+}
+
+func maintenanceFileHash(file *os.File) (string, error) {
+	hash := sha256.New()
+	if _, err := io.Copy(hash, file); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(hash.Sum(nil)), nil
 }
 
 type maintenanceState struct {
