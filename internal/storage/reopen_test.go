@@ -118,16 +118,23 @@ func TestSecondOpenerBusy(t *testing.T) {
 	mustOK(t, err)
 	defer s.Close()
 
-	start := time.Now()
-	second, err := Open(root, nil, Options{})
-	elapsed := time.Since(start)
-	if second != nil {
-		mustOK(t, second.Close())
-		t.Fatal("second opener acquired the store")
-	}
-	requireRefusal(t, err, contract.CodeBusy, nil, 1)
-	if elapsed < 900*time.Millisecond || elapsed > 5*time.Second {
-		t.Errorf("second opener waited %s, want approximately 1 s", elapsed)
+	for _, tc := range []struct {
+		name     string
+		readOnly bool
+	}{{"read-write", false}, {"read-only", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			start := time.Now()
+			second, err := Open(root, nil, Options{ReadOnly: tc.readOnly})
+			elapsed := time.Since(start)
+			if second != nil {
+				mustOK(t, second.Close())
+				t.Fatal("second opener acquired the store")
+			}
+			requireRefusal(t, err, contract.CodeBusy, nil, 1)
+			if elapsed < 900*time.Millisecond || elapsed > 5*time.Second {
+				t.Errorf("second opener waited %s, want approximately 1 s", elapsed)
+			}
+		})
 	}
 }
 
@@ -181,12 +188,14 @@ func TestOpenRefusals(t *testing.T) {
 			mustOK(t, tx.Commit())
 			mustOK(t, s.Close())
 
-			reopened, err := Open(root, families, Options{})
-			if reopened != nil {
-				mustOK(t, reopened.Close())
-				t.Fatal("Open returned a store after corruption")
+			for _, readOnly := range []bool{false, true} {
+				reopened, err := Open(root, families, Options{ReadOnly: readOnly})
+				if reopened != nil {
+					mustOK(t, reopened.Close())
+					t.Fatalf("Open (read-only: %t) returned a store after corruption", readOnly)
+				}
+				requireRefusal(t, err, tc.code, tc.data, 0)
 			}
-			requireRefusal(t, err, tc.code, tc.data, 0)
 			engine, err := OpenBolt(filepath.Join(root, storeFile), time.Second)
 			mustOK(t, err)
 			mustOK(t, engine.Close())

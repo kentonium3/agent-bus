@@ -59,10 +59,7 @@ func snapshot(t *testing.T, path string) fileSnapshot {
 func requireUnchanged(t *testing.T, path string, before fileSnapshot) {
 	t.Helper()
 	after := snapshot(t, path)
-	// bbolt truncates a writable database to its mapping size on every Windows
-	// open, which refreshes the modification time without changing content.
-	ignoreTime := runtime.GOOS == "windows" && filepath.Base(path) == "store.db"
-	if !bytes.Equal(after.data, before.data) || !ignoreTime && !after.time.Equal(before.time) {
+	if !bytes.Equal(after.data, before.data) || !after.time.Equal(before.time) {
 		t.Errorf("%s changed", filepath.Base(path))
 	}
 }
@@ -81,6 +78,29 @@ func TestControllerConfigure(t *testing.T) {
 		t.Fatalf("fresh configure = %s, %v", first.Code, err)
 	}
 	requireOwners(t, root)
+	store, err := storage.Open(root, families, storage.Options{ReadOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := identity.New(store.Owner("identity"), platform.SystemClock{}, identity.Deps{})
+	err = store.View(func(tx *storage.Tx) error {
+		meta, err := tx.Meta()
+		if err != nil {
+			return err
+		}
+		if meta.Generation != 1 || meta.Hat != opts["hat"] || meta.BusOrigin != testOrigin {
+			t.Error("unexpected generation or tuple on strict reopen")
+		}
+		id, err := service.OperatorID(tx)
+		if err == nil && (id == "" || first.Data.(map[string]string)["operator_id"] != id) {
+			t.Error("configure did not return the stored operator ID")
+		}
+		return err
+	})
+	if err := errors.Join(err, store.Close()); err != nil {
+		t.Fatal(err)
+	}
+
 	files := map[string]fileSnapshot{}
 	for _, name := range []string{"endpoint.json", "trust-root.crt", "tls-server.crt", "tls-server.private", "operator.bearer", "store.db"} {
 		path := filepath.Join(root, name)
@@ -113,29 +133,6 @@ func TestControllerConfigure(t *testing.T) {
 		t.Errorf("result contains a non-native trust root path %q", got)
 	}
 	verifyCertificates(t, files["trust-root.crt"].data, files["tls-server.crt"].data, files["tls-server.private"].data, "bus.example.test")
-
-	store, err := storage.Open(root, families, storage.Options{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	service := identity.New(store.Owner("identity"), platform.SystemClock{}, identity.Deps{})
-	err = store.View(func(tx *storage.Tx) error {
-		meta, err := tx.Meta()
-		if err != nil {
-			return err
-		}
-		if meta.Generation != 1 || meta.Hat != opts["hat"] || meta.BusOrigin != testOrigin {
-			t.Error("unexpected generation or tuple on strict reopen")
-		}
-		id, err := service.OperatorID(tx)
-		if err == nil && (id == "" || first.Data.(map[string]string)["operator_id"] != id) {
-			t.Error("configure did not return the stored operator ID")
-		}
-		return err
-	})
-	if err := errors.Join(err, store.Close()); err != nil {
-		t.Fatal(err)
-	}
 
 	repeat, err := configure(context.Background(), opts, nil)
 	if err != nil || repeat.Code != contract.CodeUnchanged || !reflect.DeepEqual(first.Data, repeat.Data) {

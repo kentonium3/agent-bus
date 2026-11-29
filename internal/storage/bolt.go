@@ -19,11 +19,11 @@ var _ EngineTx = (*boltTx)(nil)
 
 // OpenBolt opens an existing file. Create provisions its permissions separately.
 func OpenBolt(path string, timeout time.Duration) (*Bolt, error) {
-	return openBolt(path, timeout, os.OpenFile)
+	return openBolt(path, timeout, os.OpenFile, false)
 }
 
-func openBolt(path string, timeout time.Duration, openFile func(string, int, os.FileMode) (*os.File, error)) (*Bolt, error) {
-	db, err := bbolt.Open(path, 0600, &bbolt.Options{Timeout: timeout, OpenFile: func(name string, flags int, mode os.FileMode) (*os.File, error) {
+func openBolt(path string, timeout time.Duration, openFile func(string, int, os.FileMode) (*os.File, error), readOnly bool) (*Bolt, error) {
+	db, err := bbolt.Open(path, 0600, &bbolt.Options{Timeout: timeout, ReadOnly: readOnly, OpenFile: func(name string, flags int, mode os.FileMode) (*os.File, error) {
 		return openFile(name, flags&^os.O_CREATE, mode)
 	}})
 	if errors.Is(err, bbolt.ErrTimeout) {
