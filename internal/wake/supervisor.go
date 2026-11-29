@@ -12,6 +12,7 @@ import (
 )
 
 type attachClient interface {
+	BindSession(context.Context, string, string) (context.Context, error)
 	Call(context.Context, cli.Request) (cli.Reply, error)
 	ReplayAttempt(context.Context, string) (cli.Reply, error)
 	AttachJoin(context.Context, string, *cli.JoinScope) (cli.Reply, error)
@@ -61,22 +62,33 @@ func (s *supervisor) run(ctx context.Context) contract.Code {
 	var session sessionView
 	var policy *expiry
 	var nonce string
+	liveCtx := ctx
 	if state.Session == "" {
 		session, reply, policy, nonce = s.join(ctx, state)
 	} else {
-		reply = s.retry(ctx, s.cachedHeartbeat(), func(ctx context.Context) (cli.Reply, error) {
+		liveCtx, err = s.client.BindSession(ctx, s.conversation, state.Session)
+		if err != nil {
+			return codeOf(cli.Reply{}, err)
+		}
+		reply = s.retry(liveCtx, s.cachedHeartbeat(), func(ctx context.Context) (cli.Reply, error) {
 			return s.client.AttachRecover(ctx, s.conversation)
 		})
+		if reply.Code == contract.CodeOK {
+			liveCtx, err = s.client.BindSession(ctx, s.conversation, state.Session)
+			if err != nil {
+				return codeOf(cli.Reply{}, err)
+			}
+		}
 		if reply.Code == "" || reply.Code == contract.CodeOK {
-			reply = s.retry(ctx, s.cachedHeartbeat(), s.refreshWrite())
+			reply = s.retry(liveCtx, s.cachedHeartbeat(), s.refreshWrite())
 		}
 	}
 	for ctx.Err() == nil {
 		if reply.Code == contract.CodeSessionExpired {
-			reply = s.retry(ctx, s.cachedHeartbeat(), func(ctx context.Context) (cli.Reply, error) {
+			reply = s.retry(liveCtx, s.cachedHeartbeat(), func(ctx context.Context) (cli.Reply, error) {
 				return s.client.AttachRejoin(ctx, s.conversation)
 			})
-			session, policy, nonce = sessionView{}, nil, ""
+			session, policy, nonce, liveCtx = sessionView{}, nil, "", ctx
 		}
 		if session.ID == "" {
 			if reply.Code != contract.CodeOK {
@@ -88,7 +100,11 @@ func (s *supervisor) run(ctx context.Context) contract.Code {
 			}
 			session = result.Session
 		}
-		code := s.live(ctx, session, s.intervals(policy), nonce)
+		liveCtx, err = s.client.BindSession(liveCtx, s.conversation, session.ID)
+		if err != nil {
+			return codeOf(cli.Reply{}, err)
+		}
+		code := s.live(liveCtx, session, s.intervals(policy), nonce)
 		if code != contract.CodeSessionExpired {
 			return code
 		}

@@ -21,11 +21,13 @@ func TestConfirmRemoveBindsPrintedPreview(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := make(map[string]json.RawMessage)
-	if err := run.confirmRemove(body, removeView{Effects: effects, Digest: sha256Hex(digest)}); err != nil {
+	view := removeView{Effects: effects, Digest: sha256Hex(digest)}
+	view.Session.ID = wpSession
+	if err := run.confirmRemove(body, view, true); err != nil {
 		t.Fatal(err)
 	}
 	if fieldString(body, "expected_effects_sha256") != sha256Hex(digest) || string(body["dry_run"]) != "false" ||
-		stderr.String() != "agent-bus: session_record "+wpSession+"\nagent-bus: addressed_mail "+wpSession+"\n" {
+		stderr.String() != "agent-bus: session_record "+wpSession+" will_apply\nagent-bus: addressed_mail "+wpSession+" will_keep\n" {
 		t.Fatal("confirmation did not bind the preview")
 	}
 }

@@ -86,8 +86,7 @@ func (l *Local) loadBearers() (bearerStore, error) {
 // withBearersLocked holds an exclusive lock from before the read through durable
 // publication. The stable sibling lock file is created owner-only by platform.Lock
 // via platform.CreateOwnerOnly (0600 on POSIX, owner-only DACL on Windows) and
-// checked like the bearer store. The callback must not do other publication or
-// network I/O.
+// checked like the bearer store. The callback must not do network I/O.
 func (l *Local) withBearersLocked(fn func(st *bearerStore) (changed bool, err error)) error {
 	return l.withBearersLockedThen(fn, nil)
 }
@@ -149,9 +148,6 @@ func (st *bearerStore) sessionFor(conversation string) (sessionEntry, bool) {
 	}
 	return sessionEntry{}, false
 }
-func (st *bearerStore) baseEntry() *baseEntry         { return st.Base }
-func (st *bearerStore) operatorEntry() *operatorEntry { return st.Operator }
-
 func (st *bearerStore) replaceSessionIf(old, next sessionEntry) bool {
 	if i := slices.Index(st.Sessions, old); i >= 0 {
 		st.Sessions[i] = next
@@ -199,16 +195,14 @@ func (l *Local) ReadConversation(conversation string) (Conversation, error) {
 	if session, ok := st.sessionFor(conversation); ok {
 		found.Session, found.Project, found.Role = session.Session, session.Project, session.Role
 	}
-	for _, pending := range st.Pending {
+	for _, pending := range slices.Backward(st.Pending) {
 		if pending.Kind == "session" && pending.ConversationRef != nil && *pending.ConversationRef == conversation {
 			found.Pending = true
-			if pending.Intent != nil {
-				found.Intent = *pending.Intent
-			}
 			if found.Session == "" && pending.Scope != nil {
 				found.Project, found.Role = pending.Scope.Project, pending.Scope.Role
 			}
 			if pending.Intent != nil {
+				found.Intent = *pending.Intent
 				break
 			}
 		}

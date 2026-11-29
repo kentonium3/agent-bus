@@ -93,30 +93,3 @@ func connectTarget(cfg Config, endpoint *rootEndpoint, tuple *ProvisioningTuple)
 		RootCAs: pool, ServerName: origin.Hostname(), MinVersion: tls.VersionTLS12, NextProtos: []string{"http/1.1"},
 	}, time.Duration(cfg.ResponseTimeoutSeconds) * time.Second}, nil
 }
-
-func selectBearer(st *bearerStore, kind bearerKind, conversation string, hasConversation bool) (string, error) {
-	bearer := ""
-	switch {
-	case kind == noBearer:
-		return "", nil
-	case kind == baseBearer || kind == joinBearer:
-		if entry := st.baseEntry(); entry != nil {
-			bearer = entry.Bearer
-		}
-		if entry, ok := st.sessionFor(conversation); ok && kind == joinBearer {
-			bearer = entry.Bearer
-		}
-	case kind == operatorBearer || kind == sessionOrOperatorBearer && !hasConversation:
-		if entry := st.operatorEntry(); entry != nil {
-			bearer = entry.Bearer
-		}
-	case kind == sessionBearer || kind == sessionOrOperatorBearer:
-		if entry, ok := st.sessionFor(conversation); ok {
-			bearer = entry.Bearer
-		}
-	}
-	if bearer == "" {
-		return "", contract.Refuse(contract.CodeCredentialMissing)
-	}
-	return bearer, nil
-}

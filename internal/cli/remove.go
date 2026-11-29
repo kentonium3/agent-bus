@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
+	"strings"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 )
@@ -39,23 +41,34 @@ func (run *writeRun) previewRemove(ctx context.Context, body map[string]json.Raw
 	return reply, view, nil
 }
 
-func (run *writeRun) confirmRemove(body map[string]json.RawMessage, view removeView) error {
-	if run.stderr != nil {
-		for _, effect := range view.Effects {
-			pattern := sessionID
-			switch effect.Kind {
-			case "session_record", "access", "addressed_mail":
-			case "work_claim":
-				pattern = patternDeliveryID
-			default:
-				continue
-			}
-			if pattern.Pattern.MatchString(effect.Target) {
-				if _, err := fmt.Fprintf(run.stderr, "agent-bus: %s %s\n", effect.Kind, effect.Target); err != nil {
-					return err
-				}
-			}
+func (run *writeRun) confirmRemove(body map[string]json.RawMessage, view removeView, confirm bool) error {
+	var preview strings.Builder
+	for _, effect := range view.Effects {
+		targetOK, result := effect.Target == view.Session.ID && sessionID.Pattern.MatchString(effect.Target), "will_apply"
+		switch effect.Kind {
+		case "session_record", "access":
+		case "addressed_mail":
+			result = "will_keep"
+		case "work_claim":
+			targetOK = patternDeliveryID.Pattern.MatchString(effect.Target)
+		default:
+			targetOK = false
 		}
+		if !targetOK || effect.Result != result {
+			return contract.Refuse(contract.CodeResponseInvalid)
+		}
+		fmt.Fprintf(&preview, "agent-bus: %s %s %s\n", effect.Kind, effect.Target, effect.Result)
+	}
+	if !confirm {
+		return nil
+	}
+	if run.stderr == nil {
+		return contract.Refuse(contract.CodeConfirmationRequired)
+	}
+	if n, err := io.WriteString(run.stderr, preview.String()); err != nil {
+		return err
+	} else if n != preview.Len() {
+		return io.ErrShortWrite
 	}
 	body["dry_run"], body["expected_effects_sha256"] = jsonValue(false), jsonValue(view.Digest)
 	return nil

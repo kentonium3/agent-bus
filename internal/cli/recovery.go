@@ -12,8 +12,12 @@ import (
 
 func (c *Client) callWithRotation(ctx context.Context, cmd command, input Request, destination target, session *sessionEntry, bearer *string) (Reply, error) {
 	reply, err := callTarget(ctx, cmd, input, destination, *bearer)
-	if err == nil && reply.Code == contract.CodeUnauthenticated && session.Session != "" {
-		if _, next, err := c.recoverSession(ctx, *session, ""); err == nil && next.Session != "" {
+	if _, bound := ctx.Value(sessionBindingKey{}).(sessionBinding); !bound && err == nil && reply.Code == contract.CodeUnauthenticated && session.Session != "" {
+		st, storeErr := c.local.loadBearers()
+		if storeErr != nil {
+			return reply, nil
+		}
+		if _, next, err := c.replayRotation(ctx, *session, st.Pending); err == nil && next.Session != "" {
 			*session, *bearer = next, next.Bearer
 			return callTarget(ctx, cmd, input, destination, *bearer)
 		}
@@ -22,11 +26,27 @@ func (c *Client) callWithRotation(ctx context.Context, cmd command, input Reques
 }
 
 func (c *Client) ReplayAttempt(ctx context.Context, ref string) (Reply, error) {
-	return c.replay(ctx, ref, command{}, false, nil)
+	return c.replay(ctx, ref, command{}, false, nil, sessionEntry{})
 }
 
-func (c *Client) replay(ctx context.Context, ref string, expected command, discard bool, stderr io.Writer) (Reply, error) {
+func (c *Client) replay(ctx context.Context, ref string, expected command, discard bool, stderr io.Writer, rotating sessionEntry) (Reply, error) {
+	if !attemptRef.Pattern.MatchString(ref) {
+		return Reply{}, usage(expected)
+	}
+	unlock, err := c.local.lockAttempt(ref)
+	if err != nil {
+		return Reply{}, err
+	}
+	defer unlock()
 	a, err := c.local.readAttempt(ref)
+	if rotating.Session != "" {
+		if errors.Is(err, os.ErrNotExist) {
+			return Reply{}, nil
+		}
+		if err == nil && (a.Operation != "session.join" || !sameString(a.Scope.Conversation, &rotating.ConversationRef)) {
+			return Reply{}, contract.Refuse(contract.CodeRecordCorrupt)
+		}
+	}
 	if errors.Is(err, os.ErrNotExist) || err == nil && expected.operation != "" && a.Operation != expected.operation {
 		return Reply{}, usage(expected)
 	}
@@ -39,10 +59,7 @@ func (c *Client) replay(ctx context.Context, ref string, expected command, disca
 			"attempt": ref, "effects": []map[string]string{{"kind": "attempt", "target": ref, "result": "applied"}},
 		}}), err
 	}
-	return c.replayRecord(ctx, a, stderr, sessionEntry{})
-}
 
-func (c *Client) replayRecord(ctx context.Context, a attemptRecord, stderr io.Writer, rotating sessionEntry) (Reply, error) {
 	cmd, _ := commandFor(a.Operation)
 	conversation := ""
 	if a.Scope.Conversation != nil {
@@ -52,9 +69,13 @@ func (c *Client) replayRecord(ctx context.Context, a attemptRecord, stderr io.Wr
 	if cmd.bearer == joinBearer && a.Scope.Session == nil {
 		selection.bearer = baseBearer
 	}
-	run, cfg, err := c.writeTarget(selection, "", conversation, stderr)
+	run, cfg, err := c.writeTarget(ctx, selection, nil, conversation, stderr)
 	run.cmd, run.attempt = cmd, a
-	if cfg.Origin != "" && cfg.Origin != a.Scope.Origin {
+	if failure, _ := errors.AsType[*contract.Refusal](err); err != nil &&
+		(cfg.Origin == "" || failure == nil || failure.Code != contract.CodeCredentialMissing) {
+		return Reply{}, err
+	}
+	if cfg.Origin != a.Scope.Origin {
 		return Reply{}, contract.Refuse(contract.CodeInsecureEndpoint)
 	}
 	if !run.matchesMembership() {
@@ -63,6 +84,11 @@ func (c *Client) replayRecord(ctx context.Context, a attemptRecord, stderr io.Wr
 	}
 	if err != nil {
 		return Reply{}, err
+	}
+	if cmd.operation == "governance.acknowledge" {
+		if err := run.retainAcknowledgement(); err != nil {
+			return Reply{}, err
+		}
 	}
 	if cmd.bearer == registrationBearer {
 		if a.Local.Registration == nil || a.Local.RegistrationDigest == nil {
@@ -87,7 +113,7 @@ func verifiedRotation(old sessionEntry, reply Reply) Reply {
 	if reply.Code == contract.CodeOK {
 		var view membershipView
 		_ = json.Unmarshal(reply.Data, &view)
-		if view.Session == nil || view.Session.ID != old.Session || view.Intent.State != "joined" {
+		if view.Session == nil || view.Session.ID != old.Session || view.Session.Project != old.Project || view.Session.Role != old.Role || view.Intent.State != "joined" {
 			return localReply(reply.Operation, contract.Refuse(contract.CodeOutcomeUnknown))
 		}
 	}
@@ -108,39 +134,23 @@ func (c *Client) Recover(ctx context.Context, conversation string) (Reply, error
 		return Reply{}, err
 	}
 	old, _ := st.sessionFor(conversation)
-	reply, _, err := c.recoverSession(ctx, old, "")
-	return reply, err
-}
-
-func (c *Client) recoverSession(ctx context.Context, old sessionEntry, exclude string) (Reply, sessionEntry, error) {
-	reply, next, err := c.replayRotation(ctx, old, exclude)
+	reply, _, err := c.replayRotation(ctx, old, st.Pending)
 	if err == nil && reply.Code == "" {
 		reply = localReply("session.join", contract.Refuse(contract.CodeUnauthenticated))
 	}
-	return reply, next, err
+	return reply, err
 }
 
-func (c *Client) replayRotation(ctx context.Context, old sessionEntry, exclude string) (Reply, sessionEntry, error) {
-	st, err := c.local.loadBearers()
-	if err != nil {
-		return Reply{}, sessionEntry{}, err
-	}
-	for _, p := range st.Pending {
-		if p.Kind != "session" || p.Attempt == exclude || old.Session == "" ||
+func (c *Client) replayRotation(ctx context.Context, old sessionEntry, pending []pendingEntry) (Reply, sessionEntry, error) {
+	for _, p := range pending {
+		if p.Kind != "session" || old.Session == "" ||
 			!sameString(p.ConversationRef, &old.ConversationRef) || !sameString(p.ReplacesSession, &old.Session) {
 			continue
 		}
-		a, err := c.local.readAttempt(p.Attempt)
-		if errors.Is(err, os.ErrNotExist) {
+		reply, err := c.replay(ctx, p.Attempt, command{}, false, nil, old)
+		if err == nil && reply.Code == "" {
 			continue
 		}
-		if err != nil {
-			return Reply{}, sessionEntry{}, err
-		}
-		if a.Operation != "session.join" || !sameString(a.Scope.Conversation, &old.ConversationRef) {
-			return Reply{}, sessionEntry{}, contract.Refuse(contract.CodeRecordCorrupt)
-		}
-		reply, err := c.replayRecord(ctx, a, nil, old)
 		if err != nil || reply.Code != contract.CodeOK {
 			return reply, sessionEntry{}, err
 		}

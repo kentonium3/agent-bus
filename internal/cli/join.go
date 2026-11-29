@@ -41,7 +41,7 @@ func (c *Client) AttachRecover(ctx context.Context, conversation string) (Reply,
 		return Reply{}, err
 	}
 	old, _ := st.sessionFor(conversation)
-	reply, _, err := c.replayRotation(ctx, old, "")
+	reply, _, err := c.replayRotation(ctx, old, st.Pending)
 	return reply, err
 }
 
@@ -85,7 +85,7 @@ func (run *writeRun) dispatch(ctx context.Context, replay bool) (Reply, bool) {
 	if run.continuity {
 		return verifiedRotation(run.session, reply), sent
 	}
-	if run.session.Session == "" {
+	if run.session.Session == "" || run.bound && !replay {
 		return reply, sent
 	}
 	join := run.cmd.bearer == joinBearer
@@ -96,8 +96,9 @@ func (run *writeRun) dispatch(ctx context.Context, replay bool) (Reply, bool) {
 		}
 		return reply, sent
 	}
-	if reply.Code == contract.CodeUnauthenticated {
-		recovery, next, err := run.client.recoverSession(ctx, run.session, run.attempt.Ref)
+	if !run.bound && reply.Code == contract.CodeUnauthenticated {
+		// Recover only attempts that preceded this write, so nested locks cannot cycle.
+		recovery, next, err := run.client.replayRotation(ctx, run.session, run.store.Pending)
 		if join && err == nil && recovery.Code == contract.CodeOK {
 			// The refused triggering request could not register its prospective bearer.
 			run.recoveredJoin = true
@@ -118,7 +119,7 @@ func (run *writeRun) dispatch(ctx context.Context, replay bool) (Reply, bool) {
 	err := run.client.local.mutateBearers(func(st *bearerStore) (bool, error) {
 		p := st.pending(run.attempt.Ref)
 		if p != nil && st.Base != nil && st.tuple() == run.store.tuple() && st.removeSessionIf(run.session) {
-			cleared, p.ReplacesSession, run.bearer = true, nil, st.Base.Bearer
+			cleared, p.ReplacesSession, run.bearer, run.store.Base = true, nil, st.Base.Bearer, st.Base
 		}
 		return cleared, nil
 	})

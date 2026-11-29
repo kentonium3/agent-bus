@@ -21,57 +21,61 @@ func NewClient(local *Local, clock platform.Clock) *Client {
 	return &Client{local: local, clock: clock}
 }
 
+type sessionBindingKey struct{}
+
+type sessionBinding struct {
+	entry sessionEntry
+	tuple ProvisioningTuple
+}
+
+func (c *Client) BindSession(ctx context.Context, conversation, id string) (context.Context, error) {
+	st, err := c.local.loadBearers()
+	if err != nil {
+		return ctx, err
+	}
+	entry, _ := st.sessionFor(conversation)
+	if _, err := checkSessionBinding(ctx, st, conversation); err != nil || id == "" || entry.Session != id {
+		return ctx, contract.Refuse(contract.CodeNotMember)
+	}
+	return context.WithValue(ctx, sessionBindingKey{}, sessionBinding{entry, st.tuple()}), nil
+}
+
+func checkSessionBinding(ctx context.Context, st bearerStore, conversation string) (bool, error) {
+	binding, bound := ctx.Value(sessionBindingKey{}).(sessionBinding)
+	entry, _ := st.sessionFor(conversation)
+	if bound && (binding.entry != entry || binding.tuple != st.tuple()) {
+		return true, contract.Refuse(contract.CodeNotMember)
+	}
+	return bound, nil
+}
+
 func (c *Client) Call(ctx context.Context, input Request) (Reply, error) {
 	cmd, ok := commandFor(input.Operation)
 	if !ok || cmd.method == "" {
 		return Reply{}, usage(command{})
 	}
 	if cmd.keyed {
-		return c.executeWrite(ctx, writeCommand{Request: input, Path: strings.Fields(cmd.path())})
+		return c.executeWrite(ctx, writeCommand{Request: input})
 	}
 	return c.callUnkeyed(ctx, cmd, input, input.Root != "", input.Conversation != "")
 }
 
 func (c *Client) callUnkeyed(ctx context.Context, cmd command, input Request, useRoot, hasConversation bool) (Reply, error) {
-	if cmd.bearer != noBearer {
-		if err := c.local.CheckProvisioningLocations(); err != nil {
-			return Reply{}, err
-		}
-	}
-	cfg, err := c.local.ReadConfig()
-	if err != nil {
-		return Reply{}, err
-	}
-	var endpoint *rootEndpoint
+	var root *string
 	if useRoot {
-		endpoint, err = readEndpoint(input.Root)
-		if err != nil {
-			return Reply{}, err
+		root = &input.Root
+	}
+	if cmd.bearer == sessionOrOperatorBearer {
+		cmd.bearer = operatorBearer
+		if hasConversation {
+			cmd.bearer = sessionBearer
 		}
 	}
-	var bearer string
-	var session sessionEntry
-	var tuple *ProvisioningTuple
-	if cmd.bearer != noBearer {
-		st, err := c.local.loadBearers()
-		if err != nil {
-			return Reply{}, err
-		}
-		bearer, err = selectBearer(&st, cmd.bearer, input.Conversation, hasConversation)
-		if err != nil {
-			return Reply{}, err
-		}
-		if cmd.bearer == sessionBearer || cmd.bearer == sessionOrOperatorBearer && hasConversation {
-			session, _ = st.sessionFor(input.Conversation)
-		}
-		bound := st.tuple()
-		tuple = &bound
-	}
-	destination, err := connectTarget(cfg, endpoint, tuple)
+	run, _, err := c.writeTarget(ctx, cmd, root, input.Conversation, nil)
 	if err != nil {
 		return Reply{}, err
 	}
-	return c.callWithRotation(ctx, cmd, input, destination, &session, &bearer)
+	return c.callWithRotation(ctx, cmd, input, run.dst, &run.session, &run.bearer)
 }
 
 func callTarget(ctx context.Context, cmd command, input Request, destination target, bearer string) (Reply, error) {
@@ -108,17 +112,18 @@ var responseCodes = strings.Fields(
 		"recipient_unknown role_vacant reply_target_invalid approval_stale prerequisite_missing unsafe_location " +
 		"record_corrupt migration_required choice_required outcome_unknown bus_unreachable response_invalid " +
 		"redirect_refused response_too_large could_not_check internal_error")
-var envelopeShape = versioned(open(
+var envelopeText = &contract.Shape{Kind: contract.String, HasMaxLen: true, MaxLen: 300}
+var envelopeShape = versioned(object(
 	required("operation", str), required("status", str),
-	required("code", &contract.Shape{Kind: contract.String, Enum: responseCodes}), required("message", str),
+	required("code", &contract.Shape{Kind: contract.String, Enum: responseCodes}), required("message", envelopeText),
 	required("data", nullable(open())),
-	required("next_step", nullable(open(required("text", str), required("command", nullable(str))))),
-	required("warnings", array(open(required("code", &contract.Shape{Kind: contract.String,
-		Enum: []string{"kind_synonym", "no_eligible_candidate", "scope_not_found", "seat_state_changed", "wake_not_observed"}}), required("message", str)))),
+	required("next_step", nullable(object(required("text", envelopeText), required("command", nullable(envelopeText))))),
+	required("warnings", array(object(required("code", &contract.Shape{Kind: contract.String,
+		Enum: []string{"kind_synonym", "no_eligible_candidate", "scope_not_found", "seat_state_changed", "wake_not_observed"}}), required("message", envelopeText)))),
 	required("exclusions", &contract.Shape{Kind: contract.Array, HasMaxLen: true}),
-	optional("checks", array(open(required("name", str), required("result", str), required("code", nullable(str))))),
-	optional("scope", open(optional("origin", str), optional("project", str), optional("session", str), optional("root_sha256", str))),
-	optional("replayed", boolean), optional("attempt", str), optional("retry_after_seconds", integer),
+	optional("checks", array(object(required("name", str), required("result", &contract.Shape{Kind: contract.String, Enum: []string{"true", "false", "could_not_check"}}), required("code", nullable(str))))),
+	optional("scope", object(optional("origin", originShape), optional("project", slugShape), optional("session", sessionID), optional("seat", slugShape), optional("root_sha256", hexDigest))),
+	optional("replayed", boolean), optional("attempt", attemptRef), optional("retry_after_seconds", integer),
 ))
 
 type decodedReply struct {
@@ -129,7 +134,7 @@ type decodedReply struct {
 	Data       json.RawMessage `json:"data"`
 	Attempt    json.RawMessage `json:"attempt"`
 	Scope      *contract.Scope `json:"scope"`
-	Replayed   bool            `json:"replayed"`
+	Replayed   *bool           `json:"replayed"`
 	RetryAfter *int            `json:"retry_after_seconds"`
 	Warnings   []struct {
 		Code    contract.Code `json:"code"`
@@ -143,7 +148,7 @@ type decodedReply struct {
 
 func (decoded decodedReply) reply(raw []byte) Reply {
 	r := Reply{Raw: raw, Operation: decoded.Operation, Status: decoded.Status, Code: decoded.Code,
-		Data: decoded.Data, Attempt: decoded.Attempt, Scope: decoded.Scope, Replayed: decoded.Replayed}
+		Data: decoded.Data, Attempt: decoded.Attempt, Scope: decoded.Scope, Replayed: decoded.Replayed != nil}
 	if decoded.RetryAfter != nil {
 		r.RetryAfter = *decoded.RetryAfter
 	}
@@ -163,7 +168,7 @@ func acceptReply(cmd command, raw transportReply) (Reply, error) {
 	}
 	var decoded decodedReply
 	if err := jsonv2.Unmarshal(raw.body, &decoded); err != nil || decoded.Operation != cmd.operation ||
-		decoded.Status != contract.Status(decoded.Code) || decoded.Message != contract.Message(decoded.Code) {
+		decoded.Replayed != nil && !*decoded.Replayed || decoded.Status != contract.Status(decoded.Code) || decoded.Message != contract.Message(decoded.Code) {
 		return Reply{}, failure
 	}
 	for _, warning := range decoded.Warnings {
@@ -202,7 +207,7 @@ var (
 	sessionViewResult    = open(required("id", str), required("agent", str), required("conversation_ref", str), required("project", str), required("role", str), required("state", str), required("presence", str), required("lease_deadline", str), required("retire_deadline", nullable(str)), required("incarnation", integer), required("seat", nullable(str)), required("last_notified_at", nullable(str)))
 	roleDigestResult     = open(required("role", str), required("digest", str))
 	agentViewResult      = open(required("id", str), required("machine", str), required("provider", str), required("model", str), required("capabilities_declared", array(str)), required("registered_at", str))
-	effectResult         = open(required("kind", str), required("target", str), required("result", str))
+	effectResult         = object(required("kind", str), required("target", str), required("result", str))
 	senderResult         = senderShape()
 	alertResult          = open(required("rule", str), required("delivery", str), required("request", nullable(str)), required("episode", integer))
 	messageHeaderResult  = open(required("id", str), required("sequence", integer), required("conversation", str), required("kind", str), required("sender", senderResult), required("to", array(str)), required("reply_to", nullable(str)), required("outcome", nullable(str)), required("work_ref", nullable(str)), required("alert", nullable(alertResult)), required("created_at", str))

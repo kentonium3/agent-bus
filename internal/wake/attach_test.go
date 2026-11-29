@@ -209,3 +209,73 @@ func awaitSignal(t *testing.T, signal <-chan struct{}) {
 		t.Fatal("worker did not make progress")
 	}
 }
+
+func TestConfirmedAttachRejectsChangedBinding(t *testing.T) {
+	for _, rotated := range []bool{false, true} {
+		t.Run(map[bool]string{false: "replacement", true: "rotation"}[rotated], func(t *testing.T) {
+			local, configDir, _ := startLocal(t)
+			cfg := cli.Config{SchemaVersion: 1, Origin: "https://bus.example.test", Hat: "example", Machine: "example",
+				TrustRootFile: filepath.Join(t.TempDir(), "unused-ca"), ProviderProgram: "example"}
+			must(t, local.WriteConfig(cfg, nil))
+			publish := func(id, bearer string) {
+				t.Helper()
+				data, err := json.Marshal(object{"schema_version": 1, "origin": cfg.Origin, "hat": cfg.Hat,
+					"trust_root_sha256": digest, "operator": nil, "base": nil, "pending": []object{},
+					"sessions": []object{{"conversation_ref": conversation, "session": id, "project": "example", "role": "worker", "bearer": bearer}}})
+				must(t, err)
+				must(t, os.WriteFile(filepath.Join(configDir, "bearers.json"), data, 0600))
+			}
+			publish(sessionID, sessionBearer)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			confirmed, replaced := make(chan struct{}), make(chan struct{})
+			probe := cli.NewClient(local, nil)
+			client := wakeTestClient{Client: probe, call: func(ctx context.Context, req cli.Request) (cli.Reply, error) {
+				switch req.Operation {
+				case "session.refresh":
+					return cli.Reply{Code: contract.CodeOK, Data: json.RawMessage(`{"session":{"id":"` + sessionID + `"}}`)}, nil
+				case "message.read":
+					select {
+					case <-ctx.Done():
+					case <-replaced:
+						return probe.Call(ctx, req)
+					}
+				case "observation.report":
+					select {
+					case <-confirmed:
+					default:
+						close(confirmed)
+					}
+				}
+				return cli.Reply{Code: contract.CodeOK}, nil
+			}}
+			s := supervisor{local: local, client: client, conversation: conversation, second: 100 * time.Millisecond,
+				peer: mcpPeer{out: make(chan outputLine)}, log: &diagnostic{out: io.Discard}, hold: seatless{}}
+			done := make(chan contract.Code, 1)
+			go func() { done <- s.run(ctx) }()
+			select {
+			case line := <-s.peer.out:
+				nonce := line.message.Params.(map[string]any)["meta"].(map[string]any)["channel_nonce"].(string)
+				close(line.written)
+				must(t, local.WriteNonce(conversation, nonce))
+			case <-time.After(time.Second):
+				t.Fatal("attach did not challenge")
+			}
+			awaitSignal(t, confirmed)
+			nextID := "s-" + strings.Repeat("2", 26)
+			if rotated {
+				nextID = sessionID
+			}
+			publish(nextID, "example-replacement-bearer")
+			close(replaced)
+			select {
+			case code := <-done:
+				if code != contract.CodeNotMember {
+					t.Errorf("attach returned %s after its binding changed", code)
+				}
+			case <-time.After(time.Second):
+				t.Fatal("confirmed attach continued after its binding changed")
+			}
+		})
+	}
+}

@@ -95,13 +95,20 @@ func checkProvisioningPath(path, role string, directory bool) error {
 }
 
 func ensureDirectory(path, role string) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
-		return unsafeLocation(role)
-	}
-	if err := platform.CreateOwnerOnlyDir(path); err != nil && !errors.Is(err, os.ErrExist) {
+	if err := createDirectories(path); err != nil {
 		return unsafeLocation(role)
 	}
 	return checkProvisioningPath(path, role, true)
+}
+
+func createDirectories(path string) error {
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if err := createDirectories(filepath.Dir(path)); err != nil {
+		return err
+	}
+	return durableMkdir(path)
 }
 
 func readOwnerFile(path string) ([]byte, error) {

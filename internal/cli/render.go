@@ -10,7 +10,6 @@ import (
 	"io"
 	"os"
 	"os/signal"
-	"strings"
 	"syscall"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -73,7 +72,7 @@ func (inv invocation) call(ctx context.Context, stdin io.Reader, stderr io.Write
 		for key, values := range inv.values {
 			options[key] = values[0]
 		}
-		return client.executeWrite(ctx, writeCommand{req, strings.Fields(inv.path()), options, stdin, stderr})
+		return client.executeWrite(ctx, writeCommand{req, options, stdin, stderr})
 	}
 	return client.callUnkeyed(ctx, inv.command, req, inv.values["root"] != nil, inv.values["conversation"] != nil)
 }
