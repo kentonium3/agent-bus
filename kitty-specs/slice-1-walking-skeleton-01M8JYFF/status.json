@@ -344,6 +344,9 @@
       "last_event_id": "01M8KD1G0XMTVXVYW6R8M5XEA5",
       "last_transition_at": "2026-11-29T10:19:04.605178+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "api built: TLS server, pipeline, routes, retry, renew, long poll, health, Run; 1078/1500 lines; vet, go test ./..., both wpgate tests, windows build exit 0"
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 1224084,
