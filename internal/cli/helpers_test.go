@@ -1,10 +1,13 @@
 package cli
 
 import (
+	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
+	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
@@ -48,4 +51,16 @@ func TestInstallOperatorChanged(t *testing.T) {
 			}
 		})
 	}
+}
+
+// ownerOnlyMode checks the POSIX mode, or the owner-only DACL where modes do not exist.
+func ownerOnlyMode(path string, mode os.FileMode) error {
+	if runtime.GOOS == "windows" {
+		return platform.CheckOwnerOnly(path)
+	}
+	info, err := os.Stat(path)
+	if err == nil && info.Mode().Perm() != mode {
+		err = os.ErrPermission
+	}
+	return err
 }

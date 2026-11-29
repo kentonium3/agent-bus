@@ -140,8 +140,7 @@ func TestAttemptRecordReplayAndDiscard(t *testing.T) {
 	wpAssertRedacted(t, raw, stderr, key, "example-session")
 	path := fixture.local.attemptFile(a.Ref)
 	for path, mode := range map[string]os.FileMode{path: 0600, filepath.Dir(path): 0700} {
-		info, err := os.Stat(path)
-		if err != nil || info.Mode().Perm() != mode {
+		if ownerOnlyMode(path, mode) != nil {
 			t.Fatal("attempt path has wrong permissions")
 		}
 	}

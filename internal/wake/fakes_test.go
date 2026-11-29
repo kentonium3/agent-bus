@@ -23,6 +23,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"syscall"
@@ -31,6 +32,7 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
@@ -109,7 +111,7 @@ func startBus(t *testing.T, withSession bool) *fakeBus {
 		}}}
 	raw, err := json.Marshal(bearers)
 	must(t, err)
-	must(t, os.WriteFile(filepath.Join(configDir, "bearers.json"), raw, 0600))
+	must(t, platform.WriteAtomic(filepath.Join(configDir, "bearers.json"), raw, 0600))
 	return f
 }
 
@@ -271,10 +273,26 @@ func policyFixture(heartbeat, interval int) object {
 func (f *fakeBus) policy(heartbeat, interval int) {
 	f.t.Helper()
 	dir := filepath.Join(f.state, "policy")
-	must(f.t, os.MkdirAll(dir, 0700))
 	raw, err := json.Marshal(policyFixture(heartbeat, interval))
 	must(f.t, err)
-	must(f.t, os.WriteFile(filepath.Join(dir, conversation+".json"), raw, 0600))
+	writeOwnerFile(f.t, filepath.Join(dir, conversation+".json"), raw)
+}
+
+// writeOwnerFile publishes a fixture the way the product does: parents are
+// created owner-only and the file carries an owner-only DACL on Windows.
+func writeOwnerFile(t testing.TB, path string, data []byte) {
+	t.Helper()
+	makeOwnerDirs(t, filepath.Dir(path))
+	must(t, platform.WriteAtomic(path, data, 0600))
+}
+
+func makeOwnerDirs(t testing.TB, dir string) {
+	t.Helper()
+	if _, err := os.Stat(dir); err == nil {
+		return
+	}
+	makeOwnerDirs(t, filepath.Dir(dir))
+	must(t, platform.CreateOwnerOnlyDir(dir))
 }
 
 func sessionFixture() object {
@@ -500,4 +518,16 @@ func TestFakeReplySchemas(t *testing.T) {
 		f.reply(httptest.NewRecorder(), busRequest{Operation: tc.op}, tc.code, tc.data)
 	}
 	f.page(httptest.NewRecorder(), busRequest{Operation: "message.read"}, false, itemFixture(deliveryID, "pending", 1))
+}
+
+// ownerOnly checks the POSIX mode, or the owner-only DACL where modes do not exist.
+func ownerOnly(path string, mode os.FileMode) error {
+	if runtime.GOOS == "windows" {
+		return platform.CheckOwnerOnly(path)
+	}
+	info, err := os.Stat(path)
+	if err == nil && info.Mode().Perm() != mode {
+		err = os.ErrPermission
+	}
+	return err
 }

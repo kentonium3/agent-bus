@@ -9,11 +9,13 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
 func writeTestFile(t *testing.T, path, content string, mode os.FileMode) {
 	t.Helper()
-	if err := os.WriteFile(path, []byte(content), mode); err != nil {
+	// platform.WriteAtomic gives Windows files the owner-only DACL the product requires.
+	if err := platform.WriteAtomic(path, []byte(content), mode); err != nil {
 		t.Fatal(err)
 	}
 }

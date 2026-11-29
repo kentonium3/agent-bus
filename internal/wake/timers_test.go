@@ -24,12 +24,19 @@ func TestTimerFallback(t *testing.T) {
 			local, _, state := startLocal(t)
 			if reason != "missing" {
 				dir := filepath.Join(state, "policy")
-				must(t, os.MkdirAll(dir, 0700))
+				makeOwnerDirs(t, dir)
 				mode := os.FileMode(0600)
 				if reason == "unreadable" {
 					mode = 0644
 				}
-				must(t, os.WriteFile(filepath.Join(dir, conversation+".json"), []byte("bad policy"), mode))
+				path := filepath.Join(dir, conversation+".json")
+				if reason == "unreadable" {
+					// An unsafe file: a mode-0644 file on POSIX, an inherited
+					// (unprotected) DACL on Windows.
+					must(t, os.WriteFile(path, []byte("bad policy"), mode))
+				} else {
+					must(t, platform.WriteAtomic(path, []byte("bad policy"), mode))
+				}
 			}
 			var log bytes.Buffer
 			s := supervisor{conversation: conversation, second: time.Second, local: local, log: &diagnostic{out: &log}}
@@ -136,7 +143,7 @@ func TestAcknowledgementStartsReadinessBeforeHeartbeat(t *testing.T) {
 		store, err := json.Marshal(object{"schema_version": 1, "origin": "https://bus.example.test", "hat": "example",
 			"trust_root_sha256": digest, "operator": nil, "base": nil, "sessions": []object{session}, "pending": []object{}})
 		must(t, err)
-		must(t, os.MkdirAll(configDir, 0700))
+		makeOwnerDirs(t, configDir)
 		must(t, platform.WriteAtomic(filepath.Join(configDir, "bearers.json"), store, 0600))
 
 		time.Sleep(time.Second)
