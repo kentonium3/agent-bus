@@ -333,7 +333,10 @@
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 2522488,
-      "shell_pid_created_at": "1795937267.05"
+      "shell_pid_created_at": "1795937267.05",
+      "subtasks": {
+        "T050": "done"
+      }
     },
     "WP11": {
       "actor": "claude",
