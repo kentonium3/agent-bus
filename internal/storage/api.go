@@ -54,6 +54,8 @@ type Store struct {
 	ownerMu  sync.Mutex
 	writerMu sync.Mutex // keeps post-commit callbacks in writer order
 	clock    platform.Clock
+
+	reopenTime time.Duration
 }
 type Owned struct {
 	store *Store
@@ -77,6 +79,7 @@ type Tx struct {
 
 	preserveLastChange bool
 	migration          bool
+	rules              []string
 }
 
 // Reservation describes a stored retry receipt. Reserve sets State to
