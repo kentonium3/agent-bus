@@ -1,0 +1,85 @@
+package op
+
+import (
+	"encoding/json"
+	"time"
+
+	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/storage"
+)
+
+type BearerKind uint8
+
+const (
+	Operator BearerKind = 1 << iota
+	Registration
+	Base
+	Session
+)
+
+type Principal struct {
+	Kind         BearerKind
+	CredentialID string // operator, base or session credential, or registration key id
+	AgentID      string // base and session
+	SessionID    string // session, including gone, left or retired
+	SessionState string // stored state at authentication
+	Grants       []string
+}
+type Call struct {
+	Tx        *storage.Tx
+	Now       time.Time // sampled after acquiring the write transaction
+	Principal Principal
+	Body      json.RawMessage   // validated
+	Query     map[string]string // built after duplicate-parameter validation
+	Renewed   *core.SessionView // set when renewed in this transaction
+}
+type HeaderRule uint8
+
+const (
+	HeaderRequired HeaderRule = iota
+	HeaderForbidden
+)
+
+type KeySource uint8
+
+const (
+	KeyFromHeader KeySource = iota
+	KeyFromObservationID
+	KeyNone
+)
+
+type RenewRule uint8
+
+const (
+	RenewNever RenewRule = iota
+	RenewOnSuccess
+	RenewIfStillLive
+	RenewByHandler
+)
+
+// Policy is resolved after decoding. A session.remove dry run uses
+// {HeaderForbidden, KeyNone, RenewNever}; a confirmed removal uses
+// {HeaderRequired, KeyFromHeader, RenewIfStillLive}. observation.report uses
+// {HeaderForbidden, KeyFromObservationID, RenewNever}.
+type Policy struct {
+	Header HeaderRule
+	Key    KeySource
+	Renew  RenewRule
+}
+type Op struct {
+	Name     string
+	Method   string
+	Bearers  BearerKind
+	Policy   func(body json.RawMessage, p Principal) Policy
+	Scope    func(c *Call) ([]any, error)
+	Owner    string
+	Grant    string // checked for session principals only
+	OK       int
+	Shape    *contract.Shape
+	Handle   func(c *Call) (contract.Result, error)
+	Replay   func(c *Call, saved contract.Result) (contract.Result, error)
+	Warnings func(body json.RawMessage, saved any) []contract.Code
+	// Wait is only for message.read. An empty items array means no matches.
+	Wait func(c *Call) time.Duration
+}

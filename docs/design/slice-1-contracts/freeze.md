@@ -130,3 +130,16 @@ affected behaviour, including the security and attach paths.
 - Confirm that read timeouts return `bus_unreachable`, the long-poll margin equals `response_timeout_seconds`, and an already retired session returns `unchanged` before digest comparison.
 - Confirm R-19 returns the read command, R-17 returns `choice_required` with the operator as approver and R-02 uses `not_member`.
 - Confirm that “not held” means still `pending` and that the OI-46 media type check precedes size and authentication.
+
+## Phase-4 contract changes (slice-1-walking-skeleton)
+
+| Change request | Target | Result | Reason |
+|---|---|---|---|
+| CR-1 | Join flow and three join vectors | Live-session conflicts include a leave command for the requested conversation. | Give callers the exact way to leave the existing session. |
+| CR-2 | What a refusal writes | Due lease and retirement transitions include the alerts their claim stalls raise. | Keep the entire transition in the refusal transaction. |
+| CR-3 | Policy cache | Option (a) stores expiry policy per conversation and logs a fallback to the state-machine defaults. Follow-up: issue #10. | A replacement attach process needs timers before it can read current policy. |
+| CR-4 | Roster idle time | Keep `idle_since` in memory and reset it at restart. | The frozen session record has no durable idle timestamp. |
+| CR-5 | Identity vectors and index | `id-register-other-bearer` asserts the opaque 401 for valid operator and base bearers and checks registration uses. | Verify the registration route discloses no bearer-kind distinction. |
+
+The slice-1 vector count rises from 213 to 214 (210 CI).
+Whichever mission merges second reconciles mission B’s C15 frozen-id list.
