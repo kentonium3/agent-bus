@@ -1,0 +1,225 @@
+package messaging
+
+import (
+	"errors"
+	"reflect"
+	"testing"
+	"time"
+
+	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/storage"
+)
+
+func seedClaim(t *testing.T, f *messagingTest, ref core.DeliveryRef, epoch uint64) {
+	t.Helper()
+	f.update(func(tx *storage.Tx) error {
+		d, ok, err := f.service.loadDelivery(tx, ref.ID)
+		if err != nil || !ok {
+			t.Fatalf("load delivery: found=%v, err=%v", ok, err)
+		}
+		d.Consumption, d.ClaimEpoch = "leased", epoch
+		d.Claim = &claimRecord{Holder: d.Recipient, ClaimEpoch: epoch}
+		return f.service.saveDelivery(tx, &d)
+	})
+}
+
+func TestStallHeldByCommitsWithExpiryRefusal(t *testing.T) {
+	f := newMessagingTest(t)
+	first := f.publish("request", workerID).Deliveries[0]
+	pending := f.publish("request", workerID).Deliveries[0]
+	second := f.publish("request", workerID).Deliveries[0]
+	seedClaim(t, f, second, 3)
+	seedClaim(t, f, first, 1)
+	start := f.generation()
+	f.view(func(tx *storage.Tx) error {
+		claims, err := f.service.HeldClaims(tx, workerID)
+		want := []core.HeldClaim{{DeliveryID: first.ID, RequestSequence: first.Sequence},
+			{DeliveryID: second.ID, RequestSequence: second.Sequence}}
+		if err != nil || !reflect.DeepEqual(claims, want) {
+			t.Fatalf("held claims = %+v, %v, want %+v", claims, err, want)
+		}
+		return nil
+	})
+
+	at := exampleTime.Add(-time.Second)
+	var active *storage.Tx
+	var alerts []string
+	f.service.SetStallHook(&fakeStallHook{StalledFunc: func(tx *storage.Tx, ref core.DeliveryRef, rule string, when time.Time) error {
+		if tx != active || rule != core.RuleDeliveryStalled || !when.Equal(at) {
+			t.Fatalf("unexpected stall transaction, rule or time: %v, %s, %v", tx == active, rule, when)
+		}
+		state, err := f.service.DeliveryState(tx, ref.ID)
+		if err != nil {
+			return err
+		}
+		wantRef := []core.DeliveryRef{first, second}[len(alerts)]
+		wantEpisode := []uint64{1, 3}[len(alerts)]
+		if !reflect.DeepEqual(ref, wantRef) || state != (core.DeliveryState{
+			Consumption: "stalled", Episode: wantEpisode, Project: exampleProject, Request: wantRef.MessageID,
+		}) {
+			t.Fatalf("expected stalled delivery before hook, got %+v and %+v", ref, state)
+		}
+		alertID, err := f.service.PublishAlert(tx, ref.Project, leadID, core.AlertEvent{
+			Rule: rule, Delivery: ref.ID, Request: ref.Request, Episode: state.Episode,
+		}, when)
+		alerts = append(alerts, alertID)
+		return err
+	}})
+	expired := contract.Refuse(contract.CodeSessionExpired).Committing()
+	err := f.store.Update(func(tx *storage.Tx) error {
+		stamp(tx)
+		active = tx
+		before := tx.CurrentChange()
+		effects, err := f.service.StallHeldBy(tx, workerID, at)
+		want := []contract.Effect{{Kind: "work_claim", Target: first.ID, Result: "applied"},
+			{Kind: "work_claim", Target: second.ID, Result: "applied"}}
+		if err != nil || !reflect.DeepEqual(effects, want) || tx.CurrentChange() != before {
+			t.Fatalf("stall effects = %+v, %v, want %+v and restored change", effects, err, want)
+		}
+		return expired
+	})
+	if !errors.Is(err, expired) || f.generation() != start+1 || len(alerts) != 2 {
+		t.Fatalf("expiry result = %v, generation advance = %d, alerts = %d", err, f.generation()-start, len(alerts))
+	}
+
+	f.view(func(tx *storage.Tx) error {
+		for i, ref := range []core.DeliveryRef{first, second} {
+			d, ok, err := f.service.loadDelivery(tx, ref.ID)
+			if err != nil || !ok || d.Consumption != "stalled" || d.Claim == nil || d.Claim.Holder != workerID ||
+				d.Claim.ClaimEpoch != d.ClaimEpoch || d.LastChange != (storage.Change{By: "rule", Name: core.RuleHolderGone}) {
+				t.Fatalf("stalled delivery = %+v, %v", d, err)
+			}
+			if _, ok, err := f.service.owned.In(tx).Get("inbox", inboxKey(&d)); err != nil || !ok {
+				t.Fatalf("stall lost inbox entry: found=%v, err=%v", ok, err)
+			}
+			m, ok, err := f.service.loadMessageByID(tx, alerts[i])
+			if err != nil || !ok || m.Alert == nil || m.Alert.Delivery != ref.ID || m.Generation != d.Generation {
+				t.Fatalf("atomic stall alert = %+v, %v", m, err)
+			}
+		}
+		state, err := f.service.DeliveryState(tx, pending.ID)
+		if err != nil || state != (core.DeliveryState{
+			Consumption: "pending", Episode: 1, Project: exampleProject, Request: pending.MessageID,
+		}) {
+			t.Fatalf("pending state = %+v, %v", state, err)
+		}
+		return nil
+	})
+	f.update(func(tx *storage.Tx) error {
+		effects, err := f.service.StallHeldBy(tx, workerID, at)
+		if err != nil || effects == nil || len(effects) != 0 || tx.Generation() != start+1 {
+			t.Fatalf("second stall changed state: %+v, %v", effects, err)
+		}
+		return nil
+	})
+}
+
+func TestNotBegunDueBounds(t *testing.T) {
+	f := newMessagingTest(t)
+	before := exampleTime.Add(time.Second)
+	bound := before.Add(time.Second)
+	future := bound.Add(time.Millisecond)
+	first := f.publish("request", workerID).Deliveries[0]
+	second := f.publish("request", workerID).Deliveries[0]
+	third := f.publish("request", workerID).Deliveries[0]
+	f.update(func(tx *storage.Tx) error {
+		if err := f.service.addNotBegun(tx, third.ID, future); err != nil {
+			return err
+		}
+		if err := f.service.addNotBegun(tx, second.ID, bound); err != nil {
+			return err
+		}
+		return f.service.addNotBegun(tx, first.ID, before)
+	})
+	f.view(func(tx *storage.Tx) error {
+		due, err := f.service.Due(tx, bound)
+		want := []core.Due{
+			{Deadline: before, Rule: core.RuleNotBegun, Subject: first.ID, Owner: "messaging"},
+			{Deadline: bound, Rule: core.RuleNotBegun, Subject: second.ID, Owner: "messaging"},
+		}
+		if err != nil || !reflect.DeepEqual(due, want) {
+			t.Fatalf("due = %+v, %v, want %+v", due, err, want)
+		}
+		return nil
+	})
+	f.update(func(tx *storage.Tx) error {
+		if err := f.service.deleteNotBegun(tx, second.ID); err != nil {
+			return err
+		}
+		due, err := f.service.Due(tx, bound)
+		if err != nil || len(due) != 1 || due[0].Subject != first.ID {
+			t.Fatalf("due after deleting by subject = %+v, %v", due, err)
+		}
+		return nil
+	})
+}
+
+func TestNotBegunAppliesOnlyToLiveOpenPendingWork(t *testing.T) {
+	for _, tc := range []struct {
+		name, consumption, obligation, session string
+		epoch                                  uint64
+		alert                                  bool
+	}{
+		{"live pending", "pending", "open", "idle", 0, true},
+		{"gone at deadline", "pending", "open", "gone", 0, false},
+		{"begun", "leased", "open", "working", 1, false},
+		{"reconciled", "pending", "open", "idle", 1, false},
+		{"cancelled", "withdrawn", "cancelled", "idle", 0, false},
+		{"missing obligation", "pending", "", "idle", 0, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newMessagingTest(t)
+			ref := f.publish("request", workerID).Deliveries[0]
+			member := f.sessions[workerID]
+			member.State = tc.session
+			f.sessions[workerID] = member
+			at := exampleTime.Add(time.Second)
+			f.update(func(tx *storage.Tx) error {
+				d, ok, err := f.service.loadDelivery(tx, ref.ID)
+				if err != nil || !ok {
+					t.Fatalf("load delivery: found=%v, err=%v", ok, err)
+				}
+				d.Consumption, d.ClaimEpoch = tc.consumption, tc.epoch
+				if err := f.service.saveDelivery(tx, &d); err != nil {
+					return err
+				}
+				if tc.obligation != "" {
+					o := obligationRecord{
+						RecordMeta: storage.RecordMeta{ID: ref.MessageID + "/" + workerID},
+						Request:    ref.MessageID, Requester: leadID, Assignee: workerID, State: tc.obligation, Delivery: ref.ID,
+					}
+					if err := f.service.saveObligation(tx, &o); err != nil {
+						return err
+					}
+				}
+				return f.service.addNotBegun(tx, ref.ID, at)
+			})
+
+			calls := 0
+			f.service.SetStallHook(&fakeStallHook{StalledFunc: func(tx *storage.Tx, got core.DeliveryRef, rule string, when time.Time) error {
+				calls++
+				due, err := f.service.Due(tx, at)
+				if !reflect.DeepEqual(got, ref) || rule != core.RuleNotBegun || !when.Equal(at) || len(due) != 0 || err != nil {
+					t.Fatalf("invalid hook arguments or deadline remained: %+v, %s, %v, %+v, %v", got, rule, when, due, err)
+				}
+				return nil
+			}})
+			due := core.Due{Deadline: at, Rule: core.RuleNotBegun, Subject: ref.ID, Owner: "messaging"}
+			before := f.generation()
+			f.update(func(tx *storage.Tx) error { return f.service.Apply(tx, due) })
+			generation := f.generation()
+			if generation != before+1 {
+				t.Fatalf("first Apply did not remove deadline: generation %d, want %d", generation, before+1)
+			}
+			f.update(func(tx *storage.Tx) error { return f.service.Apply(tx, due) })
+			wantCalls := 0
+			if tc.alert {
+				wantCalls = 1
+			}
+			if calls != wantCalls || f.generation() != generation {
+				t.Fatalf("after repeated Apply: hook calls = %d, want %d, generation = %d, want %d", calls, wantCalls, f.generation(), generation)
+			}
+		})
+	}
+}

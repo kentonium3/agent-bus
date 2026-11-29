@@ -1,0 +1,200 @@
+package messaging
+
+import (
+	"errors"
+	"time"
+
+	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/storage"
+)
+
+// Claims belong to the recipient and are kept in the inbox until terminal.
+// The inbox key orders them by message sequence.
+func (s *Service) visitHeldClaims(tx *storage.Tx, sessionID string, visit func(deliveryRecord) error) error {
+	return s.owned.In(tx).Scan("inbox", []any{sessionID}, func(key []any, _ []byte) error {
+		d, ok, err := s.loadDelivery(tx, key[2].(string))
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return errors.New("inbox delivery missing")
+		}
+		if (d.Consumption == "leased" || d.Consumption == "stalled") && d.Claim != nil && d.Claim.Holder == sessionID {
+			return visit(d)
+		}
+		return nil
+	})
+}
+
+func (s *Service) HeldClaims(tx *storage.Tx, sessionID string) ([]core.HeldClaim, error) {
+	claims := []core.HeldClaim{}
+	err := s.visitHeldClaims(tx, sessionID, func(d deliveryRecord) error {
+		if d.Consumption == "leased" {
+			claims = append(claims, core.HeldClaim{DeliveryID: d.ID, RequestSequence: d.Message.Sequence})
+		}
+		return nil
+	})
+	return claims, err
+}
+
+func (s *Service) StallHeldBy(tx *storage.Tx, sessionID string, at time.Time) ([]contract.Effect, error) {
+	var deliveries []deliveryRecord
+	if err := s.visitHeldClaims(tx, sessionID, func(d deliveryRecord) error {
+		if d.Consumption == "leased" {
+			deliveries = append(deliveries, d)
+		}
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	effects := make([]contract.Effect, 0, len(deliveries))
+	defer tx.Change(tx.CurrentChange())
+	for _, d := range deliveries {
+		ref, err := s.deliveryRef(tx, d)
+		if err != nil {
+			return nil, err
+		}
+		tx.Change(storage.Change{By: "rule", Name: core.RuleHolderGone})
+		d.Consumption = "stalled"
+		if err := s.saveDelivery(tx, &d); err != nil {
+			return nil, err
+		}
+		if err := s.deps.StallHook.Stalled(tx, ref, core.RuleDeliveryStalled, at); err != nil {
+			return nil, err
+		}
+		effects = append(effects, contract.Effect{Kind: "work_claim", Target: d.ID, Result: "applied"})
+	}
+	return effects, nil
+}
+
+func (s *Service) deliveryRef(tx *storage.Tx, d deliveryRecord) (core.DeliveryRef, error) {
+	m, ok, err := s.loadMessage(tx, d.Message.Sequence)
+	if err != nil {
+		return core.DeliveryRef{}, err
+	}
+	if !ok {
+		return core.DeliveryRef{}, errors.New("delivery message missing")
+	}
+	ref := core.DeliveryRef{ID: d.ID, MessageID: m.ID, Sequence: m.Sequence, Recipient: d.Recipient, Project: m.Conversation}
+	if m.Kind == "request" {
+		ref.Request = &m.ID
+	}
+	return ref, nil
+}
+
+func (s *Service) DeliveryState(tx *storage.Tx, deliveryID string) (core.DeliveryState, error) {
+	d, ok, err := s.loadDelivery(tx, deliveryID)
+	if err != nil {
+		return core.DeliveryState{}, err
+	}
+	if !ok {
+		return core.DeliveryState{}, errors.New("delivery missing")
+	}
+	ref, err := s.deliveryRef(tx, d)
+	if err != nil {
+		return core.DeliveryState{}, err
+	}
+	state := core.DeliveryState{Consumption: d.Consumption, Project: ref.Project}
+	if ref.Request != nil {
+		state.Request = *ref.Request
+	}
+	switch d.Consumption {
+	case "pending":
+		state.Episode = d.ClaimEpoch + 1
+	case "stalled":
+		state.Episode = d.ClaimEpoch
+	}
+	return state, nil
+}
+
+func notBegunKey(deliveryID string, deadline time.Time) []any {
+	return []any{uint64(deadline.UnixMilli()), core.RuleNotBegun, deliveryID}
+}
+
+func (s *Service) notBegunDeadline(tx *storage.Tx, project string, now time.Time) (time.Time, error) {
+	expiry, found, err := s.deps.Policy.Expiry(tx, project)
+	if err != nil {
+		return time.Time{}, err
+	}
+	seconds := 900
+	if found {
+		seconds = expiry.StallNotBegunSeconds
+	}
+	return now.Add(time.Duration(seconds) * time.Second), nil
+}
+
+func (s *Service) addNotBegun(tx *storage.Tx, deliveryID string, deadline time.Time) error {
+	return s.owned.In(tx).PutIndex("deadlines", notBegunKey(deliveryID, deadline), nil)
+}
+
+func (s *Service) deleteNotBegun(tx *storage.Tx, deliveryID string) error {
+	bucket := s.owned.In(tx)
+	// Use the stored deadline. Policy may have changed since assignment.
+	var keys [][]any
+	if err := bucket.Scan("deadlines", nil, func(key []any, _ []byte) error {
+		if key[1] == core.RuleNotBegun && key[2] == deliveryID {
+			keys = append(keys, key)
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	for _, key := range keys {
+		if err := bucket.Delete("deadlines", key); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Service) Due(tx *storage.Tx, upTo time.Time) ([]core.Due, error) {
+	due := []core.Due{}
+	if upTo.UnixMilli() < 0 {
+		return due, nil
+	}
+	err := s.owned.In(tx).ScanTo("deadlines", []any{uint64(upTo.UnixMilli())}, func(key []any, _ []byte) error {
+		if key[1] == core.RuleNotBegun {
+			due = append(due, core.Due{
+				Deadline: time.UnixMilli(int64(key[0].(uint64))).UTC(),
+				Rule:     core.RuleNotBegun, Subject: key[2].(string), Owner: "messaging",
+			})
+		}
+		return nil
+	})
+	return due, err
+}
+
+func (s *Service) Apply(tx *storage.Tx, due core.Due) error {
+	if due.Rule != core.RuleNotBegun {
+		return errors.New("unsupported messaging deadline rule")
+	}
+	bucket := s.owned.In(tx)
+	key := notBegunKey(due.Subject, due.Deadline)
+	_, found, err := bucket.Get("deadlines", key)
+	if err != nil || !found {
+		return err
+	}
+	defer tx.Change(tx.CurrentChange())
+	tx.Change(storage.Change{By: "rule", Name: core.RuleNotBegun})
+	if err := bucket.Delete("deadlines", key); err != nil {
+		return err
+	}
+	d, found, err := s.loadDelivery(tx, due.Subject)
+	if err != nil || !found || d.Consumption != "pending" || d.ClaimEpoch != 0 {
+		return err
+	}
+	o, found, err := s.loadObligation(tx, d.Message.ID, d.Recipient)
+	if err != nil || !found || o.State != "open" {
+		return err
+	}
+	assignee, found, err := s.deps.Members.Session(tx, d.Recipient)
+	if err != nil || !found || !liveSession(assignee) {
+		return err
+	}
+	ref, err := s.deliveryRef(tx, d)
+	if err != nil {
+		return err
+	}
+	return s.deps.StallHook.Stalled(tx, ref, core.RuleNotBegun, due.Deadline)
+}
