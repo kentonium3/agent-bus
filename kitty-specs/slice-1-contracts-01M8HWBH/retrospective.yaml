@@ -1,0 +1,197 @@
+schema_version: 1
+mission_id: 01M8HWBH43VAGTF7ZG809RHFD3
+mission_slug: slice-1-contracts-01M8HWBH
+mission_number: 1
+friendly_name: Slice 1 contract freeze
+mission_type: software-dev
+target_branch: feat/slice-1-contracts
+created_at: '2026-11-29T02:26:04.274592+00:00'
+created_by:
+  kind: runtime
+  id: spec-kitty-generator
+  display: Spec Kitty Generator
+provenance:
+  kind: runtime_post_completion
+  invoked_at: '2026-11-29T02:26:04.274592+00:00'
+  policy_resolved_from:
+    enabled: <default>
+    timing: <default>
+    failure_policy: <default>
+    write_record: <default>
+    generate_proposals: <default>
+    apply_proposals: <default>
+    permissions.write_record: <default>
+    permissions.inspect_mission_artifacts: <default>
+    permissions.propose_glossary_changes: <default>
+    permissions.propose_drg_changes: <default>
+    permissions.propose_doctrine_changes: <default>
+    permissions.apply_low_risk_changes: <default>
+    permissions.apply_structural_changes: <default>
+    precedence: <default>
+    generator: <default>
+policy_source:
+  enabled: <default>
+  timing: <default>
+  failure_policy: <default>
+  write_record: <default>
+  generate_proposals: <default>
+  apply_proposals: <default>
+  permissions.write_record: <default>
+  permissions.inspect_mission_artifacts: <default>
+  permissions.propose_glossary_changes: <default>
+  permissions.propose_drg_changes: <default>
+  permissions.propose_doctrine_changes: <default>
+  permissions.apply_low_risk_changes: <default>
+  permissions.apply_structural_changes: <default>
+  precedence: <default>
+  generator: <default>
+findings_status: has_findings
+helped:
+- id: h-001
+  category: implementation
+  summary: WP01 completed without rejection cycles
+  evidence_refs:
+  - e-019
+- id: h-002
+  category: implementation
+  summary: WP02 completed without rejection cycles
+  evidence_refs:
+  - e-019
+- id: h-003
+  category: implementation
+  summary: WP04 completed without rejection cycles
+  evidence_refs:
+  - e-019
+- id: h-004
+  category: implementation
+  summary: WP05 completed without rejection cycles
+  evidence_refs:
+  - e-019
+- id: h-005
+  category: implementation
+  summary: WP06 completed without rejection cycles
+  evidence_refs:
+  - e-019
+- id: h-006
+  category: implementation
+  summary: WP07 completed without rejection cycles
+  evidence_refs:
+  - e-019
+- id: h-007
+  category: implementation
+  summary: WP08 completed without rejection cycles
+  evidence_refs:
+  - e-019
+- id: h-008
+  category: implementation
+  summary: WP09 completed without rejection cycles
+  evidence_refs:
+  - e-019
+- id: h-009
+  category: implementation
+  summary: WP10 completed without rejection cycles
+  evidence_refs:
+  - e-019
+- id: h-010
+  category: implementation
+  summary: WP11 completed without rejection cycles
+  evidence_refs:
+  - e-019
+- id: h-011
+  category: implementation
+  summary: WP12 completed without rejection cycles
+  evidence_refs:
+  - e-019
+- id: h-012
+  category: implementation
+  summary: WP13 completed without rejection cycles
+  evidence_refs:
+  - e-019
+- id: h-013
+  category: implementation
+  summary: WP14 completed without rejection cycles
+  evidence_refs:
+  - e-019
+not_helpful:
+- id: n-002
+  category: doc
+  summary: analysis-report.md records 12 finding(s)
+  evidence_refs:
+  - e-021
+  details: The analysis-report.md artifact for this mission records 12 finding(s) in its structured frontmatter. Review
+    them to understand documented issues and decisions.
+- id: n-001
+  category: review_loop
+  summary: WP03 required 1 rejection cycle(s) before approval
+  evidence_refs:
+  - e-020
+  details: WP WP03 was sent back to an earlier lane with documented review feedback 1 time(s).
+gaps: []
+proposals: []
+evidence_refs:
+- id: e-001
+  kind: file
+  path: kitty-specs/slice-1-contracts-01M8HWBH/meta.json
+- id: e-002
+  kind: file
+  path: kitty-specs/slice-1-contracts-01M8HWBH/spec.md
+- id: e-003
+  kind: file
+  path: kitty-specs/slice-1-contracts-01M8HWBH/plan.md
+- id: e-004
+  kind: file
+  path: kitty-specs/slice-1-contracts-01M8HWBH/tasks.md
+- id: e-005
+  kind: file
+  path: kitty-specs/slice-1-contracts-01M8HWBH/tasks/WP01-shared-groundwork.md
+- id: e-006
+  kind: file
+  path: kitty-specs/slice-1-contracts-01M8HWBH/tasks/WP02-slice-4-move.md
+- id: e-007
+  kind: file
+  path: kitty-specs/slice-1-contracts-01M8HWBH/tasks/WP03-launch-free-attach.md
+- id: e-008
+  kind: file
+  path: kitty-specs/slice-1-contracts-01M8HWBH/tasks/WP04-local-operations.md
+- id: e-009
+  kind: file
+  path: kitty-specs/slice-1-contracts-01M8HWBH/tasks/WP05-cli-and-sessions.md
+- id: e-010
+  kind: file
+  path: kitty-specs/slice-1-contracts-01M8HWBH/tasks/WP06-join-identity-governance.md
+- id: e-011
+  kind: file
+  path: kitty-specs/slice-1-contracts-01M8HWBH/tasks/WP07-messaging.md
+- id: e-012
+  kind: file
+  path: kitty-specs/slice-1-contracts-01M8HWBH/tasks/WP08-work-and-roster.md
+- id: e-013
+  kind: file
+  path: kitty-specs/slice-1-contracts-01M8HWBH/tasks/WP09-http-pipeline.md
+- id: e-014
+  kind: file
+  path: kitty-specs/slice-1-contracts-01M8HWBH/tasks/WP10-rules-leases-store.md
+- id: e-015
+  kind: file
+  path: kitty-specs/slice-1-contracts-01M8HWBH/tasks/WP11-runner-load-validate.md
+- id: e-016
+  kind: file
+  path: kitty-specs/slice-1-contracts-01M8HWBH/tasks/WP12-runner-matcher.md
+- id: e-017
+  kind: file
+  path: kitty-specs/slice-1-contracts-01M8HWBH/tasks/WP13-runner-executor.md
+- id: e-018
+  kind: file
+  path: kitty-specs/slice-1-contracts-01M8HWBH/tasks/WP14-freeze-and-gates.md
+- id: e-019
+  kind: file
+  path: kitty-specs/slice-1-contracts-01M8HWBH/status.events.jsonl
+- id: e-020
+  kind: event_range
+  path: kitty-specs/slice-1-contracts-01M8HWBH/status.events.jsonl
+  range: 01M8J32ZAQWR2T76XG9MHC917X
+- id: e-021
+  kind: file
+  path: kitty-specs/slice-1-contracts-01M8HWBH/analysis-report.md
+generator_version: '1.0'
+provenance_history: []
