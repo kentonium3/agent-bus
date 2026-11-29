@@ -12,10 +12,12 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
 const wpConversation = "example-conversation"
@@ -179,7 +181,7 @@ func TestRetryKeyFile(t *testing.T) {
 		return 409, wpRefused("session.refresh", contract.CodeRetryKeyReused)
 	})
 	path := filepath.Join(t.TempDir(), "key")
-	if err := os.WriteFile(path, []byte(key+"\n"), 0600); err != nil {
+	if err := platform.WriteAtomic(path, []byte(key+"\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	args := []string{"session", "refresh", "--conversation", wpConversation, "--retry-key-file"}
@@ -198,11 +200,13 @@ func TestRetryKeyFile(t *testing.T) {
 			t.Fatal("symlink retry key accepted")
 		}
 	}
-	if err := os.Chmod(path, 0640); err != nil {
-		t.Fatal(err)
-	}
-	if exit, raw, _ := wpMain(t, "", append(args, path)...); exit != 2 || !bytes.Contains(raw, []byte("retry_key_file")) || requests != 1 {
-		t.Fatal("unsafe key reached server")
+	if runtime.GOOS != "windows" {
+		if err := os.Chmod(path, 0640); err != nil {
+			t.Fatal(err)
+		}
+		if exit, raw, _ := wpMain(t, "", append(args, path)...); exit != 2 || !bytes.Contains(raw, []byte("retry_key_file")) || requests != 1 {
+			t.Fatal("unsafe key reached server")
+		}
 	}
 }
 

@@ -15,6 +15,7 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
 func TestTimerFallback(t *testing.T) {
@@ -136,7 +137,7 @@ func TestAcknowledgementStartsReadinessBeforeHeartbeat(t *testing.T) {
 			"trust_root_sha256": digest, "operator": nil, "base": nil, "sessions": []object{session}, "pending": []object{}})
 		must(t, err)
 		must(t, os.MkdirAll(configDir, 0700))
-		must(t, os.WriteFile(filepath.Join(configDir, "bearers.json"), store, 0600))
+		must(t, platform.WriteAtomic(filepath.Join(configDir, "bearers.json"), store, 0600))
 
 		time.Sleep(time.Second)
 		synctest.Wait()

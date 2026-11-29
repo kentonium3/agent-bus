@@ -165,6 +165,13 @@ func TestUnkeyedRotationRecoveryTLS(t *testing.T) {
 }
 
 func TestJoinReturnsRecoveredRotation(t *testing.T) {
+	for _, code := range []contract.Code{contract.CodeOK, contract.CodeUnchanged} {
+		t.Run(string(code), func(t *testing.T) { testJoinReturnsRecoveredRotation(t, code) })
+	}
+}
+
+func testJoinReturnsRecoveredRotation(t *testing.T, code contract.Code) {
+	t.Helper()
 	view := wpSessionView("s-"+strings.Repeat("0", 26), "idle")
 	view.Incarnation = 2
 	var requests int
@@ -197,7 +204,7 @@ func TestJoinReturnsRecoveredRotation(t *testing.T) {
 					t.Fatal("recovery did not fall back to the base bearer")
 				}
 				return 200, contract.Envelope("session.join", contract.Result{
-					Code: contract.CodeOK, Replayed: true, Data: wpJoinResult("joined", nil, &view, nil),
+					Code: code, Replayed: true, Data: wpJoinResult("joined", nil, &view, nil),
 				})
 			}
 			if bearer != "Bearer example-session" {
@@ -216,7 +223,7 @@ func TestJoinReturnsRecoveredRotation(t *testing.T) {
 	wpSingleAttempt(t, f.local)
 
 	reply, err := c.Join(t.Context(), wpConversation, &JoinScope{Project: "project", Role: "worker"})
-	if err != nil || reply.Code != contract.CodeOK || !reply.Replayed || requests != 4 {
+	if err != nil || reply.Code != code || !reply.Replayed || requests != 4 {
 		t.Fatalf("triggering join: code %s, replayed %t, %d requests, error %v", reply.Code, reply.Replayed, requests, err)
 	}
 	var membership membershipView

@@ -65,7 +65,11 @@ func requireUnchanged(t *testing.T, path string, before fileSnapshot) {
 }
 
 func TestControllerConfigure(t *testing.T) {
-	root := filepath.Join(t.TempDir(), "bus")
+	parent, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal("cannot resolve fixture directory")
+	}
+	root := filepath.Join(parent, "bus")
 	families := identity.Families()
 	configure := ControllerConfigure(families)
 	opts := controllerOptions(root)

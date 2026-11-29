@@ -70,6 +70,10 @@ func controllerConfigure(families []storage.Family, first operatorWriter) cli.Ha
 			!originShape.Pattern.MatchString(options["origin"]) || !listenShape.Pattern.MatchString(options["listen"]) {
 			return contract.Result{}, contract.Refuse(contract.CodeUsageInvalid)
 		}
+		root, err = physicalRoot(root)
+		if err != nil {
+			return contract.Result{}, unsafeLocation("root")
+		}
 		ep := endpoint{
 			SchemaVersion: 1, Hat: options["hat"], Origin: options["origin"], Listen: options["listen"],
 			TrustRoot: filepath.Join(root, "trust-root.crt"), Certificate: filepath.Join(root, "tls-server.crt"),
@@ -102,6 +106,25 @@ func controllerConfigure(families []storage.Family, first operatorWriter) cli.Ha
 	}
 }
 
+func physicalRoot(root string) (string, error) {
+	info, err := os.Lstat(root)
+	if errors.Is(err, os.ErrNotExist) {
+		// Configure creates only the root itself. Its parent must already exist.
+		parent, err := filepath.EvalSymlinks(filepath.Dir(root))
+		if err != nil {
+			return "", err
+		}
+		return filepath.Join(parent, filepath.Base(root)), nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if !info.IsDir() {
+		return "", os.ErrPermission
+	}
+	return filepath.EvalSymlinks(root)
+}
+
 func reconfigure(root, path string, requested endpoint, families []storage.Family) (ep endpoint, id string, code contract.Code, err error) {
 	if platform.CheckOwnerOnly(root) != nil {
 		return ep, "", "", unsafeLocation("root")
@@ -113,11 +136,20 @@ func reconfigure(root, path string, requested endpoint, families []storage.Famil
 	if err := decodeMachine(raw, endpointShape, &ep); err != nil {
 		return ep, "", "", err
 	}
-	for _, path := range []*string{&ep.TrustRoot, &ep.Certificate, &ep.PrivateKey} {
-		*path, err = platform.FromContractPath(*path)
+	for _, files := range []struct {
+		saved     *string
+		requested string
+	}{
+		{&ep.TrustRoot, requested.TrustRoot}, {&ep.Certificate, requested.Certificate}, {&ep.PrivateKey, requested.PrivateKey},
+	} {
+		*files.saved, err = platform.FromContractPath(*files.saved)
 		if err != nil {
 			return ep, "", "", contract.Refuse(contract.CodeStateConflict)
 		}
+		if rel, err := filepath.Rel(files.requested, *files.saved); err != nil || rel != "." {
+			return ep, "", "", contract.Refuse(contract.CodeStateConflict)
+		}
+		*files.saved = files.requested
 	}
 	if ep.Hat != requested.Hat || ep.Origin != requested.Origin {
 		return ep, "", "", contract.Refuse(contract.CodeStateConflict)

@@ -27,7 +27,7 @@ func writeEndpoint(t *testing.T, root, raw string) {
 }
 
 func TestReadEndpoint(t *testing.T) {
-	root := t.TempDir()
+	root := physicalTempDir(t)
 	writeEndpoint(t, root, endpointFixture)
 	got, err := readEndpoint(root)
 	if err != nil || got.Hat != "example" || got.Origin != testOrigin || got.Listen != "localhost:0" {
@@ -56,7 +56,7 @@ func TestReadEndpoint(t *testing.T) {
 }
 
 func TestReadEndpointWindowsKeyPair(t *testing.T) {
-	root := t.TempDir()
+	root := physicalTempDir(t)
 	const cert, key = "/C:/a/b", "/C:/a/c"
 	decode := func(path string) (string, error) {
 		switch path {
@@ -82,7 +82,7 @@ func TestReadEndpointWindowsKeyPair(t *testing.T) {
 }
 
 func TestRootNotFoundScope(t *testing.T) {
-	root := filepath.Join(t.TempDir(), "missing")
+	root := filepath.Join(physicalTempDir(t), "missing")
 	_, err := readEndpoint(root)
 	assertRootNotFound(t, root, err)
 }

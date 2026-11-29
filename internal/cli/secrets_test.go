@@ -15,6 +15,7 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
 func wpSingleAttempt(t *testing.T, l *Local) attemptRecord {
@@ -121,7 +122,7 @@ func TestRegisterLostReplyValidatesRetainedFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "registration")
 	write := func(content string) {
 		t.Helper()
-		if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+		if err := platform.WriteAtomic(path, []byte(content), 0600); err != nil {
 			t.Fatal(err)
 		}
 	}
