@@ -30,7 +30,8 @@
       "last_transition_at": "2026-11-29T07:07:32.383042+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "T001-T006 complete. Lane commit 3cb026d includes the 54-entry pre-refactor baseline, negative control, timing evidence and pending-reason audit. Focused tests: 265 cases across 7 packages. Full suite: 465 across 13 packages. Vet, build, offline validation and hygiene passed."
+        "T001-T006 complete. Lane commit 3cb026d includes the 54-entry pre-refactor baseline, negative control, timing evidence and pending-reason audit. Focused tests: 265 cases across 7 packages. Full suite: 465 across 13 packages. Vet, build, offline validation and hygiene passed.",
+        "Review passed (round 1). All AC-1..AC-20 checked: 54-entry snapshot uses builtinRegistry with pre-refactor baseline in commit evidence; preflight and executor read one registry; cleanups run before workspace removal and are exercised via parent-context cancellation; promises wait without holding the mutex and errors are value-free. Re-ran vet, contracttest and cmd tests, count=3 timing tests, full go test ./..., hygiene: all green. No cli.go edit, no out-of-map edit."
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
