@@ -44,6 +44,44 @@ func TestRefusalScope(t *testing.T) {
 		t.Fatalf("missing scope in %s", got)
 	}
 }
+
+func TestEnvelopeWarnings(t *testing.T) {
+	wantWarnings, err := json.Marshal([]map[string]string{
+		{"code": "wake_not_observed", "message": Message(WarnWakeNotObserved)},
+		{"code": "seat_state_changed", "message": Message(WarnSeatStateChanged)},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		name     string
+		warnings []Code
+		replayed bool
+		want     string
+	}{
+		{name: "empty", want: "[]"},
+		{name: "original", warnings: []Code{WarnWakeNotObserved, WarnSeatStateChanged}, want: string(wantWarnings)},
+		{name: "replayed", warnings: []Code{WarnWakeNotObserved, WarnSeatStateChanged}, replayed: true, want: string(wantWarnings)},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			raw := Envelope("session.join", Result{Code: CodeOK, Warnings: tt.warnings, Replayed: tt.replayed})
+			var body struct {
+				Warnings json.RawMessage
+				Replayed *bool
+			}
+			if err := json.Unmarshal(raw, &body); err != nil {
+				t.Fatal(err)
+			}
+			if string(body.Warnings) != tt.want {
+				t.Errorf("warnings = %s, want %s", body.Warnings, tt.want)
+			}
+			if tt.replayed && (body.Replayed == nil || !*body.Replayed) || !tt.replayed && body.Replayed != nil {
+				t.Errorf("unexpected replay marker in %s", raw)
+			}
+		})
+	}
+}
+
 func TestHTTPStatus(t *testing.T) {
 	for _, c := range []struct {
 		code         Code

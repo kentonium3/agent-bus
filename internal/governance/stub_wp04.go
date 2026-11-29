@@ -31,5 +31,5 @@ func (SpecKittyExport) Compile(export json.RawMessage) (Compiled, error) {
 }
 
 // governanceOps registers governance.plan, governance.publish and project.configure.
-func (s *Service) governanceOps() []op.Op  { panic(contract.ErrNotBuilt) }
-func governanceFamilies() []storage.Family { panic(contract.ErrNotBuilt) }
+func (s *Service) governanceOps() []op.Op  { return nil }
+func governanceFamilies() []storage.Family { return nil }

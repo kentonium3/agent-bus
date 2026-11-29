@@ -6,8 +6,22 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/membership"
+	"github.com/kentonium3/agent-bus/internal/messaging"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
+
+func TestEnumeratePartialRegistrations(t *testing.T) {
+	t.Run("operations", func(t *testing.T) {
+		members := membership.New(nil, nil, membership.Deps{})
+		messages := messaging.New(nil, nil, messaging.Deps{})
+		_ = members.Ops()
+		_ = messages.Ops()
+	})
+	t.Run("families", func(t *testing.T) {
+		_ = Families()
+	})
+}
 
 func tempStore(t testing.TB, families []storage.Family, first func(*storage.Store, *storage.Tx) error) *storage.Store {
 	t.Helper()

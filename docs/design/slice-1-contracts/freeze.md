@@ -137,7 +137,7 @@ affected behaviour, including the security and attach paths.
 |---|---|---|---|
 | CR-1 | Join flow and three join vectors | Live-session conflicts include a leave command for the requested conversation. | Give callers the exact way to leave the existing session. |
 | CR-2 | What a refusal writes | Due lease and retirement transitions include the alerts their claim stalls raise. | Keep the entire transition in the refusal transaction. |
-| CR-3 | Policy cache | Option (a) stores expiry policy per conversation and logs a fallback to the state-machine defaults. Follow-up: issue #10. | A replacement attach process needs timers before it can read current policy. |
+| CR-3 | Policy cache | Option (a) stores expiry policy per conversation and logs a fallback to the state-machine defaults. Follow-up: kentonium3/agent-bus#10. | A replacement attach process needs timers before it can read current policy. |
 | CR-4 | Roster idle time | Keep `idle_since` in memory and reset it at restart. | The frozen session record has no durable idle timestamp. |
 | CR-5 | Identity vectors and index | `id-register-other-bearer` asserts the opaque 401 for valid operator and base bearers and checks registration uses. | Verify the registration route discloses no bearer-kind distinction. |
 

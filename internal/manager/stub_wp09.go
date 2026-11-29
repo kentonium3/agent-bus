@@ -20,4 +20,4 @@ func (s *Service) PublishPending(tx *storage.Tx, at time.Time) error { return co
 func (s *Sweeper) Run(ctx context.Context) error                     { return contract.ErrNotBuilt }
 func (s *Sweeper) Sweep(upTo time.Time) error                        { return contract.ErrNotBuilt }
 func (s *Sweeper) CatchUp(tx *storage.Tx, restart time.Time) error   { return contract.ErrNotBuilt }
-func managerFamilies() []storage.Family                              { panic(contract.ErrNotBuilt) }
+func managerFamilies() []storage.Family                              { return nil }

@@ -25,7 +25,7 @@ type components struct {
 	Status        *status.Service
 	Authenticator Authenticator
 	SessionGate   SessionGate
-	Notifier      *messaging.Notifier
+	Notifier      requestNotifier
 	Sweeper       *manager.Sweeper
 	Ops           []op.Op
 }
@@ -43,7 +43,7 @@ func wire(store *storage.Store, clock platform.Clock, origin, hat string) *compo
 	memberService := membership.New(store.Owner("membership"), clock, membership.Deps{
 		Policies: governanceService, Notifications: statusService, Origin: origin, Hat: hat,
 	})
-	identityService := identity.New(store.Owner("identity"), clock, identity.Deps{Agents: memberService})
+	identityService := wireIdentity(store, clock, memberService)
 	notifier := &messaging.Notifier{}
 	messageService := messaging.New(store.Owner("messaging"), clock, messaging.Deps{
 		Members: memberService, Policy: governanceService, Notifier: notifier,
@@ -71,6 +71,10 @@ func wire(store *storage.Store, clock platform.Clock, origin, hat string) *compo
 	}
 }
 
+func wireIdentity(store *storage.Store, clock platform.Clock, agents identity.Agents) *identity.Service {
+	return identity.New(store.Owner("identity"), clock, identity.Deps{Agents: agents})
+}
+
 var (
 	_ Authenticator            = (*identity.Issuer)(nil)
 	_ SessionGate              = (*membership.Service)(nil)
@@ -94,4 +98,5 @@ var (
 	_ manager.RuleSource       = (*membership.Service)(nil)
 	_ manager.RuleSource       = (*messaging.Service)(nil)
 	_ manager.Broadcaster      = (*messaging.Notifier)(nil)
+	_ requestNotifier          = (*messaging.Notifier)(nil)
 )

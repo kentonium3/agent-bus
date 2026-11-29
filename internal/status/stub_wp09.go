@@ -17,5 +17,5 @@ func (*Service) Readiness(tx *storage.Tx, sessionID string, now time.Time) (core
 }
 
 // observationOps registers observation.report.
-func (s *Service) observationOps() []op.Op { panic(contract.ErrNotBuilt) }
-func statusFamilies() []storage.Family     { panic(contract.ErrNotBuilt) }
+func (s *Service) observationOps() []op.Op { return nil }
+func statusFamilies() []storage.Family     { return nil }

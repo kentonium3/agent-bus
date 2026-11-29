@@ -49,6 +49,8 @@ type Store struct {
 	families map[string]Family
 	owners   map[string]*Owned
 	ownerMu  sync.Mutex
+	writerMu sync.Mutex // keeps post-commit callbacks in writer order
+	updateMu sync.Mutex // Keeps post-commit callbacks in writer order.
 	clock    platform.Clock
 }
 type Owned struct {
@@ -66,13 +68,22 @@ type Tx struct {
 	change          Change
 	generation      uint64
 	writable, wrote bool
+	committed       bool
 	onCommitting    []func(*Tx) error
+	onCommitted     []func()
 }
+
+// Reservation describes a stored retry receipt. Reserve sets State to
+// "committed", CommittedAt to the transaction time at millisecond precision,
+// and Replays to zero. Replay increments only the stored replay count.
 type Reservation struct {
 	Operation    string
 	IntentSHA256 string
 	Owner        string
+	State        string
 	Result       ReservedResult
+	CommittedAt  time.Time
+	Replays      uint64
 }
 type ReservedResult struct {
 	Status     string          `json:"status"`
@@ -88,6 +99,7 @@ type Engine interface {
 	Close() error
 }
 type EngineTx interface {
+	CreateOwner(owner string) error // Creates a bucket even if it has no registered families.
 	CreateFamily(owner, family string) error
 	Get(owner, family string, key []byte) ([]byte, error)
 	Put(owner, family string, key, value []byte) error

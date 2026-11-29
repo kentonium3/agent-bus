@@ -21,8 +21,8 @@ func (s *Service) publish(tx *storage.Tx, m core.NewMessage) (core.Published, er
 }
 
 // messageOps registers message.send, message.reply, message.read, message.ack, message.plan, message.delivery and message.reconcile.
-func (s *Service) messageOps() []op.Op    { panic(contract.ErrNotBuilt) }
-func messagingFamilies() []storage.Family { panic(contract.ErrNotBuilt) }
+func (s *Service) messageOps() []op.Op    { return nil }
+func messagingFamilies() []storage.Family { return nil }
 func (s *Service) loadMessage(tx *storage.Tx, sequence uint64) (messageRecord, bool, error) {
 	return messageRecord{}, false, contract.ErrNotBuilt
 }

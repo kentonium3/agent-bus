@@ -31,7 +31,7 @@ type Call struct {
 	Now       time.Time // sampled after acquiring the write transaction
 	Principal Principal
 	Body      json.RawMessage   // validated
-	Query     map[string]string // built after duplicate-parameter validation
+	Query     map[string]string // built after contract.DecodeQuery validates the raw query in wire order
 	Renewed   *core.SessionView // set when renewed in this transaction
 }
 type HeaderRule uint8

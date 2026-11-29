@@ -28,6 +28,17 @@ type SessionGate interface {
 	State(tx *storage.Tx, sessionID string) (state string, ok bool, err error)
 }
 
+// requestNotifier is shared by request handling and long polls. Subscribe
+// before taking a snapshot. After Update returns, broadcast when Tx.Wrote
+// reports committed writes, including when Update returns a committing
+// refusal. A write-free reread must wait on its subscription without
+// broadcasting. Entry and final reads can renew the lease. Intermediate
+// empty reads cannot renew it, and the final read must return any match it sees.
+type requestNotifier interface {
+	Subscribe() (generation uint64, changed <-chan struct{})
+	Broadcast()
+}
+
 type Config struct {
 	Root   string
 	Listen string

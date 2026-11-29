@@ -27,4 +27,4 @@ func (*Service) Due(tx *storage.Tx, upTo time.Time) ([]core.Due, error) {
 func (*Service) Apply(tx *storage.Tx, due core.Due) error { return contract.ErrNotBuilt }
 
 // workOps registers work.assign, work.begin, work.finish, work.cancel and work.read.
-func (s *Service) workOps() []op.Op { panic(contract.ErrNotBuilt) }
+func (s *Service) workOps() []op.Op { return nil }

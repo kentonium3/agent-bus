@@ -21,7 +21,7 @@ func (*Service) ConversationOfIntent(tx *storage.Tx, intentID string) (agent, co
 }
 
 // joinOps registers session.join and governance.acknowledge.
-func (s *Service) joinOps() []op.Op { panic(contract.ErrNotBuilt) }
+func (s *Service) joinOps() []op.Op { return nil }
 func (s *Service) applyIntentDeadline(tx *storage.Tx, due core.Due) error {
 	return contract.ErrNotBuilt
 }

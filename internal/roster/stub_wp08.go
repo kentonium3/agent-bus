@@ -12,5 +12,5 @@ func (*Service) Check(tx *storage.Tx, project, sessionID string, opts core.Eligi
 }
 
 // rosterOps registers project.roster.
-func (s *Service) rosterOps() []op.Op  { panic(contract.ErrNotBuilt) }
-func rosterFamilies() []storage.Family { panic(contract.ErrNotBuilt) }
+func (s *Service) rosterOps() []op.Op  { return nil }
+func rosterFamilies() []storage.Family { return nil }

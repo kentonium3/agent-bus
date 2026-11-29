@@ -63,7 +63,9 @@ func (s *Service) SetEligibility(eligibility Eligibility) { s.deps.Eligibility =
 func (s *Service) SetStallHook(hook StallHook)            { s.deps.StallHook = hook }
 
 // Notifier is zero-value ready. Subscribe captures the current generation and
-// its wake channel. Broadcast runs only on committed paths, after the commit.
+// its wake channel. The API broadcasts after a committed change, including
+// one from a committing refusal. An empty, write-free reread keeps waiting
+// without broadcasting. The sweeper broadcasts after a deadline commit.
 type Notifier struct {
 	mu         sync.Mutex
 	generation uint64

@@ -55,8 +55,8 @@ func (*Service) Apply(tx *storage.Tx, due core.Due) error          { return cont
 func (s *Service) RestartFloor(tx *storage.Tx, at time.Time) error { return contract.ErrNotBuilt }
 
 // sessionOps registers session.refresh, session.leave, session.status and session.remove.
-func (s *Service) sessionOps() []op.Op     { panic(contract.ErrNotBuilt) }
-func membershipFamilies() []storage.Family { panic(contract.ErrNotBuilt) }
+func (s *Service) sessionOps() []op.Op     { return nil }
+func membershipFamilies() []storage.Family { return nil }
 func (s *Service) loadSession(tx *storage.Tx, id string) (sessionRecord, bool, error) {
 	return sessionRecord{}, false, contract.ErrNotBuilt
 }

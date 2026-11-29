@@ -58,8 +58,20 @@ func (tx *Tx) CurrentChange() Change                                { panic(cont
 func (tx *Tx) Generation() uint64                                   { panic(contract.ErrNotBuilt) }
 func (tx *Tx) Meta() (Meta, error)                                  { return Meta{}, contract.ErrNotBuilt }
 
+// Wrote reports, after Update returns, whether the transaction committed
+// writes, including writes from OnCommitting. It returns false on rollback
+// or commit failure. A committing refusal can return an error from Update
+// with Wrote still true.
+func (tx *Tx) Wrote() bool { panic(contract.ErrNotBuilt) }
+
 // OnCommitting registers a callback run once, before commit, in registration order.
-func (tx *Tx) OnCommitting(fn func(*Tx) error)                   { panic(contract.ErrNotBuilt) }
+func (tx *Tx) OnCommitting(fn func(*Tx) error) { panic(contract.ErrNotBuilt) }
+
+// OnCommitted publishes in-memory changes after durable commit and before the
+// next writer starts. Callbacks run synchronously in registration order. They
+// cannot access the transaction or reenter the store.
+func (tx *Tx) OnCommitted(fn func()) { panic(contract.ErrNotBuilt) }
+
 func OpenBolt(path string, timeout time.Duration) (*Bolt, error) { return nil, contract.ErrNotBuilt }
 func (b *Bolt) Begin(writable bool) (EngineTx, error)            { return nil, contract.ErrNotBuilt }
 func (b *Bolt) Close() error                                     { return contract.ErrNotBuilt }

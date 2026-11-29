@@ -39,12 +39,16 @@ type Source interface {
 }
 type Compiled struct {
 	Project       string
-	Source        string
+	Source        ExportSource
 	ProjectDigest string
 	Roles         []core.RoleEntry
 	RoleDigests   []RoleDigest
 	Policy        json.RawMessage
 	Expiry        core.Expiry
+}
+type ExportSource struct {
+	Name     string `json:"name"`
+	Revision string `json:"revision"`
 }
 type RoleDigest struct {
 	Role   string `json:"role"`

@@ -21,8 +21,14 @@ func (*Service) ReplaceSession(tx *storage.Tx, oldCredID, hash string) (string, 
 func (*Service) RevokeSession(tx *storage.Tx, credID string) error { return contract.ErrNotBuilt }
 
 // identityOps registers identity.issue, identity.register and identity.revoke.
-func (s *Service) identityOps() []op.Op  { panic(contract.ErrNotBuilt) }
-func identityFamilies() []storage.Family { panic(contract.ErrNotBuilt) }
+func (s *Service) identityOps() []op.Op  { return nil }
+func identityFamilies() []storage.Family { return nil }
 func (s *Service) CreateOperator(tx *storage.Tx, hash, audience string) (string, error) {
+	return "", contract.ErrNotBuilt
+}
+
+// OperatorID reads the provisioned operator credential ID from the identity
+// owner for this store, without requiring the operator bearer.
+func (s *Service) OperatorID(tx *storage.Tx) (string, error) {
 	return "", contract.ErrNotBuilt
 }

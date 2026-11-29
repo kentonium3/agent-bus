@@ -14,12 +14,19 @@ const Version = "0.0.0-dev"
 
 // Handler receives grammar-validated options for a local operation. The
 // entry point supplies handlers so the CLI does not depend on server packages.
+// WP11 can adapt the controller runner in the CLI to render data.root through
+// this signature while the command entry point supplies the runner itself.
 type Handler func(context.Context, map[string]string, io.Reader) (contract.Result, error)
 type Handlers map[string]Handler
 
 type Local struct {
 	configDir, stateDir string
 }
+
+// Client.Call routes keyed operations, including session.refresh from Wake,
+// through WP12's durable write path. An empty Request.RetryKey generates a key.
+// WP11 sends unkeyed governance.plan without an attempt and maps its transport
+// failures the same way as a read's.
 type Client struct {
 	local *Local
 	clock platform.Clock
@@ -37,6 +44,9 @@ type Config struct {
 	AccountSwitchProgram   string  `json:"account_switch_program,omitempty"`
 	ResponseTimeoutSeconds int     `json:"response_timeout_seconds,omitempty"`
 }
+
+// Request holds input for a first call. RetryKey optionally supplies the
+// key for a keyed operation. Durable replay uses Client.ReplayAttempt.
 type Request struct {
 	Operation, Conversation, Root, RetryKey string
 	Body                                    json.RawMessage
@@ -44,7 +54,7 @@ type Request struct {
 }
 type Reply struct {
 	Raw               json.RawMessage // Original validated server envelope for JSON output.
-	Attempt           json.RawMessage // Attempt information for a locally rendered envelope.
+	Attempt           json.RawMessage // Retained attempt reference as a JSON string, when present.
 	Operation, Status string
 	Code              contract.Code
 	Data              json.RawMessage
@@ -70,6 +80,11 @@ type ProvisioningTuple struct {
 
 // writeCommand carries the grammar-validated input from WP11 into the
 // attempt, secret, and destructive-write handling owned by WP12.
+//
+// WP11's raw transport reports whether zero, some, or all request bytes were
+// written, along with the response outcome. It calls WP12's sent hook after
+// writing the last byte and before reading the response. If the hook fails,
+// the request still counts as fully written.
 type writeCommand struct {
 	Request Request
 	Path    []string

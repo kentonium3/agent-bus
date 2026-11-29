@@ -9,6 +9,10 @@ type nextStep struct {
 	Text    string  `json:"text"`
 	Command *string `json:"command"`
 }
+type warning struct {
+	Code    Code   `json:"code"`
+	Message string `json:"message"`
+}
 type envelope struct {
 	SchemaVersion int       `json:"schema_version"`
 	Operation     string    `json:"operation"`
@@ -17,7 +21,7 @@ type envelope struct {
 	Message       string    `json:"message"`
 	Data          any       `json:"data"`
 	NextStep      *nextStep `json:"next_step"`
-	Warnings      []Code    `json:"warnings"`
+	Warnings      []warning `json:"warnings"`
 	Exclusions    []any     `json:"exclusions"`
 	Scope         *Scope    `json:"scope,omitempty"`
 	Replayed      bool      `json:"replayed,omitempty"`
@@ -32,11 +36,12 @@ func RefusalEnvelope(operation string, r *Refusal, attempt ...any) []byte {
 	return encodeEnvelope(operation, Result{Code: r.Code, Data: r.Data, Scope: r.Scope}, r.Command, r.RetryAfter, attempt)
 }
 func encodeEnvelope(operation string, r Result, command string, retryAfter int, attempt []any) []byte {
-	e := envelope{SchemaVersion: 1, Operation: operation, Status: Status(r.Code), Code: r.Code, Message: Message(r.Code),
-		Data: r.Data, Warnings: r.Warnings, Exclusions: []any{}, Scope: r.Scope, Replayed: r.Replayed}
-	if e.Warnings == nil {
-		e.Warnings = []Code{}
+	warnings := make([]warning, 0, len(r.Warnings))
+	for _, code := range r.Warnings {
+		warnings = append(warnings, warning{Code: code, Message: Message(code)})
 	}
+	e := envelope{SchemaVersion: 1, Operation: operation, Status: Status(r.Code), Code: r.Code, Message: Message(r.Code),
+		Data: r.Data, Warnings: warnings, Exclusions: []any{}, Scope: r.Scope, Replayed: r.Replayed}
 	if r.Code != CodeOK && r.Code != CodeUnchanged {
 		e.NextStep = &nextStep{Text: NextStepText(r.Code)}
 		if command != "" {
