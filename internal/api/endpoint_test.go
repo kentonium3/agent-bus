@@ -15,8 +15,8 @@ import (
 
 const endpointFixture = `{
 	"schema_version":1, "hat":"example", "origin":"https://bus.example.test", "listen":"localhost:0",
-	"trust_root_file":"/example/trust.crt", "tls_certificate_file":"/example/server.crt",
-	"tls_private_file":"/example/server.private"
+	"trust_root_file":"/C:/example/trust.crt", "tls_certificate_file":"/C:/example/server.crt",
+	"tls_private_file":"/C:/example/server.private"
 }`
 
 func writeEndpoint(t *testing.T, root, raw string) {
@@ -43,8 +43,8 @@ func TestReadEndpoint(t *testing.T) {
 		{`"hat":"example"`, `"hat":"example","extra":1`, contract.CodeRequestInvalid},
 		{`"listen":"localhost:0"`, `"listen":"missing-port"`, contract.CodeRequestInvalid},
 		{`"https://bus.example.test"`, `"http://bus.example.test"`, contract.CodeRequestInvalid},
-		{`"/example/trust.crt"`, `"relative.crt"`, contract.CodeRequestInvalid},
-		{`"trust_root_file":"/example/trust.crt",`, "", contract.CodeRequestInvalid},
+		{`"/C:/example/trust.crt"`, `"relative.crt"`, contract.CodeRequestInvalid},
+		{`"trust_root_file":"/C:/example/trust.crt",`, "", contract.CodeRequestInvalid},
 	} {
 		writeEndpoint(t, root, strings.Replace(endpointFixture, tt.old, tt.replacement, 1))
 		_, err := readEndpoint(root)
@@ -52,6 +52,32 @@ func TestReadEndpoint(t *testing.T) {
 		if !errors.As(err, &refusal) || refusal.Code != tt.code {
 			t.Fatalf("invalid endpoint member accepted: %q, %v", tt.old, err)
 		}
+	}
+}
+
+func TestReadEndpointWindowsKeyPair(t *testing.T) {
+	root := t.TempDir()
+	const cert, key = "/C:/a/b", "/C:/a/c"
+	decode := func(path string) (string, error) {
+		switch path {
+		case cert:
+			return `C:\a\b`, nil
+		case key:
+			return `C:\a\c`, nil
+		default:
+			return "", errors.New("invalid Windows contract path")
+		}
+	}
+	raw := strings.NewReplacer("/C:/example/server.crt", cert, "/C:/example/server.private", key).Replace(endpointFixture)
+	writeEndpoint(t, root, raw)
+	got, err := readEndpointWithPath(root, decode)
+	if err != nil || got.Certificate != `C:\a\b` || got.PrivateKey != `C:\a\c` {
+		t.Fatalf("expected native key pair paths, got %+v, %v", got, err)
+	}
+	for _, path := range []string{cert, key} {
+		writeEndpoint(t, root, strings.Replace(raw, path, "/a/b", 1))
+		_, err := readEndpointWithPath(root, decode)
+		assertRootNotFound(t, root, err)
 	}
 }
 

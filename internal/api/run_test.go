@@ -190,8 +190,8 @@ func controllerFixture(t *testing.T, first func(*storage.Store, *storage.Tx) err
 			t.Fatal("failed to write TLS fixture")
 		}
 	}
-	writeEndpoint(t, root, strings.NewReplacer("/example/server.crt", filepath.ToSlash(certPath),
-		"/example/server.private", filepath.ToSlash(keyPath)).Replace(endpointFixture))
+	writeEndpoint(t, root, strings.NewReplacer("/C:/example/server.crt", platform.ToContractPath(certPath),
+		"/C:/example/server.private", platform.ToContractPath(keyPath)).Replace(endpointFixture))
 	store, err := storage.Create(root, storage.Meta{Hat: "example", BusOrigin: testOrigin}, Families(), first)
 	if err != nil {
 		t.Fatal(err)

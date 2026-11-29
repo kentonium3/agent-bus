@@ -24,8 +24,20 @@ var (
 		required("connect", nullable(addressShape)), required("trust_root_file", str),
 		optional("terminal_program", str), required("provider_program", str),
 		optional("launch_account", nullable(pattern(`^[a-z_][a-z0-9_-]{0,31}$`))),
-		optional("account_switch_program", &contract.Shape{Kind: contract.String, HasMinLen: true, MinLen: 1, HasMaxLen: true, MaxLen: 4096}),
-		optional("response_timeout_seconds", &contract.Shape{Kind: contract.Integer, HasMin: true, Min: 1, HasMax: true, Max: 3600}),
+		optional("account_switch_program", &contract.Shape{
+			Kind:      contract.String,
+			HasMinLen: true,
+			MinLen:    1,
+			HasMaxLen: true,
+			MaxLen:    4096,
+		}),
+		optional("response_timeout_seconds", &contract.Shape{
+			Kind:   contract.Integer,
+			HasMin: true,
+			Min:    1,
+			HasMax: true,
+			Max:    3600,
+		}),
 	))
 )
 
@@ -121,7 +133,11 @@ func readOwnerFile(path string) ([]byte, error) {
 }
 
 func decodeMachine(data []byte, shape *contract.Shape, dest any, failure *contract.Refusal) error {
-	if _, refusal := contract.DecodeWithReport(data, shape, func(*contract.Refusal) *contract.Refusal { return failure }); refusal != nil {
+	if _, refusal := contract.DecodeWithReport(
+		data,
+		shape,
+		func(*contract.Refusal) *contract.Refusal { return failure },
+	); refusal != nil {
 		return refusal
 	}
 	if err := json.Unmarshal(data, dest); err != nil {
