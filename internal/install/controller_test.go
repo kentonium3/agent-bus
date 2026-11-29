@@ -59,7 +59,10 @@ func snapshot(t *testing.T, path string) fileSnapshot {
 func requireUnchanged(t *testing.T, path string, before fileSnapshot) {
 	t.Helper()
 	after := snapshot(t, path)
-	if !bytes.Equal(after.data, before.data) || !after.time.Equal(before.time) {
+	// bbolt truncates a writable database to its mapping size on every Windows
+	// open, which refreshes the modification time without changing content.
+	ignoreTime := runtime.GOOS == "windows" && filepath.Base(path) == "store.db"
+	if !bytes.Equal(after.data, before.data) || !ignoreTime && !after.time.Equal(before.time) {
 		t.Errorf("%s changed", filepath.Base(path))
 	}
 }

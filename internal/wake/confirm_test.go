@@ -56,11 +56,10 @@ func TestCandidateCommand(t *testing.T) {
 	must(t, err)
 	runCandidate(t, nonce)
 	file := filepath.Join(state, "channel", conversation+".nonce")
-	info, err := os.Stat(file)
-	must(t, err)
+	must(t, ownerOnly(file, 0600))
 	raw, err := os.ReadFile(file)
 	must(t, err)
-	if info.Mode().Perm() != 0600 || string(raw) != nonce+"\n" {
+	if string(raw) != nonce+"\n" {
 		t.Fatal("candidate file has incorrect mode or contents")
 	}
 	var stdout, stderr bytes.Buffer

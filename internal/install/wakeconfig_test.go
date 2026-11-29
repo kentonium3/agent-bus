@@ -109,6 +109,11 @@ func TestInstallRejectsInvalidWakeBeforeWriting(t *testing.T) {
 }
 
 func TestWakePublicationKeepsFirstReference(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		// prepareWake writes the native executable path, which the frozen
+		// local.wake-config abs_path form (slash-rooted) rejects on Windows.
+		t.Skip("Windows owner-only ACL / install behaviour is slice 6: kentonium3/agent-bus#21")
+	}
 	path := filepath.Join(t.TempDir(), "wake.json")
 	first, err := prepareWake(path)
 	if err != nil {

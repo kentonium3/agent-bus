@@ -6,11 +6,13 @@ import (
 	"encoding/json"
 	"net/http"
 	"os"
+	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
 func TestPolicyCacheReadAndWrite(t *testing.T) {
@@ -40,16 +42,24 @@ func TestPolicyCacheReadAndWrite(t *testing.T) {
 	if err != nil || !bytes.Equal(raw, want) {
 		t.Fatal("cache did not hold canonical expiry")
 	}
-	if err := os.Chmod(path, 0644); err != nil {
+	if runtime.GOOS == "windows" {
+		// Windows has no mode bits: a recreated file inherits an unprotected DACL.
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, raw, 0600); err != nil {
+			t.Fatal(err)
+		}
+	} else if err := os.Chmod(path, 0644); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := l.ReadPolicy(wpConversation); err == nil {
 		t.Fatal("cache accepted unsafe mode")
 	}
-	if err := os.Chmod(path, 0600); err != nil {
+	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, []byte("{"), 0600); err != nil {
+	if err := platform.WriteAtomic(path, []byte("{"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := l.ReadPolicy(wpConversation); err == nil {
