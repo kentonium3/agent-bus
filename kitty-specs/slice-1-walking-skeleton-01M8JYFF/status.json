@@ -1,7 +1,7 @@
 {
-  "event_count": 37,
-  "last_event_id": "01M8K99V4513NBG6JCS13BNTJT",
-  "materialized_at": "2026-11-29T09:13:43.706490+00:00",
+  "event_count": 39,
+  "last_event_id": "01M8K9A07PAHD6ZWYXA4Q4T5G8",
+  "materialized_at": "2026-11-29T09:13:48.944275+00:00",
   "mission_number": "",
   "mission_slug": "slice-1-walking-skeleton-01M8JYFF",
   "mission_type": "software-dev",
@@ -13,9 +13,9 @@
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 1,
+    "in_progress": 2,
     "in_review": 0,
-    "planned": 12
+    "planned": 11
   },
   "work_packages": {
     "WP01": {
@@ -95,11 +95,20 @@
       }
     },
     "WP03": {
-      "actor": "finalize-tasks",
+      "actor": "codex",
+      "agent": "codex",
+      "agent_profile": "implementer-ivan",
+      "agent_profile_version": "1.0",
       "force_count": 0,
-      "lane": "planned",
-      "last_event_id": "01M8K3X5G6JR6BZ3W2TKQT3Y8J",
-      "last_transition_at": "2026-11-29T07:39:25.574993+00:00"
+      "implementer_of_record": "codex",
+      "lane": "in_progress",
+      "last_event_id": "01M8K9A07PAHD6ZWYXA4Q4T5G8",
+      "last_transition_at": "2026-11-29T09:13:48.944275+00:00",
+      "model": "__resolved_model_absent__",
+      "provider": "__resolved_provider_absent__",
+      "role": "implementer",
+      "shell_pid": 3651817,
+      "shell_pid_created_at": "1795943622.54"
     },
     "WP04": {
       "actor": "finalize-tasks",
