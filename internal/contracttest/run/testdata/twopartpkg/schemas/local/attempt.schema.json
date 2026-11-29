@@ -1,0 +1,198 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:local.attempt:1",
+  "title": "CLI local attempt record, version 1",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "attempt": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/attempt_ref"
+    },
+    "operation": {
+      "type": "string"
+    },
+    "state": {
+      "enum": [
+        "recorded",
+        "sent",
+        "settled",
+        "unknown",
+        "pending_reconciliation",
+        "discarded"
+      ],
+      "description": "Recorded until the last request byte is written, then sent; after a crash either may stand (OI-20)."
+    },
+    "retry_key": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{16,128}$",
+      "description": "Never printed (R-32)."
+    },
+    "scope": {
+      "type": "object",
+      "properties": {
+        "origin": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/origin"
+        },
+        "conversation_ref": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/conversation_ref"
+            }
+          ]
+        },
+        "project": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+            }
+          ]
+        },
+        "session": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
+            }
+          ]
+        }
+      },
+      "required": [
+        "origin",
+        "conversation_ref",
+        "project",
+        "session"
+      ],
+      "additionalProperties": false
+    },
+    "intent": {
+      "type": "object",
+      "properties": {
+        "method": {
+          "const": "POST"
+        },
+        "path": {
+          "type": "string"
+        },
+        "body": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "method",
+        "path",
+        "body"
+      ],
+      "additionalProperties": false
+    },
+    "intent_sha256": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+    },
+    "local": {
+      "type": "object",
+      "properties": {
+        "channel_nonce": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{16,128}$"
+            }
+          ],
+          "description": "The --channel-nonce of governance acknowledge: local, never sent, never printed (R-10)."
+        },
+        "secret_out": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"
+            }
+          ],
+          "description": "The identity issue --secret-out path the pending registration secret is promoted to (R-26)."
+        },
+        "registration_secret_file": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"
+            }
+          ],
+          "description": "The identity register --registration-secret-file the request authenticated with (R-26)."
+        },
+        "registration_secret_sha256": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+            }
+          ],
+          "description": "SHA-256 of that file's content at the first send; a retry re-reads the file and refuses when it is missing or differs."
+        }
+      },
+      "required": [
+        "channel_nonce",
+        "secret_out",
+        "registration_secret_file",
+        "registration_secret_sha256"
+      ],
+      "additionalProperties": false
+    },
+    "dispatch": {
+      "type": "object",
+      "properties": {
+        "launch_id": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/launch_id"
+        },
+        "state": {
+          "enum": [
+            "dispatching",
+            "dispatched"
+          ]
+        }
+      },
+      "required": [
+        "launch_id",
+        "state"
+      ],
+      "additionalProperties": false,
+      "description": "Reserved for the deferred headless-launch package; a slice-1 CLI never writes it."
+    },
+    "created_at": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+    },
+    "updated_at": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+    }
+  },
+  "required": [
+    "schema_version",
+    "attempt",
+    "operation",
+    "state",
+    "retry_key",
+    "scope",
+    "intent",
+    "intent_sha256",
+    "local",
+    "created_at",
+    "updated_at"
+  ],
+  "additionalProperties": false
+}

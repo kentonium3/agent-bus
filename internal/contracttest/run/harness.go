@@ -150,8 +150,8 @@ func handleWriteCLIState(_ context.Context, x *executor, step model.Step, _ harn
 	return x.writeCLIState(step.Harness.Args)
 }
 
-func handleReadAttempt(_ context.Context, x *executor, _ model.Step, args harnessArgs, _ string) error {
-	return x.readAttempt(args.Actor, args.Into, args.ExpectState)
+func handleReadAttempt(_ context.Context, x *executor, step model.Step, _ harnessArgs, _ string) error {
+	return x.readAttempt(step.Harness.Args)
 }
 
 func handleStderrAssert(ctx context.Context, x *executor, _ model.Step, args harnessArgs, _ string) error {

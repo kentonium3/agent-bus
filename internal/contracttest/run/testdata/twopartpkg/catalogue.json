@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "title": "Slice-1 catalogue subset with warning codes",
+  "source": "contract-standard refusal catalogue (59 codes), slice-1 subset",
+  "codes": [
+    {
+      "code": "ok",
+      "status": "ok",
+      "exit": 0,
+      "http": [
+        200,
+        201
+      ],
+      "retry": false,
+      "message": "The operation completed.",
+      "next_step": null,
+      "owner": "any"
+    },
+    {
+      "code": "outcome_unknown",
+      "status": "uncertain",
+      "exit": 3,
+      "http": null,
+      "retry": true,
+      "message": "The request was sent and its outcome is not known.",
+      "next_step": "Re-run the same command with --attempt <attempt>.",
+      "owner": "cli"
+    }
+  ],
+  "warnings": []
+}

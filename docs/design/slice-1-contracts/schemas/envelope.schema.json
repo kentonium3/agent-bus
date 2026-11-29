@@ -274,7 +274,7 @@
       "additionalProperties": false
     },
     "replayed": {
-      "type": "boolean"
+      "const": true
     },
     "attempt": {
       "$ref": "urn:agent-bus:contract:common:1#/$defs/attempt_ref"
@@ -1408,6 +1408,23 @@
         "required": [
           "retry_after_seconds"
         ]
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "retry_after_seconds"
+        ]
+      },
+      "then": {
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "const": "busy"
+          }
+        }
       }
     }
   ]

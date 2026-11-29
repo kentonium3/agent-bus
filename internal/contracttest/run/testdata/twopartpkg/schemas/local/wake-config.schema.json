@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:local.wake-config:1",
+  "title": "Per-conversation wake channel configuration written by the operator or by install configure, version 1",
+  "type": "object",
+  "properties": {
+    "mcpServers": {
+      "type": "object",
+      "properties": {
+        "agent-bus": {
+          "type": "object",
+          "properties": {
+            "command": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"
+            },
+            "args": {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "const": "attach"
+                },
+                {
+                  "const": "--conversation"
+                },
+                {
+                  "$ref": "urn:agent-bus:contract:common:1#/$defs/conversation_ref"
+                }
+              ],
+              "items": false,
+              "minItems": 3
+            },
+            "env": {
+              "type": "object",
+              "maxProperties": 0
+            }
+          },
+          "required": [
+            "command",
+            "args",
+            "env"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "agent-bus"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "mcpServers"
+  ],
+  "additionalProperties": false
+}
