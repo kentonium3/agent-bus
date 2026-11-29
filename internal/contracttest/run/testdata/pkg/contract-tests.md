@@ -15,4 +15,4 @@
 | `unknown-label` |
 | `touch-only` |
 | `static-pending` |
-| `store-pending` |
+| `rehearsal-pending` |
