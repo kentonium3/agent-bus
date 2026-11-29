@@ -16,13 +16,7 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
-      - name: Slice-1 vectors with no target are all pending
-        shell: bash
-        run: |
-          set -euo pipefail
-          counts=$(go run ./cmd/contract-test validate docs/design/slice-1-contracts | tail -n 1 || true)
-          vectors=$(printf '%s\n' "$counts" | sed -n 's/.* vectors=\([0-9][0-9]*\) .*/\1/p')
-          test -n "$vectors"
-          go run ./cmd/contract-test run --json docs/design/slice-1-contracts > "$RUNNER_TEMP/run.json"
-          jq -e --argjson n "$vectors" \
-            '.passed == 0 and .failed == 0 and .pending == $n and .total == $n' "$RUNNER_TEMP/run.json"
+      - name: Validate the frozen package
+        run: go run ./cmd/contract-test validate docs/design/slice-1-contracts
+      - name: Match no-target pending results against the frozen index
+        run: go test ./cmd/contract-test -run '^TestFrozenRunMatchesIndex$'

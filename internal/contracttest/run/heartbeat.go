@@ -96,7 +96,7 @@ func (x *executor) heartbeatRound(stop <-chan struct{}, args heartbeatArgs) {
 		ctx, cancel := context.WithTimeout(x.ctx, 5*time.Second)
 		defer cancel()
 		step.Auth = auth
-		_, _ = x.sendHTTP(ctx, &step, query)
+		_, _ = x.sendHTTP(ctx, &step, query, false)
 	}
 	if args.Refresh {
 		key := randomKey()

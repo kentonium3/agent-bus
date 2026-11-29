@@ -169,8 +169,9 @@ func TestManagedRun(t *testing.T) {
 	marker := filepath.Join(t.TempDir(), "observed-addresses")
 	probe := &pkg.Suites[1].Vectors[0]
 	probe.Steps = append(probe.Steps, testSteps(t, `[{
-		"harness":{"action":"write_file","args":{"path":"/example/path","content":"example"}},
-		"subst":{"/harness/args/path":"marker","/harness/args/content":"template:{server.listen} {relay.connect} {root}"}
+		"cli":{"actor":"operator","argv":["agent-bus","write-marker","/example/path","example"]},
+		"subst":{"/cli/argv/2":"marker","/cli/argv/3":"template:{server.listen} {relay.connect} {root}"},
+		"expect":{"exit":0,"body":{"code":"ok"}}
 	}]`)...)
 	report := Run(t.Context(), pkg, Options{
 		CLI: fakeCLI, Only: []string{"managed-probe", "right-exit", "wrong-exit"},
@@ -222,5 +223,59 @@ func TestPendingHasNoSideEffects(t *testing.T) {
 	}
 	if _, err := os.Stat(marker); !os.IsNotExist(err) {
 		t.Error("pending vector ran its first CLI step")
+	}
+}
+
+func TestServerLogAssertionAtShutdown(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("managed server shutdown requires SIGTERM")
+	}
+	requireLoopback(t)
+	pkg := selfTestPackage(t)
+	probe := &pkg.Suites[1].Vectors[0]
+	probe.Steps = append(probe.Steps, testSteps(t, `[
+	  {"harness":{"action":"write_file","args":{"path":"placeholder","content":"synthetic-log-marker"}},
+	   "subst":{"/harness/args/path":"template:{root}/shutdown-log"}},
+	  {"harness":{"action":"server_log_assert","args":{"not_contains":["synthetic-log-marker"]}}}
+	]`)...)
+	report := Run(t.Context(), pkg, Options{CLI: fakeCLI, Only: []string{"managed-probe"}})
+	assertResults(t, report, map[string]string{"managed-probe": "failed"})
+	if reason := report.Results[0].Reason; !strings.Contains(reason, "/steps/") ||
+		!strings.Contains(reason, "forbidden stderr entry") || strings.Contains(reason, "synthetic-log-marker") {
+		t.Fatalf("expected a value-free shutdown-log failure at the assertion step, got %q", reason)
+	}
+}
+
+func TestServerLogRechecksDrainedStderr(t *testing.T) {
+	child := exec.Command(fakeCLI, "log-on-eof")
+	input, err := child.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer input.Close()
+	server := &serverProcess{child: child, done: make(chan struct{})}
+	child.Stderr = &server.stderr
+	if err := child.Start(); err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		_ = child.Wait()
+		close(server.done)
+	}()
+	x := &executor{server: server}
+	if err := x.assertServerLog("/steps/1", []string{"synthetic-log-marker"}, nil); err != nil {
+		t.Fatal("live snapshot should pass")
+	}
+	if err := input.Close(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-server.done:
+	case <-time.After(5 * time.Second):
+		_ = child.Process.Kill()
+		t.Fatal("test process did not exit")
+	}
+	if err := x.stopServer(); err == nil || err.Error() != "/steps/1: forbidden stderr entry at index 0" {
+		t.Fatalf("drained stderr assertion: %v", err)
 	}
 }

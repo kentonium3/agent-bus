@@ -3,15 +3,16 @@
 // Pending is determined before setup. on_launch needs the fake provider, a
 // relay_reply signal needs the relay, and write_cli_state with programs needs
 // fake programs. The ordinary relay connection is a TCP pass-through.
-// External HTTP still requires a bound or preset trust_root_file.
+// External HTTP still requires a bound or preset trust_root_file. A caller's
+// explicit trust_root_file preset is a trusted external CA input, copied
+// into the workspace. Target-provided file paths are confined to the workspace.
 //
 // replace_trust_root writes an unrelated CA in the actor's config directory and
 // updates that actor's client.json. The bus root's trust file is shared.
 // On Windows server_stop kills the child and the isolated CLI environment
 // includes SystemRoot. File mode and timed signal steps are pending there.
 //
-// Successful bindings replace earlier entries, including differs rebinds.
+// Explicit bindings replace earlier entries. Differs only compares.
 // CLI state uses project and role from the previously matched session record.
-// OI-44 applies to all matcher bindings until a vector requires an explicitly
-// named exemption for a value echoed by the target.
+// OI-44 exempts menu.choice, an echoed command checked by a template.
 package run

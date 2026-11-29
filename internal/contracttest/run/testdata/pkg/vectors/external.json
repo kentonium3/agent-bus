@@ -86,11 +86,11 @@
       "title": "omit-content-type",
       "steps": [
         {
+          "omit_content_type": true,
           "http": {
             "actor": "operator",
             "method": "POST",
             "path": "/posted",
-            "omit_content_type": true,
             "body": {
               "number": 9007199254740993
             },

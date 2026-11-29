@@ -1,6 +1,7 @@
 package validate
 
 import (
+	"bytes"
 	"cmp"
 	"encoding/json"
 	"fmt"
@@ -50,8 +51,20 @@ func Run(pkg *model.Package, opts Options) model.ValidateReport {
 		}
 	}
 	v.compiler = load.NewCompiler(pkg)
+	// Apply the same step shape used by the package's fixture schema.
+	nestedSchema, err := v.compiler.Compile(vectorSchema + "#/oneOf/1/properties/steps/items")
+	if err != nil {
+		nestedSchema, _ = v.compiler.Compile(vectorSchema + "#/$defs/steps/items")
+	}
+	findings := append([]model.Finding(nil), opts.LoadFindings...)
+	addGroup := func(group vectorSteps, steps []model.Step, base string) {
+		var problems []model.Finding
+		group.steps, problems = flatten(group.file, steps, base, nestedSchema)
+		findings = append(findings, problems...)
+		v.groups = append(v.groups, group)
+	}
 	for _, fixture := range pkg.Fixtures {
-		v.groups = append(v.groups, vectorSteps{file: fixture.File, inFixture: true, steps: flatten(fixture.Steps, "")})
+		addGroup(vectorSteps{file: fixture.File, inFixture: true}, fixture.Steps, "")
 	}
 	for _, suite := range pkg.Suites {
 		for _, vector := range suite.Vectors {
@@ -60,16 +73,13 @@ func Run(pkg *model.Package, opts Options) model.ValidateReport {
 			if vector.Setup != nil {
 				setup, pointer = *vector.Setup, vector.Pointer+"/setup"
 			}
-			v.groups = append(v.groups, vectorSteps{
-				file: suite.File, setup: setup, setupPointer: pointer, steps: flatten(vector.Steps, vector.Pointer),
-			})
+			addGroup(vectorSteps{file: suite.File, setup: setup, setupPointer: pointer}, vector.Steps, vector.Pointer)
 		}
 	}
 	for _, group := range v.groups {
 		v.report.Steps += len(group.steps)
 	}
 
-	findings := append([]model.Finding(nil), opts.LoadFindings...)
 	findings = append(findings, v.checkMetaschemas()...)
 	findings = append(findings, v.checkReferences()...)
 	findings = append(findings, v.checkVectorFiles()...)
@@ -104,8 +114,9 @@ func finding(file, pointer, check, message string) model.Finding {
 	return model.Finding{File: file, Pointer: pointer, Check: check, Message: message}
 }
 
-func flatten(steps []model.Step, base string) []model.Step {
+func flatten(file string, steps []model.Step, base string, nestedSchema *jsonschema.Schema) ([]model.Step, []model.Finding) {
 	var result []model.Step
+	var findings []model.Finding
 	var visit func(model.Step, string)
 	visit = func(step model.Step, pointer string) {
 		step.Pointer = pointer
@@ -116,21 +127,37 @@ func flatten(steps []model.Step, base string) []model.Step {
 		switch step.Harness.Action {
 		case "background", "schedule", "on_launch":
 			var args struct{ Steps []json.RawMessage }
-			if json.Unmarshal(step.Harness.Args, &args) != nil {
-				return // Check 3 validates nested step syntax.
+			location := pointer + "/harness/args/steps"
+			requiresSteps := step.Harness.Action != "on_launch"
+			if json.Unmarshal(step.Harness.Args, &args) != nil || (requiresSteps && len(args.Steps) == 0) {
+				if requiresSteps {
+					findings = append(findings, finding(file, location, "3", "background or schedule requires a nonempty steps array"))
+				}
+				return
 			}
 			for i, raw := range args.Steps {
+				childPointer := fmt.Sprintf("%s/%d", location, i)
 				var child model.Step
-				if json.Unmarshal(raw, &child) == nil {
-					visit(child, fmt.Sprintf("%s/harness/args/steps/%d", pointer, i))
+				if json.Unmarshal(raw, &child) != nil {
+					if requiresSteps {
+						findings = append(findings, finding(file, childPointer, "3", "invalid nested step"))
+					}
+					continue
 				}
+				if requiresSteps && nestedSchema != nil {
+					doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(raw))
+					if err == nil {
+						findings = append(findings, schemaFindings(file, childPointer, "3", nestedSchema.Validate(doc))...)
+					}
+				}
+				visit(child, childPointer)
 			}
 		}
 	}
 	for i, step := range steps {
 		visit(step, fmt.Sprintf("%s/steps/%d", base, i))
 	}
-	return result
+	return result, findings
 }
 
 func object(value any) map[string]any {

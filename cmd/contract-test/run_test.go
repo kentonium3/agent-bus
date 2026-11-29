@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/kentonium3/agent-bus/internal/contracttest/load"
 	"github.com/kentonium3/agent-bus/internal/contracttest/run"
 )
 
@@ -77,5 +79,69 @@ func TestRunNoTarget(t *testing.T) {
 		if result.ID != id || result.File == "" || result.Outcome != "pending" || result.Reason != "no-target" {
 			t.Errorf("unexpected result: %+v", result)
 		}
+	}
+}
+
+func TestRunRejectsLoadErrors(t *testing.T) {
+	base := filepath.Join("..", "..", "internal", "contracttest", "run", "testdata", "pkg")
+	dir := t.TempDir()
+	if err := os.CopyFS(dir, os.DirFS(base)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "vectors", "managed.json"), []byte("{"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	if code := runCommand([]string{"--json", dir}, &stdout, &stderr); code != 1 || stdout.Len() != 0 ||
+		!strings.Contains(stderr.String(), "vectors/managed.json: load: invalid JSON") {
+		t.Fatalf("malformed suite: exit %d, stdout %q, stderr %q", code, &stdout, &stderr)
+	}
+}
+
+func TestRunPendingWithTarget(t *testing.T) {
+	dir := filepath.Join("..", "..", "internal", "contracttest", "run", "testdata", "pkg")
+	for _, args := range [][]string{{"--cli", "agent-bus"}, {"--server", "https://bus.example.test:8443"}} {
+		t.Run(args[0], func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			args := append(args, "--only", "store-pending", "--json", dir)
+			if code := runCommand(args, &stdout, &stderr); code != 1 {
+				t.Fatalf("pending with target: exit %d, stderr %q", code, &stderr)
+			}
+			var report run.Report
+			if err := json.Unmarshal(stdout.Bytes(), &report); err != nil || report.Pending != 1 || report.Failed != 0 {
+				t.Fatalf("expected pending only, got %q", &stdout)
+			}
+		})
+	}
+}
+
+func TestFrozenRunMatchesIndex(t *testing.T) {
+	dir := filepath.Join("..", "..", "docs", "design", "slice-1-contracts")
+	pkg, findings := load.Load(dir)
+	if len(findings) != 0 || len(pkg.Index) == 0 {
+		t.Fatalf("cannot load frozen index: %v", findings)
+	}
+	var stdout, stderr bytes.Buffer
+	if code := runCommand([]string{"--json", dir}, &stdout, &stderr); code != 0 {
+		t.Fatalf("frozen run: exit %d, stderr %q", code, &stderr)
+	}
+	var report run.Report
+	if err := json.Unmarshal(stdout.Bytes(), &report); err != nil {
+		t.Fatal(err)
+	}
+	if report.Passed != 0 || report.Failed != 0 || report.Pending != len(pkg.Index) || report.Total != len(pkg.Index) {
+		t.Errorf("unexpected totals: passed=%d failed=%d pending=%d total=%d", report.Passed, report.Failed, report.Pending, report.Total)
+	}
+	for _, result := range report.Results {
+		if len(pkg.Index[result.ID]) != 1 {
+			t.Errorf("unexpected, duplicate, or multiply indexed result %q", result.ID)
+		}
+		delete(pkg.Index, result.ID)
+		if result.Outcome != "pending" || result.Reason != "no-target" {
+			t.Errorf("unexpected result: %+v", result)
+		}
+	}
+	for id := range pkg.Index {
+		t.Errorf("missing result for indexed vector %q", id)
 	}
 }

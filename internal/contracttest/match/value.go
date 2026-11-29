@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"io"
 	"regexp"
-	"strconv"
 	"strings"
 )
 
@@ -39,13 +38,13 @@ type Env interface {
 // MapEnv is a variable table for values supplied or bound by the runner.
 type MapEnv map[string]Value
 
-// Lookup returns the named variable or a diagnostic containing only its name.
+// Lookup returns the named variable or a value-free diagnostic.
 func (env MapEnv) Lookup(name string) (Value, error) {
 	if value, ok := env[name]; ok {
 		value.Secret = value.Secret || IsSecretName(name)
 		return value, nil
 	}
-	return Value{}, unknownVariable(name)
+	return Value{}, unknownVariable()
 }
 
 var secretSuffix = regexp.MustCompile(`(bearer|proof)[0-9]*$`)
@@ -55,8 +54,8 @@ func IsSecretName(name string) bool {
 	return secretSuffix.MatchString(name[strings.LastIndexByte(name, '.')+1:])
 }
 
-func unknownVariable(name string) Mismatch {
-	return Mismatch{Reason: "unknown variable " + strconv.Quote(name)}
+func unknownVariable() Mismatch {
+	return Mismatch{Reason: "undefined variable"}
 }
 
 func lookup(env Env, name string) (Value, error) {
@@ -66,5 +65,5 @@ func lookup(env Env, name string) (Value, error) {
 		}
 	}
 	// A caller's error can contain the value or details of secret generation.
-	return Value{}, unknownVariable(name)
+	return Value{}, unknownVariable()
 }

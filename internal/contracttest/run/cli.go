@@ -29,7 +29,7 @@ func (x *executor) actor(actor string) (actorDirs, error) {
 	base := filepath.Join(x.tmp, "actors", actor)
 	dirs := actorDirs{filepath.Join(base, "home"), filepath.Join(base, "config"), filepath.Join(base, "state")}
 	for _, dir := range []string{dirs.home, dirs.config, dirs.state} {
-		if err := os.MkdirAll(dir, 0700); err != nil {
+		if err := x.workspaceMkdir(dir, 0700); err != nil {
 			return actorDirs{}, errors.New("cannot create actor directories")
 		}
 	}
@@ -66,18 +66,18 @@ type signalArgs struct {
 	AfterSeconds float64 `json:"after_seconds"`
 }
 
-func (x *executor) runCLI(ctx context.Context, step *model.CLIStep) (match.CLIResult, error) {
+func (x *executor) runCLI(ctx context.Context, step *model.CLIStep, label string) (match.CLIResult, error) {
 	var result match.CLIResult
 	if len(step.Argv) == 0 || step.Argv[0] != "agent-bus" {
 		return result, errors.New("argv[0] is not agent-bus")
 	}
-	key := scopedLabel(ctx, step.Label)
-	if step.Label != "" {
+	key := scopedLabel(ctx, label)
+	if label != "" {
 		if err := x.labels.reserve(key); err != nil {
 			return result, err
 		}
 	}
-	ctx, cancel := context.WithTimeout(ctx, operationTimeout)
+	ctx, cancel := context.WithTimeout(ctx, httpTimeout)
 	defer cancel()
 	child, err := x.command(ctx, step.Actor, step.Argv[1:], step.Env)
 	if err != nil {
@@ -144,10 +144,7 @@ func (x *executor) runCLI(ctx context.Context, step *model.CLIStep) (match.CLIRe
 		timer = time.AfterFunc(delay, func() { sent <- child.Process.Signal(signal) == nil })
 	}
 	waitErr := child.Wait()
-	if timer != nil && !timer.Stop() && <-sent {
-		status, ok := child.ProcessState.Sys().(syscall.WaitStatus)
-		result.Killed = ok && status.Signaled() && status.Signal() == signal
-	}
+	signalDelivered := timer != nil && !timer.Stop() && <-sent
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		return result, errors.New("timeout")
 	}
@@ -158,10 +155,17 @@ func (x *executor) runCLI(ctx context.Context, step *model.CLIStep) (match.CLIRe
 	if waitErr != nil && !errors.As(waitErr, &exit) {
 		return result, errors.New("cannot collect CLI result")
 	}
+	if timer != nil && !signalDelivered {
+		return result, errors.New("requested CLI signal was not delivered")
+	}
+	if signalDelivered {
+		status, ok := child.ProcessState.Sys().(syscall.WaitStatus)
+		result.Killed = ok && status.Signaled() && status.Signal() == signal
+	}
 	result.Exit, result.Elapsed = child.ProcessState.ExitCode(), time.Since(start)
 	result.Stdout, result.Stderr = stdout.Bytes(), stderr.Bytes()
 	result.StdoutClosed = step.StdoutClosed
-	if step.Label != "" {
+	if label != "" {
 		x.labels.capture(key, result.Stderr)
 	}
 	return result, nil

@@ -32,7 +32,7 @@ func TestValidateCommand(t *testing.T) {
 		{"valid", "schemas=4 files=6 vectors=2 steps=4 instances=4 errors=0\n", "", []string{base}, 0},
 		{"invalid", "error: vectors/a.json[/vectors/0/id]: check index:", "", []string{broken}, 1},
 		{"deferred invalid", "warning: vectors/a.json[/vectors/0/id]: check index:", "", []string{"--deferred", broken}, 0},
-		{"scoped", "errors=0\n", "", []string{"--files", " ,vectors/a.json, ", broken}, 0},
+		{"scoped", "errors=0\n", "", []string{"--files", " ," + filepath.Join("vectors", "a.json") + ", ", broken}, 0},
 		{"unknown file", "error: vectors/unknown.json: check load:", "", []string{"--files", "vectors/unknown.json", base}, 1},
 		{"missing package", "error: .: check load: package directory does not exist\n", "", []string{missing}, 1},
 		{"deferred missing package", "warning: .: check load: package directory does not exist\n", "", []string{"--deferred", missing}, 0},
@@ -52,5 +52,31 @@ func TestValidateCommand(t *testing.T) {
 				t.Fatalf("expected warnings, got %q", &stdout)
 			}
 		})
+	}
+}
+
+func TestValidateUndefinedBearerSelector(t *testing.T) {
+	base := filepath.Join("..", "..", "internal", "contracttest", "validate", "testdata", "base")
+	dir := t.TempDir()
+	if err := os.CopyFS(dir, os.DirFS(base)); err != nil {
+		t.Fatal(err)
+	}
+	suite := filepath.Join(dir, "vectors", "a.json")
+	raw, err := os.ReadFile(suite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const marker = "synthetic-selector-marker"
+	data := strings.Replace(string(raw), `"method": "GET"`, `"method": "GET", "auth":{"bearer":"`+marker+`"}`, 1)
+	if err := os.WriteFile(suite, []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	code := validateCommand([]string{dir}, &stdout, &stderr)
+	if code != 1 || !strings.Contains(stdout.String(), "/vectors/1/steps/0/http/auth/bearer") {
+		t.Fatal("expected a finding at the bearer selector")
+	}
+	if strings.Contains(stdout.String()+stderr.String(), marker) {
+		t.Fatal("validate exposed the selector value")
 	}
 }

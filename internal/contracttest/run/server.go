@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"os/exec"
 	"runtime"
@@ -20,6 +21,7 @@ type serverProcess struct {
 	child          *exec.Cmd
 	done           chan struct{}
 	stdout, stderr lockedBuffer
+	logAssertions  []serverLogAssertion
 }
 
 type lockedBuffer struct {
@@ -49,6 +51,9 @@ func (x *executor) startServerLocked(ctx context.Context) error {
 	if x.server != nil {
 		select {
 		case <-x.server.done:
+			if err := x.stopServerLocked(); err != nil {
+				return err
+			}
 		default:
 			return errors.New("server is already running")
 		}
@@ -88,7 +93,7 @@ func (x *executor) waitReady(ctx context.Context, exited <-chan struct{}) error 
 	ticker := time.NewTicker(50 * time.Millisecond)
 	defer ticker.Stop()
 	for {
-		resp, err := x.sendHTTP(ctx, &model.HTTPStep{Method: http.MethodGet, Path: "/v1/health/ready"}, "")
+		resp, err := x.sendHTTP(ctx, &model.HTTPStep{Method: http.MethodGet, Path: "/v1/health/ready"}, "", false)
 		if err == nil && resp.Status == http.StatusOK {
 			var envelope struct{ Code string }
 			if json.Unmarshal(resp.Body, &envelope) == nil && envelope.Code == "ok" {
@@ -105,48 +110,61 @@ func (x *executor) waitReady(ctx context.Context, exited <-chan struct{}) error 
 	}
 }
 
-func (x *executor) stopServer() {
+func (x *executor) stopServer() error {
 	x.serverMu.Lock()
 	defer x.serverMu.Unlock()
-	x.stopServerLocked()
+	return x.stopServerLocked()
 }
 
-func (x *executor) stopServerLocked() {
-	if x.server == nil {
-		return
-	}
+func (x *executor) stopServerLocked() error {
 	server := x.server
+	if server == nil {
+		return nil
+	}
 	select {
 	case <-server.done:
-		return
 	default:
+		if runtime.GOOS == "windows" {
+			_ = server.child.Process.Kill()
+		} else {
+			_ = server.child.Process.Signal(syscall.SIGTERM)
+		}
+		timer := time.NewTimer(2 * time.Second)
+		defer timer.Stop()
+		select {
+		case <-server.done:
+		case <-timer.C:
+			_ = server.child.Process.Kill()
+			<-server.done
+		}
 	}
-	if runtime.GOOS == "windows" {
-		_ = server.child.Process.Kill()
-	} else {
-		_ = server.child.Process.Signal(syscall.SIGTERM)
+	log := server.stderr.snapshot()
+	for _, assertion := range server.logAssertions {
+		if err := matcherError(match.StderrNotContains(log, assertion.needles)); err != nil {
+			return fmt.Errorf("%s: %w", assertion.pointer, err)
+		}
 	}
-	timer := time.NewTimer(2 * time.Second)
-	defer timer.Stop()
-	select {
-	case <-server.done:
-	case <-timer.C:
-		_ = server.child.Process.Kill()
-		<-server.done
-	}
+	return nil
 }
 
 func (x *executor) restartServer(ctx context.Context) error {
 	x.serverMu.Lock()
 	defer x.serverMu.Unlock()
-	x.stopServerLocked()
+	if err := x.stopServerLocked(); err != nil {
+		return err
+	}
 	return x.startServerLocked(ctx)
 }
 
-func (x *executor) assertServerLog(literals, names []string) error {
+type serverLogAssertion struct {
+	pointer string
+	needles []string
+}
+
+func (x *executor) assertServerLog(pointer string, literals, names []string) error {
 	x.serverMu.Lock()
+	defer x.serverMu.Unlock()
 	server := x.server
-	x.serverMu.Unlock()
 	if server == nil {
 		return errors.New("server_log_assert: server has not started")
 	}
@@ -154,5 +172,7 @@ func (x *executor) assertServerLog(literals, names []string) error {
 	if err != nil {
 		return err
 	}
-	return matcherError(match.StderrNotContains(server.stderr.snapshot(), append(literals, needles...)))
+	needles = append(needles, literals...)
+	server.logAssertions = append(server.logAssertions, serverLogAssertion{pointer, needles})
+	return matcherError(match.StderrNotContains(server.stderr.snapshot(), needles))
 }

@@ -4,6 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"path/filepath"
 	"strings"
 
 	"github.com/kentonium3/agent-bus/internal/contracttest/load"
@@ -28,7 +29,7 @@ func validateCommand(args []string, stdout, stderr io.Writer) int {
 	options := validate.Options{Deferred: *deferred}
 	for _, file := range strings.Split(*files, ",") {
 		if file = strings.TrimSpace(file); file != "" {
-			options.Files = append(options.Files, file)
+			options.Files = append(options.Files, filepath.ToSlash(file))
 		}
 	}
 	pkg, findings := load.Load(flags.Arg(0))

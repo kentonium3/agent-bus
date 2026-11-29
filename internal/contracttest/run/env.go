@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math/big"
 	"strings"
@@ -31,7 +32,7 @@ func (v *variables) Lookup(name string) (match.Value, error) {
 	case strings.HasPrefix(name, "o."):
 		value = match.Value{V: observationID()}
 	default:
-		return value, fmt.Errorf("unknown variable %q", name)
+		return value, errors.New("undefined variable")
 	}
 	v.values[name] = value
 	return value, nil

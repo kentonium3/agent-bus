@@ -31,6 +31,9 @@ func (x *executor) runHarness(ctx context.Context, step *model.HarnessStep, orig
 		if json.Unmarshal(step.Args, &args) != nil {
 			return errors.New("invalid background arguments")
 		}
+		if len(args.Steps) == 0 {
+			return errors.New("background or schedule requires steps")
+		}
 		delay, err := seconds(args.AfterSeconds)
 		if err != nil || delay < 0 {
 			return errors.New("invalid background delay")
@@ -67,8 +70,7 @@ func (x *executor) runHarness(ctx context.Context, step *model.HarnessStep, orig
 	case "server_start":
 		return x.startServer(ctx)
 	case "server_stop":
-		x.stopServer()
-		return nil
+		return x.stopServer()
 	case "server_restart_after":
 		delay, err := seconds(args.Seconds)
 		if err != nil || delay < 0 {
@@ -86,7 +88,7 @@ func (x *executor) runHarness(ctx context.Context, step *model.HarnessStep, orig
 	case "wait_ready":
 		return x.waitReady(ctx, nil)
 	case "server_log_assert":
-		return x.assertServerLog(args.NotContains, args.NotContainsVars)
+		return x.assertServerLog(pointer, args.NotContains, args.NotContainsVars)
 	case "wait":
 		delay, err := seconds(args.Seconds)
 		if err != nil || delay < 0 {

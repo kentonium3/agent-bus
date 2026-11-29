@@ -96,10 +96,16 @@ func runVector(ctx context.Context, pkg *model.Package, suite *model.Suite, v *m
 		}
 	}()
 
+	workspace, err := os.OpenRoot(tmp)
+	if err != nil {
+		return "failed", "cannot open vector workspace"
+	}
+	defer workspace.Close()
+
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	x := &executor{
-		ctx: ctx, cancel: cancel, tmp: tmp, cli: opts.CLI, schemas: schemas,
+		ctx: ctx, cancel: cancel, tmp: tmp, workspace: workspace, cli: opts.CLI, schemas: schemas,
 		groups: make(map[string]*backgroundGroup), heartbeats: make(map[string]heartbeat),
 	}
 	if x.cli != "" {
@@ -114,7 +120,11 @@ func runVector(ctx context.Context, pkg *model.Package, suite *model.Suite, v *m
 	}
 	defer relay()
 	defer x.closeHTTP()
-	defer x.stopServer()
+	defer func() {
+		if err := x.stopServer(); err != nil && outcome == "passed" {
+			outcome, reason = "failed", x.vars.redact(err.Error())
+		}
+	}()
 
 	for _, fixture := range chain {
 		fixtureCtx := context.WithValue(ctx, labelScopeKey{}, fixture.Name)
@@ -147,13 +157,14 @@ func runVector(ctx context.Context, pkg *model.Package, suite *model.Suite, v *m
 }
 
 type executor struct {
-	ctx    context.Context
-	cancel context.CancelFunc
-	tmp    string
-	cli    string
-	vars   variables
-	clock  harnessClock
-	labels labels
+	ctx       context.Context
+	cancel    context.CancelFunc
+	tmp       string
+	workspace *os.Root
+	cli       string
+	vars      variables
+	clock     harnessClock
+	labels    labels
 
 	schemas    schemaCheck
 	httpMu     sync.Mutex
@@ -220,7 +231,7 @@ func (x *executor) runStep(ctx context.Context, step model.Step, original []byte
 		if err != nil {
 			return err
 		}
-		response, err := x.sendHTTP(ctx, step.HTTP, query)
+		response, err := x.sendHTTP(ctx, step.HTTP, query, step.OmitContentType)
 		if err != nil {
 			return err
 		}
@@ -230,7 +241,7 @@ func (x *executor) runStep(ctx context.Context, step model.Step, original []byte
 		}
 		return matcherError(err)
 	case step.CLI != nil:
-		response, err := x.runCLI(ctx, step.CLI)
+		response, err := x.runCLI(ctx, step.CLI, step.Label)
 		if err != nil {
 			return err
 		}
@@ -254,11 +265,13 @@ func matcherError(err error) error {
 	}
 	var mismatch match.Mismatch
 	if errors.As(err, &mismatch) {
+		// An undefined variable comes from a selector written in the vector.
+		if mismatch.Reason == "undefined variable" && mismatch.Pointer != "" {
+			return fmt.Errorf("%s: %s", mismatch.Pointer, mismatch.Reason)
+		}
 		return errors.New(mismatch.Reason)
 	}
 	return errors.New("matching failed")
 }
 
-var notMintedExemptions = map[string]bool{}
-
-func notMinted(name string) bool { return notMintedExemptions[name] }
+func notMinted(name string) bool { return name == "menu.choice" }

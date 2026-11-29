@@ -23,7 +23,8 @@ func TestStderrAssertions(t *testing.T) {
 			dir := t.TempDir()
 			record := filepath.Join(dir, "attempt-copy.json")
 			preset := map[string]match.Value{"attempt.copy": {V: record}}
-			x := &executor{tmp: dir, cli: fakeCLI, schemas: newSchemaCheck(pkg)}
+			x := workspaceExecutor(t, dir)
+			x.cli, x.schemas = fakeCLI, newSchemaCheck(pkg)
 			x.vars.seed(preset)
 			var reason string
 			for _, suite := range pkg.Suites {

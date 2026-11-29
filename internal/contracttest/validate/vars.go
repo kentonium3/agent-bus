@@ -71,60 +71,57 @@ func checkStepVariables(group vectorSteps, defined map[string]bool) []model.Find
 	}
 	var findings []model.Finding
 	for _, step := range group.steps {
-		use := func(name string) {
+		use := func(pointer, name string) {
 			if !defined[name] && !strings.HasPrefix(name, "o.") && !secretName.MatchString(name) {
-				message := fmt.Sprintf("variable %q used before it is defined", name)
-				findings = append(findings, finding(group.file, step.Pointer, "8", message))
+				findings = append(findings, finding(group.file, step.Pointer+pointer, "8", "variable used before it is defined"))
 			}
 		}
-		template := func(value string) {
+		template := func(pointer, value string) {
 			for _, match := range templateName.FindAllStringSubmatch(value, -1) {
-				use(match[1])
+				use(pointer, match[1])
 			}
 		}
-		for _, value := range step.Subst {
+		for selector, value := range step.Subst {
+			pointer := "/subst/" + pointerPart(selector)
 			prefix, name, typed := strings.Cut(value, ":")
 			switch {
 			case typed && prefix == "template":
-				template(name)
+				template(pointer, name)
 			case typed && (prefix == "sha256" || prefix == "unix_ms" || prefix == "argv"):
-				use(name)
+				use(pointer, name)
 			default:
-				use(value)
+				use(pointer, value)
 			}
 		}
 		if step.HTTP != nil {
 			var auth struct{ Bearer *string }
 			if json.Unmarshal(step.HTTP.Auth, &auth) == nil && auth.Bearer != nil {
-				use(*auth.Bearer)
+				use("/http/auth/bearer", *auth.Bearer)
 			}
 		}
 
 		// Body matching binds first. Step inputs above can only use variables
 		// that existed before the step.
-		match := func(bind, vars, templates, differs map[string]string) {
+		match := func(pointer string, bind, vars, templates, differs map[string]string) {
 			for _, name := range bind {
 				defined[name] = true
 			}
-			for _, name := range vars {
-				use(name)
+			for selector, name := range vars {
+				use(pointer+"/vars/"+pointerPart(selector), name)
 			}
-			for _, value := range templates {
-				template(value)
+			for selector, value := range templates {
+				template(pointer+"/templates/"+pointerPart(selector), value)
 			}
-			for _, name := range differs {
-				use(name)
-			}
-			for _, name := range differs {
-				defined[name] = true
+			for selector, name := range differs {
+				use(pointer+"/differs/"+pointerPart(selector), name)
 			}
 		}
 		if step.Expect != nil {
-			match(step.Expect.Bind, step.Expect.Vars, step.Expect.Templates, step.Expect.Differs)
+			match("/expect", step.Expect.Bind, step.Expect.Vars, step.Expect.Templates, step.Expect.Differs)
 		}
 		if step.Store != nil {
-			for _, record := range step.Store.Records {
-				match(record.Bind, record.Vars, record.Templates, record.Differs)
+			for i, record := range step.Store.Records {
+				match(fmt.Sprintf("/store/records/%d", i), record.Bind, record.Vars, record.Templates, record.Differs)
 			}
 		}
 		if step.Harness != nil {
@@ -134,7 +131,7 @@ func checkStepVariables(group vectorSteps, defined map[string]bool) []model.Find
 	return findings
 }
 
-func checkHarnessVariables(h *model.HarnessStep, defined map[string]bool, use func(string)) {
+func checkHarnessVariables(h *model.HarnessStep, defined map[string]bool, use func(string, string)) {
 	var args struct {
 		Into            string
 		NotContainsVars []string `json:"not_contains_vars"`
@@ -144,8 +141,8 @@ func checkHarnessVariables(h *model.HarnessStep, defined map[string]bool, use fu
 	}
 	switch h.Action {
 	case "server_log_assert", "stderr_assert":
-		for _, name := range args.NotContainsVars {
-			use(name)
+		for i, name := range args.NotContainsVars {
+			use(fmt.Sprintf("/harness/args/not_contains_vars/%d", i), name)
 		}
 	}
 	if args.Into == "" {

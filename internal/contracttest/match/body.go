@@ -52,7 +52,7 @@ const (
 )
 
 // MatchBody applies bind, ignore, vars, templates, and differs before exact
-// comparison and schema validation. Differs rebinds the named variable.
+// comparison and schema validation. Differs compares without binding.
 func MatchBody(exp Expectation, actual []byte, env Env, opt Options) (Result, error) {
 	want, err := decodeSide("expected", exp.Body)
 	if err != nil {
@@ -161,6 +161,7 @@ func applyRule(rule bodyRule, ptr, arg string, actual any, env stepVariables, op
 		if equal {
 			return Mismatch{ptr, "value equals variable"}
 		}
+		return nil
 	case templates:
 		value, err := ExpandTemplate(arg, env)
 		if err != nil {
@@ -172,7 +173,7 @@ func applyRule(rule bodyRule, ptr, arg string, actual any, env stepVariables, op
 		}
 		return nil
 	}
-	// Only bind and differs reach this point.
+	// Only bind reaches this point.
 	if s, ok := actual.(string); ok && strings.Contains(s, "example") &&
 		(opt.NotMinted == nil || !opt.NotMinted(arg)) {
 		return Mismatch{ptr, `server-minted value contains the reserved infix "example" (OI-44)`}

@@ -63,7 +63,10 @@ func runCommand(args []string, stdout, stderr io.Writer) int {
 		if finding.Pointer != "" {
 			location += "[" + finding.Pointer + "]"
 		}
-		fmt.Fprintf(stderr, "warning: %s: load: %s\n", location, finding.Message)
+		fmt.Fprintf(stderr, "error: %s: load: %s\n", location, finding.Message)
+	}
+	if len(findings) != 0 {
+		return 1
 	}
 	ids := make(map[string]bool)
 	for _, suite := range pkg.Suites {
@@ -93,7 +96,7 @@ func runCommand(args []string, stdout, stderr io.Writer) int {
 		}
 		fmt.Fprintf(stdout, "passed=%d failed=%d pending=%d total=%d\n", report.Passed, report.Failed, report.Pending, report.Total)
 	}
-	if report.Failed > 0 {
+	if report.Failed > 0 || (report.Pending > 0 && (given["cli"] || given["server"])) {
 		return 1
 	}
 	return 0

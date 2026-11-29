@@ -40,9 +40,10 @@ func TestHarnessClock(t *testing.T) {
 }
 
 func TestReadFileTrimsOneNewline(t *testing.T) {
-	x := &executor{}
+	dir := t.TempDir()
+	x := workspaceExecutor(t, dir)
 	x.vars.seed(nil)
-	path := filepath.Join(t.TempDir(), "contents")
+	path := filepath.Join(dir, "contents")
 	if err := os.WriteFile(path, []byte("line\n\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +141,8 @@ func TestWriteCLIState(t *testing.T) {
 	if err := os.WriteFile(trust, []byte("placeholder CA bytes"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	x := &executor{tmp: root, schemas: newSchemaCheck(selfTestPackage(t))}
+	x := workspaceExecutor(t, root)
+	x.schemas = newSchemaCheck(selfTestPackage(t))
 	x.vars.seed(map[string]match.Value{
 		"trust_root_file": {V: trust}, "relay.connect": {V: "localhost:1"},
 		"worker.base": {V: "c-example0000000000000000001"}, "worker.agent": {V: "a-example0000000000000000001"},
@@ -183,7 +185,8 @@ func TestWriteCLIState(t *testing.T) {
 }
 
 func TestCLIStdinAndExit(t *testing.T) {
-	x := &executor{tmp: t.TempDir(), cli: fakeCLI}
+	x := workspaceExecutor(t, t.TempDir())
+	x.cli = fakeCLI
 	x.vars.seed(nil)
 	steps := testSteps(t, `[
 	  {"cli":{"actor":"operator","argv":["agent-bus","stdin"],"stdin_text":"first\nsecond"},
@@ -193,5 +196,100 @@ func TestCLIStdinAndExit(t *testing.T) {
 	]`)
 	if err := x.runSteps(t.Context(), steps, nil, "/vectors/0"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func workspaceExecutor(t *testing.T, dir string) *executor {
+	t.Helper()
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { root.Close() })
+	return &executor{tmp: dir, workspace: root}
+}
+
+func TestHarnessWorkspaceConfinement(t *testing.T) {
+	dir, outside := t.TempDir(), t.TempDir()
+	x := workspaceExecutor(t, dir)
+	x.vars.seed(nil)
+	target := filepath.Join(outside, "data")
+	if err := os.WriteFile(target, []byte("outside"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	parentLink, fileLink := filepath.Join(dir, "outside-dir"), filepath.Join(dir, "outside-file")
+	if err := os.Symlink(outside, parentLink); err != nil {
+		if runtime.GOOS == "windows" {
+			t.Skip("symlinks are unavailable")
+		}
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, fileLink); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{target, "../data", fileLink, filepath.Join(parentLink, "data")} {
+		if err := x.readFile(path, "value"); err == nil {
+			t.Errorf("read escaped the workspace for %q", filepath.Base(path))
+		}
+		if err := x.changeFile("write_file", "", path, "modified", "777"); err == nil {
+			t.Errorf("write escaped the workspace for %q", filepath.Base(path))
+		}
+	}
+	if err := x.changeFile("make_dir", "", parentLink, "", "777"); err == nil {
+		t.Error("make_dir accepted an escaping symlink")
+	}
+	dirs, err := x.actor("worker")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(dirs.config, "agent-bus")); err != nil {
+		t.Fatal(err)
+	}
+	if err := x.changeFile("loosen_config_dir", "worker", "", "", "777"); err == nil {
+		t.Error("chmod escaped the workspace")
+	}
+	data, err := os.ReadFile(target)
+	if err != nil || string(data) != "outside" {
+		t.Fatal("outside file was changed")
+	}
+	if err := x.changeFile("write_file", "", filepath.Join(dir, "inside"), "sample", "600"); err != nil {
+		t.Fatal(err)
+	}
+	if err := x.readFile("inside", "value"); err != nil || x.vars.storedString("value") != "sample" {
+		t.Fatal("workspace file was not written and read")
+	}
+}
+
+func TestCLIRequiresRequestedSignal(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("timed CLI signals are unsupported on Windows")
+	}
+	x := workspaceExecutor(t, t.TempDir())
+	x.cli = fakeCLI
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	steps := testSteps(t, `[
+	  {"cli":{"actor":"operator","argv":["agent-bus","exit","0"],"signal":{"name":"SIGTERM","after_seconds":60}},
+	   "expect":{"exit":0,"body":{"code":"example-exit"}}}
+	]`)
+	if err := x.runSteps(ctx, steps, nil, ""); err == nil || !strings.Contains(err.Error(), "signal was not delivered") {
+		t.Fatalf("accepted early exit without signal delivery: %v", err)
+	}
+	steps = testSteps(t, `[
+	  {"cli":{"actor":"operator","argv":["agent-bus","wait-for-signal"],"signal":{"name":"SIGTERM","after_seconds":1}},
+	   "expect":{"exit":0,"body":{"code":"ok"}}}
+	]`)
+	if err := x.runSteps(ctx, steps, nil, ""); err != nil {
+		t.Fatalf("rejected clean exit after signal delivery: %v", err)
+	}
+}
+
+func TestHarnessRequiresNestedSteps(t *testing.T) {
+	x := &executor{}
+	for _, action := range []string{"background", "schedule"} {
+		steps := testSteps(t, `[{"harness":{"action":"`+action+`","args":{}}}]`)
+		if err := x.runSteps(t.Context(), steps, nil, ""); err == nil || !strings.Contains(err.Error(), "requires steps") {
+			t.Fatalf("%s accepted missing steps: %v", action, err)
+		}
 	}
 }

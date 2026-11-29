@@ -30,7 +30,7 @@ func (x *executor) setupTarget(opts Options) (func(), error) {
 	} {
 		put(name, filepath.Join(x.tmp, file))
 	}
-	if err := os.Mkdir(filepath.Join(x.tmp, "workspace"), 0700); err != nil {
+	if err := x.workspace.Mkdir("workspace", 0700); err != nil {
 		return nil, errors.New("cannot create workspace directory")
 	}
 	addresses := []string{"other.listen", "closed.addr"}
@@ -74,6 +74,20 @@ func (x *executor) setupTarget(opts Options) (func(), error) {
 		if err != nil {
 			listener.Close()
 			return nil, errors.New("preset variable is not JSON")
+		}
+		if name == "trust_root_file" {
+			// Only the caller's explicit CA preset is trusted outside the workspace.
+			path, ok := value.V.(string)
+			if !ok {
+				listener.Close()
+				return nil, errors.New("invalid trust root preset")
+			}
+			data, err := os.ReadFile(path)
+			if err != nil || x.workspace.WriteFile("preset-ca.pem", data, 0600) != nil {
+				listener.Close()
+				return nil, errors.New("cannot import trust root preset")
+			}
+			value.V = filepath.Join(x.tmp, "preset-ca.pem")
 		}
 		seeds[name] = value
 	}

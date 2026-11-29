@@ -49,7 +49,7 @@ func TestNegativeControls(t *testing.T) {
 		{"wrong message", suiteFile, `"message": "Found."`, `"message": "Mismatch."`, "6", "/vectors/0/steps/0/expect/body/message", "message differs"},
 		{"wrong warning", suiteFile, `"message": "Example warning."`, `"message": "Mismatch."`, "6", "/vectors/0/steps/0/expect/body/warnings/0/message", "message differs"},
 		{"wrong next step", suiteFile, "Check the name.", "Choose one.", "6", "/vectors/1/steps/0/expect/body/next_step/text", "next_step text differs"},
-		{"variable timing", suiteFile, "example.time", "unix_ms:undefined", "8", "/vectors/0/steps/0", `variable "undefined" used before it is defined`},
+		{"variable timing", suiteFile, "example.time", "unix_ms:undefined", "8", "/vectors/0/steps/0/subst/~1http~1body~1time", "variable used before it is defined"},
 		{"duplicate vector", suiteFile, `"id": "missing"`, `"id": "found"`, "3", "/vectors/1/id", "duplicate vector id"},
 		{"missing index row", "contract-tests.md", "| `found` | Success |\n", "", "index", "/vectors/0/id", "has no row"},
 		{"repeated index row", "contract-tests.md", "| `found` | Success |", "| `found` | Success |\n| `found` | Again |", "index", "line 7", "has 2 rows"},
@@ -116,7 +116,7 @@ func TestVariableReferences(t *testing.T) {
 		t.Fatalf("expected all variables to resolve: %v", report.Errors)
 	}
 	replaceIn(t, dir, fixture, `"launch.nonce"`, `"undefined"`)
-	requireFinding(t, validateDir(dir, Options{}), "8", "/steps/2", `variable "undefined"`)
+	requireFinding(t, validateDir(dir, Options{}), "8", "/steps/2/harness/args/not_contains_vars/0", "variable used before it is defined")
 }
 
 func TestCoverageCLIPairing(t *testing.T) {
@@ -206,4 +206,58 @@ func requireFinding(t *testing.T, report model.ValidateReport, check, pointer, m
 		}
 	}
 	t.Fatalf("wanted check %s at %q containing %q, got %v", check, pointer, message, report.Errors)
+}
+
+func TestRequestSchemas(t *testing.T) {
+	for _, tc := range []struct {
+		name, http, schema, pointer, message string
+	}{
+		{"valid query", `"method":"GET","query":{"role":"worker"}`, "request:1", "", ""},
+		{"missing required query field", `"method":"GET","query":{}`, "request:1", "/http/query", "required"},
+		{"absent query checked as object", `"method":"GET"`, "request:1", "/http/query", "required"},
+		{"unknown GET schema", `"method":"GET"`, "missing:1", "/http/query", "no local schema"},
+		{"unknown bodyless POST schema", `"method":"POST"`, "missing:1", "/request_schema", "no local schema"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := copyBase(t)
+			writeTestFile(t, dir, "schemas/request.schema.json", `{
+				"$id":"urn:agent-bus:contract:request:1",
+				"type":"object","required":["role"],"properties":{"role":{"type":"string"}}
+			}`)
+			replaceIn(t, dir, suiteFile, `"method": "GET", "path": "/example"},`,
+				tc.http+`,"path":"/example"},"request_schema":"urn:agent-bus:contract:`+tc.schema+`",`)
+			report := validateDir(dir, Options{})
+			if tc.message == "" {
+				if len(report.Errors) != 0 {
+					t.Fatalf("valid GET query: %v", report.Errors)
+				}
+			} else {
+				requireFinding(t, report, "4", "/vectors/1/steps/0"+tc.pointer, tc.message)
+			}
+		})
+	}
+}
+
+func TestNestedHarnessStepShape(t *testing.T) {
+	const path = "/steps/0/harness/args/steps"
+	for _, tc := range []struct {
+		name, steps, pointer, message string
+	}{
+		{"missing background steps", `{"harness":{"action":"background","args":{}}}`, path, "requires a nonempty steps array"},
+		{"missing scheduled steps inside background",
+			`{"harness":{"action":"background","args":{"steps":[{"harness":{"action":"schedule","args":{}}}]}}}`,
+			path + "/0/harness/args/steps", "requires a nonempty steps array"},
+		{"invalid scheduled step",
+			`{"harness":{"action":"schedule","args":{"steps":[{"note":"no step kind"}]}}}`,
+			path + "/0", "invalid nested step"},
+		{"nested step violates step schema",
+			`{"harness":{"action":"schedule","args":{"steps":[{"http":{}}]}}}`,
+			path + "/0", "schema validation failed"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := copyBase(t)
+			writeTestFile(t, dir, "vectors/fixtures/root.json", `{"fixture":"root","steps":[`+tc.steps+`]}`)
+			requireFinding(t, validateDir(dir, Options{}), "3", tc.pointer, tc.message)
+		})
+	}
 }

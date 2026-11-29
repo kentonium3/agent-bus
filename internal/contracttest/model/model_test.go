@@ -27,11 +27,11 @@ func TestCatalogueWire(t *testing.T) {
 
 func TestStepWire(t *testing.T) {
 	var step Step
-	raw := `{"cli":{"actor":"example","argv":["example"],"label":"local"},"label":"extra","expect":{"exit":2,"body":9007199254740993}}`
+	raw := `{"cli":{"actor":"example","argv":["example"]},"label":"local","omit_content_type":true,"expect":{"exit":2,"body":9007199254740993}}`
 	if err := json.Unmarshal([]byte(raw), &step); err != nil {
 		t.Fatal(err)
 	}
-	if step.Kind != "cli" || step.CLI.Label != "local" || string(step.Raw) != raw {
+	if step.Kind != "cli" || step.Label != "local" || !step.OmitContentType || string(step.Raw) != raw {
 		t.Fatal("step kind, label or raw JSON lost during decoding")
 	}
 	if step.Expect.Exit == nil || *step.Expect.Exit != 2 || string(step.Expect.Body) != "9007199254740993" {

@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"io/fs"
 	"math/big"
 	"os"
 	"path/filepath"
@@ -29,8 +30,39 @@ const (
 	attemptSchema      = "urn:agent-bus:contract:local.attempt:1"
 )
 
+// workspacePath accepts paths relative to the workspace and absolute paths within it.
+func (x *executor) workspacePath(path string) (string, error) {
+	if filepath.IsAbs(path) {
+		var err error
+		path, err = filepath.Rel(x.tmp, path)
+		if err != nil {
+			return "", errors.New("file path is outside the vector workspace")
+		}
+	}
+	if !filepath.IsLocal(path) {
+		return "", errors.New("file path is outside the vector workspace")
+	}
+	return path, nil
+}
+
+func (x *executor) workspaceRead(path string) ([]byte, error) {
+	relative, err := x.workspacePath(path)
+	if err != nil {
+		return nil, err
+	}
+	return x.workspace.ReadFile(relative)
+}
+
+func (x *executor) workspaceMkdir(path string, mode os.FileMode) error {
+	relative, err := x.workspacePath(path)
+	if err != nil {
+		return err
+	}
+	return x.workspace.MkdirAll(relative, mode)
+}
+
 func (x *executor) readFile(path, into string) error {
-	data, err := os.ReadFile(path)
+	data, err := x.workspaceRead(path)
 	if err != nil {
 		return errors.New("cannot read file")
 	}
@@ -49,31 +81,42 @@ func (x *executor) changeFile(action, actor, path, content, modeText string) err
 		}
 		mode = os.FileMode(bits)
 	}
-	var err error
-	switch action {
-	case "write_file":
-		err = os.WriteFile(path, []byte(content), mode)
-		if err == nil && modeText != "" {
-			err = os.Chmod(path, mode)
-		}
-	case "make_dir":
-		err = os.MkdirAll(path, mode)
-		if err == nil && modeText != "" {
-			err = os.Chmod(path, mode)
-		}
-	case "loosen_config_dir":
+	if action == "loosen_config_dir" {
 		dirs, err := x.actor(actor)
 		if err != nil {
 			return err
 		}
-		if os.Chmod(filepath.Join(dirs.config, "agent-bus"), mode) != nil {
-			return errors.New("cannot chmod actor config directory")
+		path = filepath.Join(dirs.config, "agent-bus")
+	}
+	relative, err := x.workspacePath(path)
+	if err != nil {
+		return err
+	}
+	switch action {
+	case "write_file":
+		err = x.workspaceWrite(path, []byte(content), mode, modeText != "")
+	case "make_dir":
+		err = x.workspace.MkdirAll(relative, mode)
+		if err == nil && modeText != "" {
+			err = x.workspaceChmod(relative, mode)
 		}
+	case "loosen_config_dir":
+		err = x.workspaceChmod(relative, mode)
 	}
 	if err != nil {
 		return errors.New("cannot perform " + action)
 	}
 	return nil
+}
+
+func (x *executor) workspaceChmod(relative string, mode os.FileMode) error {
+	// Chmod the opened file so a concurrent symlink swap cannot redirect it.
+	file, err := x.workspace.Open(relative)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	return file.Chmod(mode)
 }
 
 func (x *executor) readAttempt(actor, into string, expectState *string) error {
@@ -82,11 +125,15 @@ func (x *executor) readAttempt(actor, into string, expectState *string) error {
 		return err
 	}
 	dir := filepath.Join(dirs.state, "agent-bus", "attempts")
-	entries, err := os.ReadDir(dir)
+	relative, err := x.workspacePath(dir)
+	if err != nil {
+		return err
+	}
+	entries, err := fs.ReadDir(x.workspace.FS(), filepath.ToSlash(relative))
 	if err != nil || len(entries) != 1 || !entries[0].Type().IsRegular() {
 		return errors.New("expected exactly one attempt file")
 	}
-	data, err := os.ReadFile(filepath.Join(dir, entries[0].Name()))
+	data, err := x.workspaceRead(filepath.Join(dir, entries[0].Name()))
 	if err != nil {
 		return errors.New("cannot read attempt file")
 	}
@@ -113,14 +160,20 @@ func (x *executor) readAttempt(actor, into string, expectState *string) error {
 	return nil
 }
 
-func writeOwnerFile(path string, data []byte) error {
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY, 0600)
+func (x *executor) workspaceWrite(path string, data []byte, mode os.FileMode, chmod bool) error {
+	relative, err := x.workspacePath(path)
+	if err != nil {
+		return err
+	}
+	f, err := x.workspace.OpenFile(relative, os.O_CREATE|os.O_WRONLY, mode)
 	if err != nil {
 		return err
 	}
 	defer f.Close()
-	if err := f.Chmod(0600); err != nil {
-		return err
+	if chmod {
+		if err := f.Chmod(mode); err != nil {
+			return err
+		}
 	}
 	if err := f.Truncate(0); err != nil {
 		return err
@@ -137,7 +190,7 @@ func (x *executor) updateClient(actor, field, value string) error {
 		return err
 	}
 	path := filepath.Join(dirs.config, "agent-bus", "client.json")
-	raw, err := os.ReadFile(path)
+	raw, err := x.workspaceRead(path)
 	if err != nil {
 		return errors.New("cannot read client config")
 	}
@@ -148,7 +201,7 @@ func (x *executor) updateClient(actor, field, value string) error {
 	}
 	doc[field] = value
 	raw, err = json.Marshal(doc)
-	if err != nil || writeOwnerFile(path, raw) != nil {
+	if err != nil || x.workspaceWrite(path, raw, 0600, true) != nil {
 		return errors.New("cannot update client config")
 	}
 	return nil
@@ -174,7 +227,7 @@ func (x *executor) replaceTrustRoot(actor string) error {
 		return errors.New("cannot generate replacement CA")
 	}
 	path := filepath.Join(dirs.config, "agent-bus", "replacement-ca.pem")
-	if writeOwnerFile(path, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})) != nil {
+	if x.workspaceWrite(path, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0600, true) != nil {
 		return errors.New("cannot write replacement CA")
 	}
 	return x.updateClient(actor, "trust_root_file", path)
@@ -219,11 +272,11 @@ func (x *executor) writeCLIState(raw []byte) error {
 		return err
 	}
 	dir := filepath.Join(dirs.config, "agent-bus")
-	if os.MkdirAll(dir, 0700) != nil {
+	if x.workspaceMkdir(dir, 0700) != nil {
 		return errors.New("cannot create CLI config directory")
 	}
 	for _, doc := range docs {
-		if writeOwnerFile(filepath.Join(dir, doc.file), doc.data) != nil {
+		if x.workspaceWrite(filepath.Join(dir, doc.file), doc.data, 0600, true) != nil {
 			return errors.New("cannot write CLI state")
 		}
 	}
@@ -235,7 +288,7 @@ func (x *executor) buildCLIState(args cliStateArgs) (map[string]any, map[string]
 	if trust == "" {
 		return nil, nil, errors.New("no trust root")
 	}
-	pemBytes, err := os.ReadFile(trust)
+	pemBytes, err := x.workspaceRead(trust)
 	if err != nil {
 		return nil, nil, errors.New("cannot read trust root")
 	}

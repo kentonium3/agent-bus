@@ -85,9 +85,9 @@
               "--json",
               "--copy",
               "/example/path"
-            ],
-            "label": "lost-send"
+            ]
           },
+          "label": "lost-send",
           "expect": {
             "exit": 0,
             "body": {
@@ -136,9 +136,9 @@
               "--copy",
               "/example/path",
               "--leak"
-            ],
-            "label": "lost-send"
+            ]
           },
+          "label": "lost-send",
           "expect": {
             "exit": 0,
             "body": {
@@ -186,9 +186,9 @@
               "--json",
               "--copy",
               "/example/path"
-            ],
-            "label": "lost-send"
+            ]
           },
+          "label": "lost-send",
           "expect": {
             "exit": 0,
             "body": {

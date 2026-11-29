@@ -40,7 +40,8 @@
 // Variable checking follows declaration order, including nested actions. A
 // step's inputs can only use definitions from earlier steps. Within a body
 // comparison, the README's bind-first ordering allows vars, templates, and
-// differs to read bindings already made by that comparison. The old tool
+// differs to read bindings already made by that comparison. Differs does
+// not bind a value. The old tool
 // allowed same-step outputs to satisfy input references and treated any
 // harness into as a definition. This validator follows the specified actions
 // and their derived names and checks explicit references, including typed

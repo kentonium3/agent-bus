@@ -70,3 +70,32 @@ func TestLoadSliceOne(t *testing.T) {
 		t.Fatalf("expected positive real-package counts; load findings: %v", findings)
 	}
 }
+
+func TestIndexIgnoresCodeBlocks(t *testing.T) {
+	text := strings.Join([]string{
+		"## Real section",
+		"   ````markdown",
+		"## Fence heading",
+		"```",
+		"| Vector | Description |",
+		"| --- | --- |",
+		"| `fenced` | fake |",
+		"````",
+		"~~~",
+		"| Vector | Description |",
+		"| --- | --- |",
+		"| `tilde` | fake |",
+		"~~~",
+		"    | Vector | Description |",
+		"    | --- | --- |",
+		"\t| `indented` | fake |",
+		" | Vector | Description |",
+		" | --- | --- |",
+		" | `real` | actual |",
+	}, "\n")
+	index := parseIndex("contract-tests.md", text)
+	rows := index["real"]
+	if len(index) != 1 || len(rows) != 1 || rows[0].Section != "Real section" || rows[0].Line != 19 {
+		t.Fatalf("unexpected index: %v", index)
+	}
+}

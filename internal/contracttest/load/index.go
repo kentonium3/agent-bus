@@ -11,8 +11,29 @@ func parseIndex(file, text string) map[string][]model.IndexRow {
 	lines := strings.Split(text, "\n")
 	var section string
 	var vectors bool
-	for i, line := range lines {
-		line = strings.TrimSpace(line)
+	var fenceMarker byte
+	var fenceLength int
+	for i, raw := range lines {
+		line, indented := markdownLine(raw)
+		if fenceLength != 0 {
+			markers := len(line) - len(strings.TrimLeft(line, string(fenceMarker)))
+			if !indented && markers >= fenceLength && strings.TrimSpace(line[markers:]) == "" {
+				fenceLength = 0
+			}
+			continue
+		}
+		if indented {
+			vectors = false
+			continue
+		}
+		if len(line) > 0 && (line[0] == '`' || line[0] == '~') {
+			markers := len(line) - len(strings.TrimLeft(line, string(line[0])))
+			if markers >= 3 && (line[0] == '~' || !strings.ContainsRune(line[markers:], '`')) {
+				fenceMarker, fenceLength = line[0], markers
+				vectors = false
+				continue
+			}
+		}
 		if heading, ok := strings.CutPrefix(line, "## "); ok {
 			section = heading
 		}
@@ -24,9 +45,12 @@ func parseIndex(file, text string) map[string][]model.IndexRow {
 		if isSeparator(cells) {
 			continue
 		}
-		if i+1 < len(lines) && isSeparator(tableCells(strings.TrimSpace(lines[i+1]))) {
-			vectors = strings.TrimSpace(cells[0]) == "Vector"
-			continue
+		if i+1 < len(lines) {
+			next, indented := markdownLine(lines[i+1])
+			if !indented && isSeparator(tableCells(next)) {
+				vectors = strings.TrimSpace(cells[0]) == "Vector"
+				continue
+			}
 		}
 		if vectors {
 			id := strings.TrimSpace(strings.Trim(strings.TrimSpace(cells[0]), "`"))
@@ -34,6 +58,11 @@ func parseIndex(file, text string) map[string][]model.IndexRow {
 		}
 	}
 	return index
+}
+
+func markdownLine(raw string) (line string, indented bool) {
+	left := strings.TrimLeft(raw, " ")
+	return strings.TrimSpace(left), len(raw)-len(left) >= 4 || strings.HasPrefix(left, "\t")
 }
 
 func tableCells(line string) []string {

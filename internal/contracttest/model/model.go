@@ -95,6 +95,8 @@ type Vector struct {
 
 type Step struct {
 	Kind             string `json:"-"`
+	Label            string
+	OmitContentType  bool `json:"omit_content_type"`
 	HTTP             *HTTPStep
 	CLI              *CLIStep
 	Harness          *HarnessStep
@@ -145,7 +147,6 @@ type HTTPStep struct {
 	Body                json.RawMessage
 	BodyText            *string `json:"body_text"`
 	PadToBytes          *int    `json:"pad_to_bytes"`
-	OmitContentType     bool    `json:"omit_content_type"`
 }
 
 type CLIStep struct {
@@ -156,7 +157,6 @@ type CLIStep struct {
 	StdoutClosed bool    `json:"stdout_closed"`
 	Env          map[string]string
 	Signal       json.RawMessage
-	Label        string
 }
 
 type HarnessStep struct {

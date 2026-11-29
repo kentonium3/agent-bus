@@ -12,7 +12,6 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"os"
 	"slices"
 	"strings"
 	"time"
@@ -22,9 +21,11 @@ import (
 )
 
 const (
-	origin           = "https://bus.example.test:8443"
-	maxHTTPBody      = 16 << 20
-	operationTimeout = 60 * time.Second
+	origin         = "https://bus.example.test:8443"
+	maxHTTPBody    = 16 << 20
+	maxLongPoll    = 60 * time.Second
+	responseMargin = 30 * time.Second // Default response_timeout_seconds.
+	httpTimeout    = maxLongPoll + responseMargin
 )
 
 func (x *executor) client() (*http.Client, error) {
@@ -37,7 +38,7 @@ func (x *executor) client() (*http.Client, error) {
 	if trust == "" {
 		return nil, errors.New("no trust root")
 	}
-	pem, err := os.ReadFile(trust)
+	pem, err := x.workspaceRead(trust)
 	roots := x509.NewCertPool()
 	if err != nil || !roots.AppendCertsFromPEM(pem) {
 		return nil, errors.New("invalid trust root")
@@ -45,9 +46,10 @@ func (x *executor) client() (*http.Client, error) {
 	dialer := &net.Dialer{Timeout: 5 * time.Second}
 	addr := x.vars.storedString("server.listen")
 	x.httpClient = &http.Client{
-		Timeout: operationTimeout,
+		Timeout: httpTimeout,
 		Transport: &http.Transport{
-			TLSClientConfig: &tls.Config{ServerName: "bus.example.test", RootCAs: roots},
+			DisableKeepAlives: true,
+			TLSClientConfig:   &tls.Config{ServerName: "bus.example.test", RootCAs: roots},
 			DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
 				return dialer.DialContext(ctx, network, addr)
 			},
@@ -148,7 +150,7 @@ func requestBody(step *model.HTTPStep) ([]byte, error) {
 	return step.Body, nil
 }
 
-func (x *executor) sendHTTP(ctx context.Context, step *model.HTTPStep, query string) (match.HTTPResponse, error) {
+func (x *executor) sendHTTP(ctx context.Context, step *model.HTTPStep, query string, omitContentType bool) (match.HTTPResponse, error) {
 	var result match.HTTPResponse
 	client, err := x.client()
 	if err != nil {
@@ -170,7 +172,7 @@ func (x *executor) sendHTTP(ctx context.Context, step *model.HTTPStep, query str
 		req.Header.Set(name, value)
 	}
 	if step.Method == http.MethodPost {
-		if step.OmitContentType {
+		if omitContentType {
 			req.Header.Del("Content-Type")
 		} else {
 			req.Header.Set("Content-Type", "application/json")
@@ -187,7 +189,7 @@ func (x *executor) sendHTTP(ctx context.Context, step *model.HTTPStep, query str
 		if auth.Bearer != nil {
 			value, err := x.vars.Lookup(*auth.Bearer)
 			if err != nil {
-				return result, err
+				return result, errors.New("/http/auth/bearer: undefined variable")
 			}
 			bearer, ok := value.V.(string)
 			if !ok {

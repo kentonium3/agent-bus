@@ -202,8 +202,21 @@ func (v *validation) checkInstances() []model.Finding {
 	}
 	for _, group := range v.groups {
 		for _, step := range group.steps {
-			if step.HTTP != nil && step.RequestSchemaSet && step.HTTP.Body != nil {
-				check(group.file, step.Pointer+"/http/body", step.RequestSchema, step.HTTP.Body)
+			if step.RequestSchemaSet {
+				pointer, raw := step.Pointer+"/request_schema", json.RawMessage(nil)
+				if step.HTTP != nil {
+					switch {
+					case step.HTTP.Method == "GET":
+						pointer = step.Pointer + "/http/query"
+						raw = json.RawMessage("{}")
+						if step.HTTP.Query != nil {
+							raw, _ = json.Marshal(step.HTTP.Query)
+						}
+					case step.HTTP.Body != nil:
+						pointer, raw = step.Pointer+"/http/body", step.HTTP.Body
+					}
+				}
+				check(group.file, pointer, step.RequestSchema, raw)
 			}
 			if step.Expect != nil && step.Expect.Schema != "" && step.Expect.Body != nil {
 				check(group.file, step.Pointer+"/expect/body", step.Expect.Schema, step.Expect.Body)
@@ -235,6 +248,9 @@ func (v *validation) checkInstance(file, pointer, check, id string, raw json.Raw
 	schema, err := v.compiler.Compile(id)
 	if err != nil {
 		return []model.Finding{finding(file, pointer, check, "cannot compile named schema "+strconv.Quote(id))}
+	}
+	if raw == nil {
+		return nil // The schema was declared without an instance.
 	}
 	doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(raw))
 	if err != nil {

@@ -27,7 +27,7 @@ func TestVariables(t *testing.T) {
 	if err != nil || !regexp.MustCompile(`^o-[0-9a-z]{26}$`).MatchString(id.V.(string)) {
 		t.Fatal("observation id has the wrong format")
 	}
-	if _, err := vars.Lookup("missing"); err == nil || !strings.Contains(err.Error(), "missing") {
+	if _, err := vars.Lookup("missing"); err == nil || err.Error() != "undefined variable" {
 		t.Fatalf("unknown variable: %v", err)
 	}
 }
@@ -37,6 +37,7 @@ func TestBindingPublishesOnlyAfterMatch(t *testing.T) {
 	x.vars.seed(map[string]match.Value{"count": {V: json.Number("1")}})
 	exp := match.Expectation{
 		Body: []byte(`{"n":0,"ok":true}`), Differs: map[string]string{"/n": "count"},
+		Bind: map[string]string{"/n": "next"},
 	}
 	got, err := match.MatchBody(exp, []byte(`{"n":9007199254740993,"ok":false}`), &x.vars, match.Options{})
 	if err == nil || len(got.Bound) != 0 {
@@ -47,7 +48,10 @@ func TestBindingPublishesOnlyAfterMatch(t *testing.T) {
 		t.Fatal("differs did not match")
 	}
 	x.vars.commit(got.Bound)
-	if value, _ := x.vars.Lookup("count"); value.V != json.Number("9007199254740993") {
-		t.Fatal("differs did not rebind the exact JSON number")
+	if value, _ := x.vars.Lookup("count"); value.V != json.Number("1") {
+		t.Fatal("differs replaced the original binding")
+	}
+	if value, _ := x.vars.Lookup("next"); value.V != json.Number("9007199254740993") {
+		t.Fatal("explicit bind did not preserve the exact JSON number")
 	}
 }

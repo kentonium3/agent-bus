@@ -67,6 +67,17 @@ func main() {
 	case "touch":
 		write(args[1], nil)
 		reply(map[string]string{"code": "ok"})
+	case "write-marker":
+		write(args[1], []byte(args[2]))
+		reply(map[string]string{"code": "ok"})
+	case "wait-for-signal":
+		signals := make(chan os.Signal, 1)
+		signal.Notify(signals, syscall.SIGTERM)
+		<-signals
+		reply(map[string]string{"code": "ok"})
+	case "log-on-eof":
+		_, _ = io.Copy(io.Discard, os.Stdin)
+		fmt.Fprintln(os.Stderr, "synthetic-log-marker")
 	case "stdin":
 		data, err := io.ReadAll(os.Stdin)
 		check(err)
@@ -179,6 +190,9 @@ func serve(root string) {
 	err := server.ListenAndServeTLS(filepath.Join(root, "leaf.pem"), filepath.Join(root, "leaf-key.pem"))
 	if err != http.ErrServerClosed {
 		check(err)
+	}
+	if data, err := os.ReadFile(filepath.Join(root, "shutdown-log")); err == nil {
+		_, _ = os.Stderr.Write(data)
 	}
 }
 
