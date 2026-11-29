@@ -268,6 +268,44 @@ func TestRelayExternalModeIsTCPPassThrough(t *testing.T) {
 	}
 }
 
+func TestManagedTargetRequiresLoopback(t *testing.T) {
+	for _, tc := range []struct {
+		name, host, preset, want string
+	}{
+		{"wildcard host", "0.0.0.0", "", "cannot reserve target ports: managed listener must bind to loopback"},
+		{"wildcard preset", "127.0.0.1", "0.0.0.0:0", "cannot listen for relay connections: managed listener must bind to loopback"},
+		{"loopback", "127.0.0.1", "", ""},
+		{"loopback preset", "127.0.0.1", "127.0.0.1:0", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			workspace, err := os.OpenRoot(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer workspace.Close()
+			x := &executor{ctx: t.Context(), tmp: dir, workspace: workspace, cli: "unused"}
+			opts := Options{ListenHost: tc.host}
+			if tc.preset != "" {
+				opts.Preset = map[string]match.Value{"relay.connect": {V: tc.preset}}
+			}
+			_, err = x.setupTarget(opts)
+			for _, cleanup := range x.takeCleanups() {
+				if err := cleanup(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.want == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+			} else if err == nil || err.Error() != tc.want {
+				t.Fatalf("setupTarget error = %v, want %q", err, tc.want)
+			}
+		})
+	}
+}
+
 func TestRelayDropReplyCommitsThenEOF(t *testing.T) {
 	p := newRelayProbe(t, false, false)
 	p.arm(t, "drop_reply", "")
@@ -276,6 +314,9 @@ func TestRelayDropReplyCommitsThenEOF(t *testing.T) {
 	if err := readRelayEOF(conn); err != nil || p.commits.Load() != 1 {
 		t.Fatalf("dropped request should commit once and end at EOF: %v", err)
 	}
+	if pending := p.state.pendingFaults(); pending != 0 {
+		t.Fatalf("completed drop left %d pending faults", pending)
+	}
 	drops := p.state.droppedReplies()
 	if len(drops) != 1 || drops[0] != (relayDrop{http.MethodPost, relayPath, 1}) {
 		t.Fatalf("unexpected drop evidence: %+v", drops)
@@ -283,6 +324,31 @@ func TestRelayDropReplyCommitsThenEOF(t *testing.T) {
 	res, data := postRelay(t, p.client(t), t.Context())
 	if res.StatusCode != 201 || res.Header.Get("X-Upstream") != "present" || string(data) != "upstream reply" || p.commits.Load() != 2 {
 		t.Fatal("the second request did not pass through after rule consumption")
+	}
+}
+
+func TestRelayUncompletedDrops(t *testing.T) {
+	for _, send := range []bool{false, true} {
+		t.Run(map[bool]string{false: "unmatched", true: "matched with bad upstream"}[send], func(t *testing.T) {
+			p := newRelayProbe(t, false, send)
+			p.arm(t, "drop_reply", "")
+			if send {
+				conn := p.rawClient(t)
+				writeRelayRequest(t, conn, 0, "")
+				if err := readRelayEOF(conn); err != nil {
+					t.Fatal(err)
+				}
+				p.state.mu.Lock()
+				remaining := len(p.state.rules)
+				p.state.mu.Unlock()
+				if remaining != 0 {
+					t.Fatal("failed upstream dial did not consume the matched rule")
+				}
+			}
+			if pending := p.state.pendingFaults(); pending != 1 {
+				t.Fatalf("pending faults = %d, want 1", pending)
+			}
+		})
 	}
 }
 
@@ -385,6 +451,15 @@ func TestRelayHoldReplyNeverDelivers(t *testing.T) {
 func relayPartialBoundary(t *testing.T, conn net.Conn) error {
 	t.Helper()
 	writeRelayRequest(t, conn, 64, "")
+	if err := conn.SetReadDeadline(time.Now().Add(100 * time.Millisecond)); err != nil {
+		t.Fatal(err)
+	}
+	if err := readRelayEOF(conn); !errors.Is(err, os.ErrDeadlineExceeded) {
+		return fmt.Errorf("connection did not stay open before the boundary byte: %v", err)
+	}
+	if err := conn.SetReadDeadline(time.Now().Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := io.WriteString(conn, "x"); err != nil {
 		t.Fatal(err)
 	}
@@ -403,57 +478,58 @@ func TestRelayPartialWriteBoundary(t *testing.T) {
 		t.Fatalf("partial write must close at the requested body offset without forwarding: %v", err)
 	}
 	t.Run("draining control", func(t *testing.T) {
-		listener := relayListener(t)
-		pair, ca := testCertificates(t)
-		pem, err := os.ReadFile(ca)
-		roots := x509.NewCertPool()
-		if err != nil || !roots.AppendCertsFromPEM(pem) {
-			t.Fatal("cannot load draining listener CA")
-		}
-		listener = tls.NewListener(listener, &tls.Config{Certificates: []tls.Certificate{pair}})
-		done := make(chan struct{})
-		go func() {
-			defer close(done)
-			conn, err := listener.Accept()
-			if err != nil {
-				return
-			}
-			defer conn.Close()
-			_ = conn.SetDeadline(time.Now().Add(4 * time.Second))
-			req, err := http.ReadRequest(bufio.NewReader(conn))
-			if err == nil {
-				_, _ = io.Copy(io.Discard, req.Body)
-			}
-		}()
-		d := tls.Dialer{NetDialer: &net.Dialer{Timeout: 2 * time.Second}, Config: &tls.Config{
-			RootCAs: roots, ServerName: "bus.example.test",
-		}}
-		conn, err := d.DialContext(t.Context(), "tcp", listener.Addr().String())
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer func() {
-			_ = conn.Close()
-			<-done
-		}()
-		_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
-		err = relayPartialBoundary(t, conn)
-		if err == nil || err.Error() != "deadline reached without closure while the remaining 63 body bytes were withheld" {
-			t.Fatalf("draining listener should fail the closure check: %v", err)
-		}
-		t.Logf("draining relay failed the boundary check: %s", err)
+		testRelayBoundaryControl(t, true, "deadline reached without closure while the remaining 63 body bytes were withheld")
 	})
+	t.Run("early close control", func(t *testing.T) {
+		testRelayBoundaryControl(t, false, "connection did not stay open before the boundary byte: <nil>")
+	})
+}
+
+func testRelayBoundaryControl(t *testing.T, drain bool, want string) {
+	t.Helper()
+	listener := relayListener(t)
+	pair, ca := testCertificates(t)
+	pem, err := os.ReadFile(ca)
+	roots := x509.NewCertPool()
+	if err != nil || !roots.AppendCertsFromPEM(pem) {
+		t.Fatal("cannot load boundary control CA")
+	}
+	listener = tls.NewListener(listener, &tls.Config{Certificates: []tls.Certificate{pair}})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		conn, err := listener.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		_ = conn.SetDeadline(time.Now().Add(4 * time.Second))
+		req, err := http.ReadRequest(bufio.NewReader(conn))
+		if err == nil && drain {
+			_, _ = io.Copy(io.Discard, req.Body)
+		}
+	}()
+	d := tls.Dialer{NetDialer: &net.Dialer{Timeout: 2 * time.Second}, Config: &tls.Config{
+		RootCAs: roots, ServerName: "bus.example.test",
+	}}
+	conn, err := d.DialContext(t.Context(), "tcp", listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		_ = conn.Close()
+		<-done
+	}()
+	err = relayPartialBoundary(t, conn)
+	if err == nil || err.Error() != want {
+		t.Fatalf("boundary control got %v, want %q", err, want)
+	}
 }
 
 func TestRelayPartialWriteThenReplay(t *testing.T) {
 	p := newRelayProbe(t, false, false)
 	p.arm(t, "partial_write", "")
-	conn := p.rawClient(t)
-	writeRelayRequest(t, conn, 1, "")
-	if _, err := io.WriteString(conn, "x"); err != nil {
-		t.Fatal(err)
-	}
-	if err := readRelayEOF(conn); err != nil || p.commits.Load() != 0 {
+	if err := relayPartialBoundary(t, p.rawClient(t)); err != nil || p.commits.Load() != 0 {
 		t.Fatalf("first attempt did not close without forwarding: %v", err)
 	}
 	res, _ := postRelay(t, p.client(t), t.Context())
@@ -512,6 +588,34 @@ func TestRelayAssertWrongCountFails(t *testing.T) {
 	}
 }
 
+func TestRelayAssertCountsConnectionsWithoutRequests(t *testing.T) {
+	p := newRelayProbe(t, false, false)
+	_ = p.rawClient(t)
+	if err := p.action(t, "relay_reset_count", "{}"); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.action(t, "relay_assert", `{"requests":0,"connections":0}`); err != nil {
+		t.Fatalf("reset should baseline the existing connection: %v", err)
+	}
+	_ = p.rawClient(t)
+	if err := p.action(t, "relay_assert", `{"requests":0}`); err != nil {
+		t.Fatalf("a TLS handshake alone should leave zero decoded requests: %v", err)
+	}
+	err := p.action(t, "relay_assert", `{"requests":0,"connections":0}`)
+	if err == nil || err.Error() != "relay_assert: accepted 1 connections, expected 0" {
+		t.Fatalf("TLS handshake bypassed the no-connection check: %v", err)
+	}
+	if err := p.action(t, "relay_assert", `{"requests":0,"connections":1}`); err != nil {
+		t.Fatal(err)
+	}
+	for _, count := range []string{"-1", "0.5", "null"} {
+		err := p.action(t, "relay_assert", `{"requests":0,"connections":`+count+`}`)
+		if err == nil || err.Error() != "relay_assert: invalid connection count" {
+			t.Errorf("accepted invalid connection count %s: %v", count, err)
+		}
+	}
+}
+
 func TestRelayRejectsInvalidRules(t *testing.T) {
 	p := newRelayProbe(t, false, false)
 	for _, args := range []string{
@@ -543,16 +647,16 @@ func TestRelayPreflight(t *testing.T) {
 					raw = fmt.Sprintf(`{"harness":{"action":%q,"args":{"steps":[%s]}}}`, action, step)
 				}
 				v := &model.Vector{Steps: testSteps(t, "["+raw+"]")}
-				windows := ""
+				windows, darwin := "", ""
 				if name == "signal" {
-					windows = "os:windows"
+					windows, darwin = "os:windows", "os:darwin"
 				}
 				for _, tc := range []struct {
 					mode       Mode
 					goos, want string
 				}{
-					{Managed, "linux", ""}, {Managed, "windows", windows},
-					{External, "linux", "managed-only"}, {External, "windows", "managed-only"},
+					{Managed, "linux", ""}, {Managed, "windows", windows}, {Managed, "darwin", darwin},
+					{External, "linux", "managed-only"}, {External, "windows", "managed-only"}, {External, "darwin", "managed-only"},
 				} {
 					reason, pending := Preflight(nil, v, tc.mode, tc.goos)
 					if reason != tc.want || pending != (tc.want != "") {
@@ -652,6 +756,55 @@ func relayTestBinaries(t *testing.T) (target, runner string) {
 	return target, runner
 }
 
+func TestRelayReplySignalsOnlyOwningCLI(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("relay_reply requires Linux")
+	}
+	target, _ := relayTestBinaries(t)
+	p := newRelayProbe(t, false, false)
+	p.x.cli = target
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	run := func(actor string) (match.CLIResult, error) {
+		return p.x.runCLI(ctx, &model.CLIStep{
+			Actor: actor,
+			Argv: []string{"agent-bus", "send", "--connect", p.addr,
+				"--trust", p.x.vars.storedString("trust_root_file")},
+			Signal: json.RawMessage(`{"name":"SIGKILL","on":"relay_reply"}`),
+		}, "")
+	}
+	p.arm(t, "hold_then_drop", `,"release_after_seconds":4`)
+	type cliOutcome struct {
+		result match.CLIResult
+		err    error
+	}
+	bDone := make(chan cliOutcome, 1)
+	go func() {
+		result, err := run("client-b")
+		bDone <- cliOutcome{result, err}
+	}()
+	deadline := time.Now().Add(3 * time.Second)
+	for p.state.pendingFaults() != 0 {
+		select {
+		case b := <-bDone:
+			t.Fatalf("client B exited before reaching the hold: %+v", b)
+		case <-time.After(10 * time.Millisecond):
+			if time.Now().After(deadline) {
+				t.Fatal("client B did not reach the hold")
+			}
+		}
+	}
+	p.arm(t, "hold_reply", "")
+	a, err := run("client-a")
+	if err != nil || !a.Killed {
+		t.Errorf("client A should receive SIGKILL on its reply: killed=%t err=%v", a.Killed, err)
+	}
+	b := <-bDone
+	if b.result.Killed || b.err == nil || b.err.Error() != "requested CLI signal was not delivered" {
+		t.Errorf("client B received another client's signal: killed=%t err=%v", b.result.Killed, b.err)
+	}
+}
+
 func TestRelayPackage(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("os:windows")
@@ -661,19 +814,25 @@ func TestRelayPackage(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
 	report := Run(ctx, pkg, Options{CLI: target})
-	assertResults(t, report, map[string]string{
+	outcomes := map[string]string{
 		"drop-reply-commits": "passed", "partial-write-then-replay": "passed",
 		"count-unarmed": "passed", "relay-reply-kill": "passed",
 		"drop-reply-claims-success": "failed", "count-wrong": "failed", "count-stuck-zero-control": "failed",
-		"relay-reply-never-held": "failed", "sentinel-redaction": "failed",
-	})
+		"relay-reply-never-held": "failed", "sentinel-redaction": "failed", "armed-rule-unused": "failed",
+	}
 	reasons := map[string]string{
 		"drop-reply-claims-success": "/vectors/1/steps/1: CLI exit code differs",
 		"count-wrong":               "/vectors/4/steps/2: relay_assert: decoded 3 requests, expected 2",
 		"count-stuck-zero-control":  "/vectors/5/steps/2: relay_assert: decoded 3 requests, expected 0",
 		"relay-reply-never-held":    "/vectors/7/steps/1: requested CLI signal was not delivered",
 		"sentinel-redaction":        "/vectors/8/steps/1: string differs (len 8 vs 19)",
+		"armed-rule-unused":         "part cleanup failed",
 	}
+	if runtime.GOOS != "linux" {
+		outcomes["relay-reply-kill"], outcomes["relay-reply-never-held"] = "pending", "pending"
+		reasons["relay-reply-kill"], reasons["relay-reply-never-held"] = "os:"+runtime.GOOS, "os:"+runtime.GOOS
+	}
+	assertResults(t, report, outcomes)
 	for _, result := range report.Results {
 		if want := reasons[result.ID]; want != "" {
 			if result.Reason != want {

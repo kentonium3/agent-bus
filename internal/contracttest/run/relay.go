@@ -31,11 +31,20 @@ type relay struct {
 	cert  *tls.Certificate
 	roots *x509.CertPool
 
-	mu       sync.Mutex
-	rules    []relayRule
-	requests int
-	drops    []relayDrop
-	held     chan struct{}
+	mu               sync.Mutex
+	rules            []relayRule
+	requests         int
+	acceptedBaseline int64
+	armed, completed int
+	drops            []relayDrop
+	held             *relayReply
+}
+
+// Closing ready publishes the connection and the next event in order.
+type relayReply struct {
+	ready         chan struct{}
+	local, remote net.Addr
+	next          *relayReply
 }
 
 type relayDrop struct {
@@ -72,13 +81,16 @@ func init() {
 		if reason := managedOnly(step, mode, goos); reason != "" {
 			return reason
 		}
-		return nonWindows(step, mode, goos)
+		if goos != "linux" {
+			return "os:" + goos
+		}
+		return ""
 	}})
 }
 
 func (x *executor) relayState() *relay {
 	return x.state(relayStateKey, func() any {
-		return &relay{held: make(chan struct{})}
+		return &relay{held: &relayReply{ready: make(chan struct{})}}
 	}).(*relay)
 }
 
@@ -117,6 +129,7 @@ func handleRelayRule(_ context.Context, x *executor, step model.Step, _ []byte, 
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.rules = append(r.rules, rule)
+	r.armed += rule.Times
 	return nil
 }
 
@@ -125,19 +138,40 @@ func handleRelayReset(_ context.Context, x *executor, _ model.Step, _ []byte, _ 
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.requests = 0
+	r.acceptedBaseline = r.accepted.Load()
 	return nil
 }
 
-func handleRelayAssert(_ context.Context, x *executor, step model.Step, _ []byte, _ string) error {
-	var args struct{ Requests *int }
+func handleRelayAssert(ctx context.Context, x *executor, step model.Step, _ []byte, _ string) error {
+	var args struct {
+		Requests    *int
+		Connections json.RawMessage
+	}
 	if json.Unmarshal(step.Harness.Args, &args) != nil || args.Requests == nil || *args.Requests < 0 {
 		return errors.New("relay_assert: invalid request count")
+	}
+	var connections *int64
+	if args.Connections != nil {
+		if json.Unmarshal(args.Connections, &connections) != nil || connections == nil || *connections < 0 {
+			return errors.New("relay_assert: invalid connection count")
+		}
+		// Give the listener time to accept a connection that has already dialed.
+		if *connections == 0 {
+			if err := pause(ctx, 100*time.Millisecond); err != nil {
+				return err
+			}
+		}
 	}
 	r := x.relayState()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.requests != *args.Requests {
 		return fmt.Errorf("relay_assert: decoded %d requests, expected %d", r.requests, *args.Requests)
+	}
+	if connections != nil {
+		if accepted := r.accepted.Load() - r.acceptedBaseline; accepted != *connections {
+			return fmt.Errorf("relay_assert: accepted %d connections, expected %d", accepted, *connections)
+		}
 	}
 	return nil
 }
@@ -161,22 +195,40 @@ func (r *relay) match(req *http.Request) relayRule {
 	return relayRule{}
 }
 
-// Each channel is one reply generation. A snapshot stays readable if a reply
-// arrives before its waiter starts.
 func (r *relay) replyGeneration() <-chan struct{} {
+	return r.replyCursor().ready
+}
+
+func (r *relay) replyCursor() *relayReply {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.held
 }
 
-func (r *relay) replyHeld(req *http.Request, dropped bool) {
+func (r *relay) replyHeld(client net.Conn, req *http.Request, dropped bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.completed++
 	if dropped {
 		r.drops = append(r.drops, relayDrop{req.Method, req.URL.Path, len(r.drops) + 1})
 	}
-	close(r.held)
-	r.held = make(chan struct{})
+	event := r.held
+	event.local, event.remote = client.LocalAddr(), client.RemoteAddr()
+	r.held = &relayReply{ready: make(chan struct{})}
+	event.next = r.held
+	close(event.ready)
+}
+
+func (r *relay) completeFault() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.completed++
+}
+
+func (r *relay) pendingFaults() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.armed - r.completed
 }
 
 // droppedReplies exposes per-vector drop evidence without payloads for conformance tests.
@@ -208,11 +260,15 @@ func (x *executor) startManagedRelay(listener net.Listener) {
 		}
 	}()
 	x.cleanup(func() error {
+		var err error
+		if pending := r.pendingFaults(); x.ctx.Err() == nil && pending > 0 {
+			err = fmt.Errorf("relay: %d armed faults did not complete", pending)
+		}
 		cancel()
 		_ = listener.Close()
 		<-acceptDone
 		r.active.Wait()
-		return nil
+		return err
 	})
 }
 
@@ -285,13 +341,20 @@ func (r *relay) serve(ctx context.Context, x *executor, client net.Conn) {
 		rule := r.match(req)
 		switch rule.Mode {
 		case "partial_write":
-			readRelayPrefix(req.Body, *rule.AfterBytes)
+			if readRelayPrefix(req.Body, *rule.AfterBytes) {
+				r.completeFault()
+			}
 			return
 		case "hold_then_drop":
+			r.completeFault()
 			_ = pause(ctx, rule.delay)
 			return
 		case "respond":
-			if !drainRelayBody(req.Body) || rule.Response.write(client, req) != nil || req.Close {
+			if !drainRelayBody(req.Body) || rule.Response.write(client, req) != nil {
+				return
+			}
+			r.completeFault()
+			if req.Close {
 				return
 			}
 			continue
@@ -323,7 +386,7 @@ func (r *relay) serve(ctx context.Context, x *executor, client net.Conn) {
 			}
 			switch rule.Mode {
 			case "drop_reply", "hold_reply":
-				r.replyHeld(req, rule.Mode == "drop_reply")
+				r.replyHeld(client, req, rule.Mode == "drop_reply")
 				if rule.Mode == "hold_reply" {
 					_, _ = io.Copy(io.Discard, reader)
 				}
@@ -332,6 +395,7 @@ func (r *relay) serve(ctx context.Context, x *executor, client net.Conn) {
 				if rule.Response.write(client, req) != nil {
 					return
 				}
+				r.completeFault()
 			}
 		}
 		if req.Close || reply.Close {
@@ -345,15 +409,16 @@ func drainRelayBody(body io.ReadCloser) bool {
 	return body.Close() == nil && err == nil
 }
 
-func readRelayPrefix(body io.Reader, n int64) {
+func readRelayPrefix(body io.Reader, n int64) bool {
 	var buf [4096]byte
 	for n > 0 {
 		size := min(n, int64(len(buf)))
 		if _, err := io.ReadFull(body, buf[:size]); err != nil {
-			return
+			return false
 		}
 		n -= size
 	}
+	return true
 }
 
 func (response relayResponse) valid() bool {
