@@ -82,7 +82,8 @@ func useShapeExamples(t *testing.T, steps []any) {
 	t.Helper()
 	root := t.TempDir()
 	contracts := filepath.Join(root, "docs", "design", "slice-1-contracts")
-	if err := os.MkdirAll(filepath.Join(contracts, "vectors"), 0700); err != nil {
+	fixtures := filepath.Join(contracts, "vectors", "fixtures")
+	if err := os.MkdirAll(fixtures, 0700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.CopyFS(filepath.Join(contracts, "schemas"), os.DirFS("../../docs/design/slice-1-contracts/schemas")); err != nil {
@@ -92,12 +93,14 @@ func useShapeExamples(t *testing.T, steps []any) {
 		t.Fatal(err)
 	}
 	fixture := map[string]any{"fixture": "wp04-shapes", "steps": steps}
-	if err := os.WriteFile(filepath.Join(contracts, "vectors", "examples.json"), marshal(t, fixture), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(fixtures, "examples.json"), marshal(t, fixture), 0600); err != nil {
 		t.Fatal(err)
 	}
 	t.Chdir(root)
 }
 
 func shapeExample(schema string, body any) any {
-	return map[string]any{"expect": map[string]any{"schema": schema, "body": body}}
+	return map[string]any{"store": map[string]any{"records": []map[string]any{
+		{"schema": schema, "body": body},
+	}}}
 }

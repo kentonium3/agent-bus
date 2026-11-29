@@ -2,6 +2,8 @@ package shapetest
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"reflect"
 	"regexp"
 	"strings"
@@ -60,10 +62,42 @@ func TestAssertMatchesIn(t *testing.T) {
 	AssertMatchesIn(t, "slice-5-contracts", shape, "urn:agent-bus:contract:op.identity.issue.request:1")
 
 	r := &recorder{TB: t}
-	AssertMatchesIn(r, "slice-5-contracts", shape, "urn:agent-bus:contract:op.identity.issue.response:1")
+	AssertMatchesIn(r, "slice-5-contracts", shape, "urn:agent-bus:contract:op.example.absent.response:1")
 	if len(r.messages) != 1 || !strings.Contains(r.messages[0], "no local schema") {
 		t.Errorf("wanted a package-local lookup, got %v", r.messages)
 	}
+}
+
+func TestAssertMatchesInWithoutCatalogueOrIndex(t *testing.T) {
+	const pkg = "test-contracts"
+	const schemaID = "urn:agent-bus:contract:test:1"
+	root := t.TempDir()
+	dir := filepath.Join(root, "docs", "design", pkg)
+	write := func(path, body string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(filepath.Join(root, "go.mod"), "module example.test/shapetest\n")
+	write(filepath.Join(dir, "schemas", "test.schema.json"), `{"$id":"`+schemaID+`","type":"object","additionalProperties":false}`)
+	write(filepath.Join(dir, "vectors", "fixtures", "test.json"), `{"fixture":"test","steps":[{"store":{"records":[{"schema":"`+schemaID+`","body":{}}]}}]}`)
+	t.Chdir(root)
+	shape := &contract.Shape{Kind: contract.ObjectKind}
+	t.Run("missing metadata", func(t *testing.T) {
+		AssertMatchesIn(t, pkg, shape, schemaID)
+	})
+	write(filepath.Join(dir, "schemas", "broken.schema.json"), `{`)
+	t.Run("broken schema", func(t *testing.T) {
+		r := &recorder{TB: t}
+		AssertMatchesIn(r, pkg, shape, schemaID)
+		if len(r.messages) != 1 || !strings.Contains(r.messages[0], "loading contracts: {File:schemas/broken.schema.json") || !strings.Contains(r.messages[0], "Message:invalid JSON") {
+			t.Fatalf("wanted a broken schema load error, got %v", r.messages)
+		}
+	})
 }
 
 func TestAssertMatchesInRejectsInvalidPackage(t *testing.T) {

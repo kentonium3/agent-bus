@@ -280,7 +280,14 @@ func (x *executor) runStep(ctx context.Context, step model.Step, original []byte
 		return errors.New("invalid step JSON")
 	}
 	bindings := &stepBindings{vars: &x.vars}
-	doc, err = match.Substitute(doc, step.Subst, bindings)
+	subst := step.Subst
+	if step.StoreWrite != nil {
+		subst, err = x.storeWriteSubst(subst)
+		if err != nil {
+			return err
+		}
+	}
+	doc, err = match.Substitute(doc, subst, bindings)
 	if err != nil {
 		return bindings.matcherError(err)
 	}

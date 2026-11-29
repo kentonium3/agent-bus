@@ -186,6 +186,7 @@ func TestReadFrozenIDsRejects(t *testing.T) {
 		{"duplicate", "a\na\n", "line 2: duplicate vector id"},
 		{"duplicate-across-blocks", "a\n# slice 5\na\n", "line 3: duplicate vector id"},
 		{"unsorted", "b\na\n", "line 2: vector id \"a\" is out of order"},
+		{"unsorted-in-slice-5", "z\n# slice 5\nb\na\n", "line 4: vector id \"a\" is out of order"},
 		{"blank", "a\n\n", "line 2: blank vector id"},
 		{"trailing-space", "a\nb \n", "line 2: surrounding whitespace"},
 	} {

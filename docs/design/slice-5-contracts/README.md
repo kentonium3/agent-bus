@@ -7,19 +7,19 @@ the complete package without `--deferred`.
 
 - [Layout](#layout)
 - [Harness and matching rules](#harness-and-matching-rules)
-- [Snapshots](#snapshots)
+- [Base package](#base-package)
 - [Offline validation](#offline-validation)
 
 ## Layout
 
 | Path | Holds |
 |---|---|
-| [`catalogue.json`](catalogue.json) | The slice-5 subset of the slice-1 catalogue with 22 result codes and the warning asserted by the team fixture. |
+| [`catalogue.json`](catalogue.json) | Slice-5 catalogue additions. All current codes and warnings come from the base package. |
+| [`package.json`](package.json) | The base package and the vector schema extension. |
 | [`surfaces.md`](surfaces.md) | Status, the status page, telemetry, retention, snapshot, restore, compaction and migration reporting. |
 | [`contract-tests.md`](contract-tests.md) | The frozen index of 71 vectors in 7 suites, with an owner WP per suite. |
-| [`schemas/`](schemas/) | 47 schemas in the complete package. The 35 shared schemas include the vector schema adapted for slice 5. The other 12 specify slice-5 operations and local files. |
+| [`schemas/`](schemas/) | 13 local schemas. Twelve specify slice-5 operations and local files, and one extends the base vector schema. |
 | [`vectors/`](vectors/) | 71 vectors in 7 suites named `status`, `logs`, `snapshot`, `restore`, `compact`, `migrate-report` and `retention`. |
-| [`vectors/fixtures/`](vectors/fixtures/) | 4 setup fixtures named `root`, `project`, `team` and `team_cli`. |
 
 ## Harness and matching rules
 
@@ -30,22 +30,19 @@ The [slice-5 harness actions](surfaces.md#harness-actions-slice-5) extend the
 local vector schema. The [slice-1 coverage rules](../slice-1-contracts/README.md#coverage-rules)
 apply within this package.
 
-## Snapshots
+## Base package
 
-The shared schemas in this package are verbatim copies of the slice-1 files
-at `8df45d9f`, except for the slice-5 additions to the copied
-`schemas/vector.schema.json`. Slice-5 operation and local-file schemas are
-defined here. Each package loads its own schemas, so the shared schema ids
-can occur in both packages.
+The `base` in [`package.json`](package.json) names the slice-1 contract
+package relative to this directory. The loader inherits schemas by `$id`,
+catalogue entries by code, and fixtures by name. The vectors use the
+inherited `root`, `project`, `team`, and `team_cli` fixtures directly.
 
-Borrowed response schemas are omitted because the coverage gate would
-require vectors for every code of each borrowed operation. A borrowed
-operation's step uses `urn:agent-bus:contract:envelope:1` for `expect.schema`
-and still asserts its expected body. The four fixtures are slice-1 copies
-from the same revision with only this `expect.schema` substitution.
-
-The second mission to merge reconciles these snapshots with slice 2's
-in-place edits.
+A local declaration that duplicates an inherited identifier is a load error.
+The `extends_schemas` list permits the vector schema to replace the inherited
+schema under its existing `$id`. The local vector schema adds the five
+slice-5 harness actions. Coverage for inherited catalogue entries and response
+schemas is checked in their declaring package. Each package validates its own
+suite and index.
 
 ## Offline validation
 

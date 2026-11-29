@@ -72,7 +72,7 @@ func assertShapesWithExamples(t *testing.T, examples ...shapeExample) {
 	dest := filepath.Join(root, "docs", "design", "slice-1-contracts")
 	mustOK(t, os.WriteFile(filepath.Join(root, "go.mod"), []byte("module example.test/storage-fixture\n"), 0600))
 	mustOK(t, os.CopyFS(filepath.Join(dest, "schemas"), os.DirFS(source)))
-	vectors := filepath.Join(dest, "vectors")
+	vectors := filepath.Join(dest, "vectors", "fixtures")
 	mustOK(t, os.MkdirAll(vectors, 0700))
 
 	type exampleRecord struct {
