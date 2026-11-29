@@ -1,0 +1,27 @@
+# Quickstart: Slice 2 join and governance complete
+
+Checks a reviewer runs from the repository root (`<repo>/`).
+
+```
+go vet ./...
+go test ./...
+go run ./cmd/contract-test validate docs/design/slice-1-contracts
+go test ./internal/contracttest/gates -run TestFrozenVectorIDs
+go build -o bin/agent-bus ./cmd/agent-bus
+go run ./internal/buildgate/vectorgate --bin bin/agent-bus --select all-ci docs/design/slice-1-contracts
+go test -count=1 -run TestSizeGate ./internal/buildgate
+go run ./cmd/hygiene
+```
+
+Scenario walk (managed target, placeholders only):
+
+1. Operator creates a project and publishes revision 1; a worker joins from an unmapped clone,
+   sees `choosing_workspace`, chooses "map this clone"; the operator approves; the worker
+   acknowledges and has a session.
+2. Operator plans and publishes revision 2. The worker's `message send` is
+   `acknowledgement_required`; its `message read` shows `instruction_changed`; it runs
+   `governance inspect`, then `governance acknowledge`, and the send succeeds.
+3. A lead offers a role to an available agent; the agent declines; a later intent is
+   cancelled with `session cancel`.
+4. With the server stopped, `agent-bus controller migrate` on a format-1 root makes a snapshot
+   and leaves a format-2 store whose pending delivery is still pending.
