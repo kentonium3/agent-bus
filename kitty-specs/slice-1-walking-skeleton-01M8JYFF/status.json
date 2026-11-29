@@ -155,6 +155,9 @@
       "last_event_id": "01M8KBT30HE3V56N7HFZZ3A7G5",
       "last_transition_at": "2026-11-29T09:57:33.329625+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "Join flow, acknowledge guards, mint, rejoin, intent deadline; 760 prod lines; vet/gofmt/go test ./... exit 0 (loopback outside sandbox)"
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 780394,
