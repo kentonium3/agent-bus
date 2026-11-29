@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -27,6 +28,11 @@ const (
 var hexDigest = regexp.MustCompile(`(?i)[a-f0-9]{64}`)
 
 func controllerFixture(t *testing.T) (*storage.Store, *Service) {
+	t.Helper()
+	return controllerFixtureWithExtraMessages(t, 0)
+}
+
+func controllerFixtureWithExtraMessages(t *testing.T, extraMessages int) (*storage.Store, *Service) {
 	t.Helper()
 	families := Families()
 	for _, entry := range statusContractFamilies() {
@@ -71,6 +77,13 @@ func controllerFixture(t *testing.T) (*storage.Store, *Service) {
 			record := map[string]any{"id": id, "body": statusMessageBody, "hash": strings.Repeat("a", 64),
 				"bearer": statusBearer, "root": root}
 			if err := messaging.PutRecord("messages", []any{uint64(i + 1)}, record); err != nil {
+				return err
+			}
+		}
+		for i := range extraMessages {
+			sequence := uint64(i + 4)
+			record := map[string]any{"id": fmt.Sprintf("message-%d", sequence)}
+			if err := messaging.PutRecord("messages", []any{sequence}, record); err != nil {
 				return err
 			}
 		}
@@ -215,6 +228,21 @@ func TestControllerStatus(t *testing.T) {
 	}
 }
 
+func TestControllerStatusDefaultLimit(t *testing.T) {
+	store, service := controllerFixtureWithExtraMessages(t, 99)
+
+	first := readControllerStatus(t, store, service, StatusQuery{Family: statusMessages})
+	if first.Records == nil || len(first.Records.Items) != 100 ||
+		first.Records.Next == nil || *first.Records.Next != "message-101" {
+		t.Fatal("default page must contain 100 public records and a continuation")
+	}
+	second := readControllerStatus(t, store, service, StatusQuery{Family: statusMessages, After: *first.Records.Next})
+	if second.Records == nil || len(second.Records.Items) != 1 ||
+		second.Records.Items[0].ID != "message-102" || second.Records.Next != nil {
+		t.Error("incorrect terminal page with default limit")
+	}
+}
+
 func TestControllerStatusRefusals(t *testing.T) {
 	store, service := controllerFixture(t)
 	for _, tt := range []struct {
@@ -225,7 +253,12 @@ func TestControllerStatusRefusals(t *testing.T) {
 		{StatusQuery{Family: "messaging/message_ids", Limit: 1}, contract.CodeRequestInvalid, map[string]any{"member": "family"}},
 		{StatusQuery{Family: "storage/retry_keys", Limit: 1}, contract.CodeRequestInvalid, map[string]any{"member": "family"}},
 		{StatusQuery{Family: "status/unknown", Limit: 1}, contract.CodeNotFound, nil},
-		{StatusQuery{Family: statusMessages}, contract.CodeRequestInvalid, nil},
+		{StatusQuery{Family: "messaging/inbox"}, contract.CodeRequestInvalid, map[string]any{"member": "family"}},
+		{StatusQuery{Family: "storage/retry_keys"}, contract.CodeRequestInvalid, map[string]any{"member": "family"}},
+		{StatusQuery{Family: "status/unknown"}, contract.CodeNotFound, nil},
+		{StatusQuery{Family: "messaging/message_ids", Limit: 101}, contract.CodeRequestInvalid, map[string]any{"member": "family"}},
+		{StatusQuery{Family: "status/unknown", Limit: -1}, contract.CodeNotFound, nil},
+		{StatusQuery{Family: statusMessages, Limit: -1}, contract.CodeRequestInvalid, nil},
 		{StatusQuery{Family: statusMessages, Limit: 101}, contract.CodeRequestInvalid, nil},
 		{StatusQuery{Family: statusMessages, Limit: 1, After: "missing"}, contract.CodeRequestInvalid, nil},
 		{StatusQuery{After: "missing"}, contract.CodeRequestInvalid, nil},

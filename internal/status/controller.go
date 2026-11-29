@@ -46,11 +46,10 @@ var familyReads = map[string]string{
 }
 
 // Status projects the supplied read transaction and the in-memory service state.
+// Limit 0 means absent and defaults to 100. The caller must validate the request
+// against the controller.status schema before calling Status.
 func (s *Service) Status(tx *storage.Tx, now time.Time, q StatusQuery) (data StatusData, err error) {
 	if q.Family != "" {
-		if q.Limit < 1 || q.Limit > 100 {
-			return StatusData{}, contract.Refuse(contract.CodeRequestInvalid)
-		}
 		data.Records, err = statusRecords(tx, q)
 		if err != nil {
 			return StatusData{}, err
@@ -176,18 +175,25 @@ func publicStatusID(family, id string) bool {
 }
 
 func statusRecords(tx *storage.Tx, q StatusQuery) (*StatusRecords, error) {
-	if q.After != "" && !publicStatusID(q.Family, q.After) {
-		return nil, contract.Refuse(contract.CodeRequestInvalid)
+	if q.Limit == 0 {
+		q.Limit = 100
 	}
-	result := &StatusRecords{Items: make([]StatusRecord, 0, q.Limit)}
-	for after := q.After; ; {
-		page, err := tx.InspectRecords(q.Family, after, min(q.Limit+1, 100))
+	invalidPage := q.Limit < 0 || q.Limit > 100 || (q.After != "" && !publicStatusID(q.Family, q.After))
+	after, limit := "", 1
+	result := &StatusRecords{}
+	if !invalidPage {
+		after, limit = q.After, min(q.Limit+1, 100)
+		result.Items = make([]StatusRecord, 0, q.Limit)
+	}
+	for {
+		// Probe from the beginning on invalid pagination so family refusals take precedence.
+		page, err := tx.InspectRecords(q.Family, after, limit)
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
 			return nil, contract.Refuse(contract.CodeNotFound)
 		case errors.Is(err, storage.ErrNotListable):
 			return nil, contract.Refuse(contract.CodeRequestInvalid).WithData(map[string]any{"member": "family"})
-		case errors.Is(err, storage.ErrUnknownCursor):
+		case invalidPage || errors.Is(err, storage.ErrUnknownCursor):
 			return nil, contract.Refuse(contract.CodeRequestInvalid)
 		case err != nil:
 			return nil, err
