@@ -1,7 +1,7 @@
 {
-  "event_count": 11,
-  "last_event_id": "01M8K3XAX56KX3QCMFMNZ68XTJ",
-  "materialized_at": "2026-11-29T07:39:31.109748+00:00",
+  "event_count": 12,
+  "last_event_id": "01M8K3XBJ3ZB5WTMAXDGXDM7K2",
+  "materialized_at": "2026-11-29T07:39:31.779445+00:00",
   "mission_number": "",
   "mission_slug": "slice-1-walking-skeleton-01M8JYFF",
   "mission_type": "software-dev",
@@ -15,7 +15,7 @@
     "for_review": 0,
     "in_progress": 0,
     "in_review": 0,
-    "planned": 11
+    "planned": 12
   },
   "work_packages": {
     "WP01": {
@@ -94,6 +94,13 @@
       "lane": "planned",
       "last_event_id": "01M8K3XAX56KX3QCMFMNZ68XTJ",
       "last_transition_at": "2026-11-29T07:39:31.109748+00:00"
+    },
+    "WP12": {
+      "actor": "finalize-tasks",
+      "force_count": 0,
+      "lane": "planned",
+      "last_event_id": "01M8K3XBJ3ZB5WTMAXDGXDM7K2",
+      "last_transition_at": "2026-11-29T07:39:31.779445+00:00"
     }
   }
 }
