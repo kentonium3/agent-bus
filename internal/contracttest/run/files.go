@@ -119,7 +119,12 @@ func (x *executor) workspaceChmod(relative string, mode os.FileMode) error {
 	return file.Chmod(mode)
 }
 
-func (x *executor) readAttempt(actor, into string, expectState *string) error {
+func (x *executor) readAttempt(raw []byte) error {
+	var args harnessArgs
+	if len(raw) != 0 && json.Unmarshal(raw, &args) != nil {
+		return errors.New("invalid harness arguments")
+	}
+	actor, into, expectState := args.Actor, args.Into, args.ExpectState
 	dirs, err := x.actor(actor)
 	if err != nil {
 		return err
