@@ -10,17 +10,17 @@ record to its owner package, the code that writes it, and the WP that builds it.
 
 | Bucket / family | Owner package | Written by (operation or rule) | WP |
 |---|---|---|---|
-| `storage/meta` | `storage` | `controller configure` (create); every write transaction (generation) | WP03 |
+| `storage/meta` | `storage` | `controller configure` (create, generation 1, with the operator credential; round 1 #1); every write transaction (generation) | WP03, WP13 |
 | `storage/migrations` | `storage` | none in slice 1 (shape only, for strict reopen) | WP03 |
 | `storage/retry_keys` | `storage` (written inside the owner's transaction by `api`) | every keyed write; replays (`replays`) | WP03, WP10 |
-| `identity/credentials`, `credential_by_hash` | `identity` | `controller configure` (operator), `identity.register` (base), `governance.acknowledge` mint and continuity rejoin (session, through `membership.Credentials`), revocations | WP04 |
+| `identity/credentials`, `credential_by_hash` | `identity` | `controller configure` (operator, in the store's first transaction), `identity.register` (base), `governance.acknowledge` mint and continuity rejoin (session, through `membership.Credentials`), revocations | WP04 |
 | `identity/registration_keys` | `identity` | `identity.issue`, `identity.register` (`uses`), `identity.revoke` | WP04 |
 | `governance/projects` | `governance` | `project.configure` create | WP04 |
 | `governance/roles`, `policies`, `policy_current` | `governance` | `governance.publish` | WP04 |
 | `governance/approvals` | `governance` | `project.configure` approve_intent; consumed at mint (`Policies.ConsumeApproval`) | WP04 |
 | `membership/agents` | `membership` | `identity.register`, through `identity.Agents` (note 1) | WP05 |
 | `membership/join_intents` | `membership` | `session.join`, `governance.acknowledge`, `project.configure` approve (through `governance.Intents`), rule `intent_deadline` | WP05 |
-| `membership/sessions`, `session_by_conversation` | `membership` | mint, rejoin, refresh, renewal, leave, remove, revoke by agent, rules `session_lease`, `retirement`, `session_lease_floor`, `last_notified_at` (through `status.Notified`) | WP05, WP06 |
+| `membership/sessions`, `session_by_conversation` | `membership` | mint, rejoin, refresh, renewal, presence (`SetPresence` from work begin and finish), leave, remove, revoke by agent, rules `session_lease`, `retirement`, `session_lease_floor`. The record has no `last_notified_at` or `idle_since` member (revised 2026-11-29, round 1 #10): see Derived values | WP05, WP06 |
 | `membership/acknowledgements` | `membership` | mint | WP05 |
 | `membership/seats` | `membership` | none (slice-4 seam; shape only) | WP05 |
 | `membership/deadlines` | `membership` | every lease renewal, floor, mint, gone (retirement entry), intent create | WP05, WP06 |
@@ -29,7 +29,7 @@ record to its owner package, the code that writes it, and the WP that builds it.
 | `messaging/cursors` | `messaging` | `message.ack` with a cursor | WP07 |
 | `messaging/obligations` | `messaging` | `work.assign`, `work.finish`, `work.cancel` | WP08 |
 | `messaging/deadlines` | `messaging` | `work.assign` (`not_begun`); removed at begin or cancel | WP08 |
-| `manager/alerts` | `manager` | `StallHook.Stalled` (`delivery_stalled`), rule `not_begun`, lead arrival (`message` set when published) | WP09 |
+| `manager/alerts` | `manager` | `StallHook.Stalled` (`delivery_stalled`), rule `not_begun`, published at the end of the transaction to the lead live at the transition time; lead arrival (`message` set when published) | WP09 |
 | `status/observations` | `status` | `observation.report` | WP09 |
 | `status/counters` | `status` | none (slice 5; shape only) | WP09 |
 
@@ -40,7 +40,17 @@ record is `membership`'s, so `identity` calls `membership` through a consumer in
 others.
 
 Every family registers its shape with `storage` (`Families()`), so strict reopen decodes every
-record of every family, including the reserved ones.
+record of every family, including the reserved ones. Families are declared `Record` (common
+fields stamped by `PutRecord`) or `Index` (`PutIndex` writes exactly `{"schema_version": 1}` or
+`{"schema_version": 1, "target": <value>}`): the deadline, inbox, `credential_by_hash`,
+`session_by_conversation`, `message_ids` and `policy_current` families are indexes (round 1 #1).
+
+## Derived values (not stored on the session record)
+
+| Value | Source | Owner of the projection |
+|---|---|---|
+| Session `last_notified_at` | `received_at` of the session's accepted `wake_notification` observation in `status/observations` | `membership` session views, through `Notifications.LastNotified` |
+| Roster `idle_since` | interim: in memory, set at each transition to idle, seeded at startup from idle sessions' `updated_at`; CR-4 proposes a stored member | `membership`, through `Sessions.IdleSince` |
 
 ## Machine files
 
@@ -49,10 +59,11 @@ record of every family, including the reserved ones.
 | `<root>/endpoint.json` | `local.endpoint:1` | `install` | `controller configure`; read by `api` (`controller run`) and `cli` (`--root`) |
 | `<root>/operator.bearer`, `trust-root.crt`, `tls-server.crt`, `tls-server.private` | (files) | `install` | `controller configure` |
 | `$XDG_CONFIG_HOME/agent-bus/client.json` | `local.client-config:1` | `cli` (format); written by `install configure` through `cli.Local` | WP11, WP13 |
-| `$XDG_CONFIG_HOME/agent-bus/bearers.json` (+ `bearers.json.lock`, N4) | `local.bearer-store:1` | `cli` | WP11, WP12; `install configure` copies the operator bearer through `cli.Local` |
+| `$XDG_CONFIG_HOME/agent-bus/bearers.json` (+ `bearers.json.lock`, N4) | `local.bearer-store:1` | `cli` | WP11, WP12; `install configure` copies the operator bearer through `cli.Local` (WP13) |
 | `$XDG_STATE_HOME/agent-bus/attempts/<ref>.json` | `local.attempt:1` | `cli` | WP12 |
-| `$XDG_STATE_HOME/agent-bus/channel/<C>.nonce` | (one line) | `cli` writes candidates; `wake` reads and deletes | WP12, WP13 |
-| per-conversation MCP config (`--wake-config F`) | `local.wake-config:1` | `install` | WP13 |
+| `$XDG_STATE_HOME/agent-bus/channel/<C>.nonce` | (one line) | `cli` writes candidates; `wake` reads and deletes | WP12, WP14 |
+| `$XDG_STATE_HOME/agent-bus/policy/<C>.json` (CR-3 interim) | the role policy's `expiry` object | `cli` writes on a verified join carrying `policy`; `wake` reads on reconnect | WP12, WP14 |
+| per-conversation MCP config (`--wake-config F`) | `local.wake-config:1` | `install` (an invalid existing file refused before any write) | WP13 |
 
 ## In-memory state (never persisted)
 

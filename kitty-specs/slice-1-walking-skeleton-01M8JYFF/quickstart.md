@@ -15,12 +15,16 @@ go test -v -run TestSizeGate ./internal/buildgate
 # Offline validation of the frozen package (criterion 1)
 go run ./cmd/contract-test validate docs/design/slice-1-contracts
 
-# Every CI vector against the binary: the runner starts a fresh server per vector (criterion 2)
-go run ./cmd/contract-test run --cli bin/agent-bus docs/design/slice-1-contracts
+# The 209 CI vectors against the binary, product failures reported apart from harness gaps
+# (criterion 2; revised 2026-11-29, post-plan round 1 #16). Exit 1 only on a product failure.
+go run ./internal/buildgate/vectorgate --bin bin/agent-bus --select all-ci docs/design/slice-1-contracts
+
+# First integrated path only (vectors with no CLI step of their own)
+go run ./internal/buildgate/vectorgate --bin bin/agent-bus --select http-only docs/design/slice-1-contracts
 
 # Linked modules (criterion 3): exactly go.etcd.io/bbolt and golang.org/x/sys
 go version -m bin/agent-bus
 
-# Live-check runbook, dry run (criterion 5; the orchestrator runs it for real)
+# Live-check runbook, dry run only (criterion 5 needs the orchestrator's real run with --guard evidence)
 sh scripts/live-check.sh --dry-run --bin bin/agent-bus --root <empty-dir> --hat <hat> --port <free-port>
 ```

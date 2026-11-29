@@ -12,14 +12,19 @@ the lead's rulings of 2026-11-29 (the sweep-timing seam; no fake terminal in sli
   conversations it serves: one lead and one worker. The contract-test runner, pointed at the built
   binary, is the acceptance actor.
 - **Trigger.** The slice-1 contract package `docs/design/slice-1-contracts/` is frozen (213 vectors,
-  37 catalogue codes plus 5 warning codes, 144 schemas). Nothing implements it yet: `agent-bus` is a
+  37 catalogue codes plus 5 warning codes, 125 schema files; corrected 2026-11-29 from 144,
+  post-plan round 1 #17). Nothing implements it yet: `agent-bus` is a
   placeholder that prints a version.
 - **Outcome.** One binary, `agent-bus`, that serves the 28 slice-1 server operations of the
   Transport table over HTTPS from one embedded store, implements the local operations
   (`controller.configure`, `controller.run`, `install.configure`) and the wake channel
   `agent-bus attach`, answers unresolved input (`cli.unresolved`, `http.unresolved`), and exposes
-  every CLI command of the package. The 7 headless-launch operations of the slice plan's original
-  35 (`seat.*`, `wake.handover_*`) answer `unsupported` if a slice-1 path reaches them (K-01). Every
+  every CLI command of the package. The slice plan's historical count of 41 is 28 HTTP
+  operations, 4 local paths (`controller.configure`, `controller.run`, `install.configure` and
+  `attach`), 2 unresolved-input operations and 7 operations deferred to slice 4 (`seat.*`,
+  `wake.handover_*`; K-01). The deferred operations have no slice-1 route or command: their paths
+  stay unresolved, and `unsupported` is answered at the documented seams (a `launch_id` on a join,
+  a non-slice-1 adapter). (Corrected 2026-11-29, post-plan round 1 #17.) Every
   CI vector passes through the contract-test runner pointed at the binary.
 - **Invariant.** The binary behaves exactly as the frozen package says. Every result is the one
   envelope with a catalogue code and its fixed next step. One writer owns each record. No surface
@@ -185,10 +190,10 @@ violation.
 | FR-013 | CLI | As a user, I want the CLI grammar, every command of the CLI table, bearer selection, prospective secrets, attempts, retry-key files, destructive-command confirmation, connection and bearer binding, the client response deadline, `--root` and exit codes as surfaces.md states. | High | Open | [build] | no — `cli`, `cli-join`, `cli-recovery` vectors |
 | FR-014 | Local operations | As an operator, I want `controller configure`, `controller run` (strict reopen: `migration_required`, `record_corrupt`, `busy`) and `install configure` (account-only and per-conversation forms, provider floor, provisioning tuple). | High | Open | [build] | no — `cli-local`, `store-reopen` vectors |
 | FR-015 | Wake channel | As a provider, I want `agent-bus attach` as an MCP stdio server: handshake, the three session paths, instructions and nonce confirmation, heartbeat and readiness, wake hints, exit codes. | High | Open | [build] | no — `cli-attach` vectors (pending until the harness's fake provider lands) and attach unit tests |
-| FR-016 | Seams and unsupported paths | As a maintainer, I want the five seams (provider adapter, lifecycle backend, governance source, credential issuer, storage engine) as interfaces with one slice-1 implementation each; any other adapter, and any `seat.*` or `wake.handover_*` path, answers `unsupported`. | Medium | Open | [build] | no — a unit test asserts `unsupported` for a non-Claude provider and a seat operation |
+| FR-016 | Seams and unsupported paths | As a maintainer, I want the five seams (provider adapter, lifecycle backend, governance source, credential issuer, storage engine) as interfaces with one slice-1 implementation each; any other adapter, and a `launch_id` on a join, answers `unsupported`; deferred `seat.*` and `wake.handover_*` operations have no route and stay unresolved (amended 2026-11-29, round 1 #17). | Medium | Open | [build] | no — unit tests assert `unsupported` for a non-Claude provider and a join with `launch_id`, and `not_found` for a seat path |
 | FR-017 | N1 decision | As a maintainer, I want the request-time stall alert decision implemented and documented in the PR. | Medium | Open | [build] | no — a unit test asserts the alert record after a refused request that stalled a claim |
 | FR-018 | N4 lock mode | As an operator, I want `bearers.json.lock` created owner-only (0600 on POSIX; the platform owner-only rule on Windows), and the rule documented. | Medium | Open | [build] | no — a unit test checks the created lock file's mode |
-| FR-019 | N6 live-session join | As a user, I want a `session join` made while the conversation's session is still live to tell me why it was refused and how to proceed, without changing a frozen vector or the catalogue. | Medium | Open | [build] | no — a CLI unit test asserts the stderr guidance and the unchanged envelope |
+| FR-019 | N6 live-session join | As a user, I want a `session join` made while the conversation's session is still live to tell me why it was refused and how to proceed. Amended 2026-11-29 (lead took CR-1): the step-3 `state_conflict` carries the next-step command `agent-bus session leave --conversation <C>`, and the CLI's stderr line is kept for the session-bearer `forbidden` path when status confirms the exact stored session is live. | Medium | Open | [build] | no — the updated `join-one-live-session` vector asserts the command; a CLI unit test asserts the stderr line only for a confirmed live session |
 | FR-020 | Mission state stays opaque | As the program, I want no slice-1 surface to store or interpret mission state: `work_ref` is stored and returned as an opaque string. | High | Open | [ratchet] | yes — paired positive control: a unit test round-trips an arbitrary `work_ref` byte-for-byte |
 | FR-021 | Live-check runbook | As the orchestrator, I want a generic runbook script that, on a given bus root, hat and free port, configures a bus, joins a lead and a worker, sends and reads, and touches no other root, port or file. | Medium | Open | [build] | no — the script exists and its dry run lists the steps |
 
@@ -209,7 +214,7 @@ violation.
 | ID | Title | Constraint | Category | Priority | Status |
 |----|-------|------------|----------|----------|--------|
 | C-001 | Public repository | No machine, host or account names, private repo names, personal paths, emails, session ids, IPs or secrets in any file, WP or PR text. | Regulatory | High | Open |
-| C-002 | Frozen contracts | `docs/design/` is not edited. A needed schema, catalogue or vector change is a numbered change request, and the mission stops for the lead's approval. | Technical | High | Open |
+| C-002 | Frozen contracts | `docs/design/` is not edited. A needed schema, catalogue or vector change is a numbered change request, and the mission stops for the lead's approval. Approved changes (CR-1 and CR-2, 2026-11-29) are applied by one named WP and recorded in a new freeze.md section. | Technical | High | Open |
 | C-003 | Out of scope | No headless launch, seats, handover or fake terminal; no slices 2, 3, 5, 6; no cutover; no edits to `cmd/contract-test` or `internal/contracttest`. | Business | High | Open |
 | C-004 | Toolchain | Go via `GOTOOLCHAIN=go1.27.4`. | Technical | High | Open |
 | C-005 | Lean rule | Working code first; size for the thin slice and its seams. A review finding blocks only if likely in normal use, or if it could lose or corrupt data, leak a secret or break security. At most 2 review rounds per WP. | Business | High | Open |
@@ -252,7 +257,10 @@ violation.
 - The package holds 213 vectors, of which 4 are `ci: false` (`lx-expired-before-sweep`,
   `st-request-expiry`, `rh-power-loss`, `rh-durable-publication`), so 209 run in CI. The mission
   input's "2 rehearsal vectors" counts only the rehearsal suite; the lead's ruling names the 4.
-- The slice plan's 35 server operations include 7 deferred to slice 4; 28 are served.
+- The slice plan's 35 server operations include 7 deferred to slice 4; 28 are served (41 surfaces in
+  all with the 4 local paths and 2 unresolved operations).
+- Contract changes CR-1 and CR-2 were taken by the lead on 2026-11-29 and are applied by this
+  mission (plan.md, "Contract changes"); CR-3 and CR-4 await the lead.
 - The harness mission lands the fake provider, relay, proxy and stopped-store actions; until then
   the affected vectors are reported `pending`, not failed.
 - `internal/storage/keylayout` is on `main` and counts under `storage`; `stoppedstore` is test

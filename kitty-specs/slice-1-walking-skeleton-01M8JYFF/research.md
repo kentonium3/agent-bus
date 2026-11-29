@@ -46,6 +46,9 @@ Each decision has the choice, the reason and the alternative considered. Inputs:
   no window in which a stalled delivery has no alert, and departures already raise in their own
   transaction. "It writes no other domain changes" is read as excluding changes beyond the
   transition and its consequences.
+- **Confirmed by the lead, 2026-11-29**, with one shared transition function. Round 1 #9 adds
+  that publication runs at the end of the transaction and resolves the lead at the transition
+  time (D-16).
 - **Alternative.** Defer the alert to the next sweep (within 1 s): a literal reading of "no other
   domain changes", but it needs a second trigger (a scan or a `delivery_stalled` deadline entry)
   and leaves a window. CI vectors pass either way; the rehearsal `lx-expired-before-sweep` holds the
@@ -72,6 +75,9 @@ Each decision has the choice, the reason and the alternative considered. Inputs:
   text that may carry bus-minted ids. This fixes the misleading guidance with no contract change.
 - **Alternative.** A next-step command on the envelope (`agent-bus session leave --conversation
   <C>`): clearer for agents that read only JSON, but a surfaces.md and vector change (CR-1).
+- **Amended 2026-11-29.** The lead took CR-1 (and CR-2). The envelope now carries the command at
+  join step 3; the stderr line remains only for the session-bearer `forbidden` path and is
+  printed only when status confirms the exact stored session is live (post-plan round 1 #21).
 
 ## D-07 Interfaces in the consumer, wired in `api`
 
@@ -129,7 +135,7 @@ Each decision has the choice, the reason and the alternative considered. Inputs:
 
 ## D-13 Not built in slice 1
 
-The platform process probe (no slice-1 caller), store migrations, snapshots and restore, counters
+The platform process probe (no slice-1 caller; deferral confirmed by the lead 2026-11-29), store migrations, snapshots and restore, counters
 and status pages, seats, the handover facet and the `rule_sweep_hold` hook. Each has its seam or
 reserved record and lands with its slice.
 
@@ -145,3 +151,67 @@ No module is added, upgraded or removed. bbolt v1.4.3 is already required on `ma
 `golang.org/x/sys` moves from indirect to direct at its current version. The module gate checks
 the built binary. No adversarial-squad pass is needed for a dependency decision, because none is
 made.
+
+## Post-plan review round 1 additions (2026-11-29)
+
+### D-16 Alert publication at the end of the transaction, lead resolved at the transition time
+
+- **Decision.** `manager` records an alert when a delivery stalls and publishes it from a
+  `Tx.OnCommitting` hook, choosing the lead with `LiveLeadAt(project, at)` (live and
+  `lease_deadline > at`); the sweeper applies all entries of one deadline instant in one
+  transaction in the frozen order.
+- **Rationale.** Round 1 #9: per-subject publication could consume an alert on a lead whose own
+  lease expires at the same instant. This keeps N1's single transaction.
+- **Alternative.** Per-subject transactions with a re-check of lead deadlines only: still
+  order-dependent within an instant.
+
+### D-17 Shared interface types in the leaf `internal/core`
+
+- **Decision.** Types used in cross-package interface signatures live in `internal/core`
+  (standard library and `contract` only); D-07's consumer-declared interfaces stay.
+- **Rationale.** Round 1 #2: consumer-declared view types made manager and messaging import each
+  other to satisfy each other's interfaces. A leaf makes cycles impossible; it is counted under
+  `contract` (about 120 lines).
+- **Alternative.** Adapter shims in `wire.go` translating between per-consumer types: no shared
+  package, but duplicate structs and conversion code in every direction.
+
+### D-18 A raw TLS client in the CLI
+
+- **Decision.** The CLI writes the serialised request over its own TLS connection and reads the
+  reply with `http.ReadResponse`.
+- **Rationale.** Round 1 #12: the outcome table depends on whether zero, some or all request bytes
+  were written, and `http.Transport` may retransmit requests carrying an `Idempotency-Key` header
+  on a reused connection. Owning the write gives exact evidence and no hidden retry or proxy.
+- **Alternative.** `http.Transport` with a counting connection, keep-alives off and `GetBody`
+  nil: workable, but the evidence is indirect and depends on transport internals.
+
+### D-19 Vector acceptance by reason class
+
+- **Decision.** `vectorgate` selects the 209 CI ids, runs the runner with `--json --only`, and
+  treats `pending` with a reason of the freeze.md "Harness limits" classes (`store`,
+  `harness:<action>`) as a harness gap reported apart; any other pending or a failure is a product
+  failure.
+- **Rationale.** Round 1 #16: the bare runner fails any managed pending, and the harness mission
+  is still landing actions. Reason classes come from the runner itself, so the gap set shrinks as
+  the harness grows and no list can go stale.
+- **Alternative.** A committed expected-pending list: drifts as soon as the harness mission merges.
+
+### D-20 `last_notified_at` projected; `idle_since` interim in memory (CR-4)
+
+- **Decision.** `last_notified_at` is read from the accepted `wake_notification` observation's
+  `received_at`. `idle_since` is kept in memory, seeded at startup from idle sessions'
+  `updated_at`, pending CR-4.
+- **Rationale.** Round 1 #10: the frozen session record has neither member; writing one makes the
+  record fail strict reopen. Every vector ignores `idle_since`.
+- **Alternative.** Derive `idle_since` from delivery records: no durable trace exists for a
+  working-to-idle refresh.
+
+### D-21 Attach timing cache (CR-3)
+
+- **Decision.** The CLI caches the verified role policy's `expiry` per conversation under
+  `$XDG_STATE_HOME/agent-bus/policy/`; attach reads it on reconnect, defaulting to production
+  values.
+- **Rationale.** Round 1 #13: a replacement attach process has no other source; refresh returns
+  no policy and a continuity join returns `policy: null`.
+- **Alternative.** Contract-side: `expiry` in the `session.refresh` result (a schema change);
+  offered to the lead in CR-3.

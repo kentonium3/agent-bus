@@ -22,11 +22,14 @@ Decisions in brief (each in [research.md](research.md)):
   rolls back, except the refusals the contract allows to write, which opt in explicitly.
 - **N1:** the `delivery_stalled` alert is written in the same transaction as the request-time
   expiry that stalled the delivery, because one transition function serves the sweep and the
-  request path.
+  request path. *Confirmed by the lead 2026-11-29.*
 - **N4:** `bearers.json.lock` is created owner-only (0600; Windows owner-only DACL).
 - **N6:** the CLI adds a stderr explanation when a join fails because the conversation's session is
   still live; the envelope stays the frozen one. An envelope-level next step would be a contract
   change (CR-1, optional).
+  *Amended 2026-11-29:* the lead took CR-1 and CR-2. The server's step-3 `state_conflict` now
+  carries `agent-bus session leave --conversation <C>`; the stderr line stays only for the
+  session-bearer `forbidden` path, printed when status confirms the exact stored session is live.
 
 ## Technical Context
 
@@ -51,17 +54,17 @@ against the built binary on Linux.
 else matters at slice volume.
 **Constraints**: two linked third-party modules; per-component size gates; public-repo hygiene;
 no network in tests beyond loopback; no environment dumps; frozen contracts.
-**Scale/Scope**: about 13,500 production lines expected (14 components against a 31,500 sum of
-high estimates); 209 CI vectors plus 4 rehearsal vectors.
+**Scale/Scope**: about 12,870 production lines expected (15 gated components against a 30,000 sum
+of high estimates; corrected 2026-11-29, round 1 #18); 209 CI vectors plus 4 rehearsal vectors.
 
 ## Charter Check
 
 | Principle or rule | How the plan complies |
 |---|---|
 | P2 Contracts first | The package is frozen; the binary is built against it and accepted by its vectors. Shapes are held to the schemas by a conformance test. |
-| P3 One writer per record | Each family is written only through its owner package's code; `storage` hands each owner its own bucket only (`Tx.Bucket(owner)` checks the caller's registered owner). Cross-owner effects go through the owner's interface in the same transaction. |
+| P3 One writer per record | Each family is written only through its owner package's code; `storage` hands each owner an owner-bound handle to its own bucket only (`Store.Owner`, once per owner, at wiring; round 1 #2). Cross-owner effects go through the owner's interface in the same transaction. |
 | P4 Explicit state machines | Session, intent, delivery and obligation transitions are each enforced in one function in their owner package, table-driven where the machine has more than three states. |
-| P5 Idempotent | One retry-key registry in `storage`, applied generically by `api` for every keyed operation. |
+| P5 Idempotent | One retry-key registry in `storage`, applied by `api` for every keyed operation and `observation.report`. |
 | P6 Honest results | One envelope built only from the embedded catalogue; any non-refusal error is `internal_error`; the runner reports `pending`, never a false pass. |
 | P7 Nothing hidden | Every expiry is a rule with `last_change` naming it; the sweep and request-time expiry share one transition. |
 | P8 Deep modules | Fifteen packages, each with a narrow exported API frozen in WP01. |
@@ -102,6 +105,7 @@ cmd/agent-bus/            main: builds the wiring, dispatches to cli.Main (count
 internal/contract/        envelope, catalogue (embedded copy), codes, Refusal, Result, Effect,
                           time and id formats, strict decoder and shapes DSL, RFC 8785
 internal/contract/shapetest/   TEST TOOLING: shape-vs-schema conformance helper (not counted)
+internal/core/            leaf package: types shared by interface signatures (counted under contract)
 internal/platform/        atomic replace with flush, owner-only create and check, file lock,
                           Clock (lock_unix.go, lock_windows.go, owner_windows.go)
 internal/storage/         Store, Tx, buckets, families, generation, common fields, retry
@@ -131,95 +135,130 @@ internal/launcher/        seams only: ProviderAdapter (Claude Code), LifecycleBa
 internal/wake/            agent-bus attach: MCP stdio JSON-RPC, session paths, nonce, heartbeat,
                           readiness, wake hints
 internal/buildgate/       TEST TOOLING: size gate, module check, import-graph check (tests only)
+internal/buildgate/vectorgate/  TEST TOOLING: vector acceptance gate (product failures vs harness gaps)
+internal/e2e/             TEST TOOLING: first integrated path against the real binary
 scripts/live-check.sh     generic live-check runbook (FR-021)
 ```
 
 **Structure Decision**: one package per Level 3 component, so each size gate is a directory. The
-only sub-packages are `api/op` (a leaf so components can describe operations without importing
-`api`), and the two test-tooling packages.
+only other production packages are `api/op` (so components can describe operations without
+importing `api`) and the leaf `internal/core` (shared interface types, round 1 #2).
 
 ## Inter-component interfaces (frozen by WP01)
 
 Rule: an interface is declared in the **consumer** package and satisfied by the owner's concrete
-type; `api` (the wiring) connects them. So no component imports a peer it calls through an
-interface, and the import graph follows the target-design arrows: `membership → identity,
-governance`; `messaging → roster`; `roster → membership, status` (read interfaces); `manager →
-messaging, membership`; all → `storage`, `contract`, `platform`; `api → all server components`;
-`wake → cli`; `cli → contract, platform, launcher`; `install → storage, identity, platform,
-launcher, cli` (client config and bearer store writers).
+type; `api/wire.go` connects them. **Every type that crosses a package boundary in an interface
+signature lives in the leaf package `internal/core`** (revised 2026-11-29, round 1 #2), which
+imports only the standard library and `contract`. So no component imports a peer, for a call or
+for a type, and the import graph is acyclic by construction: `core → contract`; `storage →
+contract, platform, keylayout`; every server component → `core`, `storage`, `contract`,
+`platform`; `api → api/op` and every server component; `cli → core, contract, platform,
+launcher`; `install → storage, identity, cli, launcher, platform`; `wake → cli, launcher`;
+`cmd/agent-bus → api, cli, install, wake`. `TestImportGraph` enforces this table, and WP01's
+`wire.go` compiles the real two-way wiring (membership ↔ messaging ↔ manager) against the stubs,
+so a cycle cannot survive WP01.
+
+**Owner-bound store handles** (round 1 #2). `storage.Open` returns a `*Store`; `Store.Owner(name)`
+returns an `*storage.Owned` handle and may be called once per owner name (a second call panics).
+`wire.go` calls it once per component and passes the handle to that component's constructor; a
+component can reach only `owned.In(tx)`, its own bucket. `Tx` exposes no bucket by name.
+
+### Shared types (`internal/core`)
+
+`SessionView` (id, agent, conversation_ref, project, role, state, presence, lease_deadline,
+retire_deadline, incarnation), `PolicyView` (digest, role entry, expiry), `RoleEntry`, `Expiry`,
+`ApprovalView`, `DeliveryRef` (id, message id, sequence, recipient session, request id or null,
+project), `DeliveryState`, `AlertEvent` (rule, delivery, request, episode), `ReadinessView`,
+`Due` (deadline, rule, subject, owner), `AgentSpec`, `AgentWaiting`, `HeldClaim` (delivery id,
+request sequence), `ProjectRole` (project, role, open bool). Rule names and the equal-deadline
+order are constants here.
 
 ### Operation descriptor (`internal/api/op`)
 
 ```go
-type BearerKind uint8 // Operator, Registration, Base, Session, GoneSessionOnJoin; set as a mask
+type BearerKind uint8 // Operator, Registration, Base, Session; a mask
 
 type Principal struct {
     Kind         BearerKind
     CredentialID string // operator, base or session credential, or registration key id
     AgentID      string // base and session
-    SessionID    string // session
-    // Grants is filled by the pipeline from membership + governance for session bearers.
+    SessionID    string // session (also for a gone/left/retired session's bearer)
+    SessionState string // the stored state at authentication: idle, working, gone, left, retired
     Grants       []string
 }
 
 type Call struct {
     Tx        *storage.Tx
-    Now       time.Time       // the request's server time, one value per request
+    Now       time.Time         // sampled after the write transaction is acquired (round 1 #8)
     Principal Principal
-    Body      json.RawMessage // decoded and shape-checked; the handler unmarshals into its struct
-    Query     map[string]string
+    Body      json.RawMessage   // validated; the handler unmarshals into its struct
+    Query     map[string]string // built only after duplicate-parameter validation (round 1 #4)
+    Renewed   *core.SessionView // set when the pipeline renewed the caller in this transaction
 }
 
+type HeaderRule uint8 // HeaderRequired, HeaderForbidden, HeaderDependsOnBody (session.remove)
+type KeySource uint8  // KeyFromHeader, KeyFromObservationID, KeyNone
+
 type Op struct {
-    Name      string          // catalogue operation name, e.g. "message.send"
-    Method    string          // GET or POST; the route is derived by rule
-    Bearers   BearerKind      // accepted kinds (Transport table)
-    Keyed     bool            // Idempotency-Key required; false for plan, remove dry run, observation
-    KeyedFn   func(body json.RawMessage) bool // only session.remove: keyed unless dry_run
-    Grant     string          // required session grant, "" for none
-    OK        int             // 200 or 201
-    Shape     *contract.Shape // request body or query shape
-    Handle    func(c *Call) (contract.Result, error)
-    Replay    func(c *Call, saved contract.Result) (contract.Result, error) // optional: work.begin `current`
-    Wait      func(c *Call) (wait time.Duration) // only message.read: long-poll length
-    NoRenew   bool            // observation.report never renews
+    Name    string
+    Method  string
+    Bearers BearerKind
+    Header  HeaderRule          // Idempotency-Key presence rule (step 5), separate from...
+    Key     KeySource           // ...where the registry key comes from (step 6); observation.report is HeaderForbidden + KeyFromObservationID
+    Scope   func(c *Call) ([]any, error) // retry scope; default by principal kind; base scope resolves the conversation from the body (join) or from the intent (acknowledge)
+    Owner   string              // reservation owner name
+    Grant   string
+    OK      int
+    Shape   *contract.Shape
+    Renew   RenewRule           // RenewNever, RenewOnSuccess, RenewIfStillLive (round 1 #7)
+    Handle  func(c *Call) (contract.Result, error)
+    Replay  func(c *Call, saved contract.Result) (contract.Result, error) // current-state members (work.begin `current`)
+    Warnings func(body json.RawMessage, saved any) []contract.Code     // rebuilds replay warnings from the same intent and saved data (receipts store no warnings)
+    Wait    func(c *Call) time.Duration // message.read only
 }
 ```
 
-Every server component exports `func (s *Service) Ops() []op.Op` and `func Families()
-[]storage.Family`. `internal/api/wire.go` (WP01) lists them all; later WPs never edit it except
-WP14.
+Every server component exports `Ops() []op.Op` and `Families() []storage.Family` from its
+`api.go`. `internal/api/wire.go` is written by WP01 and edited afterwards only by the integration
+WPs (WP13, WP15).
 
-### Cross-component interfaces (declared in the consumer)
+### Cross-component interfaces (declared in the consumer; types from `core`)
 
-| Consumer | Interface | Methods (all take `*storage.Tx`) | Satisfied by |
+| Consumer | Interface | Methods (all take `*storage.Tx`; all return `error`) | Satisfied by |
 |---|---|---|---|
-| `api` | `Authenticator` (credential issuer seam) | `Authenticate(tx, route op.BearerKind, bearer string) (op.Principal, error)` | `identity.Issuer` |
-| `api` | `SessionGate` | `Authorize(tx, sessionID, now) (live bool, err error)` applies due expiry at authorization and returns `session_expired`/`not_member` refusals that opt in to commit; `Renew(tx, sessionID, now) error`; `Grants(tx, sessionID) ([]string, error)` | `membership.Service` |
-| `membership` | `Credentials` | `CreateSession(tx, hash, agent, session) (credID, error)`, `RevokeSession(tx, credID)`, `HashTaken(tx, hash) (bool, error)` | `identity.Service` |
-| `membership` | `Policies` | `Current(tx, project) (Policy, bool, error)`, `Role(tx, project, role) (Role, bool, error)`, `Approval(tx, intentID) (Approval, bool, error)`, `ConsumeApproval(tx, id)` | `governance.Service` |
-| `membership` | `Holds` | `StallHeldBy(tx, sessionID, rule string, at) ([]contract.Effect, error)` (stalls every `leased` delivery and calls the stall hook) | `messaging.Service` |
-| `membership` | `LeadHook` | `LeadArrived(tx, project, sessionID, at) error` (publish undelivered open alerts) | `manager.Service` |
-| `identity` | `Agents` | `CreateAgent(tx, AgentSpec) (agentID string, err error)` (`identity.register` creates the agent with its base credential) | `membership.Service` |
-| `identity` | `AgentRetirer` | `RetireAgentSessions(tx, agentID, at) ([]contract.Effect, error)` (revoke by agent) | `membership.Service` |
-| `governance` | `Intents` | `ApproveIntent(tx, project, intentID, approvalID) (state string, err error)` | `membership.Service` |
-| `messaging` | `Eligibility` | `Check(tx, project, sessionID, opts) ([]string /*reasons*/, error)`, `ResolveRole(tx, project, role) ([]string, error)` | `roster.Service` |
-| `messaging` | `StallHook` | `Stalled(tx, delivery DeliveryRef, at) error` | `manager.Service` |
-| `roster` | `Sessions` (read) | `Candidates(tx, project, role) ([]SessionView, error)`, `Session(tx, id) (SessionView, bool, error)`, `Available(tx, project) ([]AgentWaiting, error)` | `membership.Service` |
+| `api` | `Authenticator` (credential issuer seam) | `Lookup(tx, bearer) (op.Principal, error)`: hash → credential → kind and state, opaque `unauthenticated` for unknown, revoked or superseded; registration key active and unexpired regardless of remaining uses (round 1 #5) | `identity.Issuer` |
+| `api` | `SessionGate` | `Authorize(tx, sessionID, now) (core.SessionView, error)` (3c, applies due expiry, committing refusal); `Renew(tx, sessionID, now) (core.SessionView, error)`; `Grants(tx, sessionID) ([]string, error)`; `ConversationOfIntent(tx, intentID) (agent, conv string, ok bool, error)` | `membership.Service` |
+| `membership` | `Credentials` | `HashTaken(tx, hash) (bool, error)`; `CreateSession(tx, hash, agent, sessionID) (credID, error)`; `ReplaceSession(tx, oldCredID, hash) (credID, error)`; `RevokeSession(tx, credID)` | `identity.Service` |
+| `membership` | `Policies` | `Current(tx, project) (core.PolicyView, bool, error)`; `Role(tx, project, role)`; `Roles(tx) ([]core.ProjectRole, error)` (menu: every project's roles by id then name, round 1 #3); `Approval(tx, intentID) (core.ApprovalView, bool, error)`; `ConsumeApproval(tx, id)` | `governance.Service` |
+| `membership` | `Holds` | `HeldClaims(tx, sessionID) ([]core.HeldClaim, error)` (read-only, request-sequence order, for the removal preview, round 1 #3); `StallHeldBy(tx, sessionID, at) ([]contract.Effect, error)` | `messaging.Service` |
+| `membership` | `LeadHook` | `LeadArrived(tx, project, sessionID, at)` | `manager.Service` |
+| `membership` | `Notifications` (read) | `LastNotified(tx, sessionID) (*time.Time, error)` (the accepted `wake_notification` observation's `received_at`, round 1 #10) | `status.Service` |
+| `identity` | `Agents` | `CreateAgent(tx, core.AgentSpec) (agentID, error)`; `RetireAgentSessions(tx, agentID, at) ([]contract.Effect, error)` | `membership.Service` |
+| `governance` | `Intents` | `ApproveIntent(tx, project, intentID, approvalID) (state string, error)` | `membership.Service` |
+| `messaging` | `Members` (round 1 #3) | `Session(tx, id) (core.SessionView, bool, error)` (caller's project and role for lead authority and party views); `LiveInRole(tx, project, role) ([]string, error)`; `SetPresence(tx, sessionID, presence, at) (core.SessionView, error)` (begin → `working`; the last claim released → `idle`; in the claim transaction) | `membership.Service` |
+| `messaging` | `Eligibility` | `Check(tx, project, sessionID, opts) ([]string, error)` | `roster.Service` |
+| `messaging` | `StallHook` | `Stalled(tx, core.DeliveryRef, at)` | `manager.Service` |
+| `roster` | `Sessions` (read) | `Candidates(tx, project, role) ([]core.SessionView, error)`; `IdleSince(tx, sessionID) (*time.Time, error)`; `Available(tx, project) ([]core.AgentWaiting, error)` | `membership.Service` |
 | `roster` | `Load` (read) | `OpenObligations(tx, sessionID) (int, error)` | `messaging.Service` |
-| `roster` | `Readiness` (read) | `Readiness(tx, sessionID, now) (ReadinessView, error)` | `status.Service` |
-| `manager` | `Publisher` | `PublishAlert(tx, project string, to []string, alert AlertEvent, at) (messageID string, err error)` | `messaging.Service` |
-| `manager` | `Leads` | `LiveLead(tx, project) (sessionID string, ok bool, err error)`, `IsLive(tx, sessionID)` | `membership.Service` |
-| `manager` | `RuleSource` ×2 | `Due(tx, upTo time.Time) ([]Due, error)`, `Apply(tx, Due) error` (membership: `session_lease`, `retirement`, `intent_deadline`; messaging: `not_begun`) | `membership`, `messaging` |
-| `status` | `Notified` | `SetLastNotified(tx, sessionID, at) error` | `membership.Service` |
-| `wake` | (struct, not interface) | `cli.Client`: `Do(ctx, conv, op, body, keyed) (Envelope, error)`; `cli.Local`: bearer store and pending entries | `cli` |
+| `roster` | `Readiness` (read) | `Readiness(tx, sessionID, now) (core.ReadinessView, error)` | `status.Service` |
+| `manager` | `Publisher` | `PublishAlert(tx, project, to string, core.AlertEvent, at) (messageID, error)`; `DeliveryState(tx, deliveryID) (core.DeliveryState, error)` (is the episode still open, round 1 #9) | `messaging.Service` |
+| `manager` | `Leads` | `LiveLeadAt(tx, project, at) (sessionID string, ok bool, error)`: live means state `idle`/`working` **and** `lease_deadline > at` (round 1 #9) | `membership.Service` |
+| `manager` | `RuleSource` ×2 | `Due(tx, upTo) ([]core.Due, error)`; `Apply(tx, core.Due)` (membership: `session_lease`, `retirement`, `intent_deadline`; messaging: `not_begun`) | `membership`, `messaging` |
+| `wake` | (structs) | `cli.Client`, `cli.Local` | `cli` |
 
-View types (`SessionView`, `DeliveryRef`, `Policy`, `Role`, `ReadinessView`, `AlertEvent`, `Due`)
-are declared in the consumer package next to the interface, with only the fields the consumer
-reads, so no package imports a peer for a type. WP01 writes each interface, each view type, each
-`Service` constructor and each method as a stub returning `contract.ErrNotBuilt` (mapped to
-`internal_error`), with compile-time assertions in `wire.go` that each owner satisfies each
-interface.
+The `status.Notified` write interface of the first draft is removed: `membership/sessions` has no
+`last_notified_at` member (`schemas/store/membership-sessions.schema.json`), so the session view
+projects it from the observation (round 1 #10).
+
+### Stub convention (compilable handoff, round 1 #15)
+
+WP01 writes, per package: `api.go` (exported types, interfaces, `Service`, constructor, `Ops`,
+`Families`; **frozen**), and one `stub_wpNN.go` per later WP holding exactly the methods that WP
+implements, each returning `contract.ErrNotBuilt`. The later WP owns `stub_wpNN.go`: it deletes
+it and adds its own files, so no two WPs edit one file and every intermediate state compiles. A
+change to a frozen `api.go` is an interface amendment: the WP stops and the orchestrator approves
+it, recorded in the WP. WP01 also owns `go.mod`/`go.sum` (it makes `golang.org/x/sys` direct and
+references both modules from the platform and storage stubs), the gates, and `wire.go`.
 
 ### Seams
 
@@ -227,10 +266,15 @@ interface.
 |---|---|---|---|
 | Provider adapter | `launcher.Provider`: `Name()`, `VersionFloor()`, `CheckVersion(program string) error`, `ChannelMethod() string` | `launcher.ClaudeCode` (floor 1.0.0; `notifications/claude/channel`) | `launcher.ProviderFor(name)` returns `unsupported` for any other name |
 | Lifecycle backend | `launcher.Backend`: `Start`, `Probe`, `Stop` | `launcher.Terminal`: every method returns `unsupported` (attach launches nothing; no fake terminal, lead ruling) | hosted: `unsupported` |
-| Governance source | `governance.Source`: `Compile(export json.RawMessage) (Compiled, error)` | `governance.SpecKittyExport` (the `inputs/governance-export` shape) | none |
-| Credential issuer | `api.Authenticator` above | `identity.Issuer` (SHA-256 bearer index) | none |
-| Storage engine | `storage.Engine`: `Begin(write bool) (EngineTx, error)`, `Close()`; `EngineTx`: nested bucket get/put/delete/cursor, `Commit`, `Rollback` | `storage.Bolt` | none |
+| Governance source | `governance.Source`: `Compile(export json.RawMessage) (Compiled, error)` | `governance.SpecKittyExport` | none |
+| Credential issuer | `api.Authenticator` | `identity.Issuer` (SHA-256 bearer index) | none |
+| Storage engine | `storage.Engine` / `EngineTx` | `storage.Bolt` | none |
 | Sweep timing (lead ruling) | `manager.Scheduler`: `Ticks(ctx) <-chan time.Time`; with `platform.Clock` | `manager.Ticker` (250 ms) | the later `rule_sweep_hold` hook wraps it; not built |
+
+`unsupported` is tested at the seams the contract documents: a `launch_id` on `session.join`, and
+`launcher.ProviderFor`/`Backend` for non-slice-1 adapters. Seat and handover operations have no
+route; their paths stay `http.unresolved` (`not_found`) and their commands `cli.unresolved`
+(round 1 #17).
 
 ## The refusal and result types (`internal/contract`)
 
@@ -319,6 +363,18 @@ or a local `unsafe/invalid` refusal instead of `request_invalid`, decodes stored
 governance export inside `governance.publish`, and the machine files (`client.json`,
 `bearers.json`, attempt records, `endpoint.json`, wake configuration).
 
+**Owner checks the schemas express as branches** (round 1 #14). `Shape.Check` hooks, each with a
+unit test of its exact pointer and reason: `session.join` (project/role pairing, `launch_proof`
+without `launch_id`); `session.remove` (`expected_effects_sha256` with `dry_run`);
+`identity.revoke` (exactly one of `agent` and `registration_key`); `observation.report` (the
+value set depends on `subject`); `local.wake-config` (`args` exactly `["attach",
+"--conversation", <ref>]`, `env` exactly `{}`); store families with `oneOf` per subject
+(`status/observations`). `install configure` decodes an existing wake file before any write and
+refuses an invalid one with `state_conflict` (tested). Raw-byte cases (duplicate members at any
+depth, trailing data, invalid UTF-8) and exact refusal pointers are tested on byte fixtures in
+`contract`, separately from the schema-agreement test, because a parsed object has already lost
+its duplicates.
+
 **Conformance.** Each owner writes its shapes as Go literals. `internal/contract/shapetest`
 (test-only; imports `internal/schemacheck`) gives `AssertMatches(t, shape, schemaID)`: it runs
 every request body and query of every vector that uses the schema, plus a fixed set of mutations
@@ -331,156 +387,245 @@ examples.
 
 ## Store transaction model over bbolt
 
+- **Create** (round 1 #1). `storage.Create(root, meta, first func(*Tx) error)` creates the file
+  owner-only, every owner bucket and family bucket, and runs one write transaction that is the
+  store's **generation 1**: `storage/meta` (`format_version` 1, `generation` 1, hat, origin) and
+  whatever `first` writes (`controller configure` passes the operator credential and its hash
+  index). Test: configure → close → strict reopen with real bbolt succeeds and reports generation
+  1 on `health.ready`.
 - **Open.** `storage.Open(root, families, opts)` opens `store.db` with a 1 s bbolt lock timeout;
   a timeout is `busy` (`retry_after_seconds` 1). In one read transaction it checks
   `storage/meta.format_version` (other than 1 is `migration_required`, `data.from_version`), then
-  decodes every record of every registered family with its owner's shape, and the common fields
-  (`record_corrupt`, `data.bucket`, `data.family`). `storage.Create(root, meta)` (used by
-  `controller configure`) creates the file owner-only, every owner bucket and family bucket, and
-  `meta` with generation 0.
+  decodes every record of every registered family with its owner's shape (`record_corrupt`,
+  `data.bucket`, `data.family`).
 - **Transactions.** `Store.Update(fn func(*Tx) error) error` and `Store.View`. One write
-  transaction at a time (bbolt). `Tx.Bucket(owner)` returns a handle limited to that owner's
-  families; `Family.Get(key []any, into Record)`, `Put(key []any, rec Record)`, `Delete`,
-  `Scan(prefix []any, fn)` encode keys with `keylayout.Encode`.
-- **Common fields.** `Put` stamps `generation` (the transaction's), `revision` (previous + 1, or 1),
-  `created_at` (kept), `updated_at` (`Tx.Now`), and `last_change` from `Tx.Change`, which the
-  caller sets once per transaction or per record (`tx.Command(op, actor)` or `tx.Rule(name)`).
-  Values are marshalled with `contract.Canonical`.
-- **Generation.** The first `Put` or `Delete` in an `Update` advances `storage/meta.generation`
+  transaction at a time (bbolt). Owners reach their bucket only through the owner-bound handle
+  (`owned.In(tx)`).
+- **Records and indexes are different writes** (round 1 #1). `Family` is declared as
+  `Record` or `Index`. `PutRecord(key, rec)` stamps the common fields: `generation`, `revision`
+  (previous + 1, or 1), `created_at` (kept), `updated_at` (`Tx.Now`), `last_change` from
+  `Tx.Change`. `PutIndex(key, target *string)` writes exactly `{"schema_version": 1}` or
+  `{"schema_version": 1, "target": <value>}` (`membership/deadlines`, `messaging/inbox`,
+  `messaging/deadlines`, `credential_by_hash`, `session_by_conversation`, `message_ids`,
+  `policy_current`). Values are marshalled with `contract.Canonical`.
+- **Generation.** The first write or delete in an `Update` advances `storage/meta.generation`
   once; a transaction that writes nothing advances nothing. A replay writes only its
-  reservation's `replays`, in a transaction of its own.
-- **Retry-key registry.** `Tx.Reservation(scope []any, key string) (*Reservation, error)` and
-  `Tx.Reserve(scope, key, Reservation{Operation, IntentSHA256, Owner, Result})`. The record key
-  is the hex SHA-256 of the RFC 8785 form of `[scope, key]`; the raw key is never stored.
-  `state` is always `committed` in slice 1. `api` drives it (pipeline step 6, below).
-- **Time.** `Tx.Now` is set once per request by `api` from `platform.Clock`, so every record and
-  deadline in a request shares one server time; times are formatted by `contract.FormatTime`
-  (three fractional digits, `Z`).
+  reservation's `replays` in the retry request's own transaction.
+- **Keys and scans** (round 1 #19). `Get`/`Put`/`Delete` take full keys through
+  `keylayout.Encode`. `Scan(prefix []any, fn)` encodes a prefix of 1..n-1 parts itself, with
+  the same part encoding plus the trailing zero separator, so a string prefix `a` never matches
+  `ab`; tests cover a boundary case per composite family. keylayout is unchanged (it is on `main`).
+- **Retry-key registry.** `Tx.Reservation(scope []any, key string)` and `Tx.Reserve(scope, key,
+  Reservation{Operation, IntentSHA256, Owner, Result{Status, Code, HTTPStatus, Data}})`, the
+  frozen receipt shape. The record key is the hex SHA-256 of the RFC 8785 form of `[scope, key]`;
+  the raw key is never stored. `state` is always `committed` in slice 1.
+- **Time.** `Tx.Now` is sampled by `api` immediately after the write transaction is acquired
+  (round 1 #8), so a request that waited for the writer never stamps an earlier time.
 - **Engine seam.** `storage` talks to bbolt only through `Engine`/`EngineTx` in `bolt.go`.
-- **Rule from the store design.** No transaction is held across a wait or network I/O; the long
-  poll waits outside any transaction.
+- **Rule from the store design.** No transaction is held across a wait or network I/O: the body
+  is read before the transaction starts, and the long poll waits outside any transaction.
 
 ## Request pipeline (api)
 
-Order from surfaces.md "The request pipeline"; one `Update` transaction covers steps 3 to 7.
+Order from surfaces.md "The request pipeline" (`docs/design/slice-1-contracts/surfaces.md:134`).
+Steps 1 and 2 run **before** any transaction; steps 3 to 7 run in one `Update` transaction
+(revised 2026-11-29, round 1 #4).
 
 | Step | Where | What |
 |---|---|---|
-| 1 | `api` before any read of the body | route lookup in the table built from `Ops()` (`not_found`, operation `http.unresolved`, `data` null, path never echoed); method (`method_not_allowed`, `Allow`); POST `Content-Type` (`request_invalid`, header `Content-Type`). Health routes skip step 3. |
-| 2 | `api` | `http.MaxBytesReader` at 262144 + 1; target over 8192 (`request_too_large`, `data.limit_bytes`). |
-| 3a | `identity.Issuer.Authenticate` | SHA-256 the bearer, index lookup, credential state; any failure `unauthenticated` with `WWW-Authenticate: Bearer`. Registration route accepts only registration keys. |
-| 3b | `api` | the principal's kind against `Op.Bearers` (`forbidden`, `data.capability`); `session.join` admits a session bearer only for a `gone` session. |
-| 3c | `membership.Authorize` | session routes only: apply a due `session_lease` or `retirement` transition (the sweep's function, at the stored deadline), then `session_expired` (command `agent-bus session join`) or `not_member`, both with `Commit`. |
-| 4 | `contract.Decode` with `Op.Shape` | body or query; GET with a body is `not_allowed`. |
-| 5 | `api` | Idempotency-Key: required, pattern, or `not_allowed` on a non-keyed write. |
-| 6 | `api` + `storage` | scope by principal kind (surfaces.md "Retry keys"); intent = `contract.IntentSHA256(op, body)`; reservation lookup: other op or intent → `retry_key_reused`; same → grant recheck, saved envelope with `replayed: true` (+ `Op.Replay`), replay count written; none → continue. `observation.report` uses `observation_id` as the key. |
-| 7 | `Op.Handle` | grant check (`forbidden`, `data.capability` = grant), then the operation's own checks. On `ok`/`unchanged`: `Reserve` with the result (keyed ops), lease renewal via `SessionGate.Renew` for session bearers (not on replay, not `observation.report`), commit, then answer. |
+| 1 | `api`, no transaction | route lookup in the table built from `Ops()` (`not_found`, operation `http.unresolved`, `data` null, path never echoed); method (`method_not_allowed`, `Allow`); POST `Content-Type` (`request_invalid`, header `Content-Type`). Health routes skip step 3. |
+| 2 | `api`, no transaction | raw request target over 8192 bytes → `request_too_large` (`limit_bytes` 8192); a POST body is read fully into memory with a cap of 262145 bytes under the server's read deadline, and more than 262144 → `request_too_large` (`limit_bytes` 262144). A slow or oversized client never holds the writer. The raw query is parsed preserving repeats (`url.ParseQuery` keeps every value) so a parameter given twice reaches step 4 as `duplicate_member`. |
+| 3a | `identity.Issuer.Lookup` | SHA-256, index lookup, credential state. Unknown, revoked, superseded incarnation or wrong secret → opaque `unauthenticated` with `WWW-Authenticate: Bearer`. The **current** bearer of a `gone`, `left` or `retired` session still resolves to the session kind with its state (round 1 #5). A registration key authenticates while active and unexpired even with its uses exhausted; the uses check is `identity.register`'s own, after the registry (so a committed registration replays). |
+| 3b | `api` | the principal's kind against `Op.Bearers` (`forbidden`, `data.capability`); on `session.join` a session bearer passes only when its state is `gone`; a live, `left` or `retired` session's bearer there is `forbidden`, capability `base`. |
+| 3c | `membership.Authorize` | session routes only: apply a due `session_lease` or `retirement` transition (the shared transition function, at the stored deadline), then `session_expired` (command `agent-bus session join`, `WWW-Authenticate: Bearer`) or `not_member`, both with `Commit`. |
+| 4 | `contract.Decode` with `Op.Shape` | body or query (GET with a body is `not_allowed`). |
+| 5 | `api` | Idempotency-Key per `Op.Header`: required and pattern-checked, or `not_allowed` when forbidden (`governance.plan`, a removal dry run, `observation.report`). |
+| 6 | `api` + `storage` | key per `Op.Key` (header, or `observation_id` for `observation.report`); scope per `Op.Scope` (session → `["session", id]`; base or a gone session's bearer on join → `["base", agent, conversation]` with the conversation from the join body, or for `governance.acknowledge` from the intent through `SessionGate.ConversationOfIntent`, so a continuity join and its base-bearer recovery share one scope; operator; registration); intent `contract.IntentSHA256(op, body)`. Other op or intent → `retry_key_reused`. Same → grant recheck under current state, then in **this** transaction: the saved receipt's status, code and HTTP status, `data`, warnings rebuilt by `Op.Warnings`, `replayed: true`, `Op.Replay` current-state members, and the replay count; no renewal. None → continue. |
+| 7 | `Op.Handle` | grant check (`forbidden`, `data.capability` the grant), then the operation's own checks. On `ok`/`unchanged`: renewal per `Op.Renew` (below), `Reserve` with the result for every op with a key source (keyed writes and `observation.report`, including an `applied: false` observation), commit, answer. |
 
-Reads by a session bearer renew at authorization in the same transaction as the read. The long
-poll (`message.read` with `wait_seconds`): the first transaction reads; if empty and
-`Op.Wait > 0`, it commits, waits on `messaging.Notifier` (a broadcast channel closed on every
-commit that adds an inbox entry) or the deadline outside any transaction, then repeats steps 3
-to 7 in a new transaction (the final authorization) and answers. Panics are recovered into
-`internal_error`. TLS: `tls.Config{MinVersion: TLS12}`, certificate from the root, HTTP/1.1 only,
-no redirects.
+**Renewal rule** (round 1 #7). Renewal is not a generic post-step. `Op.Renew` is:
+`RenewNever` for `observation.report`, a `session.remove` dry run (a preview writes nothing and
+leaves generation unchanged, tested) and every operator- or base-bearer call; `RenewIfStillLive`
+for `session.leave`, `session.remove` (self-removal) and any write that may end the caller's
+membership: the pipeline renews only if the caller's session is still `idle`/`working` after the
+handler; `RenewOnSuccess` for the rest. For operations that change presence and lease in their
+own transaction (`work.begin`, `work.finish`, `session.refresh`), the handler calls `Renew`
+itself before building its result, sets `Call.Renewed`, and the pipeline does not renew again;
+so presence, lease and the deadline entry are written once and the receipt carries the renewed
+lease (checked against the stored deadline key in `st-g`). Reads by a session bearer renew at
+authorization, in the read's transaction.
+
+**Long poll** (round 1 #8). `message.read` with `wait_seconds > 0`: (1) subscribe to
+`messaging.Notifier` **before** the first snapshot (a generation-counted channel); (2) run steps
+3-7; if the filtered read is non-empty, answer; (3) else commit, wait outside any transaction for
+a notification, the original deadline or cancellation; (4) on a notification re-subscribe, then
+re-read with the actual filter in a new transaction (re-authorizing, which applies expiry and
+renews); repeat until a match, the deadline or cancellation; (5) at the deadline, a final
+authorization and empty read immediately before answering. `Notifier.Broadcast` is called after
+the commit returns, never inside it. Tests: a matching commit racing subscription; unrelated
+traffic for another recipient or kind does not end the wait; the caller's lease expiring during
+the wait answers `session_expired`.
+
+Panics are recovered into `internal_error`. TLS: `tls.Config{MinVersion: TLS12}`, certificate from
+the root, HTTP/1.1 only, no redirects; read deadline 30 s for headers and body.
 
 ## Expiry, rule sweeps and the restart floor
 
 - **Deadline indices.** `membership/deadlines` holds `session_lease`, `retirement` and
   `intent_deadline` entries; `messaging/deadlines` holds `not_begun` entries (written at
   `work.assign`, deadline = request time + `stall_not_begun_seconds`). Each renewal replaces its
-  entry in the same transaction (one `session_lease` entry per live session).
+  entry in the same transaction (one `session_lease` entry per live session). Entries are index
+  writes (`{"schema_version": 1}`).
 - **One transition function per rule**, in the owner: `membership.expireLease(tx, s, at)` sets
   `gone`, `retire_deadline = lease_deadline + retirement`, swaps the deadline entry, and calls
-  `Holds.StallHeldBy(tx, s.ID, "holder_gone", at)`; messaging stalls each `leased` delivery
-  (claim kept) and calls `StallHook.Stalled`, which makes `manager` raise `delivery_stalled`
-  (episode rules) in the same transaction. The sweep and `Authorize` both call it.
-- **Sweeper** (`manager.Sweeper`): on each `Scheduler` tick, in a read transaction, collect due
-  entries from both `RuleSource`s, order them by deadline, then rule order (`session_lease`,
-  `retirement`, `not_begun`, `delivery_stalled`, `intent_deadline` last as it shares no
-  instant-order rule), then subject id; apply each in its own write transaction (re-checking the
-  entry still exists and is due; a renewed session has a new entry). The transition time is the
+  `Holds.StallHeldBy(tx, s.ID, at)`; messaging stalls each `leased` delivery (claim kept,
+  `last_change` rule `holder_gone`) and calls `StallHook.Stalled`. The sweep and `Authorize`
+  both call it (N1, confirmed by the lead 2026-11-29).
+- **Alert publication is deferred to the end of the transaction** (round 1 #9). `Stalled`
+  records the alert episode (`manager/alerts`, `message` null) and queues it on the transaction
+  (`Tx.OnCommitting(fn)`, a storage hook run once, last, before commit). The hook resolves the
+  recipient with `Leads.LiveLeadAt(tx, project, at)`, where `at` is the transition time and a lead
+  whose `lease_deadline <= at` is not live, and publishes through `Publisher.PublishAlert`;
+  with no live lead the alert stays undelivered. So a lead whose lease falls due at the same
+  instant never receives the alert, whichever subject is visited first, and N1's single
+  transaction is kept.
+- **Sweeper** (`manager.Sweeper`): on each `Scheduler` tick, collect due entries from both
+  `RuleSource`s and group them by deadline instant. Each instant is one write transaction that
+  applies its entries in the frozen order (`session_lease`, `retirement`, `not_begun`,
+  `delivery_stalled`, then subject id; `intent_deadline` after them, D-10), re-checking each entry
+  still exists, then runs the end-of-transaction publication. The transition time is the
   deadline. The 250 ms ticker meets "within 1 s".
+- **Lead arrival.** `LeadArrived` (mint in the lead role, or continuity rejoin of a gone lead)
+  publishes every undelivered alert of the project whose episode is still open, checked with
+  `Publisher.DeliveryState` (the delivery is still in the alert's condition). Test: lead and
+  worker expire at one instant (restart floor), the alert stays undelivered, a successor lead
+  joins and receives it.
 - **`not_begun`.** Applies only while the delivery is still `pending` and the assignee live;
   raises one alert per episode.
-- **Startup.** `api.Run` opens the store, then one `Update` at R = now: catch-up of every due rule
-  except `session_lease` in the order above at its missed deadline (a `gone` session retires if
-  its retirement passed), then `membership.RestartFloor(tx, R)`: every `idle` or `working`
-  session gets `lease_deadline = max(lease_deadline, R + lease)` and its entry replaced, with
-  `last_change` rule `session_lease_floor` when it moved. Only after that commit does the server
-  listen and `health.ready` answer.
-- **N1 decision.** A request-time expiry raises its `delivery_stalled` alerts in the refused
-  request's transaction. Reasons: surfaces.md requires "the same whole `session_lease` transition
-  as the sweep" and says "Stall alerts follow the Stall alerts rules"; one code path removes any
-  window in which a stalled delivery has no alert; departures (leave, remove, revoke) already
-  raise in their own transaction. The literal "It writes no other domain changes" is read as
-  covering changes beyond the transition and its consequences. Documented in the PR; CR-2 offers
-  a one-line text clarification, not needed to build.
+- **Startup.** `api.Run` opens the store, then one `Update` at R (sampled after the transaction
+  is acquired): catch-up of every due rule except `session_lease`, each at **its missed deadline**
+  as the transition time, in deadline order and the frozen equal-deadline order (a `gone` session
+  retires if its retirement passed); then `membership.RestartFloor(tx, R)`: every `idle` or
+  `working` session gets `lease_deadline = max(lease_deadline, R + lease)` and its entry
+  replaced, with `last_change` rule `session_lease_floor` when it moved. Only after that commit
+  does the server listen and `health.ready` answer.
+- **N1 decision** (registered 2026-11-29; **confirmed by the lead 2026-11-29**). A request-time
+  expiry raises its `delivery_stalled` alerts in the refused request's transaction through the
+  shared transition function. Reasons: surfaces.md requires "the same whole `session_lease`
+  transition as the sweep" and says "Stall alerts follow the Stall alerts rules"; one code path,
+  no window without an alert. CR-2 (taken) adds the sentence to surfaces.md.
 
 ## CLI attempt store and bearer store
 
 - **Locations.** `$XDG_CONFIG_HOME/agent-bus/` (`client.json`, `bearers.json`,
-  `bearers.json.lock`) and `$XDG_STATE_HOME/agent-bus/` (`attempts/`, `channel/`). When the
-  variable is unset: `$HOME/.config` and `$HOME/.local/state` on every OS (the harness always sets
-  them). Directories 0700, files 0600; any other mode is `unsafe_location` with the role.
-- **Bearer store.** One JSON document (`local.bearer-store` shape): the provisioning tuple,
-  operator, base and per-conversation session entries, and pending entries keyed by attempt.
-  Every read-modify-write takes the exclusive lock on `bearers.json.lock` via `platform.Lock`
-  from before the read through the durable publication of the replacement; readers read without
-  the lock. **N4:** the lock file is created with `platform.CreateOwnerOnly` (0600 on POSIX; a
-  DACL granting only the owner on Windows) and its mode is checked like the store's; a wrong mode
-  is `unsafe_location`, role `bearer_store`.
+  `bearers.json.lock`) and `$XDG_STATE_HOME/agent-bus/` (`attempts/`, `channel/`, `policy/`).
+  When the variable is unset: `$HOME/.config` and `$HOME/.local/state` on every OS (the harness
+  always sets them). Directories 0700, files 0600; any other mode is `unsafe_location` with the
+  role.
+- **Bearer store.** One JSON document (`local.bearer-store` shape). Every read-modify-write takes
+  the exclusive lock on `bearers.json.lock` via `platform.Lock` from before the read through the
+  durable publication of the replacement; the lock is never held across network I/O. Before
+  clearing or replacing an entry the writer compares it, under the lock, with the entry the
+  caller used, and keeps a changed entry (round 1 #11). Readers read without the lock. **N4:**
+  the lock file is created with `platform.CreateOwnerOnly` (0600 on POSIX; a DACL granting only
+  the owner on Windows) and checked like the store; a wrong mode is `unsafe_location`, role
+  `bearer_store`.
+- **Two files, an ordered protocol** (round 1 #11). The attempt record and the bearer store are
+  separate files (possibly on separate filesystems), so they are never published by one rename.
+  Order: (1) under the lock, publish `bearers.json` with the pending entry keyed by the attempt
+  reference; (2) publish `attempts/<ref>.json` as `recorded`; (3) only then send. A pending entry
+  with no attempt record is an **interrupted preparation**: nothing was sent, and the next locked
+  write of the store removes it. On a verified result: (a) promote under the lock (base entry,
+  session entry) or write `--secret-out` (atomic, 0600); (b) for `governance acknowledge`,
+  publish the nonce candidate **before** publishing the minted session entry; (c) only then settle
+  (remove) the attempt. A crash between (a) and (c) leaves the attempt; `--attempt` replays,
+  and promotion is idempotent. Tests: a crash injected between every pair of publications; two
+  processes updating different conversations concurrently keep both entries.
 - **Attempts.** `attempts/<ref>.json` (`local.attempt` shape), durable publication through
   `platform.WriteAtomic` (temp file 0600 in the same directory, fsync, rename, directory fsync;
-  on Windows `MoveFileEx` with write-through and no directory flush). States `recorded` → `sent`
-  (republished after the last request byte) → removed on a settled result, or kept `unknown` /
-  `pending_reconciliation`. The attempt reference is 10 random lowercase letters and digits; the
-  retry key 32 random bytes base64url. `intent_sha256` is `contract.IntentSHA256(op, body)`, the
-  one normalization table (absent optional members to their defaults, the sets `to`,
-  `deliveries` and `capabilities_declared` sorted, `launch_proof` replaced by its SHA-256) that
-  the server's step 6 also uses, so client and server cannot disagree.
-- **Prospective secrets.** Published as pending entries together with the attempt record before
-  sending; promotion rules as surfaces.md "CLI".
-- **Connection.** `tls.Config` with `RootCAs` from `trust_root_file` only, `ServerName` from the
-  origin; `Transport.Proxy = nil`; `CheckRedirect` refuses; dial `connect` or the origin; tuple
-  check before dial; response deadline `response_timeout_seconds` (+ wait).
-- **N6 decision.** When `session join` with a stored session bearer gets `forbidden`
-  (`data.capability` `base`) and the status probe shows the session live, or the base-bearer join
-  gets `state_conflict` while the CLI holds a session entry for the conversation, the CLI writes
-  one stderr line: `agent-bus: this conversation still has a live session <session id>; run
-  agent-bus session leave with the same --conversation before joining another scope.` stdout
-  carries the frozen envelope unchanged. stderr may carry bus-minted ids but never caller text, so
-  the line names the session id and not the conversation reference. `join-one-live-session` and
-  every CLI vector stay unchanged.
+  on Windows `MoveFileEx` with write-through and no directory flush). The reference is 10 random
+  lowercase letters and digits; the retry key 32 random bytes base64url. `intent_sha256` is
+  `contract.IntentSHA256(op, body)`, the one normalization table that the server's step 6 also
+  uses, so client and server cannot disagree.
+- **Transport outcomes** (round 1 #12). The CLI does not use `http.Transport`: it dials TLS
+  itself, serialises the whole request into a buffer, writes it over the connection counting
+  bytes, and reads the reply with `http.ReadResponse` under the response deadline and the
+  4194304-byte cap. So there is no implicit retransmission and no proxy, and the write outcome is
+  exact: zero bytes written (connect failure → `bus_unreachable`; interruption → `interrupted`,
+  attempt removed), partial (`outcome_unknown`, attempt kept `unknown`), complete (`sent` is
+  republished, then the reply is read). Any byte written makes a failure `outcome_unknown`.
+- **Settlement.** A reply settles only when it is a valid envelope naming the operation sent,
+  with the route's HTTP status for `ok`, and the operation's result shape (`Open`, so additive
+  fields are kept) validates; a valid server refusal settles as that refusal (except under
+  `--attempt`, which keeps it `pending_reconciliation`). An unusable success is `outcome_unknown`
+  for a write and `response_invalid` for a read. A failed replay keeps the attempt's key, body and
+  membership binding. Tests name `cli-partial-write`, `cli-invalid-success-receipt` and
+  `cli-replay-not-ok`.
+- **Prospective secrets.** As above, then the promotion rules of surfaces.md "CLI".
+- **Connection.** Trust pool from the **same bytes** whose SHA-256 is the provisioning digest (the
+  file is read once, round 1 #20); `ServerName` from the origin; dial `connect` or the origin;
+  tuple check before dial; response deadline `response_timeout_seconds` (+ wait). `root_not_found`
+  carries `scope.root_sha256` and never the path (round 1 #20). `--retry-key-file` is opened once,
+  then `Fstat` on the open handle checks a regular file, the caller's ownership and mode 0600
+  (round 1 #20).
+- **N6 decision** (registered 2026-11-29; **amended 2026-11-29** by the lead's ruling taking
+  CR-1, and by round 1 #21). The server now carries the next step on the envelope (CR-1:
+  `session.join` step 3, `state_conflict` with command `agent-bus session leave --conversation
+  <C>`). The CLI keeps the stderr line only on the path the envelope cannot cover: a join sent with
+  the stored session bearer that answers `forbidden` (`data.capability` `base`), and only when
+  the status probe confirms that **the exact stored session** (same session id) is `idle` or
+  `working`. The line is `agent-bus: this conversation still has a live session <session id>; run
+  agent-bus session leave with the same --conversation before joining another scope.` It names
+  no caller text. A base-bearer `state_conflict` from steps 4 or 5 (no continuity proof,
+  pending-hash mismatch) prints nothing extra.
 
 ## Attach (MCP stdio)
 
-`wake.Main(args, stdin, stdout, stderr)`: a line-delimited JSON-RPC 2.0 loop; handshake answers
-exactly as surfaces.md step 1 (`tools/list` is `[]`). One goroutine owns the session state
-machine (`reconnect`, `resume`, `first join`) and uses `cli.Client` and `cli.Local` for every
-request, so bearer selection, attempts, pending entries and rotation recovery are the CLI's code.
-Timers: heartbeat (`session.refresh` every `heartbeat_seconds`, keyed), readiness
-(`observation.report` every `observation_interval_seconds` after the first successful nonce
-comparison, unkeyed, `observation_id` random), local-state poll every `heartbeat_seconds` (scoped
-join, candidate nonce file `$XDG_STATE_HOME/agent-bus/channel/<C>.nonce`, deleted on either
-outcome; constant-time comparison). The nonce is 32 random bytes base64url, in memory only. The
-wake loop long-polls `message.read` (`wait_seconds` 30, `after` paging while `more`), hints each
-not-yet-hinted pending delivery once per process and reports `wake_notification`. Exit 0 on stdin
-EOF, 2 after a refused join or an ended session. Provider specifics (method name) come from
-`launcher.ClaudeCode`. `attach --channel-nonce N` writes the candidate owner-only and exits 0.
+`wake.Main(args, stdin, stdout, stderr)` (revised 2026-11-29, round 1 #13). Concurrency:
+
+- one **stdin reader** goroutine (JSON-RPC requests, `ping`, EOF → exit 0);
+- one **stdout writer** goroutine owning stdout; every notification and response goes through its
+  channel, so lines never interleave;
+- one **supervisor** goroutine owning the session state machine (`reconnect`, `resume`, `first
+  join`), started after the handshake;
+- independent **timers**: heartbeat (`session.refresh` every `heartbeat_seconds`, keyed, also while
+  the channel is unconfirmed), readiness (`observation.report` immediately on the first nonce
+  equality, then every `observation_interval_seconds`; unkeyed, random `observation_id`), local
+  state poll every `heartbeat_seconds` (scoped join; candidate file
+  `$XDG_STATE_HOME/agent-bus/channel/<C>.nonce`, deleted on either outcome; constant-time
+  comparison; a mismatch sends a fresh confirmation request);
+- a **poller** goroutine for the wake long poll, with its own cancellable context, so a 30 s
+  `message.read` never blocks a heartbeat, a ping or EOF. It pages with `after` while `more`,
+  hints each not-yet-hinted pending delivery once per process, reports `wake_notification`, and
+  waits `heartbeat_seconds` before the next read when a page held only hinted deliveries.
+
+All requests go through `cli.Client` and `cli.Local`, so bearer selection, attempts, pending
+entries and rotation recovery are the CLI's code. The nonce is 32 random bytes base64url, in
+memory only. Exit 0 on stdin EOF, 2 after a refused join or an ended session.
+
+**Timing source for a replacement process** (round 1 #13). A reconnect has no policy in hand:
+`session.refresh` returns only the session view and a continuity join returns `policy: null`.
+The CLI therefore writes the verified role policy's `expiry` to
+`$XDG_STATE_HOME/agent-bus/policy/<C>.json` (owner-only, atomic) whenever a verified join result
+for C carries `policy`, and attach reads it on reconnect; with no file it uses the production
+defaults (heartbeat 30 s). This file is a new local file not named by the frozen package:
+**CR-3** asks the lead to record it (or to choose a contract-side source instead). Until the
+ruling, WP12 writes the cache and WP14 reads it, as specified here. Tests: restart and muted replacement against an
+in-process fake MCP peer and an `httptest` TLS server.
 
 ## Size gate per component
 
 `internal/buildgate` (tests only) counts raw lines of non-test `.go` files per component
-directory (sub-packages included; `stoppedstore`, `shapetest` and `buildgate` excluded and
+directory (sub-packages included; `stoppedstore`, `shapetest`, `buildgate` and `e2e` excluded and
 reported apart) and fails when a component exceeds its high estimate. `go test -v -run
 TestSizeGate ./internal/buildgate` prints the measured table for the PR and the hand-in.
+`internal/core` (shared types, about 120 lines) counts under `contract`.
 
 | Component | Package(s) | High estimate (gate) | Slice-1 expectation |
 |---|---|---|---|
-| contract | `internal/contract` | 1,100 | 850 |
+| contract | `internal/contract`, `internal/core` | 1,100 | 950 (core 120) |
 | platform | `internal/platform` | 1,140 (data model M12) | 400 |
-| storage | `internal/storage`, `keylayout` | 1,160 (M12) | 900 (keylayout 182) |
+| storage | `internal/storage`, `keylayout` | 1,160 (M12) | 900 (the 182-line keylayout counted once, inside this figure) |
 | identity | `internal/identity` | 1,700 | 550 |
 | governance | `internal/governance` | 1,600 | 500 |
 | membership | `internal/membership` | 3,200 | 1,700 |
@@ -489,40 +634,114 @@ TestSizeGate ./internal/buildgate` prints the measured table for the PR and the 
 | manager | `internal/manager` | 700 | 400 |
 | status | `internal/status` | 1,600 | 250 |
 | api | `internal/api`, `api/op` | 1,500 | 1,100 |
-| cli | `internal/cli`, `cmd/agent-bus` | 3,200 | 2,500 |
+| cli | `internal/cli`, `cmd/agent-bus` | 3,200 | 2,550 |
 | install | `internal/install` | 5,200 | 600 |
 | launcher (seams) | `internal/launcher` | 2,300 | 120 |
 | wake | `internal/wake` | 1,900 | 900 |
+| **Total** | | **30,000** | **12,870** |
 
-`cli` is the tightest (78% of its gate expected); `api` next (73%). A WP whose package passes 90%
-of its gate stops and reports before adding more.
+(Corrected 2026-11-29, round 1 #18: the first draft's totals, 13,500 and 31,500, were
+mis-added.) `contract` (86%), `cli` (80%), `storage` (78%) and `api` (73%) are the tightest; each
+is measured at the end of WP02, WP03, WP10 and WP12 and again on the first integrated path
+(WP13), and a WP whose package passes 90% of its gate stops and reports before adding more.
 
 ## Module check and import graph
 
 - **Modules** (`TestLinkedModules`): `go build -o <tmp>/agent-bus ./cmd/agent-bus`, then
-  `go version -m`; the `dep` lines must be exactly `go.etcd.io/bbolt` and `golang.org/x/sys`.
-  Until storage lands (WP03) the test accepts a subset; WP03 switches it to equality.
+  `go version -m`; the `dep` lines must be exactly `go.etcd.io/bbolt` and `golang.org/x/sys`,
+  **from WP01 on**: WP01 owns `go.mod` and its platform and storage stubs already reference both
+  modules (round 1 #15), so no later WP edits the gate.
 - **Imports** (`TestImportGraph`): `go list -deps -json ./cmd/agent-bus` must not contain
   `internal/storage/stoppedstore`, `internal/contracttest`, `internal/schemacheck`,
-  `internal/hygiene`, `internal/contract/shapetest`, `internal/buildgate` or any `jsonschema`
-  module; each component's imports of other components must be in the allowed table above.
+  `internal/hygiene`, `internal/contract/shapetest`, `internal/buildgate`, `internal/e2e` or any
+  `jsonschema` module; each component's imports of other internal packages must be in the
+  allowed table of "Inter-component interfaces".
 - Both run in `go test ./...` on every OS; the existing stoppedstore guard step stays.
+
+## Vector acceptance: product failures apart from harness gaps
+
+(Added 2026-11-29, round 1 #16.) The bare runner selects all 213 vectors and, in managed mode,
+exits 1 for any pending result (`cmd/contract-test/run.go:99`), so it cannot be a WP's
+acceptance while the harness mission is still building actions. The gate is
+`go run ./internal/buildgate/vectorgate --bin bin/agent-bus --select <set>
+docs/design/slice-1-contracts` (test tooling, WP01):
+
+1. It reads the frozen vector files and selects the CI vectors (`ci` not false): 209 ids.
+   `--select http-only` narrows them to vectors whose own steps contain no `cli` step (fixtures
+   may); `--select all-ci` keeps all 209.
+2. It runs `go run ./cmd/contract-test run --cli <bin> --json --only <ids>` and requires every
+   selected id exactly once in the report.
+3. It classifies each result: `passed`; **harness gap** = `pending` with a reason of the classes
+   freeze.md "Harness limits" names (`store` and `harness:<action>`; `freeze.md:100-112`);
+   **product failure** = `failed`, or `pending` with any other reason.
+4. It prints the three lists with counts, and exits 1 on any product failure. Harness gaps are
+   reported, never counted as passes.
+
+Because the gap set comes from the runner's own reasons, it shrinks automatically as the harness
+mission lands actions; nothing in this mission records a stale list.
+
+**Sign-off** (who decides what):
+
+| Check | Owner | Passes when |
+|---|---|---|
+| First integrated path | WP13 | `vectorgate --select http-only`: 0 product failures; the Go end-to-end test passes |
+| Full CI set | WP15 | `vectorgate --select all-ci`: 0 product failures; harness gaps listed with reasons in `vector-report.md` |
+| Done criterion 2 | orchestrator, after the harness mission merges and main is merged in | `vectorgate --select all-ci`: 209 passed, 0 gaps |
+| Rehearsals (4 `ci: false`) | orchestrator, in the harness mission's rehearsal run | all 4 pass |
+| Done criterion 5 | orchestrator | a real `scripts/live-check.sh` run on the program's own root and hat with `--guard` evidence for the neighbouring suite unchanged; a dry run proves only that the script lists its steps |
 
 ## Live-check runbook
 
-`scripts/live-check.sh` (POSIX sh; WP14). Arguments: `--bin PATH --root DIR --hat NAME --port N
+`scripts/live-check.sh` (POSIX sh; WP15). Arguments: `--bin PATH --root DIR --hat NAME --port N
 [--guard PATH]... [--dry-run]`. It refuses a root that exists and is not empty, a hat named
 `personal`, and a port already listening. It creates per-actor `XDG_CONFIG_HOME`/`XDG_STATE_HOME`
-under a work directory beside the root (operator, lead, worker), checksums every `--guard` path
-before and after, then: `controller configure`; `controller run` in the background (PID kept,
-`wait $pid` after SIGTERM); `install configure` per actor; `identity issue` twice; `identity
-register` for lead and worker; `project configure --create`; `governance plan` and `publish` with
-a generic two-role export (lead `needs_approval`, worker); lead join, operator approval, lead
-acknowledge; worker join and acknowledge; lead `message send` to the worker; worker `message read`
-and `message ack`; both `session leave`; server stop. It prints each step's code and exits 0 only
-if every step is `ok` and every guard checksum is unchanged. `--dry-run` prints the steps. It
-prints no bearer and no environment. It records that `start-launch-boundary` moved to slice 4 and
-needs no launch account. The orchestrator runs it; no WP runs it against a live suite.
+under a work directory beside the root (operator, lead, worker), records a SHA-256 manifest of
+every `--guard` path (recursive, with modes) and the listening-socket table before and after,
+then: `controller configure`; `controller run` in the background (PID kept, `wait $pid` after
+SIGTERM); `install configure` per actor; `identity issue` twice; `identity register` for lead and
+worker; `project configure --create`; `governance plan` and `publish` with a generic two-role
+export (lead `needs_approval`, worker); lead join, operator approval, lead acknowledge; worker
+join and acknowledge; lead `message send` to the worker; worker `message read` and `message ack`;
+both `session leave`; server stop. It prints each step's code, writes the before/after manifests
+as its evidence, and exits 0 only if every step is `ok` and every guard manifest is unchanged.
+`--dry-run` prints the steps. It prints no bearer and no environment. It records that
+`start-launch-boundary` moved to slice 4 and needs no launch account. The orchestrator runs it
+for real (sign-off table above); no WP runs it against a live suite.
+
+## Contract changes CR-1 and CR-2 (taken by the lead, 2026-11-29)
+
+Both are applied by **WP01**, so the package validates with them before any implementation:
+
+- **CR-1.** `docs/design/slice-1-contracts/surfaces.md` "Join flow", `session.join` step 3: the
+  `state_conflict` for a conversation that already has a live session carries `next_step.command`
+  `agent-bus session leave --conversation <C>` (C the request's conversation reference). Reason:
+  N6, the generic next step gives no way forward. Vector `join-one-live-session`
+  (`vectors/join.json`) is updated to expect the command. **Scope question for the lead:** two
+  more frozen vectors exercise the same step-3 refusal, `join-live-conflict` (step 2) and
+  `join-conversation-per-agent` (step 4), both expecting `command: null`; the server cannot
+  apply CR-1 to one and not the others. WP01 updates all three only after the lead confirms the
+  wider scope; until then it applies none of CR-1 (WAITING ON LEAD).
+- **CR-2.** `surfaces.md` "Retry keys", "What a refusal writes": add the sentence "Those
+  transitions include the stall alerts that their claim stalls raise under Stall alerts." Reason:
+  N1, confirmed.
+- Both are recorded with their reasons in a **new** section of `freeze.md`, "Phase-4 contract
+  changes (slice-1-walking-skeleton)". No other `freeze.md` row is touched (the harness mission
+  owns its rows).
+- WP01 acceptance includes `go run ./cmd/contract-test validate docs/design/slice-1-contracts`
+  exiting 0 after the edits.
+
+**Open change requests (not taken; need the lead):**
+
+- **CR-3 (attach timing on reconnect, round 1 #13).** Record the local policy cache
+  `$XDG_STATE_HOME/agent-bus/policy/<C>.json` in surfaces.md "Local files", or give a
+  contract-side source (for example `expiry` in the `session.refresh` result). Interim: the cache
+  as specified under Attach.
+- **CR-4 (`idle_since` durability, round 1 #10).** `membership/sessions` has no `idle_since`
+  member, and nothing durable records when presence last became idle (an idle-to-idle refresh
+  rewrites `updated_at`). Proposal: add `idle_since` to the session record schema. Interim:
+  membership keeps it in memory, set at each transition to idle and seeded at startup from
+  `updated_at` of idle sessions, so roster order after a restart can differ for idle sessions.
+  Every vector ignores `/…/idle_since`, so no vector depends on the choice.
 
 ## Implementation Concern Map
 
@@ -573,31 +792,94 @@ needs no launch account. The orchestrator runs it; no WP runs it against a live 
 - **Sequencing/depends-on**: IC-02 to IC-05.
 - **Risks**: pending vectors until the harness mission merges.
 
-## Proposed work-package split (14)
+## Proposed work-package split (15)
+
+(Revised 2026-11-29, round 1 #15: whole-file ownership, a compilable stub handoff,
+provisioning separated from attach, and an early integrated path. The split grows from 14 to 15
+because of those two separations.)
 
 Implementer Codex, reviewer Claude Sonnet, at most 2 rounds (charter §5, lean rule). Each WP owns
-only the files listed; every WP runs gofmt, vet, its package tests and the size gate. Common
-acceptance for every WP: `GOTOOLCHAIN=go1.27.4 gofmt -l . ` is empty, `go vet ./...` and
-`go test ./internal/buildgate/...` pass, plus the WP's own commands.
+only the files listed and deletes its own `stub_wpNN.go`; a needed change to a frozen `api.go` or
+to another WP's file is an interface amendment approved by the orchestrator. Common acceptance
+for every WP: `gofmt -l .` empty, `go vet ./...`, `go test ./...` (which runs the size, module and
+import gates) with `GOTOOLCHAIN=go1.27.4`, plus the WP's own commands. A product failure found by
+an integration WP (WP13, WP15) is returned to the owning WP by the orchestrator (a rejection
+while it is in review, else a fix WP), never patched in another WP's files.
 
 | WP | Component(s) and scope | Owned files | Acceptance commands (plus common) | Size budget (lines / gate) | Depends on |
 |---|---|---|---|---|---|
-| WP01 | Freeze: `contract` core (codes, catalogue copy, Refusal, Result, Effect, Envelope, time, ids, `ErrNotBuilt`); `api/op`; every package's exported API as stubs with interfaces and view types; `api/wire.go` with compile-time assertions; `buildgate` (size, modules subset, imports); `cmd/agent-bus` dispatch skeleton | `internal/contract/{codes,catalogue,envelope,refusal,ids,time}.go`, `catalogue.json`; `internal/api/op/*`; `internal/*/api.go` stub files; `internal/api/wire.go`; `internal/buildgate/*`; `cmd/agent-bus/main.go` | `go build ./...`; `go test ./internal/contract/... ./internal/buildgate/...` (catalogue equality, envelope rendering of every code) | contract 350 / 1,100; stubs ≤ 15% of each gate | — |
-| WP02 | `contract` decoder, shapes, RFC 8785, intent normalization, `shapetest`; `platform` (atomic replace, owner-only POSIX and Windows, lock, Clock) | `internal/contract/{decode,shape,canonical,intent}.go`; `internal/contract/shapetest/*`; `internal/platform/*` | `go test ./internal/contract/... ./internal/platform/...` (decoder reason/pointer table from the `http-common` vectors; RFC 8785 examples; lock contention between two processes) | contract +500 (850 / 1,100); platform 400 / 1,140 | WP01 |
-| WP03 | `storage`: engine seam, bbolt, Create/Open, strict reopen, Tx, families, common fields, generation, retry registry; modules test to equality | `internal/storage/*.go` (not keylayout, stoppedstore) | `go test ./internal/storage/...` (reopen refusals; generation once per write tx; reservation key hash; second opener `busy`) | 720 + keylayout 182 = 900 / 1,160 | WP02 |
-| WP04 | `identity` (issuer seam, token store, issue/register/revoke, hash uniqueness) and `governance` (source seam, export shape, digests, plan/publish, project.configure) | `internal/identity/*`, `internal/governance/*` | `go test ./internal/identity/... ./internal/governance/...` (shape conformance for their request and store shapes; digest examples from `governance` vectors) | identity 550 / 1,700; governance 500 / 1,600 | WP03 |
-| WP05 | `membership` join flow: agents, intents, session.join (steps 1-6, choices), governance.acknowledge (mint guards), rejoin with continuity, `intent_deadline` rule, lead hook | `internal/membership/{join,acknowledge,intents,choices}.go` and their tests | `go test ./internal/membership/...` (choice commands verbatim; stale answer; one live session) | 900 / 3,200 (shared) | WP03 |
-| WP06 | `membership` sessions: refresh, leave, status, remove (preview digest), Authorize (request-time expiry), Renew, lease and retirement rules, restart floor, RuleSource, retire by agent | `internal/membership/{sessions,expiry,floor,remove,rules}.go` and tests | `go test ./internal/membership/...` (N1 path: refused request commits expiry, stall and alert through fakes; floor values) | 800 / 3,200 (shared; WP05+WP06 ≤ 2,000) | WP03 |
-| WP07 | `messaging` messages: send, reply, read (filters, `after`, `more`, notifier), ack, plan, delivery (party and nonparty views), reconcile; deliveries, inbox, cursors, sequence | `internal/messaging/{messages,deliveries,read,ack,plan,reconcile,notifier}.go` and tests | `go test ./internal/messaging/...` (filtered read leaves earlier deliveries; ack never lowers the cursor) | 900 / 3,200 (shared) | WP03 |
-| WP08 | `messaging` work: assign (roster revalidation), begin, finish, cancel (pending; forced), read; obligations; `not_begun` deadlines; StallHeldBy; and `roster` (eligibility, project.roster) | `internal/messaging/{work,obligations,stall}.go`; `internal/roster/*` | `go test ./internal/messaging/... ./internal/roster/...` (`work_ref` round-trip byte-for-byte, FR-020; eligibility reason order) | messaging 800 (WP07+WP08 ≤ 1,800 / 3,200); roster 250 / 500 | WP03 |
-| WP09 | `manager` (alerts, episodes, undelivered and lead publish, Sweeper, Scheduler seam, startup catch-up) and `status` (observation.report, freshness, readiness view, last notified) | `internal/manager/*`, `internal/status/*` | `go test ./internal/manager/... ./internal/status/...` (equal-deadline order; one alert per episode; older observation not applied) | manager 400 / 700; status 250 / 1,600 | WP03 |
-| WP10 | `api`: TLS server, route table, pipeline steps 1-7, retry registry use, renewal, long poll, health, `http.unresolved`, `controller run` (signals, startup transaction, `ok` on stop) | `internal/api/*.go` except `wire.go` | `go test ./internal/api/...` (pipeline order with fake ops; a held read rechecks authorization; replay writes only the count) | 1,100 / 1,500 | WP03 |
-| WP11 | `cli` core: grammar, `--help` text, command table, client config, bearer store + lock (N4), connection and bearer binding, `--root`, client library, envelope acceptance, rendering, exit codes, non-keyed commands | `internal/cli/{grammar,help,commands,config,bearers,connect,client,render}.go`, `cmd/agent-bus/main.go` (body) | `go test ./internal/cli/... ./cmd/agent-bus/...` (unknown token never echoed; lock file 0600; proxy variables ignored) | 1,200 / 3,200 (shared) | WP02 |
-| WP12 | `cli` writes: attempts, `--attempt`, `--discard`, `--retry-key-file`, prospective secrets and pending entries, join bearer selection, stale-entry rule, rotation recovery, membership binding, N6, destructive `session remove`, client-side use of `contract.IntentSHA256` | `internal/cli/{attempts,secrets,join,recovery,remove}.go` and tests | `go test ./internal/cli/...` (crash between recorded and sent resends under the same key; N6 stderr line with unchanged envelope) | 1,300 (WP11+WP12 ≤ 2,600 / 3,200) | WP11 |
-| WP13 | `install` (install.configure both forms, provider floor, provisioning tuple; controller.configure: root, store create, trust root and server cert, operator credential, endpoint file); `launcher` seams (Claude Code adapter, terminal backend `unsupported`); `wake` (attach) | `internal/install/*`, `internal/launcher/*`, `internal/wake/*` | `go test ./internal/install/... ./internal/launcher/... ./internal/wake/...` (wake handshake and wrong-nonce through an in-process fake MCP peer and an `httptest` TLS server) | install 600 / 5,200; launcher 120 / 2,300; wake 900 / 1,900 | WP12, WP03 |
-| WP14 | Integration: final wiring fixes in `wire.go`; build the binary; `contract-test run --cli` on Linux; triage every fail (fix requests go to the owning package under this WP, recorded per vector); pass/fail/pending report with reasons; CI steps (build, managed vector run as a report, gates); `scripts/live-check.sh`; PR text sections for N1, N4, N6 and the measured sizes | `internal/api/wire.go`, `.github/workflows/ci.yml`, `scripts/live-check.sh`, `kitty-specs/.../vector-report.md`; fix commits in any package, each naming the vector | `go build -o bin/agent-bus ./cmd/agent-bus && go run ./cmd/contract-test run --cli bin/agent-bus docs/design/slice-1-contracts`; `go test -v -run 'TestSizeGate|TestLinkedModules|TestImportGraph' ./internal/buildgate`; `sh scripts/live-check.sh --dry-run ...` | fixes stay within each component's gate | WP01-WP13 |
+| WP01 | Freeze: `contract` core (codes, catalogue copy, Refusal, Result, Effect, Envelope, time, ids, `ErrNotBuilt`); `internal/core`; `api/op`; every package's frozen `api.go` and its `stub_wpNN.go` files; `api/wire.go` with the real two-way wiring; `go.mod`/`go.sum`; `buildgate` (size, modules = exactly two, imports) and `buildgate/vectorgate`; `cmd/agent-bus` dispatch skeleton; **CR-2 now, CR-1 once the lead confirms its scope**, and the new freeze.md section | `internal/contract/{codes,catalogue,envelope,refusal,ids,time}.go`, `catalogue.json`; `internal/core/*`; `internal/api/op/*`; `internal/*/api.go`; `internal/*/stub_wp*.go`; `internal/api/wire.go`; `internal/buildgate/**`; `go.mod`, `go.sum`; `cmd/agent-bus/main.go`; `docs/design/slice-1-contracts/{surfaces.md,freeze.md,vectors/join.json}` (CR edits only) | `go build ./...`; `go test ./internal/contract/... ./internal/buildgate/...`; `go run ./cmd/contract-test validate docs/design/slice-1-contracts` | contract 350 + core 120 / 1,100 | none |
+| WP02 | `contract` decoder, shapes, owner-check hooks, RFC 8785, intent normalization, `shapetest`; `platform` (atomic replace, owner-only POSIX and Windows, lock, Clock) | `internal/contract/{decode,shape,canonical,intent}.go`, `stub_wp02.go`; `internal/contract/shapetest/*`; `internal/platform/*` (not `api.go`) | `go test ./internal/contract/... ./internal/platform/...` (raw-byte decoder fixtures; RFC 8785 examples; lock contention between two processes) | contract +480 (950 / 1,100); platform 400 / 1,140 | WP01 |
+| WP03 | `storage`: engine seam, bbolt, Create (generation 1), Open, strict reopen, Tx, owner-bound handles, record vs index writes, boundary-aware prefix scans, generation, retry registry, `OnCommitting` hook | `internal/storage/*.go` except `api.go`, keylayout, stoppedstore | `go test ./internal/storage/...` (create → close → reopen; generation once per write tx; index records exactly as frozen; prefix boundary; second opener `busy`) | 720 + keylayout 182 = 900 / 1,160 | WP02 |
+| WP04 | `identity` (issuer seam, Lookup states, issue/register/revoke, hash uniqueness) and `governance` (source seam, export shape, digests, plan/publish, project.configure, `Roles`) | `internal/identity/*`, `internal/governance/*` (not `api.go`) | `go test ./internal/identity/... ./internal/governance/...` (shape conformance; digest examples; exhausted registration key still authenticates for replay) | identity 550 / 1,700; governance 500 / 1,600 | WP03 |
+| WP05 | `membership` join flow: agents, intents, session.join steps 1-6 and choices (menu over `Roles`), CR-1 command, governance.acknowledge mint guards, rejoin with continuity, `intent_deadline`, `LeadArrived` call, `ConversationOfIntent` | `internal/membership/{join,acknowledge,intents,choices}.go`, `stub_wp05.go` | `go test ./internal/membership/...` (menu, stale answer, one live session, choice commands verbatim) | 900 / 3,200 | WP03 |
+| WP06 | `membership` sessions: refresh, leave, status (with `last_notified_at` from `Notifications`), remove (preview from `HeldClaims`), `Authorize`, `Renew`, `SetPresence`, lease and retirement rules, restart floor, `RuleSource`, `RetireAgentSessions`, `LiveLeadAt`, `IdleSince` | `internal/membership/{sessions,expiry,floor,remove,rules,presence}.go`, `stub_wp06.go` | `go test ./internal/membership/...` (N1 path through fakes; floor values; preview leaves generation unchanged) | 800 / 3,200 (WP05+WP06 ≤ 2,000) | WP03 |
+| WP07 | `messaging` messages: send, reply, read (filters, `after`, `more`), Notifier, ack, plan, delivery (party and nonparty views via `Members`), reconcile; deliveries, inbox, cursors, sequence | `internal/messaging/{messages,deliveries,read,ack,plan,reconcile,notifier}.go`, `stub_wp07.go` | `go test ./internal/messaging/...` (filtered read; cursor never lowered; nonparty view omits evidence) | 900 / 3,200 | WP03 |
+| WP08 | `messaging` work: assign (roster revalidation), begin and finish (presence through `SetPresence`, renewal once), cancel (pending; forced), read; obligations; `not_begun` deadlines; `HeldClaims`, `StallHeldBy`, `DeliveryState`; and `roster` | `internal/messaging/{work,obligations,stall}.go`, `stub_wp08.go`; `internal/roster/*` (not `api.go`) | `go test ./internal/messaging/... ./internal/roster/...` (`work_ref` round-trip, FR-020; `work-two-open` shape; eligibility reason order) | messaging 800 (WP07+WP08 ≤ 1,800 / 3,200); roster 250 / 500 | WP03 |
+| WP09 | `manager` (episodes, deferred publication with `LiveLeadAt`, lead arrival, Sweeper by deadline instant, Scheduler seam, startup catch-up) and `status` (observation.report, freshness, readiness view, `LastNotified`) | `internal/manager/*`, `internal/status/*` (not `api.go`) | `go test ./internal/manager/... ./internal/status/...` (equal-deadline lead+worker; one alert per episode; older observation reserved but not applied) | manager 400 / 700; status 250 / 1,600 | WP03 |
+| WP10 | `api`: TLS server, route table, pipeline steps 1-7 with pre-transaction size and buffering, retry registry use, renewal rules, long poll, health, `http.unresolved`, `controller run` | `internal/api/*.go` except `api.go`, `wire.go`, `op/` | `go test ./internal/api/...` (fake ops: pipeline order, oversized unauthenticated POST is 413, slow body holds no writer, held-read races, replay in one transaction) | 1,100 / 1,500 | WP03 |
+| WP11 | `cli` core: grammar, `--help`, command table, client config, bearer store + lock (N4), raw TLS transport with byte-count outcomes, connection and bearer binding, `--root`, envelope acceptance, rendering, exit codes, non-keyed commands | `internal/cli/{grammar,help,commands,config,bearers,transport,connect,client,render}.go`, `stub_wp11.go`; `cmd/agent-bus/main_body.go` | `go test ./internal/cli/... ./cmd/agent-bus/...` (unknown token never echoed; lock 0600; proxy variables ignored; partial-write outcome) | 1,250 / 3,200 | WP02 |
+| WP12 | `cli` writes: attempts, `--attempt`, `--discard`, `--retry-key-file`, the two-file publication protocol, prospective secrets, join bearer selection, stale-entry rule, rotation recovery, membership binding, N6 line, destructive `session remove`, policy cache (CR-3 interim) | `internal/cli/{attempts,secrets,join,recovery,remove,policycache}.go`, `stub_wp12.go` | `go test ./internal/cli/...` (crash between every publication pair; concurrent conversations; invalid success receipt; replay not ok) | 1,300 (cli ≤ 2,550 / 3,200) | WP11 |
+| WP13 | Provisioning and the first integrated path: `install` (install.configure both forms, floor, tuple, invalid wake file); controller.configure (root, `storage.Create` with the operator credential at generation 1, trust root and server cert, endpoint file); `launcher` seams; `internal/e2e` end-to-end test; wiring fixes in `wire.go` | `internal/install/*`, `internal/launcher/*` (not `api.go`); `internal/e2e/*`; `internal/api/wire.go` | `go test ./internal/install/... ./internal/launcher/... ./internal/e2e/...` (configure → run → reopen → issue → register → publish → join → ack → send → read → ack, real binary); `go build -o bin/agent-bus ./cmd/agent-bus && go run ./internal/buildgate/vectorgate --bin bin/agent-bus --select http-only docs/design/slice-1-contracts` | install 600 / 5,200; launcher 120 / 2,300 | WP04-WP12 |
+| WP14 | `wake`: attach (goroutine model, nonce, heartbeat, readiness, poller, exit codes) | `internal/wake/*` (not `api.go`) | `go test ./internal/wake/...` (handshake, wrong nonce, restart and muted replacement against a fake MCP peer and an `httptest` TLS server; 30 s poll never delays a 2 s heartbeat) | 900 / 1,900 | WP12, WP13 |
+| WP15 | Final integration: full vector gate and triage report; CI steps (build, vector gate as a report job on Linux, gates); `scripts/live-check.sh`; PR text sections for N1, N4, N6, CR-1 to CR-4 and the measured sizes | `internal/api/wire.go`, `.github/workflows/ci.yml`, `scripts/live-check.sh`, `kitty-specs/slice-1-walking-skeleton-01M8JYFF/vector-report.md` | `go run ./internal/buildgate/vectorgate --bin bin/agent-bus --select all-ci docs/design/slice-1-contracts` (0 product failures); `go test -v -run 'TestSizeGate|TestLinkedModules|TestImportGraph' ./internal/buildgate`; `sh scripts/live-check.sh --dry-run ...` | fixes stay within each gate | WP01-WP14 |
 
-Parallelism after WP03: WP04-WP10 run at once (7 lanes), WP11-WP13 run beside them from WP02.
-Each server WP tests with fakes of its neighbours through the WP01 interfaces; the first real
-end-to-end run is WP14, so WP14 carries a triage budget. If the vector run shows a contract gap,
-WP14 stops and raises a change request (C-002) instead of bending a vector.
+Parallelism: after WP03, WP04-WP10 run at once; WP11-WP12 run beside them from WP02. WP13 joins
+them into the first real path; WP14 and WP15 follow.
+
+## Post-plan review round 1 (Codex gpt-6.2-astra, 2026-11-29)
+
+Verdict REVISE, 16 blockers and 5 notes. All were checked against the frozen contracts; none is
+rebutted. One line per finding:
+
+1. Store bootstrap and index writes: **fixed**. Store transaction model (Create is generation 1
+   with the operator credential; `PutRecord` vs `PutIndex`), WP03 acceptance. Confirmed:
+   `schemas/store/storage-meta.schema.json` (`generation` minimum 1); index schemas allow only
+   `schema_version` and `target`.
+2. Import cycle and owner-bound handles: **fixed**. Shared types in the leaf `internal/core`,
+   two-way wiring compiled in WP01, `Store.Owner` handles (Inter-component interfaces).
+3. Missing owner methods: **fixed**. `Policies.Roles`, `Members.Session/LiveInRole/SetPresence`,
+   `Holds.HeldClaims` added (interface table; WP05, WP06, WP08).
+4. Size check order and the writer: **fixed**. Steps 1-2 before any transaction with a bounded
+   buffer; repeated query parameters kept (Request pipeline).
+5. Authentication results by credential state: **fixed**. `Lookup` keeps departed sessions'
+   current bearers as the session kind; exhausted registration keys authenticate (3a, 3b).
+6. Retry descriptor: **fixed**. `Header`, `Key`, `Scope`, `Owner`, `Warnings`; observation
+   receipts reserved; replay in the retry's transaction (Operation descriptor, step 6).
+7. Generic renewal: **fixed**. `Op.Renew` rules and handler-owned renewal for begin, finish and
+   refresh (Renewal rule).
+8. Long poll gaps: **fixed**. Subscribe before snapshot, broadcast after commit, loop on the real
+   filter, time sampled after acquiring the transaction (Long poll; Store, Time).
+9. Equal-deadline alert to a departing lead: **fixed**. Batch per deadline instant, deferred
+   publication with `LiveLeadAt`, `DeliveryState` for open episodes, catch-up at missed deadlines
+   (Expiry section). N1's single transaction is kept.
+10. `last_notified_at` and `idle_since`: **fixed** for `last_notified_at` (projected from the
+    observation; `status.Notified` removed). `idle_since` has no durable source in the frozen
+    schemas: interim in-memory design plus **CR-4** for the lead.
+11. Two-file publication: **fixed**. Ordered protocol, interrupted-preparation rule,
+    compare-before-replace (CLI section; WP12 tests).
+12. Partial sends and unusable successes: **fixed**. Raw TLS transport with byte-count outcomes;
+    settlement validates status and result shape (CLI section; WP11, WP12).
+13. Attach starvation and timings: **fixed**. Goroutine model with an independent poller and one
+    stdout writer; policy cache for replacement processes, recorded as **CR-3** for the lead.
+14. Decoder branches: **fixed**. Owner check hooks listed and tested; raw-byte fixtures separate
+    from schema agreement (Strict decoding).
+15. Handoff and integration timing: **fixed**. Stub convention, whole-file ownership, WP01 owns
+    `go.mod` and gates, provisioning split from attach, first integrated path in WP13 (WP split).
+16. Acceptance cannot separate harness gaps: **fixed**. `vectorgate` with 209 CI ids, product
+    failures vs harness gaps by the runner's reasons, and the sign-off table (Vector acceptance).
+17. Scope counts: **fixed**. spec.md Intent Summary and Assumptions now give 28 HTTP operations,
+    4 local paths including attach, 2 unresolved operations and 7 deferred (41 in all), and 125
+    schemas (`find schemas -name '*.json'` counts 125); unsupported tested at the documented seams
+    (Seams).
+18. Size totals: **fixed**. 12,870 expected / 30,000 high, keylayout counted once, tight
+    components measured early (Size gate).
+19. Prefix scans: **fixed**. Boundary-aware prefix encoding in storage (Store, Keys and scans).
+20. Credential and diagnostic checks: **fixed**. `Fstat` on the open retry-key file, one read of
+    the trust root for digest and pool, `root_not_found` with `scope.root_sha256` (CLI section).
+21. N6 guidance: **fixed**. The stderr line is printed only when status confirms the exact stored
+    session is live; CR-1 covers the envelope (CLI section, N6).
+
+Lead rulings folded in the same day: N1 confirmed; CR-1 and CR-2 taken (applied by WP01; CR-1's
+two additional step-3 vectors await the lead's scope confirmation); the platform process probe is
+deferred (D-13); N4 agreed.
