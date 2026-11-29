@@ -448,7 +448,8 @@
       "last_transition_at": "2026-11-29T11:06:39.764291+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "WP13: install, controller configure/run, launcher seams, e2e; vectorgate http-only 152 pass/0 fail; go test ./... exit 0; includes sanctioned integration fixes (base retry scope, work.finish 201, read-renewal last_change)"
+        "WP13: install, controller configure/run, launcher seams, e2e; vectorgate http-only 152 pass/0 fail; go test ./... exit 0; includes sanctioned integration fixes (base retry scope, work.finish 201, read-renewal last_change)",
+        "Review passed (Claude Sonnet 5.5, 2026-11-29): gofmt/vet/go test ./... clean; vectorgate http-only 0 gaps 0 failures; TestFirstIntegratedPath and wpgate TestRegistrationOpaque401 pass; cli-register-wrong passed; sanctioned edits a-d accepted; NOTEs only"
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
