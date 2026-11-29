@@ -9,8 +9,10 @@ requirement_refs:
 - C-004
 planning_base_branch: feat/slice-5-status-operations
 merge_target_branch: feat/slice-5-status-operations
-branch_strategy: Planning artifacts for this mission were generated on feat/slice-5-status-operations. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes
-  must merge back into feat/slice-5-status-operations unless the human explicitly redirects the landing branch.
+branch_strategy: Planning artifacts for this mission were generated on feat/slice-5-status-operations. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/slice-5-status-operations unless the human explicitly redirects the landing branch.
+base_branch: kitty/mission-slice-5-status-operations-01M8MM1N
+base_commit: 402db3a2fceb26c954fa1c65926bb42a7aacdb84
+created_at: '2026-11-29T22:17:15.030648+00:00'
 subtasks:
 - T001
 - T002
@@ -19,6 +21,7 @@ subtasks:
 - T005
 - T006
 - T007
+agent: codex
 history: []
 agent_profile: implementer-ivan
 authoritative_surface: docs/design/slice-5-contracts/
@@ -121,7 +124,6 @@ owned_files:
 role: implementer
 tags: []
 tracker_refs: []
-agent: codex
 ---
 
 # WP01: Contract foundation: slice-5 package, surfaces, test index, copied schemas, package-aware shapetest, freeze section and CR text
