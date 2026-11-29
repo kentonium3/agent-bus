@@ -109,8 +109,8 @@ HTML view of the same result.
 - WP06 (`internal/storage/inspect.go`): `type FamilyStat struct{ Name, Owner string; Kind FamilyKind;
   Records int; LastGeneration uint64 }`; `type MetaPage struct{ Items []RecordMeta; Next string }`;
   `func (tx *Tx) FamilyStats() ([]FamilyStat, error)`; `func (tx *Tx) InspectRecords(family, afterID string,
-  limit int) (MetaPage, error)` (refused for index families and `storage/retry_keys`); retry keys counted by
-  operation and state (use the WP06 accessor it provides for that count; read inspect.go).
+  limit int) (MetaPage, error)` (refused for index families and `storage/retry_keys`); retry keys are counted by
+  `Records` like any family (no per-operation breakdown).
 - `storage.CurrentFormat` (binary format), `tx.Meta()` (`FormatVersion`, `Generation`, `Hat`, `BusOrigin`),
   `tx.Generation()`.
 - The family-to-read mapping: the slice-5 `surfaces.md` (WP01, `docs/design/slice-5-contracts/surfaces.md`)
