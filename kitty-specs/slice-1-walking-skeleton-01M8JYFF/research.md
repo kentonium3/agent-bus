@@ -141,8 +141,8 @@ reserved record and lands with its slice.
 
 ## D-14 Vector counts
 
-213 vectors, 4 with `ci: false` (`lx-expired-before-sweep`, `st-request-expiry`,
-`rh-power-loss`, `rh-durable-publication`), so 209 in CI. The mission input's "2 rehearsal
+214 vectors (213 at freeze plus CR-5), 4 with `ci: false` (`lx-expired-before-sweep`, `st-request-expiry`,
+`rh-power-loss`, `rh-durable-publication`), so 210 in CI. Corrected 2026-11-29 per lead rulings (CR-5, CR-6, CR-7 approved). The mission input's "2 rehearsal
 vectors" names only the rehearsal suite.
 
 ## D-15 Dependencies (DIRECTIVE_051)
@@ -187,7 +187,7 @@ made.
 
 ### D-19 Vector acceptance by reason class
 
-- **Decision.** `vectorgate` selects the 209 CI ids, runs the runner with `--json --only`, and
+- **Decision.** `vectorgate` selects the 210 CI ids (209 before CR-5; Corrected 2026-11-29 per lead rulings (CR-5, CR-6, CR-7 approved)), runs the runner with `--json --only`, and
   treats `pending` with a reason of the freeze.md "Harness limits" classes (`store`,
   `harness:<action>`) as a harness gap reported apart; any other pending or a failure is a product
   failure.

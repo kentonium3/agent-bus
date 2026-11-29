@@ -55,7 +55,7 @@ else matters at slice volume.
 **Constraints**: two linked third-party modules; per-component size gates; public-repo hygiene;
 no network in tests beyond loopback; no environment dumps; frozen contracts.
 **Scale/Scope**: about 12,870 production lines expected (15 gated components against a 30,000 sum
-of high estimates; corrected 2026-11-29, round 1 #18); 209 CI vectors plus 4 rehearsal vectors.
+of high estimates; corrected 2026-11-29, round 1 #18); 210 CI vectors plus 4 rehearsal vectors (Corrected 2026-11-29 per lead rulings (CR-5, CR-6, CR-7 approved); 209 before CR-5).
 
 ## Charter Check
 
@@ -697,15 +697,15 @@ is measured at the end of WP02, WP03, WP10 and WP12 and again on the first integ
 
 ## Vector acceptance: product failures apart from harness gaps
 
-(Added 2026-11-29, round 1 #16.) The bare runner selects all 213 vectors and, in managed mode,
+(Added 2026-11-29, round 1 #16.) The bare runner selects all 214 vectors (213 before CR-5; Corrected 2026-11-29 per lead rulings (CR-5, CR-6, CR-7 approved)) and, in managed mode,
 exits 1 for any pending result (`cmd/contract-test/run.go:99`), so it cannot be a WP's
 acceptance while the harness mission is still building actions. The gate is
 `go run ./internal/buildgate/vectorgate --bin bin/agent-bus --select <set>
 docs/design/slice-1-contracts` (test tooling, WP01):
 
-1. It reads the frozen vector files and selects the CI vectors (`ci` not false): 209 ids.
+1. It reads the frozen vector files and selects the CI vectors (`ci` not false): 210 ids (209 before CR-5).
    `--select http-only` narrows them to vectors whose own steps contain no `cli` step (fixtures
-   may); `--select all-ci` keeps all 209.
+   may); `--select all-ci` keeps all 210.
 2. It runs `go run ./cmd/contract-test run --cli <bin> --json --only <id,id,...>
    docs/design/slice-1-contracts` (the package directory last, `cmd/contract-test/run.go:18,40`),
    parses the complete JSON report **before** looking at the exit status (1 is expected while any
@@ -730,8 +730,8 @@ mission lands actions; nothing in this mission records a stale list.
 |---|---|---|
 | First integrated path | WP13 | `vectorgate --select http-only`: 0 product failures; the Go end-to-end test passes |
 | Full CI set | WP15 | `vectorgate --select all-ci`: 0 product failures; harness gaps listed with reasons in `vector-report.md` |
-| Final sign-off (mission acceptance) | orchestrator | `vectorgate --select all-ci --require-zero-gaps`: 209 passed, 0 gaps |
-| Done criterion 2 | orchestrator, after the harness mission merges and main is merged in | `vectorgate --select all-ci`: 209 passed, 0 gaps |
+| Final sign-off (mission acceptance) | orchestrator | `vectorgate --select all-ci --require-zero-gaps`: 210 passed, 0 gaps (Corrected 2026-11-29 per lead rulings (CR-5, CR-6, CR-7 approved)) |
+| Done criterion 2 | orchestrator, after the harness mission merges and main is merged in | `vectorgate --select all-ci`: 210 passed, 0 gaps |
 | Rehearsals (4 `ci: false`) | orchestrator, in the harness mission's rehearsal run | all 4 pass |
 | Done criterion 5 | orchestrator | a real `scripts/live-check.sh` run on the program's own root and hat with `--guard` evidence for the neighbouring suite unchanged; a dry run proves only that the script lists its steps |
 
@@ -756,7 +756,7 @@ after. A real run (without `--dry-run`) refuses to start without at least one `-
 `start-launch-boundary` moved to slice 4 and needs no launch account. The orchestrator runs it
 for real (sign-off table above); no WP runs it against a live suite.
 
-## Contract changes CR-1 and CR-2 (taken by the lead, 2026-11-29), and CR-3 to CR-5
+## Contract changes CR-1 and CR-2 (taken by the lead, 2026-11-29), and CR-3 to CR-7
 
 All approved changes are applied by **WP01**, so the package validates with them before any
 implementation:
@@ -785,7 +785,18 @@ implementation:
 - WP01 acceptance includes `go run ./cmd/contract-test validate docs/design/slice-1-contracts`
   exiting 0 after the edits.
 
-**Proposed, not taken (needs the lead):**
+**Corrected 2026-11-29 per lead rulings (CR-5, CR-6, CR-7 approved).** CR-5 below, first written as proposed, is taken: the approved form is
+`id-register-other-bearer` in `vectors/identity.json` (not `hc-register-other-bearers` in
+`http-common.json`), which makes the package 214 vectors with 210 in CI. Two further changes were
+approved the same day and are rows of the freeze.md Phase-4 section:
+
+- **CR-6** (taken). `$defs/choice/properties/command` maxLength rises from 300 to 400; the longest
+  composed menu command is 324 characters. Applied by WP05.
+- **CR-7** (taken). Vector `rec-rejoin-rotation-lost`, step 6 actor changes from `worker3` to
+  `worker`: the step reads the worker's own conversation after its rotation recovery. Applied by
+  WP15.
+
+**Proposed, not taken (needs the lead)** (as first written; CR-5 is now taken, see above):
 
 - **CR-5 (registration route, other bearer kinds; round 2 new blocker 1).** The frozen vectors
   cover a wrong registration secret (`id-wrong-secret`, `cli-register-wrong`), a revoked or
@@ -959,7 +970,7 @@ rebutted. One line per finding:
     from schema agreement (Strict decoding).
 15. Handoff and integration timing: **fixed**. Stub convention, whole-file ownership, WP01 owns
     `go.mod` and gates, provisioning split from attach, first integrated path in WP13 (WP split).
-16. Acceptance cannot separate harness gaps: **fixed**. `vectorgate` with 209 CI ids, product
+16. Acceptance cannot separate harness gaps: **fixed**. `vectorgate` with 209 CI ids (210 after CR-5, Corrected 2026-11-29 per lead rulings (CR-5, CR-6, CR-7 approved)), product
     failures vs harness gaps by the runner's reasons, and the sign-off table (Vector acceptance).
 17. Scope counts: **fixed**. spec.md Intent Summary and Assumptions now give 28 HTTP operations,
     4 local paths including attach, 2 unresolved operations and 7 deferred (41 in all), and 125
@@ -1004,7 +1015,7 @@ Round-1 items re-opened:
 - R1 #15: **fixed**. WP08 depends on WP07 and calls its frozen `publish` helper; test-file
   ownership stated; `main_test.go` to WP01, `dispatch_test.go` to WP11 (WP split; I-10).
 - R1 #16: **fixed**. The runner gets the package directory last, the JSON report is parsed
-  before the exit status, and final sign-off requires 209 passes with zero gaps (Vector
+  before the exit status, and final sign-off requires 209 passes with zero gaps (210 after CR-5, Corrected 2026-11-29 per lead rulings (CR-5, CR-6, CR-7 approved)) (Vector
   acceptance; I-11).
 
 New:
