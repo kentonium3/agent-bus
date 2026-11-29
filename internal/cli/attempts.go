@@ -433,7 +433,7 @@ func (run *writeRun) transmit(ctx context.Context, bearer string) (Reply, bool) 
 
 func (run *writeRun) finish(reply Reply, sent, replay bool) (Reply, error) {
 	a := &run.attempt
-	if reply.Code == contract.CodeOK && !run.recoveredJoin {
+	if reply.Status == "ok" && !run.recoveredJoin {
 		if err := run.promote(reply); err != nil {
 			reply = localReply(a.Operation, contract.Refuse(contract.CodeOutcomeUnknown))
 		}
@@ -449,12 +449,12 @@ func (run *writeRun) finish(reply Reply, sent, replay bool) (Reply, error) {
 	}
 	if err := run.client.local.settle(
 		a.Ref,
-		reply.Code != contract.CodeOK || run.recoveredJoin || a.Operation == "governance.acknowledge",
+		reply.Status != "ok" || run.recoveredJoin || a.Operation == "governance.acknowledge",
 		run.recoveredJoin,
 	); err != nil && reply.Status == "ok" {
 		return withAttempt(localReply(a.Operation, contract.Refuse(contract.CodeOutcomeUnknown)), run.cmd, a.Ref, false), nil
 	}
-	if reply.Code == contract.CodeOK && !run.recoveredJoin {
+	if reply.Status == "ok" && !run.recoveredJoin {
 		run.cachePolicy(reply)
 	}
 	return reply, nil

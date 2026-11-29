@@ -128,7 +128,7 @@ func (c *Client) replay(
 }
 
 func verifiedRotation(old sessionEntry, reply Reply) Reply {
-	if reply.Code == contract.CodeOK {
+	if reply.Status == "ok" {
 		var view membershipView
 		_ = json.Unmarshal(reply.Data, &view)
 		if view.Session == nil || view.Session.ID != old.Session || view.Session.Project != old.Project ||
@@ -174,7 +174,7 @@ func (c *Client) replayRotation(
 		if err == nil && reply.Code == "" {
 			continue
 		}
-		if err != nil || reply.Code != contract.CodeOK {
+		if err != nil || reply.Status != "ok" {
 			return reply, sessionEntry{}, err
 		}
 		st, err := c.local.loadBearers()

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -91,4 +92,15 @@ func (f *fakeSessionGate) State(tx *storage.Tx, sessionID string) (state string,
 		return f.StateFunc(tx, sessionID)
 	}
 	return f.SessionGate.State(tx, sessionID)
+}
+
+// physicalTempDir returns a temporary directory without symlinked ancestors
+// (macOS places t.TempDir under symlinked /var), as controller startup requires.
+func physicalTempDir(t *testing.T) string {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal("cannot resolve temporary directory")
+	}
+	return dir
 }

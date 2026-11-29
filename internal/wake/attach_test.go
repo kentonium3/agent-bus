@@ -12,6 +12,7 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
 func TestRestart(t *testing.T) {
@@ -223,7 +224,7 @@ func TestConfirmedAttachRejectsChangedBinding(t *testing.T) {
 					"trust_root_sha256": digest, "operator": nil, "base": nil, "pending": []object{},
 					"sessions": []object{{"conversation_ref": conversation, "session": id, "project": "example", "role": "worker", "bearer": bearer}}})
 				must(t, err)
-				must(t, os.WriteFile(filepath.Join(configDir, "bearers.json"), data, 0600))
+				must(t, platform.WriteAtomic(filepath.Join(configDir, "bearers.json"), data, 0600))
 			}
 			publish(sessionID, sessionBearer)
 			ctx, cancel := context.WithCancel(t.Context())

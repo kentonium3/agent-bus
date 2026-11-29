@@ -108,7 +108,7 @@ func (run *writeRun) dispatch(ctx context.Context, replay bool) (Reply, bool) {
 	if !run.bound && reply.Code == contract.CodeUnauthenticated {
 		// Recover only attempts that preceded this write, so nested locks cannot cycle.
 		recovery, next, err := run.client.replayRotation(ctx, run.session, run.store.Pending)
-		if join && err == nil && recovery.Code == contract.CodeOK {
+		if join && err == nil && recovery.Status == "ok" {
 			// The refused triggering request could not register its prospective bearer.
 			run.recoveredJoin = true
 			return recovery, sent

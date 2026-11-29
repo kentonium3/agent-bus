@@ -14,6 +14,7 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
 func TestDelayedJoinKeepsOtherCandidate(t *testing.T) {
@@ -52,8 +53,11 @@ func TestRegistrationReplayPreservesNewBase(t *testing.T) {
 			})
 			wpSetBase(t, f.local, false)
 			path := filepath.Join(t.TempDir(), "registration")
-			if err := os.WriteFile(path, []byte(strings.Repeat("R", 43)), 0600); err != nil {
+			if err := platform.WriteAtomic(path, []byte(strings.Repeat("R", 43)), 0600); err != nil {
 				t.Fatal(err)
+			}
+			if err := platform.CheckOwnerOnly(path); err != nil {
+				t.Fatal("registration fixture is not owner-only")
 			}
 			exit, raw, _ := wpMain(t, "", "identity", "register", "--registration-secret-file", path, "--provider", "example", "--model", "example")
 			a := wpAttempt(t, f.local, raw)
@@ -243,6 +247,64 @@ func TestReplayUnchangedSettles(t *testing.T) {
 	}
 }
 
+func TestReplayUnchangedJoinPromotesBeforeSettling(t *testing.T) {
+	for _, state := range []string{"pending", "mismatching", "already promoted"} {
+		t.Run(state, func(t *testing.T) {
+			view := wpSessionView(wpSession, "idle")
+			requests := 0
+			f := wpFake(t, func(*http.Request) (int, []byte) {
+				requests++
+				if requests == 1 {
+					return 0, nil
+				}
+				return 200, contract.Envelope("session.join", contract.Result{
+					Code: contract.CodeUnchanged, Replayed: true, Data: wpJoinResult("joined", nil, &view, nil),
+				})
+			})
+			wpSetBase(t, f.local, false)
+			c := NewClient(f.local, nil)
+			if reply, err := c.Join(t.Context(), wpConversation, nil); err != nil || reply.Code != contract.CodeOutcomeUnknown {
+				t.Fatal("lost join reply did not retain the attempt")
+			}
+			a := wpSingleAttempt(t, f.local)
+			var prospective string
+			if err := f.local.mutateBearers(func(st *bearerStore) (bool, error) {
+				p := st.pending(a.Ref)
+				if p == nil {
+					t.Fatal("join did not retain a prospective bearer")
+				}
+				prospective = p.Bearer
+				switch state {
+				case "mismatching":
+					p.Bearer = "example-mismatch"
+				case "already promoted":
+					st.Sessions = append(st.Sessions, sessionEntry{wpConversation, view.ID, view.Project, view.Role, prospective})
+					st.dropPending(a.Ref)
+				}
+				return state != "pending", nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			reply, err := c.ReplayAttempt(t.Context(), a.Ref)
+			st, loadErr := f.local.loadBearers()
+			if err != nil || loadErr != nil || requests != 2 {
+				t.Fatal("join replay did not reach the server or load the bearer store")
+			}
+			current, found := st.sessionFor(wpConversation)
+			retained, readErr := f.local.readAttempt(a.Ref)
+			if state == "mismatching" {
+				if reply.Code != contract.CodeOutcomeUnknown || readErr != nil || retained.State != "pending_reconciliation" ||
+					st.pending(a.Ref) == nil || found {
+					t.Fatal("unusable credential did not keep the join attempt and prospective bearer")
+				}
+			} else if reply.Code != contract.CodeUnchanged || !errors.Is(readErr, os.ErrNotExist) ||
+				!found || current.Bearer != prospective || st.pending(a.Ref) != nil {
+				t.Fatal("usable credential did not become the active bearer and settle the join")
+			}
+		})
+	}
+}
+
 func TestReplayReturnsUnreadableStoreError(t *testing.T) {
 	f := wpFake(t, func(*http.Request) (int, []byte) { return 0, nil })
 	c := NewClient(f.local, nil)
@@ -250,8 +312,11 @@ func TestReplayReturnsUnreadableStoreError(t *testing.T) {
 		t.Fatal("first write did not retain attempt")
 	}
 	a := wpSingleAttempt(t, f.local)
-	if err := os.WriteFile(f.local.bearerFile(), []byte("invalid store"), 0600); err != nil {
+	if err := platform.WriteAtomic(f.local.bearerFile(), []byte("invalid store"), 0600); err != nil {
 		t.Fatal(err)
+	}
+	if err := platform.CheckOwnerOnly(f.local.bearerFile()); err != nil {
+		t.Fatal("malformed store fixture is not owner-only")
 	}
 	_, err := c.ReplayAttempt(t.Context(), a.Ref)
 	var refusal *contract.Refusal

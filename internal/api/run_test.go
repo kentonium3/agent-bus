@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"io"
@@ -18,6 +19,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/install"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
@@ -25,6 +27,70 @@ import (
 type fixedClock time.Time
 
 func (clock fixedClock) Now() time.Time { return time.Time(clock) }
+
+func TestRunConfiguredThroughSymlinkedParent(t *testing.T) {
+	parent, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal("cannot resolve fixture directory")
+	}
+	alias := filepath.Join(t.TempDir(), "alias")
+	if err := os.Symlink(parent, alias); err != nil {
+		if runtime.GOOS == "windows" {
+			t.Skip("cannot create directory symlink")
+		}
+		t.Fatal("cannot create directory symlink")
+	}
+	root, throughAlias := filepath.Join(parent, "controller"), filepath.Join(alias, "controller")
+	options := map[string]string{"root": throughAlias, "origin": testOrigin, "hat": "example", "listen": "localhost:0"}
+	configure := install.ControllerConfigure(Families())
+	first, err := configure(t.Context(), options, nil)
+	if err != nil || first.Code != contract.CodeOK {
+		t.Fatalf("configure through parent symlink: %s, %v", first.Code, err)
+	}
+	fields := map[string]string{
+		"root": root, "endpoint_file": filepath.Join(root, "endpoint.json"),
+		"operator_bearer_file": filepath.Join(root, "operator.bearer"), "trust_root_file": filepath.Join(root, "trust-root.crt"),
+	}
+	result := first.Data.(map[string]string)
+	for field, want := range fields {
+		if result[field] != want {
+			t.Errorf("configure result has a nonphysical %s", field)
+		}
+	}
+	raw, err := os.ReadFile(fields["endpoint_file"])
+	var paths map[string]json.RawMessage
+	if err != nil || json.Unmarshal(raw, &paths) != nil {
+		t.Fatal("cannot read configured endpoint")
+	}
+	for field, name := range map[string]string{
+		"trust_root_file": "trust-root.crt", "tls_certificate_file": "tls-server.crt", "tls_private_file": "tls-server.private",
+	} {
+		var path string
+		if err := json.Unmarshal(paths[field], &path); err != nil || path != platform.ToContractPath(filepath.Join(root, name)) {
+			t.Errorf("configured endpoint has a nonphysical %s", field)
+		}
+	}
+	for _, requested := range []string{throughAlias, root} {
+		options["root"] = requested
+		repeat, err := configure(t.Context(), options, nil)
+		if err != nil || repeat.Code != contract.CodeUnchanged {
+			t.Fatalf("reconfigure same root: %s, %v", repeat.Code, err)
+		}
+		for field, want := range fields {
+			if repeat.Data.(map[string]string)[field] != want {
+				t.Errorf("reconfigure result has a nonphysical %s", field)
+			}
+		}
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel() // Exercise startup through certificate loading without opening a listener.
+	if err := Run(ctx, Config{Root: root}); err != nil {
+		t.Errorf("startup rejected physical paths: %v", err)
+	}
+	if _, err := controllerPath(throughAlias); !errors.Is(err, os.ErrPermission) {
+		t.Error("startup path validation accepted a symlink ancestor")
+	}
+}
 
 func TestStartupTransaction(t *testing.T) {
 	store := tempStore(t, nil, nil)
@@ -170,7 +236,7 @@ func TestServeBusyEnvelope(t *testing.T) {
 
 func controllerFixture(t *testing.T, first func(*storage.Store, *storage.Tx) error) (root, keyPath string) {
 	t.Helper()
-	root = filepath.Join(t.TempDir(), "controller")
+	root = filepath.Join(physicalTempDir(t), "controller")
 	if err := platform.CreateOwnerOnlyDir(root); err != nil {
 		t.Fatal(err)
 	}
