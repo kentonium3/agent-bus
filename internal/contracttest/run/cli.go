@@ -63,7 +63,7 @@ func (x *executor) command(ctx context.Context, actor string, args []string, ext
 type signalArgs struct {
 	Name         string
 	On           string
-	AfterSeconds float64 `json:"after_seconds"`
+	AfterSeconds json.RawMessage `json:"after_seconds"`
 }
 
 func (x *executor) runCLI(ctx context.Context, step *model.CLIStep, label string) (match.CLIResult, error) {
@@ -113,9 +113,11 @@ func (x *executor) runCLI(ctx context.Context, step *model.CLIStep, label string
 
 	var signal syscall.Signal
 	var delay time.Duration
+	var replyHeld <-chan struct{}
 	if len(step.Signal) > 0 && string(step.Signal) != "null" {
 		var args signalArgs
-		if json.Unmarshal(step.Signal, &args) != nil || args.On != "" {
+		if json.Unmarshal(step.Signal, &args) != nil ||
+			(args.On != "" && args.On != "relay_reply") || (args.On != "" && args.AfterSeconds != nil) {
 			return result, errors.New("invalid CLI signal")
 		}
 		switch args.Name {
@@ -128,9 +130,17 @@ func (x *executor) runCLI(ctx context.Context, step *model.CLIStep, label string
 		default:
 			return result, errors.New("unknown CLI signal")
 		}
-		delay, err = seconds(args.AfterSeconds)
-		if err != nil || delay < 0 {
-			return result, errors.New("invalid CLI signal delay")
+		if args.On == "relay_reply" {
+			replyHeld = x.relayState().replyGeneration()
+		} else if args.AfterSeconds != nil {
+			var after float64
+			if json.Unmarshal(args.AfterSeconds, &after) != nil {
+				return result, errors.New("invalid CLI signal")
+			}
+			delay, err = seconds(after)
+			if err != nil || delay < 0 {
+				return result, errors.New("invalid CLI signal delay")
+			}
 		}
 	}
 	start := time.Now()
@@ -139,12 +149,30 @@ func (x *executor) runCLI(ctx context.Context, step *model.CLIStep, label string
 	}
 	var sent chan bool
 	var timer *time.Timer
-	if signal != 0 {
+	var childDone chan struct{}
+	if replyHeld != nil {
+		childDone = make(chan struct{})
+		sent = make(chan bool, 1)
+		go func() {
+			select {
+			case <-replyHeld:
+				sent <- child.Process.Signal(signal) == nil
+			case <-childDone:
+				sent <- false
+			case <-ctx.Done():
+				sent <- false
+			}
+		}()
+	} else if signal != 0 {
 		sent = make(chan bool, 1)
 		timer = time.AfterFunc(delay, func() { sent <- child.Process.Signal(signal) == nil })
 	}
 	waitErr := child.Wait()
 	signalDelivered := timer != nil && !timer.Stop() && <-sent
+	if childDone != nil {
+		close(childDone)
+		signalDelivered = <-sent
+	}
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		return result, errors.New("timeout")
 	}
@@ -155,7 +183,7 @@ func (x *executor) runCLI(ctx context.Context, step *model.CLIStep, label string
 	if waitErr != nil && !errors.As(waitErr, &exit) {
 		return result, errors.New("cannot collect CLI result")
 	}
-	if timer != nil && !signalDelivered {
+	if signal != 0 && !signalDelivered {
 		return result, errors.New("requested CLI signal was not delivered")
 	}
 	if signalDelivered {
