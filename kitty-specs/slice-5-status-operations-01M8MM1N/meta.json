@@ -1,0 +1,19 @@
+{
+  "coordination_branch": "kitty/mission-slice-5-status-operations-01M8MM1N",
+  "created_at": "2026-11-29T21:40:44.756746+00:00",
+  "flattened": false,
+  "friendly_name": "Slice 5 status and operations",
+  "mid8": "01M8MM1N",
+  "mission_base_sha": "8df45d9fe1eaed93356c96fc11335422e40a2178",
+  "mission_id": "01M8MM1NJ5AM8V40Q9TXP3XNNF",
+  "mission_number": null,
+  "mission_slug": "slice-5-status-operations-01M8MM1N",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "Phase 5 grows the slice-1 walking skeleton by vertical slices. Slice 5 adds status and operations on top of the store-migration seam that slice 2 landed in main: controller status and a status page, per-component heartbeats, counters, structured logs, an online snapshot through the server, an offline restore that is an identity epoch reset (every bearer and registration key invalidated, all open work stalled for the lead, a fresh operator credential minted), a separate offline compaction, three retention rules with stated ages, the controller migrate extension (plan and journal read) and a measured strict reopen. Contracts come first in a new slice-5 contract package. The store format does not change; the format-3 step is slice 5b.",
+  "purpose_tldr": "Give the bus operator a health read, structured logs, counters, online snapshots, an offline restore that resets identity, compaction and stated retention, with the contracts written first.",
+  "slug": "slice-5-status-operations-01M8MM1N",
+  "target_branch": "feat/slice-5-status-operations",
+  "topology": "lanes_with_coord",
+  "topology_source": "explicit"
+}
