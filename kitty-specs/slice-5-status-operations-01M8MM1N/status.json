@@ -232,6 +232,9 @@
       "last_event_id": "01M8MSFRDXB99AJS1X015EW99M",
       "last_transition_at": "2026-11-29T23:15:49.309613+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "Identity ResetAll/MintOperator, membership RetireAll/Summary/EndedSessions/SessionScope with tests"
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 351370,
