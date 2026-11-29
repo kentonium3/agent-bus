@@ -353,7 +353,8 @@
       "last_transition_at": "2026-11-29T23:37:27.446551+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Heartbeats, counters carry, retention, maintain; status 1059/1600"
+        "Heartbeats, counters carry, retention, maintain; status 1059/1600",
+        "Review passed (Claude Sonnet 5.5, 2026-11-29): retention ages/ended-only/paired receipts, per-rule tx with counter in same tx and log after commit, carry exactly-once with batch marker (crash points tested), heartbeats in memory, registered log events only. Notes: FlushCounters wiring is WP13; corrupt receipt data aborts a rule."
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
