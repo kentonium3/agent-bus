@@ -12,6 +12,18 @@
       "verdict": "not-applicable",
       "wp": null
     },
+    "#10": {
+      "evidence_ref": "https://github.com/kentonium3/agent-bus/issues/10 (CR-3 follow-up, slice 2; lead ruling 2026-11-29)",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "Serve the attach timer policy from the server",
+      "verdict": "deferred-with-followup",
+      "wp": null
+    },
     "#11": {
       "evidence_ref": "Bare '#11' in the mission artifacts is a post-plan review finding number ('round 1/2 #11', 'R1 #11'), not a GitHub issue; the findings are dispositioned in plan.md's review-round sections.",
       "fr": null,
