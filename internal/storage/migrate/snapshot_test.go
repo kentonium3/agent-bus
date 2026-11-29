@@ -1,0 +1,152 @@
+package migrate
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/kentonium3/agent-bus/internal/platform"
+	"github.com/kentonium3/agent-bus/internal/storage"
+)
+
+func TestSnapshotStore(t *testing.T) {
+	st, owner, dest := openSnapshotFixture(t)
+	must(t, writeSnapshotCounter(st, owner))
+	manifest, err := SnapshotStore(st, dest)
+	must(t, err)
+	if manifest.Generation != 2 {
+		t.Fatalf("snapshot generation = %d, want 2 after the first update", manifest.Generation)
+	}
+	checkSnapshotCounter(t, dest, manifest)
+}
+
+func TestSnapshotStoreConcurrentWrites(t *testing.T) {
+	st, owner, dest := openSnapshotFixture(t)
+	stop, done := make(chan struct{}), make(chan struct{})
+	committed := make(chan struct{}, 1)
+	var writerErr error
+	go func() {
+		defer close(done)
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			if writerErr = writeSnapshotCounter(st, owner); writerErr != nil {
+				return
+			}
+			select {
+			case committed <- struct{}{}:
+			default:
+			}
+		}
+	}()
+	defer func() {
+		close(stop)
+		<-done
+		must(t, writerErr)
+	}()
+
+	var previous uint64
+	for i := range 12 {
+		select {
+		case <-committed:
+		case <-done:
+			t.Fatalf("writer exited: %v", writerErr)
+		}
+		snapshotDir := fmt.Sprintf("%s-%d", dest, i)
+		manifest, err := SnapshotStore(st, snapshotDir)
+		must(t, err)
+		if manifest.Generation < 2 || manifest.Generation < previous {
+			t.Fatalf("snapshot generation = %d after generation %d", manifest.Generation, previous)
+		}
+		previous = manifest.Generation
+		checkSnapshotCounter(t, snapshotDir, manifest)
+	}
+}
+
+func openSnapshotFixture(t *testing.T) (*storage.Store, *storage.Owned, string) {
+	t.Helper()
+	root := fixture(t, seedPending)
+	st, err := storage.Open(root, Families(), storage.Options{})
+	must(t, err)
+	t.Cleanup(func() { must(t, st.Close()) })
+	return st, st.Owner("messaging"), filepath.Join(root, "snapshots")
+}
+
+var counterRecords = []struct {
+	family, field string
+	key           []any
+}{
+	{"messages", "body", []any{sequence}},
+	{"deliveries", "effect_key", []any{deliveryID}},
+}
+
+func writeSnapshotCounter(st *storage.Store, owner *storage.Owned) error {
+	return st.Update(func(tx *storage.Tx) error {
+		tx.SetNow(time.Now())
+		tx.Change(storage.Change{By: "command", Name: "snapshot.test"})
+		// Both fields accept the same 64-character value, including the hex-only effect key.
+		counter := fmt.Sprintf("%064x", tx.Generation()+1)
+		bucket := owner.In(tx)
+		for _, entry := range counterRecords {
+			raw, exists, err := bucket.Get(entry.family, entry.key)
+			if err != nil || !exists {
+				return errors.Join(err, fmt.Errorf("missing counter in %s", entry.family))
+			}
+			var record map[string]json.RawMessage
+			if err := json.Unmarshal(raw, &record); err != nil {
+				return err
+			}
+			record[entry.field] = json.RawMessage(fmt.Sprintf("%q", counter))
+			if err := bucket.PutRecord(entry.family, entry.key, record); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func checkSnapshotCounter(t *testing.T, dest string, manifest Manifest) {
+	t.Helper()
+	name := fmt.Sprintf("store-f%d-g%d.db", manifest.FormatVersion, manifest.Generation)
+	snapshotPath := filepath.Join(dest, name)
+	if manifestFor(t, snapshotPath) != manifest || manifest.LastSequence != sequence {
+		t.Fatalf("unexpected snapshot publication: %+v", manifest)
+	}
+
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	must(t, err)
+	must(t, platform.WriteAtomic(filepath.Join(root, "store.db"), read(t, snapshotPath), 0600))
+	lock, err := platform.CreateOwnerOnly(filepath.Join(root, storage.LockFile))
+	must(t, err)
+	must(t, lock.Close())
+	restored, err := storage.Open(root, Families(), storage.Options{})
+	must(t, err)
+	defer func() { must(t, restored.Close()) }()
+	owner := restored.Owner("messaging")
+	must(t, restored.View(func(tx *storage.Tx) error {
+		if tx.Generation() != manifest.Generation {
+			return fmt.Errorf("reopened generation = %d, manifest = %d", tx.Generation(), manifest.Generation)
+		}
+		want := fmt.Sprintf("%q", fmt.Sprintf("%064x", manifest.Generation))
+		for _, entry := range counterRecords {
+			raw, exists, err := owner.In(tx).Get(entry.family, entry.key)
+			if err != nil || !exists {
+				return errors.Join(err, fmt.Errorf("missing snapshot counter in %s", entry.family))
+			}
+			var record map[string]json.RawMessage
+			if err := json.Unmarshal(raw, &record); err != nil {
+				return err
+			}
+			if got := string(record[entry.field]); got != want {
+				return fmt.Errorf("%s counter = %s, want %s for generation %d", entry.family, got, want, manifest.Generation)
+			}
+		}
+		return nil
+	}))
+}

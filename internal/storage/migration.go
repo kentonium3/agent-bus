@@ -170,16 +170,31 @@ func (m *MigrationStore) StrictReopen(format int, beforeOpen func() error) error
 func (m *MigrationStore) WriteSnapshot(w io.Writer) (Meta, uint64, error) {
 	var meta Meta
 	var last uint64
-	err := m.store.View(func(tx *Tx) error {
-		var err error
-		meta, last, err = m.snapshotMetadata(tx)
+	err := m.WithSnapshot(func(snapshotMeta Meta, lastSequence uint64, write func(io.Writer) error) error {
+		meta, last = snapshotMeta, lastSequence
+		return write(w)
+	})
+	return meta, last, err
+}
+
+// WithSnapshot uses the store already opened under the migration lock.
+func (m *MigrationStore) WithSnapshot(publish func(Meta, uint64, func(io.Writer) error) error) error {
+	return m.store.WithSnapshot(publish)
+}
+
+// WithSnapshot supplies metadata and a database copy from the same read
+// transaction. The write function is valid only during publish.
+func (s *Store) WithSnapshot(publish func(Meta, uint64, func(io.Writer) error) error) error {
+	return s.View(func(tx *Tx) error {
+		meta, last, err := s.snapshotMetadata(tx)
 		if err != nil {
 			return err
 		}
-		_, err = tx.engine.(*boltTx).WriteTo(w)
-		return err
+		return publish(meta, last, func(w io.Writer) error {
+			_, err := tx.engine.(*boltTx).WriteTo(w)
+			return err
+		})
 	})
-	return meta, last, err
 }
 
 // MigrationBucket lends a product bucket only during a format step. Get and
@@ -262,22 +277,22 @@ func (m *MigrationStore) Apply(from, to int, snapshot string, apply func(*Tx) er
 func (m *MigrationStore) SnapshotGeneration() (uint64, error) {
 	var generation uint64
 	err := m.store.View(func(tx *Tx) error {
-		meta, _, err := m.snapshotMetadata(tx)
+		meta, _, err := m.store.snapshotMetadata(tx)
 		generation = meta.Generation
 		return err
 	})
 	return generation, err
 }
 
-func (m *MigrationStore) snapshotMetadata(tx *Tx) (Meta, uint64, error) {
-	if err := m.store.validateFamilies(tx.engine, m.ordered[:1]); err != nil {
+func (s *Store) snapshotMetadata(tx *Tx) (Meta, uint64, error) {
+	if err := s.validateFamilies(tx.engine, []Family{s.families["storage/meta"]}); err != nil {
 		return Meta{}, 0, err
 	}
 	meta, err := tx.Meta()
 	if err != nil {
 		return Meta{}, 0, corrupt("storage", "meta")
 	}
-	messages := &Bucket{&Owned{m.store, "messaging"}, tx}
+	messages := &Bucket{&Owned{s, "messaging"}, tx}
 	key, err := messages.LastKey("messages")
 	if err != nil {
 		return Meta{}, 0, corrupt("messaging", "messages")

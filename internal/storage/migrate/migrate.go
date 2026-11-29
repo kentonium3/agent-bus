@@ -82,7 +82,7 @@ func migrate(root string, target int, snapshotDest string, current int, r regist
 		if err := store.OpenWritable(format); err != nil {
 			return err
 		}
-		_, path, err := snapshot(store, snapshotDest, format, hooks.afterDatabase)
+		_, path, err := snapshot(store, snapshotDest, hooks.afterDatabase)
 		if err != nil {
 			return err
 		}

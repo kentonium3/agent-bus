@@ -33,41 +33,52 @@ func Snapshot(root, dest string) (manifest Manifest, err error) {
 			return storage.FormatRequired(format)
 		}
 		var err error
-		manifest, _, err = snapshot(store, dest, format, nil)
+		manifest, _, err = snapshot(store, dest, nil)
 		return err
 	})
 	return manifest, err
 }
 
-func snapshot(store *storage.MigrationStore, dest string, format int, afterDatabase func() error) (Manifest, string, error) {
-	generation, err := store.SnapshotGeneration()
-	if err != nil {
-		return Manifest{}, "", err
-	}
-	dest, err = platform.EnsurePublicationDir(dest)
-	if err != nil {
-		return Manifest{}, "", err
-	}
-	path, release, err := reserve(dest, format, generation)
-	if err != nil {
-		return Manifest{}, "", err
-	}
-	defer release()
+// SnapshotStore takes a consistent copy of an open store into dest. The
+// caller must hold the store open for the duration of the call. Only the
+// process that owns the open store (the server) calls it. The CLI never opens
+// a live store (principle 9.3).
+func SnapshotStore(st *storage.Store, dest string) (Manifest, error) {
+	manifest, _, err := snapshot(st, dest, nil)
+	return manifest, err
+}
 
-	hash := sha256.New()
+func snapshot(store interface {
+	WithSnapshot(func(storage.Meta, uint64, func(io.Writer) error) error) error
+}, dest string, afterDatabase func() error) (Manifest, string, error) {
 	var manifest Manifest
-	err = platform.PublishAtomic(path, func(w io.Writer) error {
-		meta, last, err := store.WriteSnapshot(io.MultiWriter(w, hash))
+	var path string
+	var release func()
+	err := store.WithSnapshot(func(meta storage.Meta, last uint64, write func(io.Writer) error) error {
+		dir, err := platform.EnsurePublicationDir(dest)
 		if err != nil {
 			return err
 		}
-		manifest = Manifest{
-			FormatVersion: meta.FormatVersion, Generation: meta.Generation, LastSequence: last,
-			SHA256: hex.EncodeToString(hash.Sum(nil)), TakenAt: contract.FormatTime(platform.SystemClock{}.Now()),
-			Hat: meta.Hat, Origin: meta.BusOrigin,
+		path, release, err = reserve(dir, meta.FormatVersion, meta.Generation)
+		if err != nil {
+			return err
 		}
-		return nil
+		hash := sha256.New()
+		return platform.PublishAtomic(path, func(w io.Writer) error {
+			if err := write(io.MultiWriter(w, hash)); err != nil {
+				return err
+			}
+			manifest = Manifest{
+				FormatVersion: meta.FormatVersion, Generation: meta.Generation, LastSequence: last,
+				SHA256: hex.EncodeToString(hash.Sum(nil)), TakenAt: contract.FormatTime(platform.SystemClock{}.Now()),
+				Hat: meta.Hat, Origin: meta.BusOrigin,
+			}
+			return nil
+		})
 	})
+	if release != nil {
+		defer release()
+	}
 	if err != nil {
 		return Manifest{}, "", err
 	}
