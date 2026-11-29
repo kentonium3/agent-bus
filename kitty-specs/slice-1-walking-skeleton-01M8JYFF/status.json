@@ -31,7 +31,8 @@
       "model": "__resolved_model_absent__",
       "notes": [
         "Interfaces frozen (80 files), CR-1/2/5 applied, 214 vectors; vet/test/validate/windows build exit 0 (loopback tests rerun outside sandbox)",
-        "Fix round 1: blockers 1-9 + CR-3 ref fixed; vet/test -count=1/validate/windows build exit 0"
+        "Fix round 1: blockers 1-9 + CR-3 ref fixed; vet/test -count=1/validate/windows build exit 0",
+        "Review passed. Per-WP: Claude Sonnet 5.5 APPROVE (2026-11-29). Interface gate: Codex gpt-6.2-astra (max), round 1 REJECT (9 blockers), fixed in 02ed7cb; round 2 resolved 8/9 with I-10 and I-15 PASS; the remaining item is in the WP10 handoff, fixed by a dated WP10 prompt addendum. Lead ruling 2026-11-29T08:43Z: approve."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
