@@ -1,0 +1,390 @@
+package api
+
+import (
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/json"
+	"encoding/pem"
+	"errors"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/kentonium3/agent-bus/internal/api/op"
+	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/install"
+	"github.com/kentonium3/agent-bus/internal/platform"
+	"github.com/kentonium3/agent-bus/internal/storage"
+)
+
+type fixedClock time.Time
+
+func (clock fixedClock) Now() time.Time { return time.Time(clock) }
+
+func TestRunConfiguredThroughSymlinkedParent(t *testing.T) {
+	parent, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal("cannot resolve fixture directory")
+	}
+	alias := filepath.Join(t.TempDir(), "alias")
+	if err := os.Symlink(parent, alias); err != nil {
+		if runtime.GOOS == "windows" {
+			t.Skip("cannot create directory symlink")
+		}
+		t.Fatal("cannot create directory symlink")
+	}
+	root, throughAlias := filepath.Join(parent, "controller"), filepath.Join(alias, "controller")
+	options := map[string]string{"root": throughAlias, "origin": testOrigin, "hat": "example", "listen": "localhost:0"}
+	configure := install.ControllerConfigure(Families())
+	first, err := configure(t.Context(), options, nil)
+	if err != nil || first.Code != contract.CodeOK {
+		t.Fatalf("configure through parent symlink: %s, %v", first.Code, err)
+	}
+	fields := map[string]string{
+		"root": root, "endpoint_file": filepath.Join(root, "endpoint.json"),
+		"operator_bearer_file": filepath.Join(root, "operator.bearer"), "trust_root_file": filepath.Join(root, "trust-root.crt"),
+	}
+	result := first.Data.(map[string]string)
+	for field, want := range fields {
+		if result[field] != want {
+			t.Errorf("configure result has a nonphysical %s", field)
+		}
+	}
+	raw, err := os.ReadFile(fields["endpoint_file"])
+	var paths map[string]json.RawMessage
+	if err != nil || json.Unmarshal(raw, &paths) != nil {
+		t.Fatal("cannot read configured endpoint")
+	}
+	for field, name := range map[string]string{
+		"trust_root_file": "trust-root.crt", "tls_certificate_file": "tls-server.crt", "tls_private_file": "tls-server.private",
+	} {
+		var path string
+		if err := json.Unmarshal(paths[field], &path); err != nil || path != platform.ToContractPath(filepath.Join(root, name)) {
+			t.Errorf("configured endpoint has a nonphysical %s", field)
+		}
+	}
+	for _, requested := range []string{throughAlias, root} {
+		options["root"] = requested
+		repeat, err := configure(t.Context(), options, nil)
+		if err != nil || repeat.Code != contract.CodeUnchanged {
+			t.Fatalf("reconfigure same root: %s, %v", repeat.Code, err)
+		}
+		for field, want := range fields {
+			if repeat.Data.(map[string]string)[field] != want {
+				t.Errorf("reconfigure result has a nonphysical %s", field)
+			}
+		}
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel() // Exercise startup through certificate loading without opening a listener.
+	if err := Run(ctx, Config{Root: root}); err != nil {
+		t.Errorf("startup rejected physical paths: %v", err)
+	}
+	if _, err := controllerPath(throughAlias); !errors.Is(err, os.ErrPermission) {
+		t.Error("startup path validation accepted a symlink ancestor")
+	}
+}
+
+func TestStartupTransaction(t *testing.T) {
+	store := tempStore(t, nil, nil)
+	before := generation(t, store)
+	restart := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	var caught *storage.Tx
+	catchUp := func(tx *storage.Tx, at time.Time) error {
+		if !at.Equal(restart) || !tx.Now().Equal(restart) {
+			t.Fatal("catch-up got the wrong restart instant")
+		}
+		caught = tx
+		tx.SetNow(at.Add(-time.Minute))
+		tx.Change(storage.Change{By: "rule", Name: "retirement"})
+		return writeExample(tx, exampleKey)
+	}
+	floor := func(tx *storage.Tx, at time.Time) error {
+		if tx != caught || !tx.Now().Equal(restart) || !at.Equal(restart) || tx.Generation() != before+1 {
+			t.Fatal("floor did not follow catch-up in the same transaction at restart")
+		}
+		return nil
+	}
+	if err := startup(store, fixedClock(restart), catchUp, floor); err != nil {
+		t.Fatal(err)
+	}
+	if generation(t, store) != before+1 {
+		t.Fatal("startup did not commit")
+	}
+}
+
+func TestRunMissingAndBusy(t *testing.T) {
+	parent, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Join(parent, "controller")
+	ctx := context.Background()
+	assertRootNotFound(t, root, Run(ctx, Config{Root: root}))
+	if err := platform.CreateOwnerOnlyDir(root); err != nil {
+		t.Fatal(err)
+	}
+	requested := root + string(os.PathSeparator) + "."
+	assertRootNotFound(t, requested, Run(ctx, Config{Root: requested}))
+	writeEndpoint(t, root, endpointFixture)
+	assertRootNotFound(t, root, Run(ctx, Config{Root: root}))
+	store, err := storage.Create(root, storage.Meta{Hat: "example", BusOrigin: testOrigin}, Families(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	err = Run(ctx, Config{Root: root})
+	var refusal *contract.Refusal
+	if !errors.As(err, &refusal) || refusal.Code != contract.CodeBusy || refusal.RetryAfter != 1 {
+		t.Fatalf("second run: %v", err)
+	}
+}
+
+func startServer(t *testing.T, handler http.Handler, certificate tls.Certificate) (*http.Server, string, testDialer, func()) {
+	t.Helper()
+	listener, dial := testListener(t)
+	server := newServer(handler, certificate)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	var err error
+	go func() {
+		defer close(done)
+		err = serve(ctx, server, listener, func(ctx context.Context) error {
+			<-ctx.Done()
+			return ctx.Err()
+		})
+	}()
+	stop := func() {
+		cancel()
+		receive(t, done)
+		if err != nil {
+			t.Errorf("server shutdown: %v", err)
+		}
+	}
+	t.Cleanup(stop)
+	return server, listener.Addr().String(), dial, stop
+}
+
+func TestServeHealthAndCancelDuringHeldRead(t *testing.T) {
+	reading := make(chan struct{})
+	operation := pollOperation(time.Minute, func() []string {
+		close(reading)
+		return []string{}
+	})
+	store, app := fixture(t, operation)
+	if err := startup(store, fixedClock(time.Now()),
+		func(tx *storage.Tx, _ time.Time) error {
+			tx.Change(storage.Change{By: "rule", Name: "retirement"})
+			return writeExample(tx, exampleKey)
+		},
+		func(*storage.Tx, time.Time) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	_, address, dial, stop := startServer(t, testHandler(store, app), testCertificate(t))
+	transport := &http.Transport{DialContext: dial, TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}
+	defer transport.CloseIdleConnections()
+	client := &http.Client{Transport: transport, Timeout: 4 * time.Second}
+	root := "https://" + address
+	response, err := client.Get(root + "/v1/health/ready")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := io.ReadAll(response.Body)
+	response.Body.Close()
+	if err != nil || response.StatusCode != 200 || !strings.Contains(string(body), `"generation":2`) {
+		t.Fatalf("ready after startup: %d, %s, %v", response.StatusCode, body, err)
+	}
+	req, err := http.NewRequest("GET", root+"/v1/message/read", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer example-session")
+	finished := make(chan struct{})
+	go func() {
+		defer close(finished)
+		response, err := client.Do(req)
+		if err == nil {
+			response.Body.Close()
+		}
+	}()
+	receive(t, reading)
+	stop()
+	receive(t, finished)
+}
+
+func TestServeBusyEnvelope(t *testing.T) {
+	operation := pollOperation(0, nil)
+	refusal := contract.Refuse(contract.CodeBusy)
+	refusal.RetryAfter = 1
+	store, app := fixture(t, operation)
+	app.Authenticator = &fakeAuthenticator{LookupFunc: func(*storage.Tx, op.BearerKind, string) (op.Principal, error) {
+		return op.Principal{}, refusal
+	}}
+	w := respond(testHandler(store, app), request("GET", "/v1/message/read", "", "example-session"))
+	assertRefusal(t, w, operation.Name, refusal)
+	if w.Header().Get("Retry-After") != "1" {
+		t.Fatal("missing Retry-After")
+	}
+}
+
+func controllerFixture(t *testing.T, first func(*storage.Store, *storage.Tx) error) (root, keyPath string) {
+	t.Helper()
+	root = filepath.Join(physicalTempDir(t), "controller")
+	if err := platform.CreateOwnerOnlyDir(root); err != nil {
+		t.Fatal(err)
+	}
+	cert := testCertificate(t)
+	certPath, keyPath := filepath.Join(root, "server.crt"), filepath.Join(root, "server.private")
+	key, err := x509.MarshalPKCS8PrivateKey(cert.PrivateKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range []struct {
+		path, kind string
+		der        []byte
+	}{
+		{certPath, "CERTIFICATE", cert.Certificate[0]}, {keyPath, "PRIVATE KEY", key},
+	} {
+		if err := platform.WriteAtomic(file.path, pem.EncodeToMemory(&pem.Block{Type: file.kind, Bytes: file.der}), 0600); err != nil {
+			t.Fatal("failed to write TLS fixture")
+		}
+	}
+	writeEndpoint(t, root, strings.NewReplacer("/C:/example/server.crt", platform.ToContractPath(certPath),
+		"/C:/example/server.private", platform.ToContractPath(keyPath)).Replace(endpointFixture))
+	store, err := storage.Create(root, storage.Meta{Hat: "example", BusOrigin: testOrigin}, Families(), first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return root, keyPath
+}
+
+func TestRunRejectsUnsafeRestoredControllerFiles(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fixture uses Unix modes and symlinks")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	for _, kind := range []string{"root mode", "root link", "root ancestor link", "database mode", "database link", "key mode", "key link"} {
+		t.Run(kind, func(t *testing.T) {
+			root, key := controllerFixture(t, nil)
+			db := filepath.Join(root, "store.db")
+			var err error
+			switch kind {
+			case "root mode":
+				err = os.Chmod(root, 0755)
+			case "root link", "root ancestor link":
+				alias := filepath.Join(t.TempDir(), "alias")
+				if kind == "root ancestor link" {
+					err = os.Symlink(filepath.Dir(root), alias)
+					root = filepath.Join(alias, filepath.Base(root))
+				} else {
+					err = os.Symlink(root, alias)
+					root = alias
+				}
+			case "database mode":
+				err = os.Chmod(db, 0660)
+			case "key mode":
+				err = os.Chmod(key, 0644)
+			case "database link", "key link":
+				target := db
+				if kind == "key link" {
+					target = key
+				}
+				moved := target + ".original"
+				if err = os.Rename(target, moved); err == nil {
+					err = os.Symlink(moved, target)
+				}
+			}
+			if err != nil {
+				t.Fatal("failed to prepare unsafe fixture")
+			}
+			if err := Run(ctx, Config{Root: root}); err == nil {
+				t.Fatal("controller accepted unsafe location")
+			}
+		})
+	}
+}
+
+func TestRunPublishesMissedAlertAfterRestartFloor(t *testing.T) {
+	restart := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	deadline := restart.Add(-time.Minute)
+	agent, err := contract.NewID('a')
+	if err != nil {
+		t.Fatal(err)
+	}
+	requestID, err := contract.NewID('m')
+	if err != nil {
+		t.Fatal(err)
+	}
+	deliveryID, err := contract.NewID('d')
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, _ := controllerFixture(t, func(store *storage.Store, tx *storage.Tx) error {
+		lead := seedGateSession(t, tx, store.Owner("membership"), deadline.Add(-time.Second), agent,
+			"lead-conversation", "idle", core.RuleSessionLease)
+		bucket := store.Owner("messaging").In(tx)
+		if err := bucket.PutRecord("messages", []any{uint64(1)}, map[string]any{
+			"id": requestID, "sequence": 1, "conversation": "example-project", "kind": "request",
+			"sender": core.MessageSender{Kind: "session", Agent: agent, Session: lead, Role: "lead"},
+			"to":     []string{lead}, "recipients": []string{lead}, "subject": nil, "body": "Example work.",
+			"reply_to": nil, "outcome": nil, "work_ref": nil, "alert": nil, "intent_sha256": nil,
+		}); err != nil {
+			return err
+		}
+		if err := bucket.PutRecord("deliveries", []any{deliveryID}, map[string]any{
+			"id": deliveryID, "message": map[string]any{"id": requestID, "sequence": 1}, "recipient": lead,
+			"consumption": "pending", "handover": "not_handed", "effect_key": strings.Repeat("0", 64),
+			"claim": nil, "claim_epoch": 0, "handover_lease": nil, "handover_epoch": 0, "evidence": []any{}, "external_effect": nil,
+		}); err != nil {
+			return err
+		}
+		if err := bucket.PutRecord("obligations", []any{requestID, lead}, map[string]any{
+			"id": "example-obligation", "request": requestID, "assignee": lead, "requester": lead,
+			"state": "open", "delivery": deliveryID, "cancel_requested": false, "reply": nil,
+		}); err != nil {
+			return err
+		}
+		return bucket.PutIndex("deadlines", []any{uint64(deadline.UnixMilli()), core.RuleNotBegun, deliveryID}, nil)
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	for range 2 {
+		if err := Run(ctx, Config{Root: root, Clock: fixedClock(restart)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	store, err := storage.Open(root, Families(), storage.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	alerts, messages := store.Owner("manager"), store.Owner("messaging")
+	if err := store.View(func(tx *storage.Tx) error {
+		raw, _, err := alerts.In(tx).Get("alerts", []any{core.RuleNotBegun, deliveryID, uint64(1)})
+		if err != nil {
+			return err
+		}
+		if len(raw) == 0 || strings.Contains(string(raw), `"message":null`) {
+			t.Fatal("the missed alert has no message after the floor")
+		}
+		count := 0
+		err = messages.In(tx).Scan("messages", nil, func([]any, []byte) error { count++; return nil })
+		if err == nil && count != 2 {
+			t.Fatalf("expected one alert message after two restarts, got %d total messages", count)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+}

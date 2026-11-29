@@ -1,0 +1,125 @@
+package manager
+
+import (
+	"encoding/json"
+	"time"
+	"weak"
+
+	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/storage"
+)
+
+func (s *Service) PublishPending(tx *storage.Tx, at time.Time) error {
+	queue, ok := alertQueues.Load(weak.Make(tx))
+	if !ok {
+		return nil
+	}
+	return s.publishQueued(tx, queue.(*alertQueue), &at)
+}
+
+func (s *Service) publishQueued(tx *storage.Tx, queue *alertQueue, at *time.Time) error {
+	remaining := queue.pending[:0]
+	for _, item := range queue.pending {
+		if at != nil && !item.at.Equal(*at) {
+			remaining = append(remaining, item)
+			continue
+		}
+		// LeadArrived may already have published this alert in the same transaction.
+		raw, _, err := s.owned.In(tx).Get(alertsFamily, item.record.key())
+		if err != nil {
+			return err
+		}
+		var record alertRecord
+		if err := json.Unmarshal(raw, &record); err != nil {
+			return err
+		}
+		if record.Message != nil {
+			continue
+		}
+		lead, ok, err := s.deps.Leads.LiveLeadAt(tx, item.project, item.at)
+		if err != nil {
+			return err
+		}
+		if ok {
+			if err := s.publish(tx, record, item.project, lead, item.request, item.at); err != nil {
+				return err
+			}
+		}
+	}
+	clear(queue.pending[len(remaining):])
+	queue.pending = remaining
+	return nil
+}
+
+func (s *Service) publish(tx *storage.Tx, record alertRecord, project, lead string, request *string, at time.Time) error {
+	previous := tx.CurrentChange()
+	defer tx.Change(previous)
+	tx.Change(storage.Change{By: "rule", Name: record.Rule})
+	messageID, err := s.deps.Publisher.PublishAlert(tx, project, lead, core.AlertEvent{
+		Rule: record.Rule, Delivery: record.Subject, Request: request, Episode: record.Episode,
+	}, at)
+	if err != nil {
+		return err
+	}
+	record.Message = &messageID
+	tx.Change(storage.Change{By: "rule", Name: record.Rule})
+	return s.owned.In(tx).PutRecord(alertsFamily, record.key(), record)
+}
+
+func (s *Service) LeadArrived(tx *storage.Tx, project, sessionID string, at time.Time) error {
+	return s.publishOpen(tx, at, func(alertProject string) (string, bool, error) {
+		return sessionID, alertProject == project, nil
+	})
+}
+
+func (s *Service) PublishOpenAlerts(tx *storage.Tx, at time.Time) error {
+	return s.publishOpen(tx, at, func(project string) (string, bool, error) {
+		return s.deps.Leads.LiveLeadAt(tx, project, at)
+	})
+}
+
+func (s *Service) publishOpen(tx *storage.Tx, at time.Time, recipient func(project string) (string, bool, error)) error {
+	var undelivered []alertRecord
+	err := s.owned.In(tx).Scan(alertsFamily, nil, func(_ []any, raw []byte) error {
+		var record alertRecord
+		if err := json.Unmarshal(raw, &record); err != nil {
+			return err
+		}
+		if record.Message == nil && record.Rule != "handover_uncertain" {
+			undelivered = append(undelivered, record)
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	for _, record := range undelivered {
+		state, err := s.deps.Publisher.DeliveryState(tx, record.Subject)
+		if err != nil {
+			return err
+		}
+		if state.Episode != record.Episode || !episodeOpen(record.Rule, state.Consumption) {
+			continue
+		}
+		lead, ok, err := recipient(state.Project)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			continue
+		}
+		var request *string
+		if state.Request != "" {
+			request = &state.Request
+		}
+		if err := s.publish(tx, record, state.Project, lead, request, at); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func episodeOpen(rule, consumption string) bool {
+	return rule == core.RuleNotBegun && consumption == "pending" ||
+		rule == core.RuleDeliveryStalled && consumption == "stalled"
+}

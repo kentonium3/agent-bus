@@ -1,0 +1,220 @@
+package cli
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+
+	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/platform"
+)
+
+type bearerStore struct {
+	SchemaVersion   int            `json:"schema_version"`
+	Origin          string         `json:"origin"`
+	Hat             string         `json:"hat"`
+	TrustRootSHA256 string         `json:"trust_root_sha256"`
+	Operator        *operatorEntry `json:"operator"`
+	Base            *baseEntry     `json:"base"`
+	Sessions        []sessionEntry `json:"sessions"`
+	Pending         []pendingEntry `json:"pending"`
+}
+type operatorEntry struct {
+	ID     *string `json:"id"`
+	Bearer string  `json:"bearer"`
+}
+type baseEntry struct {
+	ID     string `json:"id"`
+	Agent  string `json:"agent"`
+	Bearer string `json:"bearer"`
+}
+type sessionEntry struct {
+	ConversationRef string `json:"conversation_ref"`
+	Session         string `json:"session"`
+	Project         string `json:"project"`
+	Role            string `json:"role"`
+	Bearer          string `json:"bearer"`
+}
+type pendingEntry struct {
+	Attempt         string     `json:"attempt"`
+	Kind            string     `json:"kind"`
+	Intent          *string    `json:"intent"`
+	ConversationRef *string    `json:"conversation_ref"`
+	Scope           *JoinScope `json:"scope"`
+	Bearer          string     `json:"bearer"`
+	ReplacesSession *string    `json:"replaces_session"`
+}
+
+var (
+	bearerID         = pattern(`^c-[0-9a-z]{26}$`)
+	sessionID        = pattern(`^s-[0-9a-z]{26}$`)
+	conversationRef  = pattern(`^[A-Za-z0-9._:-]{1,128}$`)
+	bearerStoreShape = versioned(object(
+		required("origin", originShape), required("hat", slugShape),
+		required("trust_root_sha256", pattern(`^[0-9a-f]{64}$`)),
+		required("operator", nullable(object(required("id", nullable(bearerID)), required("bearer", str)))),
+		required("base", nullable(object(
+			required("id", bearerID),
+			required("agent", pattern(`^a-[0-9a-z]{26}$`)),
+			required("bearer", str),
+		))),
+		required("sessions", array(object(
+			required("conversation_ref", conversationRef),
+			required("session", sessionID),
+			required("project", slugShape),
+			required("role", slugShape),
+			required("bearer", str),
+		))),
+		required("pending", array(object(required("attempt", pattern(`^[a-z0-9]{6,16}$`)),
+			required("kind", &contract.Shape{Kind: contract.String, Enum: []string{"registration", "base", "session"}}),
+			required("intent", nullable(pattern(`^j-[0-9a-z]{26}$`))), required("conversation_ref", nullable(conversationRef)),
+			required("scope", nullable(object(required("project", slugShape), required("role", slugShape)))),
+			required("bearer", str), required("replaces_session", nullable(sessionID))))),
+	))
+)
+
+func (l *Local) bearerFile() string { return filepath.Join(l.configDir, "bearers.json") }
+
+func (l *Local) loadBearers() (bearerStore, error) {
+	var st bearerStore
+	if err := checkProvisioningPath(l.configDir, "config", true); err != nil {
+		return st, err
+	}
+	data, err := readOwnerFile(l.bearerFile())
+	if errors.Is(err, os.ErrNotExist) {
+		return st, nil
+	}
+	if err != nil {
+		return st, unsafeLocation("bearer_store")
+	}
+	err = decodeMachine(data, bearerStoreShape, &st, unsafeLocation("bearer_store"))
+	return st, err
+}
+
+// withBearersLocked holds an exclusive lock from before the read through durable
+// publication. The stable sibling lock file is created owner-only by platform.Lock
+// via platform.CreateOwnerOnly (0600 on POSIX, owner-only DACL on Windows) and
+// checked like the bearer store. The callback must not do network I/O.
+func (l *Local) withBearersLocked(fn func(st *bearerStore) (changed bool, err error)) error {
+	return l.withBearersLockedThen(fn, nil)
+}
+
+// afterPublish runs after a successful store write, before releasing the lock.
+func (l *Local) withBearersLockedThen(fn func(*bearerStore) (bool, error), afterPublish func() error) (err error) {
+	if err := ensureDirectory(l.configDir, "config"); err != nil {
+		return err
+	}
+	path := l.bearerFile() + ".lock"
+	if err := checkProvisioningPath(path, "bearer_store", false); err != nil {
+		return err
+	}
+	unlock, err := platform.Lock(path)
+	if err != nil {
+		return unsafeLocation("bearer_store")
+	}
+	defer func() { err = errors.Join(err, unlock()) }()
+	st, err := l.loadBearers()
+	if err != nil {
+		return err
+	}
+	changed, err := fn(&st)
+	if err != nil || !changed {
+		return err
+	}
+	st.SchemaVersion = 1
+	if st.Sessions == nil {
+		st.Sessions = []sessionEntry{}
+	}
+	if st.Pending == nil {
+		st.Pending = []pendingEntry{}
+	}
+	data, err := contract.Canonical(st)
+	if err != nil {
+		return err
+	}
+	if _, refusal := contract.Decode(data, bearerStoreShape); refusal != nil {
+		return unsafeLocation("bearer_store")
+	}
+	if err := platform.WriteAtomic(l.bearerFile(), data, 0600); err != nil {
+		return err
+	}
+	if afterPublish != nil {
+		return afterPublish()
+	}
+	return nil
+}
+
+func (l *Local) updateBearers(mutate func(*bearerStore) error) error {
+	return l.withBearersLocked(func(st *bearerStore) (bool, error) { return true, mutate(st) })
+}
+
+func (st *bearerStore) sessionFor(conversation string) (sessionEntry, bool) {
+	for _, entry := range st.Sessions {
+		if entry.ConversationRef == conversation {
+			return entry, true
+		}
+	}
+	return sessionEntry{}, false
+}
+func (st *bearerStore) replaceSessionIf(old, next sessionEntry) bool {
+	if i := slices.Index(st.Sessions, old); i >= 0 {
+		st.Sessions[i] = next
+		return true
+	}
+	return false
+}
+
+func (st *bearerStore) removeSessionIf(old sessionEntry) bool {
+	if i := slices.Index(st.Sessions, old); i >= 0 {
+		st.Sessions = slices.Delete(st.Sessions, i, i+1)
+		return true
+	}
+	return false
+}
+
+func (st *bearerStore) tuple() ProvisioningTuple {
+	return ProvisioningTuple{st.Origin, st.Hat, st.TrustRootSHA256}
+}
+
+func (st *bearerStore) checkProvisioning(tuple ProvisioningTuple) error {
+	if (st.Operator != nil || st.Base != nil || len(st.Sessions)+len(st.Pending) != 0) && st.tuple() != tuple {
+		return contract.Refuse(contract.CodeStateConflict)
+	}
+	return nil
+}
+
+func (l *Local) CheckProvisioning(tuple ProvisioningTuple) error {
+	st, err := l.loadBearers()
+	if err != nil {
+		return err
+	}
+	return st.checkProvisioning(tuple)
+}
+
+func (l *Local) ReadConversation(conversation string) (Conversation, error) {
+	st, err := l.loadBearers()
+	if err != nil {
+		return Conversation{}, err
+	}
+	var found Conversation
+	if st.Base != nil {
+		found.Agent = st.Base.Agent
+	}
+	if session, ok := st.sessionFor(conversation); ok {
+		found.Session, found.Project, found.Role = session.Session, session.Project, session.Role
+	}
+	for _, pending := range slices.Backward(st.Pending) {
+		if pending.Kind == "session" && pending.ConversationRef != nil && *pending.ConversationRef == conversation {
+			found.Pending = true
+			if found.Session == "" && pending.Scope != nil {
+				found.Project, found.Role = pending.Scope.Project, pending.Scope.Role
+			}
+			if pending.Intent != nil {
+				found.Intent = *pending.Intent
+				break
+			}
+		}
+	}
+	return found, nil
+}

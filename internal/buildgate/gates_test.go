@@ -1,0 +1,345 @@
+package buildgate
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"go/parser"
+	"go/token"
+	"io"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+type budget struct {
+	name string
+	max  int
+	dirs []string
+}
+
+var budgets = []budget{
+	{"contract", 1100, []string{"internal/contract", "internal/core"}},
+	{"platform", 1140, []string{"internal/platform"}},
+	{"storage", 1200, []string{"internal/storage"}},
+	{"identity", 1700, []string{"internal/identity"}},
+	{"governance", 1600, []string{"internal/governance"}},
+	{"membership", 3200, []string{"internal/membership"}},
+	{"messaging", 3200, []string{"internal/messaging"}},
+	{"roster", 500, []string{"internal/roster"}},
+	{"manager", 700, []string{"internal/manager"}},
+	{"status", 1600, []string{"internal/status"}},
+	{"api", 1500, []string{"internal/api"}},
+	{"cli", 3700, []string{"internal/cli", "cmd/agent-bus"}},
+	{"install", 5200, []string{"internal/install"}},
+	{"launcher", 2300, []string{"internal/launcher"}},
+	{"wake", 1900, []string{"internal/wake"}},
+}
+
+var excluded = []string{
+	"internal/storage/stoppedstore", "internal/contract/shapetest", "internal/buildgate", "internal/e2e",
+}
+
+func moduleRoot(t *testing.T) string {
+	t.Helper()
+	dir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for {
+		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
+			return dir
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			t.Fatal("go.mod not found")
+		}
+		dir = parent
+	}
+}
+
+func countLines(root, dir string, skip []string) (int, error) {
+	tree := os.DirFS(root)
+	lines := 0
+	err := fs.WalkDir(tree, dir, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() {
+			if slices.Contains(skip, path) {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		data, err := fs.ReadFile(tree, path)
+		if err != nil {
+			return err
+		}
+		lines += bytes.Count(data, []byte{'\n'})
+		if len(data) != 0 && data[len(data)-1] != '\n' {
+			lines++
+		}
+		return nil
+	})
+	return lines, err
+}
+
+func checkBudget(name string, lines, max int) error {
+	if lines > max {
+		return fmt.Errorf("%s: %d lines exceeds budget %d", name, lines, max)
+	}
+	return nil
+}
+
+func TestSizeGate(t *testing.T) {
+	root := moduleRoot(t)
+	t.Logf("%-14s %6s %6s", "component", "lines", "limit")
+	total := 0
+	for _, b := range budgets {
+		count := 0
+		for _, dir := range b.dirs {
+			n, err := countLines(root, dir, excluded)
+			if err != nil {
+				t.Fatal(err)
+			}
+			count += n
+		}
+		t.Logf("%-14s %6d %6d", b.name, count, b.max)
+		if err := checkBudget(b.name, count, b.max); err != nil {
+			t.Error(err)
+		}
+		total += count
+	}
+	t.Logf("%-14s %6d %6d", "total", total, 30000)
+	if err := checkBudget("total", total, 30000); err != nil {
+		t.Error(err)
+	}
+	for _, dir := range excluded {
+		n, err := countLines(root, dir, nil)
+		if os.IsNotExist(err) {
+			t.Logf("excluded %-32s %6d", dir, 0)
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("excluded %-32s %6d", dir, n)
+	}
+}
+
+func runGo(t *testing.T, root string, args ...string) []byte {
+	t.Helper()
+	cmd := exec.Command("go", args...)
+	cmd.Dir = root
+	out, err := cmd.Output()
+	if err != nil {
+		if exit, ok := err.(*exec.ExitError); ok {
+			t.Fatalf("go %v: %v\n%s", args, err, exit.Stderr)
+		}
+		t.Fatalf("go %v: %v", args, err)
+	}
+	return out
+}
+
+func checkModules(info []byte) error {
+	var deps []string
+	scanner := bufio.NewScanner(bytes.NewReader(info))
+	for scanner.Scan() {
+		fields := strings.Fields(scanner.Text())
+		if len(fields) >= 2 && fields[0] == "dep" {
+			deps = append(deps, fields[1])
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		return err
+	}
+	want := []string{"go.etcd.io/bbolt", "golang.org/x/sys"}
+	slices.Sort(deps)
+	if !slices.Equal(deps, want) {
+		return fmt.Errorf("linked modules = %v, want %v", deps, want)
+	}
+	return nil
+}
+
+func TestLinkedModules(t *testing.T) {
+	root := moduleRoot(t)
+	bin := filepath.Join(t.TempDir(), "agent-bus")
+	if runtime.GOOS == "windows" {
+		bin += ".exe"
+	}
+	runGo(t, root, "build", "-o", bin, "./cmd/agent-bus")
+	if err := checkModules(runGo(t, root, "version", "-m", bin)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+const module = "github.com/kentonium3/agent-bus/"
+
+var allowedEdges = map[string][]string{
+	"internal/core":    {"internal/contract"},
+	"internal/storage": {"internal/contract", "internal/platform", "internal/storage/keylayout"},
+	"internal/api/op":  {"internal/core", "internal/storage", "internal/contract"},
+	"internal/api": {"internal/api/op", "internal/core", "internal/storage", "internal/contract", "internal/platform",
+		"internal/identity", "internal/governance", "internal/membership", "internal/messaging", "internal/roster", "internal/manager", "internal/status"},
+	"internal/cli":      {"internal/core", "internal/contract", "internal/platform", "internal/launcher"},
+	"internal/install":  {"internal/storage", "internal/identity", "internal/cli", "internal/launcher", "internal/platform", "internal/contract"},
+	"internal/launcher": {"internal/contract"},
+	"internal/wake":     {"internal/cli", "internal/launcher", "internal/contract"},
+	"cmd/agent-bus":     {"internal/api", "internal/cli", "internal/install", "internal/wake"},
+}
+
+var serverComponents = []string{
+	"internal/identity", "internal/governance", "internal/membership", "internal/messaging",
+	"internal/roster", "internal/manager", "internal/status",
+}
+
+var serverEdges = []string{"internal/core", "internal/storage", "internal/contract", "internal/platform", "internal/api/op"}
+
+var forbidden = []string{
+	"internal/storage/stoppedstore", "internal/contracttest", "internal/schemacheck",
+	"internal/hygiene", "internal/contract/shapetest", "internal/buildgate", "internal/e2e",
+}
+
+type listedPackage struct {
+	ImportPath string
+	Dir        string
+	GoFiles    []string
+	CgoFiles   []string
+	Imports    []string
+	Module     *struct{ Path string }
+}
+
+func isUnder(path, dir string) bool { return path == dir || strings.HasPrefix(path, dir+"/") }
+
+func checkDependency(pkg listedPackage) error {
+	for _, dir := range forbidden {
+		if isUnder(pkg.ImportPath, module+dir) {
+			return fmt.Errorf("forbidden product dependency %s", pkg.ImportPath)
+		}
+	}
+	if pkg.Module != nil && strings.Contains(strings.ToLower(pkg.Module.Path), "jsonschema") {
+		return fmt.Errorf("forbidden product module %s", pkg.Module.Path)
+	}
+	return nil
+}
+
+func checkEdges(pkg listedPackage) error {
+	from, ok := strings.CutPrefix(pkg.ImportPath, module)
+	if !ok {
+		return nil
+	}
+	allowed := allowedEdges[from]
+	if slices.Contains(serverComponents, from) {
+		allowed = serverEdges
+	}
+	for _, path := range pkg.Imports {
+		to, ok := strings.CutPrefix(path, module)
+		if ok && !slices.Contains(allowed, to) {
+			if from == "internal/platform" && to == "internal/contract" {
+				if err := checkPlatformStubImport(pkg, path); err != nil {
+					return err
+				}
+				continue
+			}
+			return fmt.Errorf("forbidden import edge %s -> %s", from, to)
+		}
+	}
+	return nil
+}
+
+// WP02's disposable platform stub returns the shared ErrNotBuilt sentinel.
+// Every other platform source is subject to the production edge table.
+func checkPlatformStubImport(pkg listedPackage, path string) error {
+	found := false
+	for _, name := range slices.Concat(pkg.GoFiles, pkg.CgoFiles) {
+		file, err := parser.ParseFile(token.NewFileSet(), filepath.Join(pkg.Dir, name), nil, parser.ImportsOnly)
+		if err != nil {
+			return err
+		}
+		for _, imported := range file.Imports {
+			importPath, _ := strconv.Unquote(imported.Path.Value)
+			if importPath != path {
+				continue
+			}
+			if name != "stub_wp02.go" {
+				return fmt.Errorf("forbidden import edge internal/platform -> internal/contract from %s", name)
+			}
+			found = true
+		}
+	}
+	if !found {
+		return fmt.Errorf("forbidden import edge internal/platform -> internal/contract")
+	}
+	return nil
+}
+
+func checkListed(t *testing.T, out []byte, check func(listedPackage) error) {
+	t.Helper()
+	decoder := json.NewDecoder(bytes.NewReader(out))
+	for {
+		var pkg listedPackage
+		err := decoder.Decode(&pkg)
+		if err == io.EOF {
+			return
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := check(pkg); err != nil {
+			t.Error(err)
+		}
+	}
+}
+
+func TestImportGraph(t *testing.T) {
+	root := moduleRoot(t)
+	checkListed(t, runGo(t, root, "list", "-deps", "-json", "./cmd/agent-bus"), checkDependency)
+	// Independently list every component, including ones not yet used by the skeleton.
+	patterns := []string{"./cmd/agent-bus"}
+	for _, b := range budgets {
+		for _, dir := range b.dirs {
+			if isUnder(dir, "internal") {
+				patterns = append(patterns, "./"+dir+"/...")
+			}
+		}
+	}
+	checkListed(t, runGo(t, root, append([]string{"list", "-json"}, patterns...)...), func(pkg listedPackage) error {
+		path := strings.TrimPrefix(pkg.ImportPath, module)
+		if slices.ContainsFunc(forbidden, func(dir string) bool { return isUnder(path, dir) }) {
+			return nil
+		}
+		if err := checkDependency(pkg); err != nil {
+			return err
+		}
+		for _, path := range pkg.Imports {
+			if err := checkDependency(listedPackage{ImportPath: path}); err != nil {
+				return err
+			}
+		}
+		return checkEdges(pkg)
+	})
+}
+
+func TestSeededViolations(t *testing.T) {
+	for name, err := range map[string]error{
+		"size":          checkBudget("example", 2, 1),
+		"module":        checkModules([]byte("dep go.etcd.io/bbolt v1\ndep golang.org/x/sys v1\ndep example.test/third v1\n")),
+		"dependency":    checkDependency(listedPackage{ImportPath: module + "internal/contracttest/run"}),
+		"platform edge": checkEdges(listedPackage{ImportPath: module + "internal/platform", Imports: []string{module + "internal/contract"}}),
+		"import edge":   checkEdges(listedPackage{ImportPath: module + "internal/cli", Imports: []string{module + "internal/api"}}),
+	} {
+		if err == nil {
+			t.Errorf("%s violation passed", name)
+		}
+	}
+}

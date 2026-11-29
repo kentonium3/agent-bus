@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -51,14 +52,6 @@ func TestDetectors(t *testing.T) {
 		{"PEM header", "-----BEGIN " + "OPENSSH PRIVATE KEY-----", "api_token"},
 		{"assigned token", `api_key = "` + long + `"`, "api_token"},
 		{"short and example tokens", `ghp_short sk-short api_key = "example-sample-123456789" password = "short"`, ""},
-		{"token file", "saved." + "token", "credential_path"},
-		{"credentials file", "folder/credentials." + "json", "credential_path"},
-		{"credentials file followed by punctuation", "folder/credentials." + "json. More text.", "credential_path"},
-		{"SSH RSA key", "folder/id_" + "rsa", "credential_path"},
-		{"SSH Ed25519 key", "folder/id_" + "ed25519", "credential_path"},
-		{"netrc file", "folder/." + "netrc", "credential_path"},
-		{"config token directory", `$XDG_CONFIG_HOME\app\` + `tokens\sample`, "credential_path"},
-		{"other files", "folder/id_rsa.pub folder/credentials.json.example docs/tokens/README.md", ""},
 		{"inline allowance", "100.64." + "1.2 hygiene:allow", ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -74,6 +67,62 @@ func TestDetectors(t *testing.T) {
 			}
 			if result.Files != 1 || !reflect.DeepEqual(result.Hits, want) {
 				t.Fatalf("result = %+v, want one file and hits %v", result, want)
+			}
+		})
+	}
+}
+
+func TestCredentialPathPunctuation(t *testing.T) {
+	path := "/etc/" + "credentials.json"
+	spacedPath := "/srv/team keys/" + "credentials.json"
+	tests := []struct {
+		name string
+		line string
+		want bool
+	}{
+		{"Markdown bold", "**" + path + "**", true},
+		{"Markdown emphasis", "_" + path + "_", true},
+		{"Markdown emphasis with underscore in filename", "_~/.ssh/" + "id_rsa_", true},
+		{"question mark", "checked " + path + "?", true},
+		{"parentheses", "(" + path + ")", true},
+		{"period", path + ".", true},
+		{"Go format string", `fmt.Errorf("` + path + `: %w", err)`, true},
+		{"Go format string with spaces in path", `fmt.Errorf("` + spacedPath + `: %w", err)`, true},
+		{"quoted path with colon in directory", `"/srv/team: keys/` + `credentials.json"`, true},
+		{"quoted prose", `fmt.Errorf("` + path + ` is missing")`, true},
+		{"longer extension", path + ".bak?", false},
+		{"relative glob", "*/" + "credentials.json", false},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := hasCredentialPath(test.line); got != test.want {
+				t.Errorf("hasCredentialPath(%q) = %v, want %v", test.line, got, test.want)
+			}
+		})
+	}
+}
+
+func TestCredentialPathInGoCommentsAndHTTPRoutes(t *testing.T) {
+	tests := []struct {
+		name string
+		line string
+		want bool
+	}{
+		{"compact comment", "//dec.Token()", false},
+		{"spaced comment", "// dec.Token()", false},
+		{"inline comment", "log.Print(err) //dec.Token()", false},
+		{"rooted path in comment", "// check /etc/" + "token", true},
+		{"POST route", `mux.HandleFunc("POST /oauth/` + `token", issueToken)`, false},
+		{"GET route", "GET /v1/" + "token", false},
+		{"rooted token file", "/etc/" + "token", true},
+		{"credential filename in route", "GET /v1/" + "credentials.json", true},
+		{"credential extension in route", "GET /v1/" + "saved.token", true},
+		{"credential file after route", `check("GET /v1/` + `token", "/etc/` + `token")`, true},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := hasCredentialPath(test.line); got != test.want {
+				t.Errorf("hasCredentialPath(%q) = %v, want %v", test.line, got, test.want)
 			}
 		})
 	}
@@ -214,5 +263,84 @@ func writeFixture(t *testing.T, path, text string) {
 	t.Helper()
 	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestCredentialPathInAnyFileType(t *testing.T) {
+	tokenFile := "--token" + "-file"
+	secretOut := "--secret" + "-out"
+	tests := []struct {
+		name string
+		text string
+		want bool
+	}{
+		{"absolute", "/run/" + "secrets/token", true},
+		{"drive backslash", `C:\Users\u\` + "saved.token", true},
+		{"drive slash", "C:/Users/u/" + "saved.token", true},
+		{"UNC", `\\host\share\` + "c.token", true},
+		{"encoded slash", "%2Fetc%2F" + "credentials.json", true},
+		{"encoded drive", "C%3a%5cUsers%5C" + "saved.Token", true},
+		{"encoded UNC", "%5c%5Chost%5Cshare%5c" + "c.token", true},
+		{"encoded tilde", "%7e%2F.ssh%2f" + "id_rsa", true},
+		{"encoded HOME", "%24HOME%2f.ssh%2F" + "id_rsa", true},
+		{"HOME", "$HOME/.ssh/" + "id_rsa", true},
+		{"flag space", tokenFile + " /home/u/" + "x.token", true},
+		{"flag equals", tokenFile + "=/home/u/" + "Saved.Token", true},
+		{"flag with arbitrary filename", secretOut + "=/home/u/" + "output.bin", true},
+		{"flag with quoted spaces", secretOut + "='/home/u/team keys/" + "output.bin'", true},
+		{"flag with double-quoted spaces", secretOut + `="/home/u/team keys/` + `output.bin"`, true},
+		{"quoted filename with spaces", `"/srv/team keys/` + "saved." + `token"`, true},
+		{"sentence punctuation", "Read /etc/" + "credentials.json. Then exit.", true},
+		{"tilde", "~/.ssh/" + "id_ed25519", true},
+		{"MSYS", "/c/Users/Kent/.config/agent-bus/" + "bearers.json", true},
+		{"secret segment", "/var/lib/" + "secrets", true},
+		{"store family", "identity/credentials", false},
+		{"bare store file", "bearers.json", false},
+		{"bare token file", "x.token", false},
+		{"dot relative", "./x.token", false},
+		{"relative", "a/b/token", false},
+		{"relative encoded", "a%2fb%2Ftoken", false},
+		{"relative credentials file", "folder/credentials.json", false},
+		{"drive relative", "C:saved.token", false},
+		{"UNC missing share", `\\host.token`, false},
+		{"config placeholder", "$XDG_CONFIG_HOME/agent-bus/bearers.json", false},
+		{"state placeholder", "$XDG_STATE_HOME/agent-bus/bearers.json", false},
+		{"braced placeholder", "${XDG_CONFIG_HOME}/agent-bus/bearers.json", false},
+		{"home placeholder", "<home>/.ssh/id_ed25519", false},
+		{"method call", "dec.Token()", false},
+		{"relative flag argument", tokenFile + " ./x.token", false},
+		{"placeholder flag argument", secretOut + "=$XDG_STATE_HOME/output.bin", false},
+		{"empty flag argument", tokenFile + "=", false},
+		{"non-final credential segment", "/run/" + "secrets/README.md", false},
+		{"unlisted filename", "/srv/" + ".netrc", false},
+		{"public key", "/srv/" + "id_rsa.pub", false},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			goText := "package fixture\nconst value = " + strconv.Quote(test.text) + "\n"
+			jsonText := "{\"file\":" + strconv.Quote(test.text) + "}\n"
+			writeFixture(t, "a.go", goText)
+			writeFixture(t, "a.md", test.text+"\n")
+			writeFixture(t, "a.jsonl", jsonText)
+
+			result, err := Scan([]string{"a.go", "a.md", "a.jsonl"}, Options{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var matched []string
+			for _, hit := range result.Hits {
+				if hit.Detector == "credential_path" {
+					matched = append(matched, hit.Path)
+				}
+			}
+			var want []string
+			if test.want {
+				want = []string{"a.go", "a.jsonl", "a.md"}
+			}
+			if result.Files != 3 || !reflect.DeepEqual(matched, want) {
+				t.Errorf("%q: scanned %d files, credential_path matched %v, want %v", test.text, result.Files, matched, want)
+			}
+		})
 	}
 }

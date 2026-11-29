@@ -1,0 +1,188 @@
+package cli
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+
+	"github.com/kentonium3/agent-bus/internal/contract"
+)
+
+func (c *Client) callWithRotation(
+	ctx context.Context,
+	cmd command,
+	input Request,
+	destination target,
+	session *sessionEntry,
+	bearer *string,
+) (Reply, error) {
+	reply, err := callTarget(ctx, cmd, input, destination, *bearer)
+	if _, bound := ctx.Value(sessionBindingKey{}).(sessionBinding); !bound && err == nil &&
+		reply.Code == contract.CodeUnauthenticated && session.Session != "" {
+		st, storeErr := c.local.loadBearers()
+		if storeErr != nil {
+			return reply, nil
+		}
+		if _, next, err := c.replayRotation(ctx, *session, st.Pending); err == nil && next.Session != "" {
+			*session, *bearer = next, next.Bearer
+			return callTarget(ctx, cmd, input, destination, *bearer)
+		}
+	}
+	return reply, err
+}
+
+func (c *Client) ReplayAttempt(ctx context.Context, ref string) (Reply, error) {
+	return c.replay(ctx, ref, command{}, false, nil, sessionEntry{})
+}
+
+func (c *Client) replay(
+	ctx context.Context,
+	ref string,
+	expected command,
+	discard bool,
+	stderr io.Writer,
+	rotating sessionEntry,
+) (Reply, error) {
+	if !attemptRef.Pattern.MatchString(ref) {
+		return Reply{}, usage(expected)
+	}
+	unlock, err := c.local.lockAttempt(ref)
+	if err != nil {
+		return Reply{}, err
+	}
+	defer unlock()
+	a, err := c.local.readAttempt(ref)
+	if rotating.Session != "" {
+		if errors.Is(err, os.ErrNotExist) {
+			return Reply{}, nil
+		}
+		if err == nil && (a.Operation != "session.join" || !sameString(a.Scope.Conversation, &rotating.ConversationRef)) {
+			return Reply{}, contract.Refuse(contract.CodeRecordCorrupt)
+		}
+	}
+	if errors.Is(err, os.ErrNotExist) || err == nil && expected.operation != "" && a.Operation != expected.operation {
+		return Reply{}, usage(expected)
+	}
+	if err != nil {
+		return Reply{}, err
+	}
+	if discard {
+		err := c.local.settle(ref, true, true)
+		return resultReply(a.Operation, contract.Result{Code: contract.CodeOK, Data: map[string]any{
+			"attempt": ref, "effects": []map[string]string{{"kind": "attempt", "target": ref, "result": "applied"}},
+		}}), err
+	}
+
+	cmd, _ := commandFor(a.Operation)
+	conversation := ""
+	if a.Scope.Conversation != nil {
+		conversation = *a.Scope.Conversation
+	}
+	selection := cmd
+	if cmd.bearer == joinBearer && a.Scope.Session == nil {
+		selection.bearer = baseBearer
+	}
+	run, cfg, err := c.writeTarget(ctx, selection, nil, conversation, stderr)
+	run.cmd, run.attempt = cmd, a
+	if failure, _ := errors.AsType[*contract.Refusal](err); err != nil &&
+		(cfg.Origin == "" || failure == nil || failure.Code != contract.CodeCredentialMissing) {
+		return Reply{}, err
+	}
+	if cfg.Origin != a.Scope.Origin {
+		return Reply{}, contract.Refuse(contract.CodeInsecureEndpoint)
+	}
+	if !run.matchesMembership() {
+		reply := localReply(
+			a.Operation,
+			contract.Refuse(contract.CodeNotMember).WithData(map[string]string{"reason": "membership_changed"}),
+		)
+		return withAttempt(reply, cmd, a.Ref, true), c.record(&a, "pending_reconciliation")
+	}
+	if err != nil {
+		return Reply{}, err
+	}
+	if cmd.operation == "governance.acknowledge" {
+		if err := run.retainAcknowledgement(); err != nil {
+			return Reply{}, err
+		}
+	}
+	if cmd.bearer == registrationBearer {
+		if a.Local.Registration == nil || a.Local.RegistrationDigest == nil {
+			return Reply{}, contract.Refuse(contract.CodeRecordCorrupt)
+		}
+		run.bearer, _, err = registrationCredential(*a.Local.Registration, a.Local.RegistrationDigest)
+		if err != nil {
+			return Reply{}, err
+		}
+	}
+	if rotating.Session != "" && run.session != rotating {
+		return Reply{}, contract.Refuse(contract.CodeUnauthenticated)
+	}
+	reply, sent := run.dispatch(ctx, true)
+	if rotating.Session != "" {
+		reply = verifiedRotation(rotating, reply)
+	}
+	return run.finish(reply, sent, true)
+}
+
+func verifiedRotation(old sessionEntry, reply Reply) Reply {
+	if reply.Status == "ok" {
+		var view membershipView
+		_ = json.Unmarshal(reply.Data, &view)
+		if view.Session == nil || view.Session.ID != old.Session || view.Session.Project != old.Project ||
+			view.Session.Role != old.Role || view.Intent.State != "joined" {
+			return localReply(reply.Operation, contract.Refuse(contract.CodeOutcomeUnknown))
+		}
+	}
+	return reply
+}
+
+func (run *writeRun) matchesMembership() bool {
+	scope := run.attempt.Scope
+	p := run.store.pending(run.attempt.Ref)
+	// A cleared stale join may replay with the base bearer only while there is no replacement membership.
+	return scope.Session == nil || run.session.Session == *scope.Session && run.session.Project == *scope.Project ||
+		run.cmd.bearer == joinBearer && run.session.Session == "" && p != nil && p.ReplacesSession == nil
+}
+
+func (c *Client) Recover(ctx context.Context, conversation string) (Reply, error) {
+	st, err := c.local.loadBearers()
+	if err != nil {
+		return Reply{}, err
+	}
+	old, _ := st.sessionFor(conversation)
+	reply, _, err := c.replayRotation(ctx, old, st.Pending)
+	if err == nil && reply.Code == "" {
+		reply = localReply("session.join", contract.Refuse(contract.CodeUnauthenticated))
+	}
+	return reply, err
+}
+
+func (c *Client) replayRotation(
+	ctx context.Context,
+	old sessionEntry,
+	pending []pendingEntry,
+) (Reply, sessionEntry, error) {
+	for _, p := range pending {
+		if p.Kind != "session" || old.Session == "" ||
+			!sameString(p.ConversationRef, &old.ConversationRef) || !sameString(p.ReplacesSession, &old.Session) {
+			continue
+		}
+		reply, err := c.replay(ctx, p.Attempt, command{}, false, nil, old)
+		if err == nil && reply.Code == "" {
+			continue
+		}
+		if err != nil || reply.Status != "ok" {
+			return reply, sessionEntry{}, err
+		}
+		st, err := c.local.loadBearers()
+		next, _ := st.sessionFor(old.ConversationRef)
+		if next.Session == old.Session && next.Project == old.Project {
+			return reply, next, err
+		}
+		return reply, sessionEntry{}, err
+	}
+	return Reply{}, sessionEntry{}, nil
+}

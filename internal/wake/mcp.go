@@ -1,0 +1,157 @@
+package wake
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+
+	"github.com/kentonium3/agent-bus/internal/cli"
+	"github.com/kentonium3/agent-bus/internal/launcher"
+)
+
+const maxLine = 1 << 20
+
+type rpcMessage struct {
+	Version string          `json:"jsonrpc"`
+	ID      json.RawMessage `json:"id,omitempty"`
+	Method  string          `json:"method,omitempty"`
+	Params  any             `json:"params,omitempty"`
+	Result  any             `json:"result,omitempty"`
+	Error   *rpcError       `json:"error,omitempty"`
+}
+
+type rpcError struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+}
+
+type outputLine struct {
+	message rpcMessage
+	written chan struct{}
+}
+
+type mcpPeer struct {
+	out   chan outputLine
+	ready chan struct{}
+}
+
+func (p mcpPeer) send(ctx context.Context, line outputLine) bool {
+	select {
+	case p.out <- line:
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
+func (p mcpPeer) notify(ctx context.Context, content string, meta map[string]any) bool {
+	line := outputLine{
+		message: rpcMessage{Version: "2.0", Method: launcher.ClaudeCode{}.ChannelMethod(),
+			Params: map[string]any{"content": content, "meta": meta}},
+		written: make(chan struct{}),
+	}
+	if !p.send(ctx, line) {
+		return false
+	}
+	select {
+	case <-line.written:
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
+func (p mcpPeer) write(ctx context.Context, stdout io.Writer, exit func(int)) {
+	encoder := json.NewEncoder(stdout)
+	encoder.SetEscapeHTML(false)
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case line := <-p.out:
+			if err := encoder.Encode(line.message); err != nil {
+				exit(0)
+				return
+			}
+			if line.written != nil {
+				close(line.written)
+			}
+		}
+	}
+}
+
+func (p mcpPeer) read(ctx context.Context, stdin io.Reader, exit func(int)) {
+	reader := bufio.NewReader(stdin)
+	ready := p.ready
+	for ctx.Err() == nil {
+		raw, oversized, err := readLine(reader)
+		if len(raw) != 0 || oversized {
+			var request rpcMessage
+			switch {
+			case oversized || !json.Valid(raw):
+				p.send(ctx, outputLine{message: rpcMessage{Version: "2.0", ID: json.RawMessage("null"),
+					Error: &rpcError{-32700, "Parse error"}}})
+			case json.Unmarshal(raw, &request) != nil || request.Version != "2.0" || request.Method == "" || !validID(request.ID):
+				p.send(ctx, outputLine{message: rpcMessage{Version: "2.0", ID: json.RawMessage("null"),
+					Error: &rpcError{-32600, "Invalid Request"}}})
+			case request.Method == "notifications/initialized" && request.ID == nil:
+				if ready != nil {
+					close(ready)
+					ready = nil
+				}
+			case request.ID != nil:
+				p.send(ctx, outputLine{message: respond(request)})
+			}
+		}
+		if err != nil {
+			exit(0)
+			return
+		}
+	}
+}
+
+func validID(id json.RawMessage) bool {
+	if len(id) == 0 {
+		return true
+	}
+	first := id[0]
+	return first == '"' || first == '-' || first >= '0' && first <= '9' || string(id) == "null"
+}
+
+func readLine(reader *bufio.Reader) ([]byte, bool, error) {
+	var line []byte
+	oversized := false
+	for {
+		part, err := reader.ReadSlice('\n')
+		if len(line)+len(part) > maxLine {
+			oversized, line = true, nil
+		}
+		if !oversized {
+			line = append(line, part...)
+		}
+		if !errors.Is(err, bufio.ErrBufferFull) {
+			return line, oversized, err
+		}
+	}
+}
+
+func respond(request rpcMessage) rpcMessage {
+	reply := rpcMessage{Version: "2.0", ID: request.ID}
+	switch request.Method {
+	case "initialize":
+		reply.Result = map[string]any{
+			"protocolVersion": "2025-06-18",
+			"capabilities":    map[string]any{"experimental": map[string]any{"claude/channel": struct{}{}}},
+			"serverInfo":      map[string]string{"name": "agent-bus", "version": cli.Version},
+		}
+	case "ping":
+		reply.Result = struct{}{}
+	case "tools/list":
+		reply.Result = map[string]any{"tools": []any{}}
+	default:
+		reply.Error = &rpcError{-32601, "Method not found"}
+	}
+	return reply
+}

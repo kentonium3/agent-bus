@@ -52,6 +52,7 @@ func TestFrozenPendingSnapshot(t *testing.T) {
 		"cli-response-deadline":              "harness:relay",
 		"cli-restart-in-flight":              "harness:relay",
 		"cli-unusable-reply":                 "harness:relay",
+		"id-register-other-bearer":           "store",
 		"join-approval-kept-on-slot-failure": "store",
 		"lx-expired-before-sweep":            "harness:rule_sweep_hold",
 		"rec-ack-nonce-lost":                 "harness:relay",
@@ -113,10 +114,10 @@ func TestFrozenPendingSnapshot(t *testing.T) {
 	}
 	wantHistogram := map[string]int{
 		"harness:relay": 20, "harness:relay_reset_count": 4, "harness:fake_provider": 12,
-		"store": 12, "harness:provider_handover": 2, "harness:proxy_start": 1,
+		"store": 13, "harness:provider_handover": 2, "harness:proxy_start": 1,
 		"harness:rule_sweep_hold": 2, "harness:fault_injector": 1,
 	}
-	if len(got) != 54 || !maps.Equal(histogram, wantHistogram) {
+	if len(got) != 55 || !maps.Equal(histogram, wantHistogram) {
 		t.Errorf("pending count %d, reason counts %v", len(got), histogram)
 	}
 }

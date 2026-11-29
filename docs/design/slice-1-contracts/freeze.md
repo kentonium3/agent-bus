@@ -118,19 +118,6 @@ affected behaviour, including the security and attach paths.
 | --- | --- | --- |
 | Post-merge review C17: `validate` accepts `replayed: false`, `retry_after_seconds` on a non-`busy` envelope, and either 200 or 201 for an `ok` route | Resolved by slice-1-harness WP07. The envelope schema requires `replayed` to be `true` when present and allows `retry_after_seconds` only with `busy`. Validation checks each `ok` HTTP step against its operation's single Transport-table success status. WP07 required no frozen vector fixes. | https://github.com/kentonium3/agent-bus/issues/4 |
 
-## Notes for the freeze review
-
-- Confirm the fixture provider floor of `1.0.0` in Local operations and `cl-provider-floor`. The phase-4 conformance run establishes the real-provider floor.
-- Decide whether live-session confirmation via `agent-bus attach --conversation C --channel-nonce N` needs a positive harness vector before phase 4.
-- Decide whether to retain the reserved `seat_paused` and `handover_uncertain` values, delivery and obligation `handover` members, session and envelope `seat` members and Transport `wake` grant.
-- Confirm the `status/counters` Slice 1 cell reads `no (slice 5)`.
-- Confirm that the list of deferred features specifies cooperative cancellation of begun work.
-- Confirm the rebuilt Contents omit Handover and the catalogue count is 37.
-- Decide whether the restart floor `session_lease_floor` should be stored or computed.
-- Confirm that read timeouts return `bus_unreachable`, the long-poll margin equals `response_timeout_seconds`, and an already retired session returns `unchanged` before digest comparison.
-- Confirm R-19 returns the read command, R-17 returns `choice_required` with the operator as approver and R-02 uses `not_member`.
-- Confirm that “not held” means still `pending` and that the OI-46 media type check precedes size and authentication.
-
 ## Phase-4 contract changes (slice-1-harness)
 
 This section records the slice-1-harness contract changes and freeze-note dispositions with their reasons.
@@ -152,3 +139,51 @@ WP04 strengthens `rec-ack-nonce-lost` in `vectors/cli-recovery.json` (lead appro
 checks that the candidate file is absent before acknowledgement replay and holds
 the retained nonce with owner-only permissions after replay. These checks cover
 the two harness limits above.
+
+## Notes for the freeze review
+
+- Confirm the fixture provider floor of `1.0.0` in Local operations and `cl-provider-floor`. The phase-4 conformance run establishes the real-provider floor.
+- Decide whether live-session confirmation via `agent-bus attach --conversation C --channel-nonce N` needs a positive harness vector before phase 4.
+- Decide whether to retain the reserved `seat_paused` and `handover_uncertain` values, delivery and obligation `handover` members, session and envelope `seat` members and Transport `wake` grant.
+- Confirm the `status/counters` Slice 1 cell reads `no (slice 5)`.
+- Confirm that the list of deferred features specifies cooperative cancellation of begun work.
+- Confirm the rebuilt Contents omit Handover and the catalogue count is 37.
+- Decide whether the restart floor `session_lease_floor` should be stored or computed.
+- Confirm that read timeouts return `bus_unreachable`, the long-poll margin equals `response_timeout_seconds`, and an already retired session returns `unchanged` before digest comparison.
+- Confirm R-19 returns the read command, R-17 returns `choice_required` with the operator as approver and R-02 uses `not_member`.
+- Confirm that “not held” means still `pending` and that the OI-46 media type check precedes size and authentication.
+
+## Phase-4 contract changes (slice-1-walking-skeleton)
+
+| Change request | Target | Result | Reason |
+|---|---|---|---|
+| CR-1 | Join flow and three join vectors | Live-session conflicts include a leave command for the requested conversation. | Give callers the exact way to leave the existing session. |
+| CR-2 | What a refusal writes | Due lease and retirement transitions include the alerts their claim stalls raise. | Keep the entire transition in the refusal transaction. |
+| CR-3 | Policy cache | Option (a) stores expiry policy per conversation and logs a fallback to the state-machine defaults. Follow-up: kentonium3/agent-bus#10. | A replacement attach process needs timers before it can read current policy. |
+| CR-4 | Roster idle time | Keep `idle_since` in memory and reset it at restart. | The frozen session record has no durable idle timestamp. |
+| CR-5 | Identity vectors and index | `id-register-other-bearer` asserts the opaque 401 for valid operator and base bearers and checks registration uses. | Verify the registration route discloses no bearer-kind distinction. |
+| CR-6 | Choice `command` length | `$defs/choice/properties/command` maxLength rises from 300 to 400. The longest composed menu command is 324 characters (conversation 128, project 48, role 48, intent 28 plus the fixed text), so 400 leaves headroom. | The composed menu command must always fit its schema. |
+| CR-7 | Vector `rec-rejoin-rotation-lost`, step 6 actor | The actor changes from `worker3` to `worker`. | Step 6 reads the worker's own conversation after the worker's rotation recovery (see the vector title), so its actor must be the worker; `worker3` has no CLI state in `team_cli`. Lead approval 2026-11-29. |
+
+Implementation decision: a rejoin supersedes pending join intents in the same conversation, so a later acknowledge cannot mint a second live session. The surfaces text is silent on this and no vector contradicts it.
+
+The slice-1 vector count rises from 213 to 214 (210 CI).
+Whichever mission merges second reconciles mission B’s C15 frozen-id list.
+
+**Readings of silent contract text**
+
+1. Non-join rotation recovery with no match: `unauthenticated`, entry kept (no vector; agent-bus#12).
+2. A read renewal keeps `last_change` (vector st-e).
+3. `install configure` creates a missing wake-config parent owner-only (the 9 cli-attach vectors).
+4. A rejoin without `--project` reuses the pending unscoped intent (vector attach-wake-hint).
+5. A rejoin supersedes pending intents (the Implementation decision line above).
+
+| Finding | Disposition |
+| --- | --- |
+| N1 | A request-time `session_lease` expiry raises its `delivery_stalled` alerts in the refused request's transaction through the same transition function as the sweep. The lead confirmed this and CR-2 records it in surfaces.md. |
+| N4 | `bearers.json.lock` is created owner-only (0600 on POSIX and an owner-only DACL on Windows) and checked like the store. A wrong mode returns `unsafe_location` with role `bearer_store`. |
+| N6 | The step-3 `state_conflict` on `session.join` carries `agent-bus session leave --conversation <C>` (CR-1). The CLI's stderr line remains only for a session-bearer `forbidden` join when status confirms the exact stored session is live. |
+
+CR-4 note: A status or roster read just after a restart shows `idle_since`
+reset to the idle session's `updated_at`. Membership keeps `idle_since`
+in memory and seeds it at restart. Every vector ignores `idle_since`.

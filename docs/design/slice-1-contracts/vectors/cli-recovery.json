@@ -164,7 +164,7 @@
         },
         {
           "cli": {
-            "actor": "worker3",
+            "actor": "worker",
             "argv": [
               "agent-bus",
               "message",

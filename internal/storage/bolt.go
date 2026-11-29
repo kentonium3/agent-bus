@@ -1,0 +1,120 @@
+package storage
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"os"
+	"time"
+
+	"github.com/kentonium3/agent-bus/internal/contract"
+	"go.etcd.io/bbolt"
+)
+
+type Bolt struct{ db *bbolt.DB }
+type boltTx struct{ *bbolt.Tx }
+
+var _ Engine = (*Bolt)(nil)
+var _ EngineTx = (*boltTx)(nil)
+
+// OpenBolt opens an existing file. Create provisions its permissions separately.
+func OpenBolt(path string, timeout time.Duration) (*Bolt, error) {
+	return openBolt(path, timeout, os.OpenFile, false)
+}
+
+func openBolt(path string, timeout time.Duration, openFile func(string, int, os.FileMode) (*os.File, error), readOnly bool) (*Bolt, error) {
+	db, err := bbolt.Open(path, 0600, &bbolt.Options{Timeout: timeout, ReadOnly: readOnly, OpenFile: func(name string, flags int, mode os.FileMode) (*os.File, error) {
+		return openFile(name, flags&^os.O_CREATE, mode)
+	}})
+	if errors.Is(err, bbolt.ErrTimeout) {
+		refusal := contract.Refuse(contract.CodeBusy)
+		refusal.RetryAfter = 1
+		return nil, refusal
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &Bolt{db}, nil
+}
+
+func (b *Bolt) Begin(writable bool) (EngineTx, error) {
+	tx, err := b.db.Begin(writable)
+	if err != nil {
+		return nil, err
+	}
+	return &boltTx{tx}, nil
+}
+
+func (b *Bolt) Close() error { return b.db.Close() }
+
+func (tx *boltTx) CreateOwner(owner string) error {
+	_, err := tx.CreateBucketIfNotExists([]byte(owner))
+	return err
+}
+
+func (tx *boltTx) CreateFamily(owner, family string) error {
+	bucket := tx.Bucket([]byte(owner))
+	if bucket == nil {
+		return fmt.Errorf("missing storage owner %s", owner)
+	}
+	_, err := bucket.CreateBucketIfNotExists([]byte(family))
+	return err
+}
+
+func (tx *boltTx) bucket(owner, family string) (*bbolt.Bucket, error) {
+	if tx.DB() != nil {
+		if b := tx.Bucket([]byte(owner)); b != nil {
+			if nested := b.Bucket([]byte(family)); nested != nil {
+				return nested, nil
+			}
+		}
+	}
+	return nil, fmt.Errorf("storage family %s/%s unavailable", owner, family)
+}
+
+func (tx *boltTx) Get(owner, family string, key []byte) ([]byte, error) {
+	b, err := tx.bucket(owner, family)
+	if err != nil {
+		return nil, err
+	}
+	return bytes.Clone(b.Get(key)), nil
+}
+
+func (tx *boltTx) Put(owner, family string, key, value []byte) error {
+	b, err := tx.bucket(owner, family)
+	if err != nil {
+		return err
+	}
+	return b.Put(key, bytes.Clone(value))
+}
+
+func (tx *boltTx) Delete(owner, family string, key []byte) error {
+	b, err := tx.bucket(owner, family)
+	if err != nil {
+		return err
+	}
+	return b.Delete(key)
+}
+
+func (tx *boltTx) Scan(owner, family string, start []byte, fn func([]byte, []byte) (bool, error)) error {
+	b, err := tx.bucket(owner, family)
+	if err != nil {
+		return err
+	}
+	cursor := b.Cursor()
+	for key, value := cursor.Seek(start); key != nil; key, value = cursor.Next() {
+		if more, err := fn(bytes.Clone(key), bytes.Clone(value)); err != nil || !more {
+			return err
+		}
+	}
+	return nil
+}
+
+func (tx *boltTx) LastKey(owner, family string) ([]byte, error) {
+	b, err := tx.bucket(owner, family)
+	if err != nil {
+		return nil, err
+	}
+	key, _ := b.Cursor().Last()
+	return bytes.Clone(key), nil
+}

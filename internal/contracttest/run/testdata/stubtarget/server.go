@@ -19,6 +19,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/platform"
 	bolt "go.etcd.io/bbolt"
 )
 
@@ -84,7 +85,11 @@ func configure(inv *invocation) int {
 	bearerFile := filepath.Join(root, "operator.bearer")
 	var secret [32]byte
 	rand.Read(secret[:])
-	data, err := json.Marshal(ep)
+	wire := ep
+	wire.TrustRootFile = platform.ToContractPath(ep.TrustRootFile)
+	wire.TLSCertificateFile = platform.ToContractPath(ep.TLSCertificateFile)
+	wire.TLSPrivateFile = platform.ToContractPath(ep.TLSPrivateFile)
+	data, err := json.Marshal(wire)
 	if err != nil || newCertificates(ep) != nil ||
 		os.WriteFile(bearerFile, []byte(hex.EncodeToString(secret[:])+"\n"), 0600) != nil ||
 		os.WriteFile(filepath.Join(root, endpointFile), data, 0600) != nil ||
@@ -165,6 +170,12 @@ func runServer(inv *invocation) int {
 	var ep endpoint
 	if err != nil || json.Unmarshal(raw, &ep) != nil || !loopbackListen(ep.Listen) {
 		return failure()
+	}
+	for _, path := range []*string{&ep.TrustRootFile, &ep.TLSCertificateFile, &ep.TLSPrivateFile} {
+		*path, err = platform.FromContractPath(*path)
+		if err != nil {
+			return missing()
+		}
 	}
 	db, err := bolt.Open(filepath.Join(root, storeFile), 0600, &bolt.Options{
 		Timeout: 250 * time.Millisecond,

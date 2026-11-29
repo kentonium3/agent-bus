@@ -84,6 +84,7 @@ hc-wrong-bearer
 hc-wrong-type-version
 id-hash-taken
 id-issue-forbidden
+id-register-other-bearer
 id-register-replay
 id-revoke-registration-key
 id-wrong-secret

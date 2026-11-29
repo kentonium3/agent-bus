@@ -1,0 +1,308 @@
+package wake
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"net/http"
+	"reflect"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/kentonium3/agent-bus/internal/cli"
+	"github.com/kentonium3/agent-bus/internal/contract"
+)
+
+const choiceCommand = "agent-bus session join --conversation " + conversation + " --project example --role worker --from-intent " + intentID
+
+func joinBus(t *testing.T) (*fakeBus, object) {
+	t.Helper()
+	f := startBus(t, false)
+	policy := object{"digest": digest, "policy": object{"schema_version": 1, "project": "example", "expiry": policyFixture(2, 4),
+		"role": object{"role": "worker", "instructions": instructionsText, "limit": 2, "capacity": 1, "needs_approval": false, "grants": []string{"observe", "wake"}}}}
+	f.setHandler(func(w http.ResponseWriter, r *http.Request, req busRequest) {
+		switch req.Operation {
+		case "session.join":
+			if req.Body["project"] == "example" {
+				f.reply(w, req, contract.CodeOK, joinFixture(scopedIntent, "awaiting_acknowledgement", scopeFixture, []object{}, policy, nil))
+			} else {
+				f.reply(w, req, contract.CodeOK, joinFixture(intentID, "available", nil,
+					[]object{
+						{"number": 1, "label": "Choose worker", "command": choiceCommand, "approver": "agent"},
+						{"number": 2, "label": "Wait to be assigned", "command": nil, "approver": "agent"},
+					}, nil, nil))
+			}
+		case "governance.acknowledge":
+			f.reply(w, req, contract.CodeOK, object{"intent": intentFixture(scopedIntent, "joined", scopeFixture),
+				"session": sessionFixture(), "acknowledgement": object{"state": "current", "digest": digest, "acknowledged_at": wireTime}})
+		default:
+			f.normal(w, r, req)
+		}
+	})
+	return f, policy
+}
+
+func TestFirstJoinAndResume(t *testing.T) {
+	f, _ := joinBus(t)
+	p := startPeer(t, 125*time.Millisecond)
+	p.handshake()
+	menu := p.next()
+	_, choices, _ := strings.Cut(menu.Params.Content, "\n")
+	if menu.Method != "notifications/claude/channel" || choices != choiceCommand ||
+		!reflect.DeepEqual(menu.Params.Meta, object{"intent": intentID}) {
+		t.Fatal("menu omitted the scoped command or changed its shape")
+	}
+	req := f.requestsFor("session.join", "")[0]
+	if req.Bearer != baseBearer || req.Body["project"] != nil || req.Body["bearer_sha256"] == nil {
+		t.Fatal("first join used incorrect scope or credentials")
+	}
+	client := cli.NewClient(f.local, nil)
+	reply, err := client.Join(t.Context(), conversation, nil)
+	must(t, err)
+	var reread joinResult
+	must(t, json.Unmarshal(reply.Data, &reread))
+	repeated := f.requestsFor("session.join", "")[1]
+	if reply.Code != contract.CodeOK || repeated.Key == req.Key || repeated.Body["bearer_sha256"] != req.Body["bearer_sha256"] ||
+		reread.Intent.ID != menu.Params.Meta["intent"] || len(reread.Choices) == 0 ||
+		reread.Choices[0].Command == nil || *reread.Choices[0].Command != choices {
+		t.Fatal("CLI reread did not preserve the notified menu and pending secret")
+	}
+	reply, err = client.Call(t.Context(), cli.Request{Operation: "session.join", Conversation: conversation,
+		Body: []byte(`{"schema_version":1,"conversation_ref":"example-conversation","project":"example","role":"worker","from_intent":"` + intentID + `"}`)})
+	must(t, err)
+	if reply.Code != contract.CodeOK {
+		t.Fatalf("operator choice returned %s", reply.Code)
+	}
+	if p.next().Params.Meta["intent"] != scopedIntent {
+		t.Fatal("scoped join did not trigger instructions")
+	}
+	joins := f.await("session.join", "", 4, time.Second)
+	firstScoped, resumed := joins[2], joins[3]
+	if resumed.Body["bearer_sha256"] != firstScoped.Body["bearer_sha256"] || resumed.Body["from_intent"] != nil ||
+		resumed.Bearer != baseBearer || resumed.Key == firstScoped.Key || resumed.Key == "" {
+		t.Fatal("resume did not reuse the pending secret with a fresh retry key and no menu reference")
+	}
+	p.input.Close()
+	p.finish(0, f)
+}
+
+func TestSessionExitCodes(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		seedSession bool
+		op          string
+		code        contract.Code
+	}{
+		{"join refused", false, "session.join", contract.CodeForbidden},
+		{"recovery missing", true, "session.refresh", contract.CodeUnauthenticated},
+		{"heartbeat ended", true, "session.refresh", contract.CodeNotMember},
+		{"read ended", true, "message.read", contract.CodeNotMember},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := startBus(t, tc.seedSession)
+			f.policy(2, 4)
+			var refreshes atomic.Int32
+			f.setHandler(func(w http.ResponseWriter, r *http.Request, req busRequest) {
+				if req.Operation == tc.op && (tc.name != "heartbeat ended" || refreshes.Add(1) > 1) {
+					var data any
+					if tc.code == contract.CodeForbidden {
+						data = object{"capability": "base"}
+					}
+					f.reply(w, req, tc.code, data)
+					return
+				}
+				f.normal(w, r, req)
+			})
+			p := startPeer(t, 40*time.Millisecond)
+			p.handshake()
+			if !strings.Contains(p.finish(2, f), "agent-bus: "+string(tc.code)+"\n") {
+				t.Fatal("exit diagnostic did not name the refusal code")
+			}
+			if tc.seedSession {
+				st, err := f.local.ReadConversation(conversation)
+				must(t, err)
+				if st.Session != sessionID || len(f.requestsFor("session.join", "")) != 0 {
+					t.Fatal("ended session was removed or attach tried to join using the base bearer")
+				}
+			}
+		})
+	}
+}
+
+func TestContinuity(t *testing.T) {
+	for _, duringLive := range []bool{false, true} {
+		name := "on reconnect"
+		if duringLive {
+			name = "while live"
+		}
+		t.Run(name, func(t *testing.T) {
+			f := startBus(t, true)
+			f.policy(2, 4)
+			var refreshes atomic.Int32
+			f.setHandler(func(w http.ResponseWriter, r *http.Request, req busRequest) {
+				switch req.Operation {
+				case "session.refresh":
+					expireAt := int32(1)
+					if duringLive {
+						expireAt = 2
+					}
+					if refreshes.Add(1) == expireAt {
+						f.reply(w, req, contract.CodeSessionExpired, nil)
+						return
+					}
+				case "session.join":
+					f.reply(w, req, contract.CodeOK, joinFixture(scopedIntent, "joined", scopeFixture, []object{}, nil, sessionFixture()))
+					return
+				}
+				f.normal(w, r, req)
+			})
+			p := startPeer(t, 75*time.Millisecond)
+			p.handshake()
+			var previous string
+			if duringLive {
+				previous = confirmation(t, p.next())
+			}
+			if confirmation(t, p.next()) == previous {
+				t.Fatal("continuity did not request fresh confirmation")
+			}
+			rejoin := f.await("session.join", "", 1, time.Second)[0]
+			if rejoin.Bearer != sessionBearer || rejoin.Body["project"] != "example" || rejoin.Body["role"] != "worker" {
+				t.Fatal("continuity did not use the session bearer and its scope")
+			}
+			after := f.await("session.refresh", "", int(refreshes.Load())+1, time.Second)
+			req := after[len(after)-1]
+			hash := sha256.Sum256([]byte(req.Bearer))
+			if req.Bearer == sessionBearer || hex.EncodeToString(hash[:]) != rejoin.Body["bearer_sha256"] {
+				t.Fatal("continuity did not install the replacement bearer")
+			}
+			st, err := f.local.ReadConversation(conversation)
+			must(t, err)
+			if st.Session != sessionID {
+				t.Fatal("continuity changed the session id")
+			}
+			p.input.Close()
+			p.finish(0, f)
+		})
+	}
+}
+
+func TestRotationReplayOnRestart(t *testing.T) {
+	for _, replayOK := range []bool{true, false} {
+		name := "promoted"
+		if !replayOK {
+			name = "refused"
+		}
+		t.Run(name, func(t *testing.T) {
+			f := startBus(t, true)
+			f.policy(2, 4)
+			var attempts atomic.Int32
+			f.setHandler(func(w http.ResponseWriter, r *http.Request, req busRequest) {
+				if req.Operation != "session.join" {
+					f.normal(w, r, req)
+					return
+				}
+				switch attempts.Add(1) {
+				case 1:
+					dropReply(t, w)
+				case 2:
+					f.reply(w, req, contract.CodeUnauthenticated, nil)
+				default:
+					if replayOK {
+						f.reply(w, req, contract.CodeOK, joinFixture(scopedIntent, "joined", scopeFixture, []object{}, nil, sessionFixture()))
+					} else {
+						f.reply(w, req, contract.CodeUnauthenticated, nil)
+					}
+				}
+			})
+			reply, err := cli.NewClient(f.local, nil).AttachRejoin(t.Context(), conversation)
+			must(t, err)
+			if reply.Code != contract.CodeOutcomeUnknown {
+				t.Fatalf("lost reply setup returned %s", reply.Code)
+			}
+			p := startPeer(t, 75*time.Millisecond)
+			p.handshake()
+			if replayOK {
+				confirmation(t, p.next())
+				refresh := f.await("session.refresh", "", 1, time.Second)[0]
+				if refresh.Bearer == sessionBearer || refresh.Bearer == baseBearer {
+					t.Fatal("refresh did not use the promoted bearer")
+				}
+				p.input.Close()
+				p.finish(0, f)
+			} else if got := p.finish(2, f); !strings.Contains(got, "unauthenticated\n") {
+				t.Fatal("refused replay did not report its code")
+			}
+			got := f.snapshot()
+			if len(got) < 3 {
+				t.Fatal("expected two retained replay requests")
+			}
+			for _, request := range got[:3] {
+				if request.Operation != "session.join" || request.Key == "" || request.Key != got[0].Key ||
+					!reflect.DeepEqual(request.Body, got[0].Body) {
+					t.Fatal("startup did not replay the recorded rotation before refreshing")
+				}
+			}
+			if got[1].Bearer != sessionBearer || got[2].Bearer != baseBearer {
+				t.Fatal("rotation replay used the wrong bearer sequence")
+			}
+			st, err := f.local.ReadConversation(conversation)
+			must(t, err)
+			if st.Session != sessionID {
+				t.Fatal("rotation did not keep the session entry")
+			}
+		})
+	}
+}
+
+func TestRetryRefresh(t *testing.T) {
+	f := startBus(t, true)
+	f.policy(2, 4)
+	var count atomic.Int32
+	f.setHandler(func(w http.ResponseWriter, r *http.Request, req busRequest) {
+		if req.Operation == "session.refresh" && count.Add(1) <= 2 {
+			dropReply(t, w)
+			return
+		}
+		f.normal(w, r, req)
+	})
+	p := startPeer(t, 60*time.Millisecond)
+	p.handshake()
+	confirmation(t, p.next())
+	got := f.requestsFor("session.refresh", "")
+	if len(got) < 3 || got[0].Key != got[1].Key || got[0].Key != got[2].Key ||
+		got[1].At.Sub(got[0].At) < 100*time.Millisecond {
+		t.Fatal("uncertain refresh did not retry at the heartbeat interval with its retained key")
+	}
+	p.input.Close()
+	if log := p.finish(0, f); strings.Count(log, "outcome_unknown") != 1 {
+		t.Fatal("transport episode did not produce exactly one diagnostic")
+	}
+}
+
+func TestRetryBeforeWrite(t *testing.T) {
+	startLocal(t)
+	s := supervisor{second: time.Millisecond, log: &diagnostic{out: &strings.Builder{}}}
+	calls := 0
+	r := s.retry(t.Context(), time.Millisecond, func(context.Context) (cli.Reply, error) {
+		calls++
+		if calls == 1 {
+			return cli.Reply{}, contract.Refuse(contract.CodeBusUnreachable)
+		}
+		return cli.Reply{Code: contract.CodeOK}, nil
+	})
+	if calls != 2 || r.Code != contract.CodeOK {
+		t.Fatal("bus_unreachable did not retry")
+	}
+}
+
+func dropReply(t *testing.T, w http.ResponseWriter) {
+	conn, _, err := http.NewResponseController(w).Hijack()
+	if err != nil {
+		t.Error("could not simulate a dropped reply")
+		return
+	}
+	conn.Close()
+}

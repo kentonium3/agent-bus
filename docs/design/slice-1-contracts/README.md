@@ -46,7 +46,7 @@ requires reading them.
 | `schemas/local/*.schema.json` | Machine files: client configuration, bearer store, attempt record, the bus root's endpoint file, the per-conversation wake configuration. |
 | `schemas/vector.schema.json` | The format of every file under `vectors/`. |
 | `vectors/fixtures/*.json` | Four setups the vectors start from. |
-| `vectors/*.json` | 20 suite files, 20 suites and 213 vectors. |
+| `vectors/*.json` | 20 suite files, 20 suites and 214 vectors. |
 | `../slice-4-contracts/` | The deferred headless-launch package (seats, handover, terminal backend), moved out of slice 1 |
 
 ## What a test runs against
