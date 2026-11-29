@@ -12,7 +12,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-
 	"sync"
 	"time"
 
@@ -50,6 +49,7 @@ func init() {
 	registerRoute("GET "+bearerReadRoute, bearerRead)
 	registerMode("lost-update")
 	registerMode("memory-only")
+	registerMode("pending-promote")
 	if modeIs("lost-update") {
 		lockBearerStore = func(string) (func(), error) { return func() {}, nil }
 	}
@@ -165,6 +165,9 @@ func bearerCommand(op string, join bool) commandFunc {
 		if armed && join && processlog.Barrier(dir, conversation) != nil {
 			return failure()
 		}
+		if !join && modeIs("pending-promote") && promotePendingBearer(conversation) != nil {
+			return failure()
+		}
 		store, exists, err := readBearerStore(configDir())
 		if err != nil || !exists || store.Base == nil || store.Base.ID != stubseed.BaseID || store.Base.Agent != stubseed.AgentID {
 			return failure()
@@ -184,16 +187,25 @@ func bearerCommand(op string, join bool) commandFunc {
 		if status != http.StatusOK {
 			return failure()
 		}
-		if join && !(index >= 0 && modeIs("memory-only")) {
+		if join {
 			var result struct {
 				Session struct{ ID string }
 			}
 			if json.Unmarshal(e.Data.(json.RawMessage), &result) != nil || result.Session.ID == "" || replacement == "" {
 				return failure()
 			}
-			session := sessionBearer{conversation, result.Session.ID, args["project"], args["role"], replacement}
-			if persistBearerSession(dir, session, index >= 0) != nil {
-				return failure()
+			rejoin := index >= 0
+			if rejoin && dir != "" {
+				marker := processlog.Marker(dir, "replacement", conversation)
+				if os.WriteFile(marker, []byte(stubseed.Fingerprint(replacement)), 0600) != nil {
+					return failure()
+				}
+			}
+			if !(rejoin && modeIs("memory-only")) {
+				session := sessionBearer{conversation, result.Session.ID, args["project"], args["role"], replacement}
+				if persistBearerSession(dir, session, rejoin) != nil {
+					return failure()
+				}
 			}
 		}
 		return reply(inv.Stdout, 0, e)
@@ -214,6 +226,14 @@ func persistBearerSession(dir string, session sessionBearer, rejoin bool) error 
 	conversation := session.ConversationRef
 	published := processlog.Marker(dir, "published", bearerConversationB)
 	err := updateBearerStore(configDir(), func(store *bearerStore) error {
+		if rejoin && modeIs("pending-promote") {
+			pending, err := json.Marshal(session)
+			if err != nil {
+				return err
+			}
+			store.Pending = append(store.Pending, pending)
+			return nil
+		}
 		if i := bearerSessionIndex(store, conversation); i >= 0 {
 			store.Sessions[i] = session
 		} else {
@@ -239,6 +259,27 @@ func persistBearerSession(dir string, session sessionBearer, rejoin bool) error 
 		return os.WriteFile(published, nil, 0600)
 	}
 	return err
+}
+
+func promotePendingBearer(conversation string) error {
+	return updateBearerStore(configDir(), func(store *bearerStore) error {
+		for i, raw := range store.Pending {
+			var pending sessionBearer
+			if err := json.Unmarshal(raw, &pending); err != nil {
+				return err
+			}
+			if pending.ConversationRef == conversation {
+				index := bearerSessionIndex(store, conversation)
+				if index < 0 {
+					return errors.New("pending replacement has no session")
+				}
+				store.Sessions[index] = pending
+				store.Pending = append(store.Pending[:i], store.Pending[i+1:]...)
+				break
+			}
+		}
+		return nil
+	})
 }
 
 func bearerWaitFor(path string) bool {

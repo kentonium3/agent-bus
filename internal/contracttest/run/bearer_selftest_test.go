@@ -16,6 +16,7 @@ import (
 	"reflect"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -280,6 +281,7 @@ var (
 	errBearerRecord  = errors.New("bearer process record missing")
 	errBearerOverlap = errors.New("bearer rejoins not overlapped")
 	errBearerFresh   = errors.New("bearer read not from a fresh process")
+	errBearerStore   = errors.New("bearer replacements not published before reads")
 )
 
 func readBearerProcesses(data []byte) ([]processRecord, error) {
@@ -290,7 +292,7 @@ func readBearerProcesses(data []byte) ([]processRecord, error) {
 		var fields map[string]json.RawMessage
 		if json.Unmarshal(lines.Bytes(), &fields) != nil || len(fields) != 5 ||
 			json.Unmarshal(lines.Bytes(), &record) != nil || record.Conversation == "" ||
-			record.PID <= 0 || record.Start <= 0 || record.Exit <= record.Start {
+			record.PID <= 0 || record.Start <= 0 || record.Exit < record.Start {
 			return nil, errBearerRecord
 		}
 		records = append(records, record)
@@ -329,7 +331,7 @@ func checkBearerProcesses(records []processRecord) error {
 	}
 	pair := slices.Collect(maps.Values(joins))
 	a, b := pair[0], pair[1]
-	if a.Start >= b.Exit || b.Start >= a.Exit {
+	if a.PID == b.PID || max(a.Start, b.Start) >= min(a.Exit, b.Exit) {
 		return errBearerOverlap
 	}
 	for _, read := range reads {
@@ -340,8 +342,9 @@ func checkBearerProcesses(records []processRecord) error {
 	return nil
 }
 
-func gradeBearer(t *testing.T, report Report, vectorID string, records []processRecord) (outcome, reason string) {
+func gradeBearer(t *testing.T, trial bearerTrial, vectorID string) (outcome, reason string) {
 	t.Helper()
+	report := trial.report
 	if report.Total != 1 || len(report.Results) != 1 || report.Results[0].ID != vectorID {
 		t.Fatal("bearer runner did not report exactly the requested vector")
 	}
@@ -349,7 +352,10 @@ func gradeBearer(t *testing.T, report Report, vectorID string, records []process
 	if result.Outcome != "passed" {
 		return result.Outcome, result.Reason
 	}
-	if err := checkBearerProcesses(records); err != nil {
+	if trial.storeErr != nil {
+		return "failed", trial.storeErr.Error()
+	}
+	if err := checkBearerProcesses(trial.records); err != nil {
 		return "failed", err.Error()
 	}
 	return "passed", ""
@@ -370,6 +376,8 @@ func TestCheckBearerProcesses(t *testing.T) {
 		{"overlap with fresh reads", nil, nil},
 		{"touching", func(r []processRecord) []processRecord { r[1].Start = 20; return r }, errBearerOverlap},
 		{"disjoint", func(r []processRecord) []processRecord { r[1].Start = 21; return r }, errBearerOverlap},
+		{"single observation", func(r []processRecord) []processRecord { r[1].Exit = r[1].Start; return r }, errBearerOverlap},
+		{"same join PID", func(r []processRecord) []processRecord { r[1].PID = r[0].PID; return r }, errBearerOverlap},
 		{"reused PID", func(r []processRecord) []processRecord { r[3].PID = 1; return r }, errBearerFresh},
 		{"early read", func(r []processRecord) []processRecord { r[2].Start = 24; return r }, errBearerFresh},
 		{"read at join exit", func(r []processRecord) []processRecord { r[2].Start = 25; return r }, errBearerFresh},
@@ -434,53 +442,79 @@ func installBearerStub(t *testing.T, dir, mode string) string {
 		"-X main.stubMode="+mode, "-X main.bearerControlDir=stub-records")
 }
 
-func installBearerWrapper(t *testing.T, dir, target string) string {
-	return installBearerBinary(t, dir, "overlapcli", "./testdata/bearerpkg/overlapcli",
-		"-X 'main.target="+target+"'", "-X main.recordDir=wrapper-records")
+func installBearerWrapper(t *testing.T, dir, target string, flags ...string) string {
+	flags = append(flags, "-X 'main.target="+target+"'", "-X main.recordDir=wrapper-records")
+	return installBearerBinary(t, dir, "overlapcli", "./testdata/bearerpkg/overlapcli", flags...)
 }
 
 type bearerTrial struct {
-	report  Report
-	records []processRecord
-	address string
+	report   Report
+	records  []processRecord
+	address  string
+	storeErr error
 }
 
 type bearerStoredSecrets struct {
 	Base     *struct{ Bearer string }
-	Sessions []struct{ Session, Bearer string }
-	Pending  []struct{ Bearer string }
+	Sessions []struct {
+		Conversation    string `json:"conversation_ref"`
+		Session, Bearer string
+	}
+	Pending []struct{ Bearer string }
+}
+
+func checkBearerReplacements(before, after map[string]string, proposedDir string) error {
+	for _, conversation := range []string{bearerA, bearerB} {
+		previous, current := before[conversation], after[conversation]
+		if previous == "" || current == "" || current == previous {
+			return errBearerStore
+		}
+		if proposedDir != "" {
+			proposed, err := os.ReadFile(processlog.Marker(proposedDir, "replacement", conversation))
+			if err != nil || string(proposed) != current {
+				return errBearerStore
+			}
+		}
+	}
+	return nil
 }
 
 // Observe the synthetic workspace while the runner still owns it. Instrument
 // only the test registry; both the fixture and vector run through their normal handlers.
-func runBearerTrial(t *testing.T, pkg *model.Package, id, cli, recordDir string, preset map[string]match.Value) bearerTrial {
+func runBearerTrial(t *testing.T, pkg *model.Package, id, cli, recordDir, proposedDir string, preset map[string]match.Value) bearerTrial {
 	t.Helper()
 	if err := os.Mkdir(recordDir, 0700); err != nil {
 		t.Fatal(err)
 	}
-	var trial bearerTrial
+	trial := bearerTrial{storeErr: errBearerStore}
+	var before map[string]string
+	var collect func() (map[string]string, error)
 	secrets := []string{stubseed.Base}
 	reg := defaultRegistry()
 	entry := reg.byName["background"]
 	background := entry.handler
 	entry.handler = func(ctx context.Context, x *executor, step model.Step, original []byte, pointer string) error {
-		if trial.address == "" {
+		if before == nil {
 			trial.address = x.vars.storedString("server.listen")
 			dirs, err := x.actor("worker")
 			if err != nil {
 				return err
 			}
-			collect := func() error {
+			collect = func() (map[string]string, error) {
 				raw, err := x.workspaceRead(filepath.Join(dirs.config, "agent-bus", "bearers.json"))
 				var store bearerStoredSecrets
 				if err != nil || json.Unmarshal(raw, &store) != nil {
-					return errors.New("cannot inspect synthetic actor store")
+					return nil, errors.New("cannot inspect synthetic actor store")
 				}
 				if store.Base != nil {
 					secrets = append(secrets, store.Base.Bearer)
 				}
+				fingerprints := make(map[string]string)
 				for _, item := range store.Sessions {
 					secrets = append(secrets, item.Bearer)
+					if item.Bearer != "" {
+						fingerprints[item.Conversation] = stubseed.Fingerprint(item.Bearer)
+					}
 					if strings.HasSuffix(id, "-root") {
 						secrets = append(secrets, stubseed.Session(item.Session, 1), stubseed.Session(item.Session, 2))
 					}
@@ -488,9 +522,10 @@ func runBearerTrial(t *testing.T, pkg *model.Package, id, cli, recordDir string,
 				for _, item := range store.Pending {
 					secrets = append(secrets, item.Bearer)
 				}
-				return nil
+				return fingerprints, nil
 			}
-			if err := collect(); err != nil {
+			before, err = collect()
+			if err != nil {
 				return err
 			}
 			x.cleanup(func() error {
@@ -501,7 +536,7 @@ func runBearerTrial(t *testing.T, pkg *model.Package, id, cli, recordDir string,
 					}
 				}
 				x.vars.mu.Unlock()
-				if err := collect(); err != nil {
+				if _, err := collect(); err != nil {
 					return err
 				}
 				retryDir := filepath.Join(dirs.state, "agent-bus", "attempts")
@@ -534,6 +569,26 @@ func runBearerTrial(t *testing.T, pkg *model.Package, id, cli, recordDir string,
 		return background(ctx, x, step, original, pointer)
 	}
 	reg.byName["background"] = entry
+
+	entry = reg.byName["join_background"]
+	join := entry.handler
+	completed := 0
+	entry.handler = func(ctx context.Context, x *executor, step model.Step, original []byte, pointer string) error {
+		if err := join(ctx, x, step, original, pointer); err != nil {
+			return err
+		}
+		completed++
+		if completed == 2 && collect != nil {
+			// Save the verdict now and let the fresh reads test authentication.
+			after, err := collect()
+			trial.storeErr = err
+			if err == nil {
+				trial.storeErr = checkBearerReplacements(before, after, proposedDir)
+			}
+		}
+		return nil
+	}
+	reg.byName["join_background"] = entry
 
 	trial.report = runWithRegistry(t.Context(), pkg, Options{CLI: cli, Only: []string{id}, Preset: preset}, reg)
 	raw, err := os.ReadFile(filepath.Join(recordDir, "processes.jsonl"))
@@ -585,8 +640,9 @@ func runStubBearer(t *testing.T, mode, id, wantOutcome, wantReason, failedRead s
 	dir := t.TempDir()
 	pkg := bearerPackage(t)
 	stub := installBearerStub(t, dir, mode)
-	trial := runBearerTrial(t, pkg, id, stub, filepath.Join(dir, "stub-records"), stubBearerPreset())
-	outcome, reason := gradeBearer(t, trial.report, id, trial.records)
+	records := filepath.Join(dir, "stub-records")
+	trial := runBearerTrial(t, pkg, id, stub, records, records, stubBearerPreset())
+	outcome, reason := gradeBearer(t, trial, id)
 	if runtime.GOOS == "windows" && outcome == "pending" {
 		if reason != "os:windows" {
 			t.Fatalf("%s %s %s", id, outcome, reason)
@@ -599,9 +655,9 @@ func runStubBearer(t *testing.T, mode, id, wantOutcome, wantReason, failedRead s
 	if failedRead != "" {
 		wantReason = bearerReadPointer(t, pkg, id, failedRead) + ": CLI exit code differs"
 	}
-	if mode == "lost-update" {
+	if mode == "lost-update" || mode == "pending-promote" {
 		if err := checkBearerProcesses(trial.records); err != nil {
-			t.Errorf("lost-update control did not observe overlapping rejoins followed by fresh reads: %v", err)
+			t.Errorf("%s control did not observe overlapping rejoins followed by fresh reads: %v", mode, err)
 		}
 	}
 	if outcome != wantOutcome || reason != wantReason {
@@ -630,6 +686,110 @@ func TestBearerStubLostUpdate(t *testing.T) {
 
 func TestBearerStubMemoryOnly(t *testing.T) {
 	runStubBearer(t, "memory-only", bearerConcurrent+"-root", "failed", "", "read-a")
+}
+
+func TestBearerStubPendingPromotion(t *testing.T) {
+	runStubBearer(t, "pending-promote", bearerConcurrent+"-root", "failed", errBearerStore.Error(), "")
+}
+
+func TestBearerWrapperDelayedReap(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("the bearer wrapper requires Linux")
+	}
+	dir := t.TempDir()
+	target := installBearerBinary(t, dir, "lifetarget", "./testdata/bearerpkg/lifetarget")
+	wrapper := installBearerWrapper(t, dir, filepath.Base(target))
+	records := filepath.Join(dir, "wrapper-records")
+	if err := os.Mkdir(records, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(records, "delay-reap"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	t.Cleanup(cancel)
+	if err := exec.CommandContext(ctx, wrapper, "session", "join", "--conversation", "short").Run(); err != nil {
+		t.Fatal(err)
+	}
+	finished := time.Now().UnixNano()
+	raw, err := os.ReadFile(filepath.Join(records, "setup-processes.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	processes, err := readBearerProcesses(raw)
+	if err != nil || len(processes) != 1 || processes[0].Start == processes[0].Exit {
+		t.Fatal("expected one observed child lifetime")
+	}
+	if gap := time.Duration(finished - processes[0].Exit); gap < processlog.ReapDelay {
+		t.Errorf("recorded lifetime includes the delayed reap: only %s elapsed after the last observation", gap)
+	}
+}
+
+func TestBearerWrapperCancellation(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("the bearer wrapper requires Linux")
+	}
+	for _, tc := range []struct {
+		name  string
+		flags []string
+		alive bool
+	}{
+		{name: "supervised"},
+		{name: "unsupervised control", flags: []string{"-X main.unsupervised=1"}, alive: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			target := installBearerBinary(t, dir, "lifetarget", "./testdata/bearerpkg/lifetarget")
+			wrapper := installBearerWrapper(t, dir, filepath.Base(target), tc.flags...)
+			pidFile := filepath.Join(dir, "child.pid")
+			childPID := func() int {
+				raw, _ := os.ReadFile(pidFile)
+				pid, _ := strconv.Atoi(string(raw))
+				return pid
+			}
+			cmd := exec.Command(wrapper, "message", "read", "--conversation", "long")
+			if err := cmd.Start(); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				if cmd.ProcessState == nil {
+					_ = cmd.Process.Kill()
+					_ = cmd.Wait()
+				}
+				if pid := childPID(); pid > 0 && processlog.Running(pid) {
+					child, err := os.FindProcess(pid)
+					if err != nil {
+						t.Error(err)
+						return
+					}
+					_ = child.Kill()
+					_ = child.Release()
+					if !processlog.Wait(func() bool { return !processlog.Running(pid) }) {
+						t.Error("synthetic child survived cleanup")
+					}
+				}
+			})
+			if !processlog.Wait(func() bool {
+				pid := childPID()
+				return pid > 0 && processlog.Running(pid)
+			}) {
+				t.Fatal("synthetic child did not publish a live PID")
+			}
+			pid := childPID()
+			if err := cmd.Process.Kill(); err != nil {
+				t.Fatal(err)
+			}
+			_ = cmd.Wait()
+			if tc.alive {
+				time.Sleep(100 * time.Millisecond)
+				if !processlog.Running(pid) {
+					t.Error("unsupervised child did not survive wrapper cancellation")
+				}
+			} else if !processlog.Wait(func() bool { return !processlog.Running(pid) }) {
+				t.Error("supervised child survived wrapper cancellation")
+			}
+		})
+	}
 }
 
 func TestBearerWrapperOverStub(t *testing.T) {
@@ -672,16 +832,18 @@ func runWrappedBearer(t *testing.T, stub bool, target string) {
 		}
 		dir := t.TempDir()
 		var preset map[string]match.Value
+		var proposedDir string
 		if stub {
 			target = filepath.Base(installBearerStub(t, dir, ""))
-			if err := os.Mkdir(filepath.Join(dir, "stub-records"), 0700); err != nil {
+			proposedDir = filepath.Join(dir, "stub-records")
+			if err := os.Mkdir(proposedDir, 0700); err != nil {
 				t.Fatal(err)
 			}
 			preset = stubBearerPreset()
 		}
 		wrapper := installBearerWrapper(t, dir, target)
-		trial := runBearerTrial(t, pkg, id, wrapper, filepath.Join(dir, "wrapper-records"), preset)
-		outcome, reason := gradeBearer(t, trial.report, id, trial.records)
+		trial := runBearerTrial(t, pkg, id, wrapper, filepath.Join(dir, "wrapper-records"), proposedDir, preset)
+		outcome, reason := gradeBearer(t, trial, id)
 		if outcome != tc.outcome || reason != tc.reason {
 			t.Errorf("%s %s %s", id, outcome, reason)
 		} else {

@@ -6,15 +6,19 @@ package main
 import (
 	"os"
 	"os/exec"
+	"path/filepath"
+	"runtime"
 	"syscall"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contracttest/run/testdata/bearerpkg/processlog"
 )
 
-var target, recordDir string // Set at build time.
+var target, recordDir, unsupervised string // Set at build time.
 
 func main() {
+	// Linux sends Pdeathsig when the thread that started the child exits.
+	runtime.LockOSThread()
 	os.Exit(run())
 }
 
@@ -50,14 +54,37 @@ func run() int {
 	}
 	child := exec.Command(binary, args...)
 	child.Stdin, child.Stdout, child.Stderr = os.Stdin, os.Stdout, os.Stderr
-	start := time.Now().UnixNano()
+	if unsupervised != "1" {
+		child.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
+	}
 	if child.Start() != nil {
 		return 1
 	}
+	pid := child.Process.Pid
+	var first, last int64
+	for {
+		before := time.Now().UnixNano()
+		if !processlog.Running(pid) {
+			break
+		}
+		// Bound the interval from inside each successful observation, even
+		// if this wrapper is descheduled during a /proc read.
+		if first == 0 {
+			first = time.Now().UnixNano()
+			last = first
+		} else {
+			last = before
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if dir != "" {
+		if _, err := os.Stat(filepath.Join(dir, "delay-reap")); err == nil {
+			time.Sleep(processlog.ReapDelay)
+		}
+	}
 	_ = child.Wait()
-	end := time.Now().UnixNano()
 	if processlog.Append(dir, armed, processlog.Record{
-		Kind: kind, Conversation: conversation, PID: child.Process.Pid, Start: start, Exit: end,
+		Kind: kind, Conversation: conversation, PID: pid, Start: first, Exit: last,
 	}) != nil {
 		return 1
 	}
