@@ -124,7 +124,8 @@
       "last_transition_at": "2026-11-29T22:16:38.605308+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "WP11 load_store_fixture: handler, managed-only registration, schema enum+args, tests+tiny.db; pkgRoot field in run.go"
+        "WP11 load_store_fixture: handler, managed-only registration, schema enum+args, tests+tiny.db; pkgRoot field in run.go",
+        "Approved round 1, no findings. Confinement via os.Root + IsLocal + backslash refusal; hash compared before any write, written bytes are hashed bytes; atomic 0600 replace; stopped check under serverMu. Revert-tests: skipping digest compare fails 4 tests; dropping IsLocal fails parent/ancestor/absolute/backslash cases. go vet linux/darwin/windows, go test -count=1 ./... (incl. loopback), gofmt, hygiene, contract validate (216 vectors, 0 errors), TestSizeGate all pass. Residual: named-pipe swap race between stat and open."
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
