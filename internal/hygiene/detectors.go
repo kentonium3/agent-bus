@@ -1,6 +1,9 @@
 package hygiene
 
 import (
+	"bytes"
+	"go/scanner"
+	gotoken "go/token"
 	"net/netip"
 	"regexp"
 	"slices"
@@ -44,7 +47,7 @@ func isBlocking(detector string) bool {
 	}
 }
 
-func detectors(line string, patterns []pattern) []string {
+func detectors(line string, patterns []pattern, goCalls []int) []string {
 	var hits []string
 	for _, candidate := range []struct {
 		name string
@@ -92,7 +95,7 @@ func detectors(line string, patterns []pattern) []string {
 	}
 	for _, match := range credentialPath.FindAllStringIndex(line, -1) {
 		start, end := match[0], match[1]
-		if !wordBefore(line, start) && !wordAfter(line, end) &&
+		if !slices.Contains(goCalls, start) && !wordBefore(line, start) && !wordAfter(line, end) &&
 			(start == 0 || !strings.ContainsRune(".-", rune(line[start-1]))) &&
 			(end == len(line) || line[end] != '-') &&
 			(end == len(line) || line[end] != '.' || !wordAfter(line, end+1)) {
@@ -111,6 +114,34 @@ func detectors(line string, patterns []pattern) []string {
 	}
 	slices.Sort(hits)
 	return slices.Compact(hits)
+}
+
+// goTokenCalls returns the zero-based byte offsets on each line where a bare
+// identifier starts a token method call. Scan the whole source so multiline
+// raw strings and block comments retain their lexical context.
+func goTokenCalls(source []byte) map[int][]int {
+	var calls map[int][]int
+	file := gotoken.NewFileSet().AddFile("", -1, len(source))
+	var lexer scanner.Scanner
+	lexer.Init(file, source, nil, 0)
+	previous := gotoken.ILLEGAL
+	for pos, kind, literal := lexer.Scan(); kind != gotoken.EOF; pos, kind, literal = lexer.Scan() {
+		bareIdentifier := kind == gotoken.IDENT && previous != gotoken.PERIOD
+		previous = kind
+		if !bareIdentifier {
+			continue
+		}
+		tail := source[file.Offset(pos)+len(literal):]
+		if !bytes.HasPrefix(tail, []byte(".Token(")) && !bytes.HasPrefix(tail, []byte(".token(")) {
+			continue
+		}
+		position := file.PositionFor(pos, false)
+		if calls == nil {
+			calls = make(map[int][]int)
+		}
+		calls[position.Line] = append(calls[position.Line], position.Column-1)
+	}
+	return calls
 }
 
 func allowedAddress(address netip.Addr) bool {
