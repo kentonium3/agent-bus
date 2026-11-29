@@ -20,9 +20,9 @@
   "work_packages": {
     "WP01": {
       "actor": "codex",
-      "agent": null,
-      "agent_profile": "architect-alphonso",
-      "agent_profile_version": "1.0",
+      "agent": "codex",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
       "implementer_of_record": "codex",
       "lane": "for_review",
@@ -30,7 +30,8 @@
       "last_transition_at": "2026-11-29T08:27:54.955516+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Interfaces frozen (80 files), CR-1/2/5 applied, 214 vectors; vet/test/validate/windows build exit 0 (loopback tests rerun outside sandbox)"
+        "Interfaces frozen (80 files), CR-1/2/5 applied, 214 vectors; vet/test/validate/windows build exit 0 (loopback tests rerun outside sandbox)",
+        "Fix round 1: blockers 1-9 + CR-3 ref fixed; vet/test -count=1/validate/windows build exit 0"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
