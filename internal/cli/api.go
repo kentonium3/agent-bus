@@ -87,7 +87,6 @@ type ProvisioningTuple struct {
 // the request still counts as fully written.
 type writeCommand struct {
 	Request Request
-	Path    []string
 	Options map[string]string
 	Stdin   io.Reader
 	Stderr  io.Writer

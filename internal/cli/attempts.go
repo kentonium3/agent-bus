@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"math/big"
 	"os"
 	"path/filepath"
 	"strings"
@@ -122,7 +121,7 @@ func (c *Client) record(a *attemptRecord, state string) error {
 }
 
 func (c *Client) writeRecord(a *attemptRecord, state string) error {
-	a.State, a.Updated = state, c.clock.Now().UTC().Format("2006-01-02T15:04:05.000Z")
+	a.State, a.Updated = state, contract.FormatTime(c.clock.Now())
 	raw := jsonValue(a)
 	if _, invalid := contract.Decode(raw, attemptShape); invalid != nil {
 		return invalid
@@ -134,18 +133,13 @@ func (c *Client) writeRecord(a *attemptRecord, state string) error {
 }
 
 func (l *Local) newReference() (string, error) {
-	for _, dir := range []string{l.stateDir, filepath.Dir(l.attemptFile(""))} {
-		if err := ensureDirectory(dir, "attempts"); err != nil {
+	for _, dir := range []string{"attempts", "attempt-locks"} {
+		if _, err := l.stateFile(dir, "candidate", ".json", true); err != nil {
 			return "", err
 		}
 	}
 	for {
-		n, err := rand.Int(rand.Reader, big.NewInt(3656158440062976)) // 36^10
-		if err != nil {
-			return "", err
-		}
-		digits := n.Text(36)
-		ref := strings.Repeat("0", 10-len(digits)) + digits
+		ref := strings.ToLower(rand.Text()[:10])
 		if _, err := os.Lstat(l.attemptFile(ref)); errors.Is(err, os.ErrNotExist) {
 			return ref, nil
 		} else if err != nil {
@@ -154,8 +148,30 @@ func (l *Local) newReference() (string, error) {
 	}
 }
 
+func (l *Local) lockAttempt(ref string) (func(), error) {
+	path, err := l.stateFile("attempt-locks", ref, ".lock", true)
+	if err != nil {
+		return nil, err
+	}
+	unlock, err := platform.Lock(path)
+	if err != nil {
+		return nil, unsafeLocation("attempts")
+	}
+	return func() {
+		_ = unlock()
+		// Waiters reread the attempt under the lock before they can send.
+		if _, err := os.Lstat(l.attemptFile(ref)); errors.Is(err, os.ErrNotExist) {
+			_ = os.Remove(path)
+		}
+	}, nil
+}
+
+func (l *Local) predecessor(ref string) string {
+	return filepath.Join(l.stateDir, "attempt-locks", ref+".base")
+}
+
 func (l *Local) settle(ref string, dropPending, discard bool) error {
-	if err := os.Remove(l.attemptFile(ref)); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err := unlinkAttempt(l.attemptFile(ref)); err != nil {
 		return unsafeLocation("attempts")
 	}
 	if dropPending {
@@ -166,6 +182,7 @@ func (l *Local) settle(ref string, dropPending, discard bool) error {
 			return err
 		}
 	}
+	_ = os.Remove(l.predecessor(ref))
 	published("settled")
 	return nil
 }
@@ -203,28 +220,44 @@ type writeRun struct {
 	bearer        string
 	stderr        io.Writer
 	continuity    bool
+	bound         bool
 	recoveredJoin bool
 }
 
-func (c *Client) writeTarget(cmd command, root, conversation string, stderr io.Writer) (writeRun, Config, error) {
+func (c *Client) writeTarget(ctx context.Context, cmd command, root *string, conversation string, stderr io.Writer) (writeRun, Config, error) {
 	run := writeRun{client: c, cmd: cmd, stderr: stderr}
-	if err := c.local.CheckProvisioningLocations(); err != nil {
-		return run, Config{}, err
+	if cmd.bearer == sessionOrOperatorBearer {
+		cmd.bearer = operatorBearer
+		if conversation != "" {
+			cmd.bearer = sessionBearer
+		}
+	}
+	if cmd.bearer != noBearer {
+		if err := c.local.CheckProvisioningLocations(); err != nil {
+			return run, Config{}, err
+		}
 	}
 	cfg, err := c.local.ReadConfig()
 	if err != nil {
 		return run, cfg, err
 	}
-	run.store, err = c.local.loadBearers()
-	if err != nil {
-		return run, cfg, err
-	}
 	var endpoint *rootEndpoint
-	if root != "" {
-		endpoint, err = readEndpoint(root)
+	if root != nil {
+		endpoint, err = readEndpoint(*root)
 		if err != nil {
 			return run, cfg, err
 		}
+	}
+	if cmd.bearer == noBearer {
+		run.dst, err = connectTarget(cfg, endpoint, nil)
+		return run, cfg, err
+	}
+	run.store, err = c.local.loadBearers()
+	if err == nil {
+		run.bound, err = checkSessionBinding(ctx, run.store, conversation)
+	}
+	if err != nil {
+		return run, cfg, err
 	}
 
 	if cmd.bearer == registrationBearer && run.store.SchemaVersion == 0 {
@@ -234,12 +267,24 @@ func (c *Client) writeTarget(cmd command, root, conversation string, stderr io.W
 		}
 		run.store.Origin, run.store.Hat, run.store.TrustRootSHA256 = cfg.Origin, cfg.Hat, sha256Hex(certs)
 	} else if cmd.bearer != registrationBearer {
-		run.bearer, err = selectBearer(&run.store, cmd.bearer, conversation, conversation != "")
-		if err != nil {
-			return run, cfg, err
-		}
-		if cmd.bearer == sessionBearer || cmd.bearer == sessionOrOperatorBearer && conversation != "" || cmd.bearer == joinBearer {
+		switch cmd.bearer {
+		case baseBearer:
+			if run.store.Base != nil {
+				run.bearer = run.store.Base.Bearer
+			}
+		case operatorBearer:
+			if run.store.Operator != nil {
+				run.bearer = run.store.Operator.Bearer
+			}
+		default:
 			run.session, _ = run.store.sessionFor(conversation)
+			run.bearer = run.session.Bearer
+			if cmd.bearer == joinBearer && run.session.Session == "" && run.store.Base != nil {
+				run.bearer = run.store.Base.Bearer
+			}
+		}
+		if run.bearer == "" {
+			return run, cfg, contract.Refuse(contract.CodeCredentialMissing)
 		}
 	}
 	bound := run.store.tuple()
@@ -255,7 +300,7 @@ func (c *Client) executeWriteMode(ctx context.Context, w writeCommand, mode atta
 	req := w.Request
 	cmd, _ := commandFor(req.Operation)
 	if ref, ok := w.Options["attempt"]; ok {
-		return c.replay(ctx, ref, cmd, w.Options["discard"] != "", w.Stderr)
+		return c.replay(ctx, ref, cmd, w.Options["discard"] != "", w.Stderr, sessionEntry{})
 	}
 	if _, hasConversation := w.Options["conversation"]; w.Options["discard"] != "" || hasConversation && req.Conversation == "" {
 		return Reply{}, usage(cmd)
@@ -263,7 +308,11 @@ func (c *Client) executeWriteMode(ctx context.Context, w writeCommand, mode atta
 	if cmd.operation == "session.remove" && w.Options["confirm"] == "" && w.Options["dry-run"] == "" {
 		return Reply{}, contract.Refuse(contract.CodeConfirmationRequired)
 	}
-	run, cfg, err := c.writeTarget(cmd, req.Root, req.Conversation, w.Stderr)
+	root := optionalString(req.Root)
+	if _, present := w.Options["root"]; present {
+		root = &req.Root
+	}
+	run, cfg, err := c.writeTarget(ctx, cmd, root, req.Conversation, w.Stderr)
 	if err != nil {
 		return Reply{}, err
 	}
@@ -294,15 +343,16 @@ func (c *Client) executeWriteMode(ctx context.Context, w writeCommand, mode atta
 	var preview removeView
 	if cmd.operation == "session.remove" {
 		reply, view, err := run.previewRemove(ctx, body)
-		if err != nil || reply.Code != contract.CodeOK || w.Options["dry-run"] != "" {
+		if err != nil || reply.Code != contract.CodeOK {
 			return reply, err
 		}
 		preview = view
-		if err := run.confirmRemove(body, preview); err != nil {
-			return Reply{}, err
+		confirm := w.Options["dry-run"] == ""
+		if err := run.confirmRemove(body, preview, confirm); err != nil || !confirm {
+			return reply, err
 		}
 	}
-	a.Version, a.Operation, a.Created = 1, cmd.operation, c.clock.Now().UTC().Format("2006-01-02T15:04:05.000Z")
+	a.Version, a.Operation, a.Created = 1, cmd.operation, contract.FormatTime(c.clock.Now())
 	a.Scope.Origin, a.Scope.Conversation = cfg.Origin, optionalString(req.Conversation)
 	if bound := run.session; bound.Session != "" {
 		a.Scope.Project, a.Scope.Session = &bound.Project, &bound.Session
@@ -324,20 +374,21 @@ func (c *Client) executeWriteMode(ctx context.Context, w writeCommand, mode atta
 		}
 	}
 	published("recorded")
-	if pending {
-		valid := false
-		err := c.local.withBearersLocked(func(st *bearerStore) (bool, error) {
-			valid = st.pending(a.Ref) != nil
-			return false, nil
-		})
-		if err != nil {
-			return Reply{}, err
-		}
-		if !valid {
-			if err := c.local.settle(a.Ref, false, false); err != nil {
-				return Reply{}, err
-			}
-			return Reply{}, contract.Refuse(contract.CodeInterrupted)
+	unlock, err := c.local.lockAttempt(a.Ref)
+	if err != nil {
+		return Reply{}, err
+	}
+	defer unlock()
+	if retained, err := c.local.readAttempt(a.Ref); errors.Is(err, os.ErrNotExist) {
+		return Reply{}, contract.Refuse(contract.CodeInterrupted)
+	} else if err != nil {
+		return Reply{}, err
+	} else if retained.State != "recorded" {
+		return withAttempt(localReply(a.Operation, contract.Refuse(contract.CodeOutcomeUnknown)), cmd, a.Ref, false), nil
+	}
+	if a.Operation == "governance.acknowledge" {
+		if err := run.retainAcknowledgement(); err != nil {
+			return Reply{}, errors.Join(err, c.local.settle(a.Ref, false, false))
 		}
 	}
 	reply, used := run.dispatch(ctx, false)
@@ -380,7 +431,7 @@ func (run *writeRun) finish(reply Reply, sent, replay bool) (Reply, error) {
 			reply = localReply(a.Operation, contract.Refuse(contract.CodeOutcomeUnknown))
 		}
 	}
-	if replay && reply.Code != contract.CodeOK || sent && reply.Status == "uncertain" {
+	if replay && reply.Status != "ok" || sent && reply.Status == "uncertain" {
 		state := "unknown"
 		if replay {
 			state = "pending_reconciliation"
@@ -389,7 +440,7 @@ func (run *writeRun) finish(reply Reply, sent, replay bool) (Reply, error) {
 		_ = run.client.record(a, state)
 		return withAttempt(reply, run.cmd, a.Ref, false), nil
 	}
-	if err := run.client.local.settle(a.Ref, reply.Code != contract.CodeOK || run.recoveredJoin, run.recoveredJoin); err != nil && reply.Status == "ok" {
+	if err := run.client.local.settle(a.Ref, reply.Code != contract.CodeOK || run.recoveredJoin || a.Operation == "governance.acknowledge", run.recoveredJoin); err != nil && reply.Status == "ok" {
 		return withAttempt(localReply(a.Operation, contract.Refuse(contract.CodeOutcomeUnknown)), run.cmd, a.Ref, false), nil
 	}
 	if reply.Code == contract.CodeOK && !run.recoveredJoin {

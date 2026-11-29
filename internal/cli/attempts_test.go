@@ -277,7 +277,7 @@ func TestConcurrentJoinDiscardInterrupts(t *testing.T) {
 		if point == "recorded" {
 			a := wpSingleAttempt(t, second)
 			cmd, _ := commandFor(a.Operation)
-			reply, err := NewClient(second, nil).replay(context.Background(), a.Ref, cmd, true, nil)
+			reply, err := NewClient(second, nil).replay(context.Background(), a.Ref, cmd, true, nil, sessionEntry{})
 			if err != nil || reply.Code != contract.CodeOK {
 				t.Fatal("concurrent discard failed")
 			}

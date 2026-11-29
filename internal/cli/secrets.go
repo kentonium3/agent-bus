@@ -42,7 +42,7 @@ func (l *Local) sweepPending(st *bearerStore) bool {
 			return false
 		}
 		_, err := os.Lstat(l.attemptFile(p.Attempt))
-		return errors.Is(err, os.ErrNotExist)
+		return errors.Is(err, os.ErrNotExist) && syncAttemptDirectory(filepath.Dir(l.attemptFile(p.Attempt))) == nil
 	})
 	return size != len(st.Pending)
 }
@@ -142,6 +142,9 @@ func (run *writeRun) prepareSecret(w writeCommand, cfg Config, body map[string]j
 			return false, err
 		}
 		st.Origin, st.Hat, st.TrustRootSHA256 = tuple.Origin, tuple.Hat, tuple.TrustRootSHA256
+		if p.Kind == "base" {
+			run.store.Base = st.Base
+		}
 		if p.Kind == "session" {
 			for _, old := range st.Pending {
 				if old.Kind == p.Kind && old.ConversationRef != nil && *old.ConversationRef == *p.ConversationRef &&
@@ -161,6 +164,12 @@ func (run *writeRun) prepareSecret(w writeCommand, cfg Config, body map[string]j
 		// Keep sweeps out until the record exists. After a crash, the next
 		// sweep can remove an unrecorded entry that has no server intent.
 		published("pending_unrecorded")
+		if a.Operation == "identity.register" && run.store.Base != nil {
+			proof := sha256Hex(jsonValue(run.store.Base))
+			if err := platform.WriteAtomic(l.predecessor(a.Ref), []byte(proof), 0600); err != nil {
+				return unsafeLocation("attempts")
+			}
+		}
 		body["bearer_sha256"] = jsonValue(sha256Hex([]byte(p.Bearer)))
 		return run.recordIntent(body)
 	})
@@ -168,6 +177,28 @@ func (run *writeRun) prepareSecret(w writeCommand, cfg Config, body map[string]j
 		published("pending")
 	}
 	return err == nil, err
+}
+
+// Keep an acknowledgement's candidate under its own attempt until settlement.
+func (run *writeRun) retainAcknowledgement() error {
+	a := run.attempt
+	var body map[string]json.RawMessage
+	_ = json.Unmarshal(a.Intent.Body, &body)
+	intent := fieldString(body, "intent")
+	return run.client.local.withBearersLocked(func(st *bearerStore) (bool, error) {
+		if st.pending(a.Ref) != nil {
+			return false, nil
+		}
+		for _, p := range st.Pending {
+			if p.Kind == "session" && a.Scope.Conversation != nil && sameString(p.ConversationRef, a.Scope.Conversation) &&
+				p.Intent != nil && *p.Intent == intent && retryKey.Pattern.MatchString(p.Bearer) {
+				p.Attempt, p.Intent, p.ReplacesSession = a.Ref, nil, nil
+				st.Pending = append(st.Pending, p)
+				return true, nil
+			}
+		}
+		return false, contract.Refuse(contract.CodeCredentialMissing)
+	})
 }
 
 func sameScope(a, b *JoinScope) bool { return a == b || a != nil && b != nil && *a == *b }
@@ -226,7 +257,8 @@ func (run *writeRun) promote(reply Reply) error {
 				return st.dropPending(a.Ref), nil
 			}
 			p := st.pending(a.Ref)
-			if p == nil || !matches(p.Bearer) || !equalBase(st.Base, run.store.Base) {
+			proof, err := readOwnerFile(l.predecessor(a.Ref))
+			if p == nil || !matches(p.Bearer) || st.Base != nil && (err != nil || string(proof) != sha256Hex(jsonValue(st.Base))) {
 				return false, invalid
 			}
 			st.Base = &baseEntry{result.Base.ID, result.Agent.ID, p.Bearer}
@@ -242,29 +274,20 @@ func (run *writeRun) promote(reply Reply) error {
 			return invalid
 		}
 		conversation := *a.Scope.Conversation
-		if s := result.Session; s != nil && (s.ConversationRef != conversation || !sessionID.Pattern.MatchString(s.ID) ||
-			a.Operation == "session.join" && result.Intent.State != "joined") {
+		s := result.Session
+		scope := result.Intent.Scope
+		if (s != nil) != (result.Intent.State == "joined") || s != nil &&
+			(s.ConversationRef != conversation || !sessionID.Pattern.MatchString(s.ID) ||
+				run.session.Session == "" && run.store.Base != nil && s.Agent != run.store.Base.Agent ||
+				!slugShape.Pattern.MatchString(s.Project) || !slugShape.Pattern.MatchString(s.Role) ||
+				scope != nil && (scope.Project != s.Project || scope.Role != s.Role)) {
 			return invalid
 		}
 		if a.Operation == "governance.acknowledge" && (result.Session == nil || result.Intent.ID != fieldString(body, "intent")) {
 			return invalid
 		}
-		if a.Operation == "governance.acknowledge" && a.Local.Nonce != nil {
-			if err := l.WriteNonce(conversation, *a.Local.Nonce); err != nil {
-				return err
-			}
-			published("nonce")
-		}
 		err := l.mutateBearers(func(st *bearerStore) (bool, error) {
 			p := st.pending(a.Ref)
-			if a.Operation == "governance.acknowledge" {
-				i := slices.IndexFunc(st.Pending, func(p pendingEntry) bool {
-					return sameString(p.ConversationRef, &conversation) && sameString(p.Intent, &result.Intent.ID)
-				})
-				if i >= 0 {
-					p = &st.Pending[i]
-				}
-			}
 			current, found := st.sessionFor(conversation)
 			if result.Session == nil {
 				if p == nil && found && matches(current.Bearer) {
@@ -274,25 +297,37 @@ func (run *writeRun) promote(reply Reply) error {
 					return false, invalid
 				}
 				p.Intent, p.Scope = &result.Intent.ID, result.Intent.Scope
-				st.Pending = slices.DeleteFunc(st.Pending, func(old pendingEntry) bool {
-					return old.Kind == "session" && sameString(old.ConversationRef, &conversation) &&
-						old.Intent != nil && *old.Intent != result.Intent.ID
-				})
 				return true, nil
 			}
-			s := result.Session
-			if found && current.Session == s.ID && (a.Operation == "governance.acknowledge" || matches(current.Bearer)) {
-				return p != nil && st.dropPending(p.Attempt), nil
-			}
-			if p == nil || a.Operation == "session.join" && !matches(p.Bearer) ||
-				found && current != run.session {
+			ack := a.Operation == "governance.acknowledge"
+			if p != nil && (p.Scope != nil && (p.Scope.Project != s.Project || p.Scope.Role != s.Role) ||
+				p.ReplacesSession != nil && (*p.ReplacesSession != s.ID || run.session.Project != s.Project || run.session.Role != s.Role)) {
 				return false, invalid
+			}
+			if found && current.Session == s.ID && current.Project == s.Project && current.Role == s.Role && (matches(current.Bearer) || ack && p != nil && current.Bearer == p.Bearer) {
+				return !ack && p != nil && st.dropPending(p.Attempt), nil
+			}
+			if p == nil || !ack && !matches(p.Bearer) || found && current != run.session {
+				return false, invalid
+			}
+			if ack && a.Local.Nonce != nil {
+				if err := l.WriteNonce(conversation, *a.Local.Nonce); err != nil {
+					return false, err
+				}
+				published("nonce")
 			}
 			next := sessionEntry{conversation, s.ID, s.Project, s.Role, p.Bearer}
 			if !found {
 				st.Sessions = append(st.Sessions, next)
 			} else {
 				st.replaceSessionIf(current, next)
+			}
+			if ack {
+				bearer := p.Bearer
+				st.Pending = slices.DeleteFunc(st.Pending, func(old pendingEntry) bool {
+					return old.Bearer == bearer && sameString(old.ConversationRef, &conversation) && sameString(old.Intent, &result.Intent.ID)
+				})
+				return true, nil
 			}
 			return st.dropPending(p.Attempt), nil
 		})
@@ -306,8 +341,6 @@ func (run *writeRun) promote(reply Reply) error {
 	}
 	return nil
 }
-
-func equalBase(a, b *baseEntry) bool { return a == b || a != nil && b != nil && *a == *b }
 
 func fieldString(body map[string]json.RawMessage, key string) string {
 	var value string
