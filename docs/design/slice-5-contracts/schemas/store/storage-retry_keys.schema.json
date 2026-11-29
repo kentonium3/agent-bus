@@ -1,0 +1,134 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:store.storage.retry_keys:1",
+  "title": "Stored record storage/retry_keys, format version 1",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "generation": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "created_at": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+    },
+    "updated_at": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+    },
+    "last_change": {
+      "type": "object",
+      "properties": {
+        "by": {
+          "enum": [
+            "command",
+            "rule"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.]{0,63}$"
+        },
+        "actor": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "by",
+        "name",
+        "actor"
+      ],
+      "additionalProperties": false
+    },
+    "operation": {
+      "type": "string"
+    },
+    "intent_sha256": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+    },
+    "owner": {
+      "enum": [
+        "identity",
+        "governance",
+        "membership",
+        "messaging",
+        "status"
+      ]
+    },
+    "state": {
+      "enum": [
+        "committed",
+        "in_progress"
+      ]
+    },
+    "result": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "enum": [
+            "ok",
+            "refused",
+            "uncertain"
+          ]
+        },
+        "code": {
+          "type": "string"
+        },
+        "http_status": {
+          "type": "integer"
+        },
+        "data": {
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "status",
+        "code",
+        "http_status",
+        "data"
+      ],
+      "additionalProperties": false
+    },
+    "committed_at": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+    },
+    "replays": {
+      "type": "integer",
+      "minimum": 0
+    }
+  },
+  "required": [
+    "schema_version",
+    "id",
+    "revision",
+    "generation",
+    "created_at",
+    "updated_at",
+    "last_change",
+    "operation",
+    "intent_sha256",
+    "owner",
+    "state",
+    "result",
+    "committed_at",
+    "replays"
+  ],
+  "additionalProperties": false
+}
