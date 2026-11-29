@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "fixture": "root",
+  "extends": null,
+  "steps": [
+    {
+      "cli": {
+        "actor": "operator",
+        "argv": [
+          "agent-bus",
+          "controller",
+          "configure",
+          "--root",
+          "placeholder",
+          "--listen",
+          "localhost:1"
+        ]
+      },
+      "expect": {
+        "exit": 0,
+        "body": {
+          "code": "ok",
+          "data": {
+            "root": "placeholder",
+            "trust_root_file": "placeholder"
+          }
+        },
+        "vars": {
+          "/data/root": "root"
+        },
+        "bind": {
+          "/data/trust_root_file": "trust_root_file"
+        }
+      },
+      "subst": {
+        "/cli/argv/4": "template:{root}",
+        "/cli/argv/6": "server.listen"
+      }
+    },
+    {
+      "harness": {
+        "action": "server_start",
+        "args": {}
+      }
+    },
+    {
+      "harness": {
+        "action": "wait_ready",
+        "args": {}
+      }
+    }
+  ]
+}

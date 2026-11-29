@@ -931,9 +931,21 @@
             "args": {
               "actor": "worker3",
               "into": "ackatt",
-              "expect_state": "unknown"
+              "expect_state": "unknown",
+              "channel_nonce": "worker3.channel_proof"
             }
           }
+        },
+        {
+          "harness": {
+            "action": "channel_candidate_assert",
+            "args": {
+              "actor": "worker3",
+              "conversation": "example-conv-worker3",
+              "absent": true
+            }
+          },
+          "note": "No candidate file exists before the replay; the uncertain first attempt must not write it."
         },
         {
           "cli": {
@@ -1015,6 +1027,17 @@
             "/cli/argv/4": "att"
           },
           "label": "ack-replay"
+        },
+        {
+          "harness": {
+            "action": "channel_candidate_assert",
+            "args": {
+              "actor": "worker3",
+              "conversation": "example-conv-worker3",
+              "nonce": "worker3.channel_proof"
+            }
+          },
+          "note": "The replay writes the owner-only candidate holding the retained nonce."
         },
         {
           "harness": {

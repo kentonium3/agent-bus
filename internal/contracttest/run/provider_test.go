@@ -1,0 +1,841 @@
+package run
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/kentonium3/agent-bus/internal/contracttest/fakeprovider"
+	"github.com/kentonium3/agent-bus/internal/contracttest/load"
+	"github.com/kentonium3/agent-bus/internal/contracttest/match"
+	"github.com/kentonium3/agent-bus/internal/contracttest/model"
+	"github.com/santhosh-tekuri/jsonschema/v6"
+)
+
+const (
+	providerConversation = "example-conversation"
+	providerSentinel     = "SENTINELnonce0123456789"
+)
+
+type providerStep = map[string]any
+
+func providerHarness(action string, args providerStep) providerStep {
+	return providerStep{"harness": providerStep{"action": action, "args": args}}
+}
+
+func providerCLI(exit int, body string, args ...string) providerStep {
+	return providerStep{
+		"cli":    providerStep{"actor": "worker", "argv": append([]string{"agent-bus"}, args...)},
+		"expect": providerStep{"exit": exit, "body": body},
+	}
+}
+
+func providerSubst(step providerStep, substitutions map[string]string) providerStep {
+	step["subst"] = substitutions
+	return step
+}
+
+func providerBehavior(t *testing.T, behavior providerStep) providerStep {
+	t.Helper()
+	raw, err := json.Marshal(behavior)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return providerHarness("write_file", providerStep{
+		"path": filepath.Join("actors", "worker", "home", "behavior"), "content": string(raw),
+	})
+}
+
+func providerConfigure(conversation string, wrong bool) providerStep {
+	args := []string{"install", "configure", "--wake-config", "path", "--conversation", conversation}
+	subst := map[string]string{"/cli/argv/4": "template:" + filepath.Join("{workspace.dir}", conversation+".json")}
+	if wrong {
+		args = append(args, "--command", "other")
+		subst["/cli/argv/8"] = "other.program"
+	}
+	return providerSubst(providerCLI(0, "ok", args...), subst)
+}
+
+func providerStart(conversation, into, mode string) providerStep {
+	step := providerHarness("fake_provider", providerStep{
+		"actor": "worker", "wake_config": "path", "into": into, "channel": mode,
+	})
+	return providerSubst(step, map[string]string{
+		"/harness/args/wake_config": "template:" + filepath.Join("{workspace.dir}", conversation+".json"),
+	})
+}
+
+func providerCheck(nonce string) providerStep {
+	return providerSubst(providerCLI(0, "ok", "check", "--conversation", "conv", "--intent", "intent",
+		"--digest", "digest", "--channel-nonce", "nonce", "--expect-conversation", providerConversation),
+		map[string]string{"/cli/argv/3": "wake.conv", "/cli/argv/5": "wake.intent", "/cli/argv/7": "wake.digest", "/cli/argv/9": nonce})
+}
+
+func providerAssert(args providerStep) providerStep {
+	return providerHarness("fake_provider_assert", args)
+}
+
+func providerWakeArgs(conversation string) []string {
+	return []string{"attach", "--conversation", conversation}
+}
+
+func providerJSON(t *testing.T, value any) []byte {
+	t.Helper()
+	raw, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
+}
+
+func providerPackage() string {
+	return filepath.Join("testdata", "providerpkg", "pkg")
+}
+
+func frozenProviderPackage() string {
+	return filepath.Join("..", "..", "..", "docs", "design", "slice-1-contracts")
+}
+
+func providerLoad(t *testing.T, path string) *model.Package {
+	t.Helper()
+	pkg, findings := load.Load(path)
+	if len(findings) != 0 {
+		t.Fatalf("cannot load provider package: %+v", findings)
+	}
+	return pkg
+}
+
+type providerBinaries struct {
+	runner, cli string
+}
+
+func buildContractTest(t *testing.T) providerBinaries {
+	t.Helper()
+	dir := t.TempDir()
+	bins := providerBinaries{runner: filepath.Join(dir, "contract-test"), cli: filepath.Join(dir, "agent-bus")}
+	targets := []struct{ binary, source string }{
+		{bins.runner, filepath.Join("..", "..", "..", "cmd", "contract-test")},
+		{bins.cli, filepath.Join(".", "testdata", "providerpkg", "cli")},
+	}
+	for _, target := range targets {
+		source := "." + string(filepath.Separator) + target.source
+		if output, err := exec.Command("go", "build", "-o", target.binary, source).CombinedOutput(); err != nil {
+			t.Fatalf("cannot build provider test binary: %v\n%s", err, output)
+		}
+	}
+	return bins
+}
+
+func TestProvider(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("slice 1 supports Linux only")
+	}
+	t.Setenv("TMPDIR", t.TempDir())
+	bins := buildContractTest(t)
+	old := providerLauncher
+	providerLauncher = func() (string, error) { return bins.runner, nil }
+	t.Cleanup(func() { providerLauncher = old })
+	for _, test := range []struct {
+		name string
+		run  func(*testing.T, providerBinaries)
+	}{
+		{"TestHiddenProviderEntry", testHiddenProviderEntry},
+		{"TestProviderVersionThroughCLI", testProviderVersion},
+		{"TestFakeProviderConsented", testProviderConsented},
+		{"TestFakeProviderMissingMenuCommand", testProviderMenu},
+		{"TestFakeProviderAssertMostRecent", testProviderMostRecent},
+		{"TestFakeProviderDeclined", testProviderDeclined},
+		{"TestFakeProviderWrongNonce", testProviderWrongNonce},
+		{"TestConsentPendingReturnsAtConfiguration", testConsentPending},
+		{"TestModeOnlySetupReturnsImmediately", testModeOnlySetup},
+		{"TestInstructionsValidatedBeforeNonce", testInstructionsValidation},
+		{"TestWakeCommandIdentity", testWakeCommandIdentity},
+		{"TestAttachRestart", testProviderRestart},
+		{"TestReadAttemptChannelNonce", testAttemptNonce},
+		{"TestChannelCandidateReplayOrder", testCandidateReplayOrder},
+		{"TestChannelCandidateNegative", testCandidateNegative},
+		{"TestProviderSentinelNonce", testProviderSentinel},
+		{"TestProviderPrograms", testProviderPrograms},
+	} {
+		t.Run(test.name, func(t *testing.T) { test.run(t, bins) })
+	}
+}
+
+func testHiddenProviderEntry(t *testing.T, bins providerBinaries) {
+	program := filepath.Join(t.TempDir(), fakeprovider.ProgramName)
+	if err := os.Link(bins.runner, program); err != nil {
+		t.Fatal(err)
+	}
+	for _, expected := range []string{"1.0.0", "0.9.0"} {
+		if expected == "0.9.0" {
+			data := providerJSON(t, fakeprovider.State{Version: expected})
+			if err := os.WriteFile(fakeprovider.StatePath(program), data, 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		out, err := exec.Command(program, "--version").Output()
+		if string(out) != expected+"\n" || err != nil {
+			t.Fatalf("provider version did not return %s (%v)", expected, err)
+		}
+	}
+	out, err := exec.Command(bins.runner).CombinedOutput()
+	exit, ok := err.(*exec.ExitError)
+	if !ok || exit.ExitCode() != 2 || !strings.Contains(string(out), "usage: contract-test {") ||
+		strings.Contains(string(out), "provider") {
+		t.Fatal("hidden entry changed the runner usage")
+	}
+}
+
+func providerRun(t *testing.T, bins providerBinaries, preset map[string]match.Value, steps []providerStep, want string) {
+	t.Helper()
+	pkg := providerLoad(t, providerPackage())
+	const id = "provider-scenario"
+	suite := &model.Suite{File: "vectors/provider.json", Vectors: []model.Vector{{
+		ID: id, Pointer: "/vectors/0", Steps: testSteps(t, string(providerJSON(t, steps))),
+	}}}
+	pkg.Suites = []*model.Suite{suite}
+	report := Run(t.Context(), pkg, Options{CLI: bins.cli, ListenHost: "127.0.0.1", Only: []string{id}, Preset: preset})
+	outcome := "failed"
+	if want == "" {
+		outcome = "passed"
+	}
+	assertResults(t, report, map[string]string{id: outcome})
+	if reason := report.Results[0].Reason; !strings.Contains(reason, want) {
+		t.Fatalf("wanted reason %q, got %q", want, reason)
+	}
+	if want != "" {
+		t.Log(report.Results[0].Reason)
+	}
+}
+
+func testProviderVersion(t *testing.T, bins providerBinaries) {
+	for _, expected := range []string{"0.9.0", "1.0.0"} {
+		var want string
+		if expected != "0.9.0" {
+			want = "/vectors/0/steps/1:"
+		}
+		providerRun(t, bins, nil, []providerStep{
+			providerHarness("fake_provider", providerStep{"version": "0.9.0"}),
+			providerSubst(providerCLI(0, expected, "version", "path"), map[string]string{"/cli/argv/2": "provider.program"}),
+		}, want)
+	}
+}
+
+func providerBase(t *testing.T, behavior providerStep, mode string) []providerStep {
+	t.Helper()
+	return []providerStep{
+		providerConfigure(providerConversation, false), providerBehavior(t, behavior),
+		providerStart(providerConversation, "wake", mode),
+	}
+}
+
+func testProviderConsented(t *testing.T, bins providerBinaries) {
+	log := filepath.Join(t.TempDir(), "attach")
+	steps := providerBase(t, providerStep{"log": log}, "consented")
+	steps = append(steps, providerAssert(providerStep{
+		"mcp_initialized": true, "wake_config_args": providerWakeArgs(providerConversation),
+	}), providerCheck("wake.nonce"))
+	providerRun(t, bins, nil, steps, "")
+	checkProviderProcesses(t, log, false)
+
+	steps[3] = providerAssert(providerStep{"wake_config_args": providerWakeArgs("wrong")})
+	providerRun(t, bins, nil, steps, "fake_provider_assert: wake_config_args differs")
+	steps[3] = providerAssert(providerStep{"mcp_initialized": false})
+	providerRun(t, bins, nil, steps, "fake_provider_assert: mcp_initialized differs")
+}
+
+func testProviderMenu(t *testing.T, bins providerBinaries) {
+	for _, choice := range []string{"agent-bus governance choose --conversation " + providerConversation, "agent-bus governance choose"} {
+		steps := append(providerBase(t, providerStep{}, "consented"), providerCheck("wake.nonce"),
+			providerAssert(providerStep{"notification_menu_choice": choice}))
+		want := ""
+		if !strings.HasSuffix(choice, providerConversation) {
+			want = "/vectors/0/steps/4: fake_provider_assert: notification_menu_choice not found"
+		}
+		providerRun(t, bins, nil, steps, want)
+	}
+}
+
+func testProviderMostRecent(t *testing.T, bins providerBinaries) {
+	for _, conversation := range []string{"p2", "p1"} {
+		steps := []providerStep{
+			providerConfigure("p1", false), providerStart("p1", "one", "consent_pending"),
+			providerConfigure("p2", false), providerStart("p2", "two", "consent_pending"),
+			providerAssert(providerStep{"wake_config_args": providerWakeArgs(conversation)}),
+		}
+		want := ""
+		if conversation == "p1" {
+			want = "fake_provider_assert: wake_config_args differs"
+		}
+		providerRun(t, bins, nil, steps, want)
+	}
+}
+
+func testProviderWrongNonce(t *testing.T, bins providerBinaries) {
+	for _, name := range []string{"wake.nonce", "wrong.nonce"} {
+		preset := map[string]match.Value{"wrong.nonce": {V: "wrong-synthetic-nonce", Secret: true}}
+		want := ""
+		if name == "wrong.nonce" {
+			want = "/vectors/0/steps/3: CLI exit code differs"
+		}
+		providerRun(t, bins, preset, append(providerBase(t, providerStep{}, "consented"), providerCheck(name)), want)
+	}
+}
+
+func testConsentPending(t *testing.T, bins providerBinaries) {
+	log := filepath.Join(t.TempDir(), "attach")
+	steps := append(providerBase(t, providerStep{"log": log}, "consent_pending"),
+		providerAssert(providerStep{"wake_config_args": providerWakeArgs(providerConversation), "mcp_initialized": false}),
+		providerSubst(providerCLI(0, providerConversation, "conversation", "--conversation", "conv"),
+			map[string]string{"/cli/argv/3": "wake.conv"}))
+	start := time.Now()
+	providerRun(t, bins, nil, steps, "")
+	if time.Since(start) > 2*time.Second {
+		t.Fatal("consent-pending startup took more than two seconds")
+	}
+	checkProviderProcesses(t, log, true)
+
+	steps[2] = providerStart(providerConversation, "wake", "consented")
+	providerRun(t, bins, nil, steps, "fake_provider_assert: mcp_initialized differs")
+	checkProviderProcesses(t, log, false)
+}
+
+func testWakeCommandIdentity(t *testing.T, bins providerBinaries) {
+	program := filepath.Join(t.TempDir(), "other")
+	if err := os.WriteFile(program, []byte("different executable"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	preset := map[string]match.Value{"other.program": {V: program}}
+	for _, mode := range []string{"consented", "consent_pending"} {
+		for _, wrong := range []bool{false, true} {
+			log := filepath.Join(t.TempDir(), "attach")
+			steps := []providerStep{
+				providerConfigure(providerConversation, wrong), providerBehavior(t, providerStep{"log": log}),
+				providerStart(providerConversation, "wake", mode),
+			}
+			want := ""
+			if wrong {
+				want = "/vectors/0/steps/2: wake configuration command is not the CLI under test"
+			}
+			providerRun(t, bins, preset, steps, want)
+			checkProviderProcesses(t, log, wrong || mode == "consent_pending")
+		}
+	}
+
+	for _, tc := range []struct{ command, conversation, reason string }{
+		{program, providerConversation, "wake configuration command is not the CLI under test"},
+		{bins.cli, "different-conversation", "attach restart wake configuration arguments differ"},
+	} {
+		log := filepath.Join(t.TempDir(), "attach")
+		raw := providerJSON(t, providerStep{"mcpServers": providerStep{"agent-bus": providerStep{
+			"command": tc.command, "args": providerWakeArgs(tc.conversation), "env": providerStep{},
+		}}})
+		rewrite := providerSubst(providerHarness("write_file", providerStep{"path": "wake", "content": string(raw)}),
+			map[string]string{"/harness/args/path": "template:" + filepath.Join("{workspace.dir}", providerConversation+".json")})
+		steps := append(providerBase(t, providerStep{"log": log}, "consented"),
+			rewrite, providerHarness("attach_restart", providerStep{"actor": "worker", "down_seconds": 0}))
+		providerRun(t, bins, nil, steps, "/vectors/0/steps/4: "+tc.reason)
+		checkProviderProcesses(t, log, false)
+	}
+}
+
+func testProviderRestart(t *testing.T, bins providerBinaries) {
+	log := filepath.Join(t.TempDir(), "attach")
+	steps := append(providerBase(t, providerStep{"log": log}, "consented"),
+		providerHarness("attach_restart", providerStep{"actor": "worker", "down_seconds": 0}),
+		providerAssert(providerStep{"mcp_initialized": true}))
+	providerRun(t, bins, nil, steps, "")
+	rows := checkProviderProcesses(t, log, false)
+	if len(rows) != 4 || rows[0][0] != "start" || rows[1][0] != "exit" || rows[2][0] != "start" || rows[3][0] != "exit" ||
+		rows[0][1] != rows[2][1] || rows[0][2] != rows[1][2] || rows[0][2] == rows[2][2] || rows[2][2] != rows[3][2] {
+		t.Fatalf("attach did not restart in order: %v", rows)
+	}
+
+	steps[4] = providerAssert(providerStep{"mcp_initialized": false})
+	providerRun(t, bins, nil, steps, "fake_provider_assert: mcp_initialized differs")
+}
+
+func checkProviderProcesses(t *testing.T, path string, absent bool) [][]string {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if absent {
+		if !os.IsNotExist(err) {
+			t.Fatal("attach unexpectedly started")
+		}
+		return nil
+	}
+	if err != nil || len(data) == 0 {
+		t.Fatal("attach process log missing")
+	}
+	var rows [][]string
+	deadline := time.Now().Add(5 * time.Second)
+	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) != 4 {
+			t.Fatal("invalid attach process log")
+		}
+		rows = append(rows, fields)
+		for _, field := range fields[1:3] {
+			pid, err := strconv.Atoi(field)
+			if err != nil || pid <= 1 {
+				t.Fatal("invalid PID in attach process log")
+			}
+			process, err := os.FindProcess(pid)
+			if err != nil {
+				t.Fatal("cannot locate process")
+			}
+			for process.Signal(syscall.Signal(0)) == nil {
+				if time.Now().After(deadline) {
+					t.Fatalf("process %d survived provider cleanup", pid)
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+			_ = process.Release()
+		}
+	}
+	return rows
+}
+
+func providerTestExecutor(t *testing.T, bins providerBinaries) *executor {
+	t.Helper()
+	tmp := t.TempDir()
+	workspace, err := os.OpenRoot(tmp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { workspace.Close() })
+	ctx, cancel := context.WithCancel(t.Context())
+	t.Cleanup(cancel)
+	x := &executor{
+		ctx: ctx, tmp: tmp, workspace: workspace, cli: bins.cli, schemas: newSchemaCheck(providerLoad(t, providerPackage())),
+	}
+	x.vars.seed(nil)
+	x.vars.done = ctx.Done()
+	t.Cleanup(func() {
+		for _, cleanup := range x.takeCleanups() {
+			if err := cleanup(); err != nil {
+				t.Error(err)
+			}
+		}
+	})
+	return x
+}
+
+func providerTestStart(t *testing.T, x *executor, behavior providerStep, mode string) fakeProviderArgs {
+	t.Helper()
+	dirs, err := x.actor("worker")
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = x.workspaceWrite(filepath.Join(dirs.home, "behavior"), providerJSON(t, behavior), 0600, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(x.tmp, "wake.json")
+	if out, err := exec.Command(x.cli, "install", "configure", "--wake-config", path,
+		"--conversation", providerConversation).Output(); err != nil || string(out) != "\"ok\"\n" {
+		t.Fatal("configure failed")
+	}
+	args := fakeProviderArgs{Actor: "worker", Into: "wake", WakeConfig: path, Channel: mode}
+	if err := handleFakeProvider(x.ctx, x, args); err != nil {
+		t.Fatal(err)
+	}
+	return args
+}
+
+func waitAttachExited(t *testing.T, x *executor, cursor int) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(x.ctx, 2*time.Second)
+	defer cancel()
+	p := x.provider().latest
+	for {
+		event, err := p.nextEvent(ctx, &cursor)
+		if err != nil {
+			t.Fatal("attach exited event not received")
+		}
+		if event.Kind == "attach_exited" {
+			return
+		}
+	}
+}
+
+func testProviderDeclined(t *testing.T, bins providerBinaries) {
+	for _, mode := range []string{"declined", "consented"} {
+		t.Run(mode, func(t *testing.T) {
+			x := providerTestExecutor(t, bins)
+			providerTestStart(t, x, providerStep{
+				"deliveries": []string{"sample-delivery"}, "exit_after_notifications": true,
+			}, mode)
+			waitAttachExited(t, x, 0)
+			initialized, delivery := true, "sample-delivery"
+			assert := func(args providerAssertArgs, want string) {
+				t.Helper()
+				err := handleFakeProviderAssert(x.ctx, x, args)
+				got := ""
+				if err != nil {
+					got = err.Error()
+				}
+				if got != want {
+					t.Fatalf("assertion got %q, want %q", got, want)
+				}
+			}
+			assert(providerAssertArgs{Initialized: &initialized}, "")
+			if mode == "declined" {
+				assert(providerAssertArgs{Include: &delivery}, "fake_provider_assert: notification_deliveries_include not found")
+				assert(providerAssertArgs{Exclude: &delivery}, "")
+			} else {
+				assert(providerAssertArgs{Include: &delivery}, "")
+				assert(providerAssertArgs{Exclude: &delivery}, "fake_provider_assert: notification_deliveries_exclude found")
+			}
+		})
+	}
+}
+
+func testModeOnlySetup(t *testing.T, bins providerBinaries) {
+	x := providerTestExecutor(t, bins)
+	start := time.Now()
+	if err := handleFakeProvider(x.ctx, x, fakeProviderArgs{Channel: "declined"}); err != nil {
+		t.Fatal(err)
+	}
+	if time.Since(start) > 500*time.Millisecond || x.provider().latest != nil {
+		t.Fatal("mode-only setup did not return promptly without launching")
+	}
+	providerTestStart(t, x, providerStep{
+		"deliveries": []string{"sample-delivery"}, "exit_after_notifications": true,
+	}, "consented")
+	waitAttachExited(t, x, 0)
+	p := x.provider().latest
+	p.mu.Lock()
+	cursor := len(p.events)
+	p.mu.Unlock()
+	if err := handleFakeProvider(x.ctx, x, fakeProviderArgs{Channel: "declined"}); err != nil {
+		t.Fatal(err)
+	}
+	if x.provider().latest != p {
+		t.Fatal("mode-only change replaced the running provider")
+	}
+	if err := handleAttachRestart(x.ctx, x, attachRestartArgs{Actor: "worker"}); err != nil {
+		t.Fatal(err)
+	}
+	waitAttachExited(t, x, cursor)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, event := range p.events[cursor:] {
+		if event.Kind == "notification" {
+			t.Fatal("restart did not honor declined mode")
+		}
+	}
+}
+
+func testInstructionsValidation(t *testing.T, bins providerBinaries) {
+	for _, kind := range []string{"malformed", "missing-digest", "none"} {
+		t.Run(kind, func(t *testing.T) {
+			reason := "instructions notification malformed"
+			if kind == "none" {
+				reason = "no instructions notification"
+			}
+			behavior := providerStep{"instructions": kind, "exit_after_notifications": true}
+			steps := append(providerBase(t, behavior, "consented"),
+				providerAssert(providerStep{"mcp_initialized": true}), providerCheck("wake.nonce"))
+			providerRun(t, bins, nil, steps, "/vectors/0/steps/4: "+reason)
+			x := providerTestExecutor(t, bins)
+			providerTestStart(t, x, behavior, "consented")
+			for _, suffix := range []string{".nonce", ".intent", ".digest"} {
+				value, err := x.vars.Lookup("wake" + suffix)
+				if value.V != nil || err == nil || err.Error() != reason {
+					t.Fatalf("invalid instructions released %s", suffix)
+				}
+			}
+		})
+	}
+
+	x := providerTestExecutor(t, bins)
+	providerTestStart(t, x, providerStep{}, "consented")
+	value, err := x.vars.Lookup("wake.nonce")
+	if err != nil || value.V != providerSentinel || !value.Secret || x.vars.redact(providerSentinel) != "<secret>" {
+		t.Fatal("captured nonce is not stored and redacted as a secret")
+	}
+}
+
+func attemptSequence(t *testing.T, behavior string, readNonce string) []providerStep {
+	return attemptSequenceWithBehavior(t, providerStep{"candidate": behavior}, readNonce)
+}
+
+func attemptSequenceWithBehavior(t *testing.T, behavior providerStep, readNonce string) []providerStep {
+	return []providerStep{
+		providerCLI(0, providerConversation, "conversation", "--conversation", providerConversation),
+		providerBehavior(t, behavior),
+		providerSubst(providerCLI(3, "unknown", "governance", "acknowledge", "--conversation", providerConversation,
+			"--channel-nonce", "nonce"), map[string]string{"/cli/argv/6": "fixture.channel_proof"}),
+		providerHarness("read_attempt", providerStep{
+			"actor": "worker", "into": "attempt", "expect_state": "unknown", "channel_nonce": readNonce,
+		}),
+	}
+}
+
+func providerReplay() providerStep {
+	return providerSubst(providerCLI(0, "ok", "governance", "acknowledge", "--attempt", "id"),
+		map[string]string{"/cli/argv/4": "attempt"})
+}
+
+func providerCandidate(args providerStep) providerStep {
+	args["actor"], args["conversation"] = "worker", providerConversation
+	return providerHarness("channel_candidate_assert", args)
+}
+
+func testAttemptNonce(t *testing.T, bins providerBinaries) {
+	const reason = "/vectors/0/steps/3: attempt channel nonce differs"
+	providerRun(t, bins, nil, attemptSequence(t, "", "fixture.channel_proof"), "")
+	preset := map[string]match.Value{"different.nonce": {V: "wrong-synthetic-nonce", Secret: true}}
+	providerRun(t, bins, preset, attemptSequence(t, "", "different.nonce"), reason)
+	for _, condition := range []string{"dropped", "changed"} {
+		t.Run(condition, func(t *testing.T) {
+			steps := attemptSequenceWithBehavior(t, providerStep{"attempt_nonce": condition}, "fixture.channel_proof")
+			providerRun(t, bins, nil, steps, reason)
+		})
+	}
+}
+
+func testCandidateReplayOrder(t *testing.T, bins providerBinaries) {
+	for _, condition := range []string{"", "early"} {
+		steps := append(attemptSequence(t, condition, "fixture.channel_proof"),
+			providerCandidate(providerStep{"absent": true}), providerReplay(),
+			providerCandidate(providerStep{"nonce": "fixture.channel_proof"}))
+		want := ""
+		if condition == "early" {
+			want = "/vectors/0/steps/4: candidate file present"
+		}
+		providerRun(t, bins, nil, steps, want)
+	}
+}
+
+func testCandidateNegative(t *testing.T, bins providerBinaries) {
+	for _, tc := range []struct{ behavior, reason string }{
+		{"missing", "channel candidate file missing"},
+		{"wrong", "channel candidate nonce differs"},
+		{"loose", "channel candidate file is not owner-only"},
+	} {
+		steps := append(attemptSequence(t, tc.behavior, "fixture.channel_proof"), providerReplay(),
+			providerCandidate(providerStep{"nonce": "fixture.channel_proof"}))
+		providerRun(t, bins, nil, steps, "/vectors/0/steps/5: "+tc.reason)
+	}
+}
+
+func testProviderSentinel(t *testing.T, bins providerBinaries) {
+	for id, reason := range map[string]string{
+		"provider-sentinel-valid":     "fake_provider_assert: notification_menu_choice not found",
+		"provider-sentinel-malformed": "instructions notification malformed",
+	} {
+		for _, jsonReport := range []bool{false, true} {
+			args := []string{"run", "--cli", bins.cli, "--listen-host", "127.0.0.1", "--only", id}
+			if jsonReport {
+				args = append(args, "--json")
+			}
+			args = append(args, providerPackage())
+			cmd := exec.CommandContext(t.Context(), bins.runner, args...)
+			var stderr strings.Builder
+			cmd.Stderr = &stderr
+			out, err := cmd.Output()
+			if strings.Contains(string(out), providerSentinel) || strings.Contains(stderr.String(), providerSentinel) {
+				t.Fatal("provider report exposed a nonce")
+			}
+			if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != 1 ||
+				!strings.Contains(string(out), reason) {
+				t.Fatalf("provider report did not fail as expected: %s %s", out, stderr.String())
+			}
+			if jsonReport {
+				var report Report
+				if err := json.Unmarshal(out, &report); err != nil {
+					t.Fatal(err)
+				}
+				assertResults(t, report, map[string]string{id: "failed"})
+			} else if !strings.Contains(string(out), "failed "+id) {
+				t.Fatal("text report did not mark the selected vector failed")
+			}
+		}
+	}
+}
+
+func testProviderPrograms(t *testing.T, bins providerBinaries) {
+	ca := filepath.Join(t.TempDir(), "sample-ca")
+	if err := os.WriteFile(ca, []byte("synthetic trust root"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	preset := map[string]match.Value{"trust_root_file": {V: ca}}
+	for _, tc := range []struct {
+		mode, output string
+		exit         int
+	}{
+		{"fake", "signed in", 0},
+		{"logged_out", "signed out", 1},
+	} {
+		steps := []providerStep{
+			providerHarness("write_cli_state", providerStep{
+				"actor": "worker", "include": []string{}, "programs": tc.mode,
+			}),
+			providerCLI(tc.exit, tc.output, "login"),
+		}
+		providerRun(t, bins, preset, steps, "")
+		steps[1] = providerCLI(1-tc.exit, tc.output, "login")
+		providerRun(t, bins, preset, steps, "/vectors/0/steps/1: CLI exit code differs")
+	}
+}
+
+func TestProviderPreflight(t *testing.T) {
+	pkg := providerLoad(t, frozenProviderPackage())
+	for _, suite := range pkg.Suites {
+		for _, vector := range suite.Vectors {
+			setup := suite.Setup
+			if vector.Setup != nil {
+				setup = *vector.Setup
+			}
+			chain, ok := fixtureChain(pkg, setup)
+			if !ok {
+				t.Fatalf("unresolved fixtures for %s", vector.ID)
+			}
+			reason, _ := Preflight(chain, &vector, Managed, "linux")
+			switch reason {
+			case "harness:fake_provider", "harness:fake_provider_assert", "harness:attach_restart", "harness:channel_candidate_assert":
+				t.Errorf("%s still pending for %s", vector.ID, reason)
+			}
+		}
+	}
+	candidate := func(args providerStep) *model.Vector {
+		return &model.Vector{Steps: testSteps(t, string(providerJSON(t, []providerStep{providerCandidate(args)})))}
+	}
+	for _, tc := range []struct {
+		args providerStep
+		want string
+	}{
+		{providerStep{"nonce": "n"}, "os:windows"},
+		{providerStep{"absent": true}, ""},
+	} {
+		if reason, pending := Preflight(nil, candidate(tc.args), Managed, "windows"); reason != tc.want || pending != (tc.want != "") {
+			t.Fatalf("Windows candidate preflight: %q, %t", reason, pending)
+		}
+	}
+	reg := builtinRegistry()
+	if reason, pending := preflightWith(reg, nil, candidate(providerStep{"absent": true}), Managed, "linux"); !pending ||
+		reason != "harness:channel_candidate_assert" {
+		t.Fatal("missing registration control was not pending")
+	}
+}
+
+func TestRecAckNonceLostWiring(t *testing.T) {
+	pkg := providerLoad(t, frozenProviderPackage())
+	for _, suite := range pkg.Suites {
+		for _, vector := range suite.Vectors {
+			if vector.ID != "rec-ack-nonce-lost" {
+				continue
+			}
+			for i, step := range vector.Steps {
+				if step.Label != "ack-replay" {
+					continue
+				}
+				if i < 2 || i+1 >= len(vector.Steps) {
+					t.Fatal("replay requires an attempt check and surrounding candidate checks")
+				}
+				assertArgs := func(step model.Step, action string, expected providerStep) {
+					t.Helper()
+					if step.Harness == nil || step.Harness.Action != action {
+						t.Fatalf("%s must be next to replay", action)
+					}
+					var args providerStep
+					if err := json.Unmarshal(step.Harness.Args, &args); err != nil {
+						t.Fatal(err)
+					}
+					for key, value := range expected {
+						if args[key] != value {
+							t.Fatalf("%s has wrong %s", action, key)
+						}
+					}
+				}
+				assertArgs(vector.Steps[i-2], "read_attempt", providerStep{
+					"actor": "worker3", "into": "ackatt", "expect_state": "unknown", "channel_nonce": "worker3.channel_proof",
+				})
+				assertArgs(vector.Steps[i-1], "channel_candidate_assert", providerStep{
+					"actor": "worker3", "conversation": "example-conv-worker3", "absent": true,
+				})
+				assertArgs(vector.Steps[i+1], "channel_candidate_assert", providerStep{
+					"actor": "worker3", "conversation": "example-conv-worker3", "nonce": "worker3.channel_proof",
+				})
+				return
+			}
+		}
+	}
+	t.Fatal("missing rec-ack-nonce-lost replay")
+}
+
+func TestProviderCandidateSchema(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.CopyFS(dir, os.DirFS(frozenProviderPackage())); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "vectors", "cli-recovery.json")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	marker := []byte(`"conversation": "example-conv-worker3",
+              "absent": true`)
+	mutated := []byte(strings.Replace(string(raw), string(marker), string(marker)+`,"nonce":"worker3.channel_proof"`, 1))
+	if string(mutated) == string(raw) {
+		t.Fatal("candidate schema control did not change a step")
+	}
+	if err := os.WriteFile(path, mutated, 0600); err != nil {
+		t.Fatal(err)
+	}
+	pkg := providerLoad(t, dir)
+	schema, err := load.NewCompiler(pkg).Compile("urn:agent-bus:contract:vector:1#/$defs/harness_step")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var selected model.Step
+	for _, suite := range pkg.Suites {
+		for _, vector := range suite.Vectors {
+			if vector.ID != "rec-ack-nonce-lost" {
+				continue
+			}
+			for _, step := range vector.Steps {
+				if step.Harness != nil && step.Harness.Action == "channel_candidate_assert" && hasHarnessArg(step, "absent") {
+					selected = step
+				}
+			}
+		}
+	}
+	if selected.Harness == nil {
+		t.Fatal("candidate schema control step missing")
+	}
+	var step providerStep
+	if err := json.Unmarshal(selected.Raw, &step); err != nil {
+		t.Fatal(err)
+	}
+	failure, ok := schema.Validate(step).(*jsonschema.ValidationError)
+	if !ok {
+		t.Fatal("expected harness schema rejection")
+	}
+	for len(failure.Causes) == 1 {
+		failure = failure.Causes[0]
+	}
+	if len(failure.Causes) != 0 || strings.Join(failure.InstanceLocation, "/") != "harness/args" {
+		t.Fatalf("want a single harness schema finding at the candidate arguments, got %v", failure)
+	}
+	args := step["harness"].(map[string]any)["args"].(map[string]any)
+	delete(args, "nonce")
+	if err := schema.Validate(step); err != nil {
+		t.Fatalf("absent-only assertion rejected: %v", err)
+	}
+	args["nonce"] = "worker3.channel_proof"
+	delete(args, "absent")
+	if err := schema.Validate(step); err != nil {
+		t.Fatalf("nonce-only assertion rejected: %v", err)
+	}
+}
