@@ -96,6 +96,7 @@ work_packages:
       - "internal/contracttest/run/testdata/providerpkg/**"
       - "cmd/contract-test/main.go"
       - "docs/design/slice-1-contracts/schemas/vector.schema.json"
+      - "docs/design/slice-1-contracts/vectors/cli-recovery.json"
     requirement_refs:
       - FR-004
       - FR-009

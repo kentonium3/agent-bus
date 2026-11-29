@@ -349,3 +349,10 @@ README N2/N3 and the `cli-join.json` N5 note). WP04 therefore no longer edits
 `rec-ack-nonce-lost` in `cli-recovery.json`, and WP07 owns no vector file; wiring the two
 new steps into `rec-ack-nonce-lost` needs a separate lead approval. WP10 records the
 cross-mission re-run of `validate` and the C15 test by whichever mission merges second.
+
+Amendment (2026-11-29, after finalize): lead approval, 2026-11-29 - "rec-ack-nonce-lost
+change approved: they only tighten what the vector checks". WP04 again owns
+`vectors/cli-recovery.json` for `rec-ack-nonce-lost` only and wires `read_attempt`
+`channel_nonce` and the two `channel_candidate_assert` steps (absent before the replay,
+nonce and owner-only after it) into that vector; WP08 records the approval in its
+freeze.md section. This supersedes the sentence above saying WP04 no longer edits it.

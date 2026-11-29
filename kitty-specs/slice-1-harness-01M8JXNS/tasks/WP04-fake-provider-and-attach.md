@@ -39,6 +39,7 @@ owned_files:
 - internal/contracttest/run/testdata/providerpkg/**
 - cmd/contract-test/main.go
 - docs/design/slice-1-contracts/schemas/vector.schema.json
+- docs/design/slice-1-contracts/vectors/cli-recovery.json
 role: implementer
 tags: []
 tracker_refs: []
@@ -404,12 +405,31 @@ uncertain first attempt (round-1 finding 10, R2-10).
      `conversation`; `oneOf` of required `nonce` / required `absent`.
    Then run offline validation: every frozen `read_attempt` use (actor, into,
    expect_state only) must still validate.
-4. Do not edit `vectors/cli-recovery.json` (see Notes).
+4. Wire the two checks into frozen vector `rec-ack-nonce-lost` in
+   `docs/design/slice-1-contracts/vectors/cli-recovery.json` (lead approval, 2026-11-29:
+   "rec-ack-nonce-lost change approved: they only tighten what the vector checks"). This is
+   the only vector in that file WP04 may touch, and only these three edits:
+   - step 5 (`read_attempt`, `into: ackatt`, `expect_state: unknown`): add
+     `"channel_nonce": "worker3.channel_proof"` (the variable step 4 substitutes into
+     `--channel-nonce`);
+   - a new step immediately after it, i.e. immediately before the replay (`ack-replay`):
+     `{"harness": {"action": "channel_candidate_assert", "args": {"actor": "worker3",
+     "conversation": "example-conv-worker3", "absent": true}}, "note": "No candidate file
+     exists before the replay; the uncertain first attempt must not write it."}`;
+   - a new step immediately after the replay: `{"harness": {"action":
+     "channel_candidate_assert", "args": {"actor": "worker3", "conversation":
+     "example-conv-worker3", "nonce": "worker3.channel_proof"}}, "note": "The replay
+     writes the owner-only candidate holding the retained nonce."}`.
+   Keep step labels, ids, `cites` and the `contract-tests.md` row unchanged (the
+   `stderr_assert` steps refer to labels, so the inserted steps do not shift them). Record
+   it in the PR as a contract change with the reason "freeze harness limits: retained-nonce
+   comparison and confirmation-file inspection; lead approval, 2026-11-29".
 
 **Files**: `internal/contracttest/run/files.go`, `internal/contracttest/run/provider.go`,
-`docs/design/slice-1-contracts/schemas/vector.schema.json`.
+`docs/design/slice-1-contracts/schemas/vector.schema.json`,
+`docs/design/slice-1-contracts/vectors/cli-recovery.json` (`rec-ack-nonce-lost` only).
 
-**Validation**: AC-12 to AC-15; `go run ./cmd/contract-test validate docs/design/slice-1-contracts` exits 0.
+**Validation**: AC-12 to AC-15, AC-20; `go run ./cmd/contract-test validate docs/design/slice-1-contracts` exits 0.
 
 ### Subtask T023: `testdata/providerpkg` and self-tests
 
@@ -540,15 +560,25 @@ and grade the `Report` by vector id.
 - AC-19 `go run ./cmd/contract-test validate docs/design/slice-1-contracts` exits 0 with
   the schema change, and a temp copy of the package with a `channel_candidate_assert`
   step carrying both `nonce` and `absent` yields exactly one validation finding.
+- AC-20 `rec-ack-nonce-lost` wiring (lead approval, 2026-11-29): `git diff` of
+  `vectors/cli-recovery.json` touches only that vector and shows exactly the three T022
+  step-4 edits (`read_attempt` gains `channel_nonce: worker3.channel_proof`; a
+  `channel_candidate_assert` with `absent: true` immediately before the replay; a
+  `channel_candidate_assert` with `nonce: worker3.channel_proof` immediately after it);
+  offline validation exits 0; the vector's id, labels, `cites` and its `contract-tests.md`
+  row are unchanged. A test (`TestRecAckNonceLostWiring`) loads the frozen package and
+  asserts those three steps are present in that order. Behaviour is proven by the
+  providerpkg controls: wrong nonce value (AC-13, AC-15), missing candidate file (AC-15),
+  candidate present before replay and owner-only mode (AC-14, AC-15). The frozen vector
+  itself is graded by WP10 / the mission-A run, since it needs `team_cli` setup.
 
 ## Notes
 
-- `vectors/cli-recovery.json` is NOT edited by this WP. The plan said WP04 also adds the
-  two new steps to frozen vector `rec-ack-nonce-lost`; that vector edit is not in the
-  lead-approved change list, so it is not in `owned_files`. Wiring the two new steps into
-  `rec-ack-nonce-lost` needs a separate lead approval (raised at tasks, 2026-11-29); until
-  then the new steps are proven by synthetic vectors in `providerpkg` (AC-13 to AC-15). If
-  the lead approves before WP04 starts, this WP file will be amended.
+- `vectors/cli-recovery.json`: WP04 edits `rec-ack-nonce-lost` only, with the three edits
+  in T022 step 4 (lead approval, 2026-11-29: "rec-ack-nonce-lost change approved: they
+  only tighten what the vector checks"). Amended after finalize on 2026-11-29; this
+  replaces the earlier note that the vector was out of bounds. No other vector in that
+  file, and no other vector file, is edited.
 - Coordination with WP08: the plan text gives `channel_candidate_assert` as `actor`,
   `conversation`, `nonce`. R2-10 needs an absence assertion, so the schema adds optional
   `absent: true` (exactly one of `nonce` or `absent`). Send WP08 a change request so its
@@ -614,7 +644,7 @@ Check in particular:
 - The nonce is bound secret, only after the instructions text is validated, and no
   reason, report or stderr line can carry it (AC-16 covers text and JSON).
 - `vector.schema.json` changes are limited to the enum entry and the two `allOf` entries;
-  no other file under `docs/design/slice-1-contracts` is touched, and
-  `vectors/cli-recovery.json` is unchanged.
+  the only other file under `docs/design/slice-1-contracts` touched is
+  `vectors/cli-recovery.json`, for `rec-ack-nonce-lost` only (lead approval, 2026-11-29).
 - No edits to WP01-owned files (`harness.go`, `preflight.go`, `run.go`, `env.go`,
   `selftest_test.go`) and no second `TestMain`.

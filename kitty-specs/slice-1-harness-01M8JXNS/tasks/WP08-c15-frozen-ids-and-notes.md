@@ -287,8 +287,8 @@ hits the `fake_provider_assert` row; `go test ./internal/contracttest/gates` (li
    and fix the row. If WP04 has not landed, write from WP04's file and state in the PR that
    the row-schema cross-check is pending until both land; the mission does not merge until
    it is done.
-4. Do not edit `vector.schema.json` (WP04 owns it) or any vector file to use the new
-   arguments (`rec-ack-nonce-lost` wiring is not approved; see Notes).
+4. Do not edit `vector.schema.json` or `vectors/cli-recovery.json` (WP04 owns both; WP04
+   wires the new arguments into `rec-ack-nonce-lost`, lead approval, 2026-11-29).
 
 **Files**: `docs/design/slice-1-contracts/README.md`.
 
@@ -365,15 +365,17 @@ the next freeze review reads.
      - harness arguments: `read_attempt` `channel_nonce` and `channel_candidate_assert`
        (WP04 schema, WP08 README rows); reason: the freeze's harness limits "No
        retained-nonce comparison" and "No confirmation-file inspection"; note that no
-       frozen vector uses them yet (see below);
+       frozen vector using them is `rec-ack-nonce-lost`, wired by WP04;
      - N2: README "Variables" names `menu.choice` as the only exempt variable;
      - N3: README `fake_provider_assert` checks the most recently started provider;
      - N5: `vectors/cli-join.json` `cli-join-launch-id-unsupported` note no longer
        mentions a precheck;
      - OI-57: the sourced reason, or the explicit deferral from T042 step 4; state that
        the freeze-table row is unchanged.
-   - one sentence: wiring the two new harness steps into `rec-ack-nonce-lost` needs a
-     separate lead approval (raised at tasks, 2026-11-29) and is not part of this section.
+   - `rec-ack-nonce-lost` (vectors/cli-recovery.json, WP04): `read_attempt` gains
+     `channel_nonce`, and `channel_candidate_assert` checks the candidate is absent before
+     the replay and holds the retained nonce, owner-only, after it; reason: the two
+     harness limits above; "lead approval, 2026-11-29".
 5. Edit no other line of `freeze.md`: not the freeze table, not "Applied change
    requests", not "Harness limits", not "Notes for the freeze review".
 
@@ -457,11 +459,11 @@ Unless stated, tests live in `internal/contracttest/gates/frozen_ids_test.go`.
   same-count rename must identify both ids (AC-4); OI-57 needs a sourced reason or a
   recorded deferral (AC-12); the C17 row waits for WP07 (AC-13). All three are criteria
   above.
-- `vectors/cli-recovery.json` is not edited by any WP in this mission. Wiring
-  `read_attempt` `channel_nonce` and `channel_candidate_assert` into `rec-ack-nonce-lost`
-  needs a separate lead approval (raised at tasks, 2026-11-29); until then WP04 proves the
-  steps with synthetic vectors in `run/testdata/providerpkg`. The README rows document the
-  arguments regardless; the slice-1-harness section says no frozen vector uses them yet.
+- `vectors/cli-recovery.json` is edited only by WP04, for `rec-ack-nonce-lost` only
+  (lead approval, 2026-11-29: "rec-ack-nonce-lost change approved: they only tighten what
+  the vector checks"). WP08 records it in the `Phase-4 contract changes (slice-1-harness)`
+  section of `freeze.md` with that approval. The vector id is unchanged, so the frozen-id
+  list is unaffected.
 - WP04 change request (expected): WP04's Notes say it will ask WP08 to list `absent` in
   the `channel_candidate_assert` row. That is already prescribed in T041; acknowledge the
   request in the PR.
