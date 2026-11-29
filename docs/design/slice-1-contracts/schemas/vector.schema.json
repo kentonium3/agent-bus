@@ -514,6 +514,35 @@
               "if": {
                 "properties": {
                   "action": {
+                    "const": "relay_assert"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "args": {
+                    "type": "object",
+                    "properties": {
+                      "requests": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "connections": {
+                        "type": "integer",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "requests"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "action": {
                     "const": "read_attempt"
                   }
                 }
