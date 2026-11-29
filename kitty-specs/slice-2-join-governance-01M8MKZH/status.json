@@ -1,7 +1,7 @@
 {
-  "event_count": 9,
-  "last_event_id": "01M8MN8VWJYQDGF4C727ZD336P",
-  "materialized_at": "2026-11-29T22:02:09.170255+00:00",
+  "event_count": 10,
+  "last_event_id": "01M8MN8WVNWCD6NTX1NNDZKWM0",
+  "materialized_at": "2026-11-29T22:02:10.165067+00:00",
   "mission_number": "",
   "mission_slug": "slice-2-join-governance-01M8MKZH",
   "mission_type": "software-dev",
@@ -15,7 +15,7 @@
     "for_review": 0,
     "in_progress": 0,
     "in_review": 0,
-    "planned": 9
+    "planned": 10
   },
   "work_packages": {
     "WP01": {
@@ -80,6 +80,13 @@
       "lane": "planned",
       "last_event_id": "01M8MN8VWJYQDGF4C727ZD336P",
       "last_transition_at": "2026-11-29T22:02:09.170255+00:00"
+    },
+    "WP10": {
+      "actor": "finalize-tasks",
+      "force_count": 0,
+      "lane": "planned",
+      "last_event_id": "01M8MN8WVNWCD6NTX1NNDZKWM0",
+      "last_transition_at": "2026-11-29T22:02:10.165067+00:00"
     }
   }
 }
