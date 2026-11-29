@@ -1,0 +1,736 @@
+work_packages:
+- id: WP01
+  title: 'Contract foundation: slice-5 package, surfaces, test index, copied schemas, package-aware shapetest, freeze section and CR text'
+  dependencies: []
+  owned_files:
+  - docs/design/slice-5-contracts/README.md
+  - docs/design/slice-5-contracts/catalogue.json
+  - docs/design/slice-5-contracts/surfaces.md
+  - docs/design/slice-5-contracts/contract-tests.md
+  - docs/design/slice-5-contracts/schemas/common.schema.json
+  - docs/design/slice-5-contracts/schemas/envelope.schema.json
+  - docs/design/slice-5-contracts/schemas/events/alert.schema.json
+  - docs/design/slice-5-contracts/schemas/http/governance.acknowledge.request.schema.json
+  - docs/design/slice-5-contracts/schemas/http/governance.plan.request.schema.json
+  - docs/design/slice-5-contracts/schemas/http/governance.publish.request.schema.json
+  - docs/design/slice-5-contracts/schemas/http/identity.issue.request.schema.json
+  - docs/design/slice-5-contracts/schemas/http/identity.register.request.schema.json
+  - docs/design/slice-5-contracts/schemas/http/message.ack.request.schema.json
+  - docs/design/slice-5-contracts/schemas/http/message.delivery.request.schema.json
+  - docs/design/slice-5-contracts/schemas/http/message.read.request.schema.json
+  - docs/design/slice-5-contracts/schemas/http/message.reconcile.request.schema.json
+  - docs/design/slice-5-contracts/schemas/http/message.send.request.schema.json
+  - docs/design/slice-5-contracts/schemas/http/observation.report.request.schema.json
+  - docs/design/slice-5-contracts/schemas/http/project.configure.request.schema.json
+  - docs/design/slice-5-contracts/schemas/http/project.roster.request.schema.json
+  - docs/design/slice-5-contracts/schemas/http/session.join.request.schema.json
+  - docs/design/slice-5-contracts/schemas/http/session.status.request.schema.json
+  - docs/design/slice-5-contracts/schemas/http/work.assign.request.schema.json
+  - docs/design/slice-5-contracts/schemas/http/work.begin.request.schema.json
+  - docs/design/slice-5-contracts/schemas/http/work.finish.request.schema.json
+  - docs/design/slice-5-contracts/schemas/http/work.read.request.schema.json
+  - docs/design/slice-5-contracts/schemas/inputs/governance-export.schema.json
+  - docs/design/slice-5-contracts/schemas/store/identity-credentials.schema.json
+  - docs/design/slice-5-contracts/schemas/store/identity-registration_keys.schema.json
+  - docs/design/slice-5-contracts/schemas/store/manager-alerts.schema.json
+  - docs/design/slice-5-contracts/schemas/store/membership-sessions.schema.json
+  - docs/design/slice-5-contracts/schemas/store/messaging-deliveries.schema.json
+  - docs/design/slice-5-contracts/schemas/store/messaging-obligations.schema.json
+  - docs/design/slice-5-contracts/schemas/store/status-counters.schema.json
+  - docs/design/slice-5-contracts/schemas/store/status-observations.schema.json
+  - docs/design/slice-5-contracts/schemas/store/storage-meta.schema.json
+  - docs/design/slice-5-contracts/schemas/store/storage-migrations.schema.json
+  - docs/design/slice-5-contracts/schemas/store/storage-retry_keys.schema.json
+  - docs/design/slice-5-contracts/schemas/vector.schema.json
+  - docs/design/slice-5-contracts/vectors/fixtures/project.json
+  - docs/design/slice-5-contracts/vectors/fixtures/root.json
+  - docs/design/slice-5-contracts/vectors/fixtures/team.json
+  - docs/design/slice-5-contracts/vectors/fixtures/team_cli.json
+  - internal/contract/shapetest/shapetest.go
+  - internal/contract/shapetest/shapetest_test.go
+  - docs/design/slice-1-contracts/freeze.md
+  - docs/design/target-design.md
+  - docs/design/state-machines.md
+  - docs/design/contract-standard.md
+  requirement_refs:
+  - FR-001
+  - C-002
+  - C-003
+  - C-004
+  subtasks:
+  - T001
+  - T002
+  - T003
+  - T004
+  - T005
+  - T006
+  - T007
+  cross_cutting: true
+  create_intent:
+  - docs/design/slice-5-contracts/README.md
+  - docs/design/slice-5-contracts/catalogue.json
+  - docs/design/slice-5-contracts/surfaces.md
+  - docs/design/slice-5-contracts/contract-tests.md
+  - docs/design/slice-5-contracts/schemas/common.schema.json
+  - docs/design/slice-5-contracts/schemas/envelope.schema.json
+  - docs/design/slice-5-contracts/schemas/events/alert.schema.json
+  - docs/design/slice-5-contracts/schemas/http/governance.acknowledge.request.schema.json
+  - docs/design/slice-5-contracts/schemas/http/governance.plan.request.schema.json
+  - docs/design/slice-5-contracts/schemas/http/governance.publish.request.schema.json
+  - docs/design/slice-5-contracts/schemas/http/identity.issue.request.schema.json
+  - docs/design/slice-5-contracts/schemas/http/identity.register.request.schema.json
+  - docs/design/slice-5-contracts/schemas/http/message.ack.request.schema.json
+  - docs/design/slice-5-contracts/schemas/http/message.delivery.request.schema.json
+  - docs/design/slice-5-contracts/schemas/http/message.read.request.schema.json
+  - docs/design/slice-5-contracts/schemas/http/message.reconcile.request.schema.json
+  - docs/design/slice-5-contracts/schemas/http/message.send.request.schema.json
+  - docs/design/slice-5-contracts/schemas/http/observation.report.request.schema.json
+  - docs/design/slice-5-contracts/schemas/http/project.configure.request.schema.json
+  - docs/design/slice-5-contracts/schemas/http/project.roster.request.schema.json
+  - docs/design/slice-5-contracts/schemas/http/session.join.request.schema.json
+  - docs/design/slice-5-contracts/schemas/http/session.status.request.schema.json
+  - docs/design/slice-5-contracts/schemas/http/work.assign.request.schema.json
+  - docs/design/slice-5-contracts/schemas/http/work.begin.request.schema.json
+  - docs/design/slice-5-contracts/schemas/http/work.finish.request.schema.json
+  - docs/design/slice-5-contracts/schemas/http/work.read.request.schema.json
+  - docs/design/slice-5-contracts/schemas/inputs/governance-export.schema.json
+  - docs/design/slice-5-contracts/schemas/store/identity-credentials.schema.json
+  - docs/design/slice-5-contracts/schemas/store/identity-registration_keys.schema.json
+  - docs/design/slice-5-contracts/schemas/store/manager-alerts.schema.json
+  - docs/design/slice-5-contracts/schemas/store/membership-sessions.schema.json
+  - docs/design/slice-5-contracts/schemas/store/messaging-deliveries.schema.json
+  - docs/design/slice-5-contracts/schemas/store/messaging-obligations.schema.json
+  - docs/design/slice-5-contracts/schemas/store/status-counters.schema.json
+  - docs/design/slice-5-contracts/schemas/store/status-observations.schema.json
+  - docs/design/slice-5-contracts/schemas/store/storage-meta.schema.json
+  - docs/design/slice-5-contracts/schemas/store/storage-migrations.schema.json
+  - docs/design/slice-5-contracts/schemas/store/storage-retry_keys.schema.json
+  - docs/design/slice-5-contracts/schemas/vector.schema.json
+  - docs/design/slice-5-contracts/vectors/fixtures/project.json
+  - docs/design/slice-5-contracts/vectors/fixtures/root.json
+  - docs/design/slice-5-contracts/vectors/fixtures/team.json
+  - docs/design/slice-5-contracts/vectors/fixtures/team_cli.json
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol
+  prompt_file: tasks/WP01-contract-foundation.md
+- id: WP02
+  title: 'Contracts: status, status page, counters, carry file and log line schemas and vectors'
+  dependencies:
+  - WP01
+  owned_files:
+  - docs/design/slice-5-contracts/schemas/http/controller.status.request.schema.json
+  - docs/design/slice-5-contracts/schemas/http/controller.status.response.schema.json
+  - docs/design/slice-5-contracts/schemas/cli/controller.status.response.schema.json
+  - docs/design/slice-5-contracts/schemas/local/log-line.schema.json
+  - docs/design/slice-5-contracts/schemas/local/counters-carry.schema.json
+  - docs/design/slice-5-contracts/vectors/status.json
+  - docs/design/slice-5-contracts/vectors/logs.json
+  requirement_refs:
+  - FR-002
+  - FR-003
+  - FR-004
+  - FR-005
+  - FR-006
+  - FR-007
+  - FR-017
+  subtasks:
+  - T008
+  - T009
+  - T010
+  - T011
+  cross_cutting: true
+  create_intent:
+  - docs/design/slice-5-contracts/schemas/http/controller.status.request.schema.json
+  - docs/design/slice-5-contracts/schemas/http/controller.status.response.schema.json
+  - docs/design/slice-5-contracts/schemas/cli/controller.status.response.schema.json
+  - docs/design/slice-5-contracts/schemas/local/log-line.schema.json
+  - docs/design/slice-5-contracts/schemas/local/counters-carry.schema.json
+  - docs/design/slice-5-contracts/vectors/status.json
+  - docs/design/slice-5-contracts/vectors/logs.json
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol
+  prompt_file: tasks/WP02-status-logs-contracts.md
+- id: WP03
+  title: 'Contracts: snapshot, restore, compact and migrate-report schemas and vectors'
+  dependencies:
+  - WP01
+  owned_files:
+  - docs/design/slice-5-contracts/schemas/http/controller.snapshot.request.schema.json
+  - docs/design/slice-5-contracts/schemas/http/controller.snapshot.response.schema.json
+  - docs/design/slice-5-contracts/schemas/cli/controller.snapshot.response.schema.json
+  - docs/design/slice-5-contracts/schemas/cli/controller.restore.response.schema.json
+  - docs/design/slice-5-contracts/schemas/cli/controller.compact.response.schema.json
+  - docs/design/slice-5-contracts/schemas/cli/controller.migrate.response.schema.json
+  - docs/design/slice-5-contracts/schemas/local/snapshot-manifest.schema.json
+  - docs/design/slice-5-contracts/vectors/snapshot.json
+  - docs/design/slice-5-contracts/vectors/restore.json
+  - docs/design/slice-5-contracts/vectors/compact.json
+  - docs/design/slice-5-contracts/vectors/migrate-report.json
+  requirement_refs:
+  - FR-008
+  - FR-009
+  - FR-010
+  - FR-011
+  - FR-015
+  subtasks:
+  - T012
+  - T013
+  - T014
+  - T015
+  - T016
+  cross_cutting: true
+  create_intent:
+  - docs/design/slice-5-contracts/schemas/http/controller.snapshot.request.schema.json
+  - docs/design/slice-5-contracts/schemas/http/controller.snapshot.response.schema.json
+  - docs/design/slice-5-contracts/schemas/cli/controller.snapshot.response.schema.json
+  - docs/design/slice-5-contracts/schemas/cli/controller.restore.response.schema.json
+  - docs/design/slice-5-contracts/schemas/cli/controller.compact.response.schema.json
+  - docs/design/slice-5-contracts/schemas/cli/controller.migrate.response.schema.json
+  - docs/design/slice-5-contracts/schemas/local/snapshot-manifest.schema.json
+  - docs/design/slice-5-contracts/vectors/snapshot.json
+  - docs/design/slice-5-contracts/vectors/restore.json
+  - docs/design/slice-5-contracts/vectors/compact.json
+  - docs/design/slice-5-contracts/vectors/migrate-report.json
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol
+  prompt_file: tasks/WP03-snapshot-restore-contracts.md
+- id: WP04
+  title: 'Contracts: retention vectors, the full contracts gate, and the new package inside every gate'
+  dependencies:
+  - WP02
+  - WP03
+  owned_files:
+  - docs/design/slice-5-contracts/vectors/retention.json
+  - internal/contracttest/gates/frozen_ids_test.go
+  - internal/contracttest/gates/testdata/frozen-vector-ids.txt
+  requirement_refs:
+  - FR-001
+  - FR-012
+  - FR-013
+  - SC-001
+  subtasks:
+  - T017
+  - T018
+  - T019
+  - T020
+  cross_cutting: true
+  create_intent:
+  - docs/design/slice-5-contracts/vectors/retention.json
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol
+  prompt_file: tasks/WP04-retention-and-gates.md
+- id: WP05
+  title: 'platform: structured logger with registered value sets'
+  dependencies:
+  - WP04
+  owned_files:
+  - internal/platform/log.go
+  - internal/platform/log_test.go
+  requirement_refs:
+  - FR-007
+  subtasks:
+  - T021
+  - T022
+  - T023
+  cross_cutting: true
+  create_intent:
+  - internal/platform/log.go
+  - internal/platform/log_test.go
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol
+  prompt_file: tasks/WP05-platform-logger.md
+- id: WP06
+  title: 'storage: inspection, receipts, migration journal read, rule capture, install-to-migrate import edge'
+  dependencies:
+  - WP04
+  owned_files:
+  - internal/storage/inspect.go
+  - internal/storage/inspect_test.go
+  - internal/storage/receipts.go
+  - internal/storage/receipts_test.go
+  - internal/storage/migrations.go
+  - internal/storage/migrations_test.go
+  - internal/storage/api.go
+  - internal/storage/records.go
+  - internal/storage/records_rules_test.go
+  - internal/buildgate/gates_test.go
+  requirement_refs:
+  - FR-003
+  - FR-012
+  - FR-015
+  subtasks:
+  - T024
+  - T025
+  - T026
+  - T027
+  - T028
+  cross_cutting: true
+  create_intent:
+  - internal/storage/inspect.go
+  - internal/storage/inspect_test.go
+  - internal/storage/receipts.go
+  - internal/storage/receipts_test.go
+  - internal/storage/migrations.go
+  - internal/storage/migrations_test.go
+  - internal/storage/records_rules_test.go
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol
+  prompt_file: tasks/WP06-storage-reads.md
+- id: WP07
+  title: 'storage: strict-reopen time, content digest, pinned open under a held lock, compaction copy'
+  dependencies:
+  - WP04
+  - WP06
+  owned_files:
+  - internal/storage/store.go
+  - internal/storage/reopentime_test.go
+  - internal/storage/digest.go
+  - internal/storage/digest_test.go
+  - internal/storage/snapshotfile.go
+  - internal/storage/snapshotfile_test.go
+  requirement_refs:
+  - FR-009
+  - FR-011
+  - FR-016
+  subtasks:
+  - T029
+  - T030
+  - T031
+  - T032
+  cross_cutting: true
+  create_intent:
+  - internal/storage/reopentime_test.go
+  - internal/storage/digest.go
+  - internal/storage/digest_test.go
+  - internal/storage/snapshotfile.go
+  - internal/storage/snapshotfile_test.go
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol
+  prompt_file: tasks/WP07-storage-digest-pinned-open.md
+- id: WP08
+  title: 'status: declarations (Deps, beats, retention views, StatusData, Service)'
+  dependencies:
+  - WP05
+  - WP06
+  owned_files:
+  - internal/status/api.go
+  - internal/status/types.go
+  - internal/status/types_test.go
+  requirement_refs:
+  - FR-002
+  - FR-005
+  subtasks:
+  - T033
+  - T034
+  - T035
+  cross_cutting: true
+  create_intent:
+  - internal/status/types.go
+  - internal/status/types_test.go
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol
+  prompt_file: tasks/WP08-status-declarations.md
+- id: WP09
+  title: 'identity and membership: restore reset functions, operator mint, session summary, ended list, scope'
+  dependencies:
+  - WP04
+  owned_files:
+  - internal/identity/reset.go
+  - internal/identity/credentials.go
+  - internal/identity/reset_test.go
+  - internal/membership/reset.go
+  - internal/membership/reset_test.go
+  - internal/membership/summary.go
+  - internal/membership/summary_test.go
+  requirement_refs:
+  - FR-003
+  - FR-010
+  subtasks:
+  - T036
+  - T037
+  - T038
+  - T039
+  - T040
+  cross_cutting: true
+  create_intent:
+  - internal/identity/reset.go
+  - internal/identity/reset_test.go
+  - internal/membership/reset.go
+  - internal/membership/reset_test.go
+  - internal/membership/summary.go
+  - internal/membership/summary_test.go
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol
+  prompt_file: tasks/WP09-identity-membership-reset.md
+- id: WP10
+  title: 'messaging: stalled-pending groups and StallOpenWork'
+  dependencies:
+  - WP04
+  owned_files:
+  - internal/messaging/pending.go
+  - internal/messaging/pending_test.go
+  - internal/messaging/reset.go
+  - internal/messaging/reset_test.go
+  requirement_refs:
+  - FR-010
+  - FR-017
+  subtasks:
+  - T041
+  - T042
+  - T043
+  cross_cutting: true
+  create_intent:
+  - internal/messaging/pending.go
+  - internal/messaging/pending_test.go
+  - internal/messaging/reset.go
+  - internal/messaging/reset_test.go
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol
+  prompt_file: tasks/WP10-messaging-pending-stall.md
+- id: WP11
+  title: 'status: heartbeats, counters and carry file, retention rules, maintenance loop'
+  dependencies:
+  - WP06
+  - WP08
+  owned_files:
+  - internal/status/heartbeats.go
+  - internal/status/heartbeats_test.go
+  - internal/status/counters.go
+  - internal/status/counters_test.go
+  - internal/status/retention.go
+  - internal/status/retention_test.go
+  - internal/status/maintain.go
+  - internal/status/maintain_test.go
+  requirement_refs:
+  - FR-005
+  - FR-006
+  - FR-012
+  - FR-013
+  subtasks:
+  - T044
+  - T045
+  - T046
+  - T047
+  - T048
+  - T049
+  cross_cutting: true
+  create_intent:
+  - internal/status/heartbeats.go
+  - internal/status/heartbeats_test.go
+  - internal/status/counters.go
+  - internal/status/counters_test.go
+  - internal/status/retention.go
+  - internal/status/retention_test.go
+  - internal/status/maintain.go
+  - internal/status/maintain_test.go
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol
+  prompt_file: tasks/WP11-status-maintenance.md
+- id: WP12
+  title: 'status: controller.status result and the status page renderer'
+  dependencies:
+  - WP08
+  - WP11
+  owned_files:
+  - internal/status/controller.go
+  - internal/status/controller_test.go
+  - internal/status/page.go
+  - internal/status/page_test.go
+  requirement_refs:
+  - FR-002
+  - FR-003
+  - FR-004
+  - FR-017
+  - NFR-004
+  subtasks:
+  - T050
+  - T051
+  - T052
+  - T053
+  cross_cutting: true
+  create_intent:
+  - internal/status/controller.go
+  - internal/status/controller_test.go
+  - internal/status/page.go
+  - internal/status/page_test.go
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol
+  prompt_file: tasks/WP12-status-controller-page.md
+- id: WP13
+  title: 'api: status, page and snapshot routes, Outside ops, observe and logging, maintenance start, Reset composition; manager Observe'
+  dependencies:
+  - WP05
+  - WP09
+  - WP10
+  - WP12
+  owned_files:
+  - internal/api/op/op.go
+  - internal/api/wire.go
+  - internal/api/run.go
+  - internal/api/pipeline.go
+  - internal/api/routes.go
+  - internal/api/server.go
+  - internal/api/routes_test.go
+  - internal/api/page.go
+  - internal/api/page_test.go
+  - internal/api/snapshot.go
+  - internal/api/snapshot_test.go
+  - internal/api/observe.go
+  - internal/api/observe_test.go
+  - internal/api/reset.go
+  - internal/api/reset_test.go
+  - internal/manager/api.go
+  - internal/manager/sweeper.go
+  - internal/manager/sweeper_observe_test.go
+  requirement_refs:
+  - FR-002
+  - FR-004
+  - FR-005
+  - FR-007
+  - FR-008
+  - FR-010
+  subtasks:
+  - T054
+  - T055
+  - T056
+  - T057
+  - T058
+  - T059
+  - T060
+  cross_cutting: true
+  create_intent:
+  - internal/api/page.go
+  - internal/api/page_test.go
+  - internal/api/snapshot.go
+  - internal/api/snapshot_test.go
+  - internal/api/observe.go
+  - internal/api/observe_test.go
+  - internal/api/reset.go
+  - internal/api/reset_test.go
+  - internal/manager/sweeper_observe_test.go
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol
+  prompt_file: tasks/WP13-api-routes-observe-reset.md
+- id: WP14
+  title: 'install: controller restore (identity epoch reset) and controller compact; snapshot_read in the seam package'
+  dependencies:
+  - WP06
+  - WP07
+  owned_files:
+  - internal/install/restore.go
+  - internal/install/restore_test.go
+  - internal/install/compact.go
+  - internal/install/compact_test.go
+  - internal/storage/migrate/snapshot_read.go
+  - internal/storage/migrate/snapshot_read_test.go
+  requirement_refs:
+  - FR-009
+  - FR-010
+  - FR-011
+  subtasks:
+  - T061
+  - T062
+  - T063
+  - T064
+  - T065
+  - T066
+  cross_cutting: true
+  create_intent:
+  - internal/install/restore.go
+  - internal/install/restore_test.go
+  - internal/install/compact.go
+  - internal/install/compact_test.go
+  - internal/storage/migrate/snapshot_read.go
+  - internal/storage/migrate/snapshot_read_test.go
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol
+  prompt_file: tasks/WP14-restore-compact.md
+- id: WP15
+  title: 'install: controller migrate --plan and --journal wrapping the seam handler'
+  dependencies:
+  - WP06
+  owned_files:
+  - internal/install/migratereport.go
+  - internal/install/migratereport_test.go
+  requirement_refs:
+  - FR-015
+  subtasks:
+  - T067
+  - T068
+  - T069
+  cross_cutting: true
+  create_intent:
+  - internal/install/migratereport.go
+  - internal/install/migratereport_test.go
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol
+  prompt_file: tasks/WP15-migrate-plan-journal.md
+- id: WP16
+  title: 'cli and cmd wiring: rows, result shapes, handler slots, Reset wiring, migrate wrapper (cli budget 3,700)'
+  dependencies:
+  - WP13
+  - WP14
+  - WP15
+  owned_files:
+  - internal/cli/commands.go
+  - internal/cli/client.go
+  - internal/cli/render.go
+  - internal/cli/commands_test.go
+  - internal/cli/render_test.go
+  - internal/cli/grammar_test.go
+  - cmd/agent-bus/dispatch.go
+  - cmd/agent-bus/dispatch_test.go
+  requirement_refs:
+  - FR-002
+  - FR-008
+  - FR-009
+  - FR-011
+  - FR-015
+  - NFR-001
+  subtasks:
+  - T070
+  - T071
+  - T072
+  - T073
+  - T074
+  cross_cutting: true
+  create_intent: []
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol
+  prompt_file: tasks/WP16-cli-wiring.md
+- id: WP17
+  title: 'contract-test harness actions for slice 5: counter wait, aged store_write, snapshot and file inspection, log capture'
+  dependencies:
+  - WP04
+  owned_files:
+  - internal/contracttest/run/slice5.go
+  - internal/contracttest/run/slice5_test.go
+  requirement_refs:
+  - FR-006
+  - FR-007
+  - FR-013
+  - SC-002
+  subtasks:
+  - T075
+  - T076
+  - T077
+  - T078
+  cross_cutting: true
+  create_intent:
+  - internal/contracttest/run/slice5.go
+  - internal/contracttest/run/slice5_test.go
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol
+  prompt_file: tasks/WP17-harness-actions.md
+- id: WP18
+  title: 'e2e: restore and compact rehearsals, OI-56 reopen measurement'
+  dependencies:
+  - WP16
+  - WP17
+  owned_files:
+  - internal/e2e/restore_test.go
+  - internal/e2e/compact_test.go
+  - internal/e2e/reopen_test.go
+  requirement_refs:
+  - FR-010
+  - FR-011
+  - FR-016
+  - NFR-004
+  - NFR-005
+  - SC-003
+  - SC-004
+  - SC-005
+  subtasks:
+  - T079
+  - T080
+  - T081
+  - T082
+  cross_cutting: true
+  create_intent:
+  - internal/e2e/restore_test.go
+  - internal/e2e/compact_test.go
+  - internal/e2e/reopen_test.go
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol
+  prompt_file: tasks/WP18-rehearsals-oi56.md
+- id: WP19
+  title: CI on three OSes, live-check runbook, vector report
+  dependencies:
+  - WP01
+  - WP02
+  - WP03
+  - WP04
+  - WP05
+  - WP06
+  - WP07
+  - WP08
+  - WP09
+  - WP10
+  - WP11
+  - WP12
+  - WP13
+  - WP14
+  - WP15
+  - WP16
+  - WP17
+  - WP18
+  owned_files:
+  - .github/workflows/ci.yml
+  - scripts/live-check.sh
+  - docs/reports/slice-5-status-operations/vector-report.md
+  requirement_refs:
+  - FR-014
+  - NFR-002
+  - NFR-003
+  - SC-002
+  - SC-003
+  - SC-006
+  subtasks:
+  - T083
+  - T084
+  - T085
+  - T086
+  cross_cutting: true
+  create_intent:
+  - docs/reports/slice-5-status-operations/vector-report.md
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol
+  prompt_file: tasks/WP19-ci-runbooks-report.md
