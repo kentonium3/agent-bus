@@ -77,13 +77,57 @@ func (v *variables) promise(name string) {
 	}
 }
 
+func (v *variables) freshPromises(prefix string, suffixes []string) map[string]*promisedBinding {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	bindings := make(map[string]*promisedBinding, len(suffixes))
+	for _, suffix := range suffixes {
+		name := prefix + suffix
+		delete(v.values, name)
+		v.failLocked(name, "binding superseded by a new provider launch")
+		future := &promisedBinding{ready: make(chan struct{})}
+		v.promises[name], bindings[name] = future, future
+	}
+	return bindings
+}
+
+// An earlier provider can still report events after another launch reuses its prefix.
+func (v *variables) resolvePromises(bindings map[string]*promisedBinding, values map[string]match.Value, reason string) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	for name, future := range bindings {
+		if v.promises[name] != future {
+			return
+		}
+	}
+	if reason == "" {
+		v.commitLocked(values)
+		return
+	}
+	for name := range bindings {
+		v.failLocked(name, reason)
+	}
+}
+
 // reason must be a value-free diagnostic.
 func (v *variables) fail(name, reason string) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
+	v.failLocked(name, reason)
+}
+
+func (v *variables) failLocked(name, reason string) {
 	if future := v.promises[name]; future != nil && future.err == nil {
 		future.err = bindingError(reason)
 		close(future.ready)
+	}
+}
+
+func (v *variables) bindDefault(name string, value match.Value) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if _, bound := v.values[name]; !bound {
+		v.commitLocked(map[string]match.Value{name: value})
 	}
 }
 

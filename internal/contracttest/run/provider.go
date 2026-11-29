@@ -2,12 +2,14 @@ package run
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -22,7 +24,8 @@ const wakeSchema = "urn:agent-bus:contract:local.wake-config:1"
 
 var (
 	providerLauncher = os.Executable
-	channelNonce     = regexp.MustCompile(`^[A-Za-z0-9_-]{16,128}$`)
+	channelIntent    = regexp.MustCompile(`^j-[0-9a-z]{26}$`)
+	channelDigest    = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	errHandshake     = errors.New("fake provider did not complete the MCP handshake")
 )
 
@@ -65,23 +68,34 @@ func (x *executor) provider() *providerState {
 		return &providerState{
 			simulation: fakeprovider.State{Version: "1.0.0"},
 			install: sync.OnceValue(func() error {
-				return installProvider(x.providerPath())
+				path := x.providerPath()
+				if err := installProvider(path); err != nil {
+					return err
+				}
+				if runtime.GOOS == "windows" {
+					return x.bind("provider.program", path)
+				}
+				return nil
 			}),
 		}
 	}).(*providerState)
 }
 
 func (x *executor) providerPath() string {
-	return filepath.Join(x.tmp, fakeprovider.ProgramName)
+	return filepath.Join(x.tmp, providerProgramName(runtime.GOOS))
+}
+
+func providerProgramName(goos string) string {
+	if goos == "windows" {
+		return fakeprovider.ProgramName + ".exe"
+	}
+	return fakeprovider.ProgramName
 }
 
 func installProvider(path string) error {
 	source, err := providerLauncher()
 	if err != nil {
 		return errors.New("cannot resolve provider launcher")
-	}
-	if os.Link(source, path) == nil {
-		return nil
 	}
 	input, err := os.Open(source)
 	if err != nil {
@@ -94,6 +108,7 @@ func installProvider(path string) error {
 	}
 	_, err = io.Copy(output, input)
 	if closeErr := output.Close(); err != nil || closeErr != nil {
+		_ = os.Remove(path)
 		return errors.New("cannot copy provider launcher")
 	}
 	return nil
@@ -271,9 +286,9 @@ func (x *executor) launchProvider(args fakeProviderArgs, mode string, wakeArgs [
 
 	var capture *instructionCapture
 	if mode == "consented" {
-		capture = &instructionCapture{into: p.into, conversation: wakeArgs[2]}
-		for _, suffix := range instructionSuffixes {
-			x.vars.promise(p.into + suffix)
+		capture = &instructionCapture{
+			into: p.into, conversation: wakeArgs[2],
+			bindings: x.vars.freshPromises(p.into, []string{".intent", ".digest", ".nonce"}),
 		}
 	}
 	go func() {
@@ -284,16 +299,13 @@ func (x *executor) launchProvider(args fakeProviderArgs, mode string, wakeArgs [
 	return p, nil
 }
 
-var instructionSuffixes = [...]string{".intent", ".digest", ".nonce"}
-
 type instructionCapture struct {
 	into, conversation string
+	bindings           map[string]*promisedBinding
 }
 
 func (c *instructionCapture) fail(vars *variables, reason string) {
-	for _, suffix := range instructionSuffixes {
-		vars.fail(c.into+suffix, reason)
-	}
+	vars.resolvePromises(c.bindings, nil, reason)
 }
 
 type channelNotification struct {
@@ -307,8 +319,16 @@ func notification(event fakeprovider.Event) channelNotification {
 	return n
 }
 
-func (n channelNotification) menu() bool {
-	return len(n.Meta) == 1 && n.Meta["intent"] != nil
+func (n channelNotification) menuChoice(command string) bool {
+	var intent string
+	if len(n.Meta) != 1 || json.Unmarshal(n.Meta["intent"], &intent) != nil || intent == "" ||
+		!slices.Contains(strings.Split(n.Content, "\n"), command) {
+		return false
+	}
+	args := strings.Fields(command)
+	index := slices.Index(args, "--from-intent")
+	return index >= 0 && index+1 < len(args) && args[index+1] == intent &&
+		!slices.Contains(args[index+1:], "--from-intent")
 }
 
 func (n channelNotification) instructions() bool {
@@ -322,17 +342,27 @@ func (c *instructionCapture) bind(vars *variables, n channelNotification) {
 	if json.Unmarshal(n.Meta["intent"], &intent) != nil ||
 		json.Unmarshal(n.Meta["digest"], &digest) != nil ||
 		json.Unmarshal(n.Meta["channel_nonce"], &nonce) != nil ||
-		intent == "" || digest == "" || !channelNonce.MatchString(nonce) ||
+		!channelIntent.MatchString(intent) || !channelDigest.MatchString(digest) || !validChannelNonce(nonce) ||
+		strings.Contains(intent, "example") || strings.Contains(nonce, "example") ||
 		!strings.HasSuffix(n.Content, "agent-bus governance acknowledge --conversation "+c.conversation+
 			" --intent "+intent+" --digest "+digest+" --channel-nonce "+nonce) {
 		c.fail(vars, "instructions notification malformed")
 		return
 	}
-	vars.commit(map[string]match.Value{
+	vars.resolvePromises(c.bindings, map[string]match.Value{
 		c.into + ".intent": {V: intent},
 		c.into + ".digest": {V: digest},
 		c.into + ".nonce":  {V: nonce, Secret: true},
-	})
+	}, "")
+}
+
+func validChannelNonce(nonce string) bool {
+	const size = 32
+	if len(nonce) != base64.RawURLEncoding.EncodedLen(size) {
+		return false
+	}
+	decoded, err := base64.RawURLEncoding.Strict().DecodeString(nonce)
+	return err == nil && len(decoded) == size
 }
 
 func (p *providerInstance) readEvents(stdout io.Reader, vars *variables, capture *instructionCapture) {
@@ -437,9 +467,7 @@ func (p *providerInstance) start(ctx context.Context, x *executor, control fakep
 			}
 			configured = true
 			if control.Op == "start" {
-				if err := x.bind(p.into+".conv", event.Args[2]); err != nil {
-					return err
-				}
+				x.vars.bindDefault(p.into+".conv", match.Value{V: event.Args[2]})
 			}
 			if control.Mode == "consent_pending" {
 				return nil
@@ -483,8 +511,7 @@ func handleFakeProviderAssert(_ context.Context, x *executor, args providerAsser
 			initialized = true
 		case "notification":
 			n := notification(event)
-			menu = menu || (args.MenuChoice != nil && n.menu() &&
-				slices.Contains(strings.Split(n.Content, "\n"), *args.MenuChoice))
+			menu = menu || (args.MenuChoice != nil && n.menuChoice(*args.MenuChoice))
 			var deliveries []string
 			if json.Unmarshal(n.Meta["deliveries"], &deliveries) == nil {
 				included = included || (args.Include != nil && slices.Contains(deliveries, *args.Include))
@@ -496,7 +523,8 @@ func handleFakeProviderAssert(_ context.Context, x *executor, args providerAsser
 		return errors.New("fake_provider_assert: mcp_initialized differs")
 	}
 	if args.WakeArgs != nil {
-		if _, err := x.readWakeConfig(p.path); err != nil || !slices.Equal(configured, args.WakeArgs) {
+		current, err := x.readWakeConfig(p.path)
+		if err != nil || !slices.Equal(configured, args.WakeArgs) || !slices.Equal(current.Servers.Bus.Args, args.WakeArgs) {
 			return errors.New("fake_provider_assert: wake_config_args differs or configuration is invalid")
 		}
 	}

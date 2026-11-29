@@ -115,7 +115,7 @@ func scriptedServer(input io.Reader, output io.Writer) error {
 	}
 	// Requests from the child are ignored even when they use a string ID.
 	if _, err := io.WriteString(output, `{"jsonrpc":"2.0","id":"request","method":"ping"}`+"\n"+
-		`{"jsonrpc":"2.0","id":1,"result":{}}`+"\n"); err != nil {
+		`{"jsonrpc":"2.0","id":1,"result":`+validInitializeResult+`}`+"\n"); err != nil {
 		return err
 	}
 	var initialized struct {
@@ -140,7 +140,10 @@ func TestHandshakeWithScriptedServer(t *testing.T) {
 	}
 }
 
-func TestHandshakeRejectsMissingResult(t *testing.T) {
+const validInitializeResult = `{"protocolVersion":"2025-06-18","capabilities":{"experimental":{"claude/channel":{}}},"serverInfo":{"name":"agent-bus","version":"1.0.0"}}`
+
+func TestHandshakeRejectsInvalidResult(t *testing.T) {
+	response := func(result string) string { return `{"jsonrpc":"2.0","id":1,"result":` + result + "}" }
 	for _, tc := range []struct {
 		name, response string
 	}{
@@ -148,7 +151,13 @@ func TestHandshakeRejectsMissingResult(t *testing.T) {
 		{"malformed", "{invalid-json}\n"},
 		{"rejected", `{"jsonrpc":"2.0","id":1,"error":{"code":-32600}}`},
 		{"null result", `{"jsonrpc":"2.0","id":1,"result":null}`},
-		{"wrong id", `{"jsonrpc":"2.0","id":2,"result":{}}`},
+		{"empty result", response("{}")},
+		{"wrong id", `{"jsonrpc":"2.0","id":2,"result":` + validInitializeResult + "}"},
+		{"wrong protocol", response(strings.Replace(validInitializeResult, "2025-06-18", "2024-11-05", 1))},
+		{"missing channel", response(strings.Replace(validInitializeResult, `{"claude/channel":{}}`, "{}", 1))},
+		{"null channel", response(strings.Replace(validInitializeResult, `"claude/channel":{}`, `"claude/channel":null`, 1))},
+		{"wrong server name", response(strings.Replace(validInitializeResult, "agent-bus", "other", 1))},
+		{"missing server version", response(strings.Replace(validInitializeResult, `,"version":"1.0.0"`, "", 1))},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var output bytes.Buffer

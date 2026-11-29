@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"os/exec"
+	"strings"
 	"time"
 )
 
@@ -12,9 +13,23 @@ type rpcMessage struct {
 	JSONRPC string
 	ID      json.RawMessage `json:"id"`
 	Method  string          `json:"method"`
-	Result  map[string]any  `json:"result"`
+	Result  json.RawMessage `json:"result"`
 	Error   json.RawMessage `json:"error"`
 	Params  json.RawMessage `json:"params"`
+}
+
+const protocolVersion = "2025-06-18"
+
+type initializeResult struct {
+	ProtocolVersion string
+	Capabilities    struct {
+		Experimental struct {
+			Channel *struct{} `json:"claude/channel"`
+		}
+	}
+	ServerInfo struct {
+		Name, Version string
+	}
 }
 
 func handshake(input *json.Decoder, output io.Writer, version string) error {
@@ -22,7 +37,7 @@ func handshake(input *json.Decoder, output io.Writer, version string) error {
 	request := map[string]any{
 		"jsonrpc": "2.0", "id": 1, "method": "initialize",
 		"params": map[string]any{
-			"protocolVersion": "2025-06-18", "capabilities": map[string]any{},
+			"protocolVersion": protocolVersion, "capabilities": map[string]any{},
 			"clientInfo": map[string]string{"name": "fake-provider", "version": version},
 		},
 	}
@@ -35,7 +50,10 @@ func handshake(input *json.Decoder, output io.Writer, version string) error {
 			return err
 		}
 		if string(response.ID) == "1" && response.Method == "" {
-			if response.JSONRPC != "2.0" || response.Result == nil || response.Error != nil {
+			var result initializeResult
+			if response.JSONRPC != "2.0" || response.Error != nil || json.Unmarshal(response.Result, &result) != nil ||
+				result.ProtocolVersion != protocolVersion || result.Capabilities.Experimental.Channel == nil ||
+				result.ServerInfo.Name != "agent-bus" || strings.TrimSpace(result.ServerInfo.Version) == "" {
 				return errors.New("MCP initialization rejected")
 			}
 			return wire.Encode(map[string]string{"jsonrpc": "2.0", "method": "notifications/initialized"})
