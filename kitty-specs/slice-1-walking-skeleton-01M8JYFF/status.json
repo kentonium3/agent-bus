@@ -514,6 +514,9 @@
       "last_event_id": "01M8M2QWREH5CCFZ4YMG13JYGH",
       "last_transition_at": "2026-11-29T16:38:18.638564+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "WP15: 210/210 CI vectors pass, 0 gaps, 0 failures (CR-7 applied); C2, C3, hc-too-large and bearer race fixed; CI, live-check, report. WP14 SHA note: lane-n repaired after F21, WP14 commit 6b6004c (identical patch to reviewed 174bec9), Kent-approved 2026-11-29."
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 27577,
