@@ -68,12 +68,13 @@ two differ, the program charter wins until this file is amended.
 
 ## Public-repo hygiene
 
-This repository is public. Nothing in it, including issues and PR text, may identify the
-owner's machines or network: no host, machine or private-network names, IP addresses,
-personal paths, account names, email addresses, session ids, secrets, tokens or token paths.
-Examples and tests use placeholders such as `bus.example.test`. Machine-specific runbooks
-and operational records live outside this repository. A hygiene check runs before push and
-in CI and fails on a hit.
+Secrets, tokens, credential and token paths, tailnet names, and IP addresses outside the
+scanner's allowed ranges block pushes. Run the hygiene check before pushing.
+CI checks the worktree and scans commit messages and added lines in every commit in a PR's range.
+The owner's email, local paths, account and machine names, session IDs, and UUIDs are permitted.
+Write docs, examples, tests, issues, PR text, and upstream reports in general terms.
+Use placeholders such as `bus.example.test` and `<repo>/`.
+Keep machine-specific runbooks outside this repository.
 
 ## Review rule
 

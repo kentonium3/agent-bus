@@ -21,11 +21,14 @@ type Hit struct {
 	Path     string `json:"path"`
 	Line     int    `json:"line"`
 	Detector string `json:"detector"`
+	Blocking bool   `json:"blocking"`
+	Commit   string `json:"commit,omitempty"`
 }
 
 type Result struct {
-	Files int   `json:"files"`
-	Hits  []Hit `json:"hits"`
+	Files   int   `json:"files"`
+	Missing int   `json:"-"`
+	Hits    []Hit `json:"hits"`
 }
 
 type pattern struct {
@@ -34,13 +37,7 @@ type pattern struct {
 }
 
 type Options struct {
-	PatternsFile   string
-	IdentitiesFile string
-}
-
-type checks struct {
-	patterns []pattern
-	ids      identities
+	PatternsFile string
 }
 
 func loadPatterns(path string) ([]pattern, error) {
@@ -90,11 +87,6 @@ func Scan(paths []string, options Options) (result Result, err error) {
 	if err != nil {
 		return result, err
 	}
-	ids, err := loadIdentities(options.IdentitiesFile)
-	if err != nil {
-		return result, err
-	}
-	checks := checks{patterns, ids}
 	cwd, err := os.Getwd()
 	if err != nil {
 		return result, errors.New("could not determine working directory")
@@ -123,7 +115,7 @@ func Scan(paths []string, options Options) (result Result, err error) {
 			files = append(files, filepath.Join(base, filepath.FromSlash(name)))
 		}
 	} else {
-		files, err = collectPaths(cwd, paths, checks)
+		files, err = collectPaths(cwd, paths, patterns)
 		if err != nil {
 			return result, err
 		}
@@ -140,17 +132,21 @@ func Scan(paths []string, options Options) (result Result, err error) {
 	}
 	for _, file := range files {
 		relative := repoRelative(root, file)
-		label, nameHits := fileLabel(base, file, relative, checks)
-		for _, detector := range nameHits {
-			if !isAllowed(allowances, relative, detector) {
-				result.Hits = append(result.Hits, Hit{label, 0, detector})
-			}
+		label, nameHits := fileLabel(base, file, relative, patterns)
+		info, err := os.Lstat(file)
+		if len(paths) == 0 && errors.Is(err, fs.ErrNotExist) {
+			result.Missing++
+			continue
 		}
+		if err != nil {
+			return result, fmt.Errorf("%s: could not read file", label)
+		}
+		result.addHits(label, "", 0, relative, allowances, nameHits)
 		attr := attributes[relative]
 		if attr == "unset" || binaryExtension(file) {
 			continue
 		}
-		raw, err := readWorktreeFile(file)
+		raw, err := readWorktreeFile(file, info)
 		if err != nil {
 			return result, fmt.Errorf("%s: could not read file", label)
 		}
@@ -163,22 +159,26 @@ func Scan(paths []string, options Options) (result Result, err error) {
 		result.Files++
 		for index, line := range strings.Split(string(raw), "\n") {
 			line = strings.TrimSuffix(line, "\r")
-			if ids.matches(line) {
-				result.Hits = append(result.Hits, Hit{label, index + 1, nodeIDIdentity})
+			hits := detectors(line, patterns)
+			if strings.Contains(line, allowMarker) {
+				// Inline exceptions never apply to private patterns.
+				hits = slices.DeleteFunc(hits, func(hit string) bool { return !strings.HasPrefix(hit, "pattern:") })
 			}
-			if !strings.Contains(line, allowMarker) {
-				for _, detector := range detectors(line, patterns) {
-					if !isAllowed(allowances, relative, detector) {
-						result.Hits = append(result.Hits, Hit{label, index + 1, detector})
-					}
-				}
-			}
+			result.addHits(label, "", index+1, relative, allowances, hits)
 		}
 	}
 	return result, nil
 }
 
-func collectPaths(base string, paths []string, checks checks) ([]string, error) {
+func (result *Result) addHits(label, commit string, line int, relative string, allowances []allowance, hits []string) {
+	for _, detector := range hits {
+		if !isAllowed(allowances, relative, detector) {
+			result.Hits = append(result.Hits, Hit{Path: label, Line: line, Detector: detector, Blocking: isBlocking(detector), Commit: commit})
+		}
+	}
+}
+
+func collectPaths(base string, paths []string, patterns []pattern) ([]string, error) {
 	var files []string
 	for _, path := range paths {
 		absolute, err := filepath.Abs(path)
@@ -187,7 +187,7 @@ func collectPaths(base string, paths []string, checks checks) ([]string, error) 
 		}
 		err = filepath.WalkDir(absolute, func(name string, entry fs.DirEntry, err error) error {
 			if err != nil {
-				label, _ := fileLabel(base, name, "", checks)
+				label, _ := fileLabel(base, name, "", patterns)
 				return fmt.Errorf("%s: could not read input path", label)
 			}
 			if entry.Name() == ".git" {
@@ -234,7 +234,7 @@ func localPath(base, file string) string {
 	return ""
 }
 
-func fileLabel(base, file, relative string, checks checks) (string, []string) {
+func fileLabel(base, file, relative string, patterns []pattern) (string, []string) {
 	label := localPath(base, file)
 	if label == "" {
 		// Fall back to the repo-relative path resolved through symlinks, so an
@@ -244,13 +244,11 @@ func fileLabel(base, file, relative string, checks checks) (string, []string) {
 	if label == "" {
 		label = filepath.ToSlash(file)
 	}
-	hits := detectors(label, checks.patterns)
-	if checks.ids.matches(label) {
-		hits = append(hits, nodeIDIdentity)
-	}
-	if checks.ids.redactPath(label) {
-		return "<redacted-name>", hits
-	}
+	return redactLabel(label, patterns)
+}
+
+func redactLabel(label string, patterns []pattern) (string, []string) {
+	hits := detectors(label, patterns)
 	if len(hits) > 0 || strings.ContainsAny(label, "\r\n\t") || !utf8.ValidString(label) {
 		sum := sha256.Sum256([]byte(label))
 		label = fmt.Sprintf("<redacted-name-%x>", sum[:6])
@@ -298,11 +296,7 @@ func gitAttributes(root string, files []string) (map[string]string, error) {
 	return attributes, nil
 }
 
-func readWorktreeFile(file string) ([]byte, error) {
-	info, err := os.Lstat(file)
-	if err != nil {
-		return nil, err
-	}
+func readWorktreeFile(file string, info fs.FileInfo) ([]byte, error) {
 	switch {
 	case info.Mode().IsRegular():
 		return os.ReadFile(file)

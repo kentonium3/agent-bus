@@ -69,7 +69,8 @@ func TestDetectors(t *testing.T) {
 			}
 			want := []Hit{}
 			if test.want != "" {
-				want = append(want, Hit{"sample.txt", 2, test.want})
+				blocking := test.want != "home_path" && test.want != "email" && test.want != "uuid" && test.want != "bare_issue_ref"
+				want = append(want, Hit{Path: "sample.txt", Line: 2, Detector: test.want, Blocking: blocking})
 			}
 			if result.Files != 1 || !reflect.DeepEqual(result.Hits, want) {
 				t.Fatalf("result = %+v, want one file and hits %v", result, want)
@@ -80,16 +81,15 @@ func TestDetectors(t *testing.T) {
 
 func TestPrivatePatternsAndPaths(t *testing.T) {
 	t.Chdir(t.TempDir())
-	owner := strings.Split("kentonium3/agent-bus", "/")[0]
 	host := "example" + "host"
-	writeFixture(t, "test-regexes.txt", "# Test patterns\r\n\r\n"+`\bexamplehost\b`+" # fixture\r\n"+owner+"\r\n")
+	writeFixture(t, "test-regexes.txt", "# Test patterns\r\n\r\n"+`\bexamplehost\b`+" # fixture\r\n"+"\r\n")
 
 	dir := "fixtures"
 	if err := os.Mkdir(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	writeFixture(t, filepath.Join(dir, host+".txt"), "ordinary\n")
-	writeFixture(t, filepath.Join(dir, "sample.txt"), "github.com/kentonium3/agent-bus/internal and kentonium3/agent-bus\n"+host+"\n"+owner+"\n")
+	writeFixture(t, filepath.Join(dir, "sample.txt"), "ordinary\n"+host+"\n"+host+" "+allowMarker+"\n")
 	writeFixture(t, filepath.Join(dir, "image.png"), "\xff"+host)
 
 	result, err := Scan([]string{dir, filepath.Join(dir, "sample.txt")}, Options{PatternsFile: "test-regexes.txt"})
@@ -100,11 +100,14 @@ func TestPrivatePatternsAndPaths(t *testing.T) {
 		t.Fatalf("unexpected result: %+v", result)
 	}
 	pathHit := result.Hits[0]
-	if pathHit.Line != 0 || pathHit.Detector != "pattern:3" || !strings.HasPrefix(pathHit.Path, "<redacted-name-") ||
+	if pathHit.Line != 0 || pathHit.Detector != "pattern:3" || !pathHit.Blocking || !strings.HasPrefix(pathHit.Path, "<redacted-name-") ||
 		strings.Contains(pathHit.Path, host) {
 		t.Fatalf("unexpected path hit: %+v", pathHit)
 	}
-	if want := []Hit{{"fixtures/sample.txt", 2, "pattern:3"}, {"fixtures/sample.txt", 3, "pattern:4"}}; !reflect.DeepEqual(result.Hits[1:], want) {
+	if want := []Hit{
+		{Path: "fixtures/sample.txt", Line: 2, Detector: "pattern:3", Blocking: true},
+		{Path: "fixtures/sample.txt", Line: 3, Detector: "pattern:3", Blocking: true},
+	}; !reflect.DeepEqual(result.Hits[1:], want) {
 		t.Fatalf("hits = %+v, want %+v", result.Hits[1:], want)
 	}
 }
@@ -144,7 +147,10 @@ func TestAllowlist(t *testing.T) {
 	writeFixture(t, "files/any.txt", id+"\n")
 	writeFixture(t, "files/"+id+".txt", id+"\n")
 	result, err := Scan([]string{"files", "nested", "any.txt", ".hygiene-allow"}, Options{})
-	want := []Hit{{"files/nested/sample.txt", 1, "uuid"}, {"files/sample.txt", 2, "ipv4"}}
+	want := []Hit{
+		{Path: "files/nested/sample.txt", Line: 1, Detector: "uuid"},
+		{Path: "files/sample.txt", Line: 2, Detector: "ipv4", Blocking: true},
+	}
 	if err != nil || result.Files != 7 || !reflect.DeepEqual(result.Hits, want) {
 		t.Fatalf("scan result = %+v, error = %v, want hits %v", result, err, want)
 	}
@@ -166,7 +172,7 @@ func TestAllowlist(t *testing.T) {
 
 	t.Chdir("files")
 	result, err = Scan([]string{"sample.txt"}, Options{})
-	if want := []Hit{{"sample.txt", 2, "ipv4"}}; err != nil || !reflect.DeepEqual(result.Hits, want) {
+	if want := []Hit{{Path: "sample.txt", Line: 2, Detector: "ipv4", Blocking: true}}; err != nil || !reflect.DeepEqual(result.Hits, want) {
 		t.Fatalf("scan below root = %+v, error = %v, want hits %v", result, err, want)
 	}
 }
@@ -177,7 +183,6 @@ func TestInvalidAllowlist(t *testing.T) {
 	for _, rule := range []string{
 		"*.txt pattern:1",
 		"*.txt pattern:*",
-		"*.txt node_id_identity",
 		"*.txt",
 		"[ uuid",
 		"**/ uuid",
@@ -197,7 +202,7 @@ func gitFixture(t *testing.T) {
 	}
 	t.Chdir(t.TempDir())
 	// Make a minimal worktree fixture without invoking a Git write command.
-	for _, dir := range []string{".git/objects", ".git/refs"} {
+	for _, dir := range []string{".git/objects", ".git/refs/heads"} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
