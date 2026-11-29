@@ -1,7 +1,7 @@
 {
-  "event_count": 50,
-  "last_event_id": "01M8K2XJJWDQGTHDZKZ881KTSD",
-  "materialized_at": "2026-11-29T07:22:10.397025+00:00",
+  "event_count": 51,
+  "last_event_id": "01M8K2XVPB1G5DDV6NER0RJSX4",
+  "materialized_at": "2026-11-29T07:22:19.723242+00:00",
   "mission_number": "",
   "mission_slug": "slice-1-harness-01M8JXNS",
   "mission_type": "software-dev",
@@ -12,9 +12,9 @@
     "canceled": 0,
     "claimed": 0,
     "done": 0,
-    "for_review": 1,
+    "for_review": 0,
     "in_progress": 1,
-    "in_review": 1,
+    "in_review": 2,
     "planned": 2
   },
   "work_packages": {
@@ -259,23 +259,23 @@
       }
     },
     "WP09": {
-      "actor": "codex",
-      "agent": "codex:gpt-6.2-sol:implementer",
+      "actor": "claude",
+      "agent": "claude:sonnet:reviewer",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer",
-      "lane": "for_review",
-      "last_event_id": "01M8K2RD7F7CF03CH9AB23HBSX",
-      "last_transition_at": "2026-11-29T07:19:21.071594+00:00",
+      "lane": "in_review",
+      "last_event_id": "01M8K2XVPB1G5DDV6NER0RJSX4",
+      "last_transition_at": "2026-11-29T07:22:19.723242+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "WP09 implementation cf80c70. Both pinned vectors pass on Linux, all three broken modes fail at their intended steps, and HTTP and heartbeat controls pass. Vet, full tests, hygiene, contract validation, and Windows cross-build passed."
       ],
       "provider": "__resolved_provider_absent__",
-      "role": "implementer",
-      "shell_pid": 2324577,
-      "shell_pid_created_at": "1795936115.41",
+      "role": "reviewer",
+      "shell_pid": 2472344,
+      "shell_pid_created_at": "1795936907.62",
       "subtasks": {
         "T044": "done",
         "T045": "done",
