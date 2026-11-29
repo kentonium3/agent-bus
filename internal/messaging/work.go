@@ -269,7 +269,11 @@ func supportsWorkEvidence(d deliveryRecord, raw json.RawMessage, outcome string)
 }
 
 func (s *Service) workActivity(c *op.Call, presence *string) error {
-	session, err := s.deps.Members.Activity(c.Tx, c.Principal.SessionID, presence, c.Now)
+	at, err := c.WriteRenewalTime()
+	if err != nil {
+		return err
+	}
+	session, err := s.deps.Members.Activity(c.Tx, c.Principal.SessionID, presence, at)
 	if err == nil {
 		c.Renewed = &session
 	}
@@ -431,8 +435,12 @@ func (s *Service) cancel(c *op.Call) (contract.Result, error) {
 	if err := s.deleteNotBegun(c.Tx, d.ID); err != nil {
 		return contract.Result{}, err
 	}
+	detail := deliveryDetail(d, id == o.Requester || id == d.Recipient)
+	if _, visible := detail["evidence"]; !visible {
+		detail["evidence"] = []json.RawMessage{}
+	}
 	return contract.Result{Code: contract.CodeOK, Data: data{
-		"obligation": obligationView(o, d), "delivery": deliveryDetail(d, true), "effects": []contract.Effect{
+		"obligation": obligationView(o, d), "delivery": detail, "effects": []contract.Effect{
 			{Kind: "obligation", Target: o.ID, Result: "applied"},
 			{Kind: "delivery", Target: d.ID, Result: "applied"},
 		},

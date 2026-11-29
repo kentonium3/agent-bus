@@ -496,3 +496,43 @@ func assertUnvectoredStoreShape(t *testing.T, name, id string, shape *contract.S
 	member[field], member["unknown"] = old, true
 	check(false)
 }
+
+func TestPublishSequenceAllocationsDoNotScaleWithHistory(t *testing.T) {
+	f := newMessagingTest(t)
+	m := core.NewMessage{Project: exampleProject, Kind: "question", Body: strings.Repeat("x", 1024),
+		Sender:     core.MessageSender{Kind: "session", Agent: exampleID('a', 1), Session: leadID, Role: "lead"},
+		Recipients: []string{workerID}, To: []string{workerID}}
+	rollback := errors.New("discard measurement")
+	allocations := func(want uint64) float64 {
+		return testing.AllocsPerRun(5, func() {
+			err := f.store.Update(func(tx *storage.Tx) error {
+				stamp(tx)
+				message, err := f.service.publish(tx, m)
+				if err != nil || message.Sequence != want {
+					t.Fatalf("sequence = %d, err = %v, want %d", message.Sequence, err, want)
+				}
+				return rollback
+			})
+			if err != rollback {
+				t.Fatal(err)
+			}
+		})
+	}
+	f.update(func(tx *storage.Tx) error {
+		_, err := f.service.publish(tx, m)
+		return err
+	})
+	before := allocations(2)
+	const history = 128
+	f.update(func(tx *storage.Tx) error {
+		for i := 1; i < history; i++ {
+			if _, err := f.service.publish(tx, m); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if after := allocations(history + 1); after > before+64 {
+		t.Fatalf("publish allocated %.0f objects with one message and %.0f with %d", before, after, history)
+	}
+}

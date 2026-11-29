@@ -19,12 +19,13 @@ var _ EngineTx = (*boltTx)(nil)
 
 // OpenBolt opens an existing file. Create provisions its permissions separately.
 func OpenBolt(path string, timeout time.Duration) (*Bolt, error) {
-	db, err := bbolt.Open(path, 0600, &bbolt.Options{
-		Timeout: timeout,
-		OpenFile: func(name string, flags int, mode os.FileMode) (*os.File, error) {
-			return os.OpenFile(name, flags&^os.O_CREATE, mode)
-		},
-	})
+	return openBolt(path, timeout, os.OpenFile)
+}
+
+func openBolt(path string, timeout time.Duration, openFile func(string, int, os.FileMode) (*os.File, error)) (*Bolt, error) {
+	db, err := bbolt.Open(path, 0600, &bbolt.Options{Timeout: timeout, OpenFile: func(name string, flags int, mode os.FileMode) (*os.File, error) {
+		return openFile(name, flags&^os.O_CREATE, mode)
+	}})
 	if errors.Is(err, bbolt.ErrTimeout) {
 		refusal := contract.Refuse(contract.CodeBusy)
 		refusal.RetryAfter = 1
@@ -107,4 +108,13 @@ func (tx *boltTx) Scan(owner, family string, start []byte, fn func([]byte, []byt
 		}
 	}
 	return nil
+}
+
+func (tx *boltTx) LastKey(owner, family string) ([]byte, error) {
+	b, err := tx.bucket(owner, family)
+	if err != nil {
+		return nil, err
+	}
+	key, _ := b.Cursor().Last()
+	return bytes.Clone(key), nil
 }

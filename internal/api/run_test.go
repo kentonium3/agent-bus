@@ -3,15 +3,22 @@ package api
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
+	"encoding/pem"
 	"errors"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
@@ -48,9 +55,18 @@ func TestStartupTransaction(t *testing.T) {
 }
 
 func TestRunMissingAndBusy(t *testing.T) {
-	root := t.TempDir()
+	parent, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Join(parent, "controller")
 	ctx := context.Background()
 	assertRootNotFound(t, root, Run(ctx, Config{Root: root}))
+	if err := platform.CreateOwnerOnlyDir(root); err != nil {
+		t.Fatal(err)
+	}
+	requested := root + string(os.PathSeparator) + "."
+	assertRootNotFound(t, requested, Run(ctx, Config{Root: requested}))
 	writeEndpoint(t, root, endpointFixture)
 	assertRootNotFound(t, root, Run(ctx, Config{Root: root}))
 	store, err := storage.Create(root, storage.Meta{Hat: "example", BusOrigin: testOrigin}, Families(), nil)
@@ -149,5 +165,160 @@ func TestServeBusyEnvelope(t *testing.T) {
 	assertRefusal(t, w, operation.Name, refusal)
 	if w.Header().Get("Retry-After") != "1" {
 		t.Fatal("missing Retry-After")
+	}
+}
+
+func controllerFixture(t *testing.T, first func(*storage.Store, *storage.Tx) error) (root, keyPath string) {
+	t.Helper()
+	root = filepath.Join(t.TempDir(), "controller")
+	if err := platform.CreateOwnerOnlyDir(root); err != nil {
+		t.Fatal(err)
+	}
+	cert := testCertificate(t)
+	certPath, keyPath := filepath.Join(root, "server.crt"), filepath.Join(root, "server.private")
+	key, err := x509.MarshalPKCS8PrivateKey(cert.PrivateKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range []struct {
+		path, kind string
+		der        []byte
+	}{
+		{certPath, "CERTIFICATE", cert.Certificate[0]}, {keyPath, "PRIVATE KEY", key},
+	} {
+		if err := platform.WriteAtomic(file.path, pem.EncodeToMemory(&pem.Block{Type: file.kind, Bytes: file.der}), 0600); err != nil {
+			t.Fatal("failed to write TLS fixture")
+		}
+	}
+	writeEndpoint(t, root, strings.NewReplacer("/example/server.crt", filepath.ToSlash(certPath),
+		"/example/server.private", filepath.ToSlash(keyPath)).Replace(endpointFixture))
+	store, err := storage.Create(root, storage.Meta{Hat: "example", BusOrigin: testOrigin}, Families(), first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return root, keyPath
+}
+
+func TestRunRejectsUnsafeRestoredControllerFiles(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fixture uses Unix modes and symlinks")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	for _, kind := range []string{"root mode", "root link", "root ancestor link", "database mode", "database link", "key mode", "key link"} {
+		t.Run(kind, func(t *testing.T) {
+			root, key := controllerFixture(t, nil)
+			db := filepath.Join(root, "store.db")
+			var err error
+			switch kind {
+			case "root mode":
+				err = os.Chmod(root, 0755)
+			case "root link", "root ancestor link":
+				alias := filepath.Join(t.TempDir(), "alias")
+				if kind == "root ancestor link" {
+					err = os.Symlink(filepath.Dir(root), alias)
+					root = filepath.Join(alias, filepath.Base(root))
+				} else {
+					err = os.Symlink(root, alias)
+					root = alias
+				}
+			case "database mode":
+				err = os.Chmod(db, 0660)
+			case "key mode":
+				err = os.Chmod(key, 0644)
+			case "database link", "key link":
+				target := db
+				if kind == "key link" {
+					target = key
+				}
+				moved := target + ".original"
+				if err = os.Rename(target, moved); err == nil {
+					err = os.Symlink(moved, target)
+				}
+			}
+			if err != nil {
+				t.Fatal("failed to prepare unsafe fixture")
+			}
+			if err := Run(ctx, Config{Root: root}); err == nil {
+				t.Fatal("controller accepted unsafe location")
+			}
+		})
+	}
+}
+
+func TestRunPublishesMissedAlertAfterRestartFloor(t *testing.T) {
+	restart := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	deadline := restart.Add(-time.Minute)
+	agent, err := contract.NewID('a')
+	if err != nil {
+		t.Fatal(err)
+	}
+	requestID, err := contract.NewID('m')
+	if err != nil {
+		t.Fatal(err)
+	}
+	deliveryID, err := contract.NewID('d')
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, _ := controllerFixture(t, func(store *storage.Store, tx *storage.Tx) error {
+		lead := seedGateSession(t, tx, store.Owner("membership"), deadline.Add(-time.Second), agent,
+			"lead-conversation", "idle", core.RuleSessionLease)
+		bucket := store.Owner("messaging").In(tx)
+		if err := bucket.PutRecord("messages", []any{uint64(1)}, map[string]any{
+			"id": requestID, "sequence": 1, "conversation": "example-project", "kind": "request",
+			"sender": core.MessageSender{Kind: "session", Agent: agent, Session: lead, Role: "lead"},
+			"to":     []string{lead}, "recipients": []string{lead}, "subject": nil, "body": "Example work.",
+			"reply_to": nil, "outcome": nil, "work_ref": nil, "alert": nil, "intent_sha256": nil,
+		}); err != nil {
+			return err
+		}
+		if err := bucket.PutRecord("deliveries", []any{deliveryID}, map[string]any{
+			"id": deliveryID, "message": map[string]any{"id": requestID, "sequence": 1}, "recipient": lead,
+			"consumption": "pending", "handover": "not_handed", "effect_key": strings.Repeat("0", 64),
+			"claim": nil, "claim_epoch": 0, "handover_lease": nil, "handover_epoch": 0, "evidence": []any{}, "external_effect": nil,
+		}); err != nil {
+			return err
+		}
+		if err := bucket.PutRecord("obligations", []any{requestID, lead}, map[string]any{
+			"id": "example-obligation", "request": requestID, "assignee": lead, "requester": lead,
+			"state": "open", "delivery": deliveryID, "cancel_requested": false, "reply": nil,
+		}); err != nil {
+			return err
+		}
+		return bucket.PutIndex("deadlines", []any{uint64(deadline.UnixMilli()), core.RuleNotBegun, deliveryID}, nil)
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	for range 2 {
+		if err := Run(ctx, Config{Root: root, Clock: fixedClock(restart)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	store, err := storage.Open(root, Families(), storage.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	alerts, messages := store.Owner("manager"), store.Owner("messaging")
+	if err := store.View(func(tx *storage.Tx) error {
+		raw, _, err := alerts.In(tx).Get("alerts", []any{core.RuleNotBegun, deliveryID, uint64(1)})
+		if err != nil {
+			return err
+		}
+		if len(raw) == 0 || strings.Contains(string(raw), `"message":null`) {
+			t.Fatal("the missed alert has no message after the floor")
+		}
+		count := 0
+		err = messages.In(tx).Scan("messages", nil, func([]any, []byte) error { count++; return nil })
+		if err == nil && count != 2 {
+			t.Fatalf("expected one alert message after two restarts, got %d total messages", count)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
 	}
 }

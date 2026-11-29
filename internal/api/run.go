@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"crypto/tls"
 	"errors"
 	"io/fs"
 	"net"
@@ -20,7 +19,19 @@ func Run(ctx context.Context, cfg Config) error {
 	if cfg.Root == "" {
 		return contract.Refuse(contract.CodeUsageInvalid)
 	}
-	ep, err := readEndpoint(cfg.Root)
+	root, err := openControllerRoot(cfg.Root)
+	if errors.Is(err, fs.ErrNotExist) {
+		return rootNotFound(cfg.Root)
+	}
+	if err != nil {
+		return errors.New("cannot open owner-only controller root")
+	}
+	defer root.Close()
+	ep, err := readEndpoint(root.Name())
+	var refusal *contract.Refusal
+	if errors.As(err, &refusal) && refusal.Code == contract.CodeRootNotFound {
+		return rootNotFound(cfg.Root)
+	}
 	if err != nil {
 		return err
 	}
@@ -28,7 +39,7 @@ func Run(ctx context.Context, cfg Config) error {
 	if clock == nil {
 		clock = platform.SystemClock{}
 	}
-	store, err := storage.Open(cfg.Root, Families(), storage.Options{})
+	store, err := storage.Open(root.Name(), Families(), storage.Options{OpenFile: controllerDatabase(root)})
 	if errors.Is(err, fs.ErrNotExist) {
 		return rootNotFound(cfg.Root)
 	}
@@ -36,18 +47,18 @@ func Run(ctx context.Context, cfg Config) error {
 		return err
 	}
 	defer store.Close()
+	certificate, err := controllerCertificate(ep)
+	if err != nil {
+		return errors.New("cannot load server TLS key pair")
+	}
 	app := wire(store, clock, ep.Origin, ep.Hat)
-	if err := startup(store, clock, app.Sweeper.CatchUp, app.Membership.RestartFloor); err != nil {
+	if err := startup(store, clock, app.Sweeper.CatchUp, app.Membership.RestartFloor, app.Manager.PublishOpenAlerts); err != nil {
 		return err
 	}
 	if ctx.Err() != nil {
 		return nil
 	}
 
-	certificate, err := tls.LoadX509KeyPair(ep.Certificate, ep.PrivateKey)
-	if err != nil {
-		return errors.New("cannot load server TLS key pair")
-	}
 	address := ep.Listen
 	if cfg.Listen != "" {
 		address = cfg.Listen
@@ -63,15 +74,16 @@ func Run(ctx context.Context, cfg Config) error {
 
 type startupRule func(*storage.Tx, time.Time) error
 
-func startup(store *storage.Store, clock platform.Clock, catchUp, floor startupRule) error {
+func startup(store *storage.Store, clock platform.Clock, rules ...startupRule) error {
 	return store.Update(func(tx *storage.Tx) error {
-		tx.SetNow(clock.Now())
-		restart := tx.Now()
-		if err := catchUp(tx, restart); err != nil {
-			return err
+		restart := clock.Now()
+		for _, rule := range rules {
+			tx.SetNow(restart)
+			if err := rule(tx, restart); err != nil {
+				return err
+			}
 		}
-		tx.SetNow(restart)
-		return floor(tx, restart)
+		return nil
 	})
 }
 

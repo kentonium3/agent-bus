@@ -82,3 +82,15 @@ func (b *Bucket) scan(family string, bound []any, through bool, fn func([]any, [
 		return true, fn(parts, value)
 	})
 }
+
+// LastKey returns the highest encoded key in the family, or nil if empty.
+func (b *Bucket) LastKey(family string) ([]any, error) {
+	if _, err := b.family(family); err != nil {
+		return nil, err
+	}
+	key, err := b.tx.engine.LastKey(b.owner.name, family)
+	if err != nil || key == nil {
+		return nil, err
+	}
+	return keylayout.Decode(b.owner.name, family, key)
+}

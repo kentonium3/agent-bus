@@ -10,10 +10,19 @@ import (
 
 var errReadOnly = errors.New("storage transaction is not writable")
 
+// RollbackThen discards the current update and runs a fresh one before releasing the writer lock.
+type RollbackThen func(*Tx) error
+
+func (RollbackThen) Error() string { return "replace rolled-back storage update" }
+
 func (s *Store) Update(fn func(*Tx) error) error {
 	s.writerMu.Lock()
 	defer s.writerMu.Unlock()
-	return s.transact(true, fn)
+	err := s.transact(true, fn)
+	if next, ok := err.(RollbackThen); ok {
+		return s.transact(true, next)
+	}
+	return err
 }
 
 func (s *Store) View(fn func(*Tx) error) error { return s.transact(false, fn) }

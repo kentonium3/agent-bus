@@ -12,7 +12,8 @@ import (
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
-	"github.com/kentonium3/agent-bus/internal/platform"
+	"github.com/kentonium3/agent-bus/internal/governance"
+	"github.com/kentonium3/agent-bus/internal/membership"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
@@ -77,9 +78,15 @@ func TestRetryInOneTransaction(t *testing.T) {
 
 func TestMembershipRetryScope(t *testing.T) {
 	store := tempStore(t, Families(), nil)
-	app := wire(store, platform.SystemClock{}, testOrigin, "example")
+	clock := fixedClock(time.Now())
+	owner := store.Owner("membership")
+	members := membership.New(owner, clock, membership.Deps{
+		Origin: testOrigin, Hat: "example", Policies: governance.New(store.Owner("governance"), clock, governance.Deps{}),
+	})
+	members.SetCredentials(wireIdentity(store, clock, members))
+	app := &components{Ops: members.Ops(), SessionGate: members}
 	base := op.Principal{Kind: op.Base, AgentID: "a-00000000000000000000000001", CredentialID: "c-" + id26(1)}
-	gone := op.Principal{Kind: op.Session, AgentID: base.AgentID, CredentialID: "c-" + id26(2), SessionID: "s-00000000000000000000000001"}
+	gone := op.Principal{Kind: op.Session, AgentID: base.AgentID, CredentialID: "c-" + id26(2)}
 	other := op.Principal{Kind: op.Base, AgentID: "a-00000000000000000000000002", CredentialID: "c-" + id26(3)}
 	app.Authenticator = &fakeAuthenticator{LookupFunc: func(_ *storage.Tx, _ op.BearerKind, bearer string) (op.Principal, error) {
 		switch bearer {
@@ -93,8 +100,7 @@ func TestMembershipRetryScope(t *testing.T) {
 			return op.Principal{}, contract.Refuse(contract.CodeUnauthenticated)
 		}
 	}}
-	app.SessionGate = &fakeSessionGate{StateFunc: func(*storage.Tx, string) (string, bool, error) { return "gone", true, nil }}
-	h := testHandler(store, app)
+	h := newHandler(store, testOrigin, clock, app)
 	post := func(path, body, bearer string) *http.Request {
 		req := request("POST", path, body, bearer)
 		req.Header.Set("Idempotency-Key", exampleKey)
@@ -103,13 +109,20 @@ func TestMembershipRetryScope(t *testing.T) {
 	const joinPath = "/v1/session/join"
 	const ackPath = "/v1/governance/acknowledge"
 	const digest = "0000000000000000000000000000000000000000000000000000000000000001"
-	joinBody := `{"schema_version":1,"conversation_ref":"example-conversation","bearer_sha256":"` + digest + `"}`
+	joinBody := `{"schema_version":1,"conversation_ref":"example-conversation","project":"example-project","role":"lead","bearer_sha256":"` + digest + `"}`
 	first := respond(h, post(joinPath, joinBody, base.CredentialID))
 	var joined struct {
 		Data struct{ Intent core.IntentView }
 	}
 	if err := json.Unmarshal(first.Body.Bytes(), &joined); err != nil || first.Code != 200 || joined.Data.Intent.ID == "" {
 		t.Fatalf("initial join: %d %s (%v)", first.Code, first.Body, err)
+	}
+	if err := store.Update(func(tx *storage.Tx) error {
+		gone.SessionID = seedGateSession(t, tx, owner, clock.Now().Add(time.Hour),
+			base.AgentID, "example-conversation", "gone", core.RuleRetirement)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
 	}
 	for _, tc := range []struct {
 		body, bearer string

@@ -22,7 +22,7 @@ type reply struct {
 
 func (h *handler) snapshot(ctx context.Context, operation op.Op, input requestInput, scanning bool) (reply, error) {
 	var out reply
-	var tx *storage.Tx
+	var tx, expiredTx *storage.Tx
 	run := h.store.Update
 	if operation.Bearers == 0 {
 		run = h.store.View
@@ -59,6 +59,12 @@ func (h *handler) snapshot(ctx context.Context, operation op.Op, input requestIn
 			wait = operation.Wait(call)
 		}
 		result, status, err := h.invoke(operation, call, input.retryKeys)
+		if fallback, ok := err.(storage.RollbackThen); ok {
+			return storage.RollbackThen(func(fresh *storage.Tx) error {
+				expiredTx = fresh
+				return fallback(fresh)
+			})
+		}
 		if err != nil {
 			return err
 		}
@@ -91,6 +97,9 @@ func (h *handler) snapshot(ctx context.Context, operation op.Op, input requestIn
 		out.body = contract.Envelope(operation.Name, result)
 		return nil
 	})
+	if expiredTx != nil {
+		tx = expiredTx
+	}
 	if tx != nil && tx.Wrote() && h.app.Notifier != nil {
 		h.app.Notifier.Broadcast()
 	}
@@ -136,11 +145,32 @@ func (h *handler) authorize(operation op.Op, call *op.Call, headers []string, re
 	call.Principal = p
 	change := commandChange(operation.Name, p)
 	call.Tx.Change(change)
-	if p.Kind != op.Session || join {
+	if p.Kind != op.Session {
 		return nil
 	}
-	if _, err := h.app.SessionGate.Authorize(call.Tx, p.SessionID, call.Now); err != nil {
+	view, err := h.app.SessionGate.Authorize(call.Tx, p.SessionID, call.Now)
+	if join {
+		// Only gone sessions reach this check. Authorization applies due retirement.
+		var refusal *contract.Refusal
+		if errors.As(err, &refusal) {
+			switch refusal.Code {
+			case contract.CodeSessionExpired:
+				return nil
+			case contract.CodeNotMember:
+				return forbidden("base").Committing()
+			}
+		}
 		return err
+	}
+	if err != nil {
+		return err
+	}
+	if operation.Method == http.MethodPost && view.LeaseDeadline != "" {
+		deadline, err := contract.ParseTime(view.LeaseDeadline)
+		if err != nil {
+			return err
+		}
+		call.RenewalTime = h.writeRenewalTime(call, deadline)
 	}
 	call.Tx.SetNow(call.Now)
 	call.Tx.Change(change)
