@@ -157,7 +157,7 @@
     },
     "WP05": {
       "actor": "codex",
-      "agent": null,
+      "agent": "codex:gpt-6.2-sol",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
@@ -167,7 +167,8 @@
       "last_transition_at": "2026-11-29T10:03:56.092779+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Join flow, acknowledge guards, mint, rejoin, intent deadline; 760 prod lines; vet/gofmt/go test ./... exit 0 (loopback outside sandbox)"
+        "Join flow, acknowledge guards, mint, rejoin, intent deadline; 760 prod lines; vet/gofmt/go test ./... exit 0 (loopback outside sandbox)",
+        "CR-6 fix: command maxLength 400, freeze.md rows, max-length tests; vet/test/validate exit 0"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
