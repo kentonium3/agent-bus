@@ -2,14 +2,18 @@
 package processlog
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
+
+const ReapDelay = 500 * time.Millisecond
 
 type Record struct {
 	Kind         string `json:"kind"`
@@ -17,6 +21,19 @@ type Record struct {
 	PID          int    `json:"pid"`
 	Start        int64  `json:"start_ns"`
 	Exit         int64  `json:"exit_ns"`
+}
+
+// Running checks whether a Linux process has yet to exit, including sleeping
+// processes and excluding zombies. An unreadable status is not evidence of life.
+func Running(pid int) bool {
+	stat, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "stat"))
+	// The command name can contain spaces and parentheses.
+	end := bytes.LastIndexByte(stat, ')')
+	if err != nil || end < 0 || end+2 >= len(stat) {
+		return false
+	}
+	state := stat[end+2]
+	return state != 'Z' && state != 'X' && state != 'x'
 }
 
 // BesideExecutable resolves a build-time path, which may be relocatable so the

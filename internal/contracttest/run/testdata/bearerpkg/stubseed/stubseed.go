@@ -12,6 +12,10 @@ const (
 	Base    = "synthetic-worker-base"
 )
 
+func Fingerprint(bearer string) string {
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(bearer)))
+}
+
 // Session returns a synthetic value derived from the stub's randomly minted
 // session ID. The tests can check for leaks even when a control discards it.
 func Session(id string, incarnation int) string {
