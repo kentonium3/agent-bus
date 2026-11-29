@@ -1,20 +1,26 @@
 package main
 
 import (
-	"fmt"
 	"io"
 	"os"
+
+	_ "github.com/kentonium3/agent-bus/internal/api" // Controller wiring is linked before dispatch lands.
+	"github.com/kentonium3/agent-bus/internal/cli"
+	"github.com/kentonium3/agent-bus/internal/wake"
 )
 
+type entryPoint func([]string, io.Reader, io.Writer, io.Writer) int
+
+// commandMain is replaced by the local-operation dispatcher when WP11 lands.
+var commandMain entryPoint = cli.Main
+
 func main() {
-	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr, commandMain, wake.Main))
 }
 
-func run(args []string, stdout, stderr io.Writer) int {
-	if len(args) != 1 || args[0] != "version" {
-		fmt.Fprintln(stderr, "usage: agent-bus version")
-		return 2
+func run(args []string, stdin io.Reader, stdout, stderr io.Writer, command, attach entryPoint) int {
+	if len(args) > 0 && args[0] == "attach" {
+		return attach(args, stdin, stdout, stderr)
 	}
-	fmt.Fprintln(stdout, `{"ok":true,"data":{"version":"0.0.0-dev"}}`)
-	return 0
+	return command(args, stdin, stdout, stderr)
 }

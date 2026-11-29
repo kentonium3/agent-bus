@@ -268,7 +268,9 @@ reservation and leaves its retry key free. An uncertain result makes no
 domain changes. A refusal transaction can commit
 the request-time lease expiry and retirement transitions due under
 [Expiry, rules and timing](#expiry-rules-and-timing), with their deadline
-updates and any resulting claim stalls. It can also return a join intent to
+updates and any resulting claim stalls. Those transitions include the stall
+alerts that their claim stalls raise under [Stall alerts](#stall-alerts). It can
+also return a join intent to
 `available` when `governance.acknowledge` refuses with `choice_required`
 because the slot filled. It writes no other domain changes.
 
@@ -471,7 +473,9 @@ left to the caller (WP17 D6-L-01).
    (a join for that scope returns the intent with its `policy`, step 5),
    approver `agent`; then the acknowledge choice, numbered 2. An agent is
    never asked to acknowledge a policy it was not shown.
-3. The conversation already has a live session (any scope): `state_conflict`.
+3. The conversation already has a live session (any scope): `state_conflict`,
+   with `next_step.command` set to `agent-bus session leave --conversation <C>`,
+   using the request’s conversation reference.
 4. The conversation has a `gone` session for that scope: **rejoin with
    continuity** is allowed only when the request is authenticated by that gone
    session's own bearer (every slice-1 session is native; sessions a later

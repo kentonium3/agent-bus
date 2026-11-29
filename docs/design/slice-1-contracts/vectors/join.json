@@ -1834,7 +1834,7 @@
               "data": null,
               "next_step": {
                 "text": "Read the current state, decide, and send a new request.",
-                "command": null
+                "command": "agent-bus session leave --conversation example-conv-worker"
               },
               "warnings": [],
               "exclusions": []
@@ -2452,7 +2452,7 @@
               "data": null,
               "next_step": {
                 "text": "Read the current state, decide, and send a new request.",
-                "command": null
+                "command": "agent-bus session leave --conversation example-conv-worker"
               },
               "warnings": [],
               "exclusions": []
@@ -4333,7 +4333,7 @@
               "data": null,
               "next_step": {
                 "text": "Read the current state, decide, and send a new request.",
-                "command": null
+                "command": "agent-bus session leave --conversation example-conv-shared"
               },
               "warnings": [],
               "exclusions": []
