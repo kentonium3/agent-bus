@@ -65,7 +65,8 @@
       "last_transition_at": "2026-11-29T22:42:31.561829+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Five schemas, 25 status and 4 log vectors; ago: subst draws 4 check-8 warnings (validator gap)"
+        "Five schemas, 25 status and 4 log vectors; ago: subst draws 4 check-8 warnings (validator gap)",
+        "Review passed (Claude Sonnet 5.5, 2026-11-29): 25 stat + 4 log ids match frozen index; page 401/403/200 operator-only; states fresh/failing/stale/unknown in schema; log line registered enums with unregistered token; validate exit 0 (4 known check-8 warnings), slice-1 validate exit 0, gates tests ok, hygiene clean."
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
