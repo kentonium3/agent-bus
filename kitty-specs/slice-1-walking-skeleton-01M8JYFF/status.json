@@ -153,7 +153,7 @@
     },
     "WP06": {
       "actor": "codex",
-      "agent": "codex:gpt-6.2-sol",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
@@ -162,6 +162,9 @@
       "last_event_id": "01M8KB0YNX6N9PC0D00Z1Q41HE",
       "last_transition_at": "2026-11-29T09:43:49.693787+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "Membership sessions, expiry, restart floor built; go vet/gofmt/go test ./... exit 0 (outside sandbox), windows build 0; membership 1063/3200 lines"
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 44472,
