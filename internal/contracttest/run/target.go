@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/url"
@@ -24,12 +25,13 @@ func (x *executor) setupTarget(opts Options) (func(), error) {
 	put := func(key, value string) { seeds[key] = match.Value{V: value} }
 	for name, file := range map[string]string{
 		"root": "root", "missing.root": "missing", "loose.root": "loose",
-		"workspace.dir": "workspace", "provider.program": "provider",
+		"workspace.dir":  "workspace",
 		"worker.keyfile": "worker-key", "worker.keyfile2": "worker-key2",
 		"worker4.regfile": "worker4-registration",
 	} {
 		put(name, filepath.Join(x.tmp, file))
 	}
+	put("provider.program", x.providerPath())
 	if err := x.workspace.Mkdir("workspace", 0700); err != nil {
 		return nil, errors.New("cannot create workspace directory")
 	}
@@ -44,10 +46,11 @@ func (x *executor) setupTarget(opts Options) (func(), error) {
 		put("server.listen", u.Host)
 	}
 	// Hold the reservations together until the relay has its own listener.
+	managed := x.cli != ""
 	for _, name := range addresses {
-		reservation, err := net.Listen("tcp", net.JoinHostPort(host, "0"))
+		reservation, err := listenTarget(net.JoinHostPort(host, "0"), managed)
 		if err != nil {
-			return nil, errors.New("cannot reserve target ports")
+			return nil, fmt.Errorf("cannot reserve target ports: %w", err)
 		}
 		defer reservation.Close()
 		_, port, _ := net.SplitHostPort(reservation.Addr().String())
@@ -57,9 +60,9 @@ func (x *executor) setupTarget(opts Options) (func(), error) {
 	if preset, ok := opts.Preset["relay.connect"].V.(string); ok {
 		relayAddr = preset
 	}
-	listener, err := net.Listen("tcp", relayAddr)
+	listener, err := listenTarget(relayAddr, managed)
 	if err != nil {
-		return nil, errors.New("cannot listen for relay connections")
+		return nil, fmt.Errorf("cannot listen for relay connections: %w", err)
 	}
 	_, port, _ := net.SplitHostPort(listener.Addr().String())
 	put("relay.connect", net.JoinHostPort(host, port))
@@ -92,7 +95,28 @@ func (x *executor) setupTarget(opts Options) (func(), error) {
 		seeds[name] = value
 	}
 	x.vars.seed(seeds)
+	if managed {
+		x.startManagedRelay(listener)
+		// The managed relay is cleaned up through the part registry. The
+		// returned hook keeps the runner's server and HTTP teardown active.
+		return func() {}, nil
+	}
 	return startRelay(listener, x.vars.storedString("server.listen")), nil
+}
+
+func listenTarget(addr string, managed bool) (net.Listener, error) {
+	listener, err := net.Listen("tcp", addr)
+	if err != nil {
+		return nil, errors.New("TCP listen failed")
+	}
+	if managed {
+		tcp, ok := listener.Addr().(*net.TCPAddr)
+		if !ok || !tcp.IP.IsLoopback() {
+			_ = listener.Close()
+			return nil, errors.New("managed listener must bind to loopback")
+		}
+	}
+	return listener, nil
 }
 
 func startRelay(listener net.Listener, upstream string) func() {

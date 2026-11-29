@@ -215,7 +215,7 @@
               "exclusions": []
             }
           },
-          "note": "The CLI sends no proof. Skipping the proof-file precheck avoids a local credential_missing and lets the server's unsupported refusal reach the caller (R2-5)."
+          "note": "The CLI sends `launch_id` without `launch_proof`, so the server's `unsupported` refusal reaches the caller unchanged (exit 2), as required by the CLI contract in surfaces.md (R2-5)."
         }
       ]
     }

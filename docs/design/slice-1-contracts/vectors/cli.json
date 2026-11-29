@@ -5465,7 +5465,8 @@
           "harness": {
             "action": "relay_assert",
             "args": {
-              "requests": 0
+              "requests": 0,
+              "connections": 0
             }
           }
         }

@@ -1,0 +1,336 @@
+work_packages:
+  - id: WP01
+    title: "Harness action registry"
+    dependencies: []
+    owned_files:
+      - "internal/contracttest/run/registry.go"
+      - "internal/contracttest/run/registry_test.go"
+      - "internal/contracttest/run/harness.go"
+      - "internal/contracttest/run/preflight.go"
+      - "internal/contracttest/run/run.go"
+      - "internal/contracttest/run/env.go"
+      - "internal/contracttest/run/preflight_test.go"
+      - "internal/contracttest/run/selftest_test.go"
+      - "internal/contracttest/run/testdata/pkg/**"
+      - "cmd/contract-test/run_test.go"
+    requirement_refs:
+      - FR-008
+      - C-001
+    plan_concern_refs:
+      - IC-01
+    subtasks:
+      - T001
+      - T002
+      - T003
+      - T004
+      - T005
+      - T006
+    prompt_file: "tasks/WP01-harness-action-registry.md"
+    agent_profile: "implementer-ivan"
+    role: "implementer"
+    agent: "codex"
+    model: "gpt-6.2-sol"
+
+  - id: WP02
+    title: "Fault-injecting relay"
+    dependencies:
+      - WP01
+    owned_files:
+      - "internal/contracttest/run/relay.go"
+      - "internal/contracttest/run/relay_test.go"
+      - "internal/contracttest/run/target.go"
+      - "internal/contracttest/run/cli.go"
+      - "internal/contracttest/run/testdata/relaypkg/**"
+    requirement_refs:
+      - FR-001
+      - FR-002
+      - FR-009
+      - NFR-002
+    plan_concern_refs:
+      - IC-02
+    subtasks:
+      - T007
+      - T008
+      - T009
+      - T010
+      - T011
+      - T012
+    prompt_file: "tasks/WP02-fault-injecting-relay.md"
+    agent_profile: "implementer-ivan"
+    role: "implementer"
+    agent: "codex"
+    model: "gpt-6.2-sol"
+
+  - id: WP03
+    title: "CONNECT proxy"
+    dependencies:
+      - WP01
+    owned_files:
+      - "internal/contracttest/run/proxy.go"
+      - "internal/contracttest/run/proxy_test.go"
+      - "internal/contracttest/run/testdata/proxypkg/**"
+    requirement_refs:
+      - FR-003
+      - FR-009
+    plan_concern_refs:
+      - IC-02
+    subtasks:
+      - T013
+      - T014
+      - T015
+    prompt_file: "tasks/WP03-connect-proxy.md"
+    agent_profile: "implementer-ivan"
+    role: "implementer"
+    agent: "codex"
+    model: "gpt-6.2-sol"
+
+  - id: WP04
+    title: "Fake provider program and attach lifecycle"
+    dependencies:
+      - WP01
+    owned_files:
+      - "internal/contracttest/fakeprovider/**"
+      - "internal/contracttest/run/provider.go"
+      - "internal/contracttest/run/provider_test.go"
+      - "internal/contracttest/run/files.go"
+      - "internal/contracttest/run/testdata/providerpkg/**"
+      - "cmd/contract-test/main.go"
+      - "docs/design/slice-1-contracts/schemas/vector.schema.json"
+      - "docs/design/slice-1-contracts/vectors/cli-recovery.json"
+    requirement_refs:
+      - FR-004
+      - FR-009
+      - FR-016
+      - NFR-002
+    plan_concern_refs:
+      - IC-03
+    subtasks:
+      - T016
+      - T017
+      - T018
+      - T019
+      - T020
+      - T021
+      - T022
+      - T023
+    prompt_file: "tasks/WP04-fake-provider-and-attach.md"
+    agent_profile: "implementer-ivan"
+    role: "implementer"
+    agent: "codex"
+    model: "gpt-6.2-sol"
+
+  - id: WP05
+    title: "Provider double"
+    dependencies:
+      - WP01
+    owned_files:
+      - "internal/contracttest/run/double.go"
+      - "internal/contracttest/run/double_test.go"
+      - "internal/contracttest/run/testdata/doublepkg/**"
+    requirement_refs:
+      - FR-005
+      - FR-009
+    plan_concern_refs:
+      - IC-03
+    subtasks:
+      - T024
+      - T025
+      - T026
+    prompt_file: "tasks/WP05-provider-double.md"
+    agent_profile: "implementer-ivan"
+    role: "implementer"
+    agent: "codex"
+    model: "gpt-6.2-sol"
+
+  - id: WP06
+    title: "Stopped-store access"
+    dependencies:
+      - WP01
+    owned_files:
+      - "internal/contracttest/run/store.go"
+      - "internal/contracttest/run/storeseam.go"
+      - "internal/contracttest/run/storeseam_bbolt.go"
+      - "internal/contracttest/run/store_test.go"
+      - "internal/contracttest/run/testdata/storepkg/**"
+    requirement_refs:
+      - FR-006
+      - FR-009
+      - C-002
+      - NFR-005
+    plan_concern_refs:
+      - IC-04
+    subtasks:
+      - T027
+      - T028
+      - T029
+      - T030
+      - T031
+      - T032
+    prompt_file: "tasks/WP06-stopped-store-access.md"
+    agent_profile: "implementer-ivan"
+    role: "implementer"
+    agent: "codex"
+    model: "gpt-6.2-sol"
+
+  - id: WP07
+    title: "C17 envelope and catalogue checks"
+    dependencies: []
+    owned_files:
+      - "docs/design/slice-1-contracts/schemas/envelope.schema.json"
+      - "internal/contracttest/validate/semantic.go"
+      - "internal/contracttest/validate/transport.go"
+      - "internal/contracttest/validate/validate_test.go"
+      - "internal/contracttest/validate/testdata/base/**"
+    requirement_refs:
+      - FR-011
+      - FR-012
+      - FR-013
+      - C-003
+      - SC-003
+    plan_concern_refs:
+      - IC-05
+    subtasks:
+      - T033
+      - T034
+      - T035
+      - T036
+      - T037
+    prompt_file: "tasks/WP07-c17-envelope-checks.md"
+    agent_profile: "implementer-ivan"
+    role: "implementer"
+    agent: "codex"
+    model: "gpt-6.2-sol"
+
+  - id: WP08
+    title: "C15 frozen ids and notes N2, N3, N5"
+    dependencies:
+      - WP07
+    owned_files:
+      - "internal/contracttest/gates/testdata/frozen-vector-ids.txt"
+      - "internal/contracttest/gates/frozen_ids_test.go"
+      - "docs/design/slice-1-contracts/README.md"
+      - "docs/design/slice-1-contracts/freeze.md"
+      - "docs/design/slice-1-contracts/vectors/cli-join.json"
+    requirement_refs:
+      - FR-014
+      - FR-015
+      - FR-016
+      - FR-017
+      - SC-004
+      - SC-005
+    plan_concern_refs:
+      - IC-05
+    subtasks:
+      - T038
+      - T039
+      - T040
+      - T041
+      - T042
+      - T043
+    prompt_file: "tasks/WP08-c15-frozen-ids-and-notes.md"
+    agent_profile: "implementer-ivan"
+    role: "implementer"
+    agent: "codex"
+    model: "gpt-6.2-sol"
+
+  - id: WP09
+    title: "Stub server, HTTP client and heartbeat self-tests"
+    dependencies:
+      - WP01
+    owned_files:
+      - "internal/contracttest/run/testdata/stubtarget/main.go"
+      - "internal/contracttest/run/testdata/stubtarget/server.go"
+      - "internal/contracttest/run/testdata/stubtarget/install.go"
+      - "internal/contracttest/run/testdata/stubtarget/store.go"
+      - "internal/contracttest/run/testdata/stubtarget/hooks.go"
+      - "internal/contracttest/run/stub_test.go"
+      - "internal/contracttest/run/http.go"
+      - "internal/contracttest/run/heartbeat.go"
+      - "internal/contracttest/run/http_selftest_test.go"
+    requirement_refs:
+      - FR-007
+      - FR-009
+      - FR-010
+      - C-004
+    plan_concern_refs:
+      - IC-06
+    subtasks:
+      - T044
+      - T045
+      - T046
+      - T047
+      - T048
+      - T049
+    prompt_file: "tasks/WP09-stub-server-and-self-tests.md"
+    agent_profile: "implementer-ivan"
+    role: "implementer"
+    agent: "codex"
+    model: "gpt-6.2-sol"
+
+  - id: WP10
+    title: "Integration and conformance count"
+    dependencies:
+      - WP02
+      - WP03
+      - WP04
+      - WP05
+      - WP06
+      - WP09
+    owned_files:
+      - "internal/contracttest/run/conformance_test.go"
+      - "internal/contracttest/run/leak_selftest_test.go"
+      - "internal/contracttest/run/redact_selftest_test.go"
+      - "internal/contracttest/run/testdata/twopartpkg/**"
+      - "internal/contracttest/run/testdata/stubtarget/attach.go"
+      - "internal/contracttest/run/doc.go"
+    requirement_refs:
+      - FR-008
+      - FR-009
+      - SC-001
+      - SC-002
+      - NFR-001
+      - NFR-002
+      - NFR-003
+      - NFR-004
+      - C-005
+      - C-006
+    plan_concern_refs:
+      - IC-06
+    subtasks:
+      - T050
+      - T051
+      - T052
+      - T053
+      - T054
+      - T055
+      - T056
+    prompt_file: "tasks/WP10-integration-and-conformance.md"
+    agent_profile: "implementer-ivan"
+    role: "implementer"
+    agent: "codex"
+    model: "gpt-6.2-sol"
+
+  - id: WP11
+    title: "Shared bearer-store concurrency check"
+    dependencies:
+      - WP01
+      - WP09
+    owned_files:
+      - "internal/contracttest/run/testdata/bearerpkg/**"
+      - "internal/contracttest/run/bearer_selftest_test.go"
+      - "internal/contracttest/run/testdata/stubtarget/bearers.go"
+    requirement_refs:
+      - FR-009
+      - SC-006
+    plan_concern_refs:
+      - IC-06
+    subtasks:
+      - T057
+      - T058
+      - T059
+      - T060
+    prompt_file: "tasks/WP11-bearer-store-concurrency.md"
+    agent_profile: "implementer-ivan"
+    role: "implementer"
+    agent: "codex"
+    model: "gpt-6.2-sol"

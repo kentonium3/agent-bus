@@ -46,6 +46,7 @@ func TestNegativeControls(t *testing.T) {
 		{"bad expected envelope", suiteFile, `"operation": "example"`, `"operation": "different"`, "4", "/vectors/0/steps/0/expect/body/operation", "schema validation failed"},
 		{"wrong status", suiteFile, `"status": "ok"`, `"status": "refused"`, "6", "/vectors/0/steps/0/expect/body/status", `code "ok": status "refused" != catalogue "ok"`},
 		{"wrong HTTP status", suiteFile, `"status": 201`, `"status": 404`, "6", "/vectors/0/steps/0/expect/status", "HTTP status"},
+		{"transport ok status", suiteFile, `"status": 201`, `"status": 200`, "6", "/vectors/0/steps/0/expect/status", "Transport table 201"},
 		{"wrong message", suiteFile, `"message": "Found."`, `"message": "Mismatch."`, "6", "/vectors/0/steps/0/expect/body/message", "message differs"},
 		{"wrong warning", suiteFile, `"message": "Example warning."`, `"message": "Mismatch."`, "6", "/vectors/0/steps/0/expect/body/warnings/0/message", "message differs"},
 		{"wrong next step", suiteFile, "Check the name.", "Choose one.", "6", "/vectors/1/steps/0/expect/body/next_step/text", "next_step text differs"},
@@ -119,6 +120,32 @@ func TestVariableReferences(t *testing.T) {
 	requireFinding(t, validateDir(dir, Options{}), "8", "/steps/2/harness/args/not_contains_vars/0", "variable used before it is defined")
 }
 
+func TestHarnessNonceVariableReferences(t *testing.T) {
+	for _, tc := range []struct {
+		name, action, args, field, undefined string
+	}{
+		{"read attempt before binding", "read_attempt", `"actor":"worker","into":"attempt","channel_nonce":"launch.nonce"`, "channel_nonce", "attempt"},
+		{"read attempt with empty into", "read_attempt", `"actor":"worker","into":"","channel_nonce":"launch.nonce"`, "channel_nonce", "undefined"},
+		{"channel candidate", "channel_candidate_assert", `"actor":"worker","conversation":"example","nonce":"launch.nonce"`, "nonce", "undefined"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := copyBase(t)
+			const fixture = "vectors/fixtures/root.json"
+			writeTestFile(t, dir, fixture, fmt.Sprintf(`{"fixture":"root","steps":[
+				{"harness":{"action":"fake_provider","args":{"into":"launch"}}},
+				{"harness":{"action":"channel_candidate_assert","args":{"actor":"worker","conversation":"example","absent":true}}},
+				{"harness":{"action":%q,"args":{%s}}},
+				{"harness":{"action":"set_time","args":{"into":"example.time"}}}
+			]}`, tc.action, tc.args))
+			if report := validateDir(dir, Options{}); len(report.Errors) != 0 {
+				t.Fatalf("expected all variables to resolve: %v", report.Errors)
+			}
+			replaceIn(t, dir, fixture, `"launch.nonce"`, fmt.Sprintf("%q", tc.undefined))
+			requireFinding(t, validateDir(dir, Options{}), "8", "/steps/2/harness/args/"+tc.field, "variable used before it is defined")
+		})
+	}
+}
+
 func TestCoverageCLIPairing(t *testing.T) {
 	dir := copyBase(t)
 	cliFile := "schemas/cli.schema.json"
@@ -166,14 +193,40 @@ func TestRealPackages(t *testing.T) {
 				t.Fatalf("validation took %v, limit is 30 seconds", elapsed)
 			}
 			t.Logf("found %d errors in %v", len(report.Errors), elapsed)
+			if slice == 1 && len(report.Errors) != 0 {
+				t.Fatalf("slice-1 findings: %v", report.Errors)
+			}
+			if slice == 4 {
+				for _, finding := range report.Errors {
+					if strings.Contains(finding.Message, "Transport") ||
+						strings.HasSuffix(finding.Pointer, "/replayed") ||
+						strings.HasSuffix(finding.Pointer, "/retry_after_seconds") {
+						t.Errorf("unexpected C17 finding: %v", finding)
+					}
+				}
+			}
 		})
 	}
 }
 
 func copyBase(t *testing.T) string {
 	t.Helper()
+	return copyPackage(t, filepath.Join("testdata", "base"))
+}
+
+func sliceDir(t *testing.T, name string) string {
+	t.Helper()
+	root, err := load.FindModuleRoot(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Join(root, "docs", "design", name)
+}
+
+func copyPackage(t *testing.T, src string) string {
+	t.Helper()
 	dir := t.TempDir()
-	if err := os.CopyFS(dir, os.DirFS("testdata/base")); err != nil {
+	if err := os.CopyFS(dir, os.DirFS(src)); err != nil {
 		t.Fatal(err)
 	}
 	return dir
@@ -259,5 +312,237 @@ func TestNestedHarnessStepShape(t *testing.T) {
 			writeTestFile(t, dir, "vectors/fixtures/root.json", `{"fixture":"root","steps":[`+tc.steps+`]}`)
 			requireFinding(t, validateDir(dir, Options{}), "3", tc.pointer, tc.message)
 		})
+	}
+}
+
+func TestC17SeededDefects(t *testing.T) {
+	const file = "vectors/identity.json"
+	for _, tc := range []struct {
+		name, old, replacement, check, pointer, message string
+	}{
+		{"replayed false", `"replayed": true`, `"replayed": false`, "4", "/vectors/1/steps/2/expect/body/replayed", "schema validation failed"},
+		{"retry_after on non-busy", `"replayed": true`, `"replayed": true, "retry_after_seconds": 5`, "4", "/vectors/1/steps/2/expect/body/code", "schema validation failed"},
+		{"ok status 201 as 200", `"status": 201,`, `"status": 200,`, "6", "/vectors/1/steps/0/expect/status", "Transport table 201"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := copyPackage(t, sliceDir(t, "slice-1-contracts"))
+			if report := validateDir(dir, Options{}); len(report.Errors) != 0 {
+				t.Fatalf("unmutated package: %v", report.Errors)
+			}
+			replaceIn(t, dir, file, tc.old, tc.replacement)
+			requireSingleFinding(t, validateDir(dir, Options{}).Errors, file, tc.check, tc.pointer, tc.message)
+		})
+	}
+}
+
+func TestTransportSliceOne(t *testing.T) {
+	root := copyPackage(t, sliceDir(t, "slice-1-contracts"))
+	table, findings := loadTransport(root)
+	if len(findings) != 0 {
+		t.Fatalf("Transport findings: %v", findings)
+	}
+	want := map[string]struct {
+		operation string
+		status    int
+	}{
+		"GET /v1/health/live":             {"health.live", 200},
+		"GET /v1/health/ready":            {"health.ready", 200},
+		"POST /v1/identity/issue":         {"identity.issue", 201},
+		"POST /v1/identity/register":      {"identity.register", 201},
+		"POST /v1/identity/revoke":        {"identity.revoke", 200},
+		"POST /v1/governance/plan":        {"governance.plan", 200},
+		"POST /v1/governance/publish":     {"governance.publish", 200},
+		"POST /v1/project/configure":      {"project.configure", 200},
+		"POST /v1/session/join":           {"session.join", 200},
+		"POST /v1/governance/acknowledge": {"governance.acknowledge", 200},
+		"POST /v1/session/refresh":        {"session.refresh", 200},
+		"POST /v1/session/leave":          {"session.leave", 200},
+		"GET /v1/session/status":          {"session.status", 200},
+		"POST /v1/session/remove":         {"session.remove", 200},
+		"POST /v1/observation/report":     {"observation.report", 200},
+		"POST /v1/message/send":           {"message.send", 201},
+		"POST /v1/message/reply":          {"message.reply", 201},
+		"GET /v1/message/read":            {"message.read", 200},
+		"POST /v1/message/ack":            {"message.ack", 200},
+		"GET /v1/message/plan":            {"message.plan", 200},
+		"GET /v1/message/delivery":        {"message.delivery", 200},
+		"POST /v1/message/reconcile":      {"message.reconcile", 200},
+		"POST /v1/work/assign":            {"work.assign", 201},
+		"POST /v1/work/begin":             {"work.begin", 200},
+		"POST /v1/work/finish":            {"work.finish", 201},
+		"POST /v1/work/cancel":            {"work.cancel", 200},
+		"GET /v1/work/read":               {"work.read", 200},
+		"GET /v1/project/roster":          {"project.roster", 200},
+	}
+	if len(table) != 28 {
+		t.Errorf("got %d Transport rows, want 28", len(table))
+	}
+	for route, expected := range want {
+		row, ok := table[route]
+		if !ok {
+			t.Errorf("missing Transport route %s", route)
+			continue
+		}
+		if row.method+" "+row.path != route || row.operation != expected.operation || row.okStatus != expected.status {
+			t.Errorf("Transport route %s: got %+v, want %+v", route, row, expected)
+		}
+	}
+	for route := range table {
+		if _, ok := want[route]; !ok {
+			t.Errorf("unexpected Transport route %s", route)
+		}
+	}
+}
+
+func TestTransportCoversSliceOneOkSteps(t *testing.T) {
+	root := copyPackage(t, sliceDir(t, "slice-1-contracts"))
+	pkg, findings := load.Load(root)
+	if len(findings) != 0 {
+		t.Fatalf("package findings: %v", findings)
+	}
+	table, findings := loadTransport(root)
+	if len(findings) != 0 || len(table) != 28 {
+		t.Fatalf("got %d Transport rows, want 28; findings: %v", len(table), findings)
+	}
+
+	count := 0
+	seen := make(map[string]bool)
+	checkSteps := func(file string, steps []model.Step, base string) {
+		flat, problems := flatten(file, steps, base, nil)
+		if len(problems) != 0 {
+			t.Fatalf("step findings: %v", problems)
+		}
+		for _, step := range flat {
+			if step.HTTP == nil || expectedBody(step)["code"] != "ok" {
+				continue
+			}
+			count++
+			route := step.HTTP.Method + " " + step.HTTP.Path
+			seen[route] = true
+			if _, ok := table[route]; !ok {
+				t.Errorf("%s %s: no Transport row for %s", file, step.Pointer, route)
+			}
+		}
+	}
+	for _, fixture := range pkg.Fixtures {
+		checkSteps(fixture.File, fixture.Steps, "")
+	}
+	for _, suite := range pkg.Suites {
+		for _, vector := range suite.Vectors {
+			checkSteps(suite.File, vector.Steps, vector.Pointer)
+		}
+	}
+	for route := range table {
+		if !seen[route] {
+			t.Errorf("Transport route %s is unused by code-ok HTTP steps", route)
+		}
+	}
+	if count == 0 {
+		t.Fatal("no code-ok HTTP steps")
+	}
+	t.Logf("found %d code-ok HTTP steps across %d routes", count, len(seen))
+}
+
+func TestTransportTableParsing(t *testing.T) {
+	const file = "surfaces.md"
+	const header = "## Transport\n\n| Operation | Route | `ok` status |\n|---|---|---|\n"
+	const row = "| `example` | `POST /example` | 201 |\n"
+	for _, tc := range []struct {
+		name, contents, pointer, message string
+		wantRows                         int
+	}{
+		{"absent", "", "", "", 0},
+		{"unreadable", "", "", "cannot read Transport table", 0},
+		{"no table", "# Example surfaces\n", "", "", 0},
+		{"empty table", header, "", "", 0},
+		{"reordered", "## Transport\n\n| `ok` status | Route | Operation |\n|---|---|---|\n| 201 | `POST /example` | `example` |\n", "", "", 1},
+		{"deferred heading", "#" + header + row, "", "", 1},
+		{"invalid route", header + "| example | /example | 201 |\n", "line 5", "Transport row: route is not METHOD /path", 0},
+		{"invalid status", header + "| example | POST /example | ok |\n", "line 5", "Transport row: ok status is not an integer", 0},
+		{"duplicate route", header + row + row, "line 6", "Transport row: duplicate route", 1},
+		{"multiple tables", header + row + "\n" + header + "| other | GET /other | 200 |\n", "", "", 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := copyBase(t)
+			path := filepath.Join(dir, file)
+			switch tc.name {
+			case "absent", "unreadable":
+				if err := os.Remove(path); err != nil {
+					t.Fatal(err)
+				}
+				if tc.name == "unreadable" {
+					if err := os.Mkdir(path, 0o755); err != nil {
+						t.Fatal(err)
+					}
+				}
+			default:
+				writeTestFile(t, dir, file, tc.contents)
+			}
+
+			table, findings := loadTransport(dir)
+			if tc.message != "" {
+				requireSingleFinding(t, findings, file, "6", tc.pointer, tc.message)
+			} else if len(findings) != 0 {
+				t.Fatalf("unexpected Transport findings: %v", findings)
+			}
+			if len(table) != tc.wantRows || (table != nil) != strings.Contains(tc.contents, "`ok` status") {
+				t.Fatalf("unexpected Transport table: %v", table)
+			}
+			if tc.wantRows > 0 {
+				want := transportRow{"example", "POST", "/example", 201, 5}
+				if got := table["POST /example"]; got != want {
+					t.Errorf("got %+v, want %+v", got, want)
+				}
+			}
+			if tc.wantRows == 2 {
+				want := transportRow{"other", "GET", "/other", 200, 11}
+				if got := table["GET /other"]; got != want {
+					t.Errorf("got %+v, want %+v", got, want)
+				}
+			}
+		})
+	}
+}
+
+func TestTransportBase(t *testing.T) {
+	const file = "surfaces.md"
+	const pointer = "/vectors/0/steps/0/expect/status"
+	for _, tc := range []struct {
+		name, status, message string
+	}{
+		{"matching route", "200", "Transport table 201"},
+		{"absent table", "200", ""},
+		{"unmatched route", "200", ""},
+		{"outside catalogue", "404", "HTTP status is not allowed by catalogue"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := copyBase(t)
+			replaceIn(t, dir, suiteFile, `"status": 201`, `"status": `+tc.status)
+			switch tc.name {
+			case "absent table":
+				if err := os.Remove(filepath.Join(dir, file)); err != nil {
+					t.Fatal(err)
+				}
+			case "unmatched route":
+				replaceIn(t, dir, file, "POST /example", "POST /other")
+			}
+			report := validateDir(dir, Options{})
+			if tc.message != "" {
+				requireSingleFinding(t, report.Errors, suiteFile, "6", pointer, tc.message)
+			} else if len(report.Errors) != 0 {
+				t.Fatalf("got %d errors, want 0: %v", len(report.Errors), report.Errors)
+			}
+		})
+	}
+}
+
+func requireSingleFinding(t *testing.T, findings []model.Finding, file, check, pointer, message string) {
+	t.Helper()
+	if len(findings) != 1 {
+		t.Fatalf("got %d errors, want 1: %v", len(findings), findings)
+	}
+	got := findings[0]
+	if got.File != file || got.Check != check || got.Pointer != pointer || !strings.Contains(got.Message, message) {
+		t.Fatalf("got %+v, want %s check %s at %s containing %q", got, file, check, pointer, message)
 	}
 }
