@@ -409,7 +409,7 @@
     },
     "WP14": {
       "actor": "codex",
-      "agent": null,
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
@@ -419,7 +419,8 @@
       "last_transition_at": "2026-11-29T23:46:51.433469+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Restore and compact implemented; tests, vet, windows build, size gates green"
+        "Restore and compact implemented; tests, vet, windows build, size gates green",
+        "Round 2: R1-1, R1-2, R1-3 fixed"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
