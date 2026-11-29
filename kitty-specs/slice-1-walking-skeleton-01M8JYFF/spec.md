@@ -11,8 +11,8 @@ the lead's rulings of 2026-11-29 (the sweep-timing seam; no fake terminal in sli
 - **Primary actor.** The operator who runs a bus on its own root and hat, and the two agent
   conversations it serves: one lead and one worker. The contract-test runner, pointed at the built
   binary, is the acceptance actor.
-- **Trigger.** The slice-1 contract package `docs/design/slice-1-contracts/` is frozen (213 vectors,
-  37 catalogue codes plus 5 warning codes, 125 schema files; corrected 2026-11-29 from 144,
+- **Trigger.** The slice-1 contract package `docs/design/slice-1-contracts/` is frozen (214 vectors
+  with CR-5, 213 at freeze; Corrected 2026-11-29 per lead rulings (CR-5, CR-6, CR-7 approved); 37 catalogue codes plus 5 warning codes, 125 schema files; corrected 2026-11-29 from 144,
   post-plan round 1 #17). Nothing implements it yet: `agent-bus` is a
   placeholder that prints a version.
 - **Outcome.** One binary, `agent-bus`, that serves the 28 slice-1 server operations of the
@@ -214,7 +214,7 @@ violation.
 | ID | Title | Constraint | Category | Priority | Status |
 |----|-------|------------|----------|----------|--------|
 | C-001 | Public repository | No machine, host or account names, private repo names, personal paths, emails, session ids, IPs or secrets in any file, WP or PR text. | Regulatory | High | Open |
-| C-002 | Frozen contracts | `docs/design/` is not edited. A needed schema, catalogue or vector change is a numbered change request, and the mission stops for the lead's approval. Approved changes (CR-1 and CR-2, 2026-11-29) are applied by one named WP and recorded in a new freeze.md section. | Technical | High | Open |
+| C-002 | Frozen contracts | `docs/design/` is not edited. A needed schema, catalogue or vector change is a numbered change request, and the mission stops for the lead's approval. Approved changes (CR-1 and CR-2, 2026-11-29) are applied by one named WP and recorded in a new freeze.md section. Corrected 2026-11-29 per lead rulings (CR-5, CR-6, CR-7 approved): CR-5, CR-6 and CR-7 are also taken and recorded in that section. | Technical | High | Open |
 | C-003 | Out of scope | No headless launch, seats, handover or fake terminal; no slices 2, 3, 5, 6; no cutover; no edits to `cmd/contract-test` or `internal/contracttest`. | Business | High | Open |
 | C-004 | Toolchain | Go via `GOTOOLCHAIN=go1.27.4`. | Technical | High | Open |
 | C-005 | Lean rule | Working code first; size for the thin slice and its seams. A review finding blocks only if likely in normal use, or if it could lose or corrupt data, leak a secret or break security. At most 2 review rounds per WP. | Business | High | Open |
@@ -238,7 +238,7 @@ violation.
 
 - **SC-001**: Offline validation of the package exits 0. — [ratchet] · no-op passable: yes (paired
   positive control: the runner's existing negative controls fail)
-- **SC-002**: Against the built binary on Linux, every one of the 209 CI vectors either passes or is
+- **SC-002**: Against the built binary on Linux, every one of the 210 CI vectors (Corrected 2026-11-29 per lead rulings (CR-5, CR-6, CR-7 approved); 209 before CR-5) either passes or is
   `pending` with a named harness reason; 0 fail. Once the harness mission merges, 0 are pending, and
   the 4 `ci: false` vectors pass in a rehearsal run. — [build] · no-op passable: no
 - **SC-003**: The built binary links exactly 2 third-party modules, checked in CI. — [build] ·
@@ -254,14 +254,14 @@ violation.
 
 ## Assumptions
 
-- The package holds 213 vectors, of which 4 are `ci: false` (`lx-expired-before-sweep`,
-  `st-request-expiry`, `rh-power-loss`, `rh-durable-publication`), so 209 run in CI. The mission
+- The package holds 214 vectors (213 at freeze plus CR-5's `id-register-other-bearer`), of which 4 are `ci: false` (`lx-expired-before-sweep`,
+  `st-request-expiry`, `rh-power-loss`, `rh-durable-publication`), so 210 run in CI. Corrected 2026-11-29 per lead rulings (CR-5, CR-6, CR-7 approved). The mission
   input's "2 rehearsal vectors" counts only the rehearsal suite; the lead's ruling names the 4.
 - The slice plan's 35 server operations include 7 deferred to slice 4; 28 are served (41 surfaces in
   all with the 4 local paths and 2 unresolved operations).
 - Contract changes CR-1 (three join vectors) and CR-2 were taken by the lead on 2026-11-29 and
   are applied by this mission; CR-3 option (a) and CR-4 were approved the same day as recorded
-  notes (plan.md, "Contract changes"). CR-5 (a new registration-route vector) awaits the lead.
+  notes (plan.md, "Contract changes"). CR-5 (a new registration-route vector) awaited the lead. Corrected 2026-11-29 per lead rulings (CR-5, CR-6, CR-7 approved): CR-5 is taken (`id-register-other-bearer` in `vectors/identity.json`); CR-6 raises the choice `command` maxLength from 300 to 400; CR-7 changes the `rec-rejoin-rotation-lost` step 6 actor from `worker3` to `worker`. All three are recorded in the freeze.md Phase-4 section.
 - The harness mission lands the fake provider, relay, proxy and stopped-store actions; until then
   the affected vectors are reported `pending`, not failed.
 - `internal/storage/keylayout` is on `main` and counts under `storage`; `stoppedstore` is test

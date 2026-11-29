@@ -15,7 +15,7 @@ go test -v -run TestSizeGate ./internal/buildgate
 # Offline validation of the frozen package (criterion 1)
 go run ./cmd/contract-test validate docs/design/slice-1-contracts
 
-# The 209 CI vectors against the binary, product failures reported apart from harness gaps
+# The 210 CI vectors against the binary (Corrected 2026-11-29 per lead rulings (CR-5, CR-6, CR-7 approved); 209 before CR-5), product failures reported apart from harness gaps
 # (criterion 2; revised 2026-11-29, post-plan round 1 #16). Exit 1 only on a product failure.
 go run ./internal/buildgate/vectorgate --bin bin/agent-bus --select all-ci docs/design/slice-1-contracts
 
