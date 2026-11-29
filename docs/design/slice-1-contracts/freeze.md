@@ -204,14 +204,14 @@ The package now has 216 vectors, with 212 in CI.
 
 | Item | Change | Location | Reason |
 | --- | --- | --- | --- |
-| D1 | Replace `gov-publish-second` with `gov-republish` to cover an accepted revision 2. | Governance vectors and index | `gov-publish-stale` and `gov-publish-forbidden` also send expected revision 1 but are refused earlier, so they do not change. |
+| D1 | Replace `gov-publish-second` with `gov-republish` to cover an accepted revision 2. | Governance vectors, publish response enums and index | `gov-publish-stale` and `gov-publish-forbidden` also send expected revision 1 but are refused earlier, so they do not change. |
 | D2 | Replace `gov-publish-key-reuse` with `gov-republish-key-reuse`. Commit export A under key K, refuse B under K without changing revision or notification count, then publish B under a fresh key. Check that `approval_stale` leaves a refused key free. | Governance vectors and index | The old ending cannot prove same-operation, different-export detection. |
-| D3 | Replace `st-newer-format` with `st-newer-format-3`, covering both server start and `controller migrate`. Add `st-format-2-unknown-member` beside `st-corrupt`. | Store reopen vectors and pending snapshot | `st-corrupt` also has invalid timestamps. |
+| D3 | Replace `st-newer-format` with `st-newer-format-3`, covering both server start and `controller migrate`. Add `st-format-2-unknown-member` beside `st-corrupt`. The future-format vector also checks that the migration journal stays empty. | Store reopen vectors and pending snapshot | `st-corrupt` also has invalid timestamps. |
 | D4 | Add `acknowledgement_required` (refused, exit 2, HTTP 409) to the catalogue, envelope and ten gated-write responses. Pin it with a CLI write vector. | Catalogue, schemas and CLI vectors | Every catalogue code needs a vector. The enums are closed. The CLI would otherwise report `outcome_unknown` (N2-2). |
 | D5 | Add `offered` and `choosing_workspace`, nullable offer and workspace members, and disjoint `project` and `program:<id>` acknowledgement scopes. Keep record schema version 1 and the choice command limit at 400 characters. Workspace mapping uses a separate approval of kind `workspace_mapping`. | Join intent, acknowledgement and approval schemas | The baseline already defines `cancelled` and `stale`; the new intent fields and scope need closed representations. |
 | D6 | Add readiness to the caller's own `session.status` item. Peer readiness stays in `project.roster` behind the `roster` grant. The 21 affected vector IDs will be recorded with the expectation changes. | Status schemas, surfaces and vectors | `session.status` data is closed and `readiness_view` exists. |
 | D7 | Reword `wake_not_observed` to name `project.roster`. Record the 27 affected vector IDs with the 29 vector and three fixture substitutions. | Catalogue, envelope, surfaces and vectors | Validation forces each literal to equal the catalogue text. |
-| D8 | Add the `governance/programs`, `governance/exceptions` and `identity/lockouts` record families. | Store schemas and key layouts | Each family has a closed record schema and a defined key layout. |
+| D8 | Add the `governance/programs`, `governance/exceptions` and `identity/lockouts` record families. | Store schemas and key layouts | Each family has a closed record schema and a defined key layout. “A second peer stays admitted” is not a vector assertion. WP04 covers it in a Go test in `internal/identity` (R1-7). |
 | D9 | Accept export v2 beside the byte-identical v1 schema. Verify the unchanged v1 digest independently. | Governance export and policy schemas and vectors | R1-6 preserves the slice-1 digest for an unchanged v1 policy. |
 | D10 | Declare store format 2 and keep the migration journal contract. | Storage meta schema and surfaces | The migration seam is already merged. |
 | D11 | Record items 1 to 6 from agent-bus#12, including the retained entry and `unauthenticated` response for non-join recovery with no match. | Surfaces and CLI recovery vectors | Pin the narrower reading with a vector. |
@@ -228,6 +228,11 @@ substitution, R1-6 the unchanged v1 digest, R1-7 the peer lockout and R1-9 the
 pending-bearer replay for both eligible bearer kinds. R1-10 covers workspace
 binding, R1-17 receipt-key reuse, R1-18 the additive operator-role handoff
 vector and R1-19 strict reopen controls.
+
+The widened join, project configure and acknowledgement requests carry the
+workspace reference, choice, mapping approval and acknowledgement scope.
+The HTTP acknowledgement response adds the live-session form. The plan and
+publish requests accept either export version.
 
 N2-1 compares frozen fields against the pre-slice-2 snapshot. N2-2 pins the
 refused CLI write, N2-3 the authenticated-route lockout responses, N2-4 the

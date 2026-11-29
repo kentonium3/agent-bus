@@ -1608,6 +1608,236 @@
           }
         }
       ]
+    },
+    {
+      "id": "rec-non-join-keeps-entry",
+      "title": "A non-join read after a lost rotation returns unauthenticated and the stored entry still permits join replay",
+      "cites": [
+        "agent-bus#12",
+        "FR-018"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "worker"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "wait",
+            "args": {
+              "seconds": 8
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "relay",
+            "args": {
+              "mode": "drop_reply",
+              "match": {
+                "method": "POST",
+                "path": "/v1/session/join"
+              },
+              "times": 1
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "session",
+              "join",
+              "--conversation",
+              "example-conv-worker",
+              "--project",
+              "example-project",
+              "--role",
+              "worker",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 3,
+            "schema": "urn:agent-bus:contract:cli.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "uncertain",
+              "code": "outcome_unknown",
+              "message": "The request was sent and its outcome is not known.",
+              "data": null,
+              "next_step": {
+                "text": "Re-run the same command with --attempt <attempt>.",
+                "command": "agent-bus session join --attempt exampleatt"
+              },
+              "warnings": [],
+              "exclusions": [],
+              "attempt": "exampleatt"
+            },
+            "bind": {
+              "/attempt": "att"
+            },
+            "templates": {
+              "/next_step/command": "agent-bus session join --attempt {att}"
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "message",
+              "read",
+              "--conversation",
+              "example-conv-worker",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.message.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.read",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "relay_reset_count",
+            "args": {}
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "session",
+              "join",
+              "--conversation",
+              "example-conv-worker",
+              "--project",
+              "example-project",
+              "--role",
+              "worker",
+              "--json"
+            ]
+          },
+          "expect": {
+            "schema": "urn:agent-bus:contract:cli.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000100",
+                  "state": "joined",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "worker"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [],
+                "policy": null,
+                "session": {
+                  "id": "s-example0000000000000000023",
+                  "agent": "a-example0000000000000000008",
+                  "conversation_ref": "example-conv-worker",
+                  "project": "example-project",
+                  "role": "worker",
+                  "state": "idle",
+                  "presence": "idle",
+                  "lease_deadline": "2000-01-01T00:00:00.000Z",
+                  "retire_deadline": null,
+                  "incarnation": 2,
+                  "seat": null,
+                  "last_notified_at": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "replayed": true
+            },
+            "ignore": [
+              "/data/intent/deadline",
+              "/data/session/lease_deadline"
+            ],
+            "bind": {
+              "/data/intent/id": "worker.rejoin"
+            },
+            "vars": {
+              "/data/session/id": "worker.session",
+              "/data/session/agent": "worker.agent"
+            },
+            "exit": 0
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "message",
+              "read",
+              "--conversation",
+              "example-conv-worker",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.message.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.read",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "cursor": 0,
+                "items": [],
+                "more": false
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000023"
+              }
+            },
+            "vars": {
+              "/scope/session": "worker.session"
+            }
+          }
+        }
+      ],
+      "ci": true
     }
   ]
 }

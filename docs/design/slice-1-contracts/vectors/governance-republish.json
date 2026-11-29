@@ -1,0 +1,4658 @@
+{
+  "schema_version": 1,
+  "suite": "governance-republish",
+  "title": "Policy republication and scoped standing",
+  "surface": "http",
+  "setup": "team",
+  "vectors": [
+    {
+      "id": "gov-republish",
+      "title": "Republication advances revision, makes the affected acknowledgement stale and permits re-acknowledgement",
+      "cites": [
+        "D1",
+        "FR-007",
+        "R1-12"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/governance/plan",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "body": {
+              "schema_version": 1,
+              "export": {
+                "schema_version": 1,
+                "source": {
+                  "name": "example-charter-export",
+                  "revision": "example-revision-a"
+                },
+                "project": "example-project",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": true,
+                    "instructions": "Example lead instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "assign",
+                      "roster",
+                      "remove",
+                      "reconcile",
+                      "observe"
+                    ]
+                  },
+                  {
+                    "role": "reviewer",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": false,
+                    "instructions": "Example reviewer instructions.",
+                    "grants": []
+                  },
+                  {
+                    "role": "worker",
+                    "limit": 3,
+                    "capacity": 2,
+                    "needs_approval": false,
+                    "instructions": "Example worker instructions. example-revision-a",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "work",
+                      "observe",
+                      "wake",
+                      "reconcile"
+                    ]
+                  }
+                ],
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 8
+                }
+              }
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.plan.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.plan.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.plan",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-project",
+                "project_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "reviewer",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "worker",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  }
+                ],
+                "expected_revision": 1
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/project_digest": "publish.a",
+              "/data/roles/0/digest": "publish.a.lead",
+              "/data/roles/1/digest": "publish.a.reviewer",
+              "/data/roles/2/digest": "publish.a.worker"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/governance/publish",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-republish",
+            "body": {
+              "schema_version": 1,
+              "export": {
+                "schema_version": 1,
+                "source": {
+                  "name": "example-charter-export",
+                  "revision": "example-revision-a"
+                },
+                "project": "example-project",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": true,
+                    "instructions": "Example lead instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "assign",
+                      "roster",
+                      "remove",
+                      "reconcile",
+                      "observe"
+                    ]
+                  },
+                  {
+                    "role": "reviewer",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": false,
+                    "instructions": "Example reviewer instructions.",
+                    "grants": []
+                  },
+                  {
+                    "role": "worker",
+                    "limit": 3,
+                    "capacity": 2,
+                    "needs_approval": false,
+                    "instructions": "Example worker instructions. example-revision-a",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "work",
+                      "observe",
+                      "wake",
+                      "reconcile"
+                    ]
+                  }
+                ],
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 8
+                }
+              },
+              "approved_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+              "expected_revision": 1
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.publish.request:1",
+          "subst": {
+            "/http/body/approved_digest": "publish.a"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.publish.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.publish",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-project",
+                "revision": 2,
+                "project_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "reviewer",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "worker",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/project_digest": "publish.a",
+              "/data/roles/0/digest": "publish.a.lead",
+              "/data/roles/1/digest": "publish.a.reviewer",
+              "/data/roles/2/digest": "publish.a.worker"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/governance/status",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "project": "example-project"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.status.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-project",
+                "revision": 2,
+                "project_digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                "sessions": [
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "current"
+                  },
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "current"
+                  },
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "stale"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
+              }
+            },
+            "vars": {
+              "/data/sessions/0/session": "lead.session",
+              "/data/sessions/1/session": "reviewer.session",
+              "/data/sessions/2/session": "worker.session",
+              "/data/project_digest": "publish.a"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/message/read",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {}
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.read.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.message.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.read",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "cursor": 0,
+                "items": [
+                  {
+                    "delivery": {
+                      "id": "d-example0000000000000000058",
+                      "consumption": "pending",
+                      "handover": "not_handed"
+                    },
+                    "message": {
+                      "id": "m-example0000000000000000057",
+                      "sequence": 1,
+                      "conversation": "example-project",
+                      "kind": "instruction_changed",
+                      "sender": {
+                        "kind": "system",
+                        "component": "governance"
+                      },
+                      "to": [
+                        "s-example0000000000000000023"
+                      ],
+                      "subject": "Instructions changed",
+                      "body": "Example instruction change.",
+                      "reply_to": null,
+                      "outcome": null,
+                      "work_ref": null,
+                      "alert": null,
+                      "created_at": "2000-01-01T00:00:00.000Z"
+                    }
+                  }
+                ],
+                "more": false
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000023"
+              }
+            },
+            "vars": {
+              "/scope/session": "worker.session",
+              "/data/items/0/message/to/0": "worker.session"
+            },
+            "ignore": [
+              "/data/items/0/delivery/id",
+              "/data/items/0/message/id",
+              "/data/items/0/message/sequence",
+              "/data/items/0/message/created_at"
+            ],
+            "templates": {
+              "/data/items/0/message/body": "The instructions for project changed (digest {publish.a.worker}). Run \"agent-bus governance inspect\" to read them, then acknowledge with \"agent-bus governance acknowledge\"."
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/message/send",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-stale-send",
+            "body": {
+              "schema_version": 1,
+              "session": "s-example0000000000000000020",
+              "project": "example-project",
+              "kind": "question",
+              "to": [
+                "role:lead"
+              ],
+              "body": "Example question."
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.send.request:1",
+          "subst": {
+            "/http/body/session": "worker.session"
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "refused",
+              "code": "acknowledgement_required",
+              "message": "The current instructions must be acknowledged before this write.",
+              "data": null,
+              "next_step": {
+                "text": "Inspect the current instructions with agent-bus governance inspect, then acknowledge them.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/governance/inspect",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": null
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.inspect.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.inspect.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.inspect",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-project",
+                "role": "worker",
+                "scope": "project",
+                "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                "directives": [
+                  "Example worker instructions. example-revision-a"
+                ],
+                "grants": [
+                  "send",
+                  "respond",
+                  "work",
+                  "observe",
+                  "wake",
+                  "reconcile"
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000023"
+              }
+            },
+            "vars": {
+              "/scope/session": "worker.session",
+              "/data/digest": "publish.a.worker"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/governance/acknowledge",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-ack-project",
+            "body": {
+              "schema_version": 1,
+              "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+              "scope": "project"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.acknowledge.request:1",
+          "subst": {
+            "/http/body/digest": "publish.a.worker"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.acknowledge.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.acknowledge",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "scope": "project",
+                "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                "state": "current",
+                "acknowledged_at": "2000-01-01T00:00:00.000Z"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/acknowledged_at"
+            ],
+            "vars": {
+              "/data/digest": "publish.a.worker"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/governance/status",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "project": "example-project"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.status.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-project",
+                "revision": 2,
+                "project_digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                "sessions": [
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "current"
+                  },
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "current"
+                  },
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "current"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
+              }
+            },
+            "vars": {
+              "/data/sessions/0/session": "lead.session",
+              "/data/sessions/1/session": "reviewer.session",
+              "/data/sessions/2/session": "worker.session",
+              "/data/project_digest": "publish.a"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/message/send",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-stale-send",
+            "body": {
+              "schema_version": 1,
+              "session": "s-example0000000000000000020",
+              "project": "example-project",
+              "kind": "question",
+              "to": [
+                "role:lead"
+              ],
+              "body": "Example question."
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.send.request:1",
+          "subst": {
+            "/http/body/session": "worker.session"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000057",
+                  "sequence": 1,
+                  "conversation": "example-project",
+                  "kind": "question",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000005",
+                    "session": "s-example0000000000000000020",
+                    "role": "worker"
+                  },
+                  "to": [
+                    "s-example0000000000000000023"
+                  ],
+                  "subject": null,
+                  "body": "Example question.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "deliveries": [
+                  {
+                    "id": "d-example0000000000000000058",
+                    "recipient": "s-example0000000000000000023"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/message/sequence",
+              "/data/message/created_at"
+            ],
+            "bind": {
+              "/data/message/id": "m.q",
+              "/data/deliveries/0/id": "d.q"
+            },
+            "vars": {
+              "/data/message/sender/agent": "worker.agent",
+              "/data/message/sender/session": "worker.session",
+              "/data/message/to/0": "lead.session",
+              "/data/deliveries/0/recipient": "lead.session"
+            }
+          }
+        }
+      ],
+      "ci": true
+    },
+    {
+      "id": "gov-republish-key-reuse",
+      "title": "Changed export cannot reuse a committed publish key, and approval_stale leaves a key free",
+      "cites": [
+        "D2",
+        "R1-17"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/governance/plan",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "body": {
+              "schema_version": 1,
+              "export": {
+                "schema_version": 1,
+                "source": {
+                  "name": "example-charter-export",
+                  "revision": "example-revision-a"
+                },
+                "project": "example-project",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": true,
+                    "instructions": "Example lead instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "assign",
+                      "roster",
+                      "remove",
+                      "reconcile",
+                      "observe"
+                    ]
+                  },
+                  {
+                    "role": "reviewer",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": false,
+                    "instructions": "Example reviewer instructions.",
+                    "grants": []
+                  },
+                  {
+                    "role": "worker",
+                    "limit": 3,
+                    "capacity": 2,
+                    "needs_approval": false,
+                    "instructions": "Example worker instructions. example-revision-a",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "work",
+                      "observe",
+                      "wake",
+                      "reconcile"
+                    ]
+                  }
+                ],
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 8
+                }
+              }
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.plan.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.plan.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.plan",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-project",
+                "project_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "reviewer",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "worker",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  }
+                ],
+                "expected_revision": 1
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/project_digest": "publish.a",
+              "/data/roles/0/digest": "publish.a.lead",
+              "/data/roles/1/digest": "publish.a.reviewer",
+              "/data/roles/2/digest": "publish.a.worker"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/governance/publish",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-republish-key",
+            "body": {
+              "schema_version": 1,
+              "export": {
+                "schema_version": 1,
+                "source": {
+                  "name": "example-charter-export",
+                  "revision": "example-revision-a"
+                },
+                "project": "example-project",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": true,
+                    "instructions": "Example lead instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "assign",
+                      "roster",
+                      "remove",
+                      "reconcile",
+                      "observe"
+                    ]
+                  },
+                  {
+                    "role": "reviewer",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": false,
+                    "instructions": "Example reviewer instructions.",
+                    "grants": []
+                  },
+                  {
+                    "role": "worker",
+                    "limit": 3,
+                    "capacity": 2,
+                    "needs_approval": false,
+                    "instructions": "Example worker instructions. example-revision-a",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "work",
+                      "observe",
+                      "wake",
+                      "reconcile"
+                    ]
+                  }
+                ],
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 8
+                }
+              },
+              "approved_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+              "expected_revision": 1
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.publish.request:1",
+          "subst": {},
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.governance.publish.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.publish",
+              "status": "refused",
+              "code": "approval_stale",
+              "message": "The approval does not match the current plan.",
+              "data": null,
+              "next_step": {
+                "text": "Plan again and ask for a fresh approval.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/governance/publish",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-republish-key",
+            "body": {
+              "schema_version": 1,
+              "export": {
+                "schema_version": 1,
+                "source": {
+                  "name": "example-charter-export",
+                  "revision": "example-revision-a"
+                },
+                "project": "example-project",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": true,
+                    "instructions": "Example lead instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "assign",
+                      "roster",
+                      "remove",
+                      "reconcile",
+                      "observe"
+                    ]
+                  },
+                  {
+                    "role": "reviewer",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": false,
+                    "instructions": "Example reviewer instructions.",
+                    "grants": []
+                  },
+                  {
+                    "role": "worker",
+                    "limit": 3,
+                    "capacity": 2,
+                    "needs_approval": false,
+                    "instructions": "Example worker instructions. example-revision-a",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "work",
+                      "observe",
+                      "wake",
+                      "reconcile"
+                    ]
+                  }
+                ],
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 8
+                }
+              },
+              "approved_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+              "expected_revision": 1
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.publish.request:1",
+          "subst": {
+            "/http/body/approved_digest": "publish.a"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.publish.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.publish",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-project",
+                "revision": 2,
+                "project_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "reviewer",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "worker",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/project_digest": "publish.a",
+              "/data/roles/0/digest": "publish.a.lead",
+              "/data/roles/1/digest": "publish.a.reviewer",
+              "/data/roles/2/digest": "publish.a.worker"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/governance/status",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "project": "example-project"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.status.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-project",
+                "revision": 2,
+                "project_digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                "sessions": [
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "current"
+                  },
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "current"
+                  },
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "stale"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
+              }
+            },
+            "vars": {
+              "/data/sessions/0/session": "lead.session",
+              "/data/sessions/1/session": "reviewer.session",
+              "/data/sessions/2/session": "worker.session",
+              "/data/project_digest": "publish.a"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/message/read",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {}
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.read.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.message.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.read",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "cursor": 0,
+                "items": [
+                  {
+                    "delivery": {
+                      "id": "d-example0000000000000000058",
+                      "consumption": "pending",
+                      "handover": "not_handed"
+                    },
+                    "message": {
+                      "id": "m-example0000000000000000057",
+                      "sequence": 1,
+                      "conversation": "example-project",
+                      "kind": "instruction_changed",
+                      "sender": {
+                        "kind": "system",
+                        "component": "governance"
+                      },
+                      "to": [
+                        "s-example0000000000000000023"
+                      ],
+                      "subject": "Instructions changed",
+                      "body": "Example instruction change.",
+                      "reply_to": null,
+                      "outcome": null,
+                      "work_ref": null,
+                      "alert": null,
+                      "created_at": "2000-01-01T00:00:00.000Z"
+                    }
+                  }
+                ],
+                "more": false
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000023"
+              }
+            },
+            "vars": {
+              "/scope/session": "worker.session",
+              "/data/items/0/message/to/0": "worker.session"
+            },
+            "ignore": [
+              "/data/items/0/delivery/id",
+              "/data/items/0/message/id",
+              "/data/items/0/message/sequence",
+              "/data/items/0/message/created_at"
+            ],
+            "templates": {
+              "/data/items/0/message/body": "The instructions for project changed (digest {publish.a.worker}). Run \"agent-bus governance inspect\" to read them, then acknowledge with \"agent-bus governance acknowledge\"."
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/governance/plan",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "body": {
+              "schema_version": 1,
+              "export": {
+                "schema_version": 1,
+                "source": {
+                  "name": "example-charter-export",
+                  "revision": "example-revision-b"
+                },
+                "project": "example-project",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": true,
+                    "instructions": "Example lead instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "assign",
+                      "roster",
+                      "remove",
+                      "reconcile",
+                      "observe"
+                    ]
+                  },
+                  {
+                    "role": "reviewer",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": false,
+                    "instructions": "Example reviewer instructions.",
+                    "grants": []
+                  },
+                  {
+                    "role": "worker",
+                    "limit": 3,
+                    "capacity": 2,
+                    "needs_approval": false,
+                    "instructions": "Example worker instructions. example-revision-b",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "work",
+                      "observe",
+                      "wake",
+                      "reconcile"
+                    ]
+                  }
+                ],
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 8
+                }
+              }
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.plan.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.plan.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.plan",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-project",
+                "project_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "reviewer",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "worker",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  }
+                ],
+                "expected_revision": 2
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/project_digest": "publish.b",
+              "/data/roles/0/digest": "publish.b.lead",
+              "/data/roles/1/digest": "publish.b.reviewer",
+              "/data/roles/2/digest": "publish.b.worker"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/governance/publish",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-republish-key",
+            "body": {
+              "schema_version": 1,
+              "export": {
+                "schema_version": 1,
+                "source": {
+                  "name": "example-charter-export",
+                  "revision": "example-revision-b"
+                },
+                "project": "example-project",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": true,
+                    "instructions": "Example lead instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "assign",
+                      "roster",
+                      "remove",
+                      "reconcile",
+                      "observe"
+                    ]
+                  },
+                  {
+                    "role": "reviewer",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": false,
+                    "instructions": "Example reviewer instructions.",
+                    "grants": []
+                  },
+                  {
+                    "role": "worker",
+                    "limit": 3,
+                    "capacity": 2,
+                    "needs_approval": false,
+                    "instructions": "Example worker instructions. example-revision-b",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "work",
+                      "observe",
+                      "wake",
+                      "reconcile"
+                    ]
+                  }
+                ],
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 8
+                }
+              },
+              "approved_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+              "expected_revision": 2
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.publish.request:1",
+          "subst": {
+            "/http/body/approved_digest": "publish.b"
+          },
+          "expect": {
+            "status": 422,
+            "schema": "urn:agent-bus:contract:op.governance.publish.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.publish",
+              "status": "refused",
+              "code": "retry_key_reused",
+              "message": "This retry key was already used for a different request.",
+              "data": null,
+              "next_step": {
+                "text": "Send the new request with a new retry key.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/governance/status",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "project": "example-project"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.status.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-project",
+                "revision": 2,
+                "project_digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                "sessions": [
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "current"
+                  },
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "current"
+                  },
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "stale"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
+              }
+            },
+            "vars": {
+              "/data/sessions/0/session": "lead.session",
+              "/data/sessions/1/session": "reviewer.session",
+              "/data/sessions/2/session": "worker.session",
+              "/data/project_digest": "publish.a"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/message/read",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {}
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.read.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.message.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.read",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "cursor": 0,
+                "items": [
+                  {
+                    "delivery": {
+                      "id": "d-example0000000000000000058",
+                      "consumption": "pending",
+                      "handover": "not_handed"
+                    },
+                    "message": {
+                      "id": "m-example0000000000000000057",
+                      "sequence": 1,
+                      "conversation": "example-project",
+                      "kind": "instruction_changed",
+                      "sender": {
+                        "kind": "system",
+                        "component": "governance"
+                      },
+                      "to": [
+                        "s-example0000000000000000023"
+                      ],
+                      "subject": "Instructions changed",
+                      "body": "Example instruction change.",
+                      "reply_to": null,
+                      "outcome": null,
+                      "work_ref": null,
+                      "alert": null,
+                      "created_at": "2000-01-01T00:00:00.000Z"
+                    }
+                  }
+                ],
+                "more": false
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000023"
+              }
+            },
+            "vars": {
+              "/scope/session": "worker.session",
+              "/data/items/0/message/to/0": "worker.session"
+            },
+            "ignore": [
+              "/data/items/0/delivery/id",
+              "/data/items/0/message/id",
+              "/data/items/0/message/sequence",
+              "/data/items/0/message/created_at"
+            ],
+            "templates": {
+              "/data/items/0/message/body": "The instructions for project changed (digest {publish.a.worker}). Run \"agent-bus governance inspect\" to read them, then acknowledge with \"agent-bus governance acknowledge\"."
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/governance/publish",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-republish-fresh-key",
+            "body": {
+              "schema_version": 1,
+              "export": {
+                "schema_version": 1,
+                "source": {
+                  "name": "example-charter-export",
+                  "revision": "example-revision-b"
+                },
+                "project": "example-project",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": true,
+                    "instructions": "Example lead instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "assign",
+                      "roster",
+                      "remove",
+                      "reconcile",
+                      "observe"
+                    ]
+                  },
+                  {
+                    "role": "reviewer",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": false,
+                    "instructions": "Example reviewer instructions.",
+                    "grants": []
+                  },
+                  {
+                    "role": "worker",
+                    "limit": 3,
+                    "capacity": 2,
+                    "needs_approval": false,
+                    "instructions": "Example worker instructions. example-revision-b",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "work",
+                      "observe",
+                      "wake",
+                      "reconcile"
+                    ]
+                  }
+                ],
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 8
+                }
+              },
+              "approved_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+              "expected_revision": 2
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.publish.request:1",
+          "subst": {
+            "/http/body/approved_digest": "publish.b"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.publish.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.publish",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-project",
+                "revision": 3,
+                "project_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "reviewer",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "worker",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/project_digest": "publish.b",
+              "/data/roles/0/digest": "publish.b.lead",
+              "/data/roles/1/digest": "publish.b.reviewer",
+              "/data/roles/2/digest": "publish.b.worker"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/governance/status",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "project": "example-project"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.status.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-project",
+                "revision": 3,
+                "project_digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                "sessions": [
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "current"
+                  },
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "current"
+                  },
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "stale"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
+              }
+            },
+            "vars": {
+              "/data/sessions/0/session": "lead.session",
+              "/data/sessions/1/session": "reviewer.session",
+              "/data/sessions/2/session": "worker.session",
+              "/data/project_digest": "publish.b"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/message/read",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {}
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.read.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.message.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.read",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "cursor": 0,
+                "items": [
+                  {
+                    "delivery": {
+                      "id": "d-example0000000000000000058",
+                      "consumption": "pending",
+                      "handover": "not_handed"
+                    },
+                    "message": {
+                      "id": "m-example0000000000000000057",
+                      "sequence": 1,
+                      "conversation": "example-project",
+                      "kind": "instruction_changed",
+                      "sender": {
+                        "kind": "system",
+                        "component": "governance"
+                      },
+                      "to": [
+                        "s-example0000000000000000023"
+                      ],
+                      "subject": "Instructions changed",
+                      "body": "Example instruction change.",
+                      "reply_to": null,
+                      "outcome": null,
+                      "work_ref": null,
+                      "alert": null,
+                      "created_at": "2000-01-01T00:00:00.000Z"
+                    }
+                  },
+                  {
+                    "delivery": {
+                      "id": "d-example0000000000000000058",
+                      "consumption": "pending",
+                      "handover": "not_handed"
+                    },
+                    "message": {
+                      "id": "m-example0000000000000000057",
+                      "sequence": 1,
+                      "conversation": "example-project",
+                      "kind": "instruction_changed",
+                      "sender": {
+                        "kind": "system",
+                        "component": "governance"
+                      },
+                      "to": [
+                        "s-example0000000000000000023"
+                      ],
+                      "subject": "Instructions changed",
+                      "body": "Example instruction change.",
+                      "reply_to": null,
+                      "outcome": null,
+                      "work_ref": null,
+                      "alert": null,
+                      "created_at": "2000-01-01T00:00:00.000Z"
+                    }
+                  }
+                ],
+                "more": false
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000023"
+              }
+            },
+            "vars": {
+              "/scope/session": "worker.session",
+              "/data/items/0/message/to/0": "worker.session",
+              "/data/items/1/message/to/0": "worker.session"
+            },
+            "ignore": [
+              "/data/items/0/delivery/id",
+              "/data/items/0/message/id",
+              "/data/items/0/message/sequence",
+              "/data/items/0/message/created_at",
+              "/data/items/1/delivery/id",
+              "/data/items/1/message/id",
+              "/data/items/1/message/sequence",
+              "/data/items/1/message/created_at"
+            ],
+            "templates": {
+              "/data/items/0/message/body": "The instructions for project changed (digest {publish.a.worker}). Run \"agent-bus governance inspect\" to read them, then acknowledge with \"agent-bus governance acknowledge\".",
+              "/data/items/1/message/body": "The instructions for project changed (digest {publish.b.worker}). Run \"agent-bus governance inspect\" to read them, then acknowledge with \"agent-bus governance acknowledge\"."
+            }
+          }
+        }
+      ],
+      "ci": true
+    },
+    {
+      "id": "gov-export-v1-digest",
+      "title": "Version 1 keeps the independently calculated canonical project and role digests",
+      "cites": [
+        "D9",
+        "R1-6"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/governance/plan",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "body": {
+              "schema_version": 1,
+              "export": {
+                "schema_version": 1,
+                "source": {
+                  "name": "example-charter-export",
+                  "revision": "example-rev-1"
+                },
+                "project": "example-project",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": true,
+                    "instructions": "Example lead instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "assign",
+                      "roster",
+                      "remove",
+                      "reconcile",
+                      "observe"
+                    ]
+                  },
+                  {
+                    "role": "reviewer",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": false,
+                    "instructions": "Example reviewer instructions.",
+                    "grants": []
+                  },
+                  {
+                    "role": "worker",
+                    "limit": 3,
+                    "capacity": 2,
+                    "needs_approval": false,
+                    "instructions": "Example worker instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "work",
+                      "observe",
+                      "wake",
+                      "reconcile"
+                    ]
+                  }
+                ],
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 8
+                }
+              }
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.plan.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.plan.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.plan",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-project",
+                "project_digest": "896d9777a96a606b6a7c08fe342bc4dc3bf1e4e3c82c1f455154451363b7b9e2",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "digest": "11c8c43d289e6ba7792b3f561c2783ea3788aaf140452d6c7618cbb61576415a"
+                  },
+                  {
+                    "role": "reviewer",
+                    "digest": "c8bdd44e1e96a7eb705432a1918e6a50dec7e71327a3bcf3c40b1b4dd9eb3841"
+                  },
+                  {
+                    "role": "worker",
+                    "digest": "5624f571216310fd3fd331e437cac43be58c91648a79c1aa9f5ad77c3a4af099"
+                  }
+                ],
+                "expected_revision": 1
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/governance/status",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "project": "example-project"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.status.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-project",
+                "revision": 1,
+                "project_digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                "sessions": [
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "current"
+                  },
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "current"
+                  },
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "current"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
+              }
+            },
+            "vars": {
+              "/data/sessions/0/session": "lead.session",
+              "/data/sessions/1/session": "reviewer.session",
+              "/data/sessions/2/session": "worker.session",
+              "/data/project_digest": "project_digest"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/governance/inspect",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": null
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.inspect.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.inspect.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.inspect",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-project",
+                "role": "worker",
+                "scope": "project",
+                "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                "directives": [
+                  "Example worker instructions."
+                ],
+                "grants": [
+                  "send",
+                  "respond",
+                  "work",
+                  "observe",
+                  "wake",
+                  "reconcile"
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000023"
+              }
+            },
+            "vars": {
+              "/scope/session": "worker.session",
+              "/data/digest": "worker.digest"
+            }
+          }
+        }
+      ],
+      "ci": true
+    },
+    {
+      "id": "gov-export-v2-exceptions",
+      "title": "Version 2 accepts a named scoped exception and program directives",
+      "cites": [
+        "D9",
+        "FR-013"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/governance/plan",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "body": {
+              "schema_version": 1,
+              "export": {
+                "schema_version": 2,
+                "source": {
+                  "name": "example-charter-export",
+                  "revision": "example-v2"
+                },
+                "project": "example-project",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": true,
+                    "instructions": "Example lead instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "assign",
+                      "roster",
+                      "remove",
+                      "reconcile",
+                      "observe"
+                    ]
+                  },
+                  {
+                    "role": "reviewer",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": false,
+                    "instructions": "Example reviewer instructions.",
+                    "grants": []
+                  },
+                  {
+                    "role": "worker",
+                    "limit": 3,
+                    "capacity": 2,
+                    "needs_approval": false,
+                    "instructions": "Example worker instructions. example-v2",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "work",
+                      "observe",
+                      "wake",
+                      "reconcile"
+                    ]
+                  }
+                ],
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 8
+                },
+                "exceptions": [
+                  {
+                    "scope": "role:worker",
+                    "name": "example-window",
+                    "rule": {
+                      "grant": "send",
+                      "effect": "deny"
+                    },
+                    "valid_until": "2099-01-01T00:00:00.000Z"
+                  }
+                ],
+                "programs": [
+                  {
+                    "program": "example-program",
+                    "directives": [
+                      "Example program directive."
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.plan.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.plan.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.plan",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-project",
+                "project_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "reviewer",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "worker",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  }
+                ],
+                "expected_revision": 1
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/project_digest": "v2.digest",
+              "/data/roles/0/digest": "v2.digest.lead",
+              "/data/roles/1/digest": "v2.digest.reviewer",
+              "/data/roles/2/digest": "v2.digest.worker"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/governance/publish",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-v2-publish",
+            "body": {
+              "schema_version": 1,
+              "export": {
+                "schema_version": 2,
+                "source": {
+                  "name": "example-charter-export",
+                  "revision": "example-v2"
+                },
+                "project": "example-project",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": true,
+                    "instructions": "Example lead instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "assign",
+                      "roster",
+                      "remove",
+                      "reconcile",
+                      "observe"
+                    ]
+                  },
+                  {
+                    "role": "reviewer",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": false,
+                    "instructions": "Example reviewer instructions.",
+                    "grants": []
+                  },
+                  {
+                    "role": "worker",
+                    "limit": 3,
+                    "capacity": 2,
+                    "needs_approval": false,
+                    "instructions": "Example worker instructions. example-v2",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "work",
+                      "observe",
+                      "wake",
+                      "reconcile"
+                    ]
+                  }
+                ],
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 8
+                },
+                "exceptions": [
+                  {
+                    "scope": "role:worker",
+                    "name": "example-window",
+                    "rule": {
+                      "grant": "send",
+                      "effect": "deny"
+                    },
+                    "valid_until": "2099-01-01T00:00:00.000Z"
+                  }
+                ],
+                "programs": [
+                  {
+                    "program": "example-program",
+                    "directives": [
+                      "Example program directive."
+                    ]
+                  }
+                ]
+              },
+              "approved_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+              "expected_revision": 1
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.publish.request:1",
+          "subst": {
+            "/http/body/approved_digest": "v2.digest"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.publish.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.publish",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-project",
+                "revision": 2,
+                "project_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "reviewer",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "worker",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/project_digest": "v2.digest",
+              "/data/roles/0/digest": "v2.digest.lead",
+              "/data/roles/1/digest": "v2.digest.reviewer",
+              "/data/roles/2/digest": "v2.digest.worker"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/governance/status",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "project": "example-project"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.status.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-project",
+                "revision": 2,
+                "project_digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                "sessions": [
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "current"
+                  },
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "current"
+                  },
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "stale"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
+              }
+            },
+            "vars": {
+              "/data/sessions/0/session": "lead.session",
+              "/data/sessions/1/session": "reviewer.session",
+              "/data/sessions/2/session": "worker.session",
+              "/data/project_digest": "v2.digest"
+            }
+          }
+        }
+      ],
+      "ci": true
+    },
+    {
+      "id": "gov-scoped-reads-missing",
+      "title": "Inspect and status refuse an unknown project",
+      "cites": [
+        "FR-010"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/governance/inspect",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "project": "example-missing-project",
+              "role": "worker"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.inspect.request:1",
+          "expect": {
+            "status": 404,
+            "schema": "urn:agent-bus:contract:op.governance.inspect.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.inspect",
+              "status": "refused",
+              "code": "not_found",
+              "message": "The named object does not exist in the scope examined.",
+              "data": null,
+              "next_step": {
+                "text": "List the scope with the matching read command and check the id.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/governance/status",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "project": "example-missing-project"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.status.request:1",
+          "expect": {
+            "status": 404,
+            "schema": "urn:agent-bus:contract:op.governance.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.status",
+              "status": "refused",
+              "code": "not_found",
+              "message": "The named object does not exist in the scope examined.",
+              "data": null,
+              "next_step": {
+                "text": "List the scope with the matching read command and check the id.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ],
+      "ci": true
+    },
+    {
+      "id": "gov-stale-work-begin",
+      "title": "A stale worker cannot begin an existing assigned request",
+      "cites": [
+        "FR-008"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/work/assign",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-key-auto-0133",
+            "body": {
+              "schema_version": 1,
+              "assignee": "s-example0000000000000000023",
+              "subject": "Example task",
+              "body": "Example work.",
+              "work_ref": "example-work-ref"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.work.assign.request:1",
+          "subst": {
+            "/http/body/assignee": "worker.session"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.work.assign.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "work.assign",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000054",
+                  "sequence": 1,
+                  "conversation": "example-project",
+                  "kind": "request",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000005",
+                    "session": "s-example0000000000000000020",
+                    "role": "lead"
+                  },
+                  "to": [
+                    "s-example0000000000000000023"
+                  ],
+                  "subject": "Example task",
+                  "body": "Example work.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": "example-work-ref",
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "delivery": {
+                  "id": "d-example0000000000000000055",
+                  "recipient": "s-example0000000000000000023"
+                },
+                "obligation": {
+                  "request": "m-example0000000000000000054",
+                  "assignee": "s-example0000000000000000023",
+                  "requester": "s-example0000000000000000020",
+                  "state": "open",
+                  "reply": null,
+                  "delivery": {
+                    "id": "d-example0000000000000000055",
+                    "consumption": "pending",
+                    "handover": "not_handed"
+                  }
+                },
+                "effects": [
+                  {
+                    "kind": "message",
+                    "target": "m-example0000000000000000054",
+                    "result": "applied"
+                  },
+                  {
+                    "kind": "delivery",
+                    "target": "d-example0000000000000000055",
+                    "result": "applied"
+                  },
+                  {
+                    "kind": "obligation",
+                    "target": "m-example/s-example",
+                    "result": "applied"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/message/sequence",
+              "/data/message/created_at"
+            ],
+            "bind": {
+              "/data/message/id": "m.r",
+              "/data/delivery/id": "d.r"
+            },
+            "vars": {
+              "/data/message/sender/agent": "lead.agent",
+              "/data/message/sender/session": "lead.session",
+              "/data/message/to/0": "worker.session",
+              "/data/delivery/recipient": "worker.session",
+              "/data/obligation/request": "m.r",
+              "/data/obligation/assignee": "worker.session",
+              "/data/obligation/requester": "lead.session",
+              "/data/obligation/delivery/id": "d.r",
+              "/data/effects/0/target": "m.r",
+              "/data/effects/1/target": "d.r"
+            },
+            "templates": {
+              "/data/effects/2/target": "{m.r}/{worker.session}"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/governance/plan",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "body": {
+              "schema_version": 1,
+              "export": {
+                "schema_version": 1,
+                "source": {
+                  "name": "example-charter-export",
+                  "revision": "example-revision-a"
+                },
+                "project": "example-project",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": true,
+                    "instructions": "Example lead instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "assign",
+                      "roster",
+                      "remove",
+                      "reconcile",
+                      "observe"
+                    ]
+                  },
+                  {
+                    "role": "reviewer",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": false,
+                    "instructions": "Example reviewer instructions.",
+                    "grants": []
+                  },
+                  {
+                    "role": "worker",
+                    "limit": 3,
+                    "capacity": 2,
+                    "needs_approval": false,
+                    "instructions": "Example worker instructions. example-revision-a",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "work",
+                      "observe",
+                      "wake",
+                      "reconcile"
+                    ]
+                  }
+                ],
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 8
+                }
+              }
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.plan.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.plan.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.plan",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-project",
+                "project_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "reviewer",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "worker",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  }
+                ],
+                "expected_revision": 1
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/project_digest": "publish.a",
+              "/data/roles/0/digest": "publish.a.lead",
+              "/data/roles/1/digest": "publish.a.reviewer",
+              "/data/roles/2/digest": "publish.a.worker"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/governance/publish",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-work-gate-publish",
+            "body": {
+              "schema_version": 1,
+              "export": {
+                "schema_version": 1,
+                "source": {
+                  "name": "example-charter-export",
+                  "revision": "example-revision-a"
+                },
+                "project": "example-project",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": true,
+                    "instructions": "Example lead instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "assign",
+                      "roster",
+                      "remove",
+                      "reconcile",
+                      "observe"
+                    ]
+                  },
+                  {
+                    "role": "reviewer",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": false,
+                    "instructions": "Example reviewer instructions.",
+                    "grants": []
+                  },
+                  {
+                    "role": "worker",
+                    "limit": 3,
+                    "capacity": 2,
+                    "needs_approval": false,
+                    "instructions": "Example worker instructions. example-revision-a",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "work",
+                      "observe",
+                      "wake",
+                      "reconcile"
+                    ]
+                  }
+                ],
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 8
+                }
+              },
+              "approved_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+              "expected_revision": 1
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.publish.request:1",
+          "subst": {
+            "/http/body/approved_digest": "publish.a"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.publish.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.publish",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-project",
+                "revision": 2,
+                "project_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "reviewer",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "worker",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/project_digest": "publish.a",
+              "/data/roles/0/digest": "publish.a.lead",
+              "/data/roles/1/digest": "publish.a.reviewer",
+              "/data/roles/2/digest": "publish.a.worker"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/work/begin",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-auto-0134",
+            "body": {
+              "schema_version": 1,
+              "delivery": "d-example0000000000000000055"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.work.begin.request:1",
+          "subst": {
+            "/http/body/delivery": "d.r"
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.work.begin.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "work.begin",
+              "status": "refused",
+              "code": "acknowledgement_required",
+              "message": "The current instructions must be acknowledged before this write.",
+              "data": null,
+              "next_step": {
+                "text": "Inspect the current instructions with agent-bus governance inspect, then acknowledge them.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ],
+      "ci": true
+    },
+    {
+      "id": "gov-stale-work-finish",
+      "title": "A stale worker cannot finish its begun request",
+      "cites": [
+        "FR-008"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/work/assign",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-key-auto-0133",
+            "body": {
+              "schema_version": 1,
+              "assignee": "s-example0000000000000000023",
+              "subject": "Example task",
+              "body": "Example work.",
+              "work_ref": "example-work-ref"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.work.assign.request:1",
+          "subst": {
+            "/http/body/assignee": "worker.session"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.work.assign.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "work.assign",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000054",
+                  "sequence": 1,
+                  "conversation": "example-project",
+                  "kind": "request",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000005",
+                    "session": "s-example0000000000000000020",
+                    "role": "lead"
+                  },
+                  "to": [
+                    "s-example0000000000000000023"
+                  ],
+                  "subject": "Example task",
+                  "body": "Example work.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": "example-work-ref",
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "delivery": {
+                  "id": "d-example0000000000000000055",
+                  "recipient": "s-example0000000000000000023"
+                },
+                "obligation": {
+                  "request": "m-example0000000000000000054",
+                  "assignee": "s-example0000000000000000023",
+                  "requester": "s-example0000000000000000020",
+                  "state": "open",
+                  "reply": null,
+                  "delivery": {
+                    "id": "d-example0000000000000000055",
+                    "consumption": "pending",
+                    "handover": "not_handed"
+                  }
+                },
+                "effects": [
+                  {
+                    "kind": "message",
+                    "target": "m-example0000000000000000054",
+                    "result": "applied"
+                  },
+                  {
+                    "kind": "delivery",
+                    "target": "d-example0000000000000000055",
+                    "result": "applied"
+                  },
+                  {
+                    "kind": "obligation",
+                    "target": "m-example/s-example",
+                    "result": "applied"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/message/sequence",
+              "/data/message/created_at"
+            ],
+            "bind": {
+              "/data/message/id": "m.r",
+              "/data/delivery/id": "d.r"
+            },
+            "vars": {
+              "/data/message/sender/agent": "lead.agent",
+              "/data/message/sender/session": "lead.session",
+              "/data/message/to/0": "worker.session",
+              "/data/delivery/recipient": "worker.session",
+              "/data/obligation/request": "m.r",
+              "/data/obligation/assignee": "worker.session",
+              "/data/obligation/requester": "lead.session",
+              "/data/obligation/delivery/id": "d.r",
+              "/data/effects/0/target": "m.r",
+              "/data/effects/1/target": "d.r"
+            },
+            "templates": {
+              "/data/effects/2/target": "{m.r}/{worker.session}"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/work/begin",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-auto-0134",
+            "body": {
+              "schema_version": 1,
+              "delivery": "d-example0000000000000000055"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.work.begin.request:1",
+          "subst": {
+            "/http/body/delivery": "d.r"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.work.begin.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "work.begin",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "delivery": {
+                  "id": "d-example0000000000000000055",
+                  "message": "m-example0000000000000000054",
+                  "recipient": "s-example0000000000000000023",
+                  "consumption": "leased",
+                  "handover": "not_handed",
+                  "claim_epoch": 1,
+                  "handover_epoch": 0,
+                  "effect_key": "0000000000000000000000000000000000000000000000000000000000000038",
+                  "evidence": [],
+                  "external_effect": null,
+                  "updated_at": "2000-01-01T00:00:00.000Z"
+                },
+                "session": {
+                  "id": "s-example0000000000000000023",
+                  "agent": "a-example0000000000000000008",
+                  "conversation_ref": "example-conv-worker",
+                  "project": "example-project",
+                  "role": "worker",
+                  "state": "working",
+                  "presence": "working",
+                  "lease_deadline": "2000-01-01T00:00:00.000Z",
+                  "retire_deadline": null,
+                  "incarnation": 1,
+                  "seat": null,
+                  "last_notified_at": null
+                },
+                "current": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/delivery/effect_key",
+              "/data/delivery/updated_at",
+              "/data/session/lease_deadline"
+            ],
+            "vars": {
+              "/data/delivery/id": "d.r",
+              "/data/delivery/message": "m.r",
+              "/data/delivery/recipient": "worker.session",
+              "/data/session/id": "worker.session",
+              "/data/session/agent": "worker.agent"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/governance/plan",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "body": {
+              "schema_version": 1,
+              "export": {
+                "schema_version": 1,
+                "source": {
+                  "name": "example-charter-export",
+                  "revision": "example-revision-a"
+                },
+                "project": "example-project",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": true,
+                    "instructions": "Example lead instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "assign",
+                      "roster",
+                      "remove",
+                      "reconcile",
+                      "observe"
+                    ]
+                  },
+                  {
+                    "role": "reviewer",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": false,
+                    "instructions": "Example reviewer instructions.",
+                    "grants": []
+                  },
+                  {
+                    "role": "worker",
+                    "limit": 3,
+                    "capacity": 2,
+                    "needs_approval": false,
+                    "instructions": "Example worker instructions. example-revision-a",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "work",
+                      "observe",
+                      "wake",
+                      "reconcile"
+                    ]
+                  }
+                ],
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 8
+                }
+              }
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.plan.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.plan.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.plan",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-project",
+                "project_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "reviewer",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "worker",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  }
+                ],
+                "expected_revision": 1
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/project_digest": "publish.a",
+              "/data/roles/0/digest": "publish.a.lead",
+              "/data/roles/1/digest": "publish.a.reviewer",
+              "/data/roles/2/digest": "publish.a.worker"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/governance/publish",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-work-gate-publish",
+            "body": {
+              "schema_version": 1,
+              "export": {
+                "schema_version": 1,
+                "source": {
+                  "name": "example-charter-export",
+                  "revision": "example-revision-a"
+                },
+                "project": "example-project",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": true,
+                    "instructions": "Example lead instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "assign",
+                      "roster",
+                      "remove",
+                      "reconcile",
+                      "observe"
+                    ]
+                  },
+                  {
+                    "role": "reviewer",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": false,
+                    "instructions": "Example reviewer instructions.",
+                    "grants": []
+                  },
+                  {
+                    "role": "worker",
+                    "limit": 3,
+                    "capacity": 2,
+                    "needs_approval": false,
+                    "instructions": "Example worker instructions. example-revision-a",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "work",
+                      "observe",
+                      "wake",
+                      "reconcile"
+                    ]
+                  }
+                ],
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 8
+                }
+              },
+              "approved_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+              "expected_revision": 1
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.publish.request:1",
+          "subst": {
+            "/http/body/approved_digest": "publish.a"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.publish.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.publish",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-project",
+                "revision": 2,
+                "project_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "reviewer",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "worker",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/project_digest": "publish.a",
+              "/data/roles/0/digest": "publish.a.lead",
+              "/data/roles/1/digest": "publish.a.reviewer",
+              "/data/roles/2/digest": "publish.a.worker"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/work/finish",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-auto-0136",
+            "body": {
+              "schema_version": 1,
+              "request": "m-example0000000000000000054",
+              "outcome": "completed",
+              "body": "Example result."
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.work.finish.request:1",
+          "subst": {
+            "/http/body/request": "m.r"
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.work.finish.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "work.finish",
+              "status": "refused",
+              "code": "acknowledgement_required",
+              "message": "The current instructions must be acknowledged before this write.",
+              "data": null,
+              "next_step": {
+                "text": "Inspect the current instructions with agent-bus governance inspect, then acknowledge them.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ],
+      "ci": true
+    },
+    {
+      "id": "gov-stale-message-reply",
+      "title": "A stale worker cannot reply to an existing question",
+      "cites": [
+        "FR-008"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/message/send",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-key-auto-0116",
+            "body": {
+              "schema_version": 1,
+              "session": "s-example0000000000000000020",
+              "project": "example-project",
+              "kind": "question",
+              "to": [
+                "s-example0000000000000000023"
+              ],
+              "body": "Example question."
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.send.request:1",
+          "subst": {
+            "/http/body/session": "lead.session",
+            "/http/body/to/0": "worker.session"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000057",
+                  "sequence": 1,
+                  "conversation": "example-project",
+                  "kind": "question",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000005",
+                    "session": "s-example0000000000000000020",
+                    "role": "lead"
+                  },
+                  "to": [
+                    "s-example0000000000000000023"
+                  ],
+                  "subject": null,
+                  "body": "Example question.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "deliveries": [
+                  {
+                    "id": "d-example0000000000000000058",
+                    "recipient": "s-example0000000000000000023"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/message/sequence",
+              "/data/message/created_at"
+            ],
+            "bind": {
+              "/data/message/id": "m.q",
+              "/data/deliveries/0/id": "d.q"
+            },
+            "vars": {
+              "/data/message/sender/agent": "lead.agent",
+              "/data/message/sender/session": "lead.session",
+              "/data/message/to/0": "worker.session",
+              "/data/deliveries/0/recipient": "worker.session"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/governance/plan",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "body": {
+              "schema_version": 1,
+              "export": {
+                "schema_version": 1,
+                "source": {
+                  "name": "example-charter-export",
+                  "revision": "example-revision-a"
+                },
+                "project": "example-project",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": true,
+                    "instructions": "Example lead instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "assign",
+                      "roster",
+                      "remove",
+                      "reconcile",
+                      "observe"
+                    ]
+                  },
+                  {
+                    "role": "reviewer",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": false,
+                    "instructions": "Example reviewer instructions.",
+                    "grants": []
+                  },
+                  {
+                    "role": "worker",
+                    "limit": 3,
+                    "capacity": 2,
+                    "needs_approval": false,
+                    "instructions": "Example worker instructions. example-revision-a",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "work",
+                      "observe",
+                      "wake",
+                      "reconcile"
+                    ]
+                  }
+                ],
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 8
+                }
+              }
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.plan.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.plan.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.plan",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-project",
+                "project_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "reviewer",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "worker",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  }
+                ],
+                "expected_revision": 1
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/project_digest": "publish.a",
+              "/data/roles/0/digest": "publish.a.lead",
+              "/data/roles/1/digest": "publish.a.reviewer",
+              "/data/roles/2/digest": "publish.a.worker"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/governance/publish",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-work-gate-publish",
+            "body": {
+              "schema_version": 1,
+              "export": {
+                "schema_version": 1,
+                "source": {
+                  "name": "example-charter-export",
+                  "revision": "example-revision-a"
+                },
+                "project": "example-project",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": true,
+                    "instructions": "Example lead instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "assign",
+                      "roster",
+                      "remove",
+                      "reconcile",
+                      "observe"
+                    ]
+                  },
+                  {
+                    "role": "reviewer",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": false,
+                    "instructions": "Example reviewer instructions.",
+                    "grants": []
+                  },
+                  {
+                    "role": "worker",
+                    "limit": 3,
+                    "capacity": 2,
+                    "needs_approval": false,
+                    "instructions": "Example worker instructions. example-revision-a",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "work",
+                      "observe",
+                      "wake",
+                      "reconcile"
+                    ]
+                  }
+                ],
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 8
+                }
+              },
+              "approved_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+              "expected_revision": 1
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.publish.request:1",
+          "subst": {
+            "/http/body/approved_digest": "publish.a"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.publish.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.publish",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-project",
+                "revision": 2,
+                "project_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "reviewer",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "worker",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/project_digest": "publish.a",
+              "/data/roles/0/digest": "publish.a.lead",
+              "/data/roles/1/digest": "publish.a.reviewer",
+              "/data/roles/2/digest": "publish.a.worker"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/message/reply",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-auto-0117",
+            "body": {
+              "schema_version": 1,
+              "reply_to": "m-example0000000000000000057",
+              "body": "Example answer."
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.reply.request:1",
+          "subst": {
+            "/http/body/reply_to": "m.q"
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.message.reply.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.reply",
+              "status": "refused",
+              "code": "acknowledgement_required",
+              "message": "The current instructions must be acknowledged before this write.",
+              "data": null,
+              "next_step": {
+                "text": "Inspect the current instructions with agent-bus governance inspect, then acknowledge them.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ],
+      "ci": true
+    },
+    {
+      "id": "gov-stale-work-assign",
+      "title": "A stale lead cannot assign work",
+      "cites": [
+        "FR-008"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/governance/plan",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "body": {
+              "schema_version": 1,
+              "export": {
+                "schema_version": 1,
+                "source": {
+                  "name": "example-charter-export",
+                  "revision": "example-rev-1"
+                },
+                "project": "example-project",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": true,
+                    "instructions": "Example lead instructions. Example changed lead instruction.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "assign",
+                      "roster",
+                      "remove",
+                      "reconcile",
+                      "observe"
+                    ]
+                  },
+                  {
+                    "role": "reviewer",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": false,
+                    "instructions": "Example reviewer instructions.",
+                    "grants": []
+                  },
+                  {
+                    "role": "worker",
+                    "limit": 3,
+                    "capacity": 2,
+                    "needs_approval": false,
+                    "instructions": "Example worker instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "work",
+                      "observe",
+                      "wake",
+                      "reconcile"
+                    ]
+                  }
+                ],
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 8
+                }
+              }
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.plan.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.plan.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.plan",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-project",
+                "project_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "reviewer",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "worker",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  }
+                ],
+                "expected_revision": 1
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/project_digest": "lead.changed",
+              "/data/roles/0/digest": "lead.changed.lead",
+              "/data/roles/1/digest": "lead.changed.reviewer",
+              "/data/roles/2/digest": "lead.changed.worker"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/governance/publish",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-lead-gate-publish",
+            "body": {
+              "schema_version": 1,
+              "export": {
+                "schema_version": 1,
+                "source": {
+                  "name": "example-charter-export",
+                  "revision": "example-rev-1"
+                },
+                "project": "example-project",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": true,
+                    "instructions": "Example lead instructions. Example changed lead instruction.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "assign",
+                      "roster",
+                      "remove",
+                      "reconcile",
+                      "observe"
+                    ]
+                  },
+                  {
+                    "role": "reviewer",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": false,
+                    "instructions": "Example reviewer instructions.",
+                    "grants": []
+                  },
+                  {
+                    "role": "worker",
+                    "limit": 3,
+                    "capacity": 2,
+                    "needs_approval": false,
+                    "instructions": "Example worker instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "work",
+                      "observe",
+                      "wake",
+                      "reconcile"
+                    ]
+                  }
+                ],
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 8
+                }
+              },
+              "approved_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+              "expected_revision": 1
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.publish.request:1",
+          "subst": {
+            "/http/body/approved_digest": "lead.changed"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.publish.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.publish",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-project",
+                "revision": 2,
+                "project_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "reviewer",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "worker",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/project_digest": "lead.changed",
+              "/data/roles/0/digest": "lead.changed.lead",
+              "/data/roles/1/digest": "lead.changed.reviewer",
+              "/data/roles/2/digest": "lead.changed.worker"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/work/assign",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-key-auto-0133",
+            "body": {
+              "schema_version": 1,
+              "assignee": "s-example0000000000000000023",
+              "subject": "Example task",
+              "body": "Example work.",
+              "work_ref": "example-work-ref"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.work.assign.request:1",
+          "subst": {
+            "/http/body/assignee": "worker.session"
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.work.assign.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "work.assign",
+              "status": "refused",
+              "code": "acknowledgement_required",
+              "message": "The current instructions must be acknowledged before this write.",
+              "data": null,
+              "next_step": {
+                "text": "Inspect the current instructions with agent-bus governance inspect, then acknowledge them.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ],
+      "ci": true
+    },
+    {
+      "id": "gov-stale-assignee",
+      "title": "Wake override does not waive an assignee’s stale standing",
+      "cites": [
+        "FR-008a",
+        "R1-13"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/governance/plan",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "body": {
+              "schema_version": 1,
+              "export": {
+                "schema_version": 1,
+                "source": {
+                  "name": "example-charter-export",
+                  "revision": "example-revision-a"
+                },
+                "project": "example-project",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": true,
+                    "instructions": "Example lead instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "assign",
+                      "roster",
+                      "remove",
+                      "reconcile",
+                      "observe"
+                    ]
+                  },
+                  {
+                    "role": "reviewer",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": false,
+                    "instructions": "Example reviewer instructions.",
+                    "grants": []
+                  },
+                  {
+                    "role": "worker",
+                    "limit": 3,
+                    "capacity": 2,
+                    "needs_approval": false,
+                    "instructions": "Example worker instructions. example-revision-a",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "work",
+                      "observe",
+                      "wake",
+                      "reconcile"
+                    ]
+                  }
+                ],
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 8
+                }
+              }
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.plan.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.plan.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.plan",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-project",
+                "project_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "reviewer",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "worker",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  }
+                ],
+                "expected_revision": 1
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/project_digest": "publish.a",
+              "/data/roles/0/digest": "publish.a.lead",
+              "/data/roles/1/digest": "publish.a.reviewer",
+              "/data/roles/2/digest": "publish.a.worker"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/governance/publish",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-stale-assignee-publish",
+            "body": {
+              "schema_version": 1,
+              "export": {
+                "schema_version": 1,
+                "source": {
+                  "name": "example-charter-export",
+                  "revision": "example-revision-a"
+                },
+                "project": "example-project",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": true,
+                    "instructions": "Example lead instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "assign",
+                      "roster",
+                      "remove",
+                      "reconcile",
+                      "observe"
+                    ]
+                  },
+                  {
+                    "role": "reviewer",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": false,
+                    "instructions": "Example reviewer instructions.",
+                    "grants": []
+                  },
+                  {
+                    "role": "worker",
+                    "limit": 3,
+                    "capacity": 2,
+                    "needs_approval": false,
+                    "instructions": "Example worker instructions. example-revision-a",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "work",
+                      "observe",
+                      "wake",
+                      "reconcile"
+                    ]
+                  }
+                ],
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 8
+                }
+              },
+              "approved_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+              "expected_revision": 1
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.publish.request:1",
+          "subst": {
+            "/http/body/approved_digest": "publish.a"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.publish.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.publish",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-project",
+                "revision": 2,
+                "project_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "reviewer",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "worker",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/project_digest": "publish.a",
+              "/data/roles/0/digest": "publish.a.lead",
+              "/data/roles/1/digest": "publish.a.reviewer",
+              "/data/roles/2/digest": "publish.a.worker"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/work/assign",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-key-auto-0133",
+            "body": {
+              "schema_version": 1,
+              "assignee": "s-example0000000000000000023",
+              "subject": "Example task",
+              "body": "Example work.",
+              "work_ref": "example-work-ref",
+              "allow_not_wake_ready": true
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.work.assign.request:1",
+          "subst": {
+            "/http/body/assignee": "worker.session"
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.work.assign.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "work.assign",
+              "status": "refused",
+              "code": "state_conflict",
+              "message": "The object's current state does not allow this change.",
+              "data": {
+                "reasons": [
+                  "acknowledgement_not_current"
+                ]
+              },
+              "next_step": {
+                "text": "Read the current state, decide, and send a new request.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ],
+      "ci": true
+    },
+    {
+      "id": "gov-exception-expiry",
+      "title": "Expiry restores the effective grant and changes the scoped digest without a publish",
+      "cites": [
+        "FR-013",
+        "R1-14"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "set_time",
+            "args": {
+              "into": "exception.deadline",
+              "offset_seconds": 6
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/governance/plan",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "body": {
+              "schema_version": 1,
+              "export": {
+                "schema_version": 2,
+                "source": {
+                  "name": "example-charter-export",
+                  "revision": "example-rev-1"
+                },
+                "project": "example-project",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": true,
+                    "instructions": "Example lead instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "assign",
+                      "roster",
+                      "remove",
+                      "reconcile",
+                      "observe"
+                    ]
+                  },
+                  {
+                    "role": "reviewer",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": false,
+                    "instructions": "Example reviewer instructions.",
+                    "grants": []
+                  },
+                  {
+                    "role": "worker",
+                    "limit": 3,
+                    "capacity": 2,
+                    "needs_approval": false,
+                    "instructions": "Example worker instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "work",
+                      "observe",
+                      "wake",
+                      "reconcile"
+                    ]
+                  }
+                ],
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 8
+                },
+                "exceptions": [
+                  {
+                    "scope": "base:c-example0000000000000000009",
+                    "name": "example-send-window",
+                    "rule": {
+                      "grant": "send",
+                      "effect": "deny"
+                    },
+                    "valid_until": "2099-01-01T00:00:00.000Z"
+                  }
+                ]
+              }
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.plan.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.plan.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.plan",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-project",
+                "project_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "reviewer",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "worker",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  }
+                ],
+                "expected_revision": 1
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/project_digest": "exception.plan",
+              "/data/roles/0/digest": "exception.plan.lead",
+              "/data/roles/1/digest": "exception.plan.reviewer",
+              "/data/roles/2/digest": "exception.plan.worker"
+            }
+          },
+          "subst": {
+            "/http/body/export/exceptions/0/scope": "template:base:{worker.base}",
+            "/http/body/export/exceptions/0/valid_until": "exception.deadline"
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/governance/publish",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-exception-publish",
+            "body": {
+              "schema_version": 1,
+              "export": {
+                "schema_version": 2,
+                "source": {
+                  "name": "example-charter-export",
+                  "revision": "example-rev-1"
+                },
+                "project": "example-project",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": true,
+                    "instructions": "Example lead instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "assign",
+                      "roster",
+                      "remove",
+                      "reconcile",
+                      "observe"
+                    ]
+                  },
+                  {
+                    "role": "reviewer",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": false,
+                    "instructions": "Example reviewer instructions.",
+                    "grants": []
+                  },
+                  {
+                    "role": "worker",
+                    "limit": 3,
+                    "capacity": 2,
+                    "needs_approval": false,
+                    "instructions": "Example worker instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "work",
+                      "observe",
+                      "wake",
+                      "reconcile"
+                    ]
+                  }
+                ],
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 8
+                },
+                "exceptions": [
+                  {
+                    "scope": "base:c-example0000000000000000009",
+                    "name": "example-send-window",
+                    "rule": {
+                      "grant": "send",
+                      "effect": "deny"
+                    },
+                    "valid_until": "2099-01-01T00:00:00.000Z"
+                  }
+                ]
+              },
+              "approved_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+              "expected_revision": 1
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.publish.request:1",
+          "subst": {
+            "/http/body/approved_digest": "exception.plan",
+            "/http/body/export/exceptions/0/scope": "template:base:{worker.base}",
+            "/http/body/export/exceptions/0/valid_until": "exception.deadline"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.publish.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.publish",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-project",
+                "revision": 2,
+                "project_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "reviewer",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "worker",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/project_digest": "exception.plan",
+              "/data/roles/0/digest": "exception.plan.lead",
+              "/data/roles/1/digest": "exception.plan.reviewer",
+              "/data/roles/2/digest": "exception.plan.worker"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/governance/inspect",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": null
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.inspect.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.inspect.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.inspect",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-project",
+                "role": "worker",
+                "scope": "project",
+                "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                "directives": [
+                  "Example worker instructions."
+                ],
+                "grants": [
+                  "respond",
+                  "work",
+                  "observe",
+                  "wake",
+                  "reconcile"
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000023"
+              }
+            },
+            "vars": {
+              "/scope/session": "worker.session"
+            },
+            "bind": {
+              "/data/digest": "exception.active.digest"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "wait",
+            "args": {
+              "seconds": 7
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/governance/inspect",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": null
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.inspect.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.inspect.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.inspect",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-project",
+                "role": "worker",
+                "scope": "project",
+                "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                "directives": [
+                  "Example worker instructions."
+                ],
+                "grants": [
+                  "send",
+                  "respond",
+                  "work",
+                  "observe",
+                  "wake",
+                  "reconcile"
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000023"
+              }
+            },
+            "vars": {
+              "/scope/session": "worker.session"
+            },
+            "differs": {
+              "/data/digest": "exception.active.digest"
+            },
+            "bind": {
+              "/data/digest": "exception.expired.digest"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/governance/acknowledge",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-ack-project",
+            "body": {
+              "schema_version": 1,
+              "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+              "scope": "project"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.acknowledge.request:1",
+          "subst": {
+            "/http/body/digest": "exception.expired.digest"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.acknowledge.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.acknowledge",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "scope": "project",
+                "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                "state": "current",
+                "acknowledged_at": "2000-01-01T00:00:00.000Z"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/acknowledged_at"
+            ],
+            "vars": {
+              "/data/digest": "exception.expired.digest"
+            }
+          }
+        }
+      ],
+      "ci": true
+    }
+  ]
+}

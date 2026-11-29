@@ -47,7 +47,7 @@ requires reading them.
 | `schemas/vector.schema.json` | The format of every file under `vectors/`. |
 | `vectors/fixtures/*.json` | Four setups the vectors start from. |
 | `vectors/fixtures/store-slice1.db` | Format-1 store fixture for the slice-2 migration rehearsal (added with its generation recipe). |
-| `vectors/*.json` | 20 suite files, 20 suites and 216 vectors. |
+| `vectors/*.json` | 26 suite files, 26 suites and 258 vectors. |
 | `../slice-4-contracts/` | The deferred headless-launch package (seats, handover, terminal backend), moved out of slice 1 |
 
 ## What a test runs against

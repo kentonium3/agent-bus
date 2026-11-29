@@ -1,0 +1,1699 @@
+{
+  "schema_version": 1,
+  "suite": "identity-lockout",
+  "title": "Peer authentication lockout",
+  "surface": "http",
+  "setup": "root",
+  "vectors": [
+    {
+      "id": "identity-lockout-all-routes",
+      "title": "Five different invalid bearers across fresh connections lock all authenticated routes",
+      "cites": [
+        "FR-014",
+        "R1-7",
+        "N2-3"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/identity/list",
+            "auth": {
+              "literal": "example-invalid-bearer-1"
+            },
+            "idempotency_key": null
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.list.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.list",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/identity/list",
+            "auth": {
+              "literal": "example-invalid-bearer-2"
+            },
+            "idempotency_key": null
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.list.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.list",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/identity/list",
+            "auth": {
+              "literal": "example-invalid-bearer-3"
+            },
+            "idempotency_key": null
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.list.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.list",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/identity/list",
+            "auth": {
+              "literal": "example-invalid-bearer-4"
+            },
+            "idempotency_key": null
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.list.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.list",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/identity/list",
+            "auth": {
+              "literal": "example-invalid-bearer-5"
+            },
+            "idempotency_key": null
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.list.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.list",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/identity/issue",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-locked-identity-issue",
+            "body": {
+              "schema_version": 1
+            }
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.identity.issue.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.issue",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "bind": {
+              "/retry_after_seconds": "lockout.seconds"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/identity/register",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-locked-identity-register",
+            "body": {
+              "schema_version": 1
+            }
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.identity.register.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.register",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "vars": {
+              "/retry_after_seconds": "lockout.seconds"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/identity/revoke",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-locked-identity-revoke",
+            "body": {
+              "schema_version": 1
+            }
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.identity.revoke.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.revoke",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "vars": {
+              "/retry_after_seconds": "lockout.seconds"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/governance/plan",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "body": {
+              "schema_version": 1
+            }
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.governance.plan.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.plan",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "vars": {
+              "/retry_after_seconds": "lockout.seconds"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/governance/publish",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-locked-governance-publish",
+            "body": {
+              "schema_version": 1
+            }
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.governance.publish.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.publish",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "vars": {
+              "/retry_after_seconds": "lockout.seconds"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/project/configure",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-locked-project-configure",
+            "body": {
+              "schema_version": 1
+            }
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.project.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "project.configure",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "vars": {
+              "/retry_after_seconds": "lockout.seconds"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/session/join",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-locked-session-join",
+            "body": {
+              "schema_version": 1
+            }
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "vars": {
+              "/retry_after_seconds": "lockout.seconds"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/governance/acknowledge",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-locked-governance-acknowledge",
+            "body": {
+              "schema_version": 1
+            }
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.governance.acknowledge.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.acknowledge",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "vars": {
+              "/retry_after_seconds": "lockout.seconds"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/session/refresh",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-locked-session-refresh",
+            "body": {
+              "schema_version": 1
+            }
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.session.refresh.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.refresh",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "vars": {
+              "/retry_after_seconds": "lockout.seconds"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/session/leave",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-locked-session-leave",
+            "body": {
+              "schema_version": 1
+            }
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.session.leave.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.leave",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "vars": {
+              "/retry_after_seconds": "lockout.seconds"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/session/status",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.session.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.status",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "vars": {
+              "/retry_after_seconds": "lockout.seconds"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/session/remove",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "body": {
+              "schema_version": 1
+            }
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.session.remove.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.remove",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "vars": {
+              "/retry_after_seconds": "lockout.seconds"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/observation/report",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "body": {
+              "schema_version": 1
+            }
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.observation.report.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "observation.report",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "vars": {
+              "/retry_after_seconds": "lockout.seconds"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/message/send",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-locked-message-send",
+            "body": {
+              "schema_version": 1,
+              "session": "s-example0000000000000000023",
+              "project": "example-project",
+              "kind": "question",
+              "to": [
+                "role:worker"
+              ],
+              "body": "Example locked request."
+            }
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "vars": {
+              "/retry_after_seconds": "lockout.seconds"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/message/reply",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-locked-message-reply",
+            "body": {
+              "schema_version": 1
+            }
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.message.reply.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.reply",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "vars": {
+              "/retry_after_seconds": "lockout.seconds"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/message/read",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.message.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.read",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "vars": {
+              "/retry_after_seconds": "lockout.seconds"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/message/ack",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-locked-message-ack",
+            "body": {
+              "schema_version": 1
+            }
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.message.ack.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.ack",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "vars": {
+              "/retry_after_seconds": "lockout.seconds"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/message/plan",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.message.plan.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.plan",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "vars": {
+              "/retry_after_seconds": "lockout.seconds"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/message/delivery",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.message.delivery.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.delivery",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "vars": {
+              "/retry_after_seconds": "lockout.seconds"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/message/reconcile",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-locked-message-reconcile",
+            "body": {
+              "schema_version": 1
+            }
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.message.reconcile.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.reconcile",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "vars": {
+              "/retry_after_seconds": "lockout.seconds"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/work/assign",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-locked-work-assign",
+            "body": {
+              "schema_version": 1
+            }
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.work.assign.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "work.assign",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "vars": {
+              "/retry_after_seconds": "lockout.seconds"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/work/begin",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-locked-work-begin",
+            "body": {
+              "schema_version": 1
+            }
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.work.begin.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "work.begin",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "vars": {
+              "/retry_after_seconds": "lockout.seconds"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/work/finish",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-locked-work-finish",
+            "body": {
+              "schema_version": 1
+            }
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.work.finish.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "work.finish",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "vars": {
+              "/retry_after_seconds": "lockout.seconds"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/work/cancel",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-locked-work-cancel",
+            "body": {
+              "schema_version": 1
+            }
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.work.cancel.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "work.cancel",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "vars": {
+              "/retry_after_seconds": "lockout.seconds"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/work/read",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.work.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "work.read",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "vars": {
+              "/retry_after_seconds": "lockout.seconds"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/project/roster",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.project.roster.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "project.roster",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "vars": {
+              "/retry_after_seconds": "lockout.seconds"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/identity/renew",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-locked-identity-renew",
+            "body": {
+              "schema_version": 1
+            }
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.identity.renew.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.renew",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "vars": {
+              "/retry_after_seconds": "lockout.seconds"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/identity/list",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.identity.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.list",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "vars": {
+              "/retry_after_seconds": "lockout.seconds"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/governance/inspect",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.governance.inspect.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.inspect",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "vars": {
+              "/retry_after_seconds": "lockout.seconds"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/governance/status",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.governance.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.status",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "vars": {
+              "/retry_after_seconds": "lockout.seconds"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/program/configure",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-locked-program-configure",
+            "body": {
+              "schema_version": 1
+            }
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.program.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "program.configure",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "vars": {
+              "/retry_after_seconds": "lockout.seconds"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/program/status",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.program.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "program.status",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "vars": {
+              "/retry_after_seconds": "lockout.seconds"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/session/offer",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-locked-session-offer",
+            "body": {
+              "schema_version": 1
+            }
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.session.offer.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.offer",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "vars": {
+              "/retry_after_seconds": "lockout.seconds"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/session/cancel",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-locked-session-cancel",
+            "body": {
+              "schema_version": 1
+            }
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.session.cancel.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.cancel",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "vars": {
+              "/retry_after_seconds": "lockout.seconds"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/identity/issue",
+            "auth": {
+              "literal": "example-invalid-after-lockout"
+            },
+            "idempotency_key": "example-locked-identity-issue",
+            "body": {
+              "schema_version": 1
+            }
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.identity.issue.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.issue",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "vars": {
+              "/retry_after_seconds": "lockout.seconds"
+            }
+          }
+        }
+      ],
+      "ci": true,
+      "note": "A second peer stays admitted is not a vector assertion. WP04 covers it in a Go test in internal/identity because the runner cannot select a second server-observed peer."
+    },
+    {
+      "id": "identity-lockout-expiry",
+      "title": "An active persisted lockout refuses the peer and an expired counter admits it",
+      "cites": [
+        "FR-014",
+        "R1-7"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "store_write": {
+            "bucket": "identity",
+            "family": "lockouts",
+            "key": [
+              "12ca17b49af2289436f303e0166030a21e525d266e209267433801a8fd4071a0"
+            ],
+            "record": {
+              "schema_version": 1,
+              "failures": 5,
+              "window_start": "2000-01-01T00:00:00.000Z",
+              "until": "2099-01-01T00:00:00.000Z"
+            },
+            "schema_valid": true
+          }
+        },
+        {
+          "store_write": {
+            "bucket": "identity",
+            "family": "lockouts",
+            "key": [
+              "cfaf4100c043006b11bd8179bfda4893900aac84db925213ec82a2cf81ab8c9b"
+            ],
+            "record": {
+              "schema_version": 1,
+              "failures": 5,
+              "window_start": "2000-01-01T00:00:00.000Z",
+              "until": "2099-01-01T00:00:00.000Z"
+            },
+            "schema_valid": true
+          }
+        },
+        {
+          "harness": {
+            "action": "server_start",
+            "args": {}
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/identity/list",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.identity.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.list",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 1
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "ignore": [
+              "/retry_after_seconds"
+            ]
+          }
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "store_write": {
+            "bucket": "identity",
+            "family": "lockouts",
+            "key": [
+              "12ca17b49af2289436f303e0166030a21e525d266e209267433801a8fd4071a0"
+            ],
+            "record": {
+              "schema_version": 1,
+              "failures": 5,
+              "window_start": "2000-01-01T00:00:00.000Z",
+              "until": "2000-01-01T00:15:00.000Z"
+            },
+            "schema_valid": true
+          }
+        },
+        {
+          "store_write": {
+            "bucket": "identity",
+            "family": "lockouts",
+            "key": [
+              "cfaf4100c043006b11bd8179bfda4893900aac84db925213ec82a2cf81ab8c9b"
+            ],
+            "record": {
+              "schema_version": 1,
+              "failures": 5,
+              "window_start": "2000-01-01T00:00:00.000Z",
+              "until": "2000-01-01T00:15:00.000Z"
+            },
+            "schema_valid": true
+          }
+        },
+        {
+          "harness": {
+            "action": "server_start",
+            "args": {}
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/identity/list",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.list.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.identity.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.list",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "credentials": [
+                  {
+                    "id": "c-example0000000000000000009",
+                    "kind": "operator",
+                    "subject": "c-example0000000000000000009",
+                    "issued_at": "2000-01-01T00:00:00.000Z",
+                    "expires_at": null,
+                    "revoked_at": null,
+                    "renewed_at": null
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443"
+              }
+            },
+            "vars": {
+              "/data/credentials/0/id": "operator.id"
+            },
+            "ignore": [
+              "/data/credentials/0/issued_at",
+              "/data/credentials/0/subject"
+            ]
+          }
+        }
+      ],
+      "ci": true,
+      "note": "Covers the SHA-256 subject key for normalized IPv4 and IPv6 loopback. The active control prevents an unmatched key from making the expiry check pass."
+    }
+  ]
+}
