@@ -1,0 +1,269 @@
+{
+  "version": 1,
+  "mission_slug": "slice-1-harness-01M8JXNS",
+  "mission_id": "01M8JXNSRDE9Q2N8MBFJPWQH93",
+  "mission_branch": "kitty/mission-slice-1-harness-01M8JXNS",
+  "target_branch": "feat/slice-1-harness",
+  "lanes": [
+    {
+      "lane_id": "lane-a",
+      "wp_ids": [
+        "WP01"
+      ],
+      "write_scope": [
+        "cmd/contract-test/run_test.go",
+        "internal/contracttest/run/env.go",
+        "internal/contracttest/run/harness.go",
+        "internal/contracttest/run/preflight.go",
+        "internal/contracttest/run/preflight_test.go",
+        "internal/contracttest/run/registry.go",
+        "internal/contracttest/run/registry_test.go",
+        "internal/contracttest/run/run.go",
+        "internal/contracttest/run/selftest_test.go",
+        "internal/contracttest/run/testdata/pkg/**"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup",
+        "workspace"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-g",
+      "wp_ids": [
+        "WP07"
+      ],
+      "write_scope": [
+        "docs/design/slice-1-contracts/schemas/envelope.schema.json",
+        "internal/contracttest/validate/semantic.go",
+        "internal/contracttest/validate/testdata/base/**",
+        "internal/contracttest/validate/transport.go",
+        "internal/contracttest/validate/validate_test.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-b",
+      "wp_ids": [
+        "WP02"
+      ],
+      "write_scope": [
+        "internal/contracttest/run/cli.go",
+        "internal/contracttest/run/relay.go",
+        "internal/contracttest/run/relay_test.go",
+        "internal/contracttest/run/target.go",
+        "internal/contracttest/run/testdata/relaypkg/**"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering",
+        "legacy-cleanup",
+        "tracker-integration",
+        "workspace"
+      ],
+      "depends_on_lanes": [
+        "lane-a"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-c",
+      "wp_ids": [
+        "WP03"
+      ],
+      "write_scope": [
+        "internal/contracttest/run/proxy.go",
+        "internal/contracttest/run/proxy_test.go",
+        "internal/contracttest/run/testdata/proxypkg/**"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "app-shell",
+        "legacy-cleanup",
+        "tracker-integration"
+      ],
+      "depends_on_lanes": [
+        "lane-a"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-d",
+      "wp_ids": [
+        "WP04"
+      ],
+      "write_scope": [
+        "cmd/contract-test/main.go",
+        "docs/design/slice-1-contracts/schemas/vector.schema.json",
+        "internal/contracttest/fakeprovider/**",
+        "internal/contracttest/run/files.go",
+        "internal/contracttest/run/provider.go",
+        "internal/contracttest/run/provider_test.go",
+        "internal/contracttest/run/testdata/providerpkg/**"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup",
+        "workspace"
+      ],
+      "depends_on_lanes": [
+        "lane-a"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-e",
+      "wp_ids": [
+        "WP05"
+      ],
+      "write_scope": [
+        "internal/contracttest/run/double.go",
+        "internal/contracttest/run/double_test.go",
+        "internal/contracttest/run/testdata/doublepkg/**"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup",
+        "tracker-integration"
+      ],
+      "depends_on_lanes": [
+        "lane-a"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-f",
+      "wp_ids": [
+        "WP06"
+      ],
+      "write_scope": [
+        "internal/contracttest/run/store.go",
+        "internal/contracttest/run/store_test.go",
+        "internal/contracttest/run/storeseam.go",
+        "internal/contracttest/run/storeseam_bbolt.go",
+        "internal/contracttest/run/testdata/storepkg/**"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "app-shell",
+        "artifact-rendering",
+        "legacy-cleanup",
+        "workspace"
+      ],
+      "depends_on_lanes": [
+        "lane-a"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-h",
+      "wp_ids": [
+        "WP08"
+      ],
+      "write_scope": [
+        "docs/design/slice-1-contracts/README.md",
+        "docs/design/slice-1-contracts/freeze.md",
+        "docs/design/slice-1-contracts/vectors/cli-join.json",
+        "internal/contracttest/gates/frozen_ids_test.go",
+        "internal/contracttest/gates/testdata/frozen-vector-ids.txt"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-g"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-i",
+      "wp_ids": [
+        "WP09"
+      ],
+      "write_scope": [
+        "internal/contracttest/run/heartbeat.go",
+        "internal/contracttest/run/http.go",
+        "internal/contracttest/run/http_selftest_test.go",
+        "internal/contracttest/run/stub_test.go",
+        "internal/contracttest/run/testdata/stubtarget/hooks.go",
+        "internal/contracttest/run/testdata/stubtarget/install.go",
+        "internal/contracttest/run/testdata/stubtarget/main.go",
+        "internal/contracttest/run/testdata/stubtarget/server.go",
+        "internal/contracttest/run/testdata/stubtarget/store.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "app-shell",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-a"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-j",
+      "wp_ids": [
+        "WP10"
+      ],
+      "write_scope": [
+        "internal/contracttest/run/conformance_test.go",
+        "internal/contracttest/run/doc.go",
+        "internal/contracttest/run/leak_selftest_test.go",
+        "internal/contracttest/run/redact_selftest_test.go",
+        "internal/contracttest/run/testdata/stubtarget/attach.go",
+        "internal/contracttest/run/testdata/twopartpkg/**"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "app-shell",
+        "artifact-rendering",
+        "legacy-cleanup",
+        "workspace"
+      ],
+      "depends_on_lanes": [
+        "lane-b",
+        "lane-c",
+        "lane-d",
+        "lane-e",
+        "lane-f",
+        "lane-i"
+      ],
+      "parallel_group": 2
+    },
+    {
+      "lane_id": "lane-k",
+      "wp_ids": [
+        "WP11"
+      ],
+      "write_scope": [
+        "internal/contracttest/run/bearer_selftest_test.go",
+        "internal/contracttest/run/testdata/bearerpkg/**",
+        "internal/contracttest/run/testdata/stubtarget/bearers.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "app-shell",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-a",
+        "lane-i"
+      ],
+      "parallel_group": 2
+    }
+  ],
+  "computed_at": "2026-11-29T06:52:24.532929+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [],
+  "planning_commit_sha": "94392dbdc135fb6c91d101d26165965f1aed1ce3"
+}

@@ -1,4 +1,5 @@
 {
+  "coordination_branch": "kitty/mission-slice-1-harness-01M8JXNS",
   "create_return_branch": "feat/slice-1-harness",
   "created_at": "2026-11-29T05:50:32.732540+00:00",
   "flattened": false,
@@ -15,7 +16,15 @@
   "purpose_tldr": "Build the contract-test harness so every slice-1 CI vector can run against a target, and close the runner items left from the freeze.",
   "slug": "slice-1-harness-01M8JXNS",
   "target_branch": "feat/slice-1-harness",
-  "topology": "single_branch",
-  "topology_settled": false,
+  "topology": "lanes_with_coord",
+  "topology_decision": {
+    "code_lane_count": 11,
+    "from": "single_branch",
+    "rule": "lanes_with_coord",
+    "target_protected": false,
+    "to": "lanes_with_coord",
+    "wp_count": 11
+  },
+  "topology_settled": true,
   "topology_source": "default"
 }
