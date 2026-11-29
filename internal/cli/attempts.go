@@ -267,7 +267,7 @@ func (c *Client) writeTarget(
 	}
 
 	if cmd.bearer == registrationBearer && run.store.SchemaVersion == 0 {
-		certs, err := os.ReadFile(cfg.TrustRootFile)
+		certs, err := platform.ReadFile(cfg.TrustRootFile)
 		if err != nil {
 			return run, cfg, contract.Refuse(contract.CodeInsecureEndpoint)
 		}

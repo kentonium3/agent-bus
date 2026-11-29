@@ -191,7 +191,7 @@ func (l *Local) WriteConfig(cfg Config, trustRoot []byte) error {
 		return unsafeLocation("config")
 	}
 	if trustRoot != nil {
-		current, err := os.ReadFile(cfg.TrustRootFile)
+		current, err := platform.ReadFile(cfg.TrustRootFile)
 		if err != nil || sha256Hex(current) != sha256Hex(trustRoot) {
 			return contract.Refuse(contract.CodeStateConflict)
 		}

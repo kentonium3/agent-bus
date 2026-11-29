@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net"
 	"net/url"
-	"os"
 	"path/filepath"
 	"time"
 
@@ -66,7 +65,7 @@ func connectTarget(cfg Config, endpoint *rootEndpoint, tuple *ProvisioningTuple)
 	if err != nil || origin.Scheme != "https" || origin.Hostname() == "" {
 		return target{}, failure
 	}
-	certs, err := os.ReadFile(cfg.TrustRootFile)
+	certs, err := platform.ReadFile(cfg.TrustRootFile)
 	if err != nil {
 		return target{}, failure
 	}
@@ -90,7 +89,7 @@ func connectTarget(cfg Config, endpoint *rootEndpoint, tuple *ProvisioningTuple)
 			return target{}, failure
 		}
 		if endpoint.TrustRootFile != cfg.TrustRootFile {
-			rootCert, err := os.ReadFile(endpoint.TrustRootFile)
+			rootCert, err := platform.ReadFile(endpoint.TrustRootFile)
 			if err != nil || sha256Hex(rootCert) != digest {
 				return target{}, failure
 			}
