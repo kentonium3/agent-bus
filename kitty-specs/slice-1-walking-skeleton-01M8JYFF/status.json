@@ -1,20 +1,20 @@
 {
-  "event_count": 75,
-  "last_event_id": "01M8KBVG8ZE7G9TJR5RTKGAKQF",
-  "materialized_at": "2026-11-29T09:58:19.679991+00:00",
+  "event_count": 79,
+  "last_event_id": "01M8KBZEXF3KR0WNWXXSDSVWY9",
+  "materialized_at": "2026-11-29T10:00:29.305100+00:00",
   "mission_number": "",
   "mission_slug": "slice-1-walking-skeleton-01M8JYFF",
   "mission_type": "software-dev",
   "schema_version": 2,
   "summary": {
-    "approved": 8,
+    "approved": 9,
     "blocked": 0,
     "canceled": 0,
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 1,
-    "in_review": 2,
+    "in_progress": 2,
+    "in_review": 0,
     "planned": 4
   },
   "work_packages": {
@@ -145,29 +145,36 @@
       "shell_pid_created_at": "1795944755.12"
     },
     "WP05": {
-      "actor": "claude",
-      "agent": "claude",
-      "agent_profile": "reviewer-renata",
-      "agent_profile_version": "1.0",
-      "force_count": 0,
+      "actor": "codex",
+      "agent": null,
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 1,
       "implementer_of_record": "codex:gpt-6.2-sol",
-      "lane": "in_review",
-      "last_event_id": "01M8KBVG8ZE7G9TJR5RTKGAKQF",
-      "last_transition_at": "2026-11-29T09:58:19.679991+00:00",
+      "lane": "in_progress",
+      "last_event_id": "01M8KBZEXF3KR0WNWXXSDSVWY9",
+      "last_transition_at": "2026-11-29T10:00:29.305100+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "Join flow, acknowledge guards, mint, rejoin, intent deadline; 760 prod lines; vet/gofmt/go test ./... exit 0 (loopback outside sandbox)"
       ],
       "provider": "__resolved_provider_absent__",
-      "role": "reviewer",
-      "shell_pid": 1131992,
-      "shell_pid_created_at": "1795946297.35",
+      "review": null,
+      "review_result": {
+        "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-1-walking-skeleton-01M8JYFF-coord/kitty-specs/slice-1-walking-skeleton-01M8JYFF/tasks/WP05-membership-join/review-cycle-1.md",
+        "reference": "review-cycle://slice-1-walking-skeleton-01M8JYFF/WP05-membership-join/review-cycle-1.md",
+        "reviewer": "claude",
+        "verdict": "changes_requested"
+      },
+      "role": "implementer",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "T029": "done",
-        "T030": "done",
-        "T031": "done",
-        "T032": "done",
-        "T033": "done"
+        "T029": "planned",
+        "T030": "planned",
+        "T031": "planned",
+        "T032": "planned",
+        "T033": "planned"
       }
     },
     "WP06": {
@@ -355,14 +362,21 @@
       "agent_profile_version": "1.0",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
-      "lane": "in_review",
-      "last_event_id": "01M8KBR8EQG274HPFZE9V85W92",
-      "last_transition_at": "2026-11-29T09:56:33.367091+00:00",
+      "lane": "approved",
+      "last_event_id": "01M8KBXX5V27PFEZFYN2VKD60H",
+      "last_transition_at": "2026-11-29T09:59:38.427837+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "WP12 cli writes built; vet/test/windows build exit 0, cli 2,879 lines"
+        "WP12 cli writes built; vet/test/windows build exit 0, cli 2,879 lines",
+        "Review passed (Claude Sonnet 5.5, 2026-11-29): crash-safety, rotation recovery, R-26/R-30/R-32/R-20/R-10, N6, CR-3 verified; go test -race cli ok; size cli 2879/3200. Notes: non-join no-match keeps entry and returns unauthenticated (consistent with WP prompt and Which-bearer, no vector); policy cache written after settle; trust root double-read fails closed."
       ],
       "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-1-walking-skeleton-01M8JYFF-coord/kitty-specs/slice-1-walking-skeleton-01M8JYFF/tasks/WP12-cli-writes/review-cycle-1.md",
+        "reference": "review-cycle://slice-1-walking-skeleton-01M8JYFF/WP12-cli-writes/review-cycle-1.md",
+        "reviewer": "claude",
+        "verdict": "approved"
+      },
       "role": "reviewer",
       "shell_pid": 1014237,
       "shell_pid_created_at": "1795946191.15",
