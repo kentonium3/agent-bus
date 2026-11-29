@@ -161,6 +161,9 @@
       "last_event_id": "01M8MSDAHAVJ52K233R7SNGW47",
       "last_transition_at": "2026-11-29T23:14:29.546841+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "Logger + tests; level fallback error (schema has no unregistered level)"
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 338258,
