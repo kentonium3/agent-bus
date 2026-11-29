@@ -130,7 +130,10 @@ disposition, listed in the PR.
 
 - A vector needing two harness parts (the fake provider with stopped-store access, or
   the fake provider with the relay) stays pending until both parts exist; the final
-  integration check covers these four vectors.
+  integration check runs root-based copies of these four vectors against the stub and
+  shows each reaches its second part.
+- Two CLI processes for one actor rejoin concurrently through one shared bearer store
+  (the freeze's phase-4 limit): both replacement bearers must persist and work.
 - The server is still exiting when a `store` step runs: the harness waits for the
   process to exit before opening the store; a held lock is reported as a failure, never
   retried forever.
@@ -172,7 +175,7 @@ disposition, listed in the PR.
 | ID | Title | Requirement | Category | Priority | Status |
 |----|-------|-------------|----------|----------|--------|
 | NFR-001 | Suite time | The full test suite stays under 5 minutes on a Linux CI runner; the harness self-tests add at most 90 s. | Performance | Medium | Open |
-| NFR-002 | No secret in output | Runner reports, failure reasons and self-test logs never contain a bearer, proof or retry key value; the existing redaction tests stay green and cover each new part. | Security | High | Open |
+| NFR-002 | No secret in output | Runner reports, failure reasons and self-test logs never contain a bearer, proof, retry key or channel nonce value, including on a failure before the value is bound; the existing redaction tests stay green and cover each new part. | Security | High | Open |
 | NFR-003 | No leaked processes | After a vector ends, no fake provider, attach, proxy or relay work outlives it; a self-test checks that started child processes are gone within 5 s. | Reliability | High | Open |
 | NFR-004 | Lean size | New harness production code (non-test) stays under 2,500 lines in total, measured and recorded in the PR. | Maintainability | Medium | Open |
 | NFR-005 | Few dependencies | No new third-party module beyond what the store reader brings (bbolt, through mission A's package). | Maintainability | High | Open |
@@ -182,7 +185,7 @@ disposition, listed in the PR.
 | ID | Title | Constraint | Category | Priority | Status |
 |----|-------|------------|----------|----------|--------|
 | C-001 | Package boundary | Code lives in `cmd/contract-test` and `internal/contracttest`; no edit to any product package under `internal/`, including the store-reader and key-layout packages. | Technical | High | Open |
-| C-002 | Store-reader seam | Store access uses the agreed `internal/storage/stoppedstore` interface, behind a local interface with a fake until worker B lands it on `main`. | Technical | High | Open |
+| C-002 | Store-reader seam | Store access uses the agreed `internal/storage/stoppedstore` package (on `main` since 94392db) through a real adapter behind a local interface; a fake behind the same interface serves unit tests only. | Technical | High | Open |
 | C-003 | Frozen contract | Any change to a schema, the catalogue or a vector is a contract change: recorded with its reason in the PR and told to the lead on the bus. | Business | High | Open |
 | C-004 | Stub never ships | The stub server is test code only (a `testdata` program or test file); the product binary never imports it. | Technical | High | Open |
 | C-005 | Public hygiene | No secrets, tokens, token paths, tailnet names or IP addresses; docs and tests use placeholders such as `bus.example.test`. | Regulatory | High | Open |
@@ -215,14 +218,14 @@ disposition, listed in the PR.
 - **Pending target (`pending_target`).** The brief names two rehearsal vectors; the
   package has four `ci: false` vectors (`rh-power-loss`, `rh-durable-publication`,
   `lx-expired-before-sweep`, `st-request-expiry`). The two extra ones need
-  `rule_sweep_hold`, a server-side fault injector, so they stay pending. Reported to the
-  lead as a count discrepancy.
+  `rule_sweep_hold`, a server-side fault injector, so they stay pending (tracked as
+  agent-bus#8). Reported to the lead as a count discrepancy.
 - **No fake terminal (`fake_terminal`).** No slice-1 vector uses a terminal action; the
   terminal backend is slice 4. The fake provider covers both `fake` and `logged_out`
   program modes.
-- **Store reader (`store_reader`).** The interface is agreed with worker B (see plan);
-  worker B lands it as its own PR into `main`. Until then the store-access part is
-  tested with a fake behind a local interface.
+- **Store reader (`store_reader`).** The interface is agreed with worker B (see plan)
+  and merged to `main` (94392db). The store-access part uses it through a real adapter;
+  a fake behind the same local interface serves unit tests only.
 - **HTTP client and heartbeats** already exist from the contracts mission; here they are
   checked against the README and given negative self-tests, not rebuilt.
 - A C17 pre-scan of the frozen vectors found no `replayed: false`, no

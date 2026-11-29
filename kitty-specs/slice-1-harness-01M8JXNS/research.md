@@ -29,12 +29,17 @@ Decisions taken during planning, from the frozen package, the runner code on `ma
   points at a small launcher for it in the vector workspace.
 - **Rationale:** the runner is used against the real binary, not only in tests, so the
   program cannot live in `testdata`. One executable keeps the runner a single build.
+  Under `go test`, `os.Executable()` names the test binary, so provider self-tests build
+  the contract-test binary in `TestMain` and inject it as the launcher target (post-plan
+  review note 15).
 - **Alternatives considered:** a separate `cmd/fake-provider`. Rejected: a second binary
   to build and locate.
 
 ## R-04 C17 success status source
 
-- **Decision:** parse the Transport table in `surfaces.md`.
+- **Decision:** parse the Transport table in the `surfaces.md` of the package under
+  validation; apply it only to HTTP steps with `code == "ok"`; pin all 28 slice-1 routes
+  in a test (post-plan review finding 14).
 - **Rationale:** it is the normative source and already lists one `ok` status per
   operation; the vectors match it today.
 - **Alternatives considered:** a new per-operation field in `catalogue.json` or the
@@ -57,12 +62,16 @@ Decisions taken during planning, from the frozen package, the runner code on `ma
 
 ## R-07 Store-reader seam
 
-- **Decision:** use the agreed `stoppedstore` interface (contracts/store-reader-seam.md)
-  behind a local interface with a fake.
-- **Rationale:** worker B owns the package; the local interface lets WP06 and the stub
-  tests proceed before it is on `main`.
+- **Decision:** use the merged `stoppedstore` package (contracts/store-reader-seam.md)
+  through a real adapter behind a local interface; a fake behind the same interface for
+  unit tests only.
+- **Rationale:** worker B owns the package and merged it to `main` (94392db). A fake
+  alone could hide real-store differences (key part types, raw bytes), so the adapter is
+  proven on a real store file (post-plan review findings 2 and 13).
 
 ## Supply chain
 
-No dependency is added, upgraded or removed by this mission. bbolt reaches the runner
-only through mission A's package, which carries its own dependency review.
+No dependency is added, upgraded or removed by this mission. bbolt is already in
+`go.mod` through mission A's package, which carries its own dependency review; runner
+production code reaches it only through that package, and test code may use it directly
+to create a store file.
