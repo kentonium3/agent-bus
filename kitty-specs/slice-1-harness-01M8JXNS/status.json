@@ -79,6 +79,9 @@
       "last_event_id": "01M8K2DH4Q3C6XZDE1QNHBNXMC",
       "last_transition_at": "2026-11-29T07:13:24.631129+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "WP03 committed as 740afa8. Loopback CONNECT counts, accept barrier, cleanup and frozen preflight verified. Vet, repeated and race-enabled proxy tests, full tests, hygiene and offline validation passed. Both negative vectors failed at proxy_assert and the reverted zero-counter mutation failed both positive controls."
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 2323784,
