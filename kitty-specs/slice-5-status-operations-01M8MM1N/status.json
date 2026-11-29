@@ -438,7 +438,8 @@
       "model": "__resolved_model_absent__",
       "notes": [
         "WP17 harness actions, base inheritance, C15 subtest; checks green",
-        "Round 2: R1-1 revert shapes_test edits; shapetest base loader only for declared base"
+        "Round 2: R1-1 revert shapes_test edits; shapetest base loader only for declared base",
+        "Review passed (Claude Opus 5.5, round 2, 2026-11-29): R1 blocker fixed (governance/identity/storage shapes tests byte-identical to 895a0b4^; shapetest uses base loader only with package.json, direct compile otherwise). slice-1 and slice-5 validate 0 errors; 35 deleted files identical to slice-1, 3 fixtures differ only by the documented expect.schema substitution; actions match surfaces.md incl. sha256_12; ago: via harness clock before dispatch; raw HTML marker tested; base.go refuses redeclared ids/codes/fixtures (tested), vector:1 only extension; Load unchanged without package.json; no product code; C15 unsorted-in-slice-5 subtest present. Notes: no test row for a non-vector extends_schemas id; base-less Load finding order shifts (same set)."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
