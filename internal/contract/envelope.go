@@ -1,0 +1,71 @@
+package contract
+
+import (
+	"encoding/json"
+	"net/http"
+)
+
+type nextStep struct {
+	Text    string  `json:"text"`
+	Command *string `json:"command"`
+}
+type warning struct {
+	Code    Code   `json:"code"`
+	Message string `json:"message"`
+}
+type envelope struct {
+	SchemaVersion int       `json:"schema_version"`
+	Operation     string    `json:"operation"`
+	Status        string    `json:"status"`
+	Code          Code      `json:"code"`
+	Message       string    `json:"message"`
+	Data          any       `json:"data"`
+	NextStep      *nextStep `json:"next_step"`
+	Warnings      []warning `json:"warnings"`
+	Exclusions    []any     `json:"exclusions"`
+	Scope         *Scope    `json:"scope,omitempty"`
+	Replayed      bool      `json:"replayed,omitempty"`
+	RetryAfter    *int      `json:"retry_after_seconds,omitempty"`
+	Attempt       any       `json:"attempt,omitempty"`
+}
+
+func Envelope(operation string, r Result, attempt ...any) []byte {
+	return encodeEnvelope(operation, r, "", 0, attempt)
+}
+func RefusalEnvelope(operation string, r *Refusal, attempt ...any) []byte {
+	return encodeEnvelope(operation, Result{Code: r.Code, Data: r.Data, Scope: r.Scope}, r.Command, r.RetryAfter, attempt)
+}
+func encodeEnvelope(operation string, r Result, command string, retryAfter int, attempt []any) []byte {
+	warnings := make([]warning, 0, len(r.Warnings))
+	for _, code := range r.Warnings {
+		warnings = append(warnings, warning{Code: code, Message: Message(code)})
+	}
+	e := envelope{SchemaVersion: 1, Operation: operation, Status: Status(r.Code), Code: r.Code, Message: Message(r.Code),
+		Data: r.Data, Warnings: warnings, Exclusions: []any{}, Scope: r.Scope, Replayed: r.Replayed}
+	if r.Code != CodeOK && r.Code != CodeUnchanged {
+		e.NextStep = &nextStep{Text: NextStepText(r.Code)}
+		if command != "" {
+			e.NextStep.Command = &command
+		}
+	}
+	if r.Code == CodeBusy {
+		e.RetryAfter = &retryAfter
+	}
+	if len(attempt) > 0 {
+		e.Attempt = attempt[0]
+	}
+	data, err := json.Marshal(e)
+	if err != nil {
+		panic(err)
+	}
+	return data
+}
+func HTTPStatus(c Code, okStatus int) int {
+	if c == CodeOK {
+		return okStatus
+	}
+	if statuses := lookup(c).HTTP; len(statuses) > 0 {
+		return statuses[0]
+	}
+	return http.StatusInternalServerError
+}
