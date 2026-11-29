@@ -10,8 +10,10 @@ requirement_refs:
 - FR-011
 planning_base_branch: feat/slice-5-status-operations
 merge_target_branch: feat/slice-5-status-operations
-branch_strategy: Planning artifacts for this mission were generated on feat/slice-5-status-operations. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes
-  must merge back into feat/slice-5-status-operations unless the human explicitly redirects the landing branch.
+branch_strategy: Planning artifacts for this mission were generated on feat/slice-5-status-operations. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/slice-5-status-operations unless the human explicitly redirects the landing branch.
+base_branch: kitty/mission-slice-5-status-operations-01M8MM1N
+base_commit: 58258735e1a34d2df999b5903460377a50342034
+created_at: '2026-11-29T23:24:04.916988+00:00'
 subtasks:
 - T061
 - T062
@@ -19,6 +21,7 @@ subtasks:
 - T064
 - T065
 - T066
+agent: codex
 history: []
 agent_profile: implementer-ivan
 authoritative_surface: internal/install/
@@ -41,7 +44,6 @@ owned_files:
 role: implementer
 tags: []
 tracker_refs: []
-agent: codex
 ---
 
 # WP14: install: controller restore (identity epoch reset) and controller compact; snapshot_read in the seam package
