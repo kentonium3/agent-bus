@@ -72,6 +72,62 @@ func TestDetectors(t *testing.T) {
 	}
 }
 
+func TestCredentialPathPunctuation(t *testing.T) {
+	path := "/etc/" + "credentials.json"
+	spacedPath := "/srv/team keys/" + "credentials.json"
+	tests := []struct {
+		name string
+		line string
+		want bool
+	}{
+		{"Markdown bold", "**" + path + "**", true},
+		{"Markdown emphasis", "_" + path + "_", true},
+		{"Markdown emphasis with underscore in filename", "_~/.ssh/" + "id_rsa_", true},
+		{"question mark", "checked " + path + "?", true},
+		{"parentheses", "(" + path + ")", true},
+		{"period", path + ".", true},
+		{"Go format string", `fmt.Errorf("` + path + `: %w", err)`, true},
+		{"Go format string with spaces in path", `fmt.Errorf("` + spacedPath + `: %w", err)`, true},
+		{"quoted path with colon in directory", `"/srv/team: keys/` + `credentials.json"`, true},
+		{"quoted prose", `fmt.Errorf("` + path + ` is missing")`, true},
+		{"longer extension", path + ".bak?", false},
+		{"relative glob", "*/" + "credentials.json", false},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := hasCredentialPath(test.line); got != test.want {
+				t.Errorf("hasCredentialPath(%q) = %v, want %v", test.line, got, test.want)
+			}
+		})
+	}
+}
+
+func TestCredentialPathInGoCommentsAndHTTPRoutes(t *testing.T) {
+	tests := []struct {
+		name string
+		line string
+		want bool
+	}{
+		{"compact comment", "//dec.Token()", false},
+		{"spaced comment", "// dec.Token()", false},
+		{"inline comment", "log.Print(err) //dec.Token()", false},
+		{"rooted path in comment", "// check /etc/" + "token", true},
+		{"POST route", `mux.HandleFunc("POST /oauth/` + `token", issueToken)`, false},
+		{"GET route", "GET /v1/" + "token", false},
+		{"rooted token file", "/etc/" + "token", true},
+		{"credential filename in route", "GET /v1/" + "credentials.json", true},
+		{"credential extension in route", "GET /v1/" + "saved.token", true},
+		{"credential file after route", `check("GET /v1/` + `token", "/etc/` + `token")`, true},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := hasCredentialPath(test.line); got != test.want {
+				t.Errorf("hasCredentialPath(%q) = %v, want %v", test.line, got, test.want)
+			}
+		})
+	}
+}
+
 func TestPrivatePatternsAndPaths(t *testing.T) {
 	t.Chdir(t.TempDir())
 	host := "example" + "host"

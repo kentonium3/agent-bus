@@ -31,7 +31,8 @@ var (
 	assignment     = regexp.MustCompile(`(?i)\b[\w-]*(?:token|secret|password|passwd|credential|api[-_ ]?key)[\w-]*["']?\s*[:=]\s*["']([a-z0-9_./+=-]{16,})["']`)
 	credentialRoot = `(?:/|~/|\$HOME/|[a-zA-Z]:[/\\]|\\{2,})`
 	rootedArgument = regexp.MustCompile(`^` + credentialRoot)
-	pathStart      = regexp.MustCompile(`(?:^|[\s"'\x60=(\[,;])(` + credentialRoot + `)`)
+	pathStart      = regexp.MustCompile(`(?:^|[\s"'\x60=(\[,;])(\*{1,3}|_{1,3})?(` + credentialRoot + `)`)
+	routeMethod    = regexp.MustCompile(`(?:^|[\s"'\x60=(\[,;])(?:CONNECT|DELETE|GET|HEAD|OPTIONS|PATCH|POST|PUT|TRACE)[ \t]+$`)
 	credentialFlag = regexp.MustCompile(`(?:^|[\s"'\x60=(\[,;])(?i:--[\w-]*(?:token|secret)[\w-]*-(?:file|out))(?:=|[ \t]+)`)
 	pathArgument   = regexp.MustCompile(`^(?:\\"([^"]*?)\\"|"([^"]+)"|'([^']+)'|\x60([^\x60]+)\x60|([^\s"'\x60<>,;()\[\]|&]+))`)
 	pathEscapes    = strings.NewReplacer(
@@ -228,24 +229,51 @@ func hasCredentialPath(line string) bool {
 		}
 	}
 	for _, match := range pathStart.FindAllStringSubmatchIndex(line, -1) {
-		start := match[2]
-		if start > 0 && strings.ContainsRune("\"'`", rune(line[start-1])) {
-			start--
-			if line[start] == '"' && start > 0 && line[start-1] == '\\' {
-				start--
+		start := match[4]
+		path := readPathArgument(line[start:])
+		prefix := line[:start]
+		if match[2] >= 0 {
+			// Require paired emphasis markers so a relative glob stays relative.
+			var closed bool
+			path, closed = strings.CutSuffix(strings.TrimRight(path, ".?!:"), line[match[2]:match[3]])
+			if !closed {
+				continue
 			}
+			prefix = line[:match[2]]
 		}
-		name := strings.ToLower(credentialPathName(readPathArgument(line[start:])))
-		switch name {
-		case "bearers.json", "credentials.json", "id_rsa", "id_ed25519", "token", "secret", "secrets":
+		route := line[start] == '/' && routeMethod.MatchString(prefix)
+		if isCredentialFilename(path, route) {
 			return true
-		default:
-			if strings.HasSuffix(name, ".token") {
+		}
+		if start > 0 && strings.ContainsRune("\"'`", rune(line[start-1])) {
+			quote := start - 1
+			if line[quote] == '"' && quote > 0 && line[quote-1] == '\\' {
+				quote--
+			}
+			// A quoted argument can contain spaces in the path. It can also
+			// contain a format message after the path.
+			quotedPath := readPathArgument(line[quote:])
+			if isCredentialFilename(quotedPath, route) {
+				return true
+			}
+			if beforeMessage, _, found := strings.Cut(quotedPath, ": "); found && isCredentialFilename(beforeMessage, route) {
 				return true
 			}
 		}
 	}
 	return false
+}
+
+func isCredentialFilename(path string, route bool) bool {
+	name := strings.ToLower(credentialPathName(strings.TrimRight(path, ".?!:")))
+	switch name {
+	case "bearers.json", "credentials.json", "id_rsa", "id_ed25519":
+		return true
+	case "token", "secret", "secrets":
+		return !route
+	default:
+		return strings.HasSuffix(name, ".token")
+	}
 }
 
 func readPathArgument(text string) string {
@@ -257,7 +285,7 @@ func readPathArgument(text string) string {
 }
 
 func credentialPathName(path string) string {
-	if !rootedArgument.MatchString(path) {
+	if strings.HasPrefix(path, "//") || !rootedArgument.MatchString(path) {
 		return ""
 	}
 	if strings.HasPrefix(path, `\\`) {
