@@ -277,7 +277,8 @@
       "last_transition_at": "2026-11-29T07:22:31.942348+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "WP09 implementation cf80c70. Both pinned vectors pass on Linux, all three broken modes fail at their intended steps, and HTTP and heartbeat controls pass. Vet, full tests, hygiene, contract validation, and Windows cross-build passed."
+        "WP09 implementation cf80c70. Both pinned vectors pass on Linux, all three broken modes fail at their intended steps, and HTTP and heartbeat controls pass. Vet, full tests, hygiene, contract validation, and Windows cross-build passed.",
+        "Review passed round 1: AC-1..AC-11 verified; go test ./... green, TestStub*/HTTPStatusPair/HeartbeatLeasePair green x3; broken modes fail at named steps; root file names tls-server.*; hooks.go matches API; only http.go Idempotency-Key gap closed."
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
