@@ -29,6 +29,9 @@
       "last_event_id": "01M8MPT0NH47F3119YD48WHG4P",
       "last_transition_at": "2026-11-29T22:28:59.697339+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "WP01 contract foundation implemented; checks green"
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 4135663,
