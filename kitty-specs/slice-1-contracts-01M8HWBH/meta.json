@@ -1,0 +1,61 @@
+{
+  "accept_commit": "c104de823cffabe4b70fb4c115fbccc3ccb74681",
+  "acceptance_history": [
+    {
+      "accept_commit": "a826e78aaca244deaf20af5cf4077c067a349c1b",
+      "acceptance_mode": "local",
+      "accepted_at": "2026-11-29T02:24:01.086173+00:00",
+      "accepted_by": "claude",
+      "accepted_from_commit": "624f3a4369668fedd3aae603040ae22a7b178845",
+      "path_conventions_waived": {
+        "reason": "Go repository: code lives in cmd/ and internal/, tests are colocated *_test.go files; this mission is contract documents plus the Go contract-test runner. Path-convention remap deferred to phase 4."
+      }
+    },
+    {
+      "accept_commit": "c104de823cffabe4b70fb4c115fbccc3ccb74681",
+      "acceptance_mode": "local",
+      "accepted_at": "2026-11-29T02:24:11.351149+00:00",
+      "accepted_by": "claude",
+      "accepted_from_commit": "3e3bda169b8419c24cf65d46eb8ef31ecb4ef0a1",
+      "path_conventions_waived": {
+        "reason": "Go repository: code lives in cmd/ and internal/, tests are colocated *_test.go files; this mission is contract documents plus the Go contract-test runner. Path-convention remap deferred to phase 4."
+      }
+    }
+  ],
+  "acceptance_mode": "local",
+  "accepted_at": "2026-11-29T02:24:11.351149+00:00",
+  "accepted_by": "claude",
+  "accepted_from_commit": "3e3bda169b8419c24cf65d46eb8ef31ecb4ef0a1",
+  "baseline_merge_commit": "3f271621052c3b904f10d6ffe45839b50e579329",
+  "create_return_branch": "feat/slice-1-contracts",
+  "created_at": "2026-11-28T20:08:13.196302+00:00",
+  "flattened": true,
+  "friendly_name": "Slice 1 contract freeze",
+  "merged_at": "2026-11-29T02:25:56.956406+00:00",
+  "merged_commit": "5d384bb3321e2e4c2f167dff7fe246cfe4209ac3",
+  "mid8": "01M8HWBH",
+  "mission_base_sha": "766a9cc358c8cfb9cc187a6dbdab103217ca4bf7",
+  "mission_branch": "kitty/mission-slice-1-contracts-01M8HWBH",
+  "mission_id": "01M8HWBH43VAGTF7ZG809RHFD3",
+  "mission_number": 1,
+  "mission_slug": "slice-1-contracts-01M8HWBH",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "Phase 4 builds the first thin slice of the agent bus against fixed contracts. This mission closes or retires every open review item on the slice-1 contract package, narrows it to the launch-free attach path, records each disposition in a public freeze table, and ships a Go black-box runner that validates the package and executes its vectors against a server and CLI.",
+  "purpose_tldr": "Freeze the slice-1 contract package, move headless launch to a slice-4 package, and ship a Go contract-test runner.",
+  "slug": "slice-1-contracts-01M8HWBH",
+  "status_phase": "1",
+  "target_branch": "feat/slice-1-contracts",
+  "topology_decision": {
+    "code_lane_count": 14,
+    "from": "single_branch",
+    "rule": "lanes_with_coord",
+    "target_protected": false,
+    "to": "lanes_with_coord",
+    "wp_count": 14
+  },
+  "topology_settled": true,
+  "topology_source": "default",
+  "vcs": "git",
+  "vcs_locked_at": "2026-11-28T21:44:24.646798+00:00"
+}

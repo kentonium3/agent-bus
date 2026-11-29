@@ -268,7 +268,8 @@
           "type": "object",
           "additionalProperties": {
             "type": "string"
-          }
+          },
+          "description": "Each source is a variable name, sha256:<secret>, template:<text>, unix_ms:<variable>, or argv:<variable>."
         },
         "note": {
           "type": "string"
@@ -289,6 +290,10 @@
               }
             }
           ]
+        },
+        "omit_content_type": {
+          "const": true,
+          "description": "Send the POST with no Content-Type header."
         }
       }
     },
@@ -377,7 +382,8 @@
           "type": "object",
           "additionalProperties": {
             "type": "string"
-          }
+          },
+          "description": "Each source is a variable name, sha256:<secret>, template:<text>, unix_ms:<variable>, or argv:<variable>."
         },
         "note": {
           "type": "string"
@@ -437,6 +443,10 @@
               }
             }
           ]
+        },
+        "label": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$"
         }
       }
     },
@@ -478,9 +488,6 @@
                 "set_cli_connect",
                 "write_cli_state",
                 "read_attempt",
-                "fake_terminal",
-                "fake_terminal_assert",
-                "on_launch",
                 "fault_injector",
                 "reboot_client",
                 "attempt_files_assert",
@@ -489,24 +496,301 @@
                 "schedule",
                 "provider_handover",
                 "provider_assert",
-                "fake_terminal_release",
                 "fake_provider_assert",
                 "fake_provider",
                 "attach_restart",
                 "server_log_assert",
-                "rule_sweep_hold"
+                "rule_sweep_hold",
+                "stderr_assert"
               ]
             },
             "args": {
               "type": "object"
             }
-          }
+          },
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "action": {
+                    "const": "fake_provider"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "args": {
+                    "type": "object",
+                    "properties": {
+                      "channel": {
+                        "enum": [
+                          "consented",
+                          "declined",
+                          "consent_pending"
+                        ],
+                        "default": "consented"
+                      },
+                      "version": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "description": "Version reported when install configure checks the provider floor. Defaults to the recorded floor."
+                      },
+                      "actor": {
+                        "type": "string"
+                      },
+                      "wake_config": {
+                        "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path",
+                        "description": "The per-conversation MCP configuration written by install configure. With this path, start the fake provider now as actor with --mcp-config <wake_config> and run its configured command and args. Without it, set behaviour for the next start."
+                      },
+                      "into": {
+                        "type": "string",
+                        "description": "Binds <into>.conv from the configured args and <into>.intent, <into>.digest and <into>.nonce from the first instructions notification."
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "action": {
+                    "const": "fake_provider_assert"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "args": {
+                    "type": "object",
+                    "properties": {
+                      "mcp_initialized": {
+                        "type": "boolean"
+                      },
+                      "wake_config_args": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "notification_menu_choice": {
+                        "type": "string",
+                        "description": "An exact command in an earlier join-menu notification."
+                      },
+                      "notification_deliveries_include": {
+                        "$ref": "urn:agent-bus:contract:common:1#/$defs/delivery_id"
+                      },
+                      "notification_deliveries_exclude": {
+                        "$ref": "urn:agent-bus:contract:common:1#/$defs/delivery_id"
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "action": {
+                    "const": "provider_handover"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "args": {
+                    "type": "object",
+                    "properties": {
+                      "effect_key": {
+                        "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+                      },
+                      "expect": {
+                        "enum": [
+                          "accepted",
+                          "duplicate"
+                        ]
+                      },
+                      "note": {
+                        "type": "string"
+                      },
+                      "dedup": {
+                        "type": "boolean",
+                        "default": true,
+                        "description": "When false, the destination applies every handover and never answers duplicate."
+                      },
+                      "result": {
+                        "enum": [
+                          "applied",
+                          "failed"
+                        ],
+                        "default": "applied",
+                        "description": "On failure, record the effect as failed and issue a failure receipt."
+                      },
+                      "into": {
+                        "type": "string",
+                        "description": "Binds the issued reference as <into> and, when result is failed, the failure receipt as <into>.receipt."
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "effect_key",
+                      "expect"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "action": {
+                    "const": "relay"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "args": {
+                    "type": "object",
+                    "properties": {
+                      "mode": {
+                        "enum": [
+                          "drop_reply",
+                          "respond",
+                          "forward_then_respond",
+                          "hold_then_drop",
+                          "hold_reply",
+                          "partial_write"
+                        ]
+                      },
+                      "match": {
+                        "type": "object"
+                      },
+                      "times": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "response": {
+                        "type": "object"
+                      },
+                      "release_after_seconds": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "after_bytes": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "default": 1,
+                        "description": "In partial_write mode, read this many bytes from the client for the matching request, forward none, and close the client connection without replying."
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "mode",
+                      "match",
+                      "times"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "action": {
+                    "const": "write_cli_state"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "args": {
+                    "type": "object",
+                    "properties": {
+                      "actor": {
+                        "type": "string"
+                      },
+                      "conversation": {
+                        "oneOf": [
+                          {
+                            "type": "null"
+                          },
+                          {
+                            "$ref": "urn:agent-bus:contract:common:1#/$defs/conversation_ref"
+                          }
+                        ]
+                      },
+                      "include": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "programs": {
+                        "enum": [
+                          "fake",
+                          "logged_out"
+                        ]
+                      },
+                      "session_bearer": {
+                        "type": "string"
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "actor",
+                      "conversation"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "action": {
+                    "const": "stderr_assert"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "args": {
+                    "type": "object",
+                    "properties": {
+                      "step": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$",
+                        "description": "Label of exactly one unique earlier CLI step in the same vector."
+                      },
+                      "not_contains_vars": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "minItems": 1,
+                        "description": "The captured stderr of the labeled step contains none of these variables' values."
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "step",
+                      "not_contains_vars"
+                    ]
+                  }
+                }
+              }
+            }
+          ]
         },
         "subst": {
           "type": "object",
           "additionalProperties": {
             "type": "string"
-          }
+          },
+          "description": "Each source is a variable name, sha256:<secret>, template:<text>, unix_ms:<variable>, or argv:<variable>."
         },
         "note": {
           "type": "string"
@@ -613,7 +897,8 @@
           "type": "object",
           "additionalProperties": {
             "type": "string"
-          }
+          },
+          "description": "Each source is a variable name, sha256:<secret>, template:<text>, unix_ms:<variable>, or argv:<variable>."
         },
         "note": {
           "type": "string"
@@ -672,7 +957,8 @@
           "type": "object",
           "additionalProperties": {
             "type": "string"
-          }
+          },
+          "description": "Each source is a variable name, sha256:<secret>, template:<text>, unix_ms:<variable>, or argv:<variable>."
         },
         "note": {
           "type": "string"

@@ -16,6 +16,8 @@
             "ok",
             "unchanged",
             "unsafe_location",
+            "prerequisite_missing",
+            "state_conflict",
             "usage_invalid",
             "internal_error"
           ]
@@ -49,6 +51,14 @@
               },
               "machine": {
                 "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+              },
+              "wake_config_file": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path",
+                "description": "The per-conversation wake configuration written or kept (FR-017)"
+              },
+              "conversation_ref": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/conversation_ref",
+                "description": "The conversation reference minted locally on first write and reused after (F4)"
               }
             },
             "required": [
@@ -57,6 +67,10 @@
               "hat",
               "machine"
             ],
+            "dependentRequired": {
+              "wake_config_file": ["conversation_ref"],
+              "conversation_ref": ["wake_config_file"]
+            },
             "additionalProperties": false
           }
         }

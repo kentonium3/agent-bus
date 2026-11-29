@@ -37,13 +37,23 @@
     },
     "body": {
       "$ref": "urn:agent-bus:contract:common:1#/$defs/text"
+    },
+    "session": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id",
+      "description": "The session the sender expects to send from"
+    },
+    "project": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug",
+      "description": "The project the sender expects to send in"
     }
   },
   "required": [
     "schema_version",
     "kind",
     "to",
-    "body"
+    "body",
+    "session",
+    "project"
   ],
   "additionalProperties": false
 }

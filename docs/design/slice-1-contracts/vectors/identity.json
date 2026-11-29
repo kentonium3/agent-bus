@@ -694,6 +694,260 @@
           }
         }
       ]
+    },
+    {
+      "id": "id-hash-taken",
+      "title": "Hash collisions leave both existing base credentials usable",
+      "cites": [
+        "TD-identity",
+        "OI-48"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/identity/issue",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-wp06-issue-hash-taken",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000028",
+              "max_registrations": 1,
+              "expires_in_seconds": 600
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.issue.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker.base_bearer"
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.identity.issue.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.issue",
+              "status": "refused",
+              "code": "state_conflict",
+              "message": "The object's current state does not allow this change.",
+              "data": null,
+              "next_step": {
+                "text": "Read the current state, decide, and send a new request.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker3",
+            "method": "POST",
+            "path": "/v1/identity/register",
+            "auth": {
+              "bearer": "reg.bearer"
+            },
+            "idempotency_key": "example-key-wp06-register-hash-taken",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "000000000000000000000000000000000000000000000000000000000000002a",
+              "machine": "example-machine-worker3",
+              "provider": "claude_code",
+              "model": "example-model",
+              "capabilities_declared": []
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.register.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:lead.base_bearer"
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.identity.register.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.register",
+              "status": "refused",
+              "code": "state_conflict",
+              "message": "The object's current state does not allow this change.",
+              "data": null,
+              "next_step": {
+                "text": "Read the current state, decide, and send a new request.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/session/join",
+            "auth": {
+              "bearer": "worker.base_bearer"
+            },
+            "idempotency_key": "example-key-wp06-id-hash-worker-menu",
+            "body": {
+              "schema_version": 1,
+              "conversation_ref": "example-conv-worker",
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000015"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker.session_bearer"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000022",
+                  "state": "available",
+                  "scope": null,
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Join example-project as lead",
+                    "command": "agent-bus session join --conversation example-conv-worker --project example-project --role lead --from-intent j-example0000000000000000022",
+                    "approver": "agent"
+                  },
+                  {
+                    "number": 2,
+                    "label": "Join example-project as reviewer",
+                    "command": "agent-bus session join --conversation example-conv-worker --project example-project --role reviewer --from-intent j-example0000000000000000022",
+                    "approver": "agent"
+                  },
+                  {
+                    "number": 3,
+                    "label": "Join example-project as worker",
+                    "command": "agent-bus session join --conversation example-conv-worker --project example-project --role worker --from-intent j-example0000000000000000022",
+                    "approver": "agent"
+                  },
+                  {
+                    "number": 4,
+                    "label": "Wait to be assigned",
+                    "command": null,
+                    "approver": "agent"
+                  }
+                ],
+                "policy": null,
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "bind": {
+              "/data/intent/id": "worker.intent"
+            },
+            "templates": {
+              "/data/choices/0/command": "agent-bus session join --conversation example-conv-worker --project example-project --role lead --from-intent {worker.intent}",
+              "/data/choices/1/command": "agent-bus session join --conversation example-conv-worker --project example-project --role reviewer --from-intent {worker.intent}",
+              "/data/choices/2/command": "agent-bus session join --conversation example-conv-worker --project example-project --role worker --from-intent {worker.intent}"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/session/join",
+            "auth": {
+              "bearer": "lead.base_bearer"
+            },
+            "idempotency_key": "example-key-wp06-id-hash-lead-menu",
+            "body": {
+              "schema_version": 1,
+              "conversation_ref": "example-conv-lead",
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000011"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:lead.session_bearer"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000022",
+                  "state": "available",
+                  "scope": null,
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Join example-project as lead",
+                    "command": "agent-bus session join --conversation example-conv-lead --project example-project --role lead --from-intent j-example0000000000000000022",
+                    "approver": "agent"
+                  },
+                  {
+                    "number": 2,
+                    "label": "Join example-project as reviewer",
+                    "command": "agent-bus session join --conversation example-conv-lead --project example-project --role reviewer --from-intent j-example0000000000000000022",
+                    "approver": "agent"
+                  },
+                  {
+                    "number": 3,
+                    "label": "Join example-project as worker",
+                    "command": "agent-bus session join --conversation example-conv-lead --project example-project --role worker --from-intent j-example0000000000000000022",
+                    "approver": "agent"
+                  },
+                  {
+                    "number": 4,
+                    "label": "Wait to be assigned",
+                    "command": null,
+                    "approver": "agent"
+                  }
+                ],
+                "policy": null,
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "bind": {
+              "/data/intent/id": "lead.intent"
+            },
+            "templates": {
+              "/data/choices/0/command": "agent-bus session join --conversation example-conv-lead --project example-project --role lead --from-intent {lead.intent}",
+              "/data/choices/1/command": "agent-bus session join --conversation example-conv-lead --project example-project --role reviewer --from-intent {lead.intent}",
+              "/data/choices/2/command": "agent-bus session join --conversation example-conv-lead --project example-project --role worker --from-intent {lead.intent}"
+            }
+          }
+        }
+      ]
     }
   ]
 }

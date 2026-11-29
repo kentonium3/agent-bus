@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:op.session.status.response:1",
+  "title": "session.status result envelope, version 1",
+  "allOf": [
+    {
+      "$ref": "urn:agent-bus:contract:envelope:1"
+    },
+    {
+      "properties": {
+        "operation": {
+          "const": "session.status"
+        },
+        "code": {
+          "enum": [
+            "ok",
+            "not_found",
+            "session_expired",
+            "not_member",
+            "request_invalid",
+            "request_too_large",
+            "method_not_allowed",
+            "unauthenticated",
+            "internal_error",
+            "forbidden"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "ok"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "sessions": {
+                "type": "array",
+                "items": {
+                  "$ref": "urn:agent-bus:contract:common:1#/$defs/session_view"
+                }
+              }
+            },
+            "required": [
+              "sessions"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "scope"
+        ]
+      },
+      "else": {
+        "properties": {
+          "data": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+          }
+        }
+      }
+    }
+  ]
+}

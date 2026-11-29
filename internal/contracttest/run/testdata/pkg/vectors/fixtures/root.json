@@ -1,0 +1,111 @@
+{
+  "schema_version": 1,
+  "fixture": "root",
+  "extends": null,
+  "steps": [
+    {
+      "cli": {
+        "actor": "operator",
+        "argv": [
+          "agent-bus",
+          "controller",
+          "configure",
+          "--root",
+          "/example/path",
+          "--hat",
+          "example-hat",
+          "--origin",
+          "https://bus.example.test:8443",
+          "--listen",
+          "localhost:1",
+          "--json"
+        ]
+      },
+      "expect": {
+        "exit": 0,
+        "body": {
+          "code": "ok",
+          "data": {
+            "trust_root_file": "/example/path",
+            "operator_bearer_file": "/example/path",
+            "endpoint_file": "/example/path",
+            "listen": "/example/path",
+            "root": "/example/path",
+            "operator_id": "/example/path"
+          }
+        },
+        "bind": {
+          "/data/trust_root_file": "trust_root_file",
+          "/data/operator_bearer_file": "operator_bearer_file",
+          "/data/endpoint_file": "endpoint_file",
+          "/data/operator_id": "operator.id"
+        },
+        "vars": {
+          "/data/root": "root",
+          "/data/listen": "server.listen"
+        }
+      },
+      "subst": {
+        "/cli/argv/4": "root",
+        "/cli/argv/10": "server.listen"
+      }
+    },
+    {
+      "harness": {
+        "action": "server_start",
+        "args": {}
+      }
+    },
+    {
+      "harness": {
+        "action": "read_file",
+        "args": {
+          "path": "/example/path",
+          "into": "operator.bearer"
+        }
+      },
+      "subst": {
+        "/harness/args/path": "operator_bearer_file"
+      }
+    },
+    {
+      "http": {
+        "actor": "operator",
+        "method": "GET",
+        "path": "/v1/health/ready"
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "code": "ok"
+        },
+        "schema": "urn:agent-bus:contract:example.ready:1"
+      }
+    },
+    {
+      "cli": {
+        "actor": "operator",
+        "argv": [
+          "agent-bus",
+          "install",
+          "configure",
+          "--connect",
+          "localhost:1",
+          "--trust-root-file",
+          "/example/path",
+          "--json"
+        ]
+      },
+      "expect": {
+        "exit": 0,
+        "body": {
+          "code": "ok"
+        }
+      },
+      "subst": {
+        "/cli/argv/4": "relay.connect",
+        "/cli/argv/6": "trust_root_file"
+      }
+    }
+  ]
+}

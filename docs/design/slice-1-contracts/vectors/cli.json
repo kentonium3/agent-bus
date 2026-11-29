@@ -226,7 +226,8 @@
         "CS-RV4",
         "rule-b",
         "E4",
-        "XV-21"
+        "XV-21",
+        "R-32"
       ],
       "steps": [
         {
@@ -288,7 +289,8 @@
             "templates": {
               "/next_step/command": "agent-bus message send --attempt {att}"
             }
-          }
+          },
+          "label": "lost-send"
         },
         {
           "harness": {
@@ -299,6 +301,18 @@
               "expect_state": "unknown"
             }
           }
+        },
+        {
+          "harness": {
+            "action": "stderr_assert",
+            "args": {
+              "step": "lost-send",
+              "not_contains_vars": [
+                "lostatt.retry_key"
+              ]
+            }
+          },
+          "note": "The lost send's stderr never holds its retry key (R-32)."
         },
         {
           "cli": {
@@ -373,7 +387,20 @@
               "/data/message/to/0": "lead.session",
               "/data/deliveries/0/recipient": "lead.session"
             }
-          }
+          },
+          "label": "send-replay"
+        },
+        {
+          "harness": {
+            "action": "stderr_assert",
+            "args": {
+              "step": "send-replay",
+              "not_contains_vars": [
+                "lostatt.retry_key"
+              ]
+            }
+          },
+          "note": "The replay's stderr never holds its retry key (R-32)."
         },
         {
           "http": {
@@ -490,6 +517,44 @@
         "ARCH-02"
       ],
       "steps": [
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "session",
+              "join",
+              "--conversation",
+              "example-conv-worker",
+              "--project",
+              "example-project",
+              "--role",
+              "worker",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "refused",
+              "code": "forbidden",
+              "message": "The credential does not allow this action on this resource.",
+              "data": {
+                "capability": "base"
+              },
+              "next_step": {
+                "text": "Ask the operator or lead for the capability in data.capability.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "note": "The probe finds the session still live. The CLI returns the original refusal and keeps the session bearer for the following send."
+        },
         {
           "harness": {
             "action": "relay",
@@ -710,16 +775,16 @@
               },
               "times": 1,
               "response": {
-                "status": 500,
+                "status": 503,
                 "body": {
                   "schema_version": 1,
                   "operation": "message.send",
                   "status": "uncertain",
-                  "code": "internal_error",
-                  "message": "An internal fault interrupted the operation; its outcome is unverified.",
+                  "code": "could_not_check",
+                  "message": "A check this result depends on could not run.",
                   "data": null,
                   "next_step": {
-                    "text": "Inspect state before retrying any write; report with the operation.",
+                    "text": "Run the inspect command in next_step.command, then retry.",
                     "command": null
                   },
                   "warnings": [],
@@ -751,11 +816,11 @@
               "schema_version": 1,
               "operation": "message.send",
               "status": "uncertain",
-              "code": "internal_error",
-              "message": "An internal fault interrupted the operation; its outcome is unverified.",
+              "code": "could_not_check",
+              "message": "A check this result depends on could not run.",
               "data": null,
               "next_step": {
-                "text": "Inspect state before retrying any write; report with the operation.",
+                "text": "Run the inspect command in next_step.command, then retry.",
                 "command": "agent-bus message send --attempt exampleatt"
               },
               "warnings": [],
@@ -778,16 +843,100 @@
             "auth": {
               "bearer": "lead.session_bearer"
             },
-            "idempotency_key": "example-key-auto-0299",
+            "idempotency_key": null,
             "body": {
               "schema_version": 1,
-              "session": "s-example0000000000000000023",
-              "dry_run": false
+              "session": "s-example0000000000000000026",
+              "dry_run": true
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.remove.request:1",
           "subst": {
             "/http/body/session": "worker.session"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.remove.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.remove",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "session": {
+                  "id": "s-example0000000000000000023",
+                  "agent": "a-example0000000000000000008",
+                  "conversation_ref": "example-conv-worker",
+                  "project": "example-project",
+                  "role": "worker",
+                  "state": "idle",
+                  "presence": "idle",
+                  "lease_deadline": "2000-01-01T00:00:00.000Z",
+                  "retire_deadline": null,
+                  "incarnation": 1,
+                  "seat": null,
+                  "last_notified_at": null
+                },
+                "effects": [
+                  {
+                    "kind": "session_record",
+                    "target": "s-example0000000000000000023",
+                    "result": "will_apply"
+                  },
+                  {
+                    "kind": "access",
+                    "target": "s-example0000000000000000023",
+                    "result": "will_apply"
+                  },
+                  {
+                    "kind": "addressed_mail",
+                    "target": "s-example0000000000000000023",
+                    "result": "will_keep"
+                  }
+                ],
+                "effects_sha256": "00000000000000000000000000000000000000000000000000000000000000e5"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/session/lease_deadline"
+            ],
+            "vars": {
+              "/data/session/id": "worker.session",
+              "/data/session/agent": "worker.agent",
+              "/data/effects/0/target": "worker.session",
+              "/data/effects/1/target": "worker.session",
+              "/data/effects/2/target": "worker.session"
+            },
+            "bind": {
+              "/data/effects_sha256": "replay.digest"
+            }
+          },
+          "note": "The preview lists three effects and their digest."
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/session/remove",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-key-auto-0299",
+            "body": {
+              "schema_version": 1,
+              "session": "s-example0000000000000000023",
+              "dry_run": false,
+              "expected_effects_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.remove.request:1",
+          "subst": {
+            "/http/body/session": "worker.session",
+            "/http/body/expected_effects_sha256": "replay.digest"
           },
           "expect": {
             "status": 200,
@@ -889,6 +1038,12 @@
           }
         },
         {
+          "harness": {
+            "action": "relay_reset_count",
+            "args": {}
+          }
+        },
+        {
           "cli": {
             "actor": "worker",
             "argv": [
@@ -982,7 +1137,17 @@
             "templates": {
               "/data/choices/0/command": "agent-bus governance acknowledge --conversation example-conv-worker --intent {worker.intent.new} --digest {worker.digest}"
             }
-          }
+          },
+          "note": "The real join first gets forbidden with capability base. The status probe with the stored session bearer confirms departure with not_member. The base-bearer retry returns the new intent."
+        },
+        {
+          "harness": {
+            "action": "relay_assert",
+            "args": {
+              "requests": 3
+            }
+          },
+          "note": "The CLI made the original join, the departure probe and one base-bearer retry."
         },
         {
           "cli": {
@@ -3080,7 +3245,8 @@
       "cites": [
         "CS-STATUS4",
         "CS-contradiction-5",
-        "XV-21"
+        "XV-21",
+        "R-32"
       ],
       "steps": [
         {
@@ -3122,10 +3288,22 @@
             },
             "ignore": [
               "/scope/root_sha256"
-            ],
-            "stderr_not_contains": []
+            ]
           },
-          "note": "The path is named only by its SHA-256, so a credential pasted as --root is never printed (XV-21)."
+          "note": "The path is named only by its SHA-256, so a credential pasted as --root is never printed (XV-21).",
+          "label": "root-read"
+        },
+        {
+          "harness": {
+            "action": "stderr_assert",
+            "args": {
+              "step": "root-read",
+              "not_contains_vars": [
+                "missing.root"
+              ]
+            }
+          },
+          "note": "Check the supplied path separately on the unkeyed read, which has no retry key (R-32)."
         }
       ]
     },
@@ -3892,7 +4070,8 @@
       "cites": [
         "V-j",
         "E1",
-        "durable-publication"
+        "durable-publication",
+        "OI-20"
       ],
       "steps": [
         {
@@ -3943,10 +4122,10 @@
             "action": "read_attempt",
             "args": {
               "actor": "worker",
-              "into": "att",
-              "expect_state": "sent"
+              "into": "att"
             }
-          }
+          },
+          "note": "The kill can land before or after the sent republication: recorded and sent are both admissible (OI-20)."
         },
         {
           "cli": {
@@ -5451,6 +5630,455 @@
             }
           },
           "note": "The relay never forwarded the first request, so the re-run is the first commit; it settles the attempt."
+        }
+      ]
+    },
+    {
+      "id": "cli-partial-write",
+      "title": "A partial write keeps the attempt and the replay commits once",
+      "cites": [
+        "OI-42",
+        "rule-b"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "relay",
+            "args": {
+              "mode": "partial_write",
+              "match": {
+                "method": "POST",
+                "path": "/v1/message/send"
+              },
+              "times": 1,
+              "after_bytes": 1
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "message",
+              "send",
+              "--json",
+              "--body-file",
+              "-",
+              "--to",
+              "s-example0000000000000000020",
+              "--kind",
+              "question",
+              "--conversation",
+              "example-conv-worker"
+            ],
+            "stdin_text": "Example question."
+          },
+          "subst": {
+            "/cli/argv/7": "lead.session"
+          },
+          "expect": {
+            "exit": 3,
+            "schema": "urn:agent-bus:contract:cli.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "uncertain",
+              "code": "outcome_unknown",
+              "message": "The request was sent and its outcome is not known.",
+              "data": null,
+              "next_step": {
+                "text": "Re-run the same command with --attempt <attempt>.",
+                "command": "agent-bus message send --attempt exampleatt"
+              },
+              "warnings": [],
+              "exclusions": [],
+              "attempt": "exampleatt"
+            },
+            "bind": {
+              "/attempt": "att"
+            },
+            "templates": {
+              "/next_step/command": "agent-bus message send --attempt {att}"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "read_attempt",
+            "args": {
+              "actor": "worker",
+              "into": "lostatt",
+              "expect_state": "unknown"
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "message",
+              "send",
+              "--attempt",
+              "exampleatt",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "att"
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000116",
+                  "sequence": 1,
+                  "conversation": "example-project",
+                  "kind": "question",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000008",
+                    "session": "s-example0000000000000000023",
+                    "role": "worker"
+                  },
+                  "to": [
+                    "s-example0000000000000000020"
+                  ],
+                  "subject": null,
+                  "body": "Example question.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "deliveries": [
+                  {
+                    "id": "d-example0000000000000000117",
+                    "recipient": "s-example0000000000000000020"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/message/sequence",
+              "/data/message/created_at"
+            ],
+            "bind": {
+              "/data/message/id": "m.c",
+              "/data/deliveries/0/id": "d.m.c"
+            },
+            "vars": {
+              "/data/message/sender/agent": "worker.agent",
+              "/data/message/sender/session": "worker.session",
+              "/data/message/to/0": "lead.session",
+              "/data/deliveries/0/recipient": "lead.session"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "GET",
+            "path": "/v1/message/delivery",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "message": "m-example0000000000000000116"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.delivery.request:1",
+          "subst": {
+            "/http/query/message": "m.c"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.message.delivery.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.delivery",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000116",
+                  "sequence": 1,
+                  "conversation": "example-project",
+                  "kind": "question",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000008",
+                    "session": "s-example0000000000000000023",
+                    "role": "worker"
+                  },
+                  "to": [
+                    "s-example0000000000000000020"
+                  ],
+                  "subject": null,
+                  "body": "Example question.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "deliveries": [
+                  {
+                    "id": "d-example0000000000000000117",
+                    "message": "m-example0000000000000000116",
+                    "recipient": "s-example0000000000000000020",
+                    "consumption": "pending",
+                    "handover": "not_handed",
+                    "claim_epoch": 0,
+                    "handover_epoch": 0,
+                    "effect_key": "0000000000000000000000000000000000000000000000000000000000000038",
+                    "evidence": [],
+                    "external_effect": null,
+                    "updated_at": "2000-01-01T00:00:00.000Z"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
+              }
+            },
+            "ignore": [
+              "/data/message/sequence",
+              "/data/message/created_at",
+              "/data/deliveries/0/effect_key",
+              "/data/deliveries/0/updated_at"
+            ],
+            "vars": {
+              "/data/message/id": "m.c",
+              "/data/message/sender/agent": "worker.agent",
+              "/data/message/sender/session": "worker.session",
+              "/data/message/to/0": "lead.session",
+              "/data/deliveries/0/id": "d.m.c",
+              "/data/deliveries/0/message": "m.c",
+              "/data/deliveries/0/recipient": "lead.session"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "cli-response-deadline",
+      "title": "A held write reply reaches the default response deadline",
+      "cites": [
+        "OI-43",
+        "rule-b"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "relay",
+            "args": {
+              "mode": "hold_reply",
+              "match": {
+                "method": "POST",
+                "path": "/v1/message/send"
+              },
+              "times": 1
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "message",
+              "send",
+              "--json",
+              "--body-file",
+              "-",
+              "--to",
+              "s-example0000000000000000020",
+              "--kind",
+              "question",
+              "--conversation",
+              "example-conv-worker"
+            ],
+            "stdin_text": "Example question."
+          },
+          "subst": {
+            "/cli/argv/7": "lead.session"
+          },
+          "expect": {
+            "exit": 3,
+            "schema": "urn:agent-bus:contract:cli.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "uncertain",
+              "code": "outcome_unknown",
+              "message": "The request was sent and its outcome is not known.",
+              "data": null,
+              "next_step": {
+                "text": "Re-run the same command with --attempt <attempt>.",
+                "command": "agent-bus message send --attempt exampleatt"
+              },
+              "warnings": [],
+              "exclusions": [],
+              "attempt": "exampleatt"
+            },
+            "bind": {
+              "/attempt": "att"
+            },
+            "templates": {
+              "/next_step/command": "agent-bus message send --attempt {att}"
+            },
+            "elapsed_min_seconds": 30
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "message",
+              "send",
+              "--attempt",
+              "exampleatt",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "att"
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000116",
+                  "sequence": 1,
+                  "conversation": "example-project",
+                  "kind": "question",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000008",
+                    "session": "s-example0000000000000000023",
+                    "role": "worker"
+                  },
+                  "to": [
+                    "s-example0000000000000000020"
+                  ],
+                  "subject": null,
+                  "body": "Example question.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "deliveries": [
+                  {
+                    "id": "d-example0000000000000000117",
+                    "recipient": "s-example0000000000000000020"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "replayed": true
+            },
+            "ignore": [
+              "/data/message/sequence",
+              "/data/message/created_at"
+            ],
+            "bind": {
+              "/data/message/id": "m.c",
+              "/data/deliveries/0/id": "d.m.c"
+            },
+            "vars": {
+              "/data/message/sender/agent": "worker.agent",
+              "/data/message/sender/session": "worker.session",
+              "/data/message/to/0": "lead.session",
+              "/data/deliveries/0/recipient": "lead.session"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "cli-long-poll-deadline",
+      "title": "A held read reply reaches the wait interval plus the default response deadline",
+      "cites": [
+        "OI-43"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "relay",
+            "args": {
+              "mode": "hold_reply",
+              "match": {
+                "method": "GET",
+                "path": "/v1/message/read"
+              },
+              "times": 1
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "message",
+              "read",
+              "--conversation",
+              "example-conv-worker",
+              "--wait",
+              "2",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 3,
+            "schema": "urn:agent-bus:contract:cli.message.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.read",
+              "status": "uncertain",
+              "code": "bus_unreachable",
+              "message": "The bus could not be reached; nothing was checked.",
+              "data": null,
+              "next_step": {
+                "text": "Check the bus is running at the configured origin, then retry.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "elapsed_min_seconds": 32
+          }
         }
       ]
     }

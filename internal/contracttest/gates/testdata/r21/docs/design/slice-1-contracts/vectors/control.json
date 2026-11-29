@@ -1,0 +1,89 @@
+{
+  "vectors": [
+    {
+      "id": "missing-project",
+      "steps": [
+        {
+          "harness": {
+            "action": "schedule",
+            "args": {
+              "steps": [
+                {
+                  "http": {
+                    "path": "/v1/message/send",
+                    "body": {
+                      "session": "fixture"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "literal-digest",
+      "steps": [
+        {
+          "http": {
+            "path": "/v1/session/remove",
+            "body": {
+              "dry_run": false,
+              "expected_effects_sha256": "fixture"
+            }
+          },
+          "expect": {
+            "body": {
+              "code": "ok"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "hc-unknown-kind",
+      "steps": [
+        {
+          "http": {
+            "path": "/v1/message/send",
+            "body": {
+              "session": "fixture",
+              "project": "fixture"
+            }
+          },
+          "expect": {
+            "body": {
+              "data": {
+                "pointer": "/kind",
+                "reason": "format"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "hc-missing-member",
+      "steps": [
+        {
+          "http": {
+            "path": "/v1/message/send",
+            "body": {
+              "session": "fixture",
+              "project": "fixture"
+            }
+          },
+          "expect": {
+            "body": {
+              "data": {
+                "pointer": "/body",
+                "reason": "missing"
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

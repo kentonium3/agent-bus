@@ -14,6 +14,7 @@
         "code": {
           "enum": [
             "ok",
+            "state_conflict",
             "forbidden",
             "request_invalid",
             "request_too_large",

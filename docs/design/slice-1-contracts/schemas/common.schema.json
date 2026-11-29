@@ -17,7 +17,8 @@
     },
     "abs_path": {
       "type": "string",
-      "pattern": "^/.{0,4095}$"
+      "maxLength": 4096,
+      "pattern": "^/[^\\r\\n\u2028\u2029]*$"
     },
     "origin": {
       "type": "string",
@@ -147,7 +148,7 @@
         "heartbeat_seconds": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 31536000
+          "maximum": 3600
         },
         "retirement_seconds": {
           "type": "integer",
@@ -157,7 +158,7 @@
         "observation_interval_seconds": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 31536000
+          "maximum": 3600
         },
         "handover_lease_seconds": {
           "type": "integer",
@@ -887,7 +888,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 200,
-          "description": "The destination's own record of the effect under this key (its receipt or job id): required with destination_idempotent (WP17 XV-16)."
+          "description": "The destination's own record under this effect key: its receipt or job id. Required with destination_idempotent (WP17 XV-16). With recovered_result on a work finish whose outcome is failed, the destination's failure receipt (R-11)."
         }
       },
       "required": [
@@ -896,66 +897,126 @@
       "additionalProperties": false
     },
     "delivery_detail": {
-      "type": "object",
-      "properties": {
-        "id": {
-          "$ref": "urn:agent-bus:contract:common:1#/$defs/delivery_id"
-        },
-        "message": {
-          "$ref": "urn:agent-bus:contract:common:1#/$defs/message_id"
-        },
-        "recipient": {
-          "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
-        },
-        "consumption": {
-          "$ref": "urn:agent-bus:contract:common:1#/$defs/consumption"
-        },
-        "handover": {
-          "$ref": "urn:agent-bus:contract:common:1#/$defs/handover"
-        },
-        "claim_epoch": {
-          "$ref": "urn:agent-bus:contract:common:1#/$defs/epoch"
-        },
-        "handover_epoch": {
-          "$ref": "urn:agent-bus:contract:common:1#/$defs/epoch"
-        },
-        "effect_key": {
-          "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
-        },
-        "evidence": {
-          "type": "array",
-          "items": {
-            "$ref": "urn:agent-bus:contract:common:1#/$defs/evidence"
-          }
-        },
-        "external_effect": {
-          "oneOf": [
-            {
-              "type": "null"
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/delivery_id"
             },
-            {
-              "const": "unknown"
+            "message": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/message_id"
+            },
+            "recipient": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
+            },
+            "consumption": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/consumption"
+            },
+            "handover": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/handover"
+            },
+            "claim_epoch": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/epoch"
+            },
+            "handover_epoch": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/epoch"
+            },
+            "effect_key": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+            },
+            "evidence": {
+              "type": "array",
+              "items": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/evidence"
+              }
+            },
+            "external_effect": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "const": "unknown"
+                }
+              ]
+            },
+            "updated_at": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
             }
-          ]
+          },
+          "required": [
+            "id",
+            "message",
+            "recipient",
+            "consumption",
+            "handover",
+            "claim_epoch",
+            "handover_epoch",
+            "effect_key",
+            "evidence",
+            "external_effect",
+            "updated_at"
+          ],
+          "additionalProperties": false
         },
-        "updated_at": {
-          "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/delivery_id"
+            },
+            "message": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/message_id"
+            },
+            "recipient": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
+            },
+            "consumption": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/consumption"
+            },
+            "handover": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/handover"
+            },
+            "claim_epoch": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/epoch"
+            },
+            "handover_epoch": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/epoch"
+            },
+            "effect_key": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+            },
+            "external_effect": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "const": "unknown"
+                }
+              ]
+            },
+            "updated_at": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+            }
+          },
+          "required": [
+            "id",
+            "message",
+            "recipient",
+            "consumption",
+            "handover",
+            "claim_epoch",
+            "handover_epoch",
+            "effect_key",
+            "external_effect",
+            "updated_at"
+          ],
+          "additionalProperties": false,
+          "description": "Receipt metadata only: the view a caller who is not a party to the delivery gets (R-36)."
         }
-      },
-      "required": [
-        "id",
-        "message",
-        "recipient",
-        "consumption",
-        "handover",
-        "claim_epoch",
-        "handover_epoch",
-        "effect_key",
-        "evidence",
-        "external_effect",
-        "updated_at"
-      ],
-      "additionalProperties": false
+      ]
     },
     "obligation_view": {
       "type": "object",
@@ -1357,7 +1418,9 @@
                 "kind_not_allowed",
                 "unknown_intent",
                 "self_address",
-                "membership_changed"
+                "membership_changed",
+                "duplicate_item",
+                "content_type"
               ]
             },
             "limit_bytes": {
@@ -1427,7 +1490,8 @@
                 "string",
                 "null"
               ],
-              "maxLength": 64
+              "maxLength": 64,
+              "description": "The lowest accepted version of data.program; null when the program is absent."
             },
             "path": {
               "type": "string",

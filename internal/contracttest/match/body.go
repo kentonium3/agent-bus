@@ -1,0 +1,189 @@
+package match
+
+import (
+	"bytes"
+	"encoding/json"
+	"maps"
+	"slices"
+	"strings"
+)
+
+// Expectation holds the vector schema's body, HTTP, and CLI expectation
+// fields. The vector schema is responsible for checking allowed combinations.
+type Expectation struct {
+	Schema            string            `json:"schema,omitempty"`
+	Body              json.RawMessage   `json:"body,omitempty"`
+	Ignore            []string          `json:"ignore,omitempty"`
+	Bind              map[string]string `json:"bind,omitempty"`
+	Vars              map[string]string `json:"vars,omitempty"`
+	Templates         map[string]string `json:"templates,omitempty"`
+	Differs           map[string]string `json:"differs,omitempty"`
+	Status            *int              `json:"status,omitempty"`
+	Exit              *int              `json:"exit,omitempty"`
+	Headers           map[string]string `json:"headers,omitempty"`
+	ElapsedMinSeconds *float64          `json:"elapsed_min_seconds,omitempty"`
+	StderrNotContains []string          `json:"stderr_not_contains,omitempty"`
+	Killed            *bool             `json:"killed,omitempty"`
+	StdoutClosed      *bool             `json:"stdout_closed,omitempty"`
+}
+
+// Options supplies runner policy for schema validation and echoed values.
+type Options struct {
+	// ValidateSchema checks the original expected and actual documents, in
+	// that order. The executor must supply it to enforce expect.schema.
+	ValidateSchema func(schema string, document []byte) error
+	// NotMinted exempts named bindings of echoed inputs from OI-44.
+	NotMinted func(variable string) bool
+}
+
+// Result contains the bindings the runner may publish after a successful step.
+type Result struct {
+	Bound map[string]Value
+}
+
+type bodyRule uint8
+
+const (
+	bind bodyRule = iota
+	ignore
+	vars
+	templates
+	differs
+)
+
+// MatchBody applies bind, ignore, vars, templates, and differs before exact
+// comparison and schema validation. Differs compares without binding.
+func MatchBody(exp Expectation, actual []byte, env Env, opt Options) (Result, error) {
+	want, err := decodeSide("expected", exp.Body)
+	if err != nil {
+		return Result{}, err
+	}
+	got, err := decodeSide("actual", actual)
+	if err != nil {
+		return Result{}, err
+	}
+	return matchBody(exp, actual, want, got, env, opt)
+}
+
+func decodeSide(side string, data []byte) (any, error) {
+	value, err := Decode(data)
+	if err != nil {
+		diff := err.(Mismatch)
+		diff.Reason = side + ": " + diff.Reason
+		return nil, diff
+	}
+	return value, nil
+}
+
+func matchBody(exp Expectation, actual []byte, want, got any, env Env, opt Options) (Result, error) {
+	bound := make(MapEnv)
+	stepEnv := stepVariables{bound, env}
+	apply := func(rule bodyRule, ptr, arg string) error {
+		value, err := Get(got, ptr)
+		if err != nil {
+			return err
+		}
+		if err := applyRule(rule, ptr, arg, value, stepEnv, opt); err != nil {
+			return err
+		}
+		want, err = Set(want, ptr, cloneJSON(value))
+		return err
+	}
+
+	for _, group := range []struct {
+		rule     bodyRule
+		pointers map[string]string
+	}{
+		{bind, exp.Bind},
+		{ignore, nil},
+		{vars, exp.Vars},
+		{templates, exp.Templates},
+		{differs, exp.Differs},
+	} {
+		if group.rule == ignore {
+			for _, ptr := range slices.Sorted(slices.Values(exp.Ignore)) {
+				if err := apply(ignore, ptr, ""); err != nil {
+					return Result{}, err
+				}
+			}
+		}
+		for _, ptr := range slices.Sorted(maps.Keys(group.pointers)) {
+			if err := apply(group.rule, ptr, group.pointers[ptr]); err != nil {
+				return Result{}, err
+			}
+		}
+	}
+
+	if ok, diff := Equal(want, got); !ok {
+		return Result{}, diff
+	}
+	if exp.Schema != "" && opt.ValidateSchema != nil {
+		// Validators can report instance values in their errors.
+		if err := opt.ValidateSchema(exp.Schema, bytes.Clone(exp.Body)); err != nil {
+			return Result{}, Mismatch{Reason: "expected body failed schema validation"}
+		}
+		if err := opt.ValidateSchema(exp.Schema, bytes.Clone(actual)); err != nil {
+			return Result{}, Mismatch{Reason: "actual body failed schema validation"}
+		}
+	}
+	return Result{Bound: bound}, nil
+}
+
+type stepVariables struct {
+	bound MapEnv
+	env   Env
+}
+
+func (step stepVariables) Lookup(name string) (Value, error) {
+	if value, ok := step.bound[name]; ok {
+		return value, nil
+	}
+	return lookup(step.env, name)
+}
+
+func applyRule(rule bodyRule, ptr, arg string, actual any, env stepVariables, opt Options) error {
+	switch rule {
+	case ignore:
+		return nil
+	case vars, differs:
+		value, err := lookup(env, arg)
+		if err != nil {
+			return atPointer(ptr, err)
+		}
+		equal, diff := Equal(value.V, actual)
+		if rule == vars {
+			if !equal {
+				diff.Pointer = ptr + diff.Pointer
+				return diff
+			}
+			return nil
+		}
+		if equal {
+			return Mismatch{ptr, "value equals variable"}
+		}
+		return nil
+	case templates:
+		value, err := ExpandTemplate(arg, env)
+		if err != nil {
+			return atPointer(ptr, err)
+		}
+		if equal, diff := Equal(value, actual); !equal {
+			diff.Pointer = ptr
+			return diff
+		}
+		return nil
+	}
+	// Only bind reaches this point.
+	if s, ok := actual.(string); ok && strings.Contains(s, "example") &&
+		(opt.NotMinted == nil || !opt.NotMinted(arg)) {
+		return Mismatch{ptr, `server-minted value contains the reserved infix "example" (OI-44)`}
+	}
+	env.bound[arg] = Value{V: actual, Secret: IsSecretName(arg)}
+	return nil
+}
+
+func atPointer(ptr string, err error) Mismatch {
+	diff := err.(Mismatch)
+	diff.Pointer = ptr
+	return diff
+}

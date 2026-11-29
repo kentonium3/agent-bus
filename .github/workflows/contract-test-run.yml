@@ -1,0 +1,22 @@
+name: Contract test run
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  all-pending:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Validate the frozen package
+        run: go run ./cmd/contract-test validate docs/design/slice-1-contracts
+      - name: Match no-target pending results against the frozen index
+        run: go test ./cmd/contract-test -run '^TestFrozenRunMatchesIndex$'

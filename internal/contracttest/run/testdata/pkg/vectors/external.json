@@ -1,0 +1,139 @@
+{
+  "schema_version": 1,
+  "suite": "external",
+  "setup": "ext",
+  "vectors": [
+    {
+      "id": "passing-get",
+      "title": "passing-get",
+      "steps": [
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/health/ready"
+          },
+          "expect": {
+            "status": 200,
+            "body": {
+              "code": "ok"
+            },
+            "schema": "urn:agent-bus:contract:example.ready:1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "wrong-expected-body",
+      "title": "wrong-expected-body",
+      "steps": [
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/health/ready"
+          },
+          "expect": {
+            "status": 200,
+            "body": {
+              "code": "wrong"
+            },
+            "schema": "urn:agent-bus:contract:example.ready:1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "bind-vars",
+      "title": "bind-vars",
+      "steps": [
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/number"
+          },
+          "expect": {
+            "status": 200,
+            "body": {
+              "value": 0
+            },
+            "bind": {
+              "/value": "count"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/number"
+          },
+          "expect": {
+            "status": 200,
+            "body": {
+              "value": 0
+            },
+            "vars": {
+              "/value": "count"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "omit-content-type",
+      "title": "omit-content-type",
+      "steps": [
+        {
+          "omit_content_type": true,
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/posted",
+            "body": {
+              "number": 9007199254740993
+            },
+            "auth": {
+              "bearer": "test.bearer"
+            },
+            "query": {
+              "z": [
+                3,
+                4
+              ],
+              "a": 9007199254740993
+            }
+          },
+          "expect": {
+            "status": 200,
+            "body": {
+              "content_type": false,
+              "query": "z=3&z=4&a=9007199254740993"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "fixture-managed-only",
+      "title": "fixture-managed-only",
+      "steps": [
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/health/ready"
+          },
+          "expect": {
+            "status": 200,
+            "body": {
+              "code": "ok"
+            }
+          }
+        }
+      ],
+      "setup": "child"
+    }
+  ]
+}

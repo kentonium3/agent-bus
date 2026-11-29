@@ -53,6 +53,13 @@
       "minLength": 1,
       "maxLength": 4096,
       "description": "The program that runs a command as launch_account without a prompt (default sudo, invoked as -n -u <account> --)."
+    },
+    "response_timeout_seconds": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3600,
+      "default": 30,
+      "description": "Client response deadline for non-wait calls; a long poll waits wait_seconds plus a margin (OI-43)."
     }
   },
   "required": [
@@ -62,10 +69,7 @@
     "machine",
     "connect",
     "trust_root_file",
-    "terminal_program",
-    "provider_program",
-    "launch_account",
-    "account_switch_program"
+    "provider_program"
   ],
   "additionalProperties": false
 }

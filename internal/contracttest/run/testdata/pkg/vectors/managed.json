@@ -1,0 +1,327 @@
+{
+  "schema_version": 1,
+  "suite": "managed",
+  "setup": "ext",
+  "vectors": [
+    {
+      "id": "managed-probe",
+      "title": "managed-probe",
+      "steps": [
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "probe",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "body": {
+              "code": "ok"
+            }
+          }
+        }
+      ],
+      "setup": "child"
+    },
+    {
+      "id": "right-exit",
+      "title": "right-exit",
+      "steps": [
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "exit",
+              "3"
+            ]
+          },
+          "expect": {
+            "exit": 3,
+            "body": {
+              "code": "example-exit"
+            }
+          }
+        }
+      ],
+      "setup": "ext"
+    },
+    {
+      "id": "wrong-exit",
+      "title": "wrong-exit",
+      "steps": [
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "exit",
+              "2"
+            ]
+          },
+          "expect": {
+            "exit": 3,
+            "body": {
+              "code": "example-exit"
+            }
+          }
+        }
+      ],
+      "setup": "ext"
+    },
+    {
+      "id": "clean-stderr",
+      "title": "clean-stderr",
+      "steps": [
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "send",
+              "--json",
+              "--copy",
+              "/example/path"
+            ]
+          },
+          "label": "lost-send",
+          "expect": {
+            "exit": 0,
+            "body": {
+              "code": "ok"
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "attempt.copy"
+          }
+        },
+        {
+          "harness": {
+            "action": "read_attempt",
+            "args": {
+              "actor": "operator",
+              "into": "att",
+              "expect_state": "sent"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "stderr_assert",
+            "args": {
+              "step": "lost-send",
+              "not_contains_vars": [
+                "att.retry_key"
+              ]
+            }
+          }
+        }
+      ],
+      "setup": "ext"
+    },
+    {
+      "id": "leaked-key",
+      "title": "leaked-key",
+      "steps": [
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "send",
+              "--json",
+              "--copy",
+              "/example/path",
+              "--leak"
+            ]
+          },
+          "label": "lost-send",
+          "expect": {
+            "exit": 0,
+            "body": {
+              "code": "ok"
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "attempt.copy"
+          }
+        },
+        {
+          "harness": {
+            "action": "read_attempt",
+            "args": {
+              "actor": "operator",
+              "into": "att",
+              "expect_state": "sent"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "stderr_assert",
+            "args": {
+              "step": "lost-send",
+              "not_contains_vars": [
+                "att.retry_key"
+              ]
+            }
+          }
+        }
+      ],
+      "setup": "ext"
+    },
+    {
+      "id": "unknown-label",
+      "title": "unknown-label",
+      "steps": [
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "send",
+              "--json",
+              "--copy",
+              "/example/path"
+            ]
+          },
+          "label": "lost-send",
+          "expect": {
+            "exit": 0,
+            "body": {
+              "code": "ok"
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "attempt.copy"
+          }
+        },
+        {
+          "harness": {
+            "action": "read_attempt",
+            "args": {
+              "actor": "operator",
+              "into": "att",
+              "expect_state": "sent"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "stderr_assert",
+            "args": {
+              "step": "unknown",
+              "not_contains_vars": [
+                "att.retry_key"
+              ]
+            }
+          }
+        }
+      ],
+      "setup": "ext"
+    },
+    {
+      "id": "touch-only",
+      "title": "touch-only",
+      "steps": [
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "touch",
+              "/example/path"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "body": {
+              "code": "ok"
+            }
+          },
+          "subst": {
+            "/cli/argv/2": "touch.marker"
+          }
+        }
+      ],
+      "setup": "ext",
+      "ci": false
+    },
+    {
+      "id": "static-pending",
+      "title": "static-pending",
+      "steps": [
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "touch",
+              "/example/path"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "body": {
+              "code": "ok"
+            }
+          },
+          "subst": {
+            "/cli/argv/2": "touch.marker"
+          }
+        },
+        {
+          "harness": {
+            "action": "background",
+            "args": {
+              "name": "nested",
+              "steps": [
+                {
+                  "harness": {
+                    "action": "relay",
+                    "args": {
+                      "mode": "partial_write"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "setup": "ext"
+    },
+    {
+      "id": "store-pending",
+      "title": "store-pending",
+      "steps": [
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "touch",
+              "/example/path"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "body": {
+              "code": "ok"
+            }
+          },
+          "subst": {
+            "/cli/argv/2": "touch.marker"
+          }
+        },
+        {
+          "store_write": {}
+        }
+      ],
+      "setup": "ext"
+    }
+  ]
+}

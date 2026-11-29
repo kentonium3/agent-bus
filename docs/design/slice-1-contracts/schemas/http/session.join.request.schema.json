@@ -22,7 +22,8 @@
           "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
         },
         "launch_id": {
-          "$ref": "urn:agent-bus:contract:common:1#/$defs/launch_id"
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/launch_id",
+          "description": "Seam for the deferred launch package. A non-null value is refused as unsupported in slice 1 (FR-018)."
         },
         "launch_proof": {
           "$ref": "urn:agent-bus:contract:common:1#/$defs/launch_proof"
@@ -41,34 +42,26 @@
     },
     {
       "dependentRequired": {
-        "project": [
-          "role"
-        ],
-        "role": [
-          "project"
-        ],
-        "launch_id": [
-          "launch_proof"
-        ],
         "launch_proof": [
           "launch_id"
         ]
       }
     },
     {
-      "not": {
+      "if": {
         "required": [
-          "launch_id",
-          "project"
-        ]
-      }
-    },
-    {
-      "not": {
-        "required": [
-          "from_intent",
           "launch_id"
         ]
+      },
+      "else": {
+        "dependentRequired": {
+          "project": [
+            "role"
+          ],
+          "role": [
+            "project"
+          ]
+        }
       }
     }
   ]

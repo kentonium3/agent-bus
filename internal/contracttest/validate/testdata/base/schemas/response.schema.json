@@ -1,0 +1,16 @@
+{
+  "$id": "urn:agent-bus:contract:op.example.response:1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "allOf": [
+    {"$ref": "urn:agent-bus:contract:common:1#/$defs/object"},
+    {
+      "required": ["operation", "code", "status", "message", "next_step"],
+      "properties": {
+        "operation": {"const": "example"},
+        "code": {"enum": ["ok", "missing"]},
+        "status": {"type": "string"},
+        "message": {"type": "string"}
+      }
+    }
+  ]
+}

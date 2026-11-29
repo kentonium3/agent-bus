@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:agent-bus:contract:local.wake-config:1",
-  "title": "Per-conversation wake channel configuration passed to the provider, version 1",
+  "title": "Per-conversation wake channel configuration written by the operator or by install configure, version 1",
   "type": "object",
   "properties": {
     "mcpServers": {
@@ -20,12 +20,6 @@
                   "const": "attach"
                 },
                 {
-                  "const": "--launch-id"
-                },
-                {
-                  "$ref": "urn:agent-bus:contract:common:1#/$defs/launch_id"
-                },
-                {
                   "const": "--conversation"
                 },
                 {
@@ -33,7 +27,7 @@
                 }
               ],
               "items": false,
-              "minItems": 5
+              "minItems": 3
             },
             "env": {
               "type": "object",

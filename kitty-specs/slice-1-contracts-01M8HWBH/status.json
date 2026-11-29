@@ -1,0 +1,259 @@
+{
+  "event_count": 103,
+  "last_event_id": "01M8JHZ47NCSEW32KW59K4MQSF",
+  "materialized_at": "2026-11-29T02:25:55.445537+00:00",
+  "mission_number": "",
+  "mission_slug": "slice-1-contracts-01M8HWBH",
+  "mission_type": "",
+  "summary": {
+    "approved": 0,
+    "blocked": 0,
+    "canceled": 0,
+    "claimed": 0,
+    "done": 14,
+    "for_review": 0,
+    "in_progress": 0,
+    "in_review": 0,
+    "planned": 0
+  },
+  "work_packages": {
+    "WP01": {
+      "actor": "merge",
+      "agent": "codex",
+      "force_count": 0,
+      "implementer_of_record": "codex",
+      "lane": "done",
+      "last_event_id": "01M8JHYPQKVD4YVG800FRQ7KM8",
+      "last_transition_at": "2026-11-29T02:25:41.619131+00:00",
+      "review_result": {
+        "feedback_path": "kitty-specs/slice-1-contracts-01M8HWBH/tasks/WP01-shared-groundwork/review-cycle-1.md",
+        "reference": "review-cycle://slice-1-contracts-01M8HWBH/WP01-shared-groundwork/review-cycle-1.md",
+        "reviewer": "claude::reviewer-renata",
+        "verdict": "approved"
+      },
+      "shell_pid": 525488,
+      "shell_pid_created_at": "1795902262.85"
+    },
+    "WP02": {
+      "actor": "merge",
+      "agent": "codex",
+      "force_count": 0,
+      "implementer_of_record": "codex",
+      "lane": "done",
+      "last_event_id": "01M8JHYQRR9Y0NHHTA0D6KZPAQ",
+      "last_transition_at": "2026-11-29T02:25:42.680550+00:00",
+      "review_result": {
+        "feedback_path": "kitty-specs/slice-1-contracts-01M8HWBH/tasks/WP02-slice-4-move/review-cycle-1.md",
+        "reference": "review-cycle://slice-1-contracts-01M8HWBH/WP02-slice-4-move/review-cycle-1.md",
+        "reviewer": "claude",
+        "verdict": "approved"
+      },
+      "shell_pid": 525454,
+      "shell_pid_created_at": "1795902262.33"
+    },
+    "WP03": {
+      "actor": "merge",
+      "agent": "codex",
+      "force_count": 1,
+      "implementer_of_record": "codex",
+      "lane": "done",
+      "last_event_id": "01M8JHYTWXJ51WHE9CC38QJSVR",
+      "last_transition_at": "2026-11-29T02:25:45.885345+00:00",
+      "review_result": {
+        "feedback_path": "kitty-specs/slice-1-contracts-01M8HWBH/tasks/WP03-launch-free-attach/review-cycle-2.md",
+        "reference": "review-cycle://slice-1-contracts-01M8HWBH/WP03-launch-free-attach/review-cycle-2.md",
+        "reviewer": "claude::reviewer-renata",
+        "verdict": "approved"
+      },
+      "shell_pid": 839107,
+      "shell_pid_created_at": "1795903580.65"
+    },
+    "WP04": {
+      "actor": "merge",
+      "agent": "codex",
+      "force_count": 0,
+      "implementer_of_record": "codex",
+      "lane": "done",
+      "last_event_id": "01M8JHYVZ73AHW5VFDFX77DSJS",
+      "last_transition_at": "2026-11-29T02:25:46.983173+00:00",
+      "review_result": {
+        "feedback_path": "kitty-specs/slice-1-contracts-01M8HWBH/tasks/WP04-local-operations/review-cycle-1.md",
+        "reference": "review-cycle://slice-1-contracts-01M8HWBH/WP04-local-operations/review-cycle-1.md",
+        "reviewer": "claude",
+        "verdict": "approved"
+      },
+      "shell_pid": 629138,
+      "shell_pid_created_at": "1795902905.81"
+    },
+    "WP05": {
+      "actor": "merge",
+      "agent": "codex",
+      "force_count": 0,
+      "implementer_of_record": "codex",
+      "lane": "done",
+      "last_event_id": "01M8JHYX05KFX5T07D5077QG3W",
+      "last_transition_at": "2026-11-29T02:25:48.037067+00:00",
+      "review_result": {
+        "feedback_path": "kitty-specs/slice-1-contracts-01M8HWBH/tasks/WP05-cli-and-sessions/review-cycle-1.md",
+        "reference": "review-cycle://slice-1-contracts-01M8HWBH/WP05-cli-and-sessions/review-cycle-1.md",
+        "reviewer": "claude",
+        "verdict": "approved"
+      },
+      "shell_pid": 628707,
+      "shell_pid_created_at": "1795902905.01"
+    },
+    "WP06": {
+      "actor": "merge",
+      "agent": "codex",
+      "force_count": 0,
+      "implementer_of_record": "codex",
+      "lane": "done",
+      "last_event_id": "01M8JHYY19ZDPMZ56NVJXMGE8X",
+      "last_transition_at": "2026-11-29T02:25:49.097501+00:00",
+      "review_result": {
+        "feedback_path": "kitty-specs/slice-1-contracts-01M8HWBH/tasks/WP06-join-identity-governance/review-cycle-1.md",
+        "reference": "review-cycle://slice-1-contracts-01M8HWBH/WP06-join-identity-governance/review-cycle-1.md",
+        "reviewer": "claude",
+        "verdict": "approved"
+      },
+      "shell_pid": 628668,
+      "shell_pid_created_at": "1795902904.25"
+    },
+    "WP07": {
+      "actor": "merge",
+      "agent": "codex",
+      "force_count": 0,
+      "implementer_of_record": "codex",
+      "lane": "done",
+      "last_event_id": "01M8JHYZ3XHVKQYZB0SKWGSBMF",
+      "last_transition_at": "2026-11-29T02:25:50.205443+00:00",
+      "review_result": {
+        "feedback_path": "kitty-specs/slice-1-contracts-01M8HWBH/tasks/WP07-messaging/review-cycle-1.md",
+        "reference": "review-cycle://slice-1-contracts-01M8HWBH/WP07-messaging/review-cycle-1.md",
+        "reviewer": "claude",
+        "verdict": "approved"
+      },
+      "shell_pid": 628676,
+      "shell_pid_created_at": "1795902904.42"
+    },
+    "WP08": {
+      "actor": "merge",
+      "agent": "codex",
+      "force_count": 0,
+      "implementer_of_record": "codex",
+      "lane": "done",
+      "last_event_id": "01M8JHZ03Z8QWYEYVHMGBCJXQC",
+      "last_transition_at": "2026-11-29T02:25:51.231678+00:00",
+      "review_result": {
+        "feedback_path": "kitty-specs/slice-1-contracts-01M8HWBH/tasks/WP08-work-and-roster/review-cycle-1.md",
+        "reference": "review-cycle://slice-1-contracts-01M8HWBH/WP08-work-and-roster/review-cycle-1.md",
+        "reviewer": "claude",
+        "verdict": "approved"
+      },
+      "shell_pid": 628689,
+      "shell_pid_created_at": "1795902904.65"
+    },
+    "WP09": {
+      "actor": "merge",
+      "agent": "codex",
+      "force_count": 0,
+      "implementer_of_record": "codex",
+      "lane": "done",
+      "last_event_id": "01M8JHZ13Z1ZGPXBPB4N54HX4G",
+      "last_transition_at": "2026-11-29T02:25:52.255782+00:00",
+      "review_result": {
+        "feedback_path": "kitty-specs/slice-1-contracts-01M8HWBH/tasks/WP09-http-pipeline/review-cycle-1.md",
+        "reference": "review-cycle://slice-1-contracts-01M8HWBH/WP09-http-pipeline/review-cycle-1.md",
+        "reviewer": "claude",
+        "verdict": "approved"
+      },
+      "shell_pid": 628729,
+      "shell_pid_created_at": "1795902905.41"
+    },
+    "WP10": {
+      "actor": "merge",
+      "agent": "codex",
+      "force_count": 0,
+      "implementer_of_record": "codex",
+      "lane": "done",
+      "last_event_id": "01M8JHZ25HTF4DZZ28ZPHEEDGN",
+      "last_transition_at": "2026-11-29T02:25:53.329631+00:00",
+      "review_result": {
+        "feedback_path": "kitty-specs/slice-1-contracts-01M8HWBH/tasks/WP10-rules-leases-store/review-cycle-1.md",
+        "reference": "review-cycle://slice-1-contracts-01M8HWBH/WP10-rules-leases-store/review-cycle-1.md",
+        "reviewer": "claude",
+        "verdict": "approved"
+      },
+      "shell_pid": 628677,
+      "shell_pid_created_at": "1795902904.42"
+    },
+    "WP11": {
+      "actor": "merge",
+      "agent": "codex",
+      "force_count": 0,
+      "implementer_of_record": "codex",
+      "lane": "done",
+      "last_event_id": "01M8JHYRRE6EBBZ1ZVGTSEJ1VQ",
+      "last_transition_at": "2026-11-29T02:25:43.694500+00:00",
+      "review_result": {
+        "feedback_path": "kitty-specs/slice-1-contracts-01M8HWBH/tasks/WP11-runner-load-validate/review-cycle-1.md",
+        "reference": "review-cycle://slice-1-contracts-01M8HWBH/WP11-runner-load-validate/review-cycle-1.md",
+        "reviewer": "claude::reviewer-renata",
+        "verdict": "approved"
+      },
+      "shell_pid": 525462,
+      "shell_pid_created_at": "1795902262.53"
+    },
+    "WP12": {
+      "actor": "merge",
+      "agent": "codex",
+      "force_count": 0,
+      "implementer_of_record": "codex",
+      "lane": "done",
+      "last_event_id": "01M8JHYSVH0XEEV8E6JWMS76D1",
+      "last_transition_at": "2026-11-29T02:25:44.817717+00:00",
+      "review_result": {
+        "feedback_path": "kitty-specs/slice-1-contracts-01M8HWBH/tasks/WP12-runner-matcher/review-cycle-1.md",
+        "reference": "review-cycle://slice-1-contracts-01M8HWBH/WP12-runner-matcher/review-cycle-1.md",
+        "reviewer": "claude",
+        "verdict": "approved"
+      },
+      "shell_pid": 525469,
+      "shell_pid_created_at": "1795902262.62"
+    },
+    "WP13": {
+      "actor": "merge",
+      "agent": "codex",
+      "force_count": 0,
+      "implementer_of_record": "codex",
+      "lane": "done",
+      "last_event_id": "01M8JHZ37ZT9QQGGHC7FR3A8KW",
+      "last_transition_at": "2026-11-29T02:25:54.431758+00:00",
+      "review_result": {
+        "feedback_path": "kitty-specs/slice-1-contracts-01M8HWBH/tasks/WP13-runner-executor/review-cycle-1.md",
+        "reference": "review-cycle://slice-1-contracts-01M8HWBH/WP13-runner-executor/review-cycle-1.md",
+        "reviewer": "claude",
+        "verdict": "approved"
+      },
+      "shell_pid": 692735,
+      "shell_pid_created_at": "1795903116.53"
+    },
+    "WP14": {
+      "actor": "merge",
+      "agent": "codex",
+      "force_count": 0,
+      "implementer_of_record": "codex",
+      "lane": "done",
+      "last_event_id": "01M8JHZ47NCSEW32KW59K4MQSF",
+      "last_transition_at": "2026-11-29T02:25:55.445537+00:00",
+      "review_result": {
+        "feedback_path": "kitty-specs/slice-1-contracts-01M8HWBH/tasks/WP14-freeze-and-gates/review-cycle-1.md",
+        "reference": "review-cycle://slice-1-contracts-01M8HWBH/WP14-freeze-and-gates/review-cycle-1.md",
+        "reviewer": "claude",
+        "verdict": "approved"
+      },
+      "shell_pid": 940471,
+      "shell_pid_created_at": "1795904498.34"
+    }
+  }
+}

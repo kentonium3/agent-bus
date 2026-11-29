@@ -1,0 +1,7 @@
+{
+  "$id": "urn:agent-bus:contract:store.example.items:1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["id"],
+  "properties": {"id": {"type": "string"}}
+}

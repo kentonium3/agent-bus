@@ -1,3 +1,7 @@
 # These are Spec Kitty's random project and build identifiers, not session ids.
 .kittify/config.yaml uuid
 .kittify/canonical-events.jsonl uuid
+# Spec Kitty writes the git author identity as the MissionCreated actor; the same address is the public commit author (Kent's decision, relayed by the lead, 2026-11-28).
+kitty-specs/*/status.events.jsonl email
+# Spec Kitty's random project UUID, repeated in each mission's event log.
+kitty-specs/*/status.events.jsonl uuid

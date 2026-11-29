@@ -1,0 +1,35 @@
+{
+  "$id": "urn:agent-bus:contract:vector:1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "oneOf": [{"required": ["fixture", "steps"]}, {"required": ["suite", "vectors"]}],
+  "properties": {
+    "vectors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "steps"],
+        "properties": {
+          "id": {"type": "string"},
+          "steps": {"$ref": "#/$defs/steps"}
+        }
+      }
+    },
+    "steps": {"$ref": "#/$defs/steps"}
+  },
+  "$defs": {
+    "steps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "oneOf": [
+          {"required": ["http", "expect"]},
+          {"required": ["cli", "expect"]},
+          {"required": ["harness"]},
+          {"required": ["store"]},
+          {"required": ["store_write"]}
+        ]
+      }
+    }
+  }
+}

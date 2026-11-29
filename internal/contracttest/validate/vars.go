@@ -1,0 +1,167 @@
+package validate
+
+import (
+	"encoding/json"
+	"fmt"
+	"maps"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/kentonium3/agent-bus/internal/contracttest/model"
+)
+
+var (
+	secretName   = regexp.MustCompile(`(?:bearer|proof)[0-9]*$`)
+	templateName = regexp.MustCompile(`\{([^{}]+)\}`)
+)
+
+func (v *validation) checkVariables() []model.Finding {
+	var findings []model.Finding
+	fixtureGroups := make(map[string]vectorSteps)
+	for _, group := range v.groups {
+		if group.inFixture {
+			fixtureGroups[group.file] = group
+		}
+	}
+	fixtureVars := make(map[string]map[string]bool)
+	var visit func(string) map[string]bool
+	visit = func(name string) map[string]bool {
+		if defined, exists := fixtureVars[name]; exists {
+			return defined
+		}
+		fixture := v.pkg.Fixtures[name]
+		if fixture == nil {
+			return nil
+		}
+		fixtureVars[name] = nil // The loader reports cycles.
+		defined := make(map[string]bool)
+		if fixture.Extends != nil {
+			maps.Copy(defined, visit(*fixture.Extends))
+		}
+		findings = append(findings, checkStepVariables(fixtureGroups[fixture.File], defined)...)
+		fixtureVars[name] = defined
+		return defined
+	}
+
+	for _, name := range slices.Sorted(maps.Keys(v.pkg.Fixtures)) {
+		visit(name)
+	}
+	for _, group := range v.groups {
+		if group.inFixture {
+			continue
+		}
+		parent := visit(group.setup)
+		if group.setup != "" && v.pkg.Fixtures[group.setup] == nil {
+			findings = append(findings, finding(group.file, group.setupPointer, "8", fmt.Sprintf("unknown setup fixture %q", group.setup)))
+		}
+		defined := make(map[string]bool, len(parent))
+		maps.Copy(defined, parent)
+		findings = append(findings, checkStepVariables(group, defined)...)
+	}
+	return findings
+}
+
+func checkStepVariables(group vectorSteps, defined map[string]bool) []model.Finding {
+	for _, name := range []string{
+		"root", "server.listen", "other.listen", "relay.connect", "missing.root", "loose.root", "closed.addr",
+		"workspace.dir", "provider.program", "worker.keyfile", "worker.keyfile2", "worker4.regfile",
+	} {
+		defined[name] = true
+	}
+	var findings []model.Finding
+	for _, step := range group.steps {
+		use := func(pointer, name string) {
+			if !defined[name] && !strings.HasPrefix(name, "o.") && !secretName.MatchString(name) {
+				findings = append(findings, finding(group.file, step.Pointer+pointer, "8", "variable used before it is defined"))
+			}
+		}
+		template := func(pointer, value string) {
+			for _, match := range templateName.FindAllStringSubmatch(value, -1) {
+				use(pointer, match[1])
+			}
+		}
+		for selector, value := range step.Subst {
+			pointer := "/subst/" + pointerPart(selector)
+			prefix, name, typed := strings.Cut(value, ":")
+			switch {
+			case typed && prefix == "template":
+				template(pointer, name)
+			case typed && (prefix == "sha256" || prefix == "unix_ms" || prefix == "argv"):
+				use(pointer, name)
+			default:
+				use(pointer, value)
+			}
+		}
+		if step.HTTP != nil {
+			var auth struct{ Bearer *string }
+			if json.Unmarshal(step.HTTP.Auth, &auth) == nil && auth.Bearer != nil {
+				use("/http/auth/bearer", *auth.Bearer)
+			}
+		}
+
+		// Body matching binds first. Step inputs above can only use variables
+		// that existed before the step.
+		match := func(pointer string, bind, vars, templates, differs map[string]string) {
+			for _, name := range bind {
+				defined[name] = true
+			}
+			for selector, name := range vars {
+				use(pointer+"/vars/"+pointerPart(selector), name)
+			}
+			for selector, value := range templates {
+				template(pointer+"/templates/"+pointerPart(selector), value)
+			}
+			for selector, name := range differs {
+				use(pointer+"/differs/"+pointerPart(selector), name)
+			}
+		}
+		if step.Expect != nil {
+			match("/expect", step.Expect.Bind, step.Expect.Vars, step.Expect.Templates, step.Expect.Differs)
+		}
+		if step.Store != nil {
+			for i, record := range step.Store.Records {
+				match(fmt.Sprintf("/store/records/%d", i), record.Bind, record.Vars, record.Templates, record.Differs)
+			}
+		}
+		if step.Harness != nil {
+			checkHarnessVariables(step.Harness, defined, use)
+		}
+	}
+	return findings
+}
+
+func checkHarnessVariables(h *model.HarnessStep, defined map[string]bool, use func(string, string)) {
+	var args struct {
+		Into            string
+		NotContainsVars []string `json:"not_contains_vars"`
+	}
+	if json.Unmarshal(h.Args, &args) != nil {
+		return
+	}
+	switch h.Action {
+	case "server_log_assert", "stderr_assert":
+		for i, name := range args.NotContainsVars {
+			use(fmt.Sprintf("/harness/args/not_contains_vars/%d", i), name)
+		}
+	}
+	if args.Into == "" {
+		return
+	}
+	var suffixes []string
+	switch h.Action {
+	case "read_file", "set_time", "proxy_start":
+		suffixes = []string{""}
+	case "read_attempt":
+		suffixes = []string{"", ".retry_key"}
+	case "on_launch":
+		suffixes = []string{"", ".conv", ".intent", ".digest", ".nonce"}
+	case "fake_provider":
+		suffixes = []string{".conv", ".intent", ".digest", ".nonce"}
+	case "provider_handover":
+		suffixes = []string{"", ".receipt"}
+	}
+	for _, suffix := range suffixes {
+		defined[args.Into+suffix] = true
+	}
+}

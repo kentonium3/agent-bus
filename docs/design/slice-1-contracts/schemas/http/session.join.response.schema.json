@@ -16,6 +16,7 @@
             "ok",
             "state_conflict",
             "choice_required",
+            "unsupported",
             "not_found",
             "request_invalid",
             "request_too_large",

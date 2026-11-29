@@ -1,0 +1,1 @@
+{"schema_version": 1, "fixture": "child", "title": "Child fixture", "extends": "root", "steps": []}

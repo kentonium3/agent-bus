@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "suite": "a",
+  "title": "Example operation",
+  "surface": "http",
+  "setup": "root",
+  "vectors": [
+    {
+      "id": "found",
+      "title": "Found",
+      "cites": ["example"],
+      "steps": [
+        {
+          "http": {"actor": "example", "method": "POST", "path": "/example", "body": {}},
+          "request_schema": "urn:agent-bus:contract:common:1#/$defs/object",
+          "subst": {"/http/body/time": "example.time"},
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.example.response:1",
+            "body": {"operation": "example", "code": "ok", "status": "ok", "message": "Found.",
+                     "next_step": null, "warnings": [{"code": "example_warning", "message": "Example warning."}]}
+          }
+        }
+      ]
+    },
+    {
+      "id": "missing",
+      "title": "Missing",
+      "cites": ["example"],
+      "steps": [
+        {
+          "http": {"actor": "example", "method": "GET", "path": "/example"},
+          "expect": {
+            "status": 404,
+            "schema": "urn:agent-bus:contract:op.example.response:1",
+            "body": {"operation": "example", "code": "missing", "status": "refused", "message": "Missing.",
+                     "next_step": {"text": "Check the name.", "command": null}}
+          }
+        },
+        {"store_write": {"bucket": "example", "family": "items", "key": [], "record": {}, "schema_valid": false}}
+      ]
+    }
+  ]
+}

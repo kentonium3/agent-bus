@@ -1,0 +1,940 @@
+{
+  "schema_version": 1,
+  "suite": "store",
+  "title": "Persisted-record vectors moved with headless launch (server stopped before every store assertion)",
+  "surface": "store",
+  "setup": "team",
+  "vectors": [
+    {
+      "id": "st-c2",
+      "title": "V-c2: restart between seat reservation and dispatch",
+      "cites": [
+        "V-c2",
+        "E",
+        "rule-1"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/configure",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-auto-0326",
+            "body": {
+              "schema_version": 1,
+              "seat": "example-seat-b",
+              "project": "example-project",
+              "role": "worker",
+              "machine": "example-machine-worker3",
+              "backend": "terminal",
+              "provider": "claude_code",
+              "workspace": "/example/path"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.seat.configure.request:1",
+          "subst": {
+            "/http/body/workspace": "workspace.dir"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.seat.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "seat": {
+                  "id": "example-seat-b",
+                  "project": "example-project",
+                  "role": "worker",
+                  "machine": "example-machine-worker3",
+                  "backend": "terminal",
+                  "provider": "claude_code",
+                  "workspace": "/example/path",
+                  "state": "vacant",
+                  "hold": false,
+                  "hold_epoch": 0,
+                  "reservation": null,
+                  "bound_session": null,
+                  "readiness": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/seat/workspace": "workspace.dir"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/start",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-st-c2",
+            "body": {
+              "schema_version": 1,
+              "seat": "example-seat-b",
+              "mode": "new",
+              "launch_proof_sha256": "00000000000000000000000000000000000000000000000000000000000000f1"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.seat.start.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.seat.start.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.start",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "seat": {
+                  "id": "example-seat-b",
+                  "project": "example-project",
+                  "role": "worker",
+                  "machine": "example-machine-worker3",
+                  "backend": "terminal",
+                  "provider": "claude_code",
+                  "workspace": "/example/path",
+                  "state": "starting",
+                  "hold": false,
+                  "hold_epoch": 0,
+                  "reservation": {
+                    "launch_id": "l-example0000000000000000103",
+                    "conversation_ref": "00000000-0000-4000-8000-000000000104",
+                    "mode": "new",
+                    "reserved_at": "2000-01-01T00:00:00.000Z",
+                    "join_deadline": "2000-01-01T00:00:00.000Z",
+                    "dispatch": "outstanding",
+                    "process": "unknown"
+                  },
+                  "bound_session": null,
+                  "readiness": null
+                },
+                "launch": {
+                  "launch_id": "l-example0000000000000000103",
+                  "conversation_ref": "00000000-0000-4000-8000-000000000104",
+                  "mode": "new",
+                  "reserved_at": "2000-01-01T00:00:00.000Z",
+                  "join_deadline": "2000-01-01T00:00:00.000Z",
+                  "dispatch": "outstanding",
+                  "process": "unknown"
+                },
+                "current": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/seat/reservation/reserved_at",
+              "/data/seat/reservation/join_deadline",
+              "/data/launch/reserved_at",
+              "/data/launch/join_deadline"
+            ],
+            "bind": {
+              "/data/seat/reservation/launch_id": "launch.a",
+              "/data/seat/reservation/conversation_ref": "launch.a.conv"
+            },
+            "vars": {
+              "/data/seat/workspace": "workspace.dir",
+              "/data/launch/launch_id": "launch.a",
+              "/data/launch/conversation_ref": "launch.a.conv"
+            }
+          },
+          "subst": {
+            "/http/body/launch_proof_sha256": "sha256:launch.a.proof"
+          }
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "harness": {
+            "action": "wait",
+            "args": {
+              "seconds": 6
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "server_start",
+            "args": {}
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/start",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-st-c2",
+            "body": {
+              "schema_version": 1,
+              "seat": "example-seat-b",
+              "mode": "new",
+              "launch_proof_sha256": "00000000000000000000000000000000000000000000000000000000000000f1"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.seat.start.request:1",
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.seat.start.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.start",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": {
+                "seat": "example-seat-b",
+                "launch": {
+                  "launch_id": "l-example0000000000000000103",
+                  "conversation_ref": "00000000-0000-4000-8000-000000000104",
+                  "mode": "new",
+                  "reserved_at": "2000-01-01T00:00:00.000Z",
+                  "join_deadline": "2000-01-01T00:00:00.000Z",
+                  "dispatch": "outstanding",
+                  "process": "unknown"
+                },
+                "own_reservation": true
+              },
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 1
+            },
+            "ignore": [
+              "/data/launch/reserved_at",
+              "/data/launch/join_deadline",
+              "/retry_after_seconds"
+            ],
+            "vars": {
+              "/data/launch/launch_id": "launch.a",
+              "/data/launch/conversation_ref": "launch.a.conv"
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            }
+          },
+          "note": "The original key's reservation is still in progress: busy, and the launch id is kept.",
+          "subst": {
+            "/http/body/launch_proof_sha256": "sha256:launch.a.proof"
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/start",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-auto-0327",
+            "body": {
+              "schema_version": 1,
+              "seat": "example-seat-b",
+              "mode": "new",
+              "launch_proof_sha256": "00000000000000000000000000000000000000000000000000000000000000f1"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.seat.start.request:1",
+          "expect": {
+            "status": 503,
+            "schema": "urn:agent-bus:contract:op.seat.start.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.start",
+              "status": "uncertain",
+              "code": "could_not_check",
+              "message": "A check this result depends on could not run.",
+              "data": {
+                "seat": "example-seat-b"
+              },
+              "next_step": {
+                "text": "Run the inspect command in next_step.command, then retry.",
+                "command": "agent-bus seat status --seat example-seat-b"
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "subst": {
+            "/http/body/launch_proof_sha256": "sha256:launch.other.proof"
+          }
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "store": {
+            "bucket": "membership",
+            "family": "seats",
+            "where": {
+              "/id": "example-seat-b"
+            },
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.membership.seats:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "example-seat-b",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "rule",
+                    "name": "join_deadline",
+                    "actor": null
+                  },
+                  "project": "example-project",
+                  "role": "worker",
+                  "machine": "example-machine-worker3",
+                  "backend": "terminal",
+                  "provider": "claude_code",
+                  "workspace": "/example/path",
+                  "state": "uncertain",
+                  "hold": false,
+                  "hold_epoch": 0,
+                  "reservation": {
+                    "launch_id": "l-example0000000000000000103",
+                    "conversation_ref": "00000000-0000-4000-8000-000000000104",
+                    "launcher": "c-example0000000000000000001",
+                    "launch_proof_sha256": "00000000000000000000000000000000000000000000000000000000000000f1",
+                    "mode": "new",
+                    "reserved_at": "2000-01-01T00:00:00.000Z",
+                    "join_deadline": "2000-01-01T00:00:00.000Z",
+                    "dispatch": "outstanding",
+                    "process": "unknown"
+                  },
+                  "bound_session": null,
+                  "conversation_ref": null
+                },
+                "ignore": [
+                  "/revision",
+                  "/generation",
+                  "/created_at",
+                  "/updated_at",
+                  "/reservation/reserved_at",
+                  "/reservation/join_deadline"
+                ],
+                "vars": {
+                  "/workspace": "workspace.dir",
+                  "/reservation/launch_id": "launch.a",
+                  "/reservation/conversation_ref": "launch.a.conv",
+                  "/reservation/launcher": "operator.id"
+                }
+              }
+            ]
+          },
+          "subst": {
+            "/store/records/0/body/reservation/launch_proof_sha256": "sha256:launch.a.proof"
+          }
+        },
+        {
+          "store": {
+            "bucket": "storage",
+            "family": "retry_keys",
+            "where": {
+              "/operation": "seat.start",
+              "/state": "in_progress"
+            },
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.storage.retry_keys:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "0000000000000000000000000000000000000000000000000000000000000038",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "seat.start",
+                    "actor": "c-example0000000000000000001"
+                  },
+                  "operation": "seat.start",
+                  "intent_sha256": "0000000000000000000000000000000000000000000000000000000000000038",
+                  "owner": "membership",
+                  "state": "in_progress",
+                  "result": {
+                    "status": "ok",
+                    "code": "ok",
+                    "http_status": 200,
+                    "data": null
+                  },
+                  "committed_at": "2000-01-01T00:00:00.000Z",
+                  "replays": 0
+                },
+                "ignore": [
+                  "/id",
+                  "/generation",
+                  "/created_at",
+                  "/updated_at",
+                  "/intent_sha256",
+                  "/result/data",
+                  "/committed_at"
+                ],
+                "vars": {
+                  "/last_change/actor": "operator.id"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "st-i",
+      "title": "V-i: one effect key across both claims, retried only with effect-key evidence; the epoch-2 confirmation won",
+      "cites": [
+        "V-i",
+        "H5",
+        "XV-20"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/message/send",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-key-auto-0330",
+            "body": {
+              "schema_version": 1,
+              "kind": "question",
+              "to": [
+                "s-example0000000000000000023"
+              ],
+              "body": "Example question."
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.send.request:1",
+          "subst": {
+            "/http/body/to/0": "worker.session"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000057",
+                  "sequence": 1,
+                  "conversation": "example-project",
+                  "kind": "question",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000005",
+                    "session": "s-example0000000000000000020",
+                    "role": "lead"
+                  },
+                  "to": [
+                    "s-example0000000000000000023"
+                  ],
+                  "subject": null,
+                  "body": "Example question.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "deliveries": [
+                  {
+                    "id": "d-example0000000000000000058",
+                    "recipient": "s-example0000000000000000023"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/message/sequence",
+              "/data/message/created_at"
+            ],
+            "bind": {
+              "/data/message/id": "m.q",
+              "/data/deliveries/0/id": "d.q"
+            },
+            "vars": {
+              "/data/message/sender/agent": "lead.agent",
+              "/data/message/sender/session": "lead.session",
+              "/data/message/to/0": "worker.session",
+              "/data/deliveries/0/recipient": "worker.session"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/wake/handover-claim",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-auto-0331",
+            "body": {
+              "schema_version": 1,
+              "delivery": "d-example0000000000000000058"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wake.handover_claim.request:1",
+          "subst": {
+            "/http/body/delivery": "d.q"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.wake.handover_claim.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wake.handover_claim",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "delivery": {
+                  "id": "d-example0000000000000000058",
+                  "message": "m-example0000000000000000057",
+                  "recipient": "s-example0000000000000000023",
+                  "consumption": "pending",
+                  "handover": "handing",
+                  "claim_epoch": 0,
+                  "handover_epoch": 1,
+                  "effect_key": "000000000000000000000000000000000000000000000000000000000000006d",
+                  "evidence": [],
+                  "external_effect": null,
+                  "updated_at": "2000-01-01T00:00:00.000Z"
+                },
+                "handover_lease": {
+                  "epoch": 1,
+                  "deadline": "2000-01-01T00:00:00.000Z"
+                },
+                "effect_key": "000000000000000000000000000000000000000000000000000000000000006d"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/delivery/updated_at",
+              "/data/handover_lease/deadline"
+            ],
+            "bind": {
+              "/data/effect_key": "eff.q"
+            },
+            "vars": {
+              "/data/delivery/id": "d.q",
+              "/data/delivery/message": "m.q",
+              "/data/delivery/recipient": "worker.session",
+              "/data/delivery/effect_key": "eff.q"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "wait",
+            "args": {
+              "seconds": 6
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/message/reconcile",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-wp17-o5-01",
+            "body": {
+              "schema_version": 1,
+              "delivery": "d-example0000000000000000058",
+              "facet": "handover",
+              "outcome": "safe_to_retry",
+              "evidence": {
+                "kind": "provider_idempotent"
+              }
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.reconcile.request:1",
+          "subst": {
+            "/http/body/delivery": "d.q"
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.message.reconcile.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.reconcile",
+              "status": "refused",
+              "code": "state_conflict",
+              "message": "The object's current state does not allow this change.",
+              "data": null,
+              "next_step": {
+                "text": "Read the current state, decide, and send a new request.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "note": "Bare provider_idempotent evidence names no effect key, so it is refused here exactly as in ho-retry-same-key."
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/message/reconcile",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-auto-0332",
+            "body": {
+              "schema_version": 1,
+              "delivery": "d-example0000000000000000058",
+              "facet": "handover",
+              "outcome": "safe_to_retry",
+              "evidence": {
+                "kind": "provider_idempotent",
+                "effect_key": "000000000000000000000000000000000000000000000000000000000000006d"
+              }
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.reconcile.request:1",
+          "subst": {
+            "/http/body/delivery": "d.q",
+            "/http/body/evidence/effect_key": "eff.q"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.message.reconcile.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.reconcile",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "delivery": {
+                  "id": "d-example0000000000000000058",
+                  "message": "m-example0000000000000000057",
+                  "recipient": "s-example0000000000000000023",
+                  "consumption": "pending",
+                  "handover": "not_handed",
+                  "claim_epoch": 0,
+                  "handover_epoch": 1,
+                  "effect_key": "000000000000000000000000000000000000000000000000000000000000006d",
+                  "evidence": [
+                    {
+                      "kind": "provider_idempotent",
+                      "effect_key": "000000000000000000000000000000000000000000000000000000000000006d"
+                    }
+                  ],
+                  "external_effect": null,
+                  "updated_at": "2000-01-01T00:00:00.000Z"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/delivery/updated_at"
+            ],
+            "vars": {
+              "/data/delivery/id": "d.q",
+              "/data/delivery/message": "m.q",
+              "/data/delivery/recipient": "worker.session",
+              "/data/delivery/effect_key": "eff.q",
+              "/data/delivery/evidence/0/effect_key": "eff.q"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/wake/handover-claim",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-auto-0333",
+            "body": {
+              "schema_version": 1,
+              "delivery": "d-example0000000000000000058"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wake.handover_claim.request:1",
+          "subst": {
+            "/http/body/delivery": "d.q"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.wake.handover_claim.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wake.handover_claim",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "delivery": {
+                  "id": "d-example0000000000000000058",
+                  "message": "m-example0000000000000000057",
+                  "recipient": "s-example0000000000000000023",
+                  "consumption": "pending",
+                  "handover": "handing",
+                  "claim_epoch": 0,
+                  "handover_epoch": 2,
+                  "effect_key": "000000000000000000000000000000000000000000000000000000000000006d",
+                  "evidence": [
+                    {
+                      "kind": "provider_idempotent",
+                      "effect_key": "000000000000000000000000000000000000000000000000000000000000006d"
+                    }
+                  ],
+                  "external_effect": null,
+                  "updated_at": "2000-01-01T00:00:00.000Z"
+                },
+                "handover_lease": {
+                  "epoch": 2,
+                  "deadline": "2000-01-01T00:00:00.000Z"
+                },
+                "effect_key": "000000000000000000000000000000000000000000000000000000000000006d"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/delivery/updated_at",
+              "/data/handover_lease/deadline"
+            ],
+            "vars": {
+              "/data/delivery/id": "d.q",
+              "/data/delivery/message": "m.q",
+              "/data/delivery/recipient": "worker.session",
+              "/data/delivery/effect_key": "eff.q",
+              "/data/effect_key": "eff.q",
+              "/data/delivery/evidence/0/effect_key": "eff.q"
+            }
+          },
+          "note": "The accepted evidence keeps its effect key through claim and confirm (XV-20)."
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/wake/handover-confirm",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-auto-0334",
+            "body": {
+              "schema_version": 1,
+              "delivery": "d-example0000000000000000058",
+              "handover_epoch": 2
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wake.handover_confirm.request:1",
+          "subst": {
+            "/http/body/delivery": "d.q"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.wake.handover_confirm.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wake.handover_confirm",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "delivery": {
+                  "id": "d-example0000000000000000058",
+                  "message": "m-example0000000000000000057",
+                  "recipient": "s-example0000000000000000023",
+                  "consumption": "pending",
+                  "handover": "handed",
+                  "claim_epoch": 0,
+                  "handover_epoch": 2,
+                  "effect_key": "000000000000000000000000000000000000000000000000000000000000006d",
+                  "evidence": [
+                    {
+                      "kind": "provider_idempotent",
+                      "effect_key": "000000000000000000000000000000000000000000000000000000000000006d"
+                    }
+                  ],
+                  "external_effect": null,
+                  "updated_at": "2000-01-01T00:00:00.000Z"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/delivery/updated_at"
+            ],
+            "vars": {
+              "/data/delivery/id": "d.q",
+              "/data/delivery/message": "m.q",
+              "/data/delivery/recipient": "worker.session",
+              "/data/delivery/effect_key": "eff.q",
+              "/data/delivery/evidence/0/effect_key": "eff.q"
+            }
+          },
+          "note": "The accepted evidence keeps its effect key through claim and confirm (XV-20)."
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/wake/handover-confirm",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-auto-0335",
+            "body": {
+              "schema_version": 1,
+              "delivery": "d-example0000000000000000058",
+              "handover_epoch": 1
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wake.handover_confirm.request:1",
+          "subst": {
+            "/http/body/delivery": "d.q"
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.wake.handover_confirm.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wake.handover_confirm",
+              "status": "refused",
+              "code": "lease_not_held",
+              "message": "The caller does not hold the current lease on this delivery.",
+              "data": null,
+              "next_step": {
+                "text": "Claim again; reconcile any external effect before repeating it.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "store": {
+            "bucket": "messaging",
+            "family": "deliveries",
+            "where": {
+              "/id": "d-example0000000000000000058"
+            },
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.messaging.deliveries:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "d-example0000000000000000058",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "wake.handover_confirm",
+                    "actor": "s-example0000000000000000023"
+                  },
+                  "message": {
+                    "id": "m-example0000000000000000057",
+                    "sequence": 1
+                  },
+                  "recipient": "s-example0000000000000000023",
+                  "consumption": "pending",
+                  "handover": "handed",
+                  "effect_key": "000000000000000000000000000000000000000000000000000000000000006d",
+                  "claim": null,
+                  "claim_epoch": 0,
+                  "handover_lease": null,
+                  "handover_epoch": 2,
+                  "evidence": [
+                    {
+                      "kind": "provider_idempotent",
+                      "effect_key": "000000000000000000000000000000000000000000000000000000000000006d"
+                    }
+                  ],
+                  "external_effect": null
+                },
+                "ignore": [
+                  "/revision",
+                  "/generation",
+                  "/created_at",
+                  "/updated_at",
+                  "/message/sequence"
+                ],
+                "vars": {
+                  "/id": "d.q",
+                  "/last_change/actor": "worker.session",
+                  "/message/id": "m.q",
+                  "/recipient": "worker.session",
+                  "/effect_key": "eff.q",
+                  "/evidence/0/effect_key": "eff.q"
+                }
+              }
+            ]
+          },
+          "subst": {
+            "/store/where/~1id": "d.q"
+          }
+        }
+      ]
+    }
+  ]
+}
