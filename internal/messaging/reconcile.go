@@ -34,7 +34,8 @@ func (s *Service) reconcile(c *op.Call) (contract.Result, error) {
 		return contract.Result{}, contract.Refuse(contract.CodeNotFound)
 	}
 	id := c.Principal.SessionID
-	if d.Recipient != id {
+	party := d.Recipient == id
+	if !party {
 		m, ok, err := s.loadMessage(c.Tx, d.Message.Sequence)
 		if err != nil {
 			return contract.Result{}, err
@@ -46,6 +47,7 @@ func (s *Service) reconcile(c *op.Call) (contract.Result, error) {
 		if err != nil {
 			return contract.Result{}, err
 		}
+		party = m.Sender.Session == id
 		if caller.Role != "lead" || caller.Project != m.Conversation {
 			return contract.Result{}, contract.Refuse(contract.CodeForbidden)
 		}
@@ -88,5 +90,5 @@ func (s *Service) reconcile(c *op.Call) (contract.Result, error) {
 		return contract.Result{}, err
 	}
 	d.UpdatedAt = contract.FormatTime(c.Tx.Now())
-	return contract.Result{Code: contract.CodeOK, Data: data{"delivery": deliveryDetail(d, true)}}, nil
+	return contract.Result{Code: contract.CodeOK, Data: data{"delivery": deliveryDetail(d, party)}}, nil
 }

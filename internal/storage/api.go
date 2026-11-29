@@ -2,6 +2,7 @@ package storage
 
 import (
 	"encoding/json"
+	"os"
 	"sync"
 	"time"
 
@@ -42,7 +43,8 @@ type Change struct {
 	Actor *string `json:"actor"`
 }
 type Options struct {
-	Clock platform.Clock
+	Clock    platform.Clock
+	OpenFile func(string, int, os.FileMode) (*os.File, error)
 }
 type Store struct {
 	engine   Engine
@@ -50,7 +52,6 @@ type Store struct {
 	owners   map[string]*Owned
 	ownerMu  sync.Mutex
 	writerMu sync.Mutex // keeps post-commit callbacks in writer order
-	updateMu sync.Mutex // Keeps post-commit callbacks in writer order.
 	clock    platform.Clock
 }
 type Owned struct {
@@ -107,6 +108,7 @@ type EngineTx interface {
 	Put(owner, family string, key, value []byte) error
 	Delete(owner, family string, key []byte) error
 	Scan(owner, family string, start []byte, fn func(key, value []byte) (more bool, err error)) error
+	LastKey(owner, family string) ([]byte, error)
 	Commit() error
 	Rollback() error
 }

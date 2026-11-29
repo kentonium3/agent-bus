@@ -164,7 +164,11 @@ func (s *Service) refresh(c *op.Call) (contract.Result, error) {
 	if err := json.Unmarshal(c.Body, &body); err != nil {
 		return contract.Result{}, err
 	}
-	view, err := s.Activity(c.Tx, c.Principal.SessionID, body.Presence, c.Now)
+	at, err := c.WriteRenewalTime()
+	if err != nil {
+		return contract.Result{}, err
+	}
+	view, err := s.Activity(c.Tx, c.Principal.SessionID, body.Presence, at)
 	if err != nil {
 		return contract.Result{}, err
 	}

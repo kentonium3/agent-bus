@@ -67,6 +67,18 @@ func (s *Service) publish(tx *storage.Tx, record alertRecord, project, lead stri
 }
 
 func (s *Service) LeadArrived(tx *storage.Tx, project, sessionID string, at time.Time) error {
+	return s.publishOpen(tx, at, func(alertProject string) (string, bool, error) {
+		return sessionID, alertProject == project, nil
+	})
+}
+
+func (s *Service) PublishOpenAlerts(tx *storage.Tx, at time.Time) error {
+	return s.publishOpen(tx, at, func(project string) (string, bool, error) {
+		return s.deps.Leads.LiveLeadAt(tx, project, at)
+	})
+}
+
+func (s *Service) publishOpen(tx *storage.Tx, at time.Time, recipient func(project string) (string, bool, error)) error {
 	var undelivered []alertRecord
 	err := s.owned.In(tx).Scan(alertsFamily, nil, func(_ []any, raw []byte) error {
 		var record alertRecord
@@ -86,14 +98,21 @@ func (s *Service) LeadArrived(tx *storage.Tx, project, sessionID string, at time
 		if err != nil {
 			return err
 		}
-		if state.Project != project || state.Episode != record.Episode || !episodeOpen(record.Rule, state.Consumption) {
+		if state.Episode != record.Episode || !episodeOpen(record.Rule, state.Consumption) {
+			continue
+		}
+		lead, ok, err := recipient(state.Project)
+		if err != nil {
+			return err
+		}
+		if !ok {
 			continue
 		}
 		var request *string
 		if state.Request != "" {
 			request = &state.Request
 		}
-		if err := s.publish(tx, record, project, sessionID, request, at); err != nil {
+		if err := s.publish(tx, record, state.Project, lead, request, at); err != nil {
 			return err
 		}
 	}

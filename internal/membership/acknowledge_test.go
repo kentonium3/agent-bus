@@ -225,9 +225,10 @@ func TestJoinRejoinContinuity(t *testing.T) {
 	refuseMembership(t, store, p, s.join, body, contract.CodeStateConflict, "", false)
 	base := p
 	p.Kind, p.SessionID, p.CredentialID = op.Session, view.ID, exampleID('c', 10)
-	pending, _ := mustJoin(t, s, store, p, 70, joinRequest("worker"))
+	refuseMembership(t, store, p, s.join, joinRequest("worker"), contract.CodeStateConflict, "", false)
+	pending, _ := mustJoin(t, s, store, base, 70, joinRequest("worker"))
 	if pending.Intent.State != intentAck || pending.Session != nil {
-		t.Fatalf("gone bearer did not start a separate scoped intent: %#v", pending)
+		t.Fatalf("base bearer did not start a separate scoped intent: %#v", pending)
 	}
 	swaps := 0
 	s.deps.Credentials.(*fakeCredentials).ReplaceSessionFunc = func(_ *storage.Tx, old, hash string) (string, error) {

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -12,7 +13,9 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/governance"
+	"github.com/kentonium3/agent-bus/internal/identity"
 	"github.com/kentonium3/agent-bus/internal/membership"
+	"github.com/kentonium3/agent-bus/internal/messaging"
 	"github.com/kentonium3/agent-bus/internal/status"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
@@ -146,5 +149,171 @@ func TestWriteRenewalRules(t *testing.T) {
 				t.Fatalf("HTTP %d, renewals %d, want %d", w.Code, calls, tt.want)
 			}
 		})
+	}
+}
+
+type adjustableClock struct{ at time.Time }
+
+func (c *adjustableClock) Now() time.Time { return c.at }
+
+func seedGateSession(t *testing.T, tx *storage.Tx, owner *storage.Owned, at time.Time, agent, conversation, state, rule string) string {
+	t.Helper()
+	id, err := contract.NewID('s')
+	if err != nil {
+		t.Fatal(err)
+	}
+	var retirement *string
+	if state == "gone" {
+		value := contract.FormatTime(at)
+		retirement = &value
+	}
+	tx.SetNow(at.Add(-time.Minute))
+	tx.Change(storage.Change{By: "command", Name: "session.join"})
+	if err := owner.In(tx).PutRecord("sessions", []any{id}, map[string]any{
+		"id": id, "agent": agent, "conversation_ref": conversation, "project": "example-project",
+		"role": "lead", "state": state, "presence": "idle", "restriction": "none", "incarnation": 1,
+		"lease_deadline": contract.FormatTime(at), "retire_deadline": retirement, "seat": nil,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := owner.In(tx).PutIndex("session_by_conversation", []any{agent, conversation, "example-project", "lead"}, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := owner.In(tx).PutIndex("deadlines", []any{uint64(at.UnixMilli()), rule, id}, nil); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+func seededGate(t *testing.T, clock *adjustableClock, at time.Time, state, rule string) (*storage.Store, *components, op.Principal) {
+	t.Helper()
+	var app *components
+	agent, err := contract.NewID('a')
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := op.Principal{Kind: op.Session, AgentID: agent}
+	store := tempStore(t, Families(), func(store *storage.Store, tx *storage.Tx) error {
+		owner := store.Owner("membership")
+		p.SessionID = seedGateSession(t, tx, owner, at, agent, "own-conversation", state, rule)
+		gov := governance.New(store.Owner("governance"), clock, governance.Deps{})
+		members := membership.New(owner, clock, membership.Deps{
+			Origin: testOrigin, Hat: "example", Policies: gov,
+			Notifications: status.New(store.Owner("status"), clock, status.Deps{}),
+		})
+		messages := messaging.New(store.Owner("messaging"), clock, messaging.Deps{Members: members, Policy: gov})
+		members.SetHolds(messages)
+		app = &components{Membership: members, Messaging: messages, SessionGate: members, Ops: members.Ops()}
+		app.Identity = identity.New(store.Owner("identity"), clock, identity.Deps{})
+		members.SetCredentials(app.Identity)
+		return nil
+	})
+	app.Authenticator = &fakeAuthenticator{LookupFunc: func(_ *storage.Tx, _ op.BearerKind, bearer string) (op.Principal, error) {
+		if bearer == "example-base" {
+			return op.Principal{Kind: op.Base, AgentID: p.AgentID, CredentialID: "c-" + id26(1)}, nil
+		}
+		return p, nil
+	}}
+	return store, app, p
+}
+
+func TestContinuityJoinRejectsOtherMembershipsBeforeReplay(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	clock := &adjustableClock{at: now}
+	store, app, _ := seededGate(t, clock, now.Add(time.Minute), "gone", core.RuleRetirement)
+	h := newHandler(store, testOrigin, clock, app)
+	post := func(bearer, key, conversation, project, role string) *http.Request {
+		body, _ := json.Marshal(map[string]any{"schema_version": 1, "conversation_ref": conversation,
+			"project": project, "role": role, "bearer_sha256": strings.Repeat("1", 64)})
+		req := request("POST", "/v1/session/join", string(body), bearer)
+		req.Header.Set("Idempotency-Key", key)
+		return req
+	}
+	if w := respond(h, post("example-base", exampleKey, "other-conversation", "example-project", "lead")); w.Code != 200 {
+		t.Fatalf("base join HTTP %d: %s", w.Code, w.Body)
+	}
+	before := generation(t, store)
+	for _, tc := range []struct{ key, conversation, project, role string }{
+		{exampleKey, "other-conversation", "example-project", "lead"},
+		{"new-example-key-1", "third-conversation", "example-project", "lead"},
+		{"new-example-key-2", "own-conversation", "other-project", "lead"},
+		{"new-example-key-3", "own-conversation", "example-project", "worker"},
+	} {
+		w := respond(h, post("example-session", tc.key, tc.conversation, tc.project, tc.role))
+		assertRefusal(t, w, "session.join", contract.Refuse(contract.CodeStateConflict))
+	}
+	if generation(t, store) != before {
+		t.Fatal("continuity refusals changed persisted state")
+	}
+}
+
+func TestJoinCommitsDueRetirementBeforeDecoding(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	clock := &adjustableClock{at: now}
+	store, app, p := seededGate(t, clock, now, "gone", core.RuleRetirement)
+	h := newHandler(store, testOrigin, clock, app)
+	before := generation(t, store)
+	w := respond(h, request("POST", "/v1/session/join", "invalid", "example-session"))
+	assertRefusal(t, w, "session.join", forbidden("base"))
+	if err := store.View(func(tx *storage.Tx) error {
+		state, _, err := app.Membership.State(tx, p.SessionID)
+		if err == nil && (state != "retired" || tx.Generation() != before+1) {
+			t.Fatalf("state %q, generation %d", state, tx.Generation())
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestWriteExpiryRollsBackOperationAndCommitsTransition(t *testing.T) {
+	deadline := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	clock := &adjustableClock{at: deadline.Add(-time.Second)}
+	store, app, p := seededGate(t, clock, deadline, "idle", core.RuleSessionLease)
+	operation := testOp("message.ack", "POST", op.Session)
+	operation.Policy = func(json.RawMessage, op.Principal) op.Policy {
+		return op.Policy{Header: op.HeaderRequired, Key: op.KeyFromHeader, Renew: op.RenewOnSuccess}
+	}
+	operation.Handle = func(c *op.Call) (contract.Result, error) {
+		clock.at = deadline
+		_, err := app.Messaging.PublishAlert(c.Tx, "example-project", p.SessionID,
+			core.AlertEvent{Rule: core.RuleNotBegun, Delivery: "d-" + id26(1), Episode: 1}, c.Now)
+		return contract.Result{Code: contract.CodeOK}, err
+	}
+	app.Ops = append(app.Ops, operation)
+	before := generation(t, store)
+	req := request("POST", "/v1/message/ack", "{}", "example-session")
+	req.Header.Set("Idempotency-Key", exampleKey)
+	w := respond(newHandler(store, testOrigin, clock, app), req)
+	assertRefusal(t, w, operation.Name, contract.Refuse(contract.CodeSessionExpired).WithCommand("agent-bus session join"))
+	if err := store.View(func(tx *storage.Tx) error {
+		state, _, err := app.Membership.State(tx, p.SessionID)
+		if err != nil {
+			return err
+		}
+		if state != "gone" || tx.Generation() != before+1 {
+			t.Fatalf("state %q, generation %d", state, tx.Generation())
+		}
+		_, found, err := tx.Reservation([]any{"session", p.SessionID}, exampleKey)
+		if err != nil || found {
+			t.Fatalf("rollback left a retry receipt: found=%v, err=%v", found, err)
+		}
+		read := testOp("message.read", "GET", op.Session)
+		for _, candidate := range app.Messaging.Ops() {
+			if candidate.Name == read.Name {
+				read = candidate
+			}
+		}
+		result, err := read.Handle(&op.Call{Tx: tx, Now: clock.Now(), Principal: p, Query: map[string]string{}})
+		if err != nil {
+			return err
+		}
+		empty, err := emptyPoll(result.Data)
+		if err == nil && !empty {
+			t.Fatal("rollback left the operation's published delivery")
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
 	}
 }

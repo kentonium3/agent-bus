@@ -27,13 +27,27 @@ type Principal struct {
 	Grants       []string
 }
 type Call struct {
-	Tx        *storage.Tx
-	Now       time.Time // sampled after acquiring the write transaction
-	Principal Principal
-	Body      json.RawMessage   // validated
-	Query     map[string]string // built after contract.DecodeQuery validates the raw query in wire order
-	Renewed   *core.SessionView // set when renewed in this transaction
+	Tx          *storage.Tx
+	Now         time.Time // sampled after acquiring the write transaction
+	Principal   Principal
+	Body        json.RawMessage           // validated
+	Query       map[string]string         // built after contract.DecodeQuery validates the raw query in wire order
+	RenewalTime func() (time.Time, error) // set by the HTTP pipeline for writes
+	Renewed     *core.SessionView         // set when renewed in this transaction
 }
+
+// WriteRenewalTime samples and stamps the time immediately before a write renews.
+func (c *Call) WriteRenewalTime() (time.Time, error) {
+	if c.RenewalTime == nil {
+		return c.Now, nil
+	}
+	at, err := c.RenewalTime()
+	if err == nil {
+		c.Tx.SetNow(at)
+	}
+	return at, err
+}
+
 type HeaderRule uint8
 
 const (

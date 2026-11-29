@@ -23,7 +23,7 @@ func (obj *Object) Has(name string) bool {
 	return exists
 }
 
-func (obj *Object) Pointer(name string) string { return pointer(obj.path, name) }
+func (obj *Object) Pointer(name string) string { return (&jsonPath{obj.path, name}).String() }
 
 func (s *Shape) member(name string) *Shape {
 	for _, member := range s.Members {
@@ -36,7 +36,7 @@ func (s *Shape) member(name string) *Shape {
 
 // Validation recurses at each member's position after the containing object's
 // name and required-member checks have passed.
-func (s *Shape) validate(value any, path string) *Refusal {
+func (s *Shape) validate(value any, path *jsonPath) *Refusal {
 	if s == nil || s.Kind == Any || value == nil && s.Nullable {
 		return nil
 	}
@@ -45,7 +45,7 @@ func (s *Shape) validate(value any, path string) *Refusal {
 		if str, ok := value.(string); ok {
 			if outside(int64(utf8.RuneCountInString(str)), s.MinLen, s.MaxLen, s.HasMinLen, s.HasMaxLen) ||
 				s.Pattern != nil && !s.Pattern.MatchString(str) || s.Enum != nil && !slices.Contains(s.Enum, str) {
-				return invalid(path, "format")
+				return invalid(path.String(), "format")
 			}
 			return nil
 		}
@@ -59,7 +59,7 @@ func (s *Shape) validate(value any, path string) *Refusal {
 			switch {
 			case errors.Is(err, strconv.ErrRange) && strings.Trim(digits, "0123456789") == "",
 				err == nil && outside(n, s.Min, s.Max, s.HasMin, s.HasMax):
-				return invalid(path, "format")
+				return invalid(path.String(), "format")
 			case err == nil:
 				return nil
 			}
@@ -81,7 +81,7 @@ func (s *Shape) validate(value any, path string) *Refusal {
 			return s.validateArray(items, path)
 		}
 	}
-	return invalid(path, "type")
+	return invalid(path.String(), "type")
 }
 
 func outside(n, min, max int64, hasMin, hasMax bool) bool {
@@ -91,13 +91,13 @@ func outside(n, min, max int64, hasMin, hasMax bool) bool {
 func (s *Shape) validateObject(obj *Object, versioned bool) *Refusal {
 	if versioned {
 		version, exists := obj.Get("schema_version")
-		path := obj.Pointer("schema_version")
+		path := jsonPath{obj.path, "schema_version"}
 		if !exists {
-			return invalid(path, "missing")
+			return invalid(path.String(), "missing")
 		}
 		num, ok := version.(json.Number)
 		if !ok || strings.ContainsAny(string(num), ".eE") {
-			return invalid(path, "type")
+			return invalid(path.String(), "type")
 		}
 		if num != "1" {
 			return Refuse(CodeVersionUnsupported)
@@ -109,14 +109,14 @@ func (s *Shape) validateObject(obj *Object, versioned bool) *Refusal {
 				continue
 			}
 			if versioned && strings.EqualFold(field.Name, "schema_version") {
-				return invalid(obj.path, "case_folded")
+				return invalid(obj.path.String(), "case_folded")
 			}
 			for _, member := range s.Members {
 				if strings.EqualFold(field.Name, member.Name) {
-					return invalid(obj.path, "case_folded")
+					return invalid(obj.path.String(), "case_folded")
 				}
 			}
-			return invalid(obj.path, "unknown_member")
+			return invalid(obj.path.String(), "unknown_member")
 		}
 	}
 	for _, member := range s.Members {
@@ -125,7 +125,7 @@ func (s *Shape) validateObject(obj *Object, versioned bool) *Refusal {
 		}
 	}
 	for _, field := range obj.Fields {
-		if refusal := s.member(field.Name).validate(field.Value, obj.Pointer(field.Name)); refusal != nil {
+		if refusal := s.member(field.Name).validate(field.Value, &jsonPath{obj.path, field.Name}); refusal != nil {
 			return refusal
 		}
 	}
@@ -135,23 +135,23 @@ func (s *Shape) validateObject(obj *Object, versioned bool) *Refusal {
 	return nil
 }
 
-func (s *Shape) validateArray(items []any, path string) *Refusal {
+func (s *Shape) validateArray(items []any, path *jsonPath) *Refusal {
 	if outside(int64(len(items)), s.MinLen, s.MaxLen, s.HasMinLen, s.HasMaxLen) {
-		return invalid(path, "format")
+		return invalid(path.String(), "format")
 	}
 	seen := make(map[string]bool)
 	for i, item := range items {
-		itemPath := pointer(path, strconv.Itoa(i))
+		itemPath := &jsonPath{path, strconv.Itoa(i)}
 		if refusal := s.Items.validate(item, itemPath); refusal != nil {
 			return refusal
 		}
 		if s.Unique {
 			var key strings.Builder
 			if err := writeCanonical(&key, item); err != nil {
-				return invalid(itemPath, "format")
+				return invalid(itemPath.String(), "format")
 			}
 			if seen[key.String()] {
-				return invalid(itemPath, "duplicate_item")
+				return invalid(itemPath.String(), "duplicate_item")
 			}
 			seen[key.String()] = true
 		}

@@ -57,9 +57,27 @@ func joinPolicy(json.RawMessage, op.Principal) op.Policy {
 	return op.Policy{Header: op.HeaderRequired, Key: op.KeyFromHeader, Renew: op.RenewNever}
 }
 
-func joinRetryScope(c *op.Call) ([]any, error) {
+func (s *Service) boundJoinBody(c *op.Call) (joinBody, error) {
 	var body joinBody
 	if err := json.Unmarshal(c.Body, &body); err != nil {
+		return body, err
+	}
+	if c.Principal.Kind == op.Session {
+		r, ok, err := s.loadSession(c.Tx, c.Principal.SessionID)
+		if err != nil {
+			return body, err
+		}
+		if !ok || r.State != "gone" || r.Agent != c.Principal.AgentID ||
+			r.ConversationRef != body.ConversationRef || r.Project != body.Project || r.Role != body.Role {
+			return body, contract.Refuse(contract.CodeStateConflict)
+		}
+	}
+	return body, nil
+}
+
+func (s *Service) joinRetryScope(c *op.Call) ([]any, error) {
+	body, err := s.boundJoinBody(c)
+	if err != nil {
 		return nil, err
 	}
 	return []any{"base", c.Principal.AgentID, body.ConversationRef}, nil
@@ -68,7 +86,7 @@ func joinRetryScope(c *op.Call) ([]any, error) {
 func (s *Service) joinOps() []op.Op {
 	return []op.Op{
 		{Name: "session.join", Method: "POST", Bearers: op.Base | op.Session, Owner: "membership",
-			OK: 200, Shape: joinShape, Policy: joinPolicy, Scope: joinRetryScope, Handle: s.join, Warnings: joinWarnings},
+			OK: 200, Shape: joinShape, Policy: joinPolicy, Scope: s.joinRetryScope, Handle: s.join, Warnings: joinWarnings},
 		{Name: "governance.acknowledge", Method: "POST", Bearers: op.Base, Owner: "membership",
 			OK: 200, Shape: acknowledgeShape, Policy: joinPolicy, Scope: s.acknowledgeRetryScope, Handle: s.acknowledge, Warnings: acknowledgementWarnings},
 	}
@@ -83,8 +101,8 @@ func (s *Service) checkJoinHash(tx *storage.Tx, hash string) error {
 }
 
 func (s *Service) join(c *op.Call) (contract.Result, error) {
-	var body joinBody
-	if err := json.Unmarshal(c.Body, &body); err != nil {
+	body, err := s.boundJoinBody(c)
+	if err != nil {
 		return contract.Result{}, err
 	}
 	if body.LaunchID != "" {

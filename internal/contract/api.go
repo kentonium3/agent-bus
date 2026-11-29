@@ -34,7 +34,7 @@ type Member struct {
 }
 type Object struct {
 	Fields []Field
-	path   string
+	path   *jsonPath
 }
 type Field struct {
 	Name  string

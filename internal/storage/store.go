@@ -78,7 +78,11 @@ func Open(root string, families []Family, opts Options) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	s.engine, err = OpenBolt(filepath.Join(root, storeFile), time.Second)
+	openFile := opts.OpenFile
+	if openFile == nil {
+		openFile = os.OpenFile
+	}
+	s.engine, err = openBolt(filepath.Join(root, storeFile), time.Second, openFile)
 	if err != nil {
 		return nil, err
 	}

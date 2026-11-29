@@ -131,3 +131,39 @@ func TestReconcileRequeuesWithEvidence(t *testing.T) {
 		})
 	}
 }
+
+func TestSuccessorLeadMutationRedactsEvidence(t *testing.T) {
+	for _, name := range []string{"work.cancel", "message.reconcile"} {
+		t.Run(name, func(t *testing.T) {
+			f := newWorkTest(t)
+			delivery, effectKey := stalledWork(f.messagingTest, "open")
+			f.update(func(tx *storage.Tx) error {
+				d, _, err := f.service.loadDelivery(tx, delivery.ID)
+				if err != nil {
+					return err
+				}
+				d.Evidence = []json.RawMessage{json.RawMessage(`{"kind":"holder_no_effect","note":"Previous holder note"}`)}
+				return f.service.saveDelivery(tx, &d)
+			})
+			successor := f.sessions[otherID]
+			successor.Role = "lead"
+			f.sessions[otherID] = successor
+			var result contract.Result
+			switch name {
+			case "work.cancel":
+				result = f.ok(name, otherID, data{"request": delivery.MessageID, "force": true})
+			case "message.reconcile":
+				result = f.messagingTest.ok(name, principal(otherID, "reconcile"), reconcileBody(delivery.ID, "safe_to_retry",
+					data{"kind": "destination_idempotent", "effect_key": effectKey, "reference": "example-reference"}), nil)
+			}
+			evidence, exists := result.Data.(data)["delivery"].(data)["evidence"]
+			if name == "work.cancel" {
+				if raw, ok := evidence.([]json.RawMessage); !ok || raw == nil || len(raw) != 0 {
+					t.Fatalf("non-party cancellation evidence = %#v, want an empty JSON array", evidence)
+				}
+			} else if exists {
+				t.Fatal("mutation exposed delivery evidence to a non-party lead")
+			}
+		})
+	}
+}

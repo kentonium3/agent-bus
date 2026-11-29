@@ -158,14 +158,14 @@ func (s *Service) saveMessage(tx *storage.Tx, m *messageRecord) error {
 
 func (s *Service) publish(tx *storage.Tx, m core.NewMessage) (core.Published, error) {
 	bucket := s.owned.In(tx)
-	var sequence uint64
-	if err := bucket.Scan("messages", nil, func(key []any, _ []byte) error {
-		sequence = key[0].(uint64)
-		return nil
-	}); err != nil {
+	key, err := bucket.LastKey("messages")
+	if err != nil {
 		return core.Published{}, err
 	}
-	sequence++
+	sequence := uint64(1)
+	if key != nil {
+		sequence += key[0].(uint64)
+	}
 	id, err := contract.NewID('m')
 	if err != nil {
 		return core.Published{}, err

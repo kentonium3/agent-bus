@@ -3,6 +3,7 @@ package contract
 import (
 	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -56,7 +57,7 @@ func TestDecodeDocumentOrder(t *testing.T) {
 	obj := got.(*Object)
 	want := []Field{
 		{"z", json.Number("123")},
-		{"a", []any{true, nil, &Object{Fields: []Field{{"x", false}}, path: "/a/2"}}},
+		{"a", []any{true, nil, &Object{Fields: []Field{{"x", false}}, path: &jsonPath{&jsonPath{nil, "a"}, "2"}}}},
 	}
 	if !reflect.DeepEqual(obj.Fields, want) {
 		t.Fatalf("fields = %#v, want %#v", obj.Fields, want)
@@ -114,5 +115,19 @@ func TestDecodeReport(t *testing.T) {
 	})
 	if refusal != nil {
 		t.Fatal(refusal)
+	}
+}
+
+func TestDecodeBoundsNesting(t *testing.T) {
+	for _, depth := range []int{64, 65} {
+		body := strings.Repeat(`{"a~/":[`, depth/2) + strings.Repeat("[", depth%2) +
+			"null" + strings.Repeat("]", depth%2) + strings.Repeat("]}", depth/2)
+		_, refusal := Decode([]byte(body), nil)
+		if depth == 64 && refusal != nil {
+			t.Fatal(refusal)
+		}
+		if depth == 65 {
+			assertRefusal(t, refusal, CodeRequestInvalid, "", "not_json")
+		}
 	}
 }

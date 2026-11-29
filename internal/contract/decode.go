@@ -3,6 +3,7 @@ package contract
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/url"
 	"strconv"
@@ -12,7 +13,26 @@ import (
 
 var pointerEscape = strings.NewReplacer("~", "~0", "/", "~1")
 
-func pointer(path, name string) string { return path + "/" + pointerEscape.Replace(name) }
+const maxJSONDepth = 64
+
+type jsonPath struct {
+	parent *jsonPath
+	name   string
+}
+
+func (path *jsonPath) write(out *strings.Builder) {
+	if path != nil {
+		path.parent.write(out)
+		out.WriteByte('/')
+		out.WriteString(pointerEscape.Replace(path.name))
+	}
+}
+
+func (path *jsonPath) String() string {
+	var out strings.Builder
+	path.write(&out)
+	return out.String()
+}
 
 func invalid(path, reason string) *Refusal {
 	return Refuse(CodeRequestInvalid).WithData(map[string]any{"pointer": path, "reason": reason})
@@ -25,7 +45,7 @@ func parse(data []byte) (any, *Refusal) {
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.UseNumber()
 	var duplicate *Refusal
-	value, err := readValue(dec, "", &duplicate)
+	value, err := readValue(dec, nil, 0, &duplicate)
 	if err == nil {
 		if _, err = dec.Token(); err == io.EOF {
 			return value, duplicate
@@ -34,10 +54,13 @@ func parse(data []byte) (any, *Refusal) {
 	return nil, invalid("", "not_json")
 }
 
-func readValue(dec *json.Decoder, path string, duplicate **Refusal) (any, error) {
+func readValue(dec *json.Decoder, path *jsonPath, depth int, duplicate **Refusal) (any, error) {
 	token, err := dec.Token()
 	if err != nil {
 		return nil, err
+	}
+	if depth == maxJSONDepth && (token == json.Delim('{') || token == json.Delim('[')) {
+		return nil, errors.New("JSON nesting limit exceeded")
 	}
 	switch token {
 	case json.Delim('{'):
@@ -50,10 +73,10 @@ func readValue(dec *json.Decoder, path string, duplicate **Refusal) (any, error)
 			}
 			name := key.(string)
 			if seen[name] && *duplicate == nil {
-				*duplicate = invalid(path, "duplicate_member")
+				*duplicate = invalid(path.String(), "duplicate_member")
 			}
 			seen[name] = true
-			value, err := readValue(dec, pointer(path, name), duplicate)
+			value, err := readValue(dec, &jsonPath{path, name}, depth+1, duplicate)
 			if err != nil {
 				return nil, err
 			}
@@ -64,7 +87,7 @@ func readValue(dec *json.Decoder, path string, duplicate **Refusal) (any, error)
 	case json.Delim('['):
 		items := []any{}
 		for dec.More() {
-			value, err := readValue(dec, pointer(path, strconv.Itoa(len(items))), duplicate)
+			value, err := readValue(dec, &jsonPath{path, strconv.Itoa(len(items))}, depth+1, duplicate)
 			if err != nil {
 				return nil, err
 			}
@@ -84,7 +107,7 @@ func Decode(data []byte, shape *Shape) (any, *Refusal) {
 func DecodeWithReport(data []byte, shape *Shape, report func(*Refusal) *Refusal) (any, *Refusal) {
 	value, refusal := parse(data)
 	if refusal == nil {
-		refusal = shape.validate(value, "")
+		refusal = shape.validate(value, nil)
 	}
 	if refusal == nil {
 		return value, nil
