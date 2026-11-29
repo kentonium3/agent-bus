@@ -88,8 +88,22 @@ func TestControllerConfigure(t *testing.T) {
 	if err := decodeMachine(files["endpoint.json"].data, endpointShape, &ep); err != nil {
 		t.Fatal(err)
 	}
-	if ep.Origin != testOrigin || ep.Listen != opts["listen"] || ep.TrustRoot != filepath.Join(root, "trust-root.crt") {
+	if ep.Origin != testOrigin || ep.Listen != opts["listen"] {
 		t.Fatal("endpoint values differ from configured root and options")
+	}
+	for name, path := range map[string]string{
+		"trust-root.crt": ep.TrustRoot, "tls-server.crt": ep.Certificate, "tls-server.private": ep.PrivateKey,
+	} {
+		want := filepath.Join(root, name)
+		if path != platform.ToContractPath(want) {
+			t.Errorf("endpoint %s: got %q, want %q", name, path, platform.ToContractPath(want))
+		}
+		if native, err := platform.FromContractPath(path); err != nil || native != want {
+			t.Errorf("native %s: got %q, %v, want %q", name, native, err, want)
+		}
+	}
+	if got := first.Data.(map[string]string)["trust_root_file"]; got != filepath.Join(root, "trust-root.crt") {
+		t.Errorf("result contains a non-native trust root path %q", got)
 	}
 	verifyCertificates(t, files["trust-root.crt"].data, files["tls-server.crt"].data, files["tls-server.private"].data, "bus.example.test")
 

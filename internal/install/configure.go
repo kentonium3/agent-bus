@@ -15,13 +15,14 @@ import (
 	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/launcher"
+	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
 var bearerPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{16,128}$`)
 
 func Configure(_ context.Context, options map[string]string, _ io.Reader) (contract.Result, error) {
 	trustPath, err := filepath.Abs(options["trust-root-file"])
-	if err != nil || options["trust-root-file"] == "" || !pathShape.Pattern.MatchString(trustPath) ||
+	if err != nil || options["trust-root-file"] == "" || !pathShape.Pattern.MatchString(platform.ToContractPath(trustPath)) ||
 		!originShape.Pattern.MatchString(options["origin"]) || !slugShape.Pattern.MatchString(options["hat"]) ||
 		!slugShape.Pattern.MatchString(options["machine"]) {
 		return contract.Result{}, contract.Refuse(contract.CodeUsageInvalid)
@@ -34,7 +35,7 @@ func Configure(_ context.Context, options map[string]string, _ io.Reader) (contr
 		connect = &address
 	}
 	wakePath, wake := options["wake-config"]
-	if wake && (!filepath.IsAbs(wakePath) || !pathShape.Pattern.MatchString(wakePath)) ||
+	if wake && (!filepath.IsAbs(wakePath) || !pathShape.Pattern.MatchString(platform.ToContractPath(wakePath))) ||
 		hasEmptyOption(options, "operator-bearer-file") || hasEmptyOption(options, "provider-program") {
 		return contract.Result{}, contract.Refuse(contract.CodeUsageInvalid)
 	}

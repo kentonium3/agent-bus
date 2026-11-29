@@ -1,12 +1,10 @@
 package cli
 
 import (
-	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
@@ -32,9 +30,6 @@ func TestInstallOperatorChanged(t *testing.T) {
 	replacement := "B" + initial[1:]
 
 	changed, err := local.InstallOperator(tuple, initial)
-	if errors.Is(err, contract.ErrNotBuilt) {
-		t.Skip("requires the WP12 operator installation implementation")
-	}
 	if err != nil || !changed {
 		t.Fatalf("first operator install: changed = %v, err = %v", changed, err)
 	}

@@ -82,9 +82,9 @@ jobs:
         with:
           go-version-file: go.mod
       - run: go build -o bin/agent-bus ./cmd/agent-bus
-      - name: Vector gate (product failures fail; harness gaps are reported)
+      - name: Vector gate (require zero harness gaps)
         shell: bash
-        run: set -o pipefail; go run ./internal/buildgate/vectorgate --bin bin/agent-bus --select all-ci docs/design/slice-1-contracts | tee "$RUNNER_TEMP/vectorgate.txt"
+        run: set -o pipefail; go run ./internal/buildgate/vectorgate --bin bin/agent-bus --select all-ci --require-zero-gaps docs/design/slice-1-contracts | tee "$RUNNER_TEMP/vectorgate.txt"
       - name: Vector gate summary
         if: always()
         shell: bash
