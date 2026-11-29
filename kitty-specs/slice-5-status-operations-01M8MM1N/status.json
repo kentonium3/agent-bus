@@ -185,6 +185,9 @@
       "last_event_id": "01M8MSEDM3KAQPWBD8GHYKYABQ",
       "last_transition_at": "2026-11-29T23:15:05.475296+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "WP06 storage reads, rule capture and install-to-migrate edge implemented; storage 2264/2600"
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 339352,
