@@ -25,7 +25,7 @@
   "mission_base_sha": "d78849d768b8927f6a5d2dba83ccabb72cae3d35",
   "mission_branch": "kitty/mission-slice-1-harness-01M8JXNS",
   "mission_id": "01M8JXNSRDE9Q2N8MBFJPWQH93",
-  "mission_number": null,
+  "mission_number": 2,
   "mission_slug": "slice-1-harness-01M8JXNS",
   "mission_type": "software-dev",
   "pr_bound": true,
