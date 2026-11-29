@@ -705,3 +705,13 @@ Check:
 9. Resolved points 1, 4 and 5 followed; how open points 2 and 3 were settled, and that the
    orchestrator agreed.
 10. Measured size reported from `TestSizeGate`; api under 1,350 lines (90% of 1,500).
+
+## Addendum, 2026-11-29: lead ruling after the WP01 interface gate (overrides the text above)
+
+The lead ruled at 2026-11-29T08:43Z, after the WP01 interface-gate review (Codex gpt-6.2-astra, round 2, blocker 9 and a new finding). Where this addendum conflicts with "resolved point 1", pipeline step 7 or the acceptance commands above, this addendum wins.
+
+1. **Broadcast only after a committed write.** Call `Notifier.Broadcast()` only when the committed transaction wrote something: `Tx.Wrote()` is true, per the frozen rule at `internal/api/api.go` (WP01). Never broadcast after a write-free transaction. That includes a write-free long-poll reread, a read and a rollback. A committing refusal that wrote, such as `session_expired` applying the lease transition, still broadcasts. The reason: a broadcast after a write-free reread closes the channel that the idle poll has just subscribed to, so the reader wakes itself in a loop.
+2. **Acceptance runs both wpgate tests.** Replace the single tagged command with:
+   `go test -tags wpgate -run '^(TestRegistrationOpaque401|TestLongPollWaitsAfterWriteFreeReread)$' ./internal/api`
+   Both must pass. `TestLongPollWaitsAfterWriteFreeReread` checks that unrelated traffic causes no extra renewal and that the poll answers only at the deadline or on a match.
+3. WP10's per-WP review checks this addendum explicitly.
