@@ -8,9 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"os/exec"
-	"runtime"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contracttest/match"
@@ -20,6 +18,7 @@ import (
 type serverProcess struct {
 	child          *exec.Cmd
 	done           chan struct{}
+	stopped        bool
 	stdout, stderr lockedBuffer
 	logAssertions  []serverLogAssertion
 }
@@ -72,16 +71,34 @@ func (x *executor) startServerLocked(ctx context.Context) error {
 	if err != nil {
 		return errors.New("cannot open server stdin")
 	}
-	if err := child.Start(); err != nil {
+	if err := startManagedServer(server); err != nil {
 		stdin.Close()
 		return errors.New("cannot start server")
 	}
 	x.server = server
-	go func() {
-		_ = child.Wait()
-		close(server.done)
-	}()
 	return x.waitReady(ctx, server.done)
+}
+
+func (s *serverProcess) wait() {
+	_ = s.child.Wait()
+	close(s.done)
+}
+
+func (s *serverProcess) start() error {
+	if err := s.child.Start(); err != nil {
+		return err
+	}
+	go s.wait()
+	return nil
+}
+
+func (s *serverProcess) killChild() {
+	select {
+	case <-s.done:
+	default:
+		_ = s.child.Process.Kill()
+		<-s.done
+	}
 }
 
 func (x *executor) waitReady(ctx context.Context, exited <-chan struct{}) error {
@@ -121,22 +138,9 @@ func (x *executor) stopServerLocked() error {
 	if server == nil {
 		return nil
 	}
-	select {
-	case <-server.done:
-	default:
-		if runtime.GOOS == "windows" {
-			_ = server.child.Process.Kill()
-		} else {
-			_ = server.child.Process.Signal(syscall.SIGTERM)
-		}
-		timer := time.NewTimer(2 * time.Second)
-		defer timer.Stop()
-		select {
-		case <-server.done:
-		case <-timer.C:
-			_ = server.child.Process.Kill()
-			<-server.done
-		}
+	if !server.stopped {
+		stopManagedServer(server)
+		server.stopped = true
 	}
 	log := server.stderr.snapshot()
 	for _, assertion := range server.logAssertions {
