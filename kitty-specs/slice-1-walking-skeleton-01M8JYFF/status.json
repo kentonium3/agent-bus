@@ -447,6 +447,9 @@
       "last_event_id": "01M8KFB2891M6KZFM5MPSJXKWK",
       "last_transition_at": "2026-11-29T10:59:15.338001+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "WP13: install, controller configure/run, launcher seams, e2e; vectorgate http-only 152 pass/0 fail; go test ./... exit 0; includes sanctioned integration fixes (base retry scope, work.finish 201, read-renewal last_change)"
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 1521789,
