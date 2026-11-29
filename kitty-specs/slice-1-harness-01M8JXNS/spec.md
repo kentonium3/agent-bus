@@ -178,7 +178,7 @@ disposition, listed in the PR.
 | NFR-001 | Suite time | The full test suite stays under 5 minutes on a Linux CI runner; the harness self-tests add at most 90 s. | Performance | Medium | Open |
 | NFR-002 | No secret in output | Runner reports, failure reasons and self-test logs never contain a bearer, proof, retry key or channel nonce value, including on a failure before the value is bound; the existing redaction tests stay green and cover each new part. | Security | High | Open |
 | NFR-003 | No leaked processes | After a vector ends, no fake provider, attach, proxy or relay work outlives it; a self-test checks that started child processes are gone within 5 s. | Reliability | High | Open |
-| NFR-004 | Lean size | New harness production code (non-test) stays under 2,500 lines in total, measured and recorded in the PR. | Maintainability | Medium | Open |
+| NFR-004 | Lean size | New harness production code (non-test) stays under 2,500 lines in total, measured and recorded in the PR. Amended 2026-11-29 (lead ruling): measured 2,896 lines (2,576 at consolidation plus 320 from the two post-merge review rounds, all false-green guards); accepted, because this is test tooling with no design gate. Compress only if running against the product binary shows code that isn't earning its place. | Maintainability | Medium | Open |
 | NFR-005 | Few dependencies | No new third-party module beyond what the store reader brings (bbolt, through mission A's package). | Maintainability | High | Open |
 
 ### Constraints
