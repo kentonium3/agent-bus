@@ -126,13 +126,13 @@
     },
     {
       "criterion_id": "FR-013",
-      "description": "Verify FR-013 is satisfied",
+      "description": "The CLI grammar, commands, bearer selection, attempts, retry-key files and exit codes behave as surfaces.md states, including CR-7.",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "evidence": "cli, cli-join, cli-recovery vectors incl. rec-rejoin-rotation-lost (CR-7, freeze.md Phase-4 section); TestBearerStoreHandIn PASS; WP11, WP12 approved; vectorgate --select all-ci on the integrated build (lane-o 037744b, binary 00c33ee lineage): 210 selected, 210 passed, 0 product failures, 0 harness gaps (docs/reports/slice-1-walking-skeleton/vector-report.md; re-run 2026-11-29); independent harness hand-in: 214 total, 210 passed, 0 failed, 4 ci:false pending",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-11-29T17:06:56.417724+00:00",
+      "notes": "Verified 2026-11-29 before acceptance."
     },
     {
       "criterion_id": "FR-014",
