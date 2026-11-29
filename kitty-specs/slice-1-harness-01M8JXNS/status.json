@@ -346,6 +346,9 @@
       "last_event_id": "01M8K3GAJ9PPRQVXV6CRKA8RAD",
       "last_transition_at": "2026-11-29T07:32:24.777356+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "Bearer vectors, overlap wrapper, and deterministic persistence controls verified. Three-run sweep passed. Serial control: bearer rejoins not overlapped. Lost update: /vectors/2/steps/8 (read-b). Memory only: /vectors/2/steps/7 (read-a). Always-nil checker made the serial test fail and was reverted."
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 2487335,
