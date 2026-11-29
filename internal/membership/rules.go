@@ -107,7 +107,7 @@ func membershipFamilies() []storage.Family {
 	}
 	choice := object(required("number", positive),
 		required("label", &contract.Shape{Kind: contract.String, HasMaxLen: true, MaxLen: 200}),
-		required("command", &contract.Shape{Kind: contract.String, Nullable: true, HasMaxLen: true, MaxLen: 300}),
+		required("command", &contract.Shape{Kind: contract.String, Nullable: true, HasMaxLen: true, MaxLen: 400}),
 		required("approver", strEnum("agent", "operator")))
 	reservation := object(required("launch_id", launch), required("conversation_ref", conv), required("launcher", bearer),
 		required("launch_proof_sha256", shaShape), required("mode", strEnum("new", "resume")), required("reserved_at", ts),

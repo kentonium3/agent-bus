@@ -144,6 +144,55 @@ func TestJoinMenu(t *testing.T) {
 	}
 }
 
+func TestJoinWithMaxLengthReferences(t *testing.T) {
+	s, store, p := joinStore(t)
+	conversation := strings.Repeat("c", 128)
+	project, role := strings.Repeat("p", 48), strings.Repeat("r", 48)
+	scope := core.IntentScope{Project: project, Role: role}
+	s.deps.Policies = &fakePolicies{
+		CurrentFunc: func(_ *storage.Tx, requestedProject string) (core.PolicyView, bool, error) {
+			return core.PolicyView{
+				RoleDigests: map[string]string{role: exampleJoinHash},
+				Expiry:      core.Expiry{JoinIntentSeconds: 100, SessionLeaseSeconds: 60, RetirementSeconds: 604800},
+			}, requestedProject == project, nil
+		},
+		RoleFunc: func(_ *storage.Tx, requestedProject, requestedRole string) (core.RoleEntry, bool, error) {
+			return core.RoleEntry{Role: role, Limit: 1, Instructions: "Example instructions"},
+				requestedProject == project && requestedRole == role, nil
+		},
+		RolesFunc: func(*storage.Tx) ([]core.ProjectRole, error) {
+			return []core.ProjectRole{{Project: project, Role: role, Limit: 1}}, nil
+		},
+	}
+
+	body := joinRequest(role)
+	body["conversation_ref"], body["project"] = conversation, project
+	raw, err := json.Marshal(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, refusal := contract.Decode(raw, joinShape); refusal != nil {
+		t.Fatalf("maximum-length join request was rejected: %#v", refusal)
+	}
+	intent, _ := mustJoin(t, s, store, p, 1, body)
+	if intent.Intent.State != intentAck || intent.Intent.Scope == nil || *intent.Intent.Scope != scope ||
+		len(intent.Choices) != 1 || intent.Choices[0].Command == nil {
+		t.Fatalf("unexpected scoped join: %#v", intent)
+	}
+	assertChoiceSchema(t, intent.Choices)
+
+	menuBody := joinRequest("")
+	menuBody["conversation_ref"] = conversation
+	menu, _ := mustJoin(t, s, store, p, 2, menuBody)
+	if menu.Intent.State != intentAvailable || len(menu.Choices) != 2 || menu.Choices[0].Command == nil {
+		t.Fatalf("unexpected join menu: %#v", menu)
+	}
+	if length := len(*menu.Choices[0].Command); length != 324 {
+		t.Errorf("menu command length = %d, want 324", length)
+	}
+	assertChoiceSchema(t, menu.Choices)
+}
+
 func TestJoinStaleChoice(t *testing.T) {
 	s, store, p := joinStore(t)
 	old, _ := mustJoin(t, s, store, p, 1, joinRequest(""))

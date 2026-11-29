@@ -1,14 +1,82 @@
 package membership
 
 import (
+	"encoding/json"
 	"flag"
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/santhosh-tekuri/jsonschema/v6"
 )
+
+const choiceSchemaID = "urn:agent-bus:contract:common:1#/$defs/choice"
+
+func assertChoiceSchema(t *testing.T, choices []intentChoice) {
+	t.Helper()
+	file, err := os.Open("../../docs/design/slice-1-contracts/schemas/common.schema.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	document, err := jsonschema.UnmarshalJSON(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	compiler := jsonschema.NewCompiler()
+	if err := compiler.AddResource(document.(map[string]any)["$id"].(string), document); err != nil {
+		t.Fatal(err)
+	}
+	schema, err := compiler.Compile(choiceSchemaID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, choice := range choices {
+		raw, err := json.Marshal(choice)
+		if err != nil {
+			t.Fatal(err)
+		}
+		value, err := jsonschema.UnmarshalJSON(strings.NewReader(string(raw)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := schema.Validate(value); err != nil {
+			t.Errorf("choice %d fails %s: %v", choice.Number, choiceSchemaID, err)
+		}
+	}
+}
+
+func TestMaxLengthMenuCommand(t *testing.T) {
+	s, store := sessionStore(t)
+	project, role := strings.Repeat("p", 48), strings.Repeat("r", 48)
+	s.deps.Policies = &fakePolicies{
+		RolesFunc: func(*storage.Tx) ([]core.ProjectRole, error) {
+			return []core.ProjectRole{{Project: project, Role: role, Limit: 1}}, nil
+		},
+	}
+	intent := intentRecord{
+		RecordMeta:      storage.RecordMeta{ID: "j-" + strings.Repeat("a", 26)},
+		ConversationRef: strings.Repeat("c", 128),
+	}
+	var choices []intentChoice
+	mustView(t, store, func(tx *storage.Tx) error {
+		var err error
+		choices, err = s.menuChoices(tx, intent)
+		return err
+	})
+	if len(choices) != 2 || choices[0].Command == nil {
+		t.Fatalf("expected a join command and a wait choice, got %#v", choices)
+	}
+	if length := len(*choices[0].Command); length > 400 || length != 324 {
+		t.Errorf("menu command length = %d, want 324 within the 400-character limit", length)
+	}
+	assertChoiceSchema(t, choices)
+}
 
 func TestChoiceCommandsVerbatim(t *testing.T) {
 	s, store, p := joinStore(t)
