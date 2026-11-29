@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "suite": "cli-local",
-  "title": "Local commands: controller configure and run, install configure",
+  "title": "Local commands: controller configure, run and migrate, install configure",
   "surface": "cli",
   "setup": "root",
   "vectors": [
@@ -423,6 +423,110 @@
             }
           },
           "note": "The server writes its one envelope when it stops cleanly."
+        }
+      ]
+    },
+    {
+      "id": "cl-migrate-busy",
+      "title": "controller migrate refuses while the server holds the store",
+      "cites": [
+        "TD-store-1",
+        "reopen"
+      ],
+      "steps": [
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "controller",
+              "migrate",
+              "--root",
+              "/example/path",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "root"
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.controller.migrate.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.migrate",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 1
+            },
+            "ignore": [
+              "/retry_after_seconds"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "cl-migrate-current",
+      "title": "controller migrate leaves a current store unchanged",
+      "cites": [
+        "TD-store-1",
+        "reopen"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "controller",
+              "migrate",
+              "--root",
+              "/example/path",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "root"
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.controller.migrate.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.migrate",
+              "status": "ok",
+              "code": "unchanged",
+              "message": "Already in the requested state; nothing changed.",
+              "data": {
+                "root": "/example/path",
+                "from_version": 1,
+                "to_version": 1,
+                "steps": [],
+                "snapshot": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/root": "root"
+            }
+          }
         }
       ]
     },

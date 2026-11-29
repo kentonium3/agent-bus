@@ -39,14 +39,14 @@ requires reading them.
 | `schemas/http/<operation>.request.schema.json` | Request body (POST) or query object (GET) of each of the 28 server operations. |
 | `schemas/http/<operation>.response.schema.json` | The envelope each server operation returns, success and refusal; `http.unresolved` covers unknown routes. |
 | `schemas/http/error.schema.json` | Any non-2xx body. |
-| `schemas/cli/<operation>.response.schema.json` | What the CLI writes to stdout under `--json` for each CLI command: the server operation's envelope plus the client-side codes and the local `--discard` result; and the local operations `controller.configure`, `controller.run`, `install.configure`, `cli.unresolved`. Operations with no CLI command have no CLI schema. |
+| `schemas/cli/<operation>.response.schema.json` | What the CLI writes to stdout under `--json` for each CLI command: the server operation's envelope plus the client-side codes and the local `--discard` result; and the local operations `controller.configure`, `controller.run`, `controller.migrate`, `install.configure`, `cli.unresolved`. Operations with no CLI command have no CLI schema. |
 | `schemas/events/alert.schema.json` | The alert event, carried as the `alert` member of a message of kind `alert`. |
 | `schemas/inputs/governance-export.schema.json` | The governance source export that `governance plan` and `governance publish` take. |
 | `schemas/store/<bucket>-<family>.schema.json` | Every stored record family of slice 1 (28 families). |
 | `schemas/local/*.schema.json` | Machine files: client configuration, bearer store, attempt record, the bus root's endpoint file, the per-conversation wake configuration. |
 | `schemas/vector.schema.json` | The format of every file under `vectors/`. |
 | `vectors/fixtures/*.json` | Four setups the vectors start from. |
-| `vectors/*.json` | 20 suite files, 20 suites and 214 vectors. |
+| `vectors/*.json` | 20 suite files, 20 suites and 216 vectors. |
 | `../slice-4-contracts/` | The deferred headless-launch package (seats, handover, terminal backend), moved out of slice 1 |
 
 ## What a test runs against
