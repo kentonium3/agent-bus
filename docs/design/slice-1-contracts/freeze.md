@@ -116,7 +116,7 @@ affected behaviour, including the security and attach paths.
 
 | Finding | Disposition | Tracking |
 | --- | --- | --- |
-| Post-merge review C17: `validate` accepts `replayed: false`, `retry_after_seconds` on a non-`busy` envelope, and either 200 or 201 for an `ok` route | deferred; tightening during the freeze could break frozen vectors | https://github.com/kentonium3/agent-bus/issues/4 |
+| Post-merge review C17: `validate` accepts `replayed: false`, `retry_after_seconds` on a non-`busy` envelope, and either 200 or 201 for an `ok` route | Resolved by slice-1-harness WP07. The envelope schema requires `replayed` to be `true` when present and allows `retry_after_seconds` only with `busy`. Validation checks each `ok` HTTP step against its operation's single Transport-table success status. WP07 required no frozen vector fixes. | https://github.com/kentonium3/agent-bus/issues/4 |
 
 ## Notes for the freeze review
 
