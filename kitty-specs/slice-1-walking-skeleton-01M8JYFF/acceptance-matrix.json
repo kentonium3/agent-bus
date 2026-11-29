@@ -76,13 +76,13 @@
     },
     {
       "criterion_id": "FR-008",
-      "description": "Verify FR-008 is satisfied",
+      "description": "The join flow and session operations behave as surfaces.md states, including CR-6 (choice command maxLength 400).",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "evidence": "join, session, departures vectors; CR-6 in freeze.md Phase-4 section; WP05, WP06 approved; vectorgate --select all-ci on the integrated build (lane-o 037744b, binary 00c33ee lineage): 210 selected, 210 passed, 0 product failures, 0 harness gaps (docs/reports/slice-1-walking-skeleton/vector-report.md; re-run 2026-11-29); independent harness hand-in: 214 total, 210 passed, 0 failed, 4 ci:false pending",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-11-29T17:06:45.771741+00:00",
+      "notes": "Verified 2026-11-29 before acceptance."
     },
     {
       "criterion_id": "FR-009",
