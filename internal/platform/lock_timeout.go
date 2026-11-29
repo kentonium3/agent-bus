@@ -1,0 +1,27 @@
+package platform
+
+import (
+	"errors"
+	"os"
+	"time"
+)
+
+var ErrLockTimeout = errors.New("file lock timeout")
+
+func lockFile(path string, timeout time.Duration, try func() error, retry func(error) bool) error {
+	deadline := time.Now().Add(timeout)
+	for {
+		err := try()
+		if err == nil {
+			return nil
+		}
+		if !retry(err) {
+			return &os.PathError{Op: "lock", Path: path, Err: err}
+		}
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
+			return &os.PathError{Op: "lock", Path: path, Err: ErrLockTimeout}
+		}
+		time.Sleep(min(remaining, 25*time.Millisecond))
+	}
+}

@@ -75,6 +75,7 @@ type Tx struct {
 	onCommitted     []func()
 
 	preserveLastChange bool
+	migration          bool
 }
 
 // Reservation describes a stored retry receipt. Reserve sets State to

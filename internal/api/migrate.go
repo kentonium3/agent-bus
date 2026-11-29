@@ -1,0 +1,34 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"io/fs"
+	"path/filepath"
+
+	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/migrate"
+)
+
+// Migrate runs the offline store upgrade to the format supported by this binary.
+func Migrate(_ context.Context, root string) (contract.Result, error) {
+	if root == "" {
+		return contract.Result{}, contract.Refuse(contract.CodeUsageInvalid)
+	}
+	migration, err := migrate.Migrate(root, storage.CurrentFormat, filepath.Join(root, "snapshots"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return contract.Result{}, rootNotFound(root)
+	}
+	if err != nil {
+		return contract.Result{}, err
+	}
+	code := contract.CodeOK
+	if len(migration.Steps) == 0 {
+		code = contract.CodeUnchanged
+	}
+	return contract.Result{Code: code, Data: struct {
+		Root string `json:"root"`
+		migrate.Result
+	}{root, migration}}, nil
+}

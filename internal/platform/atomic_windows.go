@@ -60,3 +60,36 @@ func replaceOpenFile(from, to, dir string) error {
 	defer root.Close()
 	return root.Rename(filepath.Base(from), filepath.Base(to))
 }
+
+func createPublicationDir(path string) error {
+	for {
+		temp := filepath.Join(filepath.Dir(path), ".agent-bus-"+rand.Text())
+		err := CreateOwnerOnlyDir(temp)
+		if errors.Is(err, fs.ErrExist) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		defer os.Remove(temp)
+		return publishNew(temp, path)
+	}
+}
+
+// Publication uses write-through renames for directory entries on Windows.
+func syncPublicationDir(string) error { return nil }
+
+func publishNew(from, to string) error {
+	src, err := windows.UTF16PtrFromString(extendedReadPath(from))
+	if err != nil {
+		return err
+	}
+	dst, err := windows.UTF16PtrFromString(extendedReadPath(to))
+	if err != nil {
+		return err
+	}
+	if err := windows.MoveFileEx(src, dst, windows.MOVEFILE_WRITE_THROUGH); err != nil {
+		return &os.LinkError{Op: "publish", Old: from, New: to, Err: err}
+	}
+	return nil
+}

@@ -39,6 +39,11 @@ func (b *Bucket) Put(family string, key []any, raw []byte) error {
 	if err != nil {
 		return err
 	}
+	if b.tx.migration {
+		if _, refusal := contract.Decode(raw, b.tx.store.families[b.owner.name+"/"+family].Shape); refusal != nil {
+			return refusal
+		}
+	}
 	return b.tx.write(func() error { return b.tx.engine.Put(b.owner.name, family, encoded, raw) })
 }
 

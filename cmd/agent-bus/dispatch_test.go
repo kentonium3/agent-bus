@@ -17,7 +17,7 @@ func TestLocalDispatchUsesGrammar(t *testing.T) {
 			t.Errorf("runner got unexpected root %q", root)
 		}
 		return nil
-	}, nil))
+	}, nil, nil))
 	wake := func(args []string, _ io.Reader, _, _ io.Writer) int {
 		if !slices.Equal(args, []string{"attach", "--conversation", "example"}) {
 			t.Error(args)

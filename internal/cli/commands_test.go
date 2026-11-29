@@ -10,6 +10,7 @@ import (
 func TestCommandTable(t *testing.T) {
 	rows := []string{
 		"controller.configure root hat origin listen",
+		"controller.migrate root",
 		"controller.run root",
 		"install.configure origin hat machine trust-root-file operator-bearer-file connect wake-config provider-program",
 		"attach conversation channel-nonce",

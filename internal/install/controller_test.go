@@ -102,14 +102,14 @@ func TestControllerConfigure(t *testing.T) {
 	}
 
 	files := map[string]fileSnapshot{}
-	for _, name := range []string{"endpoint.json", "trust-root.crt", "tls-server.crt", "tls-server.private", "operator.bearer", "store.db"} {
+	for _, name := range []string{"endpoint.json", "trust-root.crt", "tls-server.crt", "tls-server.private", "operator.bearer", "store.db", storage.LockFile} {
 		path := filepath.Join(root, name)
 		requireOwners(t, path)
 		files[name] = snapshot(t, path)
 	}
 	entries, err := os.ReadDir(root)
 	if err != nil || len(entries) != len(files) {
-		t.Fatalf("expected exactly six files, got %d, %v", len(entries), err)
+		t.Fatalf("expected exactly seven files, got %d, %v", len(entries), err)
 	}
 	var ep endpoint
 	if err := decodeMachine(files["endpoint.json"].data, endpointShape, &ep); err != nil {
@@ -198,7 +198,7 @@ func TestControllerRollsBackFirstTransactionFailure(t *testing.T) {
 		t.Fatalf("expected first transaction failure, got %v", err)
 	}
 	entries, err := os.ReadDir(root)
-	if err != nil || len(entries) != 0 {
+	if err != nil || len(entries) != 1 || entries[0].Name() != storage.LockFile {
 		t.Fatalf("rollback left %d files, read error %v", len(entries), err)
 	}
 	result, err := ControllerConfigure(identity.Families())(context.Background(), controllerOptions(root), nil)

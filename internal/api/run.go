@@ -11,6 +11,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/migrate"
 )
 
 // Run opens the controller store, applies startup rules, and serves HTTPS until
@@ -19,7 +20,10 @@ func Run(ctx context.Context, cfg Config) error {
 	if cfg.Root == "" {
 		return contract.Refuse(contract.CodeUsageInvalid)
 	}
-	root, err := openControllerRoot(cfg.Root)
+	if err := migrate.Validate(); err != nil {
+		return err
+	}
+	root, err := platform.OpenOwnerRoot(cfg.Root)
 	if errors.Is(err, fs.ErrNotExist) {
 		return rootNotFound(cfg.Root)
 	}
@@ -39,7 +43,7 @@ func Run(ctx context.Context, cfg Config) error {
 	if clock == nil {
 		clock = platform.SystemClock{}
 	}
-	store, err := storage.Open(root.Name(), Families(), storage.Options{OpenFile: controllerDatabase(root)})
+	store, err := storage.Open(root.Name(), Families(), storage.Options{OpenFile: platform.VerifiedDatabase(root)})
 	if errors.Is(err, fs.ErrNotExist) {
 		return rootNotFound(cfg.Root)
 	}

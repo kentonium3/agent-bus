@@ -14,6 +14,7 @@ func init() {
 		func() cli.Handler { return install.ControllerConfigure(api.Families()) },
 		func(ctx context.Context, root string) error { return api.Run(ctx, api.Config{Root: root}) },
 		install.Configure,
+		api.Migrate,
 	))
 }
 

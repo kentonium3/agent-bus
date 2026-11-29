@@ -190,7 +190,12 @@ func configureRoot(root, endpointFile, bearerFile string, ep endpoint, families 
 		return "", unsafeLocation("root")
 	}
 	entries, err := os.ReadDir(root)
-	if err != nil || len(entries) != 0 || platform.CheckOwnerOnly(root) != nil {
+	if err != nil || platform.CheckOwnerOnly(root) != nil {
+		return "", unsafeLocation("root")
+	}
+	// A failed first transaction can leave the stable store lock behind.
+	if len(entries) != 0 && (len(entries) != 1 || entries[0].Name() != storage.LockFile ||
+		platform.CheckOwnerOnly(filepath.Join(root, storage.LockFile)) != nil) {
 		return "", unsafeLocation("root")
 	}
 	// Reserve the first file exclusively. Another configure that saw the same

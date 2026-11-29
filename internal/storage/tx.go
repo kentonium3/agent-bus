@@ -28,6 +28,10 @@ func (s *Store) Update(fn func(*Tx) error) error {
 func (s *Store) View(fn func(*Tx) error) error { return s.transact(false, fn) }
 
 func (s *Store) transact(writable bool, fn func(*Tx) error) error {
+	return s.transactWithPolicy(writable, true, fn)
+}
+
+func (s *Store) transactWithPolicy(writable, commitRefusals bool, fn func(*Tx) error) error {
 	engine, err := s.engine.Begin(writable)
 	if err != nil {
 		return err
@@ -44,7 +48,7 @@ func (s *Store) transact(writable bool, fn func(*Tx) error) error {
 	tx.generation = meta.Generation
 	result := fn(tx)
 	var refusal *contract.Refusal
-	if !writable || result != nil && !(errors.As(result, &refusal) && refusal.Commit) {
+	if !writable || result != nil && !(commitRefusals && errors.As(result, &refusal) && refusal.Commit) {
 		return result
 	}
 	if err := tx.commit(); err != nil {

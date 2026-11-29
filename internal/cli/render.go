@@ -176,7 +176,7 @@ func writeOutput(w io.Writer, data []byte, exit int) int {
 
 // LocalHandlers adapts the controller runner and defers server family wiring
 // until controller configure has passed grammar validation.
-func LocalHandlers(configure func() Handler, run func(context.Context, string) error, install Handler) Handlers {
+func LocalHandlers(configure func() Handler, run func(context.Context, string) error, install Handler, migrate func(context.Context, string) (contract.Result, error)) Handlers {
 	return Handlers{
 		"controller.configure": func(
 			ctx context.Context,
@@ -197,6 +197,9 @@ func LocalHandlers(configure func() Handler, run func(context.Context, string) e
 		"controller.run": func(ctx context.Context, opts map[string]string, _ io.Reader) (contract.Result, error) {
 			root := opts["root"]
 			return contract.Result{Code: contract.CodeOK, Data: map[string]string{"root": root}}, run(ctx, root)
+		},
+		"controller.migrate": func(ctx context.Context, opts map[string]string, _ io.Reader) (contract.Result, error) {
+			return migrate(ctx, opts["root"])
 		},
 		"install.configure": install,
 	}

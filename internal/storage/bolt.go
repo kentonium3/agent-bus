@@ -7,11 +7,13 @@ import (
 	"os"
 	"time"
 
-	"github.com/kentonium3/agent-bus/internal/contract"
 	"go.etcd.io/bbolt"
 )
 
-type Bolt struct{ db *bbolt.DB }
+type Bolt struct {
+	db     *bbolt.DB
+	unlock func() error
+}
 type boltTx struct{ *bbolt.Tx }
 
 var _ Engine = (*Bolt)(nil)
@@ -19,22 +21,35 @@ var _ EngineTx = (*boltTx)(nil)
 
 // OpenBolt opens an existing file. Create provisions its permissions separately.
 func OpenBolt(path string, timeout time.Duration) (*Bolt, error) {
-	return openBolt(path, timeout, os.OpenFile, false)
+	unlock, err := lockExisting(path, false, timeout)
+	if err != nil {
+		return nil, err
+	}
+	return openLockedBolt(path, timeout, os.OpenFile, false, unlock)
 }
+
+func openLockedBolt(path string, timeout time.Duration, openFile databaseOpener, readOnly bool, unlock func() error) (*Bolt, error) {
+	engine, err := openBolt(path, timeout, openFile, readOnly)
+	if err != nil {
+		return nil, errors.Join(err, unlock())
+	}
+	engine.unlock = unlock
+	return engine, nil
+}
+
+type databaseOpener = func(string, int, os.FileMode) (*os.File, error)
 
 func openBolt(path string, timeout time.Duration, openFile func(string, int, os.FileMode) (*os.File, error), readOnly bool) (*Bolt, error) {
 	db, err := bbolt.Open(path, 0600, &bbolt.Options{Timeout: timeout, ReadOnly: readOnly, OpenFile: func(name string, flags int, mode os.FileMode) (*os.File, error) {
 		return openFile(name, flags&^os.O_CREATE, mode)
 	}})
 	if errors.Is(err, bbolt.ErrTimeout) {
-		refusal := contract.Refuse(contract.CodeBusy)
-		refusal.RetryAfter = 1
-		return nil, refusal
+		return nil, busy()
 	}
 	if err != nil {
 		return nil, err
 	}
-	return &Bolt{db}, nil
+	return &Bolt{db: db}, nil
 }
 
 func (b *Bolt) Begin(writable bool) (EngineTx, error) {
@@ -45,7 +60,13 @@ func (b *Bolt) Begin(writable bool) (EngineTx, error) {
 	return &boltTx{tx}, nil
 }
 
-func (b *Bolt) Close() error { return b.db.Close() }
+func (b *Bolt) Close() error {
+	err := b.db.Close()
+	if b.unlock != nil {
+		err = errors.Join(err, b.unlock())
+	}
+	return err
+}
 
 func (tx *boltTx) CreateOwner(owner string) error {
 	_, err := tx.CreateBucketIfNotExists([]byte(owner))

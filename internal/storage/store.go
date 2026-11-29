@@ -1,14 +1,11 @@
 package storage
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
-	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
@@ -22,21 +19,26 @@ func Create(root string, meta Meta, families []Family, first func(*Store, *Tx) e
 		return nil, err
 	}
 	path := filepath.Join(root, storeFile)
-	f, err := platform.CreateOwnerOnly(path)
+	unlock, err := lockDatabase(path, false, openTimeout)
 	if err != nil {
 		return nil, err
 	}
-	if err := f.Close(); err != nil {
-		return nil, errors.Join(err, os.Remove(path))
-	}
-	engine, err := OpenBolt(path, time.Second)
+	f, err := platform.CreateOwnerOnly(path)
 	if err != nil {
-		return nil, errors.Join(err, os.Remove(path))
+		return nil, errors.Join(err, unlock())
+	}
+	if err := f.Close(); err != nil {
+		return nil, errors.Join(err, os.Remove(path), unlock())
+	}
+	engine, err := openBolt(path, openTimeout, os.OpenFile, false)
+	if err != nil {
+		return nil, errors.Join(err, os.Remove(path), unlock())
 	}
 	s.engine = engine
 	if err := s.create(meta, ordered, first); err != nil {
-		return nil, errors.Join(err, s.Close(), os.Remove(path))
+		return nil, errors.Join(err, s.Close(), os.Remove(path), unlock())
 	}
+	engine.unlock = unlock
 	return s, nil
 }
 
@@ -61,7 +63,7 @@ func (s *Store) create(meta Meta, ordered []Family, first func(*Store, *Tx) erro
 	tx.SetNow(platform.SystemClock{}.Now())
 	tx.Change(Change{By: "command", Name: "controller.configure", Actor: meta.LastChange.Actor})
 	meta.RecordMeta = tx.stamp(RecordMeta{ID: "meta"}, 1)
-	meta.FormatVersion = 1
+	meta.FormatVersion = CurrentFormat
 	if err := tx.writeMeta(meta); err != nil {
 		return err
 	}
@@ -82,44 +84,40 @@ func Open(root string, families []Family, opts Options) (*Store, error) {
 	if openFile == nil {
 		openFile = os.OpenFile
 	}
-	s.engine, err = openBolt(filepath.Join(root, storeFile), time.Second, openFile, opts.ReadOnly)
+	path := filepath.Join(root, storeFile)
+	unlock, err := lockExisting(path, opts.ReadOnly, openTimeout)
+	if err != nil {
+		return nil, err
+	}
+	s.engine, err = openLockedBolt(path, openTimeout, openFile, opts.ReadOnly, unlock)
 	if err != nil {
 		return nil, err
 	}
 	s.clock = opts.Clock
-	if err := s.validate(ordered); err != nil {
+	if err := s.validate(ordered, CurrentFormat); err != nil {
 		s.Close()
 		return nil, err
 	}
 	return s, nil
 }
 
-func (s *Store) validate(ordered []Family) error {
+func (s *Store) validate(ordered []Family, format int) error {
 	tx, err := s.engine.Begin(false)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	raw, err := tx.Get("storage", "meta", []byte("meta"))
+	version, err := readFormat(tx)
 	if err != nil {
-		return corrupt("storage", "meta")
+		return err
 	}
-	decoded, refusal := contract.Decode(raw, &contract.Shape{Kind: contract.ObjectKind, Open: true})
-	if refusal != nil {
-		return corrupt("storage", "meta")
+	if version != format {
+		return FormatRequired(version)
 	}
-	value, _ := decoded.(*contract.Object).Get("format_version")
-	version, integer := value.(json.Number)
-	if !integer || strings.ContainsAny(string(version), ".eE") {
-		return corrupt("storage", "meta")
-	}
-	if version != "1" {
-		var from any = version
-		if number, err := strconv.Atoi(string(version)); err == nil {
-			from = number
-		}
-		return contract.Refuse(contract.CodeMigrationRequired).WithData(map[string]any{"from_version": from})
-	}
+	return s.validateFamilies(tx, ordered)
+}
+
+func (s *Store) validateFamilies(tx EngineTx, ordered []Family) error {
 	for _, registered := range ordered {
 		owner, family, _ := strings.Cut(registered.Name, "/")
 		b := &Bucket{&Owned{s, owner}, &Tx{store: s, engine: tx}}

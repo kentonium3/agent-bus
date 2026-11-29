@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage/keylayout"
 	bolt "go.etcd.io/bbolt"
 )
@@ -43,8 +44,9 @@ var (
 
 // Store is an open handle to a stopped server's bbolt database.
 type Store struct {
-	db   *bolt.DB
-	mode Mode
+	db     *bolt.DB
+	mode   Mode
+	unlock func() error
 }
 
 // Record holds a decoded key and an owned copy of its stored bytes.
@@ -85,9 +87,17 @@ func Open(root string, mode Mode) (*Store, error) {
 		return nil, fmt.Errorf("invalid store mode %d", mode)
 	}
 
+	const timeout = 250 * time.Millisecond
+	unlock, err := platform.LockWithin(path+".lock", mode == ReadOnly, timeout)
+	if errors.Is(err, platform.ErrLockTimeout) {
+		return nil, ErrServerRunning
+	}
+	if err != nil {
+		return nil, err
+	}
 	db, err := bolt.Open(path, 0600, &bolt.Options{
 		ReadOnly: mode == ReadOnly,
-		Timeout:  250 * time.Millisecond,
+		Timeout:  timeout,
 		OpenFile: func(name string, flags int, perm fs.FileMode) (*os.File, error) {
 			// Check the opened file in case it was replaced after the path check.
 			file, err := os.OpenFile(name, flags&^os.O_CREATE, perm)
@@ -106,6 +116,9 @@ func Open(root string, mode Mode) (*Store, error) {
 			return file, nil
 		},
 	})
+	if err != nil {
+		_ = unlock()
+	}
 	switch {
 	case errors.Is(err, bolt.ErrTimeout):
 		return nil, ErrServerRunning
@@ -114,12 +127,12 @@ func Open(root string, mode Mode) (*Store, error) {
 	case err != nil:
 		return nil, err
 	}
-	return &Store{db: db, mode: mode}, nil
+	return &Store{db: db, mode: mode, unlock: unlock}, nil
 }
 
 // Close releases the database handle and its lock.
 func (s *Store) Close() error {
-	return s.db.Close()
+	return errors.Join(s.db.Close(), s.unlock())
 }
 
 // Scan returns the family's records in encoded key order.

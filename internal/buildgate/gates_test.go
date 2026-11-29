@@ -188,8 +188,10 @@ const module = "github.com/kentonium3/agent-bus/"
 var allowedEdges = map[string][]string{
 	"internal/core":    {"internal/contract"},
 	"internal/storage": {"internal/contract", "internal/platform", "internal/storage/keylayout"},
-	"internal/api/op":  {"internal/core", "internal/storage", "internal/contract"},
-	"internal/api": {"internal/api/op", "internal/core", "internal/storage", "internal/contract", "internal/platform",
+	"internal/storage/migrate": {"internal/storage", "internal/contract", "internal/platform",
+		"internal/identity", "internal/governance", "internal/membership", "internal/messaging", "internal/roster", "internal/manager", "internal/status"},
+	"internal/api/op": {"internal/core", "internal/storage", "internal/contract"},
+	"internal/api": {"internal/api/op", "internal/storage/migrate", "internal/core", "internal/storage", "internal/contract", "internal/platform",
 		"internal/identity", "internal/governance", "internal/membership", "internal/messaging", "internal/roster", "internal/manager", "internal/status"},
 	"internal/cli":      {"internal/core", "internal/contract", "internal/platform", "internal/launcher"},
 	"internal/install":  {"internal/storage", "internal/identity", "internal/cli", "internal/launcher", "internal/platform", "internal/contract"},

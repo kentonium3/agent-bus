@@ -21,6 +21,7 @@ func TestGrammar(t *testing.T) {
 		{"missing value", "message read --conversation --json", "message.read", contract.CodeUsageInvalid},
 		{"duplicate option", "work read --conversation c --view x --json --json", "work.read", contract.CodeUsageInvalid},
 		{"missing required", "controller run --json", "controller.run", contract.CodeUsageInvalid},
+		{"migrate requires root", "controller migrate --json", "controller.migrate", contract.CodeUsageInvalid},
 		{"one-of missing", "identity revoke", "identity.revoke", contract.CodeUsageInvalid},
 		{"one-of duplicate", "identity revoke --agent a --registration-key r", "identity.revoke", contract.CodeUsageInvalid},
 		{"one-of present", "project configure --project p --create", "project.configure", ""},
