@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
 type target struct {
@@ -35,19 +36,21 @@ var endpointShape = versioned(object(required("hat", slugShape), required("origi
 func sha256Hex(data []byte) string { return fmt.Sprintf("%x", sha256.Sum256(data)) }
 
 func readEndpoint(root string) (*rootEndpoint, error) {
+	return readEndpointWithPath(root, platform.FromContractPath)
+}
+func readEndpointWithPath(root string, fromContractPath func(string) (string, error)) (*rootEndpoint, error) {
 	failure := contract.Refuse(contract.CodeRootNotFound).WithScope(&contract.Scope{RootSHA256: sha256Hex([]byte(root))})
 	if root == "" {
 		return nil, failure
 	}
 	data, err := readOwnerFile(filepath.Join(root, "endpoint.json"))
-	if err != nil {
-		return nil, failure
-	}
 	var endpoint rootEndpoint
-	if err := decodeMachine(data, endpointShape, &endpoint, failure); err != nil {
-		return nil, err
+	if err == nil && decodeMachine(data, endpointShape, &endpoint, failure) == nil {
+		if endpoint.TrustRootFile, err = fromContractPath(endpoint.TrustRootFile); err == nil {
+			return &endpoint, nil
+		}
 	}
-	return &endpoint, nil
+	return nil, failure
 }
 
 // connectTarget binds an optional stored credential to the exact trust bytes

@@ -41,6 +41,10 @@ func rootNotFound(root string) *contract.Refusal {
 }
 
 func readEndpoint(root string) (endpoint, error) {
+	return readEndpointWithPath(root, platform.FromContractPath)
+}
+
+func readEndpointWithPath(root string, fromContractPath func(string) (string, error)) (endpoint, error) {
 	var ep endpoint
 	file, err := platform.OpenOwnerOnly(filepath.Join(root, "endpoint.json"))
 	if errors.Is(err, fs.ErrNotExist) {
@@ -57,5 +61,14 @@ func readEndpoint(root string) (endpoint, error) {
 	if _, refusal := contract.Decode(raw, endpointShape); refusal != nil {
 		return ep, refusal
 	}
-	return ep, json.Unmarshal(raw, &ep)
+	if err := json.Unmarshal(raw, &ep); err != nil {
+		return ep, err
+	}
+	for _, path := range []*string{&ep.Certificate, &ep.PrivateKey} {
+		*path, err = fromContractPath(*path)
+		if err != nil {
+			return endpoint{}, rootNotFound(root)
+		}
+	}
+	return ep, nil
 }
