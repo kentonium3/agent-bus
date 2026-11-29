@@ -32,7 +32,10 @@
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 229455,
-      "shell_pid_created_at": "1795993632.74"
+      "shell_pid_created_at": "1795993632.74",
+      "subtasks": {
+        "T001": "done"
+      }
     },
     "WP02": {
       "actor": "finalize-tasks",
