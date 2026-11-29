@@ -1,15 +1,19 @@
 package run
 
 import (
+	"bufio"
 	"bytes"
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -113,7 +117,7 @@ func (x *executor) runCLI(ctx context.Context, step *model.CLIStep, label string
 
 	var signal syscall.Signal
 	var delay time.Duration
-	var replyHeld <-chan struct{}
+	var replyCursor *relayReply
 	if len(step.Signal) > 0 && string(step.Signal) != "null" {
 		var args signalArgs
 		if json.Unmarshal(step.Signal, &args) != nil ||
@@ -131,7 +135,7 @@ func (x *executor) runCLI(ctx context.Context, step *model.CLIStep, label string
 			return result, errors.New("unknown CLI signal")
 		}
 		if args.On == "relay_reply" {
-			replyHeld = x.relayState().replyGeneration()
+			replyCursor = x.relayState().replyCursor()
 		} else if args.AfterSeconds != nil {
 			var after float64
 			if json.Unmarshal(args.AfterSeconds, &after) != nil {
@@ -150,17 +154,24 @@ func (x *executor) runCLI(ctx context.Context, step *model.CLIStep, label string
 	var sent chan bool
 	var timer *time.Timer
 	var childDone chan struct{}
-	if replyHeld != nil {
+	if replyCursor != nil {
 		childDone = make(chan struct{})
 		sent = make(chan bool, 1)
 		go func() {
-			select {
-			case <-replyHeld:
-				sent <- child.Process.Signal(signal) == nil
-			case <-childDone:
-				sent <- false
-			case <-ctx.Done():
-				sent <- false
+			for event := replyCursor; ; event = event.next {
+				select {
+				case <-event.ready:
+					if event.ownedBy(child.Process.Pid) {
+						sent <- child.Process.Signal(signal) == nil
+						return
+					}
+				case <-childDone:
+					sent <- false
+					return
+				case <-ctx.Done():
+					sent <- false
+					return
+				}
 			}
 		}()
 	} else if signal != 0 {
@@ -197,6 +208,73 @@ func (x *executor) runCLI(ctx context.Context, step *model.CLIStep, label string
 		x.labels.capture(key, result.Stderr)
 	}
 	return result, nil
+}
+
+func (event *relayReply) ownedBy(pid int) bool {
+	if runtime.GOOS != "linux" {
+		return false
+	}
+	local, localOK := event.remote.(*net.TCPAddr) // The child's end of the connection.
+	remote, remoteOK := event.local.(*net.TCPAddr)
+	if !localOK || !remoteOK {
+		return false
+	}
+	inode := relaySocketInode("/proc/net/tcp", local, remote, false)
+	if inode == "" {
+		inode = relaySocketInode("/proc/net/tcp6", local, remote, true)
+	}
+	if inode == "" {
+		return false
+	}
+	fdDir := filepath.Join("/proc", strconv.Itoa(pid), "fd")
+	fds, err := os.ReadDir(fdDir)
+	if err != nil {
+		return false
+	}
+	socket := "socket:[" + inode + "]"
+	for _, fd := range fds {
+		if target, err := os.Readlink(filepath.Join(fdDir, fd.Name())); err == nil && target == socket {
+			return true
+		}
+	}
+	return false
+}
+
+func relaySocketInode(path string, local, remote *net.TCPAddr, ipv6 bool) string {
+	localAddr, remoteAddr := procTCPEndpoint(local, ipv6), procTCPEndpoint(remote, ipv6)
+	if localAddr == "" || remoteAddr == "" {
+		return ""
+	}
+	table, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer table.Close()
+	scanner := bufio.NewScanner(table)
+	for scanner.Scan() {
+		fields := strings.Fields(scanner.Text())
+		if len(fields) > 9 && fields[1] == localAddr && fields[2] == remoteAddr && fields[9] != "0" {
+			return fields[9]
+		}
+	}
+	return ""
+}
+
+// Linux exposes the address as native-endian 32-bit words and the port in hex.
+func procTCPEndpoint(addr *net.TCPAddr, ipv6 bool) string {
+	ip := addr.IP.To4()
+	if ipv6 {
+		ip = addr.IP.To16()
+	}
+	if ip == nil {
+		return ""
+	}
+	var endpoint []byte
+	for len(ip) > 0 {
+		endpoint = fmt.Appendf(endpoint, "%08X", binary.NativeEndian.Uint32(ip[:4]))
+		ip = ip[4:]
+	}
+	return string(fmt.Appendf(endpoint, ":%04X", addr.Port))
 }
 
 func (x *executor) assertStderr(ctx context.Context, label string, names []string) error {

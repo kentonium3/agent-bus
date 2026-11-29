@@ -11,3 +11,4 @@
 | `relay-reply-kill` |
 | `relay-reply-never-held` |
 | `sentinel-redaction` |
+| `armed-rule-unused` |

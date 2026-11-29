@@ -519,6 +519,46 @@
           }
         }
       ]
+    },
+    {
+      "id": "armed-rule-unused",
+      "title": "An unused fault fails vector cleanup",
+      "steps": [
+        {
+          "harness": {
+            "action": "relay",
+            "args": {
+              "mode": "drop_reply",
+              "match": {
+                "method": "POST",
+                "path": "/v1/message/send"
+              },
+              "times": 1
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "commits",
+              "--root",
+              "placeholder"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "body": {
+              "commits": 0
+            },
+            "schema": "urn:agent-bus:contract:relay.commits:1"
+          },
+          "subst": {
+            "/cli/argv/3": "template:{root}"
+          }
+        }
+      ]
     }
   ]
 }
