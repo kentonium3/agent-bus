@@ -1,0 +1,84 @@
+package membership
+
+import (
+	"fmt"
+
+	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/storage"
+)
+
+const (
+	joinLabel           = "Join %s as %s"
+	waitAssignmentLabel = "Wait to be assigned"
+	approveLabel        = "Operator approves this join"
+	waitApprovalLabel   = "Wait for approval"
+	acknowledgeLabel    = "Acknowledge the presented instructions"
+	readPolicyLabel     = "Read the presented instructions"
+
+	readPolicyCommand  = "agent-bus session join --conversation %s --project %s --role %s"
+	menuJoinCommand    = readPolicyCommand + " --from-intent %s"
+	approveCommand     = "agent-bus project configure --project %s --approve-intent %s"
+	acknowledgeCommand = "agent-bus governance acknowledge --conversation %s --intent %s --digest %s"
+	leaveCommand       = "agent-bus session leave --conversation %s"
+)
+
+func (s *Service) occupiedSlots(tx *storage.Tx) (map[core.IntentScope]int, error) {
+	records, err := s.sessions(tx, func(r sessionRecord) bool { return r.live() || r.State == "gone" })
+	if err != nil {
+		return nil, err
+	}
+	occupied := make(map[core.IntentScope]int)
+	for _, r := range records {
+		occupied[core.IntentScope{Project: r.Project, Role: r.Role}]++
+	}
+	return occupied, nil
+}
+
+func (s *Service) menuChoices(tx *storage.Tx, r intentRecord) ([]intentChoice, error) {
+	roles, err := s.deps.Policies.Roles(tx)
+	if err != nil {
+		return nil, err
+	}
+	occupied, err := s.occupiedSlots(tx)
+	if err != nil {
+		return nil, err
+	}
+	var choices []intentChoice
+	for _, role := range roles {
+		if occupied[core.IntentScope{Project: role.Project, Role: role.Role}] < role.Limit {
+			command := fmt.Sprintf(menuJoinCommand, r.ConversationRef, role.Project, role.Role, r.ID)
+			choices = append(choices, intentChoice{Number: len(choices) + 1, Label: fmt.Sprintf(joinLabel, role.Project, role.Role), Command: &command, Approver: "agent"})
+		}
+	}
+	return append(choices, intentChoice{Number: len(choices) + 1, Label: waitAssignmentLabel, Approver: "agent"}), nil
+}
+
+func approvalChoices(r intentRecord) []intentChoice {
+	command := fmt.Sprintf(approveCommand, r.Scope.Project, r.ID)
+	return []intentChoice{
+		{Number: 1, Label: approveLabel, Command: &command, Approver: "operator"},
+		{Number: 2, Label: waitApprovalLabel, Approver: "agent"},
+	}
+}
+
+func acknowledgementChoices(r intentRecord) []intentChoice {
+	command := fmt.Sprintf(acknowledgeCommand, r.ConversationRef, r.ID, *r.PresentedDigest)
+	return []intentChoice{{Number: 1, Label: acknowledgeLabel, Command: &command, Approver: "agent"}}
+}
+
+func staleChoices(r intentRecord) []intentChoice {
+	if r.State != intentAck {
+		return r.Choices
+	}
+	command := fmt.Sprintf(readPolicyCommand, r.ConversationRef, r.Scope.Project, r.Scope.Role)
+	choices := append([]intentChoice{{Number: 1, Label: readPolicyLabel, Command: &command, Approver: "agent"}}, r.Choices...)
+	for i := 1; i < len(choices); i++ {
+		choices[i].Number = i + 1
+	}
+	return choices
+}
+
+func choiceRequired(r intentRecord, choices []intentChoice) *contract.Refusal {
+	return contract.Refuse(contract.CodeChoiceRequired).WithData(map[string]any{"choices": choices, "intent": r.view()})
+}

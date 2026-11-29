@@ -1,0 +1,289 @@
+package membership
+
+import (
+	"encoding/json"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/kentonium3/agent-bus/internal/api/op"
+	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/contract/shapetest"
+	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/storage"
+)
+
+const exampleConversation = "example-conversation"
+const exampleJoinHash = "0000000000000000000000000000000000000000000000000000000000000015"
+const exampleOtherHash = "0000000000000000000000000000000000000000000000000000000000000016"
+
+func joinStore(t *testing.T) (*Service, *storage.Store, op.Principal) {
+	t.Helper()
+	s, store := sessionStore(t)
+	s.deps.Origin, s.deps.Hat = "https://bus.example.test", "example"
+	s.deps.Credentials = &fakeCredentials{
+		HashTakenFunc: func(*storage.Tx, string) (bool, error) { return false, nil },
+	}
+	s.deps.Policies = &fakePolicies{
+		CurrentFunc: func(_ *storage.Tx, project string) (core.PolicyView, bool, error) {
+			return core.PolicyView{RoleDigests: map[string]string{
+				"lead": exampleJoinHash, "reviewer": exampleJoinHash, "worker": exampleJoinHash,
+			}, Expiry: core.Expiry{JoinIntentSeconds: 100, SessionLeaseSeconds: 60, RetirementSeconds: 604800}}, project == exampleProject, nil
+		},
+		RoleFunc: func(_ *storage.Tx, project, role string) (core.RoleEntry, bool, error) {
+			return core.RoleEntry{Role: role, Limit: 1, Instructions: "Example instructions", NeedsApproval: role == "lead"},
+				project == exampleProject && slices.Contains([]string{"lead", "reviewer", "worker"}, role), nil
+		},
+		RolesFunc: func(*storage.Tx) ([]core.ProjectRole, error) {
+			return []core.ProjectRole{{Project: exampleProject, Role: "lead", Limit: 1, NeedsApproval: true},
+				{Project: exampleProject, Role: "reviewer", Limit: 1}, {Project: exampleProject, Role: "worker", Limit: 1}}, nil
+		},
+	}
+	p := op.Principal{Kind: op.Base, CredentialID: exampleID('c', 1)}
+	mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error {
+		var err error
+		p.AgentID, err = s.CreateAgent(tx, core.AgentSpec{BaseID: p.CredentialID, Machine: "example", Provider: "codex", Model: "example"})
+		return err
+	})
+	return s, store, p
+}
+
+func callMembership(t *testing.T, store *storage.Store, p op.Principal, at time.Time, handler func(*op.Call) (contract.Result, error), body map[string]any) (contract.Result, error) {
+	t.Helper()
+	raw, err := json.Marshal(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var result contract.Result
+	err = runUpdate(store, at, func(tx *storage.Tx) error {
+		var err error
+		result, err = handler(&op.Call{Tx: tx, Now: at, Principal: p, Body: raw})
+		return err
+	})
+	return result, err
+}
+
+func joinRequest(role string) map[string]any {
+	body := map[string]any{"schema_version": 1, "conversation_ref": exampleConversation, "bearer_sha256": exampleJoinHash}
+	if role != "" {
+		body["project"], body["role"] = exampleProject, role
+	}
+	return body
+}
+
+func mustJoin(t *testing.T, s *Service, store *storage.Store, p op.Principal, n int, body map[string]any) (joinData, []contract.Code) {
+	t.Helper()
+	result, err := callMembership(t, store, p, exampleTime.Add(time.Duration(n)*time.Second), s.join, body)
+	if err != nil || result.Code != contract.CodeOK {
+		t.Fatalf("join = %#v, %v", result, err)
+	}
+	return result.Data.(joinData), result.Warnings
+}
+
+func refuseMembership(t *testing.T, store *storage.Store, p op.Principal, handler func(*op.Call) (contract.Result, error), body map[string]any, code contract.Code, command string, commit bool) *contract.Refusal {
+	t.Helper()
+	before := generation(t, store)
+	_, err := callMembership(t, store, p, exampleTime.Add(10*time.Second), handler, body)
+	r := requireRefusal(t, err, code, commit)
+	if commit {
+		before++
+	}
+	if after := generation(t, store); after != before || r.Command != command {
+		t.Fatalf("generation = %d, command = %q, want %d, %q", after, r.Command, before, command)
+	}
+	return r
+}
+
+func TestJoinRequestShapes(t *testing.T) {
+	shapetest.AssertMatches(t, joinShape, "urn:agent-bus:contract:op.session.join.request:1")
+	shapetest.AssertMatches(t, acknowledgeShape, "urn:agent-bus:contract:op.governance.acknowledge.request:1")
+}
+
+func TestJoinOps(t *testing.T) {
+	s := &Service{}
+	for i, want := range []struct {
+		name    string
+		bearers op.BearerKind
+		shape   *contract.Shape
+	}{{"session.join", op.Base | op.Session, joinShape}, {"governance.acknowledge", op.Base, acknowledgeShape}} {
+		d := s.Ops()[i]
+		if d.Name != want.name || d.Bearers != want.bearers || d.Shape != want.shape || d.Method != "POST" ||
+			d.Owner != "membership" || d.OK != 200 || d.Grant != "" || d.Handle == nil || d.Warnings == nil ||
+			d.Scope != nil || d.Wait != nil || d.Replay != nil ||
+			d.Policy(nil, op.Principal{}) != (op.Policy{Header: op.HeaderRequired, Key: op.KeyFromHeader, Renew: op.RenewNever}) {
+			t.Fatalf("unexpected descriptor for %s: %#v", want.name, d)
+		}
+	}
+}
+
+func TestJoinCheck(t *testing.T) {
+	for field, value := range map[string]string{"project": exampleProject, "role": "worker", "launch_proof": strings.Repeat("A", 43)} {
+		body := joinRequest("")
+		body[field] = value
+		raw, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, r := contract.Decode(raw, joinShape)
+		missing := map[string]string{"project": "/role", "role": "/project", "launch_proof": "/launch_id"}[field]
+		if r == nil || r.Code != contract.CodeRequestInvalid ||
+			!reflect.DeepEqual(r.Data, map[string]any{"pointer": missing, "reason": "missing"}) {
+			t.Errorf("%s: refusal = %#v, want missing %s", field, r, missing)
+		}
+	}
+}
+
+func TestJoinMenu(t *testing.T) {
+	s, store, p := joinStore(t)
+	got, warnings := mustJoin(t, s, store, p, 1, joinRequest(""))
+	if got.Intent.State != intentAvailable || got.Intent.Scope != nil || len(got.Choices) != 4 ||
+		got.Policy != nil || got.Session != nil || len(warnings) != 0 {
+		t.Fatalf("unexpected menu: %#v, %v", got, warnings)
+	}
+}
+
+func TestJoinStaleChoice(t *testing.T) {
+	s, store, p := joinStore(t)
+	old, _ := mustJoin(t, s, store, p, 1, joinRequest(""))
+	latest, _ := mustJoin(t, s, store, p, 2, joinRequest(""))
+	body := joinRequest("worker")
+	body["from_intent"] = old.Intent.ID
+	r := refuseMembership(t, store, p, s.join, body, contract.CodeChoiceRequired, "", false)
+	data := r.Data.(map[string]any)
+	if !reflect.DeepEqual(data["intent"], latest.Intent) || !reflect.DeepEqual(data["choices"], latest.Choices) {
+		t.Fatalf("stale choice: %#v", data)
+	}
+}
+
+func TestJoinStaleAwaitingAck(t *testing.T) {
+	s, store, p := joinStore(t)
+	menu, _ := mustJoin(t, s, store, p, 1, joinRequest(""))
+	body := joinRequest("worker")
+	body["from_intent"] = menu.Intent.ID
+	latest, _ := mustJoin(t, s, store, p, 2, body)
+	r := refuseMembership(t, store, p, s.join, body, contract.CodeChoiceRequired, "", false)
+	data := r.Data.(map[string]any)
+	choices := data["choices"].([]intentChoice)
+	if !reflect.DeepEqual(data["intent"], latest.Intent) || len(choices) != 2 ||
+		*choices[0].Command != "agent-bus session join --conversation example-conversation --project example-project --role worker" ||
+		choices[1].Number != 2 || *choices[1].Command != *latest.Choices[0].Command {
+		t.Fatalf("stale acknowledgement choices: %#v", data)
+	}
+}
+
+func TestJoinUnknownFromIntent(t *testing.T) {
+	s, store, p := joinStore(t)
+	menu, _ := mustJoin(t, s, store, p, 1, joinRequest(""))
+	for _, id := range []string{menu.Intent.ID, exampleID('j', 1)} {
+		body := joinRequest("worker")
+		body["conversation_ref"], body["from_intent"] = "other-conversation", id
+		if r := refuseMembership(t, store, p, s.join, body, contract.CodeNotFound, "", false); r.Data != nil {
+			t.Fatalf("unexpected not-found data: %#v", r.Data)
+		}
+	}
+}
+
+func TestJoinOneLiveSession(t *testing.T) {
+	s, store, p := joinStore(t)
+	intent, _ := mustJoin(t, s, store, p, 1, joinRequest("worker"))
+	enableMint(s)
+	mustAcknowledge(t, s, store, p, intent.Intent.ID)
+	r := refuseMembership(t, store, p, s.join, joinRequest("reviewer"), contract.CodeStateConflict,
+		"agent-bus session leave --conversation example-conversation", false)
+	if r.Data != nil {
+		t.Fatalf("unexpected conflict data: %#v", r.Data)
+	}
+	p.AgentID, p.CredentialID = exampleID('a', 2), exampleID('c', 2)
+	mustJoin(t, s, store, p, 5, joinRequest("reviewer"))
+}
+
+func TestJoinBadParams(t *testing.T) {
+	s, store, p := joinStore(t)
+	menu, _ := mustJoin(t, s, store, p, 1, joinRequest(""))
+	body := joinRequest("unknown")
+	body["from_intent"] = menu.Intent.ID
+	got, warnings := mustJoin(t, s, store, p, 2, body)
+	if got.Intent.State != intentAvailable || got.Intent.Scope != nil || !slices.Equal(warnings, []contract.Code{contract.WarnScopeNotFound}) {
+		t.Fatalf("unknown role: %#v, %v", got, warnings)
+	}
+	raw, err := json.Marshal(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved, err := json.Marshal(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var replayData any
+	if err := json.Unmarshal(saved, &replayData); err != nil {
+		t.Fatal(err)
+	}
+	if replay := joinWarnings(raw, replayData); !slices.Equal(replay, warnings) {
+		t.Fatalf("replay warnings = %v, original %v", replay, warnings)
+	}
+}
+
+func TestJoinPendingHashConflict(t *testing.T) {
+	s, store, p := joinStore(t)
+	body := joinRequest("worker")
+	first, _ := mustJoin(t, s, store, p, 1, body)
+	before := generation(t, store)
+	again, _ := mustJoin(t, s, store, p, 2, body)
+	if !reflect.DeepEqual(first, again) || generation(t, store) != before || first.Policy == nil {
+		t.Fatalf("repeat changed the pending result: %#v", again)
+	}
+	body["bearer_sha256"] = exampleOtherHash
+	r := refuseMembership(t, store, p, s.join, body, contract.CodeStateConflict, "", false)
+	if !reflect.DeepEqual(r.Data, map[string]any{"intent": first.Intent}) {
+		t.Fatalf("hash conflict data: %#v", r.Data)
+	}
+}
+
+func TestJoinHashTaken(t *testing.T) {
+	s, store, p := joinStore(t)
+	s.deps.Credentials.(*fakeCredentials).HashTakenFunc = func(*storage.Tx, string) (bool, error) { return true, nil }
+	body := joinRequest("worker")
+	body["from_intent"] = exampleID('j', 1)
+	if r := refuseMembership(t, store, p, s.join, body, contract.CodeStateConflict, "", false); r.Data != nil {
+		t.Fatalf("unexpected hash-conflict data: %#v", r.Data)
+	}
+}
+
+func TestJoinLaunchIDUnsupported(t *testing.T) {
+	s, store, p := joinStore(t)
+	s.deps.Credentials = nil // the launch seam precedes the hash check
+	body := joinRequest("worker")
+	delete(body, "role")
+	body["launch_id"], body["launch_proof"], body["from_intent"] = exampleID('l', 1), strings.Repeat("A", 43), exampleID('j', 1)
+	raw, err := json.Marshal(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, refusal := contract.Decode(raw, joinShape); refusal != nil {
+		t.Fatalf("launch did not decode: %#v", refusal)
+	}
+	r := refuseMembership(t, store, p, s.join, body, contract.CodeUnsupported, "", false)
+	if !reflect.DeepEqual(r.Data, map[string]any{"pointer": "/launch_id", "supported": []string{}}) {
+		t.Fatalf("unexpected launch response: %#v", r.Data)
+	}
+}
+
+func TestJoinSuperseded(t *testing.T) {
+	s, store, p := joinStore(t)
+	old, _ := mustJoin(t, s, store, p, 1, joinRequest("worker"))
+	next, _ := mustJoin(t, s, store, p, 2, joinRequest("reviewer"))
+	mustView(t, store, func(tx *storage.Tx) error {
+		r := readIntent(t, s, tx, old.Intent.ID)
+		if r.State != "superseded" {
+			t.Fatalf("old state = %s", r.State)
+		}
+		due, err := s.Due(tx, exampleTime.Add(time.Hour))
+		if err == nil && (len(due) != 1 || due[0].Subject != next.Intent.ID) {
+			t.Fatalf("deadline entries = %v", due)
+		}
+		return err
+	})
+	refuseMembership(t, store, p, s.acknowledge, ackRequest(old.Intent.ID), contract.CodeStateConflict, "", false)
+}
