@@ -342,6 +342,11 @@ Producer rules:
   it gets its own versioned format and option. `--json` keeps meaning one
   document.
 
+**Slice-5 exception (CR-S5-5).** The server's `controller run` stderr carries
+the structured log stream. Each line is one
+`urn:agent-bus:contract:local.log-line:1` JSON object, as defined by the
+[slice-5 structured log contract](slice-5-contracts/surfaces.md#structured-logs).
+
 ## Refusal catalogue
 
 One registry, shared by server and client, holds every code. Each entry

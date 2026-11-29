@@ -1,0 +1,148 @@
+# Slice-5 contract tests
+
+Each row freezes one vector id. Run its fixture and then its steps under the
+[harness and matching rules](README.md#harness-and-matching-rules).
+`ci: false` marks a rehearsal that needs fault injection. A platform
+exclusion uses the vector's supported reason instead.
+
+## Status and status page
+
+File `vectors/status.json`, surface `http`, setup `team`.
+
+Owner WP is WP02.
+
+| Vector | What the test asserts | Codes asserted | Cites |
+|---|---|---|---|
+| `stat-ok` | Operator sees every section and all 28 registered families once with their reads. The result exposes no path, hash, raw key, value or body. | `ok` | FR-002, FR-003 |
+| `stat-cli-ok` | The operator's CLI passes through the status result. | `ok` | US1 |
+| `stat-messages-page-two` | A one-item page of message metadata yields an exclusive cursor for the next item. | `ok` | FR-003 |
+| `stat-index-refused` | Listing an index family is refused with member `family`. Its count is available in status. | `request_invalid` | FR-003 |
+| `stat-retry-family-refused` | Retry receipts are counted and their listing is refused with member `family`. | `request_invalid` | FR-003 |
+| `stat-family-unknown` | An unregistered family is refused without exposing the input. | `not_found` | FR-003 |
+| `stat-limit-zero` | A family query with limit 0 is refused. | `request_invalid` | FR-003 |
+| `stat-limit-over` | A family query with limit 101 is refused. | `request_invalid` | FR-003 |
+| `stat-pagination-without-family` | Either pagination field without a family is refused. | `request_invalid` | FR-003 |
+| `stat-unauthenticated` | No bearer receives opaque 401 with `WWW-Authenticate`. | `unauthenticated` | FR-002 |
+| `stat-forbidden` | A valid session bearer is refused with capability `operator`. | `forbidden` | FR-002 |
+| `stat-method` | Unsupported method on the known status route returns 405 with `Allow`. | `method_not_allowed` | CS-HTTP |
+| `stat-page-unauthenticated` | An invalid bearer gets opaque 401 and `WWW-Authenticate` before rendering. | `unauthenticated` | FR-004 |
+| `stat-page-forbidden` | A valid session bearer gets 403 with capability `operator` before rendering. | `forbidden` | FR-004 |
+| `stat-page-html` | Operator receives 200 with HTML content type and status sections. The body exposes no bearer, path or message content. | — | FR-004 |
+| `stat-heartbeat-unknown` | A component with no observation reads `unknown`. | `ok` | FR-005 |
+| `stat-heartbeat-stale` | A held component stops completing work and reads `stale` after three intervals have passed (`ci: false`). | `ok` | FR-005 |
+| `stat-heartbeat-failing` | A failed component reports a failing beat and increments its failure counter (`ci: false`). | `ok` | FR-005, FR-006 |
+| `stat-pending-old` | An idle or working recipient appears with count and oldest pending time when a delivery has been pending for over 300 s, regardless of handover. | `ok` | FR-017 |
+| `stat-pending-young` | A delivery pending for 299 s is absent. | `ok` | FR-017 |
+| `stat-counters` | After a successful request and a refused request, the corresponding status and code counters increase. | `ok`, `forbidden` | FR-006 |
+| `stat-counter-carry` | Graceful stop publishes the owner-only carry file. Restart and the next write apply the batch once and consume the file. | `ok` | FR-006 |
+| `stat-cli-usage` | Invalid status flags fail in the CLI. | `usage_invalid` | CS-FLAGS |
+| `stat-cli-invalid-response` | A malformed status response from the relay is refused by the CLI. | `response_invalid` | CS-HTTP |
+| `stat-cli-internal-error` | The CLI renders the server's internal-error envelope and exits with the catalogue's uncertain exit code (`ci: false`). | `internal_error` | CS-HTTP, FR-007 |
+
+## Structured logs
+
+File `vectors/logs.json`, surface `rehearsal`, setup `team`.
+
+Owner WP is WP02.
+
+| Vector | What the test asserts | Codes asserted | Cites |
+|---|---|---|---|
+| `log-request-lifecycle` | Capture start, ready, a successful request, a refused request, an early malformed-JSON refusal, then shutdown. Every line validates and is free of the bearer, retry key, request value and root path markers. | `ok`, `forbidden`, `request_invalid` | FR-007, CR-S5-5 |
+| `log-rule-applied` | A committed rule application emits `rule_applied` with the registered rule name and no request values. | `ok` | FR-007 |
+| `log-transport-error` | A transport error is logged with registered values and without request or path content (`ci: false`). | — | FR-007 |
+| `log-request-panic` | A panic emits `request_panic` and a request outcome without panic input or a secret (`ci: false`). | `internal_error` | FR-007 |
+
+## Online snapshot
+
+File `vectors/snapshot.json`, surface `http`, setup `team`.
+
+Owner WP is WP03.
+
+| Vector | What the test asserts | Codes asserted | Cites |
+|---|---|---|---|
+| `snap-ok` | The operator gets a valid manifest for the published copy, with unchanged store generation. | `ok` | FR-008 |
+| `snap-repeat` | Repeating the snapshot on identical bytes returns the same manifest and advances the snapshot counter. | `ok` | FR-008, CR-S5-6 |
+| `snap-unsafe-directory` | A non-owner-only snapshots directory is refused with role `snapshot_directory`. POSIX mode assertions use `os:windows`. | `state_conflict` | FR-008 |
+| `snap-unauthenticated` | A missing or invalid operator bearer receives opaque 401. | `unauthenticated` | FR-008 |
+| `snap-forbidden` | A valid session bearer is refused with capability `operator`. | `forbidden` | FR-008 |
+| `snap-extra-member` | An extra request body member is refused. | `request_invalid` | CS-DEC |
+| `snap-request-too-large` | A body over the request limit is refused. | `request_too_large` | CS-DEC |
+| `snap-unsupported-version` | An unsupported integer schema version is refused. | `version_unsupported` | CS-VER |
+
+## Offline restore
+
+File `vectors/restore.json`, surface `cli`, setup `team`.
+
+Owner WP is WP03. Every filesystem refusal checks the live database hash
+before and after. WP14's unit tests cover decoded format, hat and origin
+mismatches that require a self-consistent candidate. WP18 rehearses
+interrupted publication and the once-only effect at a counting destination.
+
+| Vector | What the test asserts | Codes asserted | Cites |
+|---|---|---|---|
+| `rs-busy` | Running server holds the root lock and restore is refused with retry after 1 s. | `busy` | FR-009, CR-S5-1 |
+| `rs-path-refused` | A name containing a path separator is refused without echoing it. | `not_found` | FR-009 |
+| `rs-snapshot-missing` | An absent basename is refused without echoing it. | `not_found` | FR-009 |
+| `rs-unsafe-mode` | A snapshot or snapshot directory with an unsafe mode is refused with role `snapshot` (POSIX, `os:windows`). | `unsafe_location` | FR-009 |
+| `rs-manifest-missing` | A missing manifest is refused with role `snapshot_manifest`. | `record_corrupt` | FR-009 |
+| `rs-manifest-invalid` | An invalid manifest is refused with role `snapshot_manifest`. | `record_corrupt` | FR-009 |
+| `rs-snapshot-hash` | A flipped byte is refused with role `snapshot` and member `sha256`. | `record_corrupt` | FR-009 |
+| `rs-manifest-generation` | The decoded generation disagrees with the manifest and the refusal names `generation`. | `record_corrupt` | FR-009 |
+| `rs-manifest-last-sequence` | The decoded last sequence disagrees with the manifest and the refusal names `last_sequence`. | `record_corrupt` | FR-009 |
+| `rs-manifest-hat` | A manifest hat different from the root endpoint is refused with member `hat`. | `state_conflict` | FR-009 |
+| `rs-manifest-origin` | A manifest origin different from the root endpoint is refused with member `origin`. | `state_conflict` | FR-009 |
+| `rs-manifest-format` | An unsupported snapshot format is refused with `from_version`. | `migration_required` | FR-009 |
+| `rs-confirmation` | No confirmation returns the digest bound to both snapshot and live bytes. A different digest cannot publish. | `confirmation_required` | FR-009 |
+| `rs-operator-after-restore` | With confirmation the restore publishes, keeps its backup, and the new owner-only operator bearer can issue a registration key. The old operator bearer is refused. The new secret never reaches stdout or stderr. | `confirmation_required`, `ok`, `unauthenticated` | FR-009, FR-010, FR-014 |
+| `rs-old-bearers` | Pre-restore base and session bearers and an unused pre-snapshot registration key confer no authority. | `ok`, `unauthenticated` | FR-010 |
+| `rs-revocation-kept` | A credential revoked after the snapshot still fails after restoring that snapshot. | `ok`, `unauthenticated` | FR-010 |
+| `rs-open-work-stalled` | The same delivery, effect key and single obligation survive. The delivery is stalled by rule `restore`, is absent from a new worker's offers, and generates an alert for the next lead. | `ok` | FR-010, FR-014, CR-S5-4 |
+| `rs-old-attempt` | An unsettled attempt replayed after re-registration is refused and creates no new work. | `ok`, `unauthenticated` | FR-010, FR-014 |
+| `rs-usage` | Omitting the required snapshot flag is a CLI usage refusal. | `usage_invalid` | CS-FLAGS |
+
+## Offline compaction
+
+File `vectors/compact.json`, surface `cli`, setup `team`.
+
+Owner WP is WP03.
+
+| Vector | What the test asserts | Codes asserted | Cites |
+|---|---|---|---|
+| `cmp-busy` | A running server prevents compaction with a retry delay of 1 s. | `busy` | FR-011, CR-S5-1 |
+| `cmp-ok` | Compacting freed pages yields a strictly smaller file, equal content digest, unchanged generation, a backup and a strict reopen. | `ok` | FR-011 |
+| `cmp-digest-mismatch` | Unequal content digest prevents replacement (`ci: false`). | `internal_error` | FR-011 |
+| `cmp-usage` | Invalid compact flags fail in the CLI. | `usage_invalid` | CS-FLAGS |
+
+## Migration report
+
+File `vectors/migrate-report.json`, surface `cli`, setup `root`.
+
+Owner WP is WP03. WP15 tests pending steps, a seeded non-empty journal and
+the step report against the seam. Applying a real step is slice 5b. The
+coverage gate takes the local CLI schema's `migration_required`,
+`record_corrupt`, `state_conflict` and `internal_error` from the CLI refusal
+rows above.
+
+| Vector | What the test asserts | Codes asserted | Cites |
+|---|---|---|---|
+| `mig-plan-current` | Planning from the current format yields empty pending steps without a write. | `unchanged` | FR-015 |
+| `mig-journal-empty` | With no applied migration, the journal projection has empty rows. | `ok` | FR-015 |
+| `mig-report-busy` | Reporting refuses a root held by the running server. | `busy` | FR-015, CR-S5-1 |
+| `mig-root-missing` | Reporting refuses a missing bus root. | `root_not_found` | FR-015 |
+| `mig-usage` | The CLI rejects using both reporting modes together. | `usage_invalid` | FR-015, CS-FLAGS |
+
+## Retention
+
+File `vectors/retention.json`, surface `store`, setup `team`.
+
+Owner WP is WP04. Each deletion vector seeds records on both sides of the
+age, checks survivors and the deletion counter, and confirms strict reopen.
+
+| Vector | What the test asserts | Codes asserted | Cites |
+|---|---|---|---|
+| `ret-superseded-observation` | An ended session's old observation and its exact receipt are deleted together; the younger pair survives. | `ok` | FR-012, FR-013 |
+| `ret-replay-receipt` | Only the old committed receipt of a non-stored observation of an ended session is removed. | `ok` | FR-012, FR-013 |
+| `ret-settled-reservation` | Only the old committed refresh receipt for an ended session is removed. | `ok` | FR-012, FR-013 |
+| `ret-protected` | Old live-session and stored-observation receipts, leave receipts and in-progress receipts survive. A gone or ended session cannot replay a receipt. | `ok`, `session_expired`, `not_member` | FR-012 |
+| `ret-idle` | When no record qualifies, the first pass leaves generation unchanged. | `ok` | FR-013 |
+| `ret-live-replay` | Beyond 24 h the live session's same-body replay is still marked replayed, and a changed body is refused. Its receipt survives. | `ok`, `retry_key_reused` | FR-012, SC-004 |

@@ -49,6 +49,33 @@ func TestAssertMatches(t *testing.T) {
 	AssertMatches(t, deadline, "urn:agent-bus:contract:store.membership.deadlines:1")
 }
 
+func TestAssertMatchesIn(t *testing.T) {
+	// The project fixture annotates this borrowed request with its schema ID.
+	shape := &contract.Shape{Kind: contract.ObjectKind, Version: true, Members: []contract.Member{
+		{Name: "schema_version", Shape: &contract.Shape{Kind: contract.Integer}, Required: true},
+		{Name: "bearer_sha256", Shape: &contract.Shape{Kind: contract.String, Pattern: regexp.MustCompile(`^[0-9a-f]{64}$`)}, Required: true},
+		{Name: "max_registrations", Shape: &contract.Shape{Kind: contract.Integer, HasMin: true, Min: 1, HasMax: true, Max: 100}, Required: true},
+		{Name: "expires_in_seconds", Shape: &contract.Shape{Kind: contract.Integer, HasMin: true, Min: 60, HasMax: true, Max: 2592000}, Required: true},
+	}}
+	AssertMatchesIn(t, "slice-5-contracts", shape, "urn:agent-bus:contract:op.identity.issue.request:1")
+
+	r := &recorder{TB: t}
+	AssertMatchesIn(r, "slice-5-contracts", shape, "urn:agent-bus:contract:op.identity.issue.response:1")
+	if len(r.messages) != 1 || !strings.Contains(r.messages[0], "no local schema") {
+		t.Errorf("wanted a package-local lookup, got %v", r.messages)
+	}
+}
+
+func TestAssertMatchesInRejectsInvalidPackage(t *testing.T) {
+	for _, pkg := range []string{"", ".", "..", "slice-1-contracts/other", `other\slice-1-contracts`, "slice..contracts"} {
+		r := &recorder{TB: t}
+		AssertMatchesIn(r, pkg, nil, sendSchema)
+		if len(r.messages) != 1 || !strings.Contains(r.messages[0], "invalid contract package name") {
+			t.Errorf("%q: wanted an invalid package name diagnostic, got %v", pkg, r.messages)
+		}
+	}
+}
+
 func TestAssertMatchesFindsDrift(t *testing.T) {
 	for _, tt := range []struct {
 		name, want string

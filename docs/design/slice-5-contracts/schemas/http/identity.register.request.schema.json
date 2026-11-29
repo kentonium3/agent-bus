@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:op.identity.register.request:1",
+  "title": "identity.register request body, version 1",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "bearer_sha256": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+    },
+    "machine": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+    },
+    "provider": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/provider"
+    },
+    "model": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]{1,64}$"
+    },
+    "capabilities_declared": {
+      "type": "array",
+      "items": {
+        "$ref": "urn:agent-bus:contract:common:1#/$defs/capability_declared"
+      },
+      "maxItems": 16,
+      "uniqueItems": true
+    }
+  },
+  "required": [
+    "schema_version",
+    "bearer_sha256",
+    "machine",
+    "provider",
+    "model",
+    "capabilities_declared"
+  ],
+  "additionalProperties": false
+}
