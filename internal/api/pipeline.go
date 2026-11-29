@@ -1,0 +1,226 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/kentonium3/agent-bus/internal/api/op"
+	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/storage"
+)
+
+type reply struct {
+	status    int
+	body      []byte
+	pollUntil time.Time
+}
+
+func (h *handler) snapshot(ctx context.Context, operation op.Op, input requestInput, scanning bool) (reply, error) {
+	var out reply
+	var tx *storage.Tx
+	run := h.store.Update
+	if operation.Bearers == 0 {
+		run = h.store.View
+	}
+	err := run(func(current *storage.Tx) error {
+		current.SetNow(h.clock.Now())
+		tx = current
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		started := time.Now()
+		call := &op.Call{Tx: tx, Now: tx.Now(), Body: input.body}
+		get := operation.Method == http.MethodGet
+		if operation.Bearers != 0 {
+			if err := h.authorize(operation, call, input.authorization, get && !scanning); err != nil {
+				return err
+			}
+		}
+		if get {
+			if input.getBody {
+				return invalid("pointer", "", "not_allowed")
+			}
+			query, refusal := contract.DecodeQuery(input.rawQuery, operation.Shape)
+			if refusal != nil {
+				return refusal
+			}
+			call.Query = query
+		} else if _, refusal := contract.Decode(input.body, operation.Shape); refusal != nil {
+			return refusal
+		}
+
+		var wait time.Duration
+		if operation.Wait != nil {
+			wait = operation.Wait(call)
+		}
+		result, status, err := h.invoke(operation, call, input.retryKeys)
+		if err != nil {
+			return err
+		}
+		if wait > 0 {
+			empty, err := emptyPoll(result.Data)
+			if err != nil {
+				return err
+			}
+			if empty {
+				out.pollUntil = started.Add(wait)
+			} else if scanning && call.Principal.Kind == op.Session {
+				if err := h.renew(call); err != nil {
+					return err
+				}
+			}
+		}
+		if get {
+			var scope contract.Scope
+			if result.Scope != nil {
+				scope = *result.Scope
+			}
+			if scope.Origin == "" {
+				scope.Origin = h.origin
+			}
+			result.Scope = &scope
+		} else {
+			result.Scope = nil
+		}
+		out.status = status
+		out.body = contract.Envelope(operation.Name, result)
+		return nil
+	})
+	if tx != nil && tx.Wrote() && h.app.Notifier != nil {
+		h.app.Notifier.Broadcast()
+	}
+	return out, err
+}
+
+var bearerSyntax = regexp.MustCompile(`^[A-Za-z0-9._~+/-]+=*$`)
+
+func (h *handler) authorize(operation op.Op, call *op.Call, headers []string, renewRead bool) error {
+	if len(headers) != 1 {
+		return contract.Refuse(contract.CodeUnauthenticated)
+	}
+	scheme, secret, _ := strings.Cut(headers[0], " ")
+	secret = strings.TrimLeft(secret, " ")
+	if !strings.EqualFold(scheme, "Bearer") || !bearerSyntax.MatchString(secret) {
+		return contract.Refuse(contract.CodeUnauthenticated)
+	}
+	p, err := h.app.Authenticator.Lookup(call.Tx, operation.Bearers, secret)
+	if err != nil {
+		return err
+	}
+	if operation.Bearers == op.Registration && p.Kind != op.Registration {
+		return contract.Refuse(contract.CodeUnauthenticated)
+	}
+	if p.Kind == op.Session {
+		state, _, err := h.app.SessionGate.State(call.Tx, p.SessionID)
+		if err != nil {
+			return err
+		}
+		p.SessionState = state
+	}
+	join := operation.Name == "session.join"
+	if p.Kind&operation.Bearers == 0 || join && p.Kind == op.Session && p.SessionState != "gone" {
+		switch {
+		case operation.Bearers&op.Base != 0:
+			return forbidden("base")
+		case operation.Bearers&op.Session != 0:
+			return forbidden("session")
+		default:
+			return forbidden("operator")
+		}
+	}
+	call.Principal = p
+	change := commandChange(operation.Name, p)
+	call.Tx.Change(change)
+	if p.Kind != op.Session || join {
+		return nil
+	}
+	if _, err := h.app.SessionGate.Authorize(call.Tx, p.SessionID, call.Now); err != nil {
+		return err
+	}
+	call.Tx.SetNow(call.Now)
+	call.Tx.Change(change)
+	call.Principal.Grants, err = h.app.SessionGate.Grants(call.Tx, p.SessionID)
+	if err == nil && renewRead {
+		err = h.renew(call)
+	}
+	return err
+}
+
+func commandChange(name string, p op.Principal) storage.Change {
+	actor := p.CredentialID
+	if p.Kind == op.Session {
+		actor = p.SessionID
+	}
+	change := storage.Change{By: "command", Name: name}
+	if actor != "" {
+		change.Actor = &actor
+	}
+	return change
+}
+
+func forbidden(capability string) *contract.Refusal {
+	return contract.Refuse(contract.CodeForbidden).WithData(map[string]string{"capability": capability})
+}
+
+func checkGrant(operation op.Op, p op.Principal) error {
+	if p.Kind == op.Session && operation.Grant != "" && !slices.Contains(p.Grants, operation.Grant) {
+		return forbidden(operation.Grant)
+	}
+	return nil
+}
+
+func (h *handler) invoke(operation op.Op, call *op.Call, headers []string) (contract.Result, int, error) {
+	policy := op.Policy{Header: op.HeaderForbidden, Key: op.KeyNone}
+	if operation.Policy != nil {
+		policy = operation.Policy(call.Body, call.Principal)
+	}
+	var result contract.Result
+	var retry retryIntent
+	if operation.Method == http.MethodPost {
+		key, err := checkRetryHeader(policy.Header, headers)
+		if err != nil {
+			return result, 0, err
+		}
+		if policy.Key != op.KeyNone {
+			var saved *storage.Reservation
+			retry, saved, err = findRetry(operation, call, policy.Key, key)
+			if err != nil {
+				return result, 0, err
+			}
+			if saved != nil {
+				return replay(operation, call, retry, saved)
+			}
+		}
+	}
+	if err := checkGrant(operation, call.Principal); err != nil {
+		return result, 0, err
+	}
+	result, err := operation.Handle(call)
+	if err != nil {
+		return result, 0, err
+	}
+	switch result.Code {
+	case "":
+		return result, 0, errors.New("operation returned no result code")
+	case contract.CodeOK, contract.CodeUnchanged:
+	default:
+		return result, 0, contract.Refuse(result.Code).WithData(result.Data)
+	}
+	if operation.Method == http.MethodPost {
+		if err := h.renewWrite(call, policy.Renew); err != nil {
+			return result, 0, err
+		}
+	}
+	status := contract.HTTPStatus(result.Code, operation.OK)
+	if retry.scope != nil {
+		call.Tx.SetNow(call.Now)
+		call.Tx.Change(commandChange(operation.Name, call.Principal))
+		err = retry.reserve(operation, call.Tx, &result, status)
+	}
+	return result, status, err
+}
