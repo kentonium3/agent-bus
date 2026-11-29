@@ -176,13 +176,13 @@
     },
     {
       "criterion_id": "FR-018",
-      "description": "Verify FR-018 is satisfied",
+      "description": "bearers.json.lock is created owner-only and the rule is documented.",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "evidence": "TestLockFileOwnerOnly PASS; WP02, WP11 approved",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-11-29T17:07:06.999975+00:00",
+      "notes": "Verified 2026-11-29 before acceptance."
     },
     {
       "criterion_id": "FR-019",
