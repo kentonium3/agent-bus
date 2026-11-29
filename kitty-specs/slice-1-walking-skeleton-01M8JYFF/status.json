@@ -106,7 +106,8 @@
       "last_transition_at": "2026-11-29T09:31:42.914689+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Storage built (engine seam, bbolt, create/open, tx, scans, retry); go test ./internal/storage/... exit 0, go vet 0, go test ./... 0, size 1136/1160"
+        "Storage built (engine seam, bbolt, create/open, tx, scans, retry); go test ./internal/storage/... exit 0, go vet 0, go test ./... 0, size 1136/1160",
+        "Review passed (claude-sonnet-5-5, 2026-11-29; implementer gpt-6.2-sol): all T017-T022 criteria checked; gofmt/vet/test/race clean, win/darwin vet clean, size 1136/1160, hygiene only accepted pattern 11, PutIndex kind-normalisation sound (named MarshalJSON types cannot change JSON type). Notes: Create uses SystemClock and leaves s.clock nil; Open maps any scan error to record_corrupt; OnCommitting in View panics; bucket Put is unvalidated raw write; Owner(storage) claimable."
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
