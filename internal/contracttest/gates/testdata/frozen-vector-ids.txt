@@ -85,6 +85,7 @@ hc-wrong-type-version
 id-hash-taken
 id-issue-forbidden
 id-register-replay
+id-register-other-bearer
 id-revoke-registration-key
 id-wrong-secret
 join-ack-unknown
