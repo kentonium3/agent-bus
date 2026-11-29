@@ -393,6 +393,9 @@
       "last_event_id": "01M8MTPKT7D5Y1HBB1YYH5WPR6",
       "last_transition_at": "2026-11-29T23:37:02.535802+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "Restore and compact implemented; tests, vet, windows build, size gates green"
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 1069670,
