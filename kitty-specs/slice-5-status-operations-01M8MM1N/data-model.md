@@ -34,7 +34,7 @@ never reset.
 | `settled_reservation` | `storage/retry_keys` (`session.refresh`, `committed`) | `data.session.id` names an ended session | 7 days after `committed_at` |
 | `superseded_observation` | `status/observations` and its exact receipt | source session ended | 7 days after `received_at` |
 
-"Ended" means `left`, `retired`, or no session record. Status decides; storage deletes receipts
+"Ended" means `left` or `retired` (plan.md; a session with no record cannot be enumerated, so it is not ended). Status decides; storage deletes receipts
 (`DropReceipt`) inside status's transaction; the counter is written in the same transaction.
 
 ## Files (not store records)

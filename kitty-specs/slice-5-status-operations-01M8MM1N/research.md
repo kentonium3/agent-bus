@@ -13,6 +13,9 @@ Each entry: the decision, the alternative considered, and why. Revised after pos
 - **Why.** The slice-1 package is frozen and shared with slice 2; the loader requires `catalogue.json` and
   full validation requires every catalogue code to have a vector (README "Coverage rules"), so a full copy
   of the 37-code catalogue cannot pass; slice 4's `--deferred` never fails the build (R1-19).
+- **Addendum (mission create, 2026-11-29).** The coverage rule also applies to every RESPONSE schema in a
+  package (`internal/contracttest/validate/coverage.go`), so WP01 copies no slice-1 response schema; copied
+  fixtures check slice-1 responses against the envelope schema instead (plan.md, Documentation).
 
 ## R2. Heartbeats in memory; counters by piggyback flush plus a carry file
 
@@ -132,7 +135,8 @@ Each entry: the decision, the alternative considered, and why. Revised after pos
 ## R16. cli size (R1-17, D-3)
 
 - **Decision.** Recursive required-member shapes for the two HTTP results; about 42 lines; planned against
-  3,700 (ruling): 3,692 before the seam's wiring; stop and report if exceeded.
+  3,700 (ruling): 3,692 before the seam's wiring in the draft; at create, measured 3,655 after the seam,
+  WP16 budgeted at exactly 38 lines, projected 3,693; stop and report if exceeded.
 
 ## R17. kentonium3/agent-bus#17 N1, N4, N6
 

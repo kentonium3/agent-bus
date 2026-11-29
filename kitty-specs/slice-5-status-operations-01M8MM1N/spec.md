@@ -150,8 +150,10 @@ changing anything. `controller migrate` reports each applied step with generatio
 **Why this priority**: lead ruling (b) and the seam amendments put the extension in slice 5; the actual
 format-3 step is slice 5b.
 
-**Independent Test**: with the seam's test-only synthetic step registered in a test binary, plan lists it,
-migrate applies it and reports it, and the journal read returns one row per applied step.
+**Independent Test**: the plan logic lists pending steps for a given store format and step list (a store
+at the binary's format plans `unchanged`); the run path returns the seam's step report; the journal read
+returns one row per stored journal row. Applying a real step end to end is slice 5b, since the merged seam
+has no step above format 1 that a test outside its package can apply (plan S-10).
 
 **Acceptance Scenarios**:
 

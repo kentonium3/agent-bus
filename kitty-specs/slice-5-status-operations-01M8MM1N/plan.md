@@ -79,6 +79,13 @@ the signatures once more at its claim.
 
 ### Documentation (this mission)
 
+WP01 copies into the slice-5 package only request, store, common, envelope, vector, events and inputs
+schemas, never a slice-1 RESPONSE schema: the validator's coverage rule applies to every response schema in a
+package, so a copied one would demand slice-5 vectors for all its codes. Copied fixtures, and slice-5 steps
+that call slice-1 operations, check their responses against `urn:agent-bus:contract:envelope:1` instead (the
+copied fixtures therefore differ from slice 1's in those `expect.schema` values; the second mission to merge
+reconciles the copies).
+
 ```
 kitty-specs/slice-5-status-operations-<mid>/
   spec.md plan.md research.md data-model.md quickstart.md (post-restore runbook, live check)
@@ -113,10 +120,12 @@ internal/storage/inspect.go, inspect_test.go, receipts.go, receipts_test.go [WP0
 internal/buildgate/gates_test.go (edge row internal/install -> internal/storage/migrate) [WP06]
 internal/storage/migrations.go, migrations_test.go                          [WP06]
 internal/storage/records.go (rule-name capture), records_rules_test.go      [WP06]
+internal/storage/api.go (two struct fields: Tx.rules, Store.reopenTime)    [WP06]
 internal/storage/store.go (reopen time), digest.go, digest_test.go          [WP07]
 internal/storage/snapshotfile.go, snapshotfile_test.go                      [WP07]
 internal/status/api.go, types.go, types_test.go                             [WP08]
 internal/identity/reset.go, reset_test.go                                   [WP09]
+internal/identity/credentials.go (OperatorID matches only a non-revoked operator credential) [WP09]
 internal/membership/reset.go, reset_test.go, summary.go, summary_test.go    [WP09]
 internal/messaging/pending.go, pending_test.go, reset.go, reset_test.go     [WP10]
 internal/status/{heartbeats,counters,retention,maintain}.go and their _test.go [WP11]
@@ -309,7 +318,7 @@ frozen schema changes (R1-10):
 | Hash, format, generation, last sequence, hat or origin of the decoded store differs from the manifest | `record_corrupt` | `role` `snapshot`, `member` |
 | Manifest hat or origin differs from the root's endpoint | `state_conflict` | `member` `hat` or `origin` |
 | Snapshot format differs from the binary's | `migration_required` | `from_version` |
-| Restore without `--confirm <digest>` | `confirmation_required` | `expected_digest` = SHA-256 of [snapshot sha256, live `store.db` sha256], computed under the held lock |
+| Restore without `--confirm <digest>` | `confirmation_required` | `expected_digest` = lowercase hex SHA-256 of the UTF-8 JSON array `["<manifest sha256>","<live store.db sha256>"]` (no spaces), computed under the held lock |
 | Compaction output's content digest differs | `internal_error` (nothing replaced) | none |
 
 ## Strict decoding without a JSON Schema engine (criterion 3)
@@ -383,6 +392,8 @@ exactly once on both sides of a crash.
 ### Retention rules (FR-09; R1-6, R1-7, R2-9)
 
 "Ended" = `left` or `retired`. Every rule needs `state` `committed` and pairs each receipt with its effect.
+A record is past its age only when now minus its timestamp is strictly greater than the age: at exactly the
+age it is kept; one millisecond later it is deleted.
 
 | Rule (FR-09 kind) | Deletes | Eligible when | Age |
 |---|---|---|---|
@@ -419,11 +430,12 @@ The candidate transaction (`api.Reset`, rule `restore` on every record it writes
    epoch as revocation of every credential in the restored store. Any bearer minted after the snapshot is
    unknown to it anyway. Effect: every pre-restore bearer is `unauthenticated` (base, operator) or refused
    (session), and no registration key registers. A stored epoch member is listed for 5b.
-2. **Sessions.** Every non-terminal session is retired (`membership.RetireAll`, the same transition as
-   `identity.revoke` for an agent), stalling held claims.
-3. **Work.** Every open obligation's delivery is stalled (`messaging.StallOpenWork`) through legal
+2. **Work.** Every open obligation's delivery is stalled (`messaging.StallOpenWork`) through legal
    transitions and raises `delivery_stalled`; with no live lead the alerts are kept and published to the next
    lead session (slice-1 rule). Nothing is offered again.
+3. **Sessions.** Every non-terminal session is retired (`membership.RetireAll`, the same transition as
+   `identity.revoke` for an agent). The order (credentials, work, sessions, operator) is binding: stalling
+   work before retiring sessions records every open delivery under rule `restore`, not `holder_gone`.
 4. **Operator.** A fresh operator credential is minted (`identity.MintOperator`); its secret goes only to
    `operator.bearer` (steps 5 and 7 above).
 
@@ -450,7 +462,7 @@ re-assigns; each agent discards pre-restore attempts (`--discard`).
 | storage | 2,022 (incl. seam) | WP06 150, WP07 90, WP14 `snapshot_read.go` 40 | ~2,302 | 2,600 | ~298 |
 | status | 280 | WP08 70, WP11 340, WP12 300 | ~990 | 1,600 | ~610 |
 | api | 1,257 | WP13 165 (WP15 adds nothing to api) | ~1,422 | 1,500 | **~78** |
-| cli | 3,655 (incl. seam wiring) | WP16 40 (itemized below) | **3,695** | 3,700 | **5** |
+| cli | 3,655 (incl. seam wiring) | WP16 38 (itemized below) | **3,693** | 3,700 | **7** |
 | install | 673 | WP14 260, WP15 120 | ~1,053 | 5,200 | large |
 | platform | 910 | WP05 80 | ~990 | 1,140 | ~150 |
 | identity | 578 | WP09 60 | 638 | 1,700 | large |
@@ -459,15 +471,15 @@ re-assigns; each agent discards pre-restore attempts (`--discard`).
 | manager | 491 | WP13 6 | 497 | 700 | 203 |
 | contract | 1,087 | 0 | 1,087 | 1,100 | 13 |
 
-**cli (D-3, ruling: plan against 3,700; cli is a budget SHARED with slice 2).** Exact WP16 budget, 40 lines:
+**cli (D-3, ruling: plan against 3,700; cli is a budget SHARED with slice 2).** Exact WP16 budget, 38 lines:
 
 | File | Change | Lines |
 |---|---|---|
 | `internal/cli/commands.go` | four new `define` rows (`controller.status`, `controller.snapshot`, `controller.restore`, `controller.compact`); the `controller.migrate` row's specs gain `[plan] [journal]` in place | +4 |
 | `internal/cli/render.go` | `LocalHandlers` gains `restore` and `compact` Handler parameters on its existing signature line and two map entries (+2); the migrate slot becomes a Handler, so its 3-line closure becomes one entry (−2) | 0 |
 | `internal/cli/client.go` | recursive required-member result shapes: `controller.status` (+24), `controller.snapshot` with its nested manifest (+8) | +32 |
-| `cmd/agent-bus/dispatch.go` | two new `LocalHandlers` arguments (restore with its `api.Reset` adapter, compact) and the migrate argument wrapped as `install.ControllerMigrate(api.Migrate)` | +4 |
-| **Total** | 3,655 + 40 | **3,695** |
+| `cmd/agent-bus/dispatch.go` | two new `LocalHandlers` arguments, `install.ControllerRestore(api.Families(), api.Reset)` and `install.ControllerCompact(api.Families())` (+2); the migrate argument wrapped as `install.ControllerMigrate(api.Migrate)` in place (0). `api.Reset` passes directly because WP13 and WP14 declare `ResetInput`/`ResetResult` as identical aliases of unnamed structs | +2 |
+| **Total** | 3,655 + 38 | **3,693** |
 
 WP16 recounts cli at its claim (slice 2 may have spent some of the shared room). If its change would take cli
 over 3,700 at any point, WP16 STOPS and reports the count to the lead; it does not shorten unrelated code,
@@ -537,9 +549,11 @@ Each difference between the draft's provisional seam reading and the merged code
 | S-4 | an open-under-held-lock form might exist (OP-7) | none: `storage.Open`, `Create`, `OpenBolt` and `WithMigrationStore` each take the root lock | WP07's `OpenPinned` opens a named file without the root lock; restore and compact hold `LockRoot` |
 | S-5 | `internal/install -> internal/storage/migrate` might be added by the seam | not added; `internal/api -> internal/storage/migrate` was | WP06 owns `buildgate/gates_test.go` and adds the one install edge row; WP13 needs no edge row |
 | S-6 | naming constants reusable by `snapshot_read.go` | names are built inline (`store-f%d-g%d-%s.db`, `.manifest.json`); `existingManifest` unexported | WP14 repeats the literals with a drift test (OP-8) |
-| S-7 | sizes at 860db905 (storage 1,189 + ~300; platform 520; api 1,296; cli 3,650) | measured at 8df45d9f: storage 2,022, platform 910, api 1,257, cli 3,655, install 673 | size table rebuilt; all components fit; cli 3,695 of 3,700 |
+| S-7 | sizes at 860db905 (storage 1,189 + ~300; platform 520; api 1,296; cli 3,650) | measured at 8df45d9f: storage 2,022, platform 910, api 1,257, cli 3,655, install 673 | size table rebuilt; all components fit; cli 3,693 of 3,700 |
 | S-8 | `controller.migrate` contract new in slice 5 | the seam added `schemas/cli/controller.migrate.response.schema.json`, a surfaces row and two frozen vectors to slice-1 | slice 5's extended response schema lives in `slice-5-contracts` (WP03); the seam's frozen vectors must still pass (WP16 acceptance) |
 | S-9 | `storage.CurrentFormat` | is 1 on main (slice 2 raises it to 2) | restore refuses any snapshot format other than the binary's (`migration_required`), whatever the number |
+| S-10 | a synthetic step registered in a test binary can be planned, applied and journaled through the exported API | `Migrate` refuses a target above `storage.CurrentFormat` (1), and a registered production step makes `Validate()` fail for that test binary; only the seam's own package tests reach its unexported registry | WP15 tests the plan logic through an unexported helper taking the binary format, registers one test-only step and expects `unchanged`, uses a fake run for the step report, and seeds journal rows with the test-only stopped-store writer. The end-to-end apply with a real step is slice 5b (already deferred: the migration vectors need a real step) |
+| S-11 | `cmd/agent-bus` adapts `api.Reset` to install's parameter type | `cmd/agent-bus` may not import `internal/storage`; install may not import api | WP13 and WP14 both declare `ResetInput`/`ResetResult` as aliases of the same unnamed structs, so `api.Reset` is assignable directly; dispatch costs +2 cli lines, not +4 |
 
 ## Shared contract files (lead rulings 21:38Z, 21:39Z, and the state-machines coordination)
 
@@ -588,7 +602,7 @@ Common acceptance for every product WP: `go build ./...`, `go vet ./...`, its ow
 | WP04 | Retention vectors; **full contracts gate**; the package inside every gate (ruling 21:39Z) | `vectors/retention.json`, `internal/contracttest/gates/frozen_ids_test.go`, `internal/contracttest/gates/testdata/frozen-vector-ids.txt` (append slice-5 ids); sanctioned edit: `.github/workflows/ci.yml` (validate step and vectorgate selection for the new package) | `go run ./cmd/contract-test validate docs/design/slice-5-contracts` exits 0; the frozen-id test covers slice-5 ids and fails when a slice-5 vector and its index row are removed together; `go test ./internal/contracttest/gates/...` | docs | WP02, WP03 |
 | WP05 | platform logger | `internal/platform/log.go`, `log_test.go` | lines validate; unregistered values replaced; no secret marker | 80 | WP04 |
 | WP06 | storage reads: inspection, receipts, migrations, rule capture; the `internal/install -> internal/storage/migrate` edge row | as listed | page two of `messaging/messages`; retry_keys and indexes counted only; nullable `finished_at`; stored row and view each validate; `Rules()` lists a rule applied at authorization | 150 | WP04 |
-| WP07 | storage reopen time, content digest, pinned open, compact | as listed | pinned hash equals opened bytes; compact of a file with freed pages strictly smaller, digest equal | 90 | WP04 |
+| WP07 | storage reopen time, content digest, pinned open, compact | as listed | pinned hash equals opened bytes; compact of a file with freed pages strictly smaller, digest equal | 90 | WP04, WP06 (`Store.reopenTime` field) |
 | WP08 | status declarations | `internal/status/{api,types}.go`, `types_test.go` | builds; type tests | 70 | WP05, WP06 |
 | WP09 | identity `ResetAll`, `MintOperator`; membership `RetireAll`, summary, ended list, scope | as listed | every credential kind and key revoked; held claims stalled; `left` counted | 60 + 70 | WP04 |
 | WP10 | messaging pending groups, `StallOpenWork` | as listed | threshold ±1 s, any handover state; legal lease-then-stall; same ids and effect keys kept | 90 | WP04 |
@@ -596,14 +610,14 @@ Common acceptance for every product WP: `go build ./...`, `go vet ./...`, its ow
 | WP12 | status `controller.status` and page | as listed | result matches the schema; every family through its read; no secret, body or path | 300 | WP08, WP11 |
 | WP13 | api routes, `Outside`, snapshot, page, observe, logging, maintenance start, `Reset` composition; manager `Observe` | as listed | 401 and 403 before rendering; snapshot with a concurrent writer; failed publication; logs for malformed, transport, panic; healthy, blocked, failing sweeps; `Reset` on a populated store | 165 + 6 | WP05, WP09, WP10, WP12 |
 | WP14 | install `controller restore` and `controller compact`; `SnapshotFiles` and `ReadManifest` in the new `internal/storage/migrate/snapshot_read.go` (**extra Codex astra review**) | as listed | `SnapshotFiles` names exactly what a real `Snapshot` published; a snapshot without its manifest is refused; each refusal leaves `store.db` unchanged; each manifest mismatch; interrupt at each publication step then re-run; start racing restore is `busy`; operator file never printed | 260 | WP06, WP07 (Reset via a fake) |
-| WP15 | `controller migrate` plan and journal, wrapping the seam's `api.Migrate` (whose Result already reports each step's generations); no edit of `internal/api/migrate.go` is needed | as listed | synthetic step in the test binary: plan, report, journal | 120 | WP06 |
-| WP16 | cli rows, recursive shapes, handler slots; cmd wiring incl. `api.Reset` adapter and `install.ControllerMigrate(api.Migrate)` | as listed | a snapshot result missing a nested `sha256` is `response_invalid`; the seam's migrate vectors still pass; cli ≤ 3,700 (stop and report if not) | 40 (exact, above) | WP13, WP14, WP15 |
+| WP15 | `controller migrate` plan and journal, wrapping the seam's `api.Migrate` (whose Result already reports each step's generations); no edit of `internal/api/migrate.go` is needed | as listed | plan logic over a given binary format and step list; a registered test-only step at the binary format gives `unchanged`; the run path's step report through a fake run; the journal read of seeded rows (S-10) | 120 | WP06 |
+| WP16 | cli rows, recursive shapes, handler slots; cmd wiring incl. `api.Reset` (direct, via identical aliases) and `install.ControllerMigrate(api.Migrate)` | as listed | a snapshot result missing a nested `sha256` is `response_invalid`; the seam's migrate vectors still pass; cli ≤ 3,700 (stop and report if not) | 38 (exact, above) | WP13, WP14, WP15 |
 | WP17 | harness actions: counter wait, aged `store_write`, snapshot and file inspection, log capture | as listed | `go test ./internal/contracttest/...` | test | WP04 |
 | WP18 | rehearsals and OI-56 | as listed | build `$RUNNER_TEMP/agent-bus$EXE`; `go test ./internal/e2e/...`; vectorgate `--require-zero-gaps` on slice 5 | test | WP16, WP17 |
 | WP19 | CI, runbooks, report | as listed | the slice-1 full-suite gate stays Linux-only (existing pattern, `cl-install` needs `loosen_config_dir`); slice-5 vectors and the restore rehearsals run on all three OSes with a per-runner executable suffix; live-check dry run with both guards | fixes within gates | WP01-WP18 |
 
-Waves (each builds on merged predecessors): 1: WP01. 2: WP02, WP03. 3: WP04. 4: WP05, WP06, WP07, WP09,
-WP10, WP17. 5: WP08, WP15. 6: WP11, WP14. 7: WP12. 8: WP13. 9: WP16. 10: WP18. 11: WP19.
+Waves (each builds on merged predecessors): 1: WP01. 2: WP02, WP03. 3: WP04. 4: WP05, WP06, WP09, WP10,
+WP17. 5: WP07, WP08, WP15. 6: WP11, WP14. 7: WP12. 8: WP13. 9: WP16. 10: WP18. 11: WP19.
 
 ## Workflow-rule check
 
@@ -614,7 +628,7 @@ WP10, WP17. 5: WP08, WP15. 6: WP11, WP14. 7: WP12. 8: WP13. 9: WP16. 10: WP18. 1
    the seam package (ruling 21:37Z), not an edit of a seam file.
 3. Never rebase a lane; merge the mission branch into the lane instead.
 4. Owned files are disjoint and literal; every existing file slice 5 edits has exactly one owner
-   (`storage/{records,store}.go`, `status/api.go`, `api/{wire,run,pipeline,routes,server}.go`,
+   (`storage/{api,records,store}.go`, `status/api.go`, `api/{wire,run,pipeline,routes,server}.go`,
    `api/routes_test.go`, `api/op/op.go`, `manager/{api,sweeper}.go`, `buildgate/gates_test.go` (WP06),
    `cli/{commands,client,render}.go`, `cli/{render,grammar}_test.go`, `cmd/agent-bus/dispatch.go`,
    `shapetest/shapetest.go`, `contracttest/gates/frozen_ids_test.go` and the frozen-id list (WP04)); the
