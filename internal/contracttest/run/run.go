@@ -24,6 +24,10 @@ type Options struct {
 }
 
 func Run(ctx context.Context, pkg *model.Package, opts Options) Report {
+	return runWithRegistry(ctx, pkg, opts, defaultRegistry())
+}
+
+func runWithRegistry(ctx context.Context, pkg *model.Package, opts Options, reg *registry) Report {
 	mode := NoTarget
 	switch {
 	case opts.CLI != "":
@@ -44,7 +48,7 @@ func Run(ctx context.Context, pkg *model.Package, opts Options) Report {
 			if len(opts.Only) != 0 && !slices.Contains(opts.Only, v.ID) {
 				continue
 			}
-			outcome, reason := runVector(ctx, pkg, suite, v, i, opts, mode, schemas)
+			outcome, reason := runVector(ctx, pkg, suite, v, i, opts, mode, schemas, reg)
 			switch outcome {
 			case "pending":
 				report.Pending++
@@ -60,7 +64,7 @@ func Run(ctx context.Context, pkg *model.Package, opts Options) Report {
 	return report
 }
 
-func runVector(ctx context.Context, pkg *model.Package, suite *model.Suite, v *model.Vector, index int, opts Options, mode Mode, schemas schemaCheck) (outcome, reason string) {
+func runVector(ctx context.Context, pkg *model.Package, suite *model.Suite, v *model.Vector, index int, opts Options, mode Mode, schemas schemaCheck, reg *registry) (outcome, reason string) {
 	if mode == NoTarget {
 		return "pending", "no-target"
 	}
@@ -72,7 +76,7 @@ func runVector(ctx context.Context, pkg *model.Package, suite *model.Suite, v *m
 	if !ok {
 		return "failed", "fixture chain unresolved"
 	}
-	if reason, pending := Preflight(chain, v, mode, runtime.GOOS); pending {
+	if reason, pending := preflightWith(reg, chain, v, mode, runtime.GOOS); pending {
 		return "pending", reason
 	}
 
@@ -105,27 +109,55 @@ func runVector(ctx context.Context, pkg *model.Package, suite *model.Suite, v *m
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	x := &executor{
-		ctx: ctx, cancel: cancel, tmp: tmp, workspace: workspace, cli: opts.CLI, schemas: schemas,
+		ctx: ctx, cancel: cancel, tmp: tmp, workspace: workspace, cli: opts.CLI, schemas: schemas, reg: reg,
 		groups: make(map[string]*backgroundGroup), heartbeats: make(map[string]heartbeat),
 	}
+	x.vars.done = ctx.Done()
+	var relay func()
+	// Finish background work and part teardown while the workspace is still open.
+	defer func() {
+		if outcome == "passed" {
+			// Background steps may still need live heartbeats.
+			x.background.Wait()
+		} else {
+			cancel()
+		}
+		x.stopHeartbeats()
+		x.background.Wait()
+		if x.backgroundErr != nil {
+			outcome, reason = "failed", x.backgroundErr.Error()
+		} else if outcome == "passed" && ctx.Err() != nil {
+			outcome, reason = "failed", "execution canceled"
+		}
+		cleanupFailed := false
+		for _, cleanup := range slices.Backward(x.takeCleanups()) {
+			if cleanup() != nil {
+				cleanupFailed = true
+			}
+		}
+		if relay != nil {
+			if err := x.stopServer(); err != nil && outcome == "passed" {
+				outcome, reason = "failed", err.Error()
+			}
+			x.closeHTTP()
+			relay()
+		}
+		if cleanupFailed && outcome == "passed" {
+			outcome, reason = "failed", "part cleanup failed"
+		}
+		reason = x.vars.redact(reason)
+	}()
+
 	if x.cli != "" {
 		x.cli, err = filepath.Abs(x.cli)
 		if err != nil {
 			return "failed", "cannot resolve CLI path"
 		}
 	}
-	relay, err := x.setupTarget(opts)
+	relay, err = x.setupTarget(opts)
 	if err != nil {
 		return "failed", err.Error()
 	}
-	defer relay()
-	defer x.closeHTTP()
-	defer func() {
-		if err := x.stopServer(); err != nil && outcome == "passed" {
-			outcome, reason = "failed", x.vars.redact(err.Error())
-		}
-	}()
-
 	for _, fixture := range chain {
 		fixtureCtx := context.WithValue(ctx, labelScopeKey{}, fixture.Name)
 		err = x.runSteps(fixtureCtx, fixture.Steps, nil, "fixture "+fixture.Name+" ")
@@ -136,22 +168,8 @@ func runVector(ctx context.Context, pkg *model.Package, suite *model.Suite, v *m
 	if err == nil {
 		err = x.runSteps(ctx, v.Steps, nil, pointer)
 	}
-	if err == nil {
-		// Background steps are part of execution and may need live heartbeats.
-		x.background.Wait()
-	} else {
-		cancel()
-	}
-	x.stopHeartbeats()
-	x.background.Wait()
-	if x.backgroundErr != nil {
-		err = x.backgroundErr
-	}
-	if err == nil && ctx.Err() != nil {
-		err = errors.New("execution canceled")
-	}
 	if err != nil {
-		return "failed", x.vars.redact(err.Error())
+		return "failed", err.Error()
 	}
 	return "passed", ""
 }
@@ -165,6 +183,13 @@ type executor struct {
 	vars      variables
 	clock     harnessClock
 	labels    labels
+
+	reg       *registry
+	partsMu   sync.Mutex
+	partState map[string]func() any
+
+	cleanupMu sync.Mutex
+	cleanups  []func() error
 
 	schemas    schemaCheck
 	httpMu     sync.Mutex
@@ -183,6 +208,45 @@ type executor struct {
 	heartbeatClosed bool
 }
 
+func (x *executor) actionRegistry() *registry {
+	if x.reg == nil {
+		return defaultRegistry()
+	}
+	return x.reg
+}
+
+func (x *executor) state(key string, init func() any) any {
+	x.partsMu.Lock()
+	if x.partState == nil {
+		x.partState = make(map[string]func() any)
+	}
+	value := x.partState[key]
+	if value == nil {
+		value = sync.OnceValue(init)
+		x.partState[key] = value
+	}
+	x.partsMu.Unlock()
+	return value()
+}
+
+func (x *executor) cleanup(fn func() error) {
+	x.cleanupMu.Lock()
+	defer x.cleanupMu.Unlock()
+	x.cleanups = append(x.cleanups, fn)
+}
+
+func (x *executor) takeCleanups() []func() error {
+	x.cleanupMu.Lock()
+	defer x.cleanupMu.Unlock()
+	cleanups := x.cleanups
+	x.cleanups = nil
+	return cleanups
+}
+
+func (x *executor) bindSecret(name string, value any) {
+	x.vars.bindSecret(name, value)
+}
+
 func (x *executor) runSteps(ctx context.Context, steps, originals []model.Step, base string) error {
 	for i, step := range steps {
 		if ctx.Err() != nil {
@@ -199,7 +263,11 @@ func (x *executor) runSteps(ctx context.Context, steps, originals []model.Step, 
 		if i < len(originals) {
 			original = originals[i].Raw
 		}
-		if err := x.runStep(ctx, step, original, pointer); err != nil {
+		err := x.runStep(ctx, step, original, pointer)
+		if ctx.Err() != nil {
+			return errors.New("execution canceled")
+		}
+		if err != nil {
 			return fmt.Errorf("%s: %w", pointer, err)
 		}
 	}
@@ -211,9 +279,10 @@ func (x *executor) runStep(ctx context.Context, step model.Step, original []byte
 	if err != nil {
 		return errors.New("invalid step JSON")
 	}
-	doc, err = match.Substitute(doc, step.Subst, &x.vars)
+	bindings := &stepBindings{vars: &x.vars}
+	doc, err = match.Substitute(doc, step.Subst, bindings)
 	if err != nil {
-		return matcherError(err)
+		return bindings.matcherError(err)
 	}
 	wire, err := json.Marshal(doc)
 	if err != nil || json.Unmarshal(wire, &step) != nil {
@@ -235,26 +304,51 @@ func (x *executor) runStep(ctx context.Context, step model.Step, original []byte
 		if err != nil {
 			return err
 		}
-		result, err = match.MatchHTTP(exp.Expect, response, &x.vars, opts)
+		result, err = match.MatchHTTP(exp.Expect, response, bindings, opts)
 		if err == nil {
 			x.vars.commitSession(result.Bound, response.Body)
 		}
-		return matcherError(err)
+		return bindings.matcherError(err)
 	case step.CLI != nil:
 		response, err := x.runCLI(ctx, step.CLI, step.Label)
 		if err != nil {
 			return err
 		}
-		result, err = match.MatchCLI(exp.Expect, response, &x.vars, opts)
+		result, err = match.MatchCLI(exp.Expect, response, bindings, opts)
 		if err == nil {
 			x.vars.commitSession(result.Bound, response.Stdout)
 		}
-		return matcherError(err)
+		return bindings.matcherError(err)
 	case step.Harness != nil:
-		return x.runHarness(ctx, step.Harness, original, pointer)
-	default:
-		return errors.New("unsupported step")
+		return x.runHarness(ctx, step, original, pointer)
+	case step.Store != nil || step.StoreWrite != nil:
+		if entry, ok := x.actionRegistry().lookup(step.Kind); ok && entry.handler != nil {
+			return entry.handler(ctx, x, step, original, pointer)
+		}
 	}
+	return errors.New("unsupported step")
+}
+
+// The matcher masks lookup errors from arbitrary environments. Keep only
+// the runner's value-free promise diagnostics for the current step.
+type stepBindings struct {
+	vars    *variables
+	failure bindingError
+}
+
+func (b *stepBindings) Lookup(name string) (match.Value, error) {
+	value, err := b.vars.Lookup(name)
+	if failure, ok := err.(bindingError); ok {
+		b.failure = failure
+	}
+	return value, err
+}
+
+func (b *stepBindings) matcherError(err error) error {
+	if err != nil && b.failure != "" {
+		return b.failure
+	}
+	return matcherError(err)
 }
 
 // The matcher can put a member name supplied by the target in its pointer.
