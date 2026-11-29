@@ -130,3 +130,23 @@ affected behaviour, including the security and attach paths.
 - Confirm that read timeouts return `bus_unreachable`, the long-poll margin equals `response_timeout_seconds`, and an already retired session returns `unchanged` before digest comparison.
 - Confirm R-19 returns the read command, R-17 returns `choice_required` with the operator as approver and R-02 uses `not_member`.
 - Confirm that “not held” means still `pending` and that the OI-46 media type check precedes size and authentication.
+
+## Phase-4 contract changes (slice-1-harness)
+
+This section records the slice-1-harness contract changes and freeze-note dispositions with their reasons.
+
+| Item | Change | Location | Reason |
+| --- | --- | --- | --- |
+| C15 | Commit the frozen vector ID list and test for missing or unlisted IDs. The list is test data outside the contract package. | `internal/contracttest/gates/testdata/frozen-vector-ids.txt` | Validation alone accepted a vector removed together with its index row. |
+| C17 | Tighten the envelope schema and check each operation's single success HTTP status (WP07). | `schemas/envelope.schema.json`, `validate` | agent-bus#4 recorded gaps in envelope and HTTP status validation. |
+| Harness arguments | WP04 adds optional `channel_nonce` to `read_attempt` and defines `channel_candidate_assert`. WP08 documents both, including the `absent: true` form. WP04 uses both in `rec-ack-nonce-lost`. | `schemas/vector.schema.json`, `README.md` | Cover the retained-nonce comparison and confirmation-file inspection listed under Harness limits. |
+| N2 | Name `menu.choice` as the only variable exempt from the minted-value check. | `README.md`, Variables | The join-menu command can echo caller-supplied values. |
+| N3 | Document that `fake_provider_assert` checks the most recently started provider. | `README.md`, Harness actions | `cl-install-conversation` checks each provider immediately after starting it. |
+| N5 | Replace the precheck wording in the `cli-join-launch-id-unsupported` note. | `vectors/cli-join.json` | The CLI sends `launch_id` without `launch_proof` and passes through the server's refusal. |
+| OI-57 | Defer the specific retirement reason to the lead (2026-11-29 tasks ruling). The freeze-table row is unchanged. | Freeze table | The local sources give no specific retirement reason. The tracked issue could not be checked offline. |
+
+WP04 strengthens `rec-ack-nonce-lost` in `vectors/cli-recovery.json` (lead approval,
+2026-11-29). `read_attempt` compares the retained nonce. `channel_candidate_assert`
+checks that the candidate file is absent before acknowledgement replay and holds
+the retained nonce with owner-only permissions after replay. These checks cover
+the two harness limits above.
