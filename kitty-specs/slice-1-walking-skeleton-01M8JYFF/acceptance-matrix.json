@@ -56,13 +56,13 @@
     },
     {
       "criterion_id": "FR-006",
-      "description": "Verify FR-006 is satisfied",
+      "description": "Registration keys, registration, revocation and credential hash uniqueness work as stated, including CR-5 (id-register-other-bearer).",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "evidence": "identity vectors incl. id-register-other-bearer (CR-5, freeze.md Phase-4 section); WP04 approved; vectorgate --select all-ci on the integrated build (lane-o 037744b, binary 00c33ee lineage): 210 selected, 210 passed, 0 product failures, 0 harness gaps (docs/reports/slice-1-walking-skeleton/vector-report.md; re-run 2026-11-29); independent harness hand-in: 214 total, 210 passed, 0 failed, 4 ci:false pending",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-11-29T17:06:41.586266+00:00",
+      "notes": "Verified 2026-11-29 before acceptance."
     },
     {
       "criterion_id": "FR-007",
