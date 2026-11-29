@@ -150,7 +150,8 @@ func sendWithDial(ctx context.Context, destination target, req request, dial dia
 	res, err := http.ReadResponse(bufio.NewReader(conn), nil)
 	if err != nil {
 		var networkError net.Error
-		if ctx.Err() == nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.As(err, &networkError) {
+		if ctx.Err() == nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) &&
+			!errors.As(err, &networkError) {
 			result.outcome = invalidReply
 		}
 		return result

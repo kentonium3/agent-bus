@@ -54,7 +54,11 @@ func (c *Client) AttachRejoin(ctx context.Context, conversation string) (Reply, 
 	return c.executeWriteMode(ctx, writeCommand{Request: joinRequest(conversation, nil)}, continuityAttachJoin)
 }
 
-func (c *Client) Acknowledge(ctx context.Context, conversation, intentID, digest string, channelNonce *string) (Reply, error) {
+func (c *Client) Acknowledge(
+	ctx context.Context,
+	conversation, intentID, digest string,
+	channelNonce *string,
+) (Reply, error) {
 	req := Request{Operation: "governance.acknowledge", Conversation: conversation,
 		Body: jsonValue(map[string]any{"schema_version": 1, "intent": intentID, "digest": digest})}
 	w := writeCommand{Request: req}
@@ -66,7 +70,12 @@ func (c *Client) Acknowledge(ctx context.Context, conversation, intentID, digest
 
 type statusSession struct{ ID, State string }
 
-func probeSession(ctx context.Context, dst target, bearer, project, session string, departed bool) (Reply, []statusSession) {
+func probeSession(
+	ctx context.Context,
+	dst target,
+	bearer, project, session string,
+	departed bool,
+) (Reply, []statusSession) {
 	cmd, _ := commandFor("session.status")
 	input := Request{Query: map[string]string{"project": project, "session": session}}
 	if departed {
@@ -146,7 +155,11 @@ func (run *writeRun) staleJoin(ctx context.Context, reply Reply) bool {
 		}
 		for _, s := range sessions {
 			if run.stderr != nil && s.ID == old.Session && (s.State == "idle" || s.State == "working") {
-				fmt.Fprintf(run.stderr, "agent-bus: this conversation still has a live session %s; run agent-bus session leave with the same --conversation before joining another scope.\n", old.Session)
+				fmt.Fprintf(
+					run.stderr,
+					"agent-bus: this conversation still has a live session %s; run agent-bus session leave with the same --conversation before joining another scope.\n",
+					old.Session,
+				)
 				break
 			}
 		}

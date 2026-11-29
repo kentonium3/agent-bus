@@ -258,7 +258,8 @@ func (run *writeRun) promote(reply Reply) error {
 			}
 			p := st.pending(a.Ref)
 			proof, err := readOwnerFile(l.predecessor(a.Ref))
-			if p == nil || !matches(p.Bearer) || st.Base != nil && (err != nil || string(proof) != sha256Hex(jsonValue(st.Base))) {
+			if p == nil || !matches(p.Bearer) ||
+				st.Base != nil && (err != nil || string(proof) != sha256Hex(jsonValue(st.Base))) {
 				return false, invalid
 			}
 			st.Base = &baseEntry{result.Base.ID, result.Agent.ID, p.Bearer}
@@ -270,7 +271,8 @@ func (run *writeRun) promote(reply Reply) error {
 		return err
 	case "session.join", "governance.acknowledge":
 		var result membershipView
-		if json.Unmarshal(reply.Data, &result) != nil || a.Scope.Conversation == nil || !intentID.Pattern.MatchString(result.Intent.ID) {
+		if json.Unmarshal(reply.Data, &result) != nil || a.Scope.Conversation == nil ||
+			!intentID.Pattern.MatchString(result.Intent.ID) {
 			return invalid
 		}
 		conversation := *a.Scope.Conversation
@@ -283,7 +285,8 @@ func (run *writeRun) promote(reply Reply) error {
 				scope != nil && (scope.Project != s.Project || scope.Role != s.Role)) {
 			return invalid
 		}
-		if a.Operation == "governance.acknowledge" && (result.Session == nil || result.Intent.ID != fieldString(body, "intent")) {
+		if a.Operation == "governance.acknowledge" &&
+			(result.Session == nil || result.Intent.ID != fieldString(body, "intent")) {
 			return invalid
 		}
 		err := l.mutateBearers(func(st *bearerStore) (bool, error) {
@@ -301,10 +304,12 @@ func (run *writeRun) promote(reply Reply) error {
 			}
 			ack := a.Operation == "governance.acknowledge"
 			if p != nil && (p.Scope != nil && (p.Scope.Project != s.Project || p.Scope.Role != s.Role) ||
-				p.ReplacesSession != nil && (*p.ReplacesSession != s.ID || run.session.Project != s.Project || run.session.Role != s.Role)) {
+				p.ReplacesSession != nil && (*p.ReplacesSession != s.ID ||
+					run.session.Project != s.Project || run.session.Role != s.Role)) {
 				return false, invalid
 			}
-			if found && current.Session == s.ID && current.Project == s.Project && current.Role == s.Role && (matches(current.Bearer) || ack && p != nil && current.Bearer == p.Bearer) {
+			if found && current.Session == s.ID && current.Project == s.Project && current.Role == s.Role &&
+				(matches(current.Bearer) || ack && p != nil && current.Bearer == p.Bearer) {
 				return !ack && p != nil && st.dropPending(p.Attempt), nil
 			}
 			if p == nil || !ack && !matches(p.Bearer) || found && current != run.session {
@@ -325,7 +330,8 @@ func (run *writeRun) promote(reply Reply) error {
 			if ack {
 				bearer := p.Bearer
 				st.Pending = slices.DeleteFunc(st.Pending, func(old pendingEntry) bool {
-					return old.Bearer == bearer && sameString(old.ConversationRef, &conversation) && sameString(old.Intent, &result.Intent.ID)
+					return old.Bearer == bearer && sameString(old.ConversationRef, &conversation) &&
+						sameString(old.Intent, &result.Intent.ID)
 				})
 				return true, nil
 			}

@@ -28,7 +28,12 @@ type rootEndpoint struct {
 	TrustRootFile string `json:"trust_root_file"`
 }
 
-var endpointPath = &contract.Shape{Kind: contract.String, Pattern: pattern(`^/[^\r\n\x{2028}\x{2029}]*$`).Pattern, HasMaxLen: true, MaxLen: 4096}
+var endpointPath = &contract.Shape{
+	Kind:      contract.String,
+	Pattern:   pattern(`^/[^\r\n\x{2028}\x{2029}]*$`).Pattern,
+	HasMaxLen: true,
+	MaxLen:    4096,
+}
 var endpointShape = versioned(object(required("hat", slugShape), required("origin", originShape),
 	required("listen", addressShape), required("trust_root_file", endpointPath),
 	required("tls_certificate_file", endpointPath), required("tls_private_file", endpointPath)))

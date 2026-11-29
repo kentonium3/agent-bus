@@ -178,7 +178,11 @@ func writeOutput(w io.Writer, data []byte, exit int) int {
 // until controller configure has passed grammar validation.
 func LocalHandlers(configure func() Handler, run func(context.Context, string) error, install Handler) Handlers {
 	return Handlers{
-		"controller.configure": func(ctx context.Context, opts map[string]string, stdin io.Reader) (result contract.Result, err error) {
+		"controller.configure": func(
+			ctx context.Context,
+			opts map[string]string,
+			stdin io.Reader,
+		) (result contract.Result, err error) {
 			defer func() {
 				switch failure := recover(); failure {
 				case nil:

@@ -10,9 +10,17 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 )
 
-func (c *Client) callWithRotation(ctx context.Context, cmd command, input Request, destination target, session *sessionEntry, bearer *string) (Reply, error) {
+func (c *Client) callWithRotation(
+	ctx context.Context,
+	cmd command,
+	input Request,
+	destination target,
+	session *sessionEntry,
+	bearer *string,
+) (Reply, error) {
 	reply, err := callTarget(ctx, cmd, input, destination, *bearer)
-	if _, bound := ctx.Value(sessionBindingKey{}).(sessionBinding); !bound && err == nil && reply.Code == contract.CodeUnauthenticated && session.Session != "" {
+	if _, bound := ctx.Value(sessionBindingKey{}).(sessionBinding); !bound && err == nil &&
+		reply.Code == contract.CodeUnauthenticated && session.Session != "" {
 		st, storeErr := c.local.loadBearers()
 		if storeErr != nil {
 			return reply, nil
@@ -29,7 +37,14 @@ func (c *Client) ReplayAttempt(ctx context.Context, ref string) (Reply, error) {
 	return c.replay(ctx, ref, command{}, false, nil, sessionEntry{})
 }
 
-func (c *Client) replay(ctx context.Context, ref string, expected command, discard bool, stderr io.Writer, rotating sessionEntry) (Reply, error) {
+func (c *Client) replay(
+	ctx context.Context,
+	ref string,
+	expected command,
+	discard bool,
+	stderr io.Writer,
+	rotating sessionEntry,
+) (Reply, error) {
 	if !attemptRef.Pattern.MatchString(ref) {
 		return Reply{}, usage(expected)
 	}
@@ -79,7 +94,10 @@ func (c *Client) replay(ctx context.Context, ref string, expected command, disca
 		return Reply{}, contract.Refuse(contract.CodeInsecureEndpoint)
 	}
 	if !run.matchesMembership() {
-		reply := localReply(a.Operation, contract.Refuse(contract.CodeNotMember).WithData(map[string]string{"reason": "membership_changed"}))
+		reply := localReply(
+			a.Operation,
+			contract.Refuse(contract.CodeNotMember).WithData(map[string]string{"reason": "membership_changed"}),
+		)
 		return withAttempt(reply, cmd, a.Ref, true), c.record(&a, "pending_reconciliation")
 	}
 	if err != nil {
@@ -113,7 +131,8 @@ func verifiedRotation(old sessionEntry, reply Reply) Reply {
 	if reply.Code == contract.CodeOK {
 		var view membershipView
 		_ = json.Unmarshal(reply.Data, &view)
-		if view.Session == nil || view.Session.ID != old.Session || view.Session.Project != old.Project || view.Session.Role != old.Role || view.Intent.State != "joined" {
+		if view.Session == nil || view.Session.ID != old.Session || view.Session.Project != old.Project ||
+			view.Session.Role != old.Role || view.Intent.State != "joined" {
 			return localReply(reply.Operation, contract.Refuse(contract.CodeOutcomeUnknown))
 		}
 	}
@@ -141,7 +160,11 @@ func (c *Client) Recover(ctx context.Context, conversation string) (Reply, error
 	return reply, err
 }
 
-func (c *Client) replayRotation(ctx context.Context, old sessionEntry, pending []pendingEntry) (Reply, sessionEntry, error) {
+func (c *Client) replayRotation(
+	ctx context.Context,
+	old sessionEntry,
+	pending []pendingEntry,
+) (Reply, sessionEntry, error) {
 	for _, p := range pending {
 		if p.Kind != "session" || old.Session == "" ||
 			!sameString(p.ConversationRef, &old.ConversationRef) || !sameString(p.ReplacesSession, &old.Session) {

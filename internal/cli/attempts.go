@@ -224,7 +224,13 @@ type writeRun struct {
 	recoveredJoin bool
 }
 
-func (c *Client) writeTarget(ctx context.Context, cmd command, root *string, conversation string, stderr io.Writer) (writeRun, Config, error) {
+func (c *Client) writeTarget(
+	ctx context.Context,
+	cmd command,
+	root *string,
+	conversation string,
+	stderr io.Writer,
+) (writeRun, Config, error) {
 	run := writeRun{client: c, cmd: cmd, stderr: stderr}
 	if cmd.bearer == sessionOrOperatorBearer {
 		cmd.bearer = operatorBearer
@@ -302,7 +308,8 @@ func (c *Client) executeWriteMode(ctx context.Context, w writeCommand, mode atta
 	if ref, ok := w.Options["attempt"]; ok {
 		return c.replay(ctx, ref, cmd, w.Options["discard"] != "", w.Stderr, sessionEntry{})
 	}
-	if _, hasConversation := w.Options["conversation"]; w.Options["discard"] != "" || hasConversation && req.Conversation == "" {
+	if _, hasConversation := w.Options["conversation"]; w.Options["discard"] != "" ||
+		hasConversation && req.Conversation == "" {
 		return Reply{}, usage(cmd)
 	}
 	if cmd.operation == "session.remove" && w.Options["confirm"] == "" && w.Options["dry-run"] == "" {
@@ -440,7 +447,11 @@ func (run *writeRun) finish(reply Reply, sent, replay bool) (Reply, error) {
 		_ = run.client.record(a, state)
 		return withAttempt(reply, run.cmd, a.Ref, false), nil
 	}
-	if err := run.client.local.settle(a.Ref, reply.Code != contract.CodeOK || run.recoveredJoin || a.Operation == "governance.acknowledge", run.recoveredJoin); err != nil && reply.Status == "ok" {
+	if err := run.client.local.settle(
+		a.Ref,
+		reply.Code != contract.CodeOK || run.recoveredJoin || a.Operation == "governance.acknowledge",
+		run.recoveredJoin,
+	); err != nil && reply.Status == "ok" {
 		return withAttempt(localReply(a.Operation, contract.Refuse(contract.CodeOutcomeUnknown)), run.cmd, a.Ref, false), nil
 	}
 	if reply.Code == contract.CodeOK && !run.recoveredJoin {
@@ -466,7 +477,13 @@ func optionalString(value string) *string {
 
 func localReply(op string, refusal *contract.Refusal) Reply {
 	raw := contract.RefusalEnvelope(op, refusal)
-	return Reply{Operation: op, Code: refusal.Code, Status: contract.Status(refusal.Code), Raw: raw, Data: jsonValue(refusal.Data)}
+	return Reply{
+		Operation: op,
+		Code:      refusal.Code,
+		Status:    contract.Status(refusal.Code),
+		Raw:       raw,
+		Data:      jsonValue(refusal.Data),
+	}
 }
 
 func withAttempt(reply Reply, cmd command, ref string, discard bool) Reply {

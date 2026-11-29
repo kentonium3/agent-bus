@@ -60,7 +60,12 @@ func (c *Client) Call(ctx context.Context, input Request) (Reply, error) {
 	return c.callUnkeyed(ctx, cmd, input, input.Root != "", input.Conversation != "")
 }
 
-func (c *Client) callUnkeyed(ctx context.Context, cmd command, input Request, useRoot, hasConversation bool) (Reply, error) {
+func (c *Client) callUnkeyed(
+	ctx context.Context,
+	cmd command,
+	input Request,
+	useRoot, hasConversation bool,
+) (Reply, error) {
 	var root *string
 	if useRoot {
 		root = &input.Root
@@ -118,11 +123,35 @@ var envelopeShape = versioned(object(
 	required("code", &contract.Shape{Kind: contract.String, Enum: responseCodes}), required("message", envelopeText),
 	required("data", nullable(open())),
 	required("next_step", nullable(object(required("text", envelopeText), required("command", nullable(envelopeText))))),
-	required("warnings", array(object(required("code", &contract.Shape{Kind: contract.String,
-		Enum: []string{"kind_synonym", "no_eligible_candidate", "scope_not_found", "seat_state_changed", "wake_not_observed"}}), required("message", envelopeText)))),
+	required("warnings", array(object(
+		required("code", &contract.Shape{
+			Kind: contract.String,
+			Enum: []string{
+				"kind_synonym",
+				"no_eligible_candidate",
+				"scope_not_found",
+				"seat_state_changed",
+				"wake_not_observed",
+			},
+		}),
+		required("message", envelopeText),
+	))),
 	required("exclusions", &contract.Shape{Kind: contract.Array, HasMaxLen: true}),
-	optional("checks", array(object(required("name", str), required("result", &contract.Shape{Kind: contract.String, Enum: []string{"true", "false", "could_not_check"}}), required("code", nullable(str))))),
-	optional("scope", object(optional("origin", originShape), optional("project", slugShape), optional("session", sessionID), optional("seat", slugShape), optional("root_sha256", hexDigest))),
+	optional("checks", array(object(
+		required("name", str),
+		required("result", &contract.Shape{
+			Kind: contract.String,
+			Enum: []string{"true", "false", "could_not_check"},
+		}),
+		required("code", nullable(str)),
+	))),
+	optional("scope", object(
+		optional("origin", originShape),
+		optional("project", slugShape),
+		optional("session", sessionID),
+		optional("seat", slugShape),
+		optional("root_sha256", hexDigest),
+	)),
 	optional("replayed", boolean), optional("attempt", attemptRef), optional("retry_after_seconds", integer),
 ))
 
@@ -168,7 +197,8 @@ func acceptReply(cmd command, raw transportReply) (Reply, error) {
 	}
 	var decoded decodedReply
 	if err := jsonv2.Unmarshal(raw.body, &decoded); err != nil || decoded.Operation != cmd.operation ||
-		decoded.Replayed != nil && !*decoded.Replayed || decoded.Status != contract.Status(decoded.Code) || decoded.Message != contract.Message(decoded.Code) {
+		decoded.Replayed != nil && !*decoded.Replayed ||
+		decoded.Status != contract.Status(decoded.Code) || decoded.Message != contract.Message(decoded.Code) {
 		return Reply{}, failure
 	}
 	for _, warning := range decoded.Warnings {
@@ -203,14 +233,57 @@ func validResult(operation string, data []byte) bool {
 }
 
 var (
-	intentViewResult     = open(required("id", str), required("state", str), required("scope", nullable(open(required("project", str), required("role", str)))), required("deadline", str), required("launch_id", nullable(str)))
-	sessionViewResult    = open(required("id", str), required("agent", str), required("conversation_ref", str), required("project", str), required("role", str), required("state", str), required("presence", str), required("lease_deadline", str), required("retire_deadline", nullable(str)), required("incarnation", integer), required("seat", nullable(str)), required("last_notified_at", nullable(str)))
-	roleDigestResult     = open(required("role", str), required("digest", str))
-	agentViewResult      = open(required("id", str), required("machine", str), required("provider", str), required("model", str), required("capabilities_declared", array(str)), required("registered_at", str))
-	effectResult         = object(required("kind", str), required("target", str), required("result", str))
-	senderResult         = senderShape()
-	alertResult          = open(required("rule", str), required("delivery", str), required("request", nullable(str)), required("episode", integer))
-	messageHeaderResult  = open(required("id", str), required("sequence", integer), required("conversation", str), required("kind", str), required("sender", senderResult), required("to", array(str)), required("reply_to", nullable(str)), required("outcome", nullable(str)), required("work_ref", nullable(str)), required("alert", nullable(alertResult)), required("created_at", str))
+	intentViewResult = open(
+		required("id", str),
+		required("state", str),
+		required("scope", nullable(open(required("project", str), required("role", str)))),
+		required("deadline", str),
+		required("launch_id", nullable(str)),
+	)
+	sessionViewResult = open(
+		required("id", str),
+		required("agent", str),
+		required("conversation_ref", str),
+		required("project", str),
+		required("role", str),
+		required("state", str),
+		required("presence", str),
+		required("lease_deadline", str),
+		required("retire_deadline", nullable(str)),
+		required("incarnation", integer),
+		required("seat", nullable(str)),
+		required("last_notified_at", nullable(str)),
+	)
+	roleDigestResult = open(required("role", str), required("digest", str))
+	agentViewResult  = open(
+		required("id", str),
+		required("machine", str),
+		required("provider", str),
+		required("model", str),
+		required("capabilities_declared", array(str)),
+		required("registered_at", str),
+	)
+	effectResult = object(required("kind", str), required("target", str), required("result", str))
+	senderResult = senderShape()
+	alertResult  = open(
+		required("rule", str),
+		required("delivery", str),
+		required("request", nullable(str)),
+		required("episode", integer),
+	)
+	messageHeaderResult = open(
+		required("id", str),
+		required("sequence", integer),
+		required("conversation", str),
+		required("kind", str),
+		required("sender", senderResult),
+		required("to", array(str)),
+		required("reply_to", nullable(str)),
+		required("outcome", nullable(str)),
+		required("work_ref", nullable(str)),
+		required("alert", nullable(alertResult)),
+		required("created_at", str),
+	)
 	deliveryDetailResult = open(
 		required("id", str), required("message", str), required("recipient", str),
 		required("consumption", str), required("handover", str), required("claim_epoch", integer),
@@ -218,18 +291,80 @@ var (
 		required("external_effect", nullable(str)), required("updated_at", str),
 		optional("evidence", array(open(required("kind", str)))),
 	)
-	deliveryViewResult    = open(required("id", str), required("consumption", str), required("handover", str))
-	messageViewResult     = open(required("id", str), required("sequence", integer), required("conversation", str), required("kind", str), required("sender", senderResult), required("to", array(str)), required("subject", nullable(str)), required("body", str), required("reply_to", nullable(str)), required("outcome", nullable(str)), required("work_ref", nullable(str)), required("alert", nullable(alertResult)), required("created_at", str))
-	readinessViewResult   = open(required("value", str), required("observed_at", str), required("received_at", str), required("fresh", boolean))
-	candidateResult       = open(required("session", str), required("agent", agentViewResult), required("state", str), required("lease_deadline", str), required("open_work", integer), required("capacity_available", integer), required("idle_since", nullable(str)), required("readiness", nullable(readinessViewResult)), required("seat", nullable(open(required("id", str), required("state", str)))))
-	exclusionResult       = open(required("session", str), required("reasons", array(str)))
-	availableAgentResult  = open(required("agent", agentViewResult), required("waiting_since", str))
-	choiceResult          = open(required("number", integer), required("label", str), required("command", nullable(str)), required("approver", str))
-	roleEntryResult       = open(required("role", str), required("limit", integer), required("capacity", integer), required("needs_approval", boolean), required("instructions", str), required("grants", array(str)))
-	expiryResult          = open(required("session_lease_seconds", integer), required("heartbeat_seconds", integer), required("retirement_seconds", integer), required("observation_interval_seconds", integer), required("handover_lease_seconds", integer), required("join_intent_seconds", integer), required("launch_join_seconds", integer), required("stall_not_begun_seconds", integer))
-	rolePolicyResult      = open(required("schema_version", integer), required("project", str), required("role", roleEntryResult), required("expiry", expiryResult))
+	deliveryViewResult = open(required("id", str), required("consumption", str), required("handover", str))
+	messageViewResult  = open(
+		required("id", str),
+		required("sequence", integer),
+		required("conversation", str),
+		required("kind", str),
+		required("sender", senderResult),
+		required("to", array(str)),
+		required("subject", nullable(str)),
+		required("body", str),
+		required("reply_to", nullable(str)),
+		required("outcome", nullable(str)),
+		required("work_ref", nullable(str)),
+		required("alert", nullable(alertResult)),
+		required("created_at", str),
+	)
+	readinessViewResult = open(
+		required("value", str),
+		required("observed_at", str),
+		required("received_at", str),
+		required("fresh", boolean),
+	)
+	candidateResult = open(
+		required("session", str),
+		required("agent", agentViewResult),
+		required("state", str),
+		required("lease_deadline", str),
+		required("open_work", integer),
+		required("capacity_available", integer),
+		required("idle_since", nullable(str)),
+		required("readiness", nullable(readinessViewResult)),
+		required("seat", nullable(open(required("id", str), required("state", str)))),
+	)
+	exclusionResult      = open(required("session", str), required("reasons", array(str)))
+	availableAgentResult = open(required("agent", agentViewResult), required("waiting_since", str))
+	choiceResult         = open(
+		required("number", integer),
+		required("label", str),
+		required("command", nullable(str)),
+		required("approver", str),
+	)
+	roleEntryResult = open(
+		required("role", str),
+		required("limit", integer),
+		required("capacity", integer),
+		required("needs_approval", boolean),
+		required("instructions", str),
+		required("grants", array(str)),
+	)
+	expiryResult = open(
+		required("session_lease_seconds", integer),
+		required("heartbeat_seconds", integer),
+		required("retirement_seconds", integer),
+		required("observation_interval_seconds", integer),
+		required("handover_lease_seconds", integer),
+		required("join_intent_seconds", integer),
+		required("launch_join_seconds", integer),
+		required("stall_not_begun_seconds", integer),
+	)
+	rolePolicyResult = open(
+		required("schema_version", integer),
+		required("project", str),
+		required("role", roleEntryResult),
+		required("expiry", expiryResult),
+	)
 	presentedPolicyResult = open(required("digest", str), required("policy", rolePolicyResult))
-	obligationViewResult  = open(required("request", str), required("assignee", str), required("requester", str), required("state", str), required("reply", nullable(str)), required("delivery", deliveryViewResult))
+	obligationViewResult  = open(
+		required("request", str),
+		required("assignee", str),
+		required("requester", str),
+		required("state", str),
+		required("reply", nullable(str)),
+		required("delivery", deliveryViewResult),
+	)
 )
 
 func senderShape() *contract.Shape {
@@ -253,32 +388,156 @@ func senderShape() *contract.Shape {
 }
 
 var resultShapes = map[string][]*contract.Shape{
-	"governance.acknowledge": {open(required("intent", intentViewResult), required("session", sessionViewResult), required("acknowledgement", open(required("digest", str), required("state", str), required("acknowledged_at", str))))},
-	"governance.plan":        {open(required("project", str), required("project_digest", str), required("roles", array(roleDigestResult)), required("expected_revision", integer))},
-	"governance.publish":     {open(required("project", str), required("revision", integer), required("project_digest", str), required("roles", array(roleDigestResult)))},
-	"health.live":            {open(required("process", str))},
-	"health.ready":           {open(required("store", str), required("generation", integer))},
-	"identity.issue":         {open(required("registration", open(required("id", str), required("max_registrations", integer), required("uses", integer), required("expires_at", str), required("status", str))))},
-	"identity.register":      {open(required("agent", agentViewResult), required("base", open(required("id", str), required("audience", open(required("origin", str), required("hat", str))))))},
-	"identity.revoke":        {open(required("agent", str), required("effects", array(effectResult))), open(required("registration", open(required("id", str), required("max_registrations", integer), required("uses", integer), required("expires_at", str), required("status", str))), required("effects", array(effectResult)))},
-	"message.ack":            {open(required("effects", array(effectResult)), required("cursor", integer))},
-	"message.delivery":       {open(required("message", messageHeaderResult), required("deliveries", array(deliveryDetailResult)))},
-	"message.plan":           {open(required("intent", str), required("kind", str), required("command", str), required("scope_kind", str))},
-	"message.read":           {open(required("cursor", integer), required("items", array(open(required("delivery", deliveryViewResult), required("message", messageViewResult)))), required("more", boolean))},
-	"message.reconcile":      {open(required("delivery", deliveryDetailResult))},
-	"message.reply":          {open(required("message", messageViewResult), required("deliveries", array(open(required("id", str), required("recipient", str)))))},
-	"message.send":           {open(required("message", messageViewResult), required("deliveries", array(open(required("id", str), required("recipient", str)))))},
-	"observation.report":     {open(required("observation", open(required("id", str), required("applied", boolean))), required("readiness", nullable(readinessViewResult)))},
-	"project.configure":      {open(required("project", open(required("id", str), required("enabled", boolean)))), open(required("approval", open(required("id", str), required("intent", str), required("state", str))), required("intent", intentViewResult))},
-	"project.roster":         {open(required("observed_at", str), required("revision", integer), required("role", str), required("eligible", array(candidateResult)), required("excluded", array(exclusionResult)), required("available", array(availableAgentResult)))},
-	"session.join":           {open(required("intent", intentViewResult), required("choices", array(choiceResult)), required("policy", nullable(presentedPolicyResult)), required("session", nullable(sessionViewResult)))},
-	"session.leave":          {open(required("session", sessionViewResult), required("effects", array(effectResult)))},
-	"session.refresh":        {open(required("session", sessionViewResult))},
-	"session.remove":         {open(required("session", sessionViewResult), required("effects", array(effectResult)))},
-	"session.status":         {open(required("sessions", array(sessionViewResult)))},
-	"work.assign":            {open(required("message", messageViewResult), required("delivery", open(required("id", str), required("recipient", str))), required("obligation", obligationViewResult), required("effects", array(effectResult)))},
-	"work.begin":             {open(required("delivery", deliveryDetailResult), required("session", sessionViewResult), required("current", nullable(open(required("consumption", str), required("claim_epoch", integer), required("holder", nullable(str))))))},
-	"work.cancel":            {open(required("obligation", obligationViewResult), required("delivery", deliveryDetailResult), required("effects", array(effectResult)))},
-	"work.finish":            {open(required("reply", messageViewResult), required("obligation", obligationViewResult), required("delivery", deliveryViewResult))},
-	"work.read":              {open(required("obligations", array(obligationViewResult)))},
+	"governance.acknowledge": {
+		open(
+			required("intent", intentViewResult),
+			required("session", sessionViewResult),
+			required("acknowledgement", open(required("digest", str), required("state", str), required("acknowledged_at", str))),
+		),
+	},
+	"governance.plan": {
+		open(
+			required("project", str),
+			required("project_digest", str),
+			required("roles", array(roleDigestResult)),
+			required("expected_revision", integer),
+		),
+	},
+	"governance.publish": {
+		open(
+			required("project", str),
+			required("revision", integer),
+			required("project_digest", str),
+			required("roles", array(roleDigestResult)),
+		),
+	},
+	"health.live":  {open(required("process", str))},
+	"health.ready": {open(required("store", str), required("generation", integer))},
+	"identity.issue": {
+		open(required("registration", open(
+			required("id", str),
+			required("max_registrations", integer),
+			required("uses", integer),
+			required("expires_at", str),
+			required("status", str),
+		))),
+	},
+	"identity.register": {
+		open(
+			required("agent", agentViewResult),
+			required("base", open(
+				required("id", str),
+				required("audience", open(required("origin", str), required("hat", str))),
+			)),
+		),
+	},
+	"identity.revoke": {
+		open(required("agent", str), required("effects", array(effectResult))),
+		open(
+			required("registration", open(
+				required("id", str),
+				required("max_registrations", integer),
+				required("uses", integer),
+				required("expires_at", str),
+				required("status", str),
+			)),
+			required("effects", array(effectResult)),
+		),
+	},
+	"message.ack": {open(required("effects", array(effectResult)), required("cursor", integer))},
+	"message.delivery": {
+		open(required("message", messageHeaderResult), required("deliveries", array(deliveryDetailResult))),
+	},
+	"message.plan": {
+		open(required("intent", str), required("kind", str), required("command", str), required("scope_kind", str)),
+	},
+	"message.read": {
+		open(
+			required("cursor", integer),
+			required("items", array(open(required("delivery", deliveryViewResult), required("message", messageViewResult)))),
+			required("more", boolean),
+		),
+	},
+	"message.reconcile": {open(required("delivery", deliveryDetailResult))},
+	"message.reply": {
+		open(
+			required("message", messageViewResult),
+			required("deliveries", array(open(required("id", str), required("recipient", str)))),
+		),
+	},
+	"message.send": {
+		open(
+			required("message", messageViewResult),
+			required("deliveries", array(open(required("id", str), required("recipient", str)))),
+		),
+	},
+	"observation.report": {
+		open(
+			required("observation", open(required("id", str), required("applied", boolean))),
+			required("readiness", nullable(readinessViewResult)),
+		),
+	},
+	"project.configure": {
+		open(required("project", open(required("id", str), required("enabled", boolean)))),
+		open(
+			required("approval", open(required("id", str), required("intent", str), required("state", str))),
+			required("intent", intentViewResult),
+		),
+	},
+	"project.roster": {
+		open(
+			required("observed_at", str),
+			required("revision", integer),
+			required("role", str),
+			required("eligible", array(candidateResult)),
+			required("excluded", array(exclusionResult)),
+			required("available", array(availableAgentResult)),
+		),
+	},
+	"session.join": {
+		open(
+			required("intent", intentViewResult),
+			required("choices", array(choiceResult)),
+			required("policy", nullable(presentedPolicyResult)),
+			required("session", nullable(sessionViewResult)),
+		),
+	},
+	"session.leave":   {open(required("session", sessionViewResult), required("effects", array(effectResult)))},
+	"session.refresh": {open(required("session", sessionViewResult))},
+	"session.remove":  {open(required("session", sessionViewResult), required("effects", array(effectResult)))},
+	"session.status":  {open(required("sessions", array(sessionViewResult)))},
+	"work.assign": {
+		open(
+			required("message", messageViewResult),
+			required("delivery", open(required("id", str), required("recipient", str))),
+			required("obligation", obligationViewResult),
+			required("effects", array(effectResult)),
+		),
+	},
+	"work.begin": {
+		open(
+			required("delivery", deliveryDetailResult),
+			required("session", sessionViewResult),
+			required("current", nullable(open(
+				required("consumption", str),
+				required("claim_epoch", integer),
+				required("holder", nullable(str)),
+			))),
+		),
+	},
+	"work.cancel": {
+		open(
+			required("obligation", obligationViewResult),
+			required("delivery", deliveryDetailResult),
+			required("effects", array(effectResult)),
+		),
+	},
+	"work.finish": {
+		open(
+			required("reply", messageViewResult),
+			required("obligation", obligationViewResult),
+			required("delivery", deliveryViewResult),
+		),
+	},
+	"work.read": {open(required("obligations", array(obligationViewResult)))},
 }

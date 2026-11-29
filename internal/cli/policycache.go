@@ -35,7 +35,16 @@ var cacheExpiryShape = func() *contract.Shape {
 		if member.Name == "heartbeat_seconds" || member.Name == "observation_interval_seconds" {
 			maximum = 3600
 		}
-		members = append(members, required(member.Name, &contract.Shape{Kind: contract.Integer, HasMin: true, Min: 1, HasMax: true, Max: maximum}))
+		members = append(
+			members,
+			required(member.Name, &contract.Shape{
+				Kind:   contract.Integer,
+				HasMin: true,
+				Min:    1,
+				HasMax: true,
+				Max:    maximum,
+			}),
+		)
 	}
 	return open(members...)
 }()
@@ -74,7 +83,8 @@ func (l *Local) writePolicy(conversation string, raw json.RawMessage) error {
 }
 
 func (run *writeRun) cachePolicy(reply Reply) {
-	if run.attempt.Scope.Conversation == nil || run.cmd.bearer != joinBearer && run.cmd.operation != "governance.acknowledge" {
+	if run.attempt.Scope.Conversation == nil ||
+		run.cmd.bearer != joinBearer && run.cmd.operation != "governance.acknowledge" {
 		return
 	}
 	var data struct {
