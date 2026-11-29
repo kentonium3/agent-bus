@@ -121,14 +121,19 @@ func expectedConformance(t *testing.T, pkg *model.Package) map[string]bool {
 	return expected
 }
 
+var stubConformancePasses = map[string]struct{}{
+	"cl-install-tuple": {},
+	"cl-run":           {},
+}
+
 func gradeConformance(report Report, expected map[string]bool, goos string) []string {
 	var findings []string
-	if report.Total != len(expected) || report.Passed+report.Failed+report.Pending != report.Total {
-		findings = append(findings, "report invalid totals")
-	}
+	counts := make(map[string]int)
 	unseen := maps.Clone(expected)
 	for _, row := range report.Results {
+		counts[row.Outcome]++
 		ci, known := expected[row.ID]
+		_, wantPass := stubConformancePasses[row.ID]
 		_, first := unseen[row.ID]
 		delete(unseen, row.ID)
 		problem := ""
@@ -138,7 +143,7 @@ func gradeConformance(report Report, expected map[string]bool, goos string) []st
 		case !first:
 			problem = "duplicate id"
 		case row.ID == "cl-run" && goos == "windows" && row.Outcome == "pending" && row.Reason == "os:windows":
-		case row.ID == "cl-install-tuple" || row.ID == "cl-run":
+		case wantPass:
 			if row.Outcome != "passed" {
 				problem = "expected root fixture pass"
 			}
@@ -151,14 +156,22 @@ func gradeConformance(report Report, expected map[string]bool, goos string) []st
 			default:
 				problem = "expected pending rehearsal"
 			}
-		case row.Outcome == "passed" || row.Outcome == "failed":
+		case row.Outcome == "failed" && row.Reason != "":
 		case goos != "linux" && row.Outcome == "pending" && (row.Reason == "managed-only" || row.Reason == "os:windows"):
 		default:
-			problem = "expected graded CI vector"
+			problem = "expected CI vector failure with a reason"
 		}
 		if problem != "" {
 			findings = append(findings, fmt.Sprintf("%s %s %s (%s)", row.ID, row.Outcome, row.Reason, problem))
 		}
+	}
+	if report.Total != len(expected) || report.Total != len(report.Results) ||
+		report.Passed != counts["passed"] || report.Failed != counts["failed"] || report.Pending != counts["pending"] {
+		findings = append(findings, fmt.Sprintf(
+			"report invalid totals: total=%d passed=%d failed=%d pending=%d, rows=%d passed=%d failed=%d pending=%d, expected vectors=%d",
+			report.Total, report.Passed, report.Failed, report.Pending,
+			len(report.Results), counts["passed"], counts["failed"], counts["pending"], len(expected),
+		))
 	}
 	for id := range unseen {
 		findings = append(findings, id+" missing no report row")
@@ -190,8 +203,8 @@ func TestConformanceFrozenPackage(t *testing.T) {
 
 func TestGradeConformanceControls(t *testing.T) {
 	expected := map[string]bool{"ci-vector": true, "cl-install-tuple": true, "cl-run": true, "rh-power-loss": false}
-	report := Report{Total: len(expected), Passed: 2, Failed: 1, Pending: 1, Results: []VectorResult{
-		{ID: "ci-vector", Outcome: "failed"},
+	report := Report{Total: len(expected), Passed: len(stubConformancePasses), Failed: 1, Pending: 1, Results: []VectorResult{
+		{ID: "ci-vector", Outcome: "failed", Reason: "operation failed"},
 		{ID: "cl-install-tuple", Outcome: "passed"},
 		{ID: "cl-run", Outcome: "passed"},
 		{ID: "rh-power-loss", Outcome: "pending", Reason: "harness:fault_injector"},
@@ -206,7 +219,7 @@ func checkConformanceControls(t *testing.T, report Report, expected map[string]b
 	const rehearsal, root = "rh-power-loss", "cl-run"
 	var ciID string
 	for _, row := range report.Results {
-		if expected[row.ID] && row.ID != "cl-install-tuple" && row.ID != root {
+		if _, wantPass := stubConformancePasses[row.ID]; expected[row.ID] && !wantPass {
 			ciID = row.ID
 			break
 		}
@@ -219,6 +232,8 @@ func checkConformanceControls(t *testing.T, report Report, expected map[string]b
 		{"duplicate", ciID, "duplicate", ""},
 		{"pending-harness", ciID, "pending", "harness:relay"},
 		{"pending-platform", ciID, "pending", "os:windows"},
+		{"unexpected-pass", ciID, "passed", ""},
+		{"empty-failure-reason", ciID, "failed", ""},
 		{"rehearsal-failed", rehearsal, "failed", ""},
 		{"root-failed", root, "failed", ""},
 	} {
@@ -235,15 +250,30 @@ func checkConformanceControls(t *testing.T, report Report, expected map[string]b
 			case "duplicate":
 				broken.Results = append(broken.Results, broken.Results[i])
 			default:
+				count := map[string]*int{"passed": &broken.Passed, "failed": &broken.Failed, "pending": &broken.Pending}
+				*count[broken.Results[i].Outcome]--
+				*count[tc.outcome]++
 				broken.Results[i].Outcome, broken.Results[i].Reason = tc.outcome, tc.reason
 			}
 			findings := gradeConformance(broken, expected, "linux")
-			if len(findings) != 1 || !strings.HasPrefix(findings[0], tc.id+" ") {
-				t.Fatalf("expected one finding for %s, got %d", tc.id, len(findings))
+			for _, finding := range findings {
+				if strings.HasPrefix(finding, tc.id+" ") {
+					t.Log(finding)
+					return
+				}
 			}
-			t.Log(findings[0])
+			t.Fatalf("expected a finding for %s, got %v", tc.id, findings)
 		})
 	}
+	t.Run("counter-swap", func(t *testing.T) {
+		broken := report
+		broken.Passed++
+		broken.Failed--
+		findings := gradeConformance(broken, expected, "linux")
+		if len(findings) != 1 || !strings.HasPrefix(findings[0], "report invalid totals") {
+			t.Fatalf("expected one report totals finding, got %v", findings)
+		}
+	})
 }
 
 func twoPartPackage() string {

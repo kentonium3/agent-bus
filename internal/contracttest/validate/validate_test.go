@@ -120,6 +120,32 @@ func TestVariableReferences(t *testing.T) {
 	requireFinding(t, validateDir(dir, Options{}), "8", "/steps/2/harness/args/not_contains_vars/0", "variable used before it is defined")
 }
 
+func TestHarnessNonceVariableReferences(t *testing.T) {
+	for _, tc := range []struct {
+		name, action, args, field, undefined string
+	}{
+		{"read attempt before binding", "read_attempt", `"actor":"worker","into":"attempt","channel_nonce":"launch.nonce"`, "channel_nonce", "attempt"},
+		{"read attempt with empty into", "read_attempt", `"actor":"worker","into":"","channel_nonce":"launch.nonce"`, "channel_nonce", "undefined"},
+		{"channel candidate", "channel_candidate_assert", `"actor":"worker","conversation":"example","nonce":"launch.nonce"`, "nonce", "undefined"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := copyBase(t)
+			const fixture = "vectors/fixtures/root.json"
+			writeTestFile(t, dir, fixture, fmt.Sprintf(`{"fixture":"root","steps":[
+				{"harness":{"action":"fake_provider","args":{"into":"launch"}}},
+				{"harness":{"action":"channel_candidate_assert","args":{"actor":"worker","conversation":"example","absent":true}}},
+				{"harness":{"action":%q,"args":{%s}}},
+				{"harness":{"action":"set_time","args":{"into":"example.time"}}}
+			]}`, tc.action, tc.args))
+			if report := validateDir(dir, Options{}); len(report.Errors) != 0 {
+				t.Fatalf("expected all variables to resolve: %v", report.Errors)
+			}
+			replaceIn(t, dir, fixture, `"launch.nonce"`, fmt.Sprintf("%q", tc.undefined))
+			requireFinding(t, validateDir(dir, Options{}), "8", "/steps/2/harness/args/"+tc.field, "variable used before it is defined")
+		})
+	}
+}
+
 func TestCoverageCLIPairing(t *testing.T) {
 	dir := copyBase(t)
 	cliFile := "schemas/cli.schema.json"
