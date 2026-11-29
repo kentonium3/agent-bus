@@ -22,18 +22,15 @@ func TestPreflight(t *testing.T) {
 		name, fixture, vector, goos, reason string
 		mode                                Mode
 	}{
-		{"no target first", `[{"harness":{"action":"server_start"}}]`, `[{"store":{}}]`, "linux", "no-target", NoTarget},
-		{"nested", `[]`, `[{"harness":{"action":"background","args":{"steps":[{"harness":{"action":"schedule","args":{"steps":[{"harness":{"action":"relay"}}]}}}]}}}]`, "linux", "harness:relay", Managed},
-		{"store write", `[]`, `[{"store_write":{}}]`, "linux", "store", Managed},
+		{"no target first", `[{"harness":{"action":"server_start"}}]`, `[{"harness":{"action":"reboot_client"}}]`, "linux", "no-target", NoTarget},
+		{"nested", `[]`, `[{"harness":{"action":"background","args":{"steps":[{"harness":{"action":"schedule","args":{"steps":[{"harness":{"action":"rule_sweep_hold"}},{"harness":{"action":"fault_injector"}}]}}}]}}}]`, "linux", "harness:rule_sweep_hold", Managed},
 		{"signal windows", `[]`, `[{"cli":{"signal":{"name":"SIGINT","after_seconds":0}}}]`, "windows", "os:windows", Managed},
 		{"signal linux", `[]`, `[{"cli":{"signal":{"name":"SIGINT","after_seconds":0}}}]`, "linux", "", Managed},
-		{"relay signal", `[]`, `[{"cli":{"signal":{"name":"SIGINT","on":"relay_reply"}}}]`, "windows", "harness:relay", Managed},
 		{"file mode", `[]`, `[{"harness":{"action":"write_file","args":{"mode":"0600"}}}]`, "windows", "os:windows", Managed},
 		{"managed only", `[{"harness":{"action":"server_start"}}]`, `[]`, "linux", "managed-only", External},
-		{"first ordered", `[{"harness":{"action":"proxy_start"}},{"store":{}}]`, `[{"store_write":{}}]`, "linux", "harness:proxy_start", Managed},
-		{"programs", `[]`, `[{"harness":{"action":"write_cli_state","args":{"programs":"fake"}}}]`, "linux", "harness:fake_provider", Managed},
-		{"launch", `[]`, `[{"harness":{"action":"on_launch","args":{"steps":[{"store":{}}]}}}]`, "linux", "harness:on_launch", Managed},
-		{"unknown fails at execution", `[]`, `[{"harness":{"action":"unknown"}}]`, "linux", "", Managed},
+		{"first ordered", `[{"harness":{"action":"rule_sweep_hold"}},{"harness":{"action":"fault_injector"}}]`, `[{"harness":{"action":"reboot_client"}}]`, "linux", "harness:rule_sweep_hold", Managed},
+		{"launch", `[]`, `[{"harness":{"action":"on_launch","args":{"steps":[{"harness":{"action":"reboot_client"}}]}}}]`, "linux", "harness:on_launch", Managed},
+		{"unknown is pending", `[]`, `[{"harness":{"action":"unknown"}}]`, "linux", "harness:unknown", Managed},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			chain := []*model.Fixture{{Steps: testSteps(t, tc.fixture)}}
