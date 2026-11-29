@@ -64,7 +64,8 @@
       "last_transition_at": "2026-11-29T07:22:22.651432+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "WP02 fake CLI now writes tls-server.crt and tls-server.private with the same contents as leaf.pem and leaf-key.pem, keeping the original files and TLS server behavior. tls-server.private is created with mode 0600. All five requested checks passed. Out-of-map edit under orchestrator ruling 2026-11-29: internal/contracttest/run/testdata/fakecli/main.go (commit 3d385a1)."
+        "WP02 fake CLI now writes tls-server.crt and tls-server.private with the same contents as leaf.pem and leaf-key.pem, keeping the original files and TLS server behavior. tls-server.private is created with mode 0600. All five requested checks passed. Out-of-map edit under orchestrator ruling 2026-11-29: internal/contracttest/run/testdata/fakecli/main.go (commit 3d385a1).",
+        "Approved round 1. Re-ran vet, full go test ./..., Relay x3, race, hygiene: green. Mutation checks fail as expected: counter never incremented (CountsUnarmed, AssertWrongCount, Package), partial_write draining body (PartialWriteBoundary), drop/hold delivering reply (DropReply, HoldReply), InsecureSkipVerify (VerifiesUpstream). No InsecureSkipVerify in relay.go; relay errors carry no bytes; cli.go changes confined to relay_reply path and a missing held reply fails rather than hangs. Out-of-map edit (orchestrator ruling 2026-11-29): testdata/fakecli/main.go writes tls-server.crt/private; TestManagedRun and TestServerLogAssertionAtShutdown green. Notes: macOS runtime unverified; times>1 untested."
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
