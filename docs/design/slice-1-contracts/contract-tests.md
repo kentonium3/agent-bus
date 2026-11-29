@@ -426,7 +426,7 @@ File `vectors/governance-republish.json`, surface `http`, default setup `team`.
 | `gov-stale-message-reply` | A stale worker cannot reply to an existing question | `ok`, `acknowledgement_required` | FR-008 |
 | `gov-stale-work-assign` | A stale lead cannot assign work | `ok`, `acknowledgement_required` | FR-008 |
 | `gov-stale-assignee` | Wake override does not waive an assignee’s stale standing | `ok`, `state_conflict` | FR-008a, R1-13 |
-| `gov-exception-expiry` | Expiry restores the effective grant and changes the scoped digest without a publish | `ok` | FR-013, R1-14 |
+| `gov-exception-expiry` | A base-scoped exception expires without a publish, and another base in the same role keeps its grant and digest | `ok` | FR-013, R1-14 |
 
 ### Peer authentication lockout
 
