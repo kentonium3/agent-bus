@@ -63,6 +63,9 @@
       "last_event_id": "01M8K2TVYKWBTPA93FTR0YEPV5",
       "last_transition_at": "2026-11-29T07:20:41.683852+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "WP02 fake CLI now writes tls-server.crt and tls-server.private with the same contents as leaf.pem and leaf-key.pem, keeping the original files and TLS server behavior. tls-server.private is created with mode 0600. All five requested checks passed. Out-of-map edit under orchestrator ruling 2026-11-29: internal/contracttest/run/testdata/fakecli/main.go (commit 3d385a1)."
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 2325775,
