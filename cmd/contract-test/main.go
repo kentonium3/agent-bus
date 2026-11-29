@@ -5,8 +5,11 @@ import (
 	"io"
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/kentonium3/agent-bus/internal/contracttest/fakeprovider"
 )
 
 type command struct {
@@ -21,6 +24,9 @@ func register(name string, c command) {
 }
 
 func main() {
+	if strings.TrimSuffix(filepath.Base(os.Args[0]), ".exe") == fakeprovider.ProgramName {
+		os.Exit(fakeprovider.Main(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
+	}
 	os.Exit(dispatch(os.Args[1:], os.Stdout, os.Stderr))
 }
 

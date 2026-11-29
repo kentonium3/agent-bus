@@ -1,21 +1,21 @@
 {
-  "event_count": 51,
-  "last_event_id": "01M8K2XVPB1G5DDV6NER0RJSX4",
-  "materialized_at": "2026-11-29T07:22:19.723242+00:00",
+  "event_count": 66,
+  "last_event_id": "01M8K4RQEZMB32WF07VXYN970R",
+  "materialized_at": "2026-11-29T07:54:28.703411+00:00",
   "mission_number": "",
   "mission_slug": "slice-1-harness-01M8JXNS",
   "mission_type": "software-dev",
   "schema_version": 2,
   "summary": {
-    "approved": 6,
+    "approved": 11,
     "blocked": 0,
     "canceled": 0,
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 1,
-    "in_review": 2,
-    "planned": 2
+    "in_progress": 0,
+    "in_review": 0,
+    "planned": 0
   },
   "work_packages": {
     "WP01": {
@@ -59,14 +59,21 @@
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer",
-      "lane": "in_review",
-      "last_event_id": "01M8K2XJJWDQGTHDZKZ881KTSD",
-      "last_transition_at": "2026-11-29T07:22:10.397025+00:00",
+      "lane": "approved",
+      "last_event_id": "01M8K2XYHVJAD1GPHQNB9JPQC7",
+      "last_transition_at": "2026-11-29T07:22:22.651432+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "WP02 fake CLI now writes tls-server.crt and tls-server.private with the same contents as leaf.pem and leaf-key.pem, keeping the original files and TLS server behavior. tls-server.private is created with mode 0600. All five requested checks passed. Out-of-map edit under orchestrator ruling 2026-11-29: internal/contracttest/run/testdata/fakecli/main.go (commit 3d385a1)."
+        "WP02 fake CLI now writes tls-server.crt and tls-server.private with the same contents as leaf.pem and leaf-key.pem, keeping the original files and TLS server behavior. tls-server.private is created with mode 0600. All five requested checks passed. Out-of-map edit under orchestrator ruling 2026-11-29: internal/contracttest/run/testdata/fakecli/main.go (commit 3d385a1).",
+        "Approved round 1. Re-ran vet, full go test ./..., Relay x3, race, hygiene: green. Mutation checks fail as expected: counter never incremented (CountsUnarmed, AssertWrongCount, Package), partial_write draining body (PartialWriteBoundary), drop/hold delivering reply (DropReply, HoldReply), InsecureSkipVerify (VerifiesUpstream). No InsecureSkipVerify in relay.go; relay errors carry no bytes; cli.go changes confined to relay_reply path and a missing held reply fails rather than hangs. Out-of-map edit (orchestrator ruling 2026-11-29): testdata/fakecli/main.go writes tls-server.crt/private; TestManagedRun and TestServerLogAssertionAtShutdown green. Notes: macOS runtime unverified; times>1 untested."
       ],
       "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/slice-1-harness-01M8JXNS-coord/kitty-specs/slice-1-harness-01M8JXNS/tasks/WP02-fault-injecting-relay/review-cycle-1.md",
+        "reference": "review-cycle://slice-1-harness-01M8JXNS/WP02-fault-injecting-relay/review-cycle-1.md",
+        "reviewer": "claude:sonnet:reviewer",
+        "verdict": "approved"
+      },
       "role": "reviewer",
       "shell_pid": 2477739,
       "shell_pid_created_at": "1795936928.2",
@@ -111,20 +118,40 @@
       }
     },
     "WP04": {
-      "actor": "codex",
-      "agent": "codex:gpt-6.2-sol:implementer",
+      "actor": "claude",
+      "agent": "claude:sonnet:reviewer",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer",
-      "lane": "in_progress",
-      "last_event_id": "01M8K2581V9GHXHBEQVGZV4AFB",
-      "last_transition_at": "2026-11-29T07:08:53.126361+00:00",
+      "lane": "approved",
+      "last_event_id": "01M8K35MQDZ91HJXX7JPEEM2W8",
+      "last_transition_at": "2026-11-29T07:26:34.733428+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "WP04 fake provider, attach lifecycle, and retained nonce and replay candidate checks implemented. Out-of-map edit internal/contracttest/run/harness.go in 8ddb6e8 follows lead ruling 2026-11-29: out-of-map harness.go edit forwarding raw read_attempt args to WP04. WP01 tests passed unchanged. Scoped and full Go test and vet, hygiene, Slice 1 validation, and three provider test runs passed; Slice 4 deferred validation exited zero with catalogue coverage findings. Controls: /vectors/0/steps/3: attempt channel nonce differs (dropped and changed); /vectors/0/steps/4: fake_provider_assert: notification_menu_choice not found; /vectors/0/steps/2: wake configuration command is not the CLI under test (consent_pending); /vectors/0/steps/4: candidate file present. WP04 adds 935 net production Go lines, excluding the synthetic CLI fixture. WP08 README handoff: channel_candidate_assert accepts exactly one of nonce or absent: true. Freeze harness limits: retained-nonce comparison and confirmation-file inspection; lead approval, 2026-11-29.",
+        "Review passed (round 1). Re-ran go test ./... , contracttest+cmd tests, vet, hygiene: all green; WP01 tests unchanged. Out-of-map edit 8ddb6e8 (harness.go, forwards raw read_attempt args) approved by lead ruling 2026-11-29. Mutation checks failed as they should: wake identity, attempt nonce compare, candidate nonce compare, owner-only perm, absent, menu choice. Notes: the nonce-shape regex in the instructions validation is not covered by a test; README rows for channel_nonce/absent are WP08's."
+      ],
       "provider": "__resolved_provider_absent__",
-      "role": "implementer",
-      "shell_pid": 2325435,
-      "shell_pid_created_at": "1795936118.44"
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/slice-1-harness-01M8JXNS-coord/kitty-specs/slice-1-harness-01M8JXNS/tasks/WP04-fake-provider-and-attach/review-cycle-1.md",
+        "reference": "review-cycle://slice-1-harness-01M8JXNS/WP04-fake-provider-and-attach/review-cycle-1.md",
+        "reviewer": "claude:sonnet:reviewer",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 2516718,
+      "shell_pid_created_at": "1795937179.77",
+      "subtasks": {
+        "T016": "done",
+        "T017": "done",
+        "T018": "done",
+        "T019": "done",
+        "T020": "done",
+        "T021": "done",
+        "T022": "done",
+        "T023": "done"
+      }
     },
     "WP05": {
       "actor": "claude",
@@ -265,14 +292,21 @@
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer",
-      "lane": "in_review",
-      "last_event_id": "01M8K2XVPB1G5DDV6NER0RJSX4",
-      "last_transition_at": "2026-11-29T07:22:19.723242+00:00",
+      "lane": "approved",
+      "last_event_id": "01M8K2Y7M6AAC3DRVGKPPJKADJ",
+      "last_transition_at": "2026-11-29T07:22:31.942348+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "WP09 implementation cf80c70. Both pinned vectors pass on Linux, all three broken modes fail at their intended steps, and HTTP and heartbeat controls pass. Vet, full tests, hygiene, contract validation, and Windows cross-build passed."
+        "WP09 implementation cf80c70. Both pinned vectors pass on Linux, all three broken modes fail at their intended steps, and HTTP and heartbeat controls pass. Vet, full tests, hygiene, contract validation, and Windows cross-build passed.",
+        "Review passed round 1: AC-1..AC-11 verified; go test ./... green, TestStub*/HTTPStatusPair/HeartbeatLeasePair green x3; broken modes fail at named steps; root file names tls-server.*; hooks.go matches API; only http.go Idempotency-Key gap closed."
       ],
       "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/slice-1-harness-01M8JXNS-coord/kitty-specs/slice-1-harness-01M8JXNS/tasks/WP09-stub-server-and-self-tests/review-cycle-1.md",
+        "reference": "review-cycle://slice-1-harness-01M8JXNS/WP09-stub-server-and-self-tests/review-cycle-1.md",
+        "reviewer": "claude:sonnet:reviewer",
+        "verdict": "approved"
+      },
       "role": "reviewer",
       "shell_pid": 2472344,
       "shell_pid_created_at": "1795936907.62",
@@ -286,18 +320,71 @@
       }
     },
     "WP10": {
-      "actor": "finalize-tasks",
+      "actor": "claude",
+      "agent": "claude:sonnet:reviewer",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
-      "lane": "planned",
-      "last_event_id": "01M8K172BX13C1T72S6T6GWPSJ",
-      "last_transition_at": "2026-11-29T06:52:24.317687+00:00"
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer",
+      "lane": "approved",
+      "last_event_id": "01M8K4RQEZMB32WF07VXYN970R",
+      "last_transition_at": "2026-11-29T07:54:28.703411+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "WP10 integration and conformance tests passed. Lane-j adds 2459 net production Go lines. The projected total with WP07 C17 is 2576 and needs a consolidation budget check. cross-mission re-run and TestFrozenVectorIDs owed at consolidation (orchestrator ruling 2026-11-29)",
+        "Review passed round 1. All AC checked; go test ./... green, -count=3 flake set green, vet/hygiene green. Counts from loaded vectors (orchestrator ruling 2026-11-29); cross-mission validate re-run, C17 validate and TestFrozenVectorIDs owed at consolidation (orchestrator ruling 2026-11-29). Notes: redaction vectors other than tp-redact-report-mask still pass with all redaction disabled (they guard part non-echo, not the mask); attach.go 430 lines vs 250 target; projected NFR-004 total 2,576 with WP07 C17, over 2,500, recount at consolidation."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/slice-1-harness-01M8JXNS-coord/kitty-specs/slice-1-harness-01M8JXNS/tasks/WP10-integration-and-conformance/review-cycle-1.md",
+        "reference": "review-cycle://slice-1-harness-01M8JXNS/WP10-integration-and-conformance/review-cycle-1.md",
+        "reviewer": "claude:sonnet:reviewer",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 2710139,
+      "shell_pid_created_at": "1795938854.04",
+      "subtasks": {
+        "T050": "done",
+        "T051": "done",
+        "T052": "done",
+        "T053": "done",
+        "T054": "done",
+        "T055": "done",
+        "T056": "done"
+      }
     },
     "WP11": {
-      "actor": "finalize-tasks",
+      "actor": "claude",
+      "agent": "claude:sonnet:reviewer",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
-      "lane": "planned",
-      "last_event_id": "01M8K172GWSGJGZZ93JR68X7MM",
-      "last_transition_at": "2026-11-29T06:52:24.476103+00:00"
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer",
+      "lane": "approved",
+      "last_event_id": "01M8K3KHJSWZBDS38PJ6YP1WT6",
+      "last_transition_at": "2026-11-29T07:34:10.265170+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Bearer vectors, overlap wrapper, and deterministic persistence controls verified. Three-run sweep passed. Serial control: bearer rejoins not overlapped. Lost update: /vectors/2/steps/8 (read-b). Memory only: /vectors/2/steps/7 (read-a). Always-nil checker made the serial test fail and was reverted.",
+        "Round 1 approve. AC-1..AC-14 checked; Bearer tests x3 green (21s), full go test/vet/hygiene green. Serial control fails with 'bearer rejoins not overlapped' via gradeBearer; lost-update fails at read-b, memory-only at read-a; checker strict (touching refused); reads are top-level fresh processes, no bearer var in suffix; wrapper Exec passes through server, teardown checked; leak scan over report/records. No edits to WP01/02/09/10 or frozen contracts. Notes: hand-in test unrun (needs CONTRACT_TEST_BEARER_CLI); team_cli vectors proven by shape only."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/slice-1-harness-01M8JXNS-coord/kitty-specs/slice-1-harness-01M8JXNS/tasks/WP11-bearer-store-concurrency/review-cycle-1.md",
+        "reference": "review-cycle://slice-1-harness-01M8JXNS/WP11-bearer-store-concurrency/review-cycle-1.md",
+        "reviewer": "claude:sonnet:reviewer",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 2556076,
+      "shell_pid_created_at": "1795937640.41",
+      "subtasks": {
+        "T057": "done",
+        "T058": "done",
+        "T059": "done",
+        "T060": "done"
+      }
     }
   }
 }
