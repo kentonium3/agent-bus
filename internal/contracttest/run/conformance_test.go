@@ -91,10 +91,15 @@ func loadIntegrationPackage(t *testing.T, path string) *model.Package {
 	return pkg
 }
 
-// The value is true for a CI vector, false for a rehearsal.
-func expectedConformance(t *testing.T, pkg *model.Package) map[string]bool {
+type conformanceExpectation struct {
+	ci              bool
+	platformPending string
+}
+
+func expectedConformance(t *testing.T, pkg *model.Package, goos string) map[string]conformanceExpectation {
 	t.Helper()
-	expected := make(map[string]bool, len(pkg.Index))
+	expected := make(map[string]conformanceExpectation, len(pkg.Index))
+	reg := defaultRegistry()
 	var rehearsals []string
 	for _, suite := range pkg.Suites {
 		for _, vector := range suite.Vectors {
@@ -102,7 +107,19 @@ func expectedConformance(t *testing.T, pkg *model.Package) map[string]bool {
 				t.Errorf("%s: expected one vector and one index row", vector.ID)
 			}
 			ci := vector.CI == nil || *vector.CI
-			expected[vector.ID] = ci
+			setup := suite.Setup
+			if vector.Setup != nil {
+				setup = *vector.Setup
+			}
+			chain, ok := fixtureChain(pkg, setup)
+			if !ok {
+				t.Fatalf("%s: cannot resolve fixture chain", vector.ID)
+			}
+			expectation := conformanceExpectation{ci: ci}
+			if reason, _ := preflightWith(reg, chain, &vector, Managed, goos); reason == "os:"+goos {
+				expectation.platformPending = reason
+			}
+			expected[vector.ID] = expectation
 			if !ci {
 				rehearsals = append(rehearsals, vector.ID)
 			}
@@ -126,13 +143,13 @@ var stubConformancePasses = map[string]struct{}{
 	"cl-run":           {},
 }
 
-func gradeConformance(report Report, expected map[string]bool, goos string) []string {
+func gradeConformance(report Report, expected map[string]conformanceExpectation, goos string) []string {
 	var findings []string
 	counts := make(map[string]int)
 	unseen := maps.Clone(expected)
 	for _, row := range report.Results {
 		counts[row.Outcome]++
-		ci, known := expected[row.ID]
+		expectation, known := expected[row.ID]
 		_, wantPass := stubConformancePasses[row.ID]
 		_, first := unseen[row.ID]
 		delete(unseen, row.ID)
@@ -142,12 +159,15 @@ func gradeConformance(report Report, expected map[string]bool, goos string) []st
 			problem = "unexpected id"
 		case !first:
 			problem = "duplicate id"
-		case row.ID == "cl-run" && goos == "windows" && row.Outcome == "pending" && row.Reason == "os:windows":
+		case expectation.platformPending == "os:"+goos:
+			if row.Outcome != "pending" || row.Reason != expectation.platformPending {
+				problem = "expected platform pending"
+			}
 		case wantPass:
 			if row.Outcome != "passed" {
 				problem = "expected root fixture pass"
 			}
-		case !ci:
+		case !expectation.ci:
 			switch row.Reason {
 			case "harness:rule_sweep_hold", "harness:fault_injector", "harness:reboot_client", "harness:attempt_files_assert":
 				if row.Outcome != "pending" {
@@ -157,7 +177,7 @@ func gradeConformance(report Report, expected map[string]bool, goos string) []st
 				problem = "expected pending rehearsal"
 			}
 		case row.Outcome == "failed" && row.Reason != "":
-		case goos != "linux" && row.Outcome == "pending" && (row.Reason == "managed-only" || row.Reason == "os:windows"):
+		case goos != "linux" && row.Outcome == "pending" && row.Reason == "managed-only":
 		default:
 			problem = "expected CI vector failure with a reason"
 		}
@@ -184,7 +204,7 @@ func TestConformanceFrozenPackage(t *testing.T) {
 	requireLoopback(t)
 	integrationTemp(t)
 	path := frozenProviderPackage()
-	expected := expectedConformance(t, loadIntegrationPackage(t, path))
+	expected := expectedConformance(t, loadIntegrationPackage(t, path), runtime.GOOS)
 	stub, binary := buildStubTarget(t, ""), buildIntegrationRunner(t)
 	start := time.Now()
 	out, _ := runIntegrationCLI(t, binary, stub, path, "", true)
@@ -202,7 +222,9 @@ func TestConformanceFrozenPackage(t *testing.T) {
 }
 
 func TestGradeConformanceControls(t *testing.T) {
-	expected := map[string]bool{"ci-vector": true, "cl-install-tuple": true, "cl-run": true, "rh-power-loss": false}
+	expected := map[string]conformanceExpectation{
+		"ci-vector": {ci: true}, "cl-install-tuple": {ci: true}, "cl-run": {ci: true}, "rh-power-loss": {},
+	}
 	report := Report{Total: len(expected), Passed: len(stubConformancePasses), Failed: 1, Pending: 1, Results: []VectorResult{
 		{ID: "ci-vector", Outcome: "failed", Reason: "operation failed"},
 		{ID: "cl-install-tuple", Outcome: "passed"},
@@ -215,11 +237,31 @@ func TestGradeConformanceControls(t *testing.T) {
 	checkConformanceControls(t, report, expected)
 }
 
-func checkConformanceControls(t *testing.T, report Report, expected map[string]bool) {
+func TestGradeConformanceDarwin(t *testing.T) {
+	const id = "cli-kill-after-send"
+	pkg := loadIntegrationPackage(t, frozenProviderPackage())
+	loaded := expectedConformance(t, pkg, "darwin")
+	expectation, ok := loaded[id]
+	if !ok || expectation.platformPending != "os:darwin" {
+		t.Fatal("expected the loaded vector to be pending on Darwin")
+	}
+	expected := map[string]conformanceExpectation{id: expectation}
+	report := Report{Total: 1, Pending: 1, Results: []VectorResult{
+		{ID: id, Outcome: "pending", Reason: "os:darwin"},
+	}}
+	if findings := gradeConformance(report, expected, "darwin"); len(findings) != 0 {
+		t.Fatalf("Darwin report findings: %v", findings)
+	}
+	if findings := gradeConformance(report, expected, "linux"); len(findings) != 1 || !strings.HasPrefix(findings[0], id+" ") {
+		t.Fatalf("expected Linux to flag the Darwin-only result, got %v", findings)
+	}
+}
+
+func checkConformanceControls(t *testing.T, report Report, expected map[string]conformanceExpectation) {
 	const rehearsal, root = "rh-power-loss", "cl-run"
 	var ciID string
 	for _, row := range report.Results {
-		if _, wantPass := stubConformancePasses[row.ID]; expected[row.ID] && !wantPass {
+		if _, wantPass := stubConformancePasses[row.ID]; expected[row.ID].ci && !wantPass {
 			ciID = row.ID
 			break
 		}
