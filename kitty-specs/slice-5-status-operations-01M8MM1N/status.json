@@ -259,7 +259,8 @@
       "last_transition_at": "2026-11-29T23:16:23.672327+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "StallOpenWork + PendingBefore, same-session no-reoffer test"
+        "StallOpenWork + PendingBefore, same-session no-reoffer test",
+        "Review passed (Claude Sonnet 5.5, 2026-11-29): StallOpenWork stalls all open work by rule restore via D3 then D6, never re-offers, idempotent, alerts via StallHook; PendingBefore strict, live-only, no content; tests/vet/build/gates green"
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
