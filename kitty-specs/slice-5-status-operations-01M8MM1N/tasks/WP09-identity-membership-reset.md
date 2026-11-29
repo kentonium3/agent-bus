@@ -8,14 +8,17 @@ requirement_refs:
 - FR-010
 planning_base_branch: feat/slice-5-status-operations
 merge_target_branch: feat/slice-5-status-operations
-branch_strategy: Planning artifacts for this mission were generated on feat/slice-5-status-operations. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes
-  must merge back into feat/slice-5-status-operations unless the human explicitly redirects the landing branch.
+branch_strategy: Planning artifacts for this mission were generated on feat/slice-5-status-operations. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/slice-5-status-operations unless the human explicitly redirects the landing branch.
+base_branch: kitty/mission-slice-5-status-operations-01M8MM1N
+base_commit: 735ddf1f9111516cd11a53a8a4343b7e767c284a
+created_at: '2026-11-29T23:10:05.729677+00:00'
 subtasks:
 - T036
 - T037
 - T038
 - T039
 - T040
+agent: codex
 history: []
 agent_profile: implementer-ivan
 authoritative_surface: internal/
@@ -39,7 +42,6 @@ owned_files:
 role: implementer
 tags: []
 tracker_refs: []
-agent: codex
 ---
 
 # WP09: identity and membership: restore reset functions, operator mint, session summary, ended list, scope
