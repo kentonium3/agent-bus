@@ -7,12 +7,15 @@ requirement_refs:
 - FR-015
 planning_base_branch: feat/slice-5-status-operations
 merge_target_branch: feat/slice-5-status-operations
-branch_strategy: Planning artifacts for this mission were generated on feat/slice-5-status-operations. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes
-  must merge back into feat/slice-5-status-operations unless the human explicitly redirects the landing branch.
+branch_strategy: Planning artifacts for this mission were generated on feat/slice-5-status-operations. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/slice-5-status-operations unless the human explicitly redirects the landing branch.
+base_branch: kitty/mission-slice-5-status-operations-01M8MM1N
+base_commit: c8d2b8d46129af404452b8629b8fc014f5130e13
+created_at: '2026-11-29T23:17:38.178068+00:00'
 subtasks:
 - T067
 - T068
 - T069
+agent: codex
 history: []
 agent_profile: implementer-ivan
 authoritative_surface: internal/install/
@@ -27,7 +30,6 @@ owned_files:
 role: implementer
 tags: []
 tracker_refs: []
-agent: codex
 ---
 
 # WP15: install: controller migrate --plan and --journal wrapping the seam handler
