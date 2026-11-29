@@ -1,0 +1,214 @@
+package membership
+
+import (
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/kentonium3/agent-bus/internal/api/op"
+	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/storage"
+)
+
+func (r sessionRecord) live() bool     { return r.State == "idle" || r.State == "working" }
+func (r sessionRecord) departed() bool { return r.State == "left" || r.State == "retired" }
+
+func (s *Service) loadSession(tx *storage.Tx, id string) (sessionRecord, bool, error) {
+	var record sessionRecord
+	raw, ok, err := s.owned.In(tx).Get("sessions", []any{id})
+	if err == nil && ok {
+		err = json.Unmarshal(raw, &record)
+	}
+	return record, ok, err
+}
+
+func (s *Service) saveSession(tx *storage.Tx, record *sessionRecord) error {
+	return s.owned.In(tx).PutRecord("sessions", []any{record.ID}, record)
+}
+
+func (s *Service) putSessionByConversation(tx *storage.Tx, agent, conversation, sessionID string) error {
+	record, ok, err := s.loadSession(tx, sessionID)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fmt.Errorf("conversation index target %q missing", sessionID)
+	}
+	return s.owned.In(tx).PutIndex("session_by_conversation", []any{agent, conversation, record.Project, record.Role}, sessionID)
+}
+
+func (s *Service) sessionView(tx *storage.Tx, r *sessionRecord) (core.SessionView, error) {
+	notified, err := s.deps.Notifications.LastNotified(tx, r.ID)
+	if err != nil {
+		return core.SessionView{}, err
+	}
+	view := core.SessionView{
+		ID: r.ID, Agent: r.Agent, ConversationRef: r.ConversationRef, Project: r.Project, Role: r.Role,
+		State: r.State, Presence: r.Presence, LeaseDeadline: r.LeaseDeadline, RetireDeadline: r.RetireDeadline,
+		Incarnation: r.Incarnation, Seat: r.Seat,
+	}
+	if notified != nil {
+		formatted := contract.FormatTime(*notified)
+		view.LastNotifiedAt = &formatted
+	}
+	return view, nil
+}
+
+func (s *Service) expiryFor(tx *storage.Tx, project string) (lease, retirement time.Duration, err error) {
+	policy, ok, err := s.deps.Policies.Current(tx, project)
+	if err != nil {
+		return 0, 0, err
+	}
+	if !ok {
+		return 90 * time.Second, 7 * 24 * time.Hour, nil
+	}
+	return time.Duration(policy.Expiry.SessionLeaseSeconds) * time.Second,
+		time.Duration(policy.Expiry.RetirementSeconds) * time.Second, nil
+}
+
+func (s *Service) State(tx *storage.Tx, sessionID string) (string, bool, error) {
+	r, ok, err := s.loadSession(tx, sessionID)
+	return r.State, ok, err
+}
+
+func (s *Service) Authorize(tx *storage.Tx, sessionID string, now time.Time) (core.SessionView, error) {
+	var empty core.SessionView
+	r, ok, err := s.loadSession(tx, sessionID)
+	if err != nil {
+		return empty, err
+	}
+	if !ok {
+		return empty, contract.Refuse(contract.CodeNotMember)
+	}
+	if r.live() {
+		deadline, err := contract.ParseTime(r.LeaseDeadline)
+		if err != nil {
+			return empty, err
+		}
+		if deadline.After(now) {
+			return s.sessionView(tx, &r)
+		}
+		if _, err := s.expireLease(tx, &r, deadline); err != nil {
+			return empty, err
+		}
+	}
+	if r.State == "gone" {
+		deadline, err := retirementDeadline(&r)
+		if err != nil {
+			return empty, err
+		}
+		if deadline.After(now) {
+			refusal := contract.Refuse(contract.CodeSessionExpired).WithCommand("agent-bus session join").Committing()
+			refusal.Header.Set("WWW-Authenticate", "Bearer")
+			return empty, refusal
+		}
+		if err := s.retire(tx, &r, deadline); err != nil {
+			return empty, err
+		}
+	}
+	return empty, contract.Refuse(contract.CodeNotMember).Committing()
+}
+
+func (s *Service) Renew(tx *storage.Tx, sessionID string, now time.Time) (core.SessionView, error) {
+	return s.Activity(tx, sessionID, nil, now)
+}
+
+func (s *Service) Grants(tx *storage.Tx, sessionID string) ([]string, error) {
+	r, ok, err := s.loadSession(tx, sessionID)
+	if err != nil || !ok {
+		return []string{}, err
+	}
+	role, ok, err := s.deps.Policies.Role(tx, r.Project, r.Role)
+	if err != nil || !ok {
+		return []string{}, err
+	}
+	return role.Grants, nil
+}
+
+var (
+	presenceShape = strEnum("idle", "working")
+	refreshShape  = versioned(contract.Member{Name: "presence", Shape: presenceShape})
+	leaveShape    = versioned()
+	statusShape   = object(required("project", slugShape), contract.Member{Name: "session", Shape: sessionIDShape},
+		contract.Member{Name: "include_departed", Shape: strEnum("true", "false")})
+)
+
+func (s *Service) sessionOps() []op.Op {
+	return []op.Op{
+		{Name: "session.refresh", Method: "POST", Bearers: op.Session, Owner: "membership", OK: 200, Shape: refreshShape,
+			Policy: func(json.RawMessage, op.Principal) op.Policy {
+				return op.Policy{Header: op.HeaderRequired, Key: op.KeyFromHeader, Renew: op.RenewByHandler}
+			}, Handle: s.refresh},
+		{Name: "session.leave", Method: "POST", Bearers: op.Session, Owner: "membership", OK: 200, Shape: leaveShape,
+			Policy: func(json.RawMessage, op.Principal) op.Policy {
+				return op.Policy{Header: op.HeaderRequired, Key: op.KeyFromHeader, Renew: op.RenewIfStillLive}
+			}, Handle: s.leave},
+		{Name: "session.status", Method: "GET", Bearers: op.Session | op.Operator, Owner: "membership", OK: 200, Shape: statusShape,
+			Policy: func(_ json.RawMessage, p op.Principal) op.Policy {
+				policy := op.Policy{Header: op.HeaderForbidden, Key: op.KeyNone, Renew: op.RenewNever}
+				if p.Kind == op.Session {
+					policy.Renew = op.RenewOnSuccess
+				}
+				return policy
+			}, Handle: s.status},
+		{Name: "session.remove", Method: "POST", Bearers: op.Session | op.Operator, Owner: "membership", OK: 200,
+			Grant: "remove", Shape: removeShape, Policy: removalPolicy, Handle: s.remove},
+	}
+}
+
+func (s *Service) refresh(c *op.Call) (contract.Result, error) {
+	var body struct{ Presence *string }
+	if err := json.Unmarshal(c.Body, &body); err != nil {
+		return contract.Result{}, err
+	}
+	view, err := s.Activity(c.Tx, c.Principal.SessionID, body.Presence, c.Now)
+	if err != nil {
+		return contract.Result{}, err
+	}
+	c.Renewed = &view
+	return contract.Result{Code: contract.CodeOK, Data: map[string]any{"session": view}}, nil
+}
+
+func (s *Service) leave(c *op.Call) (contract.Result, error) {
+	r, err := s.requireLive(c.Tx, c.Principal.SessionID)
+	if err != nil {
+		return contract.Result{}, err
+	}
+	effects, err := s.depart(c.Tx, &r, "left", c.Now)
+	if err != nil {
+		return contract.Result{}, err
+	}
+	return s.departureResult(c.Tx, &r, contract.CodeOK, effects)
+}
+
+func (s *Service) status(c *op.Call) (contract.Result, error) {
+	project := c.Query["project"]
+	exists, err := s.deps.Policies.Project(c.Tx, project)
+	if err != nil {
+		return contract.Result{}, err
+	}
+	if !exists {
+		return contract.Result{}, contract.Refuse(contract.CodeNotFound)
+	}
+	if c.Principal.Kind == op.Session {
+		r, ok, err := s.loadSession(c.Tx, c.Principal.SessionID)
+		if err != nil {
+			return contract.Result{}, err
+		}
+		if !ok || r.Project != project {
+			return contract.Result{}, contract.Refuse(contract.CodeNotMember)
+		}
+	}
+	id, include := c.Query["session"], c.Query["include_departed"] == "true"
+	views, err := s.sessionViews(c.Tx, func(r sessionRecord) bool {
+		return r.Project == project && (id == "" || r.ID == id) && (include || !r.departed())
+	})
+	if err != nil {
+		return contract.Result{}, err
+	}
+	slices.SortStableFunc(views, func(a, b core.SessionView) int { return strings.Compare(a.Role, b.Role) })
+	return contract.Result{Code: contract.CodeOK, Data: map[string]any{"sessions": views}, Scope: &contract.Scope{Project: project}}, nil
+}
