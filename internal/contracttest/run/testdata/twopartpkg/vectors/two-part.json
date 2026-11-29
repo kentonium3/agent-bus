@@ -1,0 +1,3888 @@
+{
+  "schema_version": 1,
+  "suite": "two-part",
+  "title": "Managed harness integration",
+  "surface": "cli",
+  "setup": "root",
+  "vectors": [
+    {
+      "id": "tp-wrong-nonce",
+      "title": "tp-wrong-nonce",
+      "cites": [
+        "surfaces.md"
+      ],
+      "note": "Copy of attach-wrong-nonce (vectors/cli-attach.json), root-based. Dropped original steps that need team setup: identity register, session join, and project roster. The stub uses a scripted instruction and records readiness synchronously, replacing the seven-second wait.",
+      "steps": [
+        {
+          "harness": {
+            "action": "write_cli_state",
+            "args": {
+              "actor": "operator",
+              "conversation": null,
+              "include": [
+                "operator"
+              ],
+              "programs": "fake"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "make_dir",
+            "args": {
+              "path": "placeholder"
+            }
+          },
+          "subst": {
+            "/harness/args/path": "template:{workspace.dir}.wake"
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "install",
+              "configure",
+              "--wake-config",
+              "placeholder",
+              "--conversation",
+              "synthetic-conversation",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": null,
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "template:{workspace.dir}.wake/config.json"
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider",
+            "args": {
+              "actor": "operator",
+              "wake_config": "/example/path",
+              "into": "wake"
+            }
+          },
+          "subst": {
+            "/harness/args/wake_config": "template:{workspace.dir}.wake/config.json"
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider_assert",
+            "args": {
+              "mcp_initialized": true,
+              "wake_config_args": [
+                "attach",
+                "--conversation",
+                "synthetic-conversation"
+              ]
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "governance",
+              "acknowledge",
+              "--conversation",
+              "synthetic-conversation",
+              "--intent",
+              "placeholder",
+              "--digest",
+              "placeholder",
+              "--channel-nonce",
+              "synthetic-mismatched-nonce",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.acknowledge",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": null,
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "wake.conv",
+            "/cli/argv/6": "wake.intent",
+            "/cli/argv/8": "wake.digest"
+          }
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "store": {
+            "bucket": "status",
+            "family": "observations",
+            "where": {
+              "/subject": "wake_readiness"
+            },
+            "count": 0,
+            "records": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "tp-wrong-nonce-control",
+      "title": "tp-wrong-nonce-control",
+      "cites": [
+        "surfaces.md"
+      ],
+      "note": "Copy of attach-wrong-nonce (vectors/cli-attach.json), root-based. Dropped original steps that need team setup: identity register, session join, and project roster. The stub uses a scripted instruction and records readiness synchronously, replacing the seven-second wait. Control changes the stub observation write.",
+      "steps": [
+        {
+          "harness": {
+            "action": "write_cli_state",
+            "args": {
+              "actor": "operator",
+              "conversation": null,
+              "include": [
+                "operator"
+              ],
+              "programs": "fake"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "make_dir",
+            "args": {
+              "path": "placeholder"
+            }
+          },
+          "subst": {
+            "/harness/args/path": "template:{workspace.dir}.wake"
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "install",
+              "configure",
+              "--wake-config",
+              "placeholder",
+              "--conversation",
+              "synthetic-conversation",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": null,
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "template:{workspace.dir}.wake/config.json"
+          }
+        },
+        {
+          "harness": {
+            "action": "write_file",
+            "args": {
+              "path": "actors/operator/home/attach-script.json",
+              "content": "{\"Mode\":\"accept-any\"}"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider",
+            "args": {
+              "actor": "operator",
+              "wake_config": "/example/path",
+              "into": "wake"
+            }
+          },
+          "subst": {
+            "/harness/args/wake_config": "template:{workspace.dir}.wake/config.json"
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider_assert",
+            "args": {
+              "mcp_initialized": true,
+              "wake_config_args": [
+                "attach",
+                "--conversation",
+                "synthetic-conversation"
+              ]
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "governance",
+              "acknowledge",
+              "--conversation",
+              "synthetic-conversation",
+              "--intent",
+              "placeholder",
+              "--digest",
+              "placeholder",
+              "--channel-nonce",
+              "synthetic-mismatched-nonce",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.acknowledge",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": null,
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "wake.conv",
+            "/cli/argv/6": "wake.intent",
+            "/cli/argv/8": "wake.digest"
+          }
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "store": {
+            "bucket": "status",
+            "family": "observations",
+            "where": {
+              "/subject": "wake_readiness"
+            },
+            "count": 0,
+            "records": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "tp-readiness-timing",
+      "title": "tp-readiness-timing",
+      "cites": [
+        "surfaces.md"
+      ],
+      "note": "Copy of attach-readiness-timing (vectors/cli-attach.json), root-based. Dropped original steps that need team setup: identity register, project configure, governance plan and publish, session join, project roster, and session status. The synchronous stub write replaces the readiness waits.",
+      "steps": [
+        {
+          "harness": {
+            "action": "write_cli_state",
+            "args": {
+              "actor": "operator",
+              "conversation": null,
+              "include": [
+                "operator"
+              ],
+              "programs": "fake"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "make_dir",
+            "args": {
+              "path": "placeholder"
+            }
+          },
+          "subst": {
+            "/harness/args/path": "template:{workspace.dir}.wake"
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "install",
+              "configure",
+              "--wake-config",
+              "placeholder",
+              "--conversation",
+              "synthetic-conversation",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": null,
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "template:{workspace.dir}.wake/config.json"
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider",
+            "args": {
+              "actor": "operator",
+              "wake_config": "/example/path",
+              "into": "wake"
+            }
+          },
+          "subst": {
+            "/harness/args/wake_config": "template:{workspace.dir}.wake/config.json"
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider_assert",
+            "args": {
+              "mcp_initialized": true,
+              "wake_config_args": [
+                "attach",
+                "--conversation",
+                "synthetic-conversation"
+              ]
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "governance",
+              "acknowledge",
+              "--conversation",
+              "synthetic-conversation",
+              "--intent",
+              "placeholder",
+              "--digest",
+              "placeholder",
+              "--channel-nonce",
+              "synthetic-mismatched-nonce",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.acknowledge",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": null,
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "wake.conv",
+            "/cli/argv/6": "wake.intent",
+            "/cli/argv/8": "wake.digest",
+            "/cli/argv/10": "wake.nonce"
+          }
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "store": {
+            "bucket": "status",
+            "family": "observations",
+            "where": {
+              "/subject": "wake_readiness"
+            },
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.status.observations:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "o-synthetic00000000000000001",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "observation.report",
+                    "actor": "s-synthetic00000000000000001"
+                  },
+                  "source": "s-synthetic00000000000000001",
+                  "subject": "wake_readiness",
+                  "observation_id": "o-synthetic00000000000000001",
+                  "observed_at": "2000-01-01T00:00:00.000Z",
+                  "received_at": "2000-01-01T00:00:00.000Z",
+                  "interval_seconds": 2,
+                  "value": "ready",
+                  "content_sha256": "b24d6d33736ecd5604a4b17bc9c6481039fac362bb7df044ef1c10a2bfd21db6"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "tp-readiness-timing-control",
+      "title": "tp-readiness-timing-control",
+      "cites": [
+        "surfaces.md"
+      ],
+      "note": "Copy of attach-readiness-timing (vectors/cli-attach.json), root-based. Dropped original steps that need team setup: identity register, project configure, governance plan and publish, session join, project roster, and session status. The synchronous stub write replaces the readiness waits. Control changes the stub observation write.",
+      "steps": [
+        {
+          "harness": {
+            "action": "write_cli_state",
+            "args": {
+              "actor": "operator",
+              "conversation": null,
+              "include": [
+                "operator"
+              ],
+              "programs": "fake"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "make_dir",
+            "args": {
+              "path": "placeholder"
+            }
+          },
+          "subst": {
+            "/harness/args/path": "template:{workspace.dir}.wake"
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "install",
+              "configure",
+              "--wake-config",
+              "placeholder",
+              "--conversation",
+              "synthetic-conversation",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": null,
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "template:{workspace.dir}.wake/config.json"
+          }
+        },
+        {
+          "harness": {
+            "action": "write_file",
+            "args": {
+              "path": "actors/operator/home/attach-script.json",
+              "content": "{\"Mode\":\"skip-observation\"}"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider",
+            "args": {
+              "actor": "operator",
+              "wake_config": "/example/path",
+              "into": "wake"
+            }
+          },
+          "subst": {
+            "/harness/args/wake_config": "template:{workspace.dir}.wake/config.json"
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider_assert",
+            "args": {
+              "mcp_initialized": true,
+              "wake_config_args": [
+                "attach",
+                "--conversation",
+                "synthetic-conversation"
+              ]
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "governance",
+              "acknowledge",
+              "--conversation",
+              "synthetic-conversation",
+              "--intent",
+              "placeholder",
+              "--digest",
+              "placeholder",
+              "--channel-nonce",
+              "synthetic-mismatched-nonce",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.acknowledge",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": null,
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "wake.conv",
+            "/cli/argv/6": "wake.intent",
+            "/cli/argv/8": "wake.digest",
+            "/cli/argv/10": "wake.nonce"
+          }
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "store": {
+            "bucket": "status",
+            "family": "observations",
+            "where": {
+              "/subject": "wake_readiness"
+            },
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.status.observations:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "o-synthetic00000000000000001",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "observation.report",
+                    "actor": "s-synthetic00000000000000001"
+                  },
+                  "source": "s-synthetic00000000000000001",
+                  "subject": "wake_readiness",
+                  "observation_id": "o-synthetic00000000000000001",
+                  "observed_at": "2000-01-01T00:00:00.000Z",
+                  "received_at": "2000-01-01T00:00:00.000Z",
+                  "interval_seconds": 2,
+                  "value": "ready",
+                  "content_sha256": "b24d6d33736ecd5604a4b17bc9c6481039fac362bb7df044ef1c10a2bfd21db6"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "tp-last-notified",
+      "title": "tp-last-notified",
+      "cites": [
+        "surfaces.md"
+      ],
+      "note": "Copy of attach-last-notified (vectors/cli-attach.json), root-based. Dropped original steps that need team setup: identity register, session join, message send, and session status. The stub scripts the delivery notification before the instructions. This replaces the two delivery waits.",
+      "steps": [
+        {
+          "harness": {
+            "action": "write_cli_state",
+            "args": {
+              "actor": "operator",
+              "conversation": null,
+              "include": [
+                "operator"
+              ],
+              "programs": "fake"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "make_dir",
+            "args": {
+              "path": "placeholder"
+            }
+          },
+          "subst": {
+            "/harness/args/path": "template:{workspace.dir}.wake"
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "install",
+              "configure",
+              "--wake-config",
+              "placeholder",
+              "--conversation",
+              "synthetic-conversation",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": null,
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "template:{workspace.dir}.wake/config.json"
+          }
+        },
+        {
+          "harness": {
+            "action": "write_file",
+            "args": {
+              "path": "actors/operator/home/attach-script.json",
+              "content": "{\"Mode\":\"delivery\"}"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider",
+            "args": {
+              "actor": "operator",
+              "wake_config": "/example/path",
+              "into": "wake"
+            }
+          },
+          "subst": {
+            "/harness/args/wake_config": "template:{workspace.dir}.wake/config.json"
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider_assert",
+            "args": {
+              "mcp_initialized": true,
+              "wake_config_args": [
+                "attach",
+                "--conversation",
+                "synthetic-conversation"
+              ]
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "governance",
+              "acknowledge",
+              "--conversation",
+              "synthetic-conversation",
+              "--intent",
+              "placeholder",
+              "--digest",
+              "placeholder",
+              "--channel-nonce",
+              "synthetic-mismatched-nonce",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.acknowledge",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": null,
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "wake.conv",
+            "/cli/argv/6": "wake.intent",
+            "/cli/argv/8": "wake.digest",
+            "/cli/argv/10": "wake.nonce"
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider_assert",
+            "args": {
+              "notification_deliveries_include": "d-synthetic00000000000000001"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "store": {
+            "bucket": "status",
+            "family": "observations",
+            "where": {
+              "/subject": "wake_notification"
+            },
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.status.observations:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "o-synthetic00000000000000001",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "observation.report",
+                    "actor": "s-synthetic00000000000000001"
+                  },
+                  "source": "s-synthetic00000000000000001",
+                  "subject": "wake_notification",
+                  "observation_id": "o-synthetic00000000000000001",
+                  "observed_at": "2000-01-01T00:00:00.000Z",
+                  "received_at": "2000-01-01T00:00:00.000Z",
+                  "interval_seconds": 2,
+                  "value": "notified",
+                  "content_sha256": "f5f4ab8edd1332c4462f751b8a88add1321d3437de3334883ea5dc2f7095950e"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "harness": {
+            "action": "server_start",
+            "args": {}
+          }
+        }
+      ]
+    },
+    {
+      "id": "tp-last-notified-control",
+      "title": "tp-last-notified-control",
+      "cites": [
+        "surfaces.md"
+      ],
+      "note": "Copy of attach-last-notified (vectors/cli-attach.json), root-based. Dropped original steps that need team setup: identity register, session join, message send, and session status. The stub scripts the delivery notification before the instructions. This replaces the two delivery waits. Control changes the stub observation write.",
+      "steps": [
+        {
+          "harness": {
+            "action": "write_cli_state",
+            "args": {
+              "actor": "operator",
+              "conversation": null,
+              "include": [
+                "operator"
+              ],
+              "programs": "fake"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "make_dir",
+            "args": {
+              "path": "placeholder"
+            }
+          },
+          "subst": {
+            "/harness/args/path": "template:{workspace.dir}.wake"
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "install",
+              "configure",
+              "--wake-config",
+              "placeholder",
+              "--conversation",
+              "synthetic-conversation",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": null,
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "template:{workspace.dir}.wake/config.json"
+          }
+        },
+        {
+          "harness": {
+            "action": "write_file",
+            "args": {
+              "path": "actors/operator/home/attach-script.json",
+              "content": "{\"Mode\":\"skip-observation\"}"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider",
+            "args": {
+              "actor": "operator",
+              "wake_config": "/example/path",
+              "into": "wake"
+            }
+          },
+          "subst": {
+            "/harness/args/wake_config": "template:{workspace.dir}.wake/config.json"
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider_assert",
+            "args": {
+              "mcp_initialized": true,
+              "wake_config_args": [
+                "attach",
+                "--conversation",
+                "synthetic-conversation"
+              ]
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "governance",
+              "acknowledge",
+              "--conversation",
+              "synthetic-conversation",
+              "--intent",
+              "placeholder",
+              "--digest",
+              "placeholder",
+              "--channel-nonce",
+              "synthetic-mismatched-nonce",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.acknowledge",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": null,
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "wake.conv",
+            "/cli/argv/6": "wake.intent",
+            "/cli/argv/8": "wake.digest",
+            "/cli/argv/10": "wake.nonce"
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider_assert",
+            "args": {
+              "notification_deliveries_include": "d-synthetic00000000000000001"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "store": {
+            "bucket": "status",
+            "family": "observations",
+            "where": {
+              "/subject": "wake_notification"
+            },
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.status.observations:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "o-synthetic00000000000000001",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "observation.report",
+                    "actor": "s-synthetic00000000000000001"
+                  },
+                  "source": "s-synthetic00000000000000001",
+                  "subject": "wake_notification",
+                  "observation_id": "o-synthetic00000000000000001",
+                  "observed_at": "2000-01-01T00:00:00.000Z",
+                  "received_at": "2000-01-01T00:00:00.000Z",
+                  "interval_seconds": 2,
+                  "value": "notified",
+                  "content_sha256": "f5f4ab8edd1332c4462f751b8a88add1321d3437de3334883ea5dc2f7095950e"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "harness": {
+            "action": "server_start",
+            "args": {}
+          }
+        }
+      ]
+    },
+    {
+      "id": "tp-rotation-lost",
+      "title": "tp-rotation-lost",
+      "cites": [
+        "surfaces.md"
+      ],
+      "note": "Copy of rec-attach-rotation-lost (vectors/cli-recovery.json), root-based. Dropped original steps that need team setup: identity register, scoped session join, and session status. The stub starts an initial join and two restarted joins. Attach completes each join exchange before its handshake, so the original down time and waits are zero here. The stub evidence read replaces session status.",
+      "steps": [
+        {
+          "harness": {
+            "action": "write_cli_state",
+            "args": {
+              "actor": "operator",
+              "conversation": null,
+              "include": [
+                "operator"
+              ],
+              "programs": "fake"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "make_dir",
+            "args": {
+              "path": "placeholder"
+            }
+          },
+          "subst": {
+            "/harness/args/path": "template:{workspace.dir}.wake"
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "install",
+              "configure",
+              "--wake-config",
+              "placeholder",
+              "--conversation",
+              "synthetic-conversation",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": null,
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "template:{workspace.dir}.wake/config.json"
+          }
+        },
+        {
+          "harness": {
+            "action": "write_file",
+            "args": {
+              "path": "actors/operator/home/attach-script.json",
+              "content": "{\"Mode\":\"rotation\"}"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider",
+            "args": {
+              "actor": "operator",
+              "wake_config": "/example/path",
+              "into": "wake"
+            }
+          },
+          "subst": {
+            "/harness/args/wake_config": "template:{workspace.dir}.wake/config.json"
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider_assert",
+            "args": {
+              "mcp_initialized": true,
+              "wake_config_args": [
+                "attach",
+                "--conversation",
+                "synthetic-conversation"
+              ]
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "governance",
+              "acknowledge",
+              "--conversation",
+              "synthetic-conversation",
+              "--intent",
+              "placeholder",
+              "--digest",
+              "placeholder",
+              "--channel-nonce",
+              "synthetic-mismatched-nonce",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.acknowledge",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": null,
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "wake.conv",
+            "/cli/argv/6": "wake.intent",
+            "/cli/argv/8": "wake.digest",
+            "/cli/argv/10": "wake.nonce"
+          }
+        },
+        {
+          "harness": {
+            "action": "relay_reset_count",
+            "args": {}
+          }
+        },
+        {
+          "harness": {
+            "action": "relay",
+            "args": {
+              "mode": "drop_reply",
+              "match": {
+                "method": "POST",
+                "path": "/v1/session/join"
+              },
+              "times": 1
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "attach_restart",
+            "args": {
+              "actor": "operator",
+              "down_seconds": 0
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "wait",
+            "args": {
+              "seconds": 0
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "attach_restart",
+            "args": {
+              "actor": "operator",
+              "down_seconds": 0
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "wait",
+            "args": {
+              "seconds": 0
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "relay_assert",
+            "args": {
+              "requests": 2
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/test/rotation",
+            "auth": null,
+            "idempotency_key": null,
+            "query": {
+              "conversation": "synthetic-conversation"
+            }
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "stub.rotation",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "joins_committed": 3,
+                "replies_lost": 1,
+                "incarnation": 2
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider_assert",
+            "args": {
+              "mcp_initialized": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "tp-rotation-lost-control",
+      "title": "tp-rotation-lost-control",
+      "cites": [
+        "surfaces.md"
+      ],
+      "note": "Copy of rec-attach-rotation-lost (vectors/cli-recovery.json), root-based. Dropped original steps that need team setup: identity register, scoped session join, and session status. The stub starts an initial join and two restarted joins. Attach completes each join exchange before its handshake, so the original down time and waits are zero here. The stub evidence read replaces session status. The control arms the relay on an unused path.",
+      "steps": [
+        {
+          "harness": {
+            "action": "write_cli_state",
+            "args": {
+              "actor": "operator",
+              "conversation": null,
+              "include": [
+                "operator"
+              ],
+              "programs": "fake"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "make_dir",
+            "args": {
+              "path": "placeholder"
+            }
+          },
+          "subst": {
+            "/harness/args/path": "template:{workspace.dir}.wake"
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "install",
+              "configure",
+              "--wake-config",
+              "placeholder",
+              "--conversation",
+              "synthetic-conversation",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": null,
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "template:{workspace.dir}.wake/config.json"
+          }
+        },
+        {
+          "harness": {
+            "action": "write_file",
+            "args": {
+              "path": "actors/operator/home/attach-script.json",
+              "content": "{\"Mode\":\"rotation\"}"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider",
+            "args": {
+              "actor": "operator",
+              "wake_config": "/example/path",
+              "into": "wake"
+            }
+          },
+          "subst": {
+            "/harness/args/wake_config": "template:{workspace.dir}.wake/config.json"
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider_assert",
+            "args": {
+              "mcp_initialized": true,
+              "wake_config_args": [
+                "attach",
+                "--conversation",
+                "synthetic-conversation"
+              ]
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "governance",
+              "acknowledge",
+              "--conversation",
+              "synthetic-conversation",
+              "--intent",
+              "placeholder",
+              "--digest",
+              "placeholder",
+              "--channel-nonce",
+              "synthetic-mismatched-nonce",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.acknowledge",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": null,
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "wake.conv",
+            "/cli/argv/6": "wake.intent",
+            "/cli/argv/8": "wake.digest",
+            "/cli/argv/10": "wake.nonce"
+          }
+        },
+        {
+          "harness": {
+            "action": "relay_reset_count",
+            "args": {}
+          }
+        },
+        {
+          "harness": {
+            "action": "relay",
+            "args": {
+              "mode": "drop_reply",
+              "match": {
+                "method": "POST",
+                "path": "/v1/test/no-join"
+              },
+              "times": 1
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "attach_restart",
+            "args": {
+              "actor": "operator",
+              "down_seconds": 0
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "wait",
+            "args": {
+              "seconds": 0
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "attach_restart",
+            "args": {
+              "actor": "operator",
+              "down_seconds": 0
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "wait",
+            "args": {
+              "seconds": 0
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "relay_assert",
+            "args": {
+              "requests": 2
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/test/rotation",
+            "auth": null,
+            "idempotency_key": null,
+            "query": {
+              "conversation": "synthetic-conversation"
+            }
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "stub.rotation",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "joins_committed": 3,
+                "replies_lost": 1,
+                "incarnation": 2
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider_assert",
+            "args": {
+              "mcp_initialized": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "tp-ack-nonce-lost",
+      "title": "tp-ack-nonce-lost",
+      "cites": [
+        "surfaces.md"
+      ],
+      "note": "Copy of rec-ack-nonce-lost (vectors/cli-recovery.json), root-based. Dropped original steps that need team setup: identity register and scoped session join. The provider supplies the original channel proof as wake.nonce. Synthetic setup writes fake program state and starts the stub attach.",
+      "steps": [
+        {
+          "harness": {
+            "action": "write_cli_state",
+            "args": {
+              "actor": "operator",
+              "conversation": null,
+              "include": [
+                "operator"
+              ],
+              "programs": "fake"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "make_dir",
+            "args": {
+              "path": "placeholder"
+            }
+          },
+          "subst": {
+            "/harness/args/path": "template:{workspace.dir}.wake"
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "install",
+              "configure",
+              "--wake-config",
+              "placeholder",
+              "--conversation",
+              "synthetic-conversation",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": null,
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "template:{workspace.dir}.wake/config.json"
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider",
+            "args": {
+              "actor": "operator",
+              "wake_config": "/example/path",
+              "into": "wake"
+            }
+          },
+          "subst": {
+            "/harness/args/wake_config": "template:{workspace.dir}.wake/config.json"
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider_assert",
+            "args": {
+              "mcp_initialized": true,
+              "wake_config_args": [
+                "attach",
+                "--conversation",
+                "synthetic-conversation"
+              ]
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "relay",
+            "args": {
+              "mode": "drop_reply",
+              "match": {
+                "method": "POST",
+                "path": "/v1/governance/acknowledge"
+              },
+              "times": 1
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "governance",
+              "acknowledge",
+              "--conversation",
+              "synthetic-conversation",
+              "--intent",
+              "placeholder",
+              "--digest",
+              "placeholder",
+              "--channel-nonce",
+              "synthetic-mismatched-nonce",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 3,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.acknowledge",
+              "status": "uncertain",
+              "code": "outcome_unknown",
+              "message": "The request was sent and its outcome is not known.",
+              "data": null,
+              "next_step": {
+                "text": "Re-run the same command with --attempt <attempt>.",
+                "command": "agent-bus governance acknowledge --attempt exampleatt"
+              },
+              "warnings": [],
+              "exclusions": [],
+              "attempt": "exampleatt"
+            },
+            "bind": {
+              "/attempt": "ackcli"
+            },
+            "ignore": [
+              "/next_step/command"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "wake.conv",
+            "/cli/argv/6": "wake.intent",
+            "/cli/argv/8": "wake.digest",
+            "/cli/argv/10": "wake.nonce"
+          },
+          "label": "lost-ack"
+        },
+        {
+          "harness": {
+            "action": "read_attempt",
+            "args": {
+              "actor": "operator",
+              "into": "ackatt",
+              "expect_state": "unknown",
+              "channel_nonce": "wake.nonce"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "channel_candidate_assert",
+            "args": {
+              "actor": "operator",
+              "conversation": "synthetic-conversation",
+              "absent": true
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "governance",
+              "acknowledge",
+              "--attempt",
+              "placeholder",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.acknowledge",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": null,
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "replayed": true
+            }
+          },
+          "label": "ack-replay",
+          "subst": {
+            "/cli/argv/4": "ackatt"
+          }
+        },
+        {
+          "harness": {
+            "action": "channel_candidate_assert",
+            "args": {
+              "actor": "operator",
+              "conversation": "synthetic-conversation",
+              "nonce": "wake.nonce"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "stderr_assert",
+            "args": {
+              "step": "lost-ack",
+              "not_contains_vars": [
+                "wake.nonce",
+                "ackatt.retry_key"
+              ]
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "stderr_assert",
+            "args": {
+              "step": "ack-replay",
+              "not_contains_vars": [
+                "wake.nonce",
+                "ackatt.retry_key"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "tp-ack-nonce-lost-control",
+      "title": "tp-ack-nonce-lost-control",
+      "cites": [
+        "surfaces.md"
+      ],
+      "note": "Copy of rec-ack-nonce-lost (vectors/cli-recovery.json), root-based. Dropped original steps that need team setup: identity register and scoped session join. The provider supplies the original channel proof as wake.nonce. Synthetic setup writes fake program state and starts the stub attach. The control writes a different candidate during replay.",
+      "steps": [
+        {
+          "harness": {
+            "action": "write_cli_state",
+            "args": {
+              "actor": "operator",
+              "conversation": null,
+              "include": [
+                "operator"
+              ],
+              "programs": "fake"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "make_dir",
+            "args": {
+              "path": "placeholder"
+            }
+          },
+          "subst": {
+            "/harness/args/path": "template:{workspace.dir}.wake"
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "install",
+              "configure",
+              "--wake-config",
+              "placeholder",
+              "--conversation",
+              "synthetic-conversation",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": null,
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "template:{workspace.dir}.wake/config.json"
+          }
+        },
+        {
+          "harness": {
+            "action": "write_file",
+            "args": {
+              "path": "actors/operator/home/attach-script.json",
+              "content": "{\"Mode\":\"wrong-candidate\"}"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider",
+            "args": {
+              "actor": "operator",
+              "wake_config": "/example/path",
+              "into": "wake"
+            }
+          },
+          "subst": {
+            "/harness/args/wake_config": "template:{workspace.dir}.wake/config.json"
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider_assert",
+            "args": {
+              "mcp_initialized": true,
+              "wake_config_args": [
+                "attach",
+                "--conversation",
+                "synthetic-conversation"
+              ]
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "relay",
+            "args": {
+              "mode": "drop_reply",
+              "match": {
+                "method": "POST",
+                "path": "/v1/governance/acknowledge"
+              },
+              "times": 1
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "governance",
+              "acknowledge",
+              "--conversation",
+              "synthetic-conversation",
+              "--intent",
+              "placeholder",
+              "--digest",
+              "placeholder",
+              "--channel-nonce",
+              "synthetic-mismatched-nonce",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 3,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.acknowledge",
+              "status": "uncertain",
+              "code": "outcome_unknown",
+              "message": "The request was sent and its outcome is not known.",
+              "data": null,
+              "next_step": {
+                "text": "Re-run the same command with --attempt <attempt>.",
+                "command": "agent-bus governance acknowledge --attempt exampleatt"
+              },
+              "warnings": [],
+              "exclusions": [],
+              "attempt": "exampleatt"
+            },
+            "bind": {
+              "/attempt": "ackcli"
+            },
+            "ignore": [
+              "/next_step/command"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "wake.conv",
+            "/cli/argv/6": "wake.intent",
+            "/cli/argv/8": "wake.digest",
+            "/cli/argv/10": "wake.nonce"
+          },
+          "label": "lost-ack"
+        },
+        {
+          "harness": {
+            "action": "read_attempt",
+            "args": {
+              "actor": "operator",
+              "into": "ackatt",
+              "expect_state": "unknown",
+              "channel_nonce": "wake.nonce"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "channel_candidate_assert",
+            "args": {
+              "actor": "operator",
+              "conversation": "synthetic-conversation",
+              "absent": true
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "governance",
+              "acknowledge",
+              "--attempt",
+              "placeholder",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.acknowledge",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": null,
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "replayed": true
+            }
+          },
+          "label": "ack-replay",
+          "subst": {
+            "/cli/argv/4": "ackatt"
+          }
+        },
+        {
+          "harness": {
+            "action": "channel_candidate_assert",
+            "args": {
+              "actor": "operator",
+              "conversation": "synthetic-conversation",
+              "nonce": "wake.nonce"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "stderr_assert",
+            "args": {
+              "step": "lost-ack",
+              "not_contains_vars": [
+                "wake.nonce",
+                "ackatt.retry_key"
+              ]
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "stderr_assert",
+            "args": {
+              "step": "ack-replay",
+              "not_contains_vars": [
+                "wake.nonce",
+                "ackatt.retry_key"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "tp-store-roundtrip",
+      "title": "tp-store-roundtrip",
+      "cites": [
+        "surfaces.md"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "store": {
+            "bucket": "governance",
+            "family": "projects",
+            "where": {},
+            "key_parts": [
+              "stub-seed"
+            ],
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.governance.projects:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "stub-seed",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "controller.configure",
+                    "actor": null
+                  },
+                  "enabled": true
+                },
+                "ignore": [
+                  "/created_at",
+                  "/updated_at"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "store_write": {
+            "bucket": "governance",
+            "family": "projects",
+            "key": [
+              "stub-seed"
+            ],
+            "record": {
+              "schema_version": 1,
+              "id": "stub-seed",
+              "revision": 2,
+              "generation": 1,
+              "created_at": "2000-01-01T00:00:00.000Z",
+              "updated_at": "2000-01-01T00:00:00.000Z",
+              "last_change": {
+                "by": "command",
+                "name": "controller.configure",
+                "actor": null
+              },
+              "enabled": false
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "server_start",
+            "args": {}
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/stub/seed",
+            "auth": null,
+            "idempotency_key": null
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "stub.seed",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "schema_version": 1,
+                "id": "stub-seed",
+                "revision": 2,
+                "generation": 1,
+                "created_at": "2000-01-01T00:00:00.000Z",
+                "updated_at": "2000-01-01T00:00:00.000Z",
+                "last_change": {
+                  "by": "command",
+                  "name": "controller.configure",
+                  "actor": null
+                },
+                "enabled": false
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/created_at",
+              "/data/updated_at"
+            ]
+          }
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "store": {
+            "bucket": "governance",
+            "family": "projects",
+            "where": {},
+            "key_parts": [
+              "stub-seed"
+            ],
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.governance.projects:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "stub-seed",
+                  "revision": 2,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "controller.configure",
+                    "actor": null
+                  },
+                  "enabled": false
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "tp-store-roundtrip-control",
+      "title": "tp-store-roundtrip-control",
+      "cites": [
+        "surfaces.md"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "store": {
+            "bucket": "governance",
+            "family": "projects",
+            "where": {},
+            "key_parts": [
+              "stub-seed"
+            ],
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.governance.projects:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "stub-seed",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "controller.configure",
+                    "actor": null
+                  },
+                  "enabled": false
+                },
+                "ignore": [
+                  "/created_at",
+                  "/updated_at"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "store_write": {
+            "bucket": "governance",
+            "family": "projects",
+            "key": [
+              "stub-seed"
+            ],
+            "record": {
+              "schema_version": 1,
+              "id": "stub-seed",
+              "revision": 2,
+              "generation": 1,
+              "created_at": "2000-01-01T00:00:00.000Z",
+              "updated_at": "2000-01-01T00:00:00.000Z",
+              "last_change": {
+                "by": "command",
+                "name": "controller.configure",
+                "actor": null
+              },
+              "enabled": false
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "server_start",
+            "args": {}
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/stub/seed",
+            "auth": null,
+            "idempotency_key": null
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "stub.seed",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "schema_version": 1,
+                "id": "stub-seed",
+                "revision": 2,
+                "generation": 1,
+                "created_at": "2000-01-01T00:00:00.000Z",
+                "updated_at": "2000-01-01T00:00:00.000Z",
+                "last_change": {
+                  "by": "command",
+                  "name": "controller.configure",
+                  "actor": null
+                },
+                "enabled": false
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/created_at",
+              "/data/updated_at"
+            ]
+          }
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "store": {
+            "bucket": "governance",
+            "family": "projects",
+            "where": {},
+            "key_parts": [
+              "stub-seed"
+            ],
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.governance.projects:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "stub-seed",
+                  "revision": 2,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "controller.configure",
+                    "actor": null
+                  },
+                  "enabled": false
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "tp-store-stub-blind-control",
+      "title": "tp-store-stub-blind-control",
+      "cites": [
+        "surfaces.md"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "store": {
+            "bucket": "governance",
+            "family": "projects",
+            "where": {},
+            "key_parts": [
+              "stub-seed"
+            ],
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.governance.projects:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "stub-seed",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "controller.configure",
+                    "actor": null
+                  },
+                  "enabled": true
+                },
+                "ignore": [
+                  "/created_at",
+                  "/updated_at"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "store_write": {
+            "bucket": "governance",
+            "family": "projects",
+            "key": [
+              "stub-other"
+            ],
+            "record": {
+              "schema_version": 1,
+              "id": "stub-other",
+              "revision": 2,
+              "generation": 1,
+              "created_at": "2000-01-01T00:00:00.000Z",
+              "updated_at": "2000-01-01T00:00:00.000Z",
+              "last_change": {
+                "by": "command",
+                "name": "controller.configure",
+                "actor": null
+              },
+              "enabled": false
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "server_start",
+            "args": {}
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/stub/seed",
+            "auth": null,
+            "idempotency_key": null
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "stub.seed",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "schema_version": 1,
+                "id": "stub-seed",
+                "revision": 2,
+                "generation": 1,
+                "created_at": "2000-01-01T00:00:00.000Z",
+                "updated_at": "2000-01-01T00:00:00.000Z",
+                "last_change": {
+                  "by": "command",
+                  "name": "controller.configure",
+                  "actor": null
+                },
+                "enabled": false
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/created_at",
+              "/data/updated_at"
+            ]
+          }
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "store": {
+            "bucket": "governance",
+            "family": "projects",
+            "where": {},
+            "key_parts": [
+              "stub-seed"
+            ],
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.governance.projects:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "stub-seed",
+                  "revision": 2,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "controller.configure",
+                    "actor": null
+                  },
+                  "enabled": false
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "tp-leak-pass",
+      "title": "tp-leak-pass",
+      "cites": [
+        "surfaces.md"
+      ],
+      "note": "Copy of attach-last-notified (vectors/cli-attach.json), root-based. Dropped original steps that need team setup: identity register, session join, message send, and session status. The stub scripts the delivery notification before the instructions. This replaces the two delivery waits.",
+      "steps": [
+        {
+          "harness": {
+            "action": "proxy_start",
+            "args": {
+              "into": "leak.proxy"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "relay_reset_count",
+            "args": {}
+          }
+        },
+        {
+          "harness": {
+            "action": "write_file",
+            "args": {
+              "path": "actors/operator/home/attach-pid-path",
+              "content": "placeholder"
+            }
+          },
+          "subst": {
+            "/harness/args/content": "loose.root"
+          }
+        },
+        {
+          "harness": {
+            "action": "write_cli_state",
+            "args": {
+              "actor": "operator",
+              "conversation": null,
+              "include": [
+                "operator"
+              ],
+              "programs": "fake"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "make_dir",
+            "args": {
+              "path": "placeholder"
+            }
+          },
+          "subst": {
+            "/harness/args/path": "template:{workspace.dir}.wake"
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "install",
+              "configure",
+              "--wake-config",
+              "placeholder",
+              "--conversation",
+              "synthetic-conversation",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": null,
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "template:{workspace.dir}.wake/config.json"
+          }
+        },
+        {
+          "harness": {
+            "action": "write_file",
+            "args": {
+              "path": "actors/operator/home/attach-script.json",
+              "content": "{\"Mode\":\"delivery\"}"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider",
+            "args": {
+              "actor": "operator",
+              "wake_config": "/example/path",
+              "into": "wake"
+            }
+          },
+          "subst": {
+            "/harness/args/wake_config": "template:{workspace.dir}.wake/config.json"
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider_assert",
+            "args": {
+              "mcp_initialized": true,
+              "wake_config_args": [
+                "attach",
+                "--conversation",
+                "synthetic-conversation"
+              ]
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "governance",
+              "acknowledge",
+              "--conversation",
+              "synthetic-conversation",
+              "--intent",
+              "placeholder",
+              "--digest",
+              "placeholder",
+              "--channel-nonce",
+              "synthetic-mismatched-nonce",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.acknowledge",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": null,
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "wake.conv",
+            "/cli/argv/6": "wake.intent",
+            "/cli/argv/8": "wake.digest",
+            "/cli/argv/10": "wake.nonce"
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider_assert",
+            "args": {
+              "notification_deliveries_include": "d-synthetic00000000000000001"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "store": {
+            "bucket": "status",
+            "family": "observations",
+            "where": {
+              "/subject": "wake_notification"
+            },
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.status.observations:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "o-synthetic00000000000000001",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "observation.report",
+                    "actor": "s-synthetic00000000000000001"
+                  },
+                  "source": "s-synthetic00000000000000001",
+                  "subject": "wake_notification",
+                  "observation_id": "o-synthetic00000000000000001",
+                  "observed_at": "2000-01-01T00:00:00.000Z",
+                  "received_at": "2000-01-01T00:00:00.000Z",
+                  "interval_seconds": 2,
+                  "value": "notified",
+                  "content_sha256": "f5f4ab8edd1332c4462f751b8a88add1321d3437de3334883ea5dc2f7095950e"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "harness": {
+            "action": "server_start",
+            "args": {}
+          }
+        }
+      ]
+    },
+    {
+      "id": "tp-leak-fail",
+      "title": "tp-leak-fail",
+      "cites": [
+        "surfaces.md"
+      ],
+      "note": "Copy of attach-last-notified (vectors/cli-attach.json), root-based. Dropped original steps that need team setup: identity register, session join, message send, and session status. The stub scripts the delivery notification before the instructions. This replaces the two delivery waits. Control changes the stub observation write.",
+      "steps": [
+        {
+          "harness": {
+            "action": "proxy_start",
+            "args": {
+              "into": "leak.proxy"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "relay_reset_count",
+            "args": {}
+          }
+        },
+        {
+          "harness": {
+            "action": "write_file",
+            "args": {
+              "path": "actors/operator/home/attach-pid-path",
+              "content": "placeholder"
+            }
+          },
+          "subst": {
+            "/harness/args/content": "loose.root"
+          }
+        },
+        {
+          "harness": {
+            "action": "write_cli_state",
+            "args": {
+              "actor": "operator",
+              "conversation": null,
+              "include": [
+                "operator"
+              ],
+              "programs": "fake"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "make_dir",
+            "args": {
+              "path": "placeholder"
+            }
+          },
+          "subst": {
+            "/harness/args/path": "template:{workspace.dir}.wake"
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "install",
+              "configure",
+              "--wake-config",
+              "placeholder",
+              "--conversation",
+              "synthetic-conversation",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": null,
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "template:{workspace.dir}.wake/config.json"
+          }
+        },
+        {
+          "harness": {
+            "action": "write_file",
+            "args": {
+              "path": "actors/operator/home/attach-script.json",
+              "content": "{\"Mode\":\"skip-observation\"}"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider",
+            "args": {
+              "actor": "operator",
+              "wake_config": "/example/path",
+              "into": "wake"
+            }
+          },
+          "subst": {
+            "/harness/args/wake_config": "template:{workspace.dir}.wake/config.json"
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider_assert",
+            "args": {
+              "mcp_initialized": true,
+              "wake_config_args": [
+                "attach",
+                "--conversation",
+                "synthetic-conversation"
+              ]
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "governance",
+              "acknowledge",
+              "--conversation",
+              "synthetic-conversation",
+              "--intent",
+              "placeholder",
+              "--digest",
+              "placeholder",
+              "--channel-nonce",
+              "synthetic-mismatched-nonce",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.acknowledge",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": null,
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "wake.conv",
+            "/cli/argv/6": "wake.intent",
+            "/cli/argv/8": "wake.digest",
+            "/cli/argv/10": "wake.nonce"
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider_assert",
+            "args": {
+              "notification_deliveries_include": "d-synthetic00000000000000001"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "store": {
+            "bucket": "status",
+            "family": "observations",
+            "where": {
+              "/subject": "wake_notification"
+            },
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.status.observations:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "o-synthetic00000000000000001",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "observation.report",
+                    "actor": "s-synthetic00000000000000001"
+                  },
+                  "source": "s-synthetic00000000000000001",
+                  "subject": "wake_notification",
+                  "observation_id": "o-synthetic00000000000000001",
+                  "observed_at": "2000-01-01T00:00:00.000Z",
+                  "received_at": "2000-01-01T00:00:00.000Z",
+                  "interval_seconds": 2,
+                  "value": "notified",
+                  "content_sha256": "f5f4ab8edd1332c4462f751b8a88add1321d3437de3334883ea5dc2f7095950e"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "harness": {
+            "action": "server_start",
+            "args": {}
+          }
+        }
+      ]
+    },
+    {
+      "id": "tp-redact-bearer",
+      "title": "tp-redact-bearer",
+      "cites": [
+        "surfaces.md"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "write_cli_state",
+            "args": {
+              "actor": "operator",
+              "conversation": null,
+              "include": [
+                "operator"
+              ],
+              "programs": "fake"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "make_dir",
+            "args": {
+              "path": "placeholder"
+            }
+          },
+          "subst": {
+            "/harness/args/path": "template:{workspace.dir}.wake"
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "install",
+              "configure",
+              "--wake-config",
+              "placeholder",
+              "--conversation",
+              "synthetic-conversation",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": null,
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "template:{workspace.dir}.wake/config.json"
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider",
+            "args": {
+              "actor": "operator",
+              "wake_config": "/example/path",
+              "into": "wake"
+            }
+          },
+          "subst": {
+            "/harness/args/wake_config": "template:{workspace.dir}.wake/config.json"
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider_assert",
+            "args": {
+              "mcp_initialized": true,
+              "wake_config_args": [
+                "attach",
+                "--conversation",
+                "synthetic-conversation"
+              ]
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "write_file",
+            "args": {
+              "path": "workspace/redaction-input",
+              "content": "synthetic-marker-bearer"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "read_file",
+            "args": {
+              "path": "workspace/redaction-input",
+              "into": "redaction.bearer"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "relay",
+            "args": {
+              "mode": "respond",
+              "match": {
+                "method": "GET",
+                "path": "/v1/test/relay-wired"
+              },
+              "times": 1,
+              "response": {
+                "status": 200,
+                "body": {
+                  "schema_version": 1,
+                  "operation": "stub.seed",
+                  "status": "ok",
+                  "code": "ok",
+                  "message": "The operation completed.",
+                  "data": {
+                    "value": "placeholder"
+                  },
+                  "next_step": null,
+                  "warnings": [],
+                  "exclusions": []
+                }
+              }
+            }
+          },
+          "subst": {
+            "/harness/args/response/body/data/value": "redaction.bearer"
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/test/relay-response",
+            "auth": null,
+            "idempotency_key": null,
+            "query": {
+              "connect": "localhost:1"
+            }
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "stub.seed",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "value": "different"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "subst": {
+            "/http/query/connect": "relay.connect"
+          }
+        }
+      ]
+    },
+    {
+      "id": "tp-redact-proof",
+      "title": "tp-redact-proof",
+      "cites": [
+        "surfaces.md"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "write_cli_state",
+            "args": {
+              "actor": "operator",
+              "conversation": null,
+              "include": [
+                "operator"
+              ],
+              "programs": "fake"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "make_dir",
+            "args": {
+              "path": "placeholder"
+            }
+          },
+          "subst": {
+            "/harness/args/path": "template:{workspace.dir}.wake"
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "install",
+              "configure",
+              "--wake-config",
+              "placeholder",
+              "--conversation",
+              "synthetic-conversation",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": null,
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "template:{workspace.dir}.wake/config.json"
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider",
+            "args": {
+              "actor": "operator",
+              "wake_config": "/example/path",
+              "into": "wake"
+            }
+          },
+          "subst": {
+            "/harness/args/wake_config": "template:{workspace.dir}.wake/config.json"
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider_assert",
+            "args": {
+              "mcp_initialized": true,
+              "wake_config_args": [
+                "attach",
+                "--conversation",
+                "synthetic-conversation"
+              ]
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "write_file",
+            "args": {
+              "path": "workspace/redaction-input",
+              "content": "synthetic-marker-proof"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "read_file",
+            "args": {
+              "path": "workspace/redaction-input",
+              "into": "redaction.proof"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "store_write": {
+            "bucket": "governance",
+            "family": "projects",
+            "key": [
+              "stub-seed"
+            ],
+            "record": {
+              "schema_version": 1,
+              "id": "stub-seed",
+              "revision": 2,
+              "generation": 1,
+              "created_at": "2000-01-01T00:00:00.000Z",
+              "updated_at": "2000-01-01T00:00:00.000Z",
+              "last_change": {
+                "by": "command",
+                "name": "controller.configure",
+                "actor": "placeholder"
+              },
+              "enabled": false
+            }
+          },
+          "subst": {
+            "/store_write/record/last_change/actor": "redaction.proof"
+          }
+        },
+        {
+          "store": {
+            "bucket": "governance",
+            "family": "projects",
+            "where": {},
+            "key_parts": [
+              "stub-seed"
+            ],
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.governance.projects:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "stub-seed",
+                  "revision": 2,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "controller.configure",
+                    "actor": null
+                  },
+                  "enabled": false
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "tp-redact-retry-key",
+      "title": "tp-redact-retry-key",
+      "cites": [
+        "surfaces.md"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "write_cli_state",
+            "args": {
+              "actor": "operator",
+              "conversation": null,
+              "include": [
+                "operator"
+              ],
+              "programs": "fake"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "make_dir",
+            "args": {
+              "path": "placeholder"
+            }
+          },
+          "subst": {
+            "/harness/args/path": "template:{workspace.dir}.wake"
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "install",
+              "configure",
+              "--wake-config",
+              "placeholder",
+              "--conversation",
+              "synthetic-conversation",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": null,
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "template:{workspace.dir}.wake/config.json"
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider",
+            "args": {
+              "actor": "operator",
+              "wake_config": "/example/path",
+              "into": "wake"
+            }
+          },
+          "subst": {
+            "/harness/args/wake_config": "template:{workspace.dir}.wake/config.json"
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider_assert",
+            "args": {
+              "mcp_initialized": true,
+              "wake_config_args": [
+                "attach",
+                "--conversation",
+                "synthetic-conversation"
+              ]
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "write_file",
+            "args": {
+              "path": "workspace/redaction-input",
+              "content": "synthetic-marker-retry-key"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "read_file",
+            "args": {
+              "path": "workspace/redaction-input",
+              "into": "redaction.retry_key_proof"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "relay",
+            "args": {
+              "mode": "respond",
+              "match": {
+                "method": "POST",
+                "path": "/v1/test/relay-wired",
+                "idempotency_key": "present"
+              },
+              "times": 2,
+              "response": {
+                "status": 200,
+                "body": {
+                  "schema_version": 1,
+                  "operation": "stub.retry",
+                  "status": "ok",
+                  "code": "ok",
+                  "message": "The operation completed.",
+                  "data": null,
+                  "next_step": null,
+                  "warnings": [],
+                  "exclusions": []
+                }
+              }
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/test/relay-response",
+            "auth": null,
+            "idempotency_key": "placeholder",
+            "query": {
+              "connect": "localhost:1"
+            },
+            "body": {}
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "stub.retry",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": null,
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "subst": {
+            "/http/query/connect": "relay.connect",
+            "/http/idempotency_key": "redaction.retry_key_proof"
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/test/relay-response",
+            "auth": null,
+            "idempotency_key": "placeholder",
+            "query": {
+              "connect": "localhost:1"
+            },
+            "body": {}
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "stub.retry",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": null,
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "subst": {
+            "/http/query/connect": "relay.connect",
+            "/http/idempotency_key": "redaction.retry_key_proof"
+          }
+        }
+      ]
+    },
+    {
+      "id": "tp-redact-nonce-valid",
+      "title": "tp-redact-nonce-valid",
+      "cites": [
+        "surfaces.md"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "write_cli_state",
+            "args": {
+              "actor": "operator",
+              "conversation": null,
+              "include": [
+                "operator"
+              ],
+              "programs": "fake"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "make_dir",
+            "args": {
+              "path": "placeholder"
+            }
+          },
+          "subst": {
+            "/harness/args/path": "template:{workspace.dir}.wake"
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "install",
+              "configure",
+              "--wake-config",
+              "placeholder",
+              "--conversation",
+              "synthetic-conversation",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": null,
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "template:{workspace.dir}.wake/config.json"
+          }
+        },
+        {
+          "harness": {
+            "action": "write_file",
+            "args": {
+              "path": "actors/operator/home/attach-script.json",
+              "content": "{\"Mode\":\"valid\",\"Nonce\":\"synthetic-marker-channel-nonce\"}"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider",
+            "args": {
+              "actor": "operator",
+              "wake_config": "/example/path",
+              "into": "wake"
+            }
+          },
+          "subst": {
+            "/harness/args/wake_config": "template:{workspace.dir}.wake/config.json"
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider_assert",
+            "args": {
+              "mcp_initialized": true,
+              "wake_config_args": [
+                "attach",
+                "--conversation",
+                "synthetic-conversation"
+              ]
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider_assert",
+            "args": {
+              "notification_menu_choice": "placeholder"
+            }
+          },
+          "subst": {
+            "/harness/args/notification_menu_choice": "wake.nonce"
+          }
+        }
+      ]
+    },
+    {
+      "id": "tp-redact-nonce-malformed",
+      "title": "tp-redact-nonce-malformed",
+      "cites": [
+        "surfaces.md"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "write_cli_state",
+            "args": {
+              "actor": "operator",
+              "conversation": null,
+              "include": [
+                "operator"
+              ],
+              "programs": "fake"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "make_dir",
+            "args": {
+              "path": "placeholder"
+            }
+          },
+          "subst": {
+            "/harness/args/path": "template:{workspace.dir}.wake"
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "install",
+              "configure",
+              "--wake-config",
+              "placeholder",
+              "--conversation",
+              "synthetic-conversation",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": null,
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "template:{workspace.dir}.wake/config.json"
+          }
+        },
+        {
+          "harness": {
+            "action": "write_file",
+            "args": {
+              "path": "actors/operator/home/attach-script.json",
+              "content": "{\"Mode\":\"malformed\",\"Nonce\":\"synthetic-marker-channel-nonce\"}"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider",
+            "args": {
+              "actor": "operator",
+              "wake_config": "/example/path",
+              "into": "wake"
+            }
+          },
+          "subst": {
+            "/harness/args/wake_config": "template:{workspace.dir}.wake/config.json"
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider_assert",
+            "args": {
+              "mcp_initialized": true,
+              "wake_config_args": [
+                "attach",
+                "--conversation",
+                "synthetic-conversation"
+              ]
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider_assert",
+            "args": {
+              "notification_menu_choice": "placeholder"
+            }
+          },
+          "subst": {
+            "/harness/args/notification_menu_choice": "wake.nonce"
+          }
+        }
+      ]
+    },
+    {
+      "id": "tp-redact-report-mask",
+      "title": "tp-redact-report-mask",
+      "cites": [
+        "surfaces.md"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "write_cli_state",
+            "args": {
+              "actor": "operator",
+              "conversation": null,
+              "include": [
+                "operator"
+              ],
+              "programs": "fake"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "make_dir",
+            "args": {
+              "path": "placeholder"
+            }
+          },
+          "subst": {
+            "/harness/args/path": "template:{workspace.dir}.wake"
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "install",
+              "configure",
+              "--wake-config",
+              "placeholder",
+              "--conversation",
+              "synthetic-conversation",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": null,
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "template:{workspace.dir}.wake/config.json"
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider",
+            "args": {
+              "actor": "operator",
+              "wake_config": "/example/path",
+              "into": "wake"
+            }
+          },
+          "subst": {
+            "/harness/args/wake_config": "template:{workspace.dir}.wake/config.json"
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider_assert",
+            "args": {
+              "mcp_initialized": true,
+              "wake_config_args": [
+                "attach",
+                "--conversation",
+                "synthetic-conversation"
+              ]
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "write_file",
+            "args": {
+              "path": "workspace/redaction-input",
+              "content": "synthetic-marker-proof"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "read_file",
+            "args": {
+              "path": "workspace/redaction-input",
+              "into": "redaction.proof"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "store": {
+            "bucket": "governance",
+            "family": "projects",
+            "where": {},
+            "key_parts": [
+              "stub-seed"
+            ],
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.governance.projects:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "stub-seed",
+                  "revision": 2,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "controller.configure",
+                    "actor": null
+                  },
+                  "enabled": false
+                }
+              }
+            ]
+          },
+          "subst": {
+            "/store/family": "redaction.proof"
+          }
+        }
+      ]
+    }
+  ]
+}

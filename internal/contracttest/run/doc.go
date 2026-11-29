@@ -1,8 +1,16 @@
 // Package run executes contract vectors against one managed or external target.
 //
-// Pending is determined before setup. on_launch needs the fake provider, a
-// relay_reply signal needs the relay, and write_cli_state with programs needs
-// fake programs. The ordinary relay connection is a TCP pass-through.
+// The action registry shares capability checks between preflight and execution.
+// Managed runs support a fault-injecting TLS relay, a loopback CONNECT proxy,
+// the fake provider and attach lifecycle, an in-process provider double,
+// and stopped-store access through stoppedstore. The HTTP client and
+// heartbeat steps share the target trust configuration.
+//
+// Preflight reports the rehearsal actions rule_sweep_hold, fault_injector,
+// reboot_client and attempt_files_assert as harness-pending. Platform limits
+// report os:windows. Steps that need a managed target report managed-only
+// in external mode.
+//
 // External HTTP still requires a bound or preset trust_root_file. A caller's
 // explicit trust_root_file preset is a trusted external CA input, copied
 // into the workspace. Target-provided file paths are confined to the workspace.
