@@ -18,6 +18,11 @@ func TestCanonicalPolicyDigests(t *testing.T) {
 
 	raw := fixtureExport(t)
 	compiled := compile(t, raw)
+	// Captured from the unchanged slice-1 implementation before republication.
+	const pinned = "896d9777a96a606b6a7c08fe342bc4dc3bf1e4e3c82c1f455154451363b7b9e2"
+	if compiled.ProjectDigest != pinned {
+		t.Fatalf("slice-1 digest = %s, want %s", compiled.ProjectDigest, pinned)
+	}
 	if want := fmt.Sprintf("%x", sha256.Sum256([]byte(rolePolicy))); compiled.RoleDigests[0] != (RoleDigest{Role: "lead", Digest: want}) {
 		t.Fatalf("lead digest = %+v, want %s", compiled.RoleDigests[0], want)
 	}
