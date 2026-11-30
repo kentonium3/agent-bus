@@ -17,5 +17,7 @@
   "target_branch": "fix/approval-scope",
   "topology": "single_branch",
   "topology_settled": false,
-  "topology_source": "default"
+  "topology_source": "default",
+  "contracts": "none",
+  "contracts_rationale": "The contract changes are to the existing slice-1 contract package (store schema, surfaces text, vectors, freeze row) and are delivered by WP01/WP02, not a mission contracts/ directory."
 }
