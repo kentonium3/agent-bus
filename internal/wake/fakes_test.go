@@ -170,8 +170,12 @@ func (f *fakeBus) normal(w http.ResponseWriter, r *http.Request, req busRequest)
 }
 
 func (f *fakeBus) reply(w http.ResponseWriter, req busRequest, code contract.Code, data any) {
+	f.receipt(w, req, contract.Result{Code: code, Data: data})
+}
+
+func (f *fakeBus) receipt(w http.ResponseWriter, req busRequest, result contract.Result) {
 	f.t.Helper()
-	result := contract.Result{Code: code, Data: data}
+	code := result.Code
 	if req.Operation == "message.read" && code == contract.CodeOK {
 		result.Scope = &contract.Scope{Origin: "https://bus.example.test", Project: "example", Session: sessionID}
 	}
@@ -215,6 +219,9 @@ func replySchemas(t *testing.T) map[string]*jsonschema.Schema {
 		must(t, err)
 		schemas[op] = schema
 	}
+	ack, err := compiler.Compile("urn:agent-bus:contract:cli.governance.acknowledge.response:1")
+	must(t, err)
+	schemas["cli.governance.acknowledge"] = ack
 	return schemas
 }
 
