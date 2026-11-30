@@ -125,8 +125,8 @@ func TestStatusDataContract(t *testing.T) {
 func statusContractFamilies() []StatusFamily {
 	// The response schema requires every registered family in name order.
 	const names = `
-governance/approvals governance/policies governance/policy_current governance/projects governance/roles
-identity/credential_by_hash identity/credentials identity/registration_keys manager/alerts
+governance/approvals governance/policies governance/policy_current governance/programs governance/projects governance/roles
+identity/credential_by_hash identity/credentials identity/lockouts identity/registration_keys manager/alerts
 membership/acknowledgements membership/agents membership/deadlines membership/join_intents
 membership/seats membership/session_by_conversation membership/sessions
 messaging/cursors messaging/deadlines messaging/deliveries messaging/inbox messaging/message_ids
@@ -137,8 +137,9 @@ storage/meta storage/migrations storage/retry_keys`
 		owner, _, _ := strings.Cut(name, "/")
 		family := StatusFamily{Name: name, Owner: owner, Kind: "record", Records: 1, Read: "controller.status"}
 		switch name {
-		case "governance/policy_current", "identity/credential_by_hash", "membership/deadlines",
-			"membership/session_by_conversation", "messaging/deadlines", "messaging/inbox", "messaging/message_ids":
+		case "governance/policy_current", "identity/credential_by_hash", "identity/lockouts",
+			"membership/deadlines", "membership/session_by_conversation", "messaging/deadlines",
+			"messaging/inbox", "messaging/message_ids":
 			family.Kind = "index"
 		case "membership/sessions":
 			family.Read = "session.status"
