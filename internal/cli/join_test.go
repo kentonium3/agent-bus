@@ -3,7 +3,12 @@ package cli
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -258,5 +263,241 @@ func TestJoinLaunchIDIsPassedWithoutProof(t *testing.T) {
 	exit, raw, stderr := wpMain(t, "", "session", "join", "--conversation", wpConversation, "--launch-id", "l-"+strings.Repeat("0", 26))
 	if exit != 2 || requests != 1 || stderr != "" || !bytes.Equal(bytes.TrimSpace(raw), wpRefused("session.join", contract.CodeUnsupported)) {
 		t.Fatal("launch refusal was changed")
+	}
+}
+
+func TestJoinWorkspaceReference(t *testing.T) {
+	parent, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	clone, other := filepath.Join(parent, "clone"), filepath.Join(parent, "other")
+	subdir, link := filepath.Join(clone, "nested"), filepath.Join(parent, "linked")
+	for _, dir := range []string{subdir, other} {
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Mkdir(filepath.Join(clone, ".git"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(other, ".git"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct{ name, cwd, root string }{
+		{"root", clone, clone},
+		{"subdirectory", subdir, clone},
+		{"worktree with a git file", other, other},
+		{"symlink to a subdirectory", link, clone},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.cwd == link {
+				if err := os.Symlink(subdir, link); err != nil {
+					t.Skipf("cannot create symlink: %v", err)
+				}
+			}
+			t.Chdir(tc.cwd)
+			hash := sha256.Sum256([]byte(tc.root))
+			want := base64.RawURLEncoding.EncodeToString(hash[:])
+			client := NewClient(wpFake(t, func(r *http.Request) (int, []byte) {
+				if got := fieldString(wpBody(t, r), "workspace_ref"); got != want {
+					t.Errorf("workspace_ref = %q, want %q", got, want)
+				}
+				return 200, wpOK("session.join", wpJoinResult("awaiting_acknowledgement", nil, nil, nil))
+			}).local, nil)
+			wpSetBase(t, client.local, false)
+			if reply, err := client.Join(t.Context(), wpConversation, nil); err != nil || reply.Code != contract.CodeOK {
+				t.Fatalf("join: %s, %v", reply.Code, err)
+			}
+		})
+	}
+}
+
+func TestFindWorkspaceRootFallsBackToCWD(t *testing.T) {
+	cwd := t.TempDir()
+	// A test's temp directory may itself sit inside a checkout.
+	stat := func(string) (os.FileInfo, error) { return nil, os.ErrNotExist }
+	if root, err := findWorkspaceRoot(cwd, stat); err != nil || root != cwd {
+		t.Fatalf("workspace root = %q, error = %v, want cwd %q", root, err, cwd)
+	}
+}
+
+func TestJoinWorkspaceReferenceOnWire(t *testing.T) {
+	var requests int
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(dir, ".git"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+	hash := sha256.Sum256([]byte(dir))
+	derived := base64.RawURLEncoding.EncodeToString(hash[:])
+	f := wpFake(t, func(r *http.Request) (int, []byte) {
+		requests++
+		want := derived
+		if requests == 3 {
+			want = "clone_A-1"
+		}
+		if got := fieldString(wpBody(t, r), "workspace_ref"); got != want {
+			t.Errorf("request %d workspace_ref = %q, want %q", requests, got, want)
+		}
+		if requests == 1 {
+			session := wpSessionView("s-"+strings.Repeat("0", 26), "idle")
+			return 200, wpOK("session.join", wpJoinResult("joined", nil, &session, nil))
+		}
+		return 200, wpOK("session.join", wpJoinResult("awaiting_acknowledgement", nil, nil, nil))
+	})
+	client := NewClient(f.local, nil)
+	wpSetBase(t, f.local, true)
+	if reply, err := client.AttachRejoin(t.Context(), wpConversation); err != nil || reply.Code != contract.CodeOK {
+		t.Fatalf("attach rejoin: %s, %v", reply.Code, err)
+	}
+	wpSetBase(t, f.local, false)
+	if reply, err := client.AttachJoin(t.Context(), wpConversation, nil); err != nil || reply.Code != contract.CodeOK {
+		t.Fatalf("attach join: %s, %v", reply.Code, err)
+	}
+	exit, raw, _ := wpMain(t, "", "session", "join", "--conversation", wpConversation, "--workspace-ref", "clone_A-1")
+	if exit != 0 || requests != 3 {
+		t.Fatalf("explicit workspace: exit %d, %d requests, reply %s", exit, requests, raw)
+	}
+}
+
+func TestReadOfferAndRunDisplayedAnswer(t *testing.T) {
+	for _, choice := range []string{"accept_offer", "decline_offer", "different_intent", "same_intent_conflict"} {
+		t.Run(choice, func(t *testing.T) {
+			const operation = "session.join"
+			command := "agent-bus session join --conversation " + wpConversation + " --from-intent " + wpIntent + " --choice "
+			scope := &JoinScope{Project: "project", Role: "worker"}
+			offer := wpJoinResult("offered", scope, nil, nil)
+			offer["choices"] = []map[string]any{
+				{"number": 1, "label": "Accept", "command": command + "accept_offer", "approver": "agent"},
+				{"number": 2, "label": "Decline", "command": command + "decline_offer", "approver": "agent"},
+			}
+			var hash string
+			requests := 0
+			f := wpFake(t, func(r *http.Request) (int, []byte) {
+				requests++
+				body := wpBody(t, r)
+				requestHash := fieldString(body, "bearer_sha256")
+				if requests == 1 {
+					hash = requestHash
+					return 200, wpOK(operation, offer)
+				}
+				if choice == "different_intent" {
+					if requestHash == hash {
+						t.Error("an unrelated intent reused the pending bearer")
+					}
+					return 409, wpRefused(operation, contract.CodeStateConflict)
+				}
+				wantChoice := choice
+				if choice == "same_intent_conflict" {
+					wantChoice = "accept_offer"
+				}
+				if requestHash != hash || fieldString(body, "choice") != wantChoice || fieldString(body, "from_intent") != wpIntent {
+					return 409, wpRefused(operation, contract.CodeStateConflict)
+				}
+				switch choice {
+				case "decline_offer":
+					return 200, wpOK(operation, wpJoinResult("available", nil, nil, nil))
+				case "same_intent_conflict":
+					return 409, wpRefused(operation, contract.CodeStateConflict)
+				}
+				return 200, wpOK(operation, wpJoinResult("awaiting_acknowledgement", scope, nil, nil))
+			})
+			wpSetBase(t, f.local, false)
+			exit, raw, _ := wpMain(t, "", "session", "join", "--conversation", wpConversation)
+			var displayed struct {
+				Data struct{ Choices []struct{ Command string } }
+			}
+			if exit != 0 || json.Unmarshal(raw, &displayed) != nil || len(displayed.Data.Choices) != 2 {
+				t.Fatalf("reading offer: exit %d, %s", exit, raw)
+			}
+			args, wantExit := displayed.Data.Choices[0].Command, 0
+			switch choice {
+			case "decline_offer":
+				args = displayed.Data.Choices[1].Command
+			case "different_intent":
+				args = strings.Replace(args, wpIntent, "j-"+strings.Repeat("7", 26), 1)
+				wantExit = 2
+			case "same_intent_conflict":
+				wantExit = 2
+			}
+			exit, raw, _ = wpMain(t, "", strings.Fields(args)[1:]...)
+			if exit != wantExit || requests != 2 {
+				t.Fatalf("answer: exit %d, requests %d, %s", exit, requests, raw)
+			}
+			if wantExit == 2 {
+				pending, err := f.local.ReadConversation(wpConversation)
+				if err != nil || pending.Intent != wpIntent || pending.Project != scope.Project || pending.Role != scope.Role {
+					t.Fatalf("offer conflict changed the pending intent: %+v, %v", pending, err)
+				}
+			}
+		})
+	}
+}
+
+func TestJoinConflictKeepsOrDropsPendingBearer(t *testing.T) {
+	for _, form := range []string{"join", "acknowledge"} {
+		for _, state := range []string{"cancelled", "awaiting_acknowledgement", "other_cancelled_intent"} {
+			t.Run(form+"/"+state, func(t *testing.T) {
+				const join = "session.join"
+				requests := 0
+				var hash string
+				f := wpFake(t, func(r *http.Request) (int, []byte) {
+					requests++
+					body := wpBody(t, r)
+					switch requests {
+					case 1:
+						hash = fieldString(body, "bearer_sha256")
+						return 200, wpOK(join, wpJoinResult("available", nil, nil, nil))
+					case 2:
+						operation := join
+						if form == "acknowledge" {
+							operation = "governance.acknowledge"
+						} else if fieldString(body, "bearer_sha256") != hash {
+							t.Error("conflicted join did not use the pending bearer")
+						}
+						intent := core.IntentView{ID: wpIntent, State: state}
+						if state == "other_cancelled_intent" {
+							intent.ID, intent.State = "j-"+strings.Repeat("8", 26), "cancelled"
+						}
+						return 409, contract.RefusalEnvelope(operation, contract.Refuse(contract.CodeStateConflict).
+							WithData(map[string]any{"intent": intent}))
+					default:
+						if reused := fieldString(body, "bearer_sha256") == hash; reused != (state != "cancelled") {
+							t.Errorf("restarted attach reused pending bearer: %t", reused)
+						}
+						return 200, wpOK(join, wpJoinResult("available", nil, nil, nil))
+					}
+				})
+				wpSetBase(t, f.local, false)
+				client := NewClient(f.local, nil)
+				if reply, err := client.AttachJoin(t.Context(), wpConversation, nil); err != nil || reply.Code != contract.CodeOK {
+					t.Fatalf("initial attach: %s, %v", reply.Code, err)
+				}
+				args := []string{"session", "join", "--conversation", wpConversation}
+				if form == "acknowledge" {
+					args = []string{"governance", "acknowledge", "--conversation", wpConversation, "--intent", wpIntent,
+						"--digest", strings.Repeat("a", 64)}
+				}
+				exit, _, stderr := wpMain(t, "", args...)
+				wantGuidance := state == "cancelled"
+				if exit != 2 || strings.Contains(stderr, "cancelled") != wantGuidance ||
+					strings.Contains(stderr, "start a new join") != wantGuidance {
+					t.Fatalf("conflict: exit %d, stderr %q", exit, stderr)
+				}
+				pending, err := f.local.ReadConversation(wpConversation)
+				if err != nil || pending.Pending == wantGuidance {
+					t.Fatalf("pending after conflict = %t, error = %v", pending.Pending, err)
+				}
+				client = NewClient(f.local, nil)
+				if reply, err := client.AttachJoin(t.Context(), wpConversation, nil); err != nil || reply.Code != contract.CodeOK || requests != 3 {
+					t.Fatalf("restarted attach: %s, %v, requests=%d", reply.Code, err, requests)
+				}
+			})
+		}
 	}
 }

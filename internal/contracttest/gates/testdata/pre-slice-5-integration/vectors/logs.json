@@ -1,0 +1,381 @@
+{
+  "schema_version": 1,
+  "suite": "logs",
+  "title": "Structured server logs",
+  "surface": "rehearsal",
+  "setup": "team",
+  "vectors": [
+    {
+      "id": "log-request-lifecycle",
+      "title": "Capture startup, three request outcomes and shutdown",
+      "cites": ["FR-007", "CR-S5-5"],
+      "steps": [
+        {
+          "harness": {"action": "heartbeat_stop", "args": {"actor": "lead"}}
+        },
+        {
+          "harness": {"action": "heartbeat_stop", "args": {"actor": "worker"}}
+        },
+        {
+          "harness": {"action": "heartbeat_stop", "args": {"actor": "reviewer"}}
+        },
+        {
+          "harness": {"action": "server_stop", "args": {}}
+        },
+        {
+          "harness": {"action": "server_start", "args": {}}
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/message/send",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-wp02-lifecycle",
+            "body": {
+              "schema_version": 1,
+              "session": "s-example0000000000000000020",
+              "project": "example-project",
+              "kind": "question",
+              "to": ["s-example0000000000000000023"],
+              "body": "Example status vector message."
+            }
+          },
+          "subst": {
+            "/http/body/session": "lead.session",
+            "/http/body/to/0": "worker.session",
+            "/http/idempotency_key": "request.proof"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000057",
+                  "sequence": 1,
+                  "conversation": "example-project",
+                  "kind": "question",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000005",
+                    "session": "s-example0000000000000000020",
+                    "role": "lead"
+                  },
+                  "to": ["s-example0000000000000000023"],
+                  "subject": null,
+                  "body": "Example status vector message.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "deliveries": [
+                  {
+                    "id": "d-example0000000000000000058",
+                    "recipient": "s-example0000000000000000023"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": ["/data/message/created_at"],
+            "bind": {
+              "/data/message/id": "message.lifecycle",
+              "/data/message/sequence": "sequence.lifecycle",
+              "/data/deliveries/0/id": "delivery.lifecycle",
+              "/data/message/body": "request.value"
+            },
+            "vars": {
+              "/data/message/sender/agent": "lead.agent",
+              "/data/message/sender/session": "lead.session",
+              "/data/message/to/0": "worker.session",
+              "/data/deliveries/0/recipient": "worker.session"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.send.request:1"
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/controller/status",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": null
+          },
+          "request_schema": "urn:agent-bus:contract:op.controller.status.request:1",
+          "expect": {
+            "status": 403,
+            "schema": "urn:agent-bus:contract:op.controller.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.status",
+              "status": "refused",
+              "code": "forbidden",
+              "message": "The credential does not allow this action on this resource.",
+              "data": {
+                "capability": "operator"
+              },
+              "next_step": {
+                "text": "Ask the operator or lead for the capability in data.capability.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/message/send",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-wp02-malformed",
+            "body_text": "{"
+          },
+          "expect": {
+            "status": 400,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "refused",
+              "code": "request_invalid",
+              "message": "The request does not match its schema.",
+              "data": {
+                "pointer": "",
+                "reason": "not_json"
+              },
+              "next_step": {
+                "text": "Correct the member named by data.pointer, then send again.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "harness": {"action": "server_stop", "args": {}}
+        },
+        {
+          "harness": {
+            "action": "log_capture",
+            "args": {
+              "into": "structured.logs",
+              "validate_schema": "urn:agent-bus:contract:local.log-line:1",
+              "forbid_markers": ["operator.bearer", "lead.session_bearer", "worker.session_bearer", "root", "request.proof", "request.value"],
+              "events_in_order": ["start", "ready", "request", "request", "request", "shutdown"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "log-rule-applied",
+      "title": "A committed reviewer lease expiry logs rule_applied",
+      "cites": ["FR-007"],
+      "steps": [
+        {
+          "harness": {"action": "heartbeat_stop", "args": {"actor": "reviewer"}}
+        },
+        {
+          "harness": {"action": "wait", "args": {"seconds": 7}}
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/controller/status",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null
+          },
+          "request_schema": "urn:agent-bus:contract:op.controller.status.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.controller.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "server": {"version": "0.0.0-dev", "started_at": "2000-01-01T00:00:00.000Z", "ready": true},
+                "store": {"format": 1, "binary_format": 1, "generation": 1, "file_bytes": 0, "last_reopen_ms": 0},
+                "migrations": [],
+                "sessions": {"idle": 2, "working": 0, "gone": 1, "left": 0, "retired": 0},
+                "components": [
+                  {"component": "api", "at": null, "interval_ms": 30000, "state": "unknown", "code": null},
+                  {"component": "sweeper", "at": null, "interval_ms": 250, "state": "unknown", "code": null},
+                  {"component": "maintenance", "at": null, "interval_ms": 30000, "state": "unknown", "code": null}
+                ],
+                "counters": {},
+                "families": [
+                  {"name": "governance/approvals", "owner": "governance", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "governance/policies", "owner": "governance", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "governance/policy_current", "owner": "governance", "kind": "index", "records": 0, "read": "controller.status"},
+                  {"name": "governance/projects", "owner": "governance", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "governance/roles", "owner": "governance", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "identity/credential_by_hash", "owner": "identity", "kind": "index", "records": 0, "read": "controller.status"},
+                  {"name": "identity/credentials", "owner": "identity", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "identity/registration_keys", "owner": "identity", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "manager/alerts", "owner": "manager", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "membership/acknowledgements", "owner": "membership", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "membership/agents", "owner": "membership", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "membership/deadlines", "owner": "membership", "kind": "index", "records": 0, "read": "controller.status"},
+                  {"name": "membership/join_intents", "owner": "membership", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "membership/seats", "owner": "membership", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "membership/session_by_conversation", "owner": "membership", "kind": "index", "records": 0, "read": "controller.status"},
+                  {"name": "membership/sessions", "owner": "membership", "kind": "record", "records": 0, "read": "session.status"},
+                  {"name": "messaging/cursors", "owner": "messaging", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "messaging/deadlines", "owner": "messaging", "kind": "index", "records": 0, "read": "controller.status"},
+                  {"name": "messaging/deliveries", "owner": "messaging", "kind": "record", "records": 0, "read": "message.delivery"},
+                  {"name": "messaging/inbox", "owner": "messaging", "kind": "index", "records": 0, "read": "controller.status"},
+                  {"name": "messaging/message_ids", "owner": "messaging", "kind": "index", "records": 0, "read": "controller.status"},
+                  {"name": "messaging/messages", "owner": "messaging", "kind": "record", "records": 0, "read": "message.read"},
+                  {"name": "messaging/obligations", "owner": "messaging", "kind": "record", "records": 0, "read": "work.read"},
+                  {"name": "status/counters", "owner": "status", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "status/observations", "owner": "status", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "storage/meta", "owner": "storage", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "storage/migrations", "owner": "storage", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "storage/retry_keys", "owner": "storage", "kind": "record", "records": 0, "read": "controller.status"}
+                ],
+                "retention": [
+                  {"rule": "superseded_observation", "age_seconds": 604800, "last_run": null, "deleted": 0},
+                  {"rule": "replay_receipt", "age_seconds": 86400, "last_run": null, "deleted": 0},
+                  {"rule": "settled_reservation", "age_seconds": 604800, "last_run": null, "deleted": 0}
+                ],
+                "stalled_pending": []
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {"origin": "https://bus.example.test:8443"}
+            },
+            "ignore": [
+              "/data/server/version", "/data/server/started_at", "/data/store/generation",
+              "/data/store/file_bytes", "/data/store/last_reopen_ms", "/data/families",
+              "/data/components/0/at", "/data/components/0/state", "/data/components/0/code",
+              "/data/components/1/at", "/data/components/1/state", "/data/components/1/code",
+              "/data/components/2/at", "/data/components/2/state", "/data/components/2/code",
+              "/data/retention/0/last_run", "/data/retention/1/last_run", "/data/retention/2/last_run",
+              "/data/counters"
+            ]
+          }
+        },
+        {
+          "harness": {"action": "server_stop", "args": {}}
+        },
+        {
+          "harness": {
+            "action": "log_capture",
+            "args": {
+              "into": "structured.logs",
+              "validate_schema": "urn:agent-bus:contract:local.log-line:1",
+              "forbid_markers": ["operator.bearer", "lead.session_bearer", "worker.session_bearer", "root"],
+              "events_in_order": ["rule_applied", "shutdown"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "log-transport-error",
+      "title": "Transport failure logs only registered fields",
+      "cites": ["FR-007"],
+      "ci": false,
+      "steps": [
+        {
+          "harness": {"action": "fault_injector", "args": {"target": "server", "fault": "transport_error"}}
+        },
+        {
+          "harness": {"action": "server_stop", "args": {}}
+        },
+        {
+          "harness": {
+            "action": "log_capture",
+            "args": {
+              "into": "structured.logs",
+              "validate_schema": "urn:agent-bus:contract:local.log-line:1",
+              "forbid_markers": ["operator.bearer", "lead.session_bearer", "worker.session_bearer", "root"],
+              "events_in_order": ["transport_error", "shutdown"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "log-request-panic",
+      "title": "A server panic logs the panic and its request outcome",
+      "cites": ["FR-007"],
+      "ci": false,
+      "steps": [
+        {
+          "harness": {"action": "fault_injector", "args": {"target": "server", "fault": "request_panic", "method": "GET", "path": "/v1/controller/status"}}
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/controller/status",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null
+          },
+          "request_schema": "urn:agent-bus:contract:op.controller.status.request:1",
+          "expect": {
+            "status": 500,
+            "schema": "urn:agent-bus:contract:op.controller.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.status",
+              "status": "uncertain",
+              "code": "internal_error",
+              "message": "An internal fault interrupted the operation; its outcome is unverified.",
+              "data": null,
+              "next_step": {
+                "text": "Inspect state before retrying any write; report with the operation.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "harness": {"action": "server_stop", "args": {}}
+        },
+        {
+          "harness": {
+            "action": "log_capture",
+            "args": {
+              "into": "structured.logs",
+              "validate_schema": "urn:agent-bus:contract:local.log-line:1",
+              "forbid_markers": ["operator.bearer", "lead.session_bearer", "worker.session_bearer", "root"],
+              "events_in_order": ["request_panic", "request", "shutdown"]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:op.governance.inspect.response:1",
+  "title": "governance.inspect result envelope, version 1",
+  "description": "Read effective policy for the authenticated session or the scope selected by the operator.",
+  "allOf": [
+    {
+      "$ref": "urn:agent-bus:contract:envelope:1"
+    },
+    {
+      "properties": {
+        "operation": {
+          "const": "governance.inspect"
+        },
+        "code": {
+          "enum": [
+            "ok",
+            "not_found",
+            "not_member",
+            "session_expired",
+            "request_invalid",
+            "request_too_large",
+            "method_not_allowed",
+            "unauthenticated",
+            "forbidden",
+            "busy",
+            "internal_error"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "ok"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "project": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+              },
+              "role": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+              },
+              "scope": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/acknowledgement_scope"
+              },
+              "digest": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+              },
+              "directives": {
+                "type": "array",
+                "items": {
+                  "$ref": "urn:agent-bus:contract:common:1#/$defs/text"
+                }
+              },
+              "grants": {
+                "type": "array",
+                "items": {
+                  "$ref": "urn:agent-bus:contract:common:1#/$defs/grant"
+                }
+              }
+            },
+            "required": [
+              "project",
+              "role",
+              "scope",
+              "digest",
+              "directives",
+              "grants"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "scope"
+        ]
+      },
+      "else": {
+        "properties": {
+          "data": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+          }
+        }
+      }
+    }
+  ]
+}

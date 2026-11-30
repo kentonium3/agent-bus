@@ -98,3 +98,18 @@ func (f *fakeStallHook) Stalled(tx *storage.Tx, ref core.DeliveryRef, rule strin
 	}
 	return f.StallHook.Stalled(tx, ref, rule, at)
 }
+
+type fakeStanding struct {
+	StandingFunc func(tx *storage.Tx, sessionID string) (SessionStanding, error)
+}
+
+func (f *fakeStanding) Standing(tx *storage.Tx, sessionID string) (SessionStanding, error) {
+	if f.StandingFunc != nil {
+		return f.StandingFunc(tx, sessionID)
+	}
+	grants := []string{"send", "respond", "work"}
+	if sessionID == leadID {
+		grants = append(grants, "assign")
+	}
+	return SessionStanding{Current: true, Grants: grants}, nil
+}

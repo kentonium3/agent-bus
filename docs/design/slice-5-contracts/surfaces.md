@@ -289,19 +289,24 @@ retired, all open work is stalled (alerts kept for the next lead), and a fresh o
    `--machine` and `--trust-root-file` as the original install, plus `--operator-bearer-file R/operator.bearer`
    (the new credential restore wrote; it is never printed). Note that the catalogue's generic next step for
    `confirmation_required` mentions `--dry-run`; restore has none, and its preview is the refusal itself.
-5. Issue registration keys; each agent registers and joins again (pre-restore bearers answer
-   `unauthenticated`).
-6. The lead reads its alerts and reconciles, cancels or reassigns stalled deliveries. For work with an
+5. The operator republishes the policy to re-enable base-scoped allow exceptions. Base-scoped deny
+   exceptions stay in force until expiry.
+6. Issue registration keys so each agent can register and join again (pre-restore bearers answer
+   `unauthenticated`). Restore clears workspace mappings, so the first join that supplies a workspace
+   reference for a base and project is first use again. The operator re-approves mappings that
+   require approval as agents rejoin.
+7. The lead reads its alerts and reconciles, cancels or reassigns stalled deliveries. For work with an
    external effect, reconcile or cancel it. Reassign it only if the destination is idempotent, because
    reassignment creates a new effect key. Nothing is offered again by itself.
-7. Each agent discards its pre-restore attempts (`--discard`); a replayed one creates no work.
+8. Each agent discards its pre-restore attempts (`--discard`); a replayed one creates no work.
 
 Restore discards the operator's retained `identity.issue` attempts on the machine where it runs, for the same OS user. On any other operator machine, or if restore ran as a different OS user, delete the retained issuance attempts by hand before using the CLI there.
 
 If the restore reported the live store unreadable, delete retained session candidates (pending joins) and issuance attempts by hand on every operator and agent machine, and in any other CLI state directory, before rejoining.
 
 Accepted loss (charter item 15): everything written after the snapshot, all live membership and mail
-addressed to pre-restore sessions. Never lost: a revocation (every credential is revoked anyway) and open work
+addressed to pre-restore sessions. Restore cancels pending join intents and offers and clears lockouts.
+Never lost: a revocation (every credential is revoked anyway) and open work
 (it survives as stalled).
 
 ## Stalled pending deliveries

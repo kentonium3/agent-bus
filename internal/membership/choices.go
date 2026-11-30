@@ -67,12 +67,16 @@ func acknowledgementChoices(r intentRecord) []intentChoice {
 	return []intentChoice{{Number: 1, Label: acknowledgeLabel, Command: &command, Approver: "agent"}}
 }
 
+func readPolicyChoice(r intentRecord) intentChoice {
+	command := fmt.Sprintf(readPolicyCommand, r.ConversationRef, r.Scope.Project, r.Scope.Role)
+	return intentChoice{Number: 1, Label: readPolicyLabel, Command: &command, Approver: "agent"}
+}
+
 func staleChoices(r intentRecord) []intentChoice {
 	if r.State != intentAck {
 		return r.Choices
 	}
-	command := fmt.Sprintf(readPolicyCommand, r.ConversationRef, r.Scope.Project, r.Scope.Role)
-	choices := append([]intentChoice{{Number: 1, Label: readPolicyLabel, Command: &command, Approver: "agent"}}, r.Choices...)
+	choices := append([]intentChoice{readPolicyChoice(r)}, r.Choices...)
 	for i := 1; i < len(choices); i++ {
 		choices[i].Number = i + 1
 	}
@@ -81,4 +85,33 @@ func staleChoices(r intentRecord) []intentChoice {
 
 func choiceRequired(r intentRecord, choices []intentChoice) *contract.Refusal {
 	return contract.Refuse(contract.CodeChoiceRequired).WithData(map[string]any{"choices": choices, "intent": r.view()})
+}
+
+func offerChoices(r intentRecord) []intentChoice {
+	const answer = "agent-bus session join --conversation %s --from-intent %s --choice %s"
+	accept := fmt.Sprintf(answer, r.ConversationRef, r.ID, "accept_offer")
+	decline := fmt.Sprintf(answer, r.ConversationRef, r.ID, "decline_offer")
+	return []intentChoice{
+		{Number: 1, Label: "Accept the offer", Command: &accept, Approver: "agent"},
+		{Number: 2, Label: "Decline the offer", Command: &decline, Approver: "agent"},
+	}
+}
+
+func workspaceChoices(r intentRecord) []intentChoice {
+	mapClone := fmt.Sprintf("agent-bus project configure --project %s --approve-workspace %s", r.Scope.Project, r.ID)
+	useClone := fmt.Sprintf(readPolicyCommand, r.ConversationRef, r.Scope.Project, r.Scope.Role)
+	cancel := fmt.Sprintf("agent-bus session cancel --intent %s", r.ID)
+	return []intentChoice{
+		{Number: 1, Label: "Map this clone", Command: &mapClone, Approver: "operator"},
+		{Number: 2, Label: "Use the approved clone", Command: &useClone, Approver: "agent"},
+		{Number: 3, Label: "Cancel", Command: &cancel, Approver: "agent"},
+	}
+}
+
+func choiceConflict(r intentRecord) *contract.Refusal {
+	refusal := contract.Refuse(contract.CodeStateConflict)
+	if r.ID != "" {
+		return refusal.WithData(map[string]any{"intent": r.view(), "choices": staleChoices(r)})
+	}
+	return refusal
 }

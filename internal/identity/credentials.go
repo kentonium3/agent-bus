@@ -23,6 +23,7 @@ type credential struct {
 	IssuedAt     string   `json:"issued_at"`
 	ExpiresAt    *string  `json:"expires_at"`
 	RevokedAt    *string  `json:"revoked_at"`
+	RenewedAt    *string  `json:"renewed_at,omitempty"`
 }
 
 type registrationView struct {

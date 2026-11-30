@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -23,9 +24,9 @@ func TestCommandTable(t *testing.T) {
 		"identity.revoke agent registration-key",
 		"governance.plan export-file",
 		"governance.publish export-file digest expected-revision",
-		"project.configure project create approve-intent",
-		"session.join conversation project role from-intent launch-id",
-		"governance.acknowledge conversation intent digest channel-nonce",
+		"project.configure project create approve-intent approve-workspace",
+		"session.join conversation project role from-intent choice launch-id workspace-ref",
+		"governance.acknowledge conversation intent digest scope channel-nonce",
 		"session.refresh conversation presence",
 		"session.leave conversation",
 		"session.status project conversation session include-departed",
@@ -43,6 +44,14 @@ func TestCommandTable(t *testing.T) {
 		"work.cancel conversation request force",
 		"work.read conversation view",
 		"project.roster conversation role machine provider capability",
+		"session.offer conversation selection project role",
+		"session.cancel intent",
+		"governance.inspect conversation project role scope",
+		"governance.status conversation project",
+		"program.configure export-file",
+		"program.status conversation program",
+		"identity.renew conversation",
+		"identity.list",
 	}
 	if len(rows) != len(commands) {
 		t.Fatalf("got %d commands, want %d", len(commands), len(rows))
@@ -66,8 +75,8 @@ func TestCommandTable(t *testing.T) {
 			t.Errorf("%s options = %v, want %v", c.operation, names, expect)
 		}
 	}
-	if len(resultShapes) != 30 {
-		t.Errorf("got %d result shape rows, want 30", len(resultShapes))
+	if len(resultShapes) != 38 {
+		t.Errorf("got %d result shape rows, want 38", len(resultShapes))
 	}
 }
 
@@ -90,5 +99,56 @@ func TestRequestMembers(t *testing.T) {
 	if req.Conversation != "c" || strings.Contains(string(req.Body), "conversation") ||
 		body.Body != "body" || body.Kind != "question" || body.Subject != "" || !slices.Equal(body.To, []string{"a", "b"}) {
 		t.Fatalf("unexpected mapped request: %s", req.Body)
+	}
+
+	for _, tc := range slice2Cases() {
+		t.Run(tc.operation, func(t *testing.T) {
+			inv, refusal := parseArgs(tc.arguments(t))
+			if refusal != nil {
+				t.Fatal(refusal)
+			}
+			req, err := inv.request(nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if req.Operation != tc.operation || inv.method != tc.method ||
+				inv.route != tc.path || inv.bearer != tc.bearer || inv.keyed != (tc.method == post) {
+				t.Fatalf("unexpected command descriptor: %+v", inv.command)
+			}
+			query := make(url.Values)
+			for name, value := range req.Query {
+				query.Set(name, value)
+			}
+			if req.Conversation != tc.conversation || string(req.Body) != tc.body || query.Encode() != tc.query {
+				t.Fatalf("unexpected request: conversation %q, body %s, query %v", req.Conversation, req.Body, req.Query)
+			}
+		})
+	}
+
+	for _, tc := range []struct{ args, want string }{
+		{"project configure --project p --approve-workspace j", `{"action":"approve_workspace","intent":"j","project":"p","schema_version":1}`},
+		{"project configure --project p --approve-intent j", `{"action":"approve_intent","intent":"j","project":"p","schema_version":1}`},
+		{"project configure --project p --create", `{"action":"create","project":"p","schema_version":1}`},
+		{"governance acknowledge --conversation c --intent j --digest d", `{"digest":"d","intent":"j","schema_version":1}`},
+		{"governance acknowledge --conversation c --digest d --scope program:p", `{"digest":"d","schema_version":1,"scope":"program:p"}`},
+	} {
+		inv, refusal := parseArgs(strings.Fields(tc.args))
+		if refusal != nil {
+			t.Fatal(refusal)
+		}
+		req, err := inv.request(nil)
+		if err != nil || string(req.Body) != tc.want {
+			t.Fatalf("%s body = %s, error = %v, want %s", inv.operation, req.Body, err, tc.want)
+		}
+	}
+
+	inv, refusal = parseArgs([]string{"identity", "renew", "--conversation", "c"})
+	if refusal != nil {
+		t.Fatal(refusal)
+	}
+	req, err = inv.request(nil)
+	if err != nil || req.Conversation != "c" || string(req.Body) != `{"schema_version":1}` ||
+		inv.bearer != baseOrSessionBearer || !inv.keyed {
+		t.Fatal("renew did not keep conversation local or select a keyed base-or-session write")
 	}
 }

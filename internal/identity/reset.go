@@ -67,6 +67,12 @@ func (s *Service) ResetAll(tx *storage.Tx) (ResetCounts, error) {
 			return ResetCounts{}, err
 		}
 	}
+	if err := clearLockouts(bucket); err != nil {
+		return ResetCounts{}, err
+	}
+	if err := tx.SetLastRestoreGeneration(tx.WriteGeneration()); err != nil {
+		return ResetCounts{}, err
+	}
 	return ResetCounts{Credentials: len(credentials), RegistrationKeys: len(keys)}, nil
 }
 

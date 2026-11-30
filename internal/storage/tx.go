@@ -69,6 +69,14 @@ func (tx *Tx) CurrentChange() Change { return tx.change }
 func (tx *Tx) Generation() uint64    { return tx.generation }
 func (tx *Tx) Wrote() bool           { return tx.committed && tx.wrote }
 
+// WriteGeneration is the generation a write in this transaction will have.
+func (tx *Tx) WriteGeneration() uint64 {
+	if tx.wrote {
+		return tx.generation
+	}
+	return tx.generation + 1
+}
+
 func (tx *Tx) Meta() (Meta, error) {
 	var meta Meta
 	raw, err := tx.engine.Get("storage", "meta", []byte("meta"))
@@ -84,6 +92,35 @@ func (tx *Tx) writeMeta(meta Meta) error {
 		return err
 	}
 	return tx.engine.Put("storage", "meta", []byte("meta"), raw)
+}
+
+// LastRestoreGeneration returns zero if the store has never been restored.
+func (tx *Tx) LastRestoreGeneration() (uint64, error) {
+	meta, err := tx.Meta()
+	return meta.LastRestoreGeneration, err
+}
+
+// SetLastRestoreGeneration records a restore within the caller's write transaction.
+func (tx *Tx) SetLastRestoreGeneration(generation uint64) error {
+	if err := tx.checkStamp(); err != nil {
+		return err
+	}
+	if generation == 0 {
+		return errors.New("restore generation must be positive")
+	}
+	meta, err := tx.Meta()
+	if err != nil {
+		return err
+	}
+	meta.LastRestoreGeneration = generation
+	if !tx.wrote {
+		meta.RecordMeta = tx.stamp(meta.RecordMeta, tx.WriteGeneration())
+	}
+	if err := tx.writeMeta(meta); err != nil {
+		return err
+	}
+	tx.wrote, tx.generation = true, meta.Generation
+	return nil
 }
 
 func (tx *Tx) checkStamp() error {
@@ -111,7 +148,7 @@ func (tx *Tx) write(mutate func() error) error {
 	if err != nil {
 		return err
 	}
-	meta.RecordMeta = tx.stamp(meta.RecordMeta, tx.generation+1)
+	meta.RecordMeta = tx.stamp(meta.RecordMeta, tx.WriteGeneration())
 	if err := mutate(); err != nil {
 		return err
 	}

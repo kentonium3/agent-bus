@@ -12,7 +12,6 @@ import (
 type Sessions interface {
 	Candidates(tx *storage.Tx, project, role string) ([]core.SessionView, error)
 	IdleSince(tx *storage.Tx, sessionID string) (*time.Time, error)
-	Available(tx *storage.Tx, project string) ([]core.AgentWaiting, error)
 	Agent(tx *storage.Tx, agentID string) (core.AgentView, error)
 }
 
@@ -28,11 +27,29 @@ type Readiness interface {
 	Readiness(tx *storage.Tx, sessionID string, now time.Time) (core.ReadinessView, error)
 }
 
+// Standing reads a session's current acknowledgement standing and effective grants.
+type Standing interface {
+	EffectiveStanding(tx *storage.Tx, sessionID string) (current bool, grants []string, err error)
+}
+
+// Selections reads waiting agents and the opaque handles membership resolves in session.offer.
+type Selections interface {
+	Waiting(tx *storage.Tx, project string) ([]WaitingSelection, error)
+}
+
+type WaitingSelection struct {
+	Agent        core.AgentView
+	WaitingSince string
+	Handle       string
+}
+
 type Deps struct {
-	Sessions  Sessions
-	Roles     Roles
-	Load      Load
-	Readiness Readiness
+	Standing   Standing
+	Selections Selections
+	Sessions   Sessions
+	Roles      Roles
+	Load       Load
+	Readiness  Readiness
 }
 
 type Service struct {

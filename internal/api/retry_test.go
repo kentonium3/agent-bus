@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -24,7 +26,7 @@ func keyedPolicy(renew op.RenewRule) func(json.RawMessage, op.Principal) op.Poli
 }
 
 func TestRetryInOneTransaction(t *testing.T) {
-	operation := testOp("message.send", "POST", op.Session)
+	operation := testOp("example.send", "POST", op.Session)
 	operation.Grant, operation.OK, operation.Policy = "send", http.StatusCreated, keyedPolicy(op.RenewOnSuccess)
 	operation.Shape = &contract.Shape{Kind: contract.ObjectKind, Open: true}
 	var handled, renewed, replayed int
@@ -43,7 +45,7 @@ func TestRetryInOneTransaction(t *testing.T) {
 	}
 	operation.Warnings = func(json.RawMessage, any) []contract.Code { return []contract.Code{contract.WarnKindSynonym} }
 	other := operation
-	other.Name = "message.reply"
+	other.Name = "example.reply"
 	store, app := fixture(t, operation, other)
 	gate := app.SessionGate.(*fakeSessionGate)
 	gate.RenewFunc = func(*storage.Tx, string, time.Time) (core.SessionView, error) {
@@ -56,9 +58,9 @@ func TestRetryInOneTransaction(t *testing.T) {
 		req.Header.Set("Idempotency-Key", exampleKey)
 		return req
 	}
-	first := respond(h, post("/v1/message/send", "{}"))
+	first := respond(h, post("/v1/example/send", "{}"))
 	before := generation(t, store)
-	second := respond(h, post("/v1/message/send", "{}"))
+	second := respond(h, post("/v1/example/send", "{}"))
 	if first.Code != 201 || second.Code != 201 ||
 		!bytes.Contains(second.Body.Bytes(), []byte(`,"replayed":true`)) ||
 		!bytes.Equal(first.Body.Bytes(), bytes.Replace(second.Body.Bytes(), []byte(`,"replayed":true`), nil, 1)) {
@@ -67,10 +69,10 @@ func TestRetryInOneTransaction(t *testing.T) {
 	if generation(t, store) != before+1 || handled != 1 || renewed != 1 || replayed != 1 {
 		t.Fatalf("handler=%d renewals=%d replay callbacks=%d", handled, renewed, replayed)
 	}
-	assertRefusal(t, respond(h, post("/v1/message/send", `{"changed":true}`)), operation.Name, contract.Refuse(contract.CodeRetryKeyReused))
-	assertRefusal(t, respond(h, post("/v1/message/reply", "{}")), other.Name, contract.Refuse(contract.CodeRetryKeyReused))
+	assertRefusal(t, respond(h, post("/v1/example/send", `{"changed":true}`)), operation.Name, contract.Refuse(contract.CodeRetryKeyReused))
+	assertRefusal(t, respond(h, post("/v1/example/reply", "{}")), other.Name, contract.Refuse(contract.CodeRetryKeyReused))
 	gate.GrantsFunc = func(*storage.Tx, string) ([]string, error) { return nil, nil }
-	assertRefusal(t, respond(h, post("/v1/message/send", "{}")), operation.Name, forbidden("send"))
+	assertRefusal(t, respond(h, post("/v1/example/send", "{}")), operation.Name, forbidden("send"))
 	if generation(t, store) != before+1 || replayed != 1 {
 		t.Fatal("refused retries mutated the registry or exposed the result")
 	}
@@ -188,3 +190,107 @@ func TestRetryHeaderFormat(t *testing.T) {
 }
 
 func id26(n int) string { return fmt.Sprintf("%026d", n) }
+
+func TestSavedReceiptReplayCannotBypassAcknowledgementGate(t *testing.T) {
+	f := newWiringFixture(t)
+	const senderBearer = "example-wiring-sender"
+	intent := f.join(senderBearer, "example-workspace")
+	sender := f.mint(intent, senderBearer)
+	const recipientBearer = "example-wiring-recipient"
+	recipient := f.mint(f.join(recipientBearer, "example-workspace"), recipientBearer)
+
+	const key = "saved-message"
+	body := map[string]any{"kind": "question", "body": "Original question", "to": []string{recipient},
+		"session": sender, "project": wiringProject}
+	send := func() *httptest.ResponseRecorder { return f.post("message/send", senderBearer, key, body) }
+	read := func() *httptest.ResponseRecorder {
+		return respond(f.h, request("GET", "/v1/message/read", "", senderBearer))
+	}
+	reservation := func() storage.Reservation {
+		t.Helper()
+		var saved *storage.Reservation
+		if err := f.store.View(func(tx *storage.Tx) error {
+			var err error
+			saved, _, err = tx.Reservation([]any{"session", sender}, "example-wiring-"+key)
+			return err
+		}); err != nil || saved == nil {
+			t.Fatalf("saved receipt missing: %v", err)
+		}
+		return *saved
+	}
+
+	original := send()
+	f.ok(original, 201, nil)
+	saved := reservation()
+	f.ok(read(), 200, nil)
+
+	digest := f.publish(1)
+	before := generation(t, f.store)
+	assertRefusal(t, send(), "message.send", contract.Refuse(contract.CodeAcknowledgementRequired))
+	body["body"] = "Different question"
+	assertRefusal(t, send(), "message.send", contract.Refuse(contract.CodeRetryKeyReused))
+	body["body"] = "Original question"
+	if generation(t, f.store) != before || !reflect.DeepEqual(reservation(), saved) {
+		t.Fatal("a refused replay changed the store or its reservation")
+	}
+	f.ok(read(), 200, nil)
+
+	f.ok(f.post("governance/acknowledge", senderBearer, "re-acknowledge", map[string]any{"digest": digest}), 200, nil)
+	replayed := send()
+	f.ok(replayed, 201, nil)
+	const marker = `,"replayed":true`
+	if !bytes.Contains(replayed.Body.Bytes(), []byte(marker)) ||
+		!bytes.Equal(original.Body.Bytes(), bytes.Replace(replayed.Body.Bytes(), []byte(marker), nil, 1)) ||
+		reservation().Replays != saved.Replays+1 {
+		t.Fatalf("re-acknowledged request did not replay the original receipt: %s", replayed.Body)
+	}
+}
+
+func TestSavedSendReplayAfterAllowExceptionExpires(t *testing.T) {
+	f := newWiringFixture(t)
+	expires := f.h.clock.Now().Add(10 * time.Second)
+	publication, _ := f.publication(1)
+	export := publication["export"].(map[string]any)
+	export["schema_version"] = 2
+	export["roles"].([]core.RoleEntry)[0].Grants = []string{}
+	export["exceptions"] = []map[string]any{{
+		"name": "example-send", "scope": "project", "valid_until": contract.FormatTime(expires),
+		"rule": map[string]string{"grant": "send", "effect": "allow"},
+	}}
+	var plan struct {
+		ProjectDigest string `json:"project_digest"`
+	}
+	f.ok(f.post("governance/plan", wiringOperator, "", map[string]any{"export": export}), 200, &plan)
+	publication["approved_digest"] = plan.ProjectDigest
+	f.ok(f.post("governance/publish", wiringOperator, "publish-allow", publication), 200, nil)
+
+	const bearer = "example-wiring-sender"
+	var join struct {
+		Intent core.IntentView
+		Policy struct{ Digest string }
+	}
+	f.ok(f.post("session/join", wiringBase, bearer, map[string]any{
+		"conversation_ref": bearer, "project": wiringProject, "role": "worker",
+		"workspace_ref": "example-workspace", "bearer_sha256": wiringHash(bearer),
+	}), 200, &join)
+	f.digest = join.Policy.Digest
+	sender := f.mint(join.Intent, bearer)
+	const peerBearer = "example-wiring-peer"
+	peer := f.mint(f.join(peerBearer, "example-workspace"), peerBearer)
+
+	send := func(key string) *httptest.ResponseRecorder {
+		return f.post("message/send", bearer, key, map[string]any{
+			"kind": "question", "body": "Example question", "session": sender,
+			"project": wiringProject, "to": []string{peer},
+		})
+	}
+	f.ok(send("saved-send"), http.StatusCreated, nil)
+
+	f.h.clock = fixedClock(expires)
+	assertRefusal(t, send("saved-send"), "message.send", forbidden("send"))
+	var policy struct{ Digest string }
+	f.ok(respond(f.h, request("GET", "/v1/governance/inspect", "", bearer)), http.StatusOK, &policy)
+	f.ok(f.post("governance/acknowledge", bearer, "ack-expired", map[string]any{"digest": policy.Digest}), http.StatusOK, nil)
+	assertRefusal(t, send("fresh-send"), "message.send", forbidden("send"))
+	assertRefusal(t, send("saved-send"), "message.send", forbidden("send"))
+}

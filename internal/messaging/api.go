@@ -31,6 +31,16 @@ type Eligibility interface {
 	Check(tx *storage.Tx, project, sessionID string, opts core.EligibilityOptions) ([]string, error)
 }
 
+// Standing reads a session's acknowledgement standing at authorization time.
+type Standing interface {
+	Standing(tx *storage.Tx, sessionID string) (SessionStanding, error)
+}
+
+type SessionStanding struct {
+	Current bool     // effective digest acknowledged and not stale
+	Grants  []string // current effective grants, including exceptions
+}
+
 // StallHook.Stalled receives core.RuleDeliveryStalled or core.RuleNotBegun.
 // The manager records one alert per delivery, rule and episode.
 type StallHook interface {
@@ -41,6 +51,7 @@ type Deps struct {
 	Members     Members
 	Policy      Policy
 	Eligibility Eligibility
+	Standing    Standing
 	StallHook   StallHook
 	Notifier    *Notifier
 }
@@ -58,8 +69,9 @@ func (s *Service) Ops() []op.Op               { return slices.Concat(s.messageOp
 func Families() []storage.Family              { return messagingFamilies() }
 func (s *Service) Families() []storage.Family { return Families() }
 
-// SetEligibility and SetStallHook complete wiring before use.
+// These setters complete wiring before use.
 func (s *Service) SetEligibility(eligibility Eligibility) { s.deps.Eligibility = eligibility }
+func (s *Service) SetStanding(standing Standing)          { s.deps.Standing = standing }
 func (s *Service) SetStallHook(hook StallHook)            { s.deps.StallHook = hook }
 
 // Notifier is zero-value ready. Subscribe captures the current generation and

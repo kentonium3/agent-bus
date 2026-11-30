@@ -32,7 +32,7 @@
               "message": "The operation completed.",
               "data": {
                 "server": {"version": "0.0.0-dev", "started_at": "2000-01-01T00:00:00.000Z", "ready": true},
-                "store": {"format": 1, "binary_format": 1, "generation": 1, "file_bytes": 1, "last_reopen_ms": 0},
+                "store": {"format": 2, "binary_format": 2, "generation": 1, "file_bytes": 1, "last_reopen_ms": 0},
                 "components": [
                   {"component": "api", "at": null, "interval_ms": 30000, "state": "unknown", "code": null},
                   {"component": "sweeper", "at": null, "interval_ms": 250, "state": "unknown", "code": null},
@@ -43,10 +43,12 @@
                   {"name": "governance/approvals", "owner": "governance", "kind": "record", "records": 0, "read": "controller.status"},
                   {"name": "governance/policies", "owner": "governance", "kind": "record", "records": 0, "read": "controller.status"},
                   {"name": "governance/policy_current", "owner": "governance", "kind": "index", "records": 0, "read": "controller.status"},
+                  {"name": "governance/programs", "owner": "governance", "kind": "record", "records": 0, "read": "controller.status"},
                   {"name": "governance/projects", "owner": "governance", "kind": "record", "records": 0, "read": "controller.status"},
                   {"name": "governance/roles", "owner": "governance", "kind": "record", "records": 0, "read": "controller.status"},
                   {"name": "identity/credential_by_hash", "owner": "identity", "kind": "index", "records": 0, "read": "controller.status"},
                   {"name": "identity/credentials", "owner": "identity", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "identity/lockouts", "owner": "identity", "kind": "index", "records": 0, "read": "controller.status"},
                   {"name": "identity/registration_keys", "owner": "identity", "kind": "record", "records": 0, "read": "controller.status"},
                   {"name": "manager/alerts", "owner": "manager", "kind": "record", "records": 0, "read": "controller.status"},
                   {"name": "membership/acknowledgements", "owner": "membership", "kind": "record", "records": 0, "read": "controller.status"},
@@ -122,7 +124,7 @@
               "data": {
                 "snapshot": "store-f1-g1-000000000000.db",
                 "manifest": {
-                  "format_version": 1,
+                  "format_version": 2,
                   "generation": 1,
                   "last_sequence": 0,
                   "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
@@ -151,7 +153,7 @@
             "args": {
               "snapshot": "snapshot",
               "expect_manifest": {
-                "format_version": 1,
+                "format_version": 2,
                 "generation": 1,
                 "last_sequence": 0,
                 "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
@@ -189,7 +191,7 @@
               "message": "The operation completed.",
               "data": {
                 "server": {"version": "0.0.0-dev", "started_at": "2000-01-01T00:00:00.000Z", "ready": true},
-                "store": {"format": 1, "binary_format": 1, "generation": 1, "file_bytes": 1, "last_reopen_ms": 0},
+                "store": {"format": 2, "binary_format": 2, "generation": 1, "file_bytes": 1, "last_reopen_ms": 0},
                 "components": [
                   {"component": "api", "at": null, "interval_ms": 30000, "state": "unknown", "code": null},
                   {"component": "sweeper", "at": null, "interval_ms": 250, "state": "unknown", "code": null},
@@ -200,10 +202,12 @@
                   {"name": "governance/approvals", "owner": "governance", "kind": "record", "records": 0, "read": "controller.status"},
                   {"name": "governance/policies", "owner": "governance", "kind": "record", "records": 0, "read": "controller.status"},
                   {"name": "governance/policy_current", "owner": "governance", "kind": "index", "records": 0, "read": "controller.status"},
+                  {"name": "governance/programs", "owner": "governance", "kind": "record", "records": 0, "read": "controller.status"},
                   {"name": "governance/projects", "owner": "governance", "kind": "record", "records": 0, "read": "controller.status"},
                   {"name": "governance/roles", "owner": "governance", "kind": "record", "records": 0, "read": "controller.status"},
                   {"name": "identity/credential_by_hash", "owner": "identity", "kind": "index", "records": 0, "read": "controller.status"},
                   {"name": "identity/credentials", "owner": "identity", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "identity/lockouts", "owner": "identity", "kind": "index", "records": 0, "read": "controller.status"},
                   {"name": "identity/registration_keys", "owner": "identity", "kind": "record", "records": 0, "read": "controller.status"},
                   {"name": "manager/alerts", "owner": "manager", "kind": "record", "records": 0, "read": "controller.status"},
                   {"name": "membership/acknowledgements", "owner": "membership", "kind": "record", "records": 0, "read": "controller.status"},
@@ -289,7 +293,7 @@
               "data": {
                 "snapshot": "store-f1-g1-000000000000.db",
                 "manifest": {
-                  "format_version": 1,
+                  "format_version": 2,
                   "generation": 1,
                   "last_sequence": 0,
                   "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
@@ -334,7 +338,7 @@
               "data": {
                 "snapshot": "store-f1-g1-000000000000.db",
                 "manifest": {
-                  "format_version": 1,
+                  "format_version": 2,
                   "generation": 1,
                   "last_sequence": 0,
                   "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
@@ -428,6 +432,181 @@
               "exclusions": []
             },
             "headers": {"WWW-Authenticate": "*"}
+          }
+        }
+      ]
+    },
+    {
+      "id": "snap-busy-lockout",
+      "title": "Five failed presentations lock the peer out of snapshot even with the operator bearer.",
+      "cites": ["D16"],
+      "ci": true,
+      "steps": [
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "lead"}}},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "worker"}}},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "reviewer"}}},
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/controller/snapshot",
+            "auth": {"bearer": "unregistered.bearer1"},
+            "idempotency_key": null,
+            "body": {"schema_version": 1}
+          },
+          "request_schema": "urn:agent-bus:contract:op.controller.snapshot.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.controller.snapshot.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.snapshot",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {"text": "Ask the operator for a current credential.", "command": null},
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {"WWW-Authenticate": "*"}
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/controller/snapshot",
+            "auth": {"bearer": "unregistered.bearer1"},
+            "idempotency_key": null,
+            "body": {"schema_version": 1}
+          },
+          "request_schema": "urn:agent-bus:contract:op.controller.snapshot.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.controller.snapshot.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.snapshot",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {"text": "Ask the operator for a current credential.", "command": null},
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {"WWW-Authenticate": "*"}
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/controller/snapshot",
+            "auth": {"bearer": "unregistered.bearer1"},
+            "idempotency_key": null,
+            "body": {"schema_version": 1}
+          },
+          "request_schema": "urn:agent-bus:contract:op.controller.snapshot.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.controller.snapshot.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.snapshot",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {"text": "Ask the operator for a current credential.", "command": null},
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {"WWW-Authenticate": "*"}
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/controller/snapshot",
+            "auth": {"bearer": "unregistered.bearer1"},
+            "idempotency_key": null,
+            "body": {"schema_version": 1}
+          },
+          "request_schema": "urn:agent-bus:contract:op.controller.snapshot.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.controller.snapshot.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.snapshot",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {"text": "Ask the operator for a current credential.", "command": null},
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {"WWW-Authenticate": "*"}
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/controller/snapshot",
+            "auth": {"bearer": "unregistered.bearer1"},
+            "idempotency_key": null,
+            "body": {"schema_version": 1}
+          },
+          "request_schema": "urn:agent-bus:contract:op.controller.snapshot.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.controller.snapshot.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.snapshot",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {"text": "Ask the operator for a current credential.", "command": null},
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {"WWW-Authenticate": "*"}
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/controller/snapshot",
+            "auth": {"bearer": "operator.bearer"},
+            "idempotency_key": null,
+            "body": {"schema_version": 1}
+          },
+          "request_schema": "urn:agent-bus:contract:op.controller.snapshot.request:1",
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.controller.snapshot.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.snapshot",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {"text": "Retry after retry_after_seconds.", "command": null},
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {"Retry-After": "=retry_after_seconds"},
+            "bind": {"/retry_after_seconds": "lockout.seconds"}
           }
         }
       ]

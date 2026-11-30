@@ -31,22 +31,23 @@ requires reading them.
 
 | Path | Holds |
 |---|---|
-| `catalogue.json` | The 37 catalogue codes slice 1 can emit (status, exit, HTTP status, retry, fixed message, fixed next-step text, owner) and the 5 warning codes with their fixed messages. A subset of the contract standard's 59-code catalogue. |
+| `catalogue.json` | The 38 catalogue codes through slice 2 (status, exit, HTTP status, retry, fixed message, fixed next-step text, owner) and the 5 warning codes with their fixed messages. A subset of the contract standard's 59-code catalogue. |
 | `surfaces.md` | Transport, authentication, the check order, every operation's rules, the CLI, the wake channel (`agent-bus attach`), local files and the stored-record layout. |
 | `contract-tests.md` | Hand-maintained index: one black-box test per vector, with the codes it asserts; the index check in `contract-test validate` checks it lists every vector once. |
 | `schemas/common.schema.json` | Shared definitions (`urn:agent-bus:contract:common:1`). |
 | `schemas/envelope.schema.json` | The one result envelope (`urn:agent-bus:contract:envelope:1`). It binds each code to its catalogue status, message and next-step text. |
-| `schemas/http/<operation>.request.schema.json` | Request body (POST) or query object (GET) of each of the 28 server operations. |
+| `schemas/http/<operation>.request.schema.json` | Request body (POST) or query object (GET) of each of the 36 server operations. |
 | `schemas/http/<operation>.response.schema.json` | The envelope each server operation returns, success and refusal; `http.unresolved` covers unknown routes. |
 | `schemas/http/error.schema.json` | Any non-2xx body. |
 | `schemas/cli/<operation>.response.schema.json` | What the CLI writes to stdout under `--json` for each CLI command: the server operation's envelope plus the client-side codes and the local `--discard` result; and the local operations `controller.configure`, `controller.run`, `controller.migrate`, `install.configure`, `cli.unresolved`. Operations with no CLI command have no CLI schema. |
 | `schemas/events/alert.schema.json` | The alert event, carried as the `alert` member of a message of kind `alert`. |
-| `schemas/inputs/governance-export.schema.json` | The governance source export that `governance plan` and `governance publish` take. |
-| `schemas/store/<bucket>-<family>.schema.json` | Every stored record family of slice 1 (28 families). |
+| `schemas/inputs/governance-export.schema.json`, `schemas/inputs/governance-export-v2.schema.json` | Versions 1 and 2 of the source export accepted by `governance plan` and `governance publish`. |
+| `schemas/store/<bucket>-<family>.schema.json` | Every stored record family through slice 2 (30 families). |
 | `schemas/local/*.schema.json` | Machine files: client configuration, bearer store, attempt record, the bus root's endpoint file, the per-conversation wake configuration. |
 | `schemas/vector.schema.json` | The format of every file under `vectors/`. |
 | `vectors/fixtures/*.json` | Four setups the vectors start from. |
-| `vectors/*.json` | 20 suite files, 20 suites and 216 vectors. |
+| `vectors/fixtures/store-slice1.db`, `vectors/fixtures/store-slice1.README` | Format-1 store fixture and its generation recipe, checksum and record IDs. |
+| `vectors/*.json` | 27 suites and 261 vectors (257 in CI). |
 | `../slice-4-contracts/` | The deferred headless-launch package (seats, handover, terminal backend), moved out of slice 1 |
 
 ## What a test runs against
@@ -221,6 +222,7 @@ vector. `join_background` waits for a background group to finish.
 | Action | Arguments | Effect |
 |---|---|---|
 | `server_start` | none | Run `agent-bus controller run --root <root> --json` in the background as the operator and wait until `GET /v1/health/ready` answers `ok` (at most 10 s). |
+| `load_store_fixture` | `fixture`, `sha256` | Verify the named file in `vectors/fixtures/` against the supplied SHA-256 and copy it to the stopped test root as `store.db`. |
 | `server_stop` | none | Send SIGTERM to the server and wait for it to exit. |
 | `server_restart_after` | `seconds` | In the background: after that many seconds, stop the server and start it again at once. |
 | `wait_ready` | none | Wait until `GET /v1/health/ready` answers `ok`. |

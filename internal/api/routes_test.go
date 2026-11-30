@@ -11,8 +11,8 @@ func TestTransportTable(t *testing.T) {
 	store := tempStore(t, Families(), nil)
 	app := wire(store, platform.SystemClock{}, testOrigin, "example", nil, t.TempDir())
 	table := routes(append(healthOps(), app.Ops...))
-	if len(table) != 30 {
-		t.Errorf("registered %d routes, want 30", len(table))
+	if len(table) != 38 {
+		t.Errorf("registered %d routes, want 38", len(table))
 	}
 	for _, row := range []struct {
 		name, method, path string
@@ -48,6 +48,14 @@ func TestTransportTable(t *testing.T) {
 		{"work.cancel", "POST", "/v1/work/cancel", 200},
 		{"work.read", "GET", "/v1/work/read", 200},
 		{"project.roster", "GET", "/v1/project/roster", 200},
+		{"identity.renew", "POST", "/v1/identity/renew", 200},
+		{"identity.list", "GET", "/v1/identity/list", 200},
+		{"governance.inspect", "GET", "/v1/governance/inspect", 200},
+		{"governance.status", "GET", "/v1/governance/status", 200},
+		{"program.configure", "POST", "/v1/program/configure", 200},
+		{"program.status", "GET", "/v1/program/status", 200},
+		{"session.offer", "POST", "/v1/session/offer", 200},
+		{"session.cancel", "POST", "/v1/session/cancel", 200},
 	} {
 		got, exists := table[row.path]
 		if !exists {

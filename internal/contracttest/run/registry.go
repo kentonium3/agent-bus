@@ -76,6 +76,7 @@ func builtinRegistry() *registry {
 	for _, entry := range []registration{
 		{"server_start", withHarnessArgs(handleServerStart), managedOnly},
 		{"server_stop", withHarnessArgs(handleServerStop), managedOnly},
+		{"load_store_fixture", handleLoadStoreFixture, managedOnly},
 		{"server_restart_after", withHarnessArgs(handleServerRestartAfter), managedOnly},
 		{"wait_ready", withHarnessArgs(handleWaitReady), managedOnly},
 		{"server_log_assert", withHarnessArgs(handleServerLogAssert), managedOnly},

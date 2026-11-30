@@ -24,8 +24,8 @@ func (s *Service) RetireAll(tx *storage.Tx, now time.Time) (int, error) {
 	return len(records), nil
 }
 
-// CancelRestoreIntents invalidates candidates stored in the snapshot and
-// carries cancellation records for intents created after that snapshot.
+// CancelRestoreIntents invalidates candidates stored in the snapshot, carries
+// cancellation records for later intents, and clears policy acknowledgements.
 func (s *Service) CancelRestoreIntents(tx *storage.Tx, previous *storage.Store) error {
 	defer ruleChange(tx, ruleRestore)()
 	var snapshot []intentRecord
@@ -48,6 +48,9 @@ func (s *Service) CancelRestoreIntents(tx *storage.Tx, previous *storage.Store) 
 				return err
 			}
 		}
+	}
+	if err := s.clearRestoreAcknowledgements(tx); err != nil {
+		return err
 	}
 	if previous == nil {
 		return nil
@@ -72,4 +75,21 @@ func (s *Service) CancelRestoreIntents(tx *storage.Tx, previous *storage.Store) 
 		return storage.ErrLiveJoinIntentCorrupt
 	}
 	return err
+}
+
+func (s *Service) clearRestoreAcknowledgements(tx *storage.Tx) error {
+	bucket := s.owned.In(tx)
+	var keys [][]any
+	if err := bucket.Scan("acknowledgements", nil, func(key []any, _ []byte) error {
+		keys = append(keys, key)
+		return nil
+	}); err != nil {
+		return err
+	}
+	for _, key := range keys {
+		if err := bucket.Delete("acknowledgements", key); err != nil {
+			return err
+		}
+	}
+	return nil
 }

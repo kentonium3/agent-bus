@@ -22,9 +22,9 @@ const exampleProject = "example-project"
 
 func exampleID(prefix byte, n int) string { return fmt.Sprintf("%c-example%019d", prefix, n) }
 
-func sessionStore(t *testing.T) (*Service, *storage.Store) {
+func sessionStore(t *testing.T, extraFamilies ...storage.Family) (*Service, *storage.Store) {
 	t.Helper()
-	store := tempStore(t, Families(), nil)
+	store := tempStore(t, append(Families(), extraFamilies...), nil)
 	s := New(store.Owner("membership"), nil, Deps{
 		Policies: &fakePolicies{
 			CurrentFunc: func(*storage.Tx, string) (core.PolicyView, bool, error) { return core.PolicyView{}, false, nil },
@@ -196,9 +196,6 @@ func TestSessionReadsAndCommands(t *testing.T) {
 		if state, ok, err := s.State(tx, id); err != nil || !ok || state != "idle" {
 			t.Fatalf("State = %q, %t, %v", state, ok, err)
 		}
-		if grants, err := s.Grants(tx, lead); err != nil || !slices.Equal(grants, []string{"remove"}) {
-			t.Fatalf("Grants = %v, %v", grants, err)
-		}
 		call := &op.Call{Tx: tx, Principal: op.Principal{Kind: op.Session, SessionID: id}, Query: map[string]string{"project": "missing-project"}}
 		_, err := s.status(call)
 		requireRefusal(t, err, contract.CodeNotFound, false)
@@ -214,10 +211,17 @@ func TestSessionReadsAndCommands(t *testing.T) {
 			if result.Scope == nil || result.Scope.Project != exampleProject || result.Scope.Origin != "" {
 				t.Fatalf("scope = %#v", result.Scope)
 			}
-			views := result.Data.(map[string]any)["sessions"].([]core.SessionView)
+			views := result.Data.(map[string]any)["sessions"].([]any)
 			got := make([]string, 0, len(views))
 			for _, view := range views {
-				got = append(got, view.ID)
+				switch item := view.(type) {
+				case core.SessionView:
+					got = append(got, item.ID)
+				case statusItem:
+					got = append(got, item.ID)
+				default:
+					t.Fatalf("unexpected status item %T", view)
+				}
 			}
 			if !slices.Equal(got, ids) {
 				t.Fatalf("status got %v, want %v", got, ids)

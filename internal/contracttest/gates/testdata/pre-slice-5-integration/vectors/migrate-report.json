@@ -1,0 +1,262 @@
+{
+  "schema_version": 1,
+  "suite": "migrate-report",
+  "title": "Read-only migration planning and journal reporting",
+  "surface": "cli",
+  "setup": "root",
+  "vectors": [
+    {
+      "id": "mig-plan-current",
+      "title": "Planning from the current format yields empty pending steps without a write.",
+      "cites": ["FR-015"],
+      "steps": [
+        {
+          "harness": {"action": "write_file", "args": {"path": "/example/root/store-path.fixture", "content": "store.db"}},
+          "subst": {"/harness/args/path": "template:{root}/store-path.fixture"}
+        },
+        {
+          "harness": {"action": "read_file", "args": {"path": "/example/root/store-path.fixture", "into": "store.path"}},
+          "subst": {"/harness/args/path": "template:{root}/store-path.fixture"}
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/controller/status",
+            "auth": {"bearer": "operator.bearer"},
+            "idempotency_key": null
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.controller.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "server": {"version": "0.0.0-dev", "started_at": "2000-01-01T00:00:00.000Z", "ready": true},
+                "store": {"format": 1, "binary_format": 1, "generation": 1, "file_bytes": 1, "last_reopen_ms": 0},
+                "components": [
+                  {"component": "api", "at": null, "interval_ms": 30000, "state": "unknown", "code": null},
+                  {"component": "sweeper", "at": null, "interval_ms": 250, "state": "unknown", "code": null},
+                  {"component": "maintenance", "at": null, "interval_ms": 30000, "state": "unknown", "code": null}
+                ],
+                "counters": {},
+                "families": [
+                  {"name": "governance/approvals", "owner": "governance", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "governance/policies", "owner": "governance", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "governance/policy_current", "owner": "governance", "kind": "index", "records": 0, "read": "controller.status"},
+                  {"name": "governance/projects", "owner": "governance", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "governance/roles", "owner": "governance", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "identity/credential_by_hash", "owner": "identity", "kind": "index", "records": 0, "read": "controller.status"},
+                  {"name": "identity/credentials", "owner": "identity", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "identity/registration_keys", "owner": "identity", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "manager/alerts", "owner": "manager", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "membership/acknowledgements", "owner": "membership", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "membership/agents", "owner": "membership", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "membership/deadlines", "owner": "membership", "kind": "index", "records": 0, "read": "controller.status"},
+                  {"name": "membership/join_intents", "owner": "membership", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "membership/seats", "owner": "membership", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "membership/session_by_conversation", "owner": "membership", "kind": "index", "records": 0, "read": "controller.status"},
+                  {"name": "membership/sessions", "owner": "membership", "kind": "record", "records": 0, "read": "session.status"},
+                  {"name": "messaging/cursors", "owner": "messaging", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "messaging/deadlines", "owner": "messaging", "kind": "index", "records": 0, "read": "controller.status"},
+                  {"name": "messaging/deliveries", "owner": "messaging", "kind": "record", "records": 0, "read": "message.delivery"},
+                  {"name": "messaging/inbox", "owner": "messaging", "kind": "index", "records": 0, "read": "controller.status"},
+                  {"name": "messaging/message_ids", "owner": "messaging", "kind": "index", "records": 0, "read": "controller.status"},
+                  {"name": "messaging/messages", "owner": "messaging", "kind": "record", "records": 0, "read": "message.read"},
+                  {"name": "messaging/obligations", "owner": "messaging", "kind": "record", "records": 0, "read": "work.read"},
+                  {"name": "status/counters", "owner": "status", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "status/observations", "owner": "status", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "storage/meta", "owner": "storage", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "storage/migrations", "owner": "storage", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "storage/retry_keys", "owner": "storage", "kind": "record", "records": 0, "read": "controller.status"}
+                ],
+                "retention": [
+                  {"rule": "superseded_observation", "age_seconds": 604800, "last_run": null, "deleted": 0},
+                  {"rule": "replay_receipt", "age_seconds": 86400, "last_run": null, "deleted": 0},
+                  {"rule": "settled_reservation", "age_seconds": 604800, "last_run": null, "deleted": 0}
+                ],
+                "migrations": [],
+                "sessions": {"idle": 3, "working": 0, "gone": 0, "left": 0, "retired": 0},
+                "stalled_pending": []
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {"origin": "https://bus.example.test:8443"}
+            },
+            "ignore": [
+              "/data/server",
+              "/data/components",
+              "/data/counters",
+              "/data/families",
+              "/data/retention",
+              "/data/migrations",
+              "/data/sessions",
+              "/data/stalled_pending",
+              "/data/store/binary_format",
+              "/data/store/generation",
+              "/data/store/file_bytes",
+              "/data/store/last_reopen_ms"
+            ],
+            "bind": {"/data/store/format": "live.format"}
+          }
+        },
+        {"harness": {"action": "server_stop", "args": {}}},
+        {"harness": {"action": "file_inspect", "args": {"path_var": "store.path", "expect": {"sha256_var": "live.sha256"}}}},
+        {
+          "cli": {"actor": "operator", "argv": ["agent-bus", "controller", "migrate", "--root", "/example/root", "--plan", "--json"]},
+          "subst": {"/cli/argv/4": "root"},
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.controller.migrate.response:2",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.migrate",
+              "status": "ok",
+              "code": "unchanged",
+              "message": "Already in the requested state; nothing changed.",
+              "data": {"root": "/example/root", "from_version": 1, "to_version": 1, "pending": []},
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {"/data/root": "root", "/data/from_version": "live.format", "/data/to_version": "live.format"}
+          }
+        },
+        {"harness": {"action": "file_inspect", "args": {"path_var": "store.path", "expect": {"sha256_var": "live.sha256"}}}}
+      ]
+    },
+    {
+      "id": "mig-journal-empty",
+      "title": "With no applied migration, the journal projection has empty rows.",
+      "cites": ["FR-015"],
+      "steps": [
+        {
+          "harness": {"action": "write_file", "args": {"path": "/example/root/store-path.fixture", "content": "store.db"}},
+          "subst": {"/harness/args/path": "template:{root}/store-path.fixture"}
+        },
+        {
+          "harness": {"action": "read_file", "args": {"path": "/example/root/store-path.fixture", "into": "store.path"}},
+          "subst": {"/harness/args/path": "template:{root}/store-path.fixture"}
+        },
+        {"harness": {"action": "server_stop", "args": {}}},
+        {"harness": {"action": "file_inspect", "args": {"path_var": "store.path", "expect": {"sha256_var": "live.sha256"}}}},
+        {
+          "cli": {"actor": "operator", "argv": ["agent-bus", "controller", "migrate", "--root", "/example/root", "--journal", "--json"]},
+          "subst": {"/cli/argv/4": "root"},
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.controller.migrate.response:2",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.migrate",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {"root": "/example/root", "rows": []},
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {"/data/root": "root"}
+          }
+        },
+        {"harness": {"action": "file_inspect", "args": {"path_var": "store.path", "expect": {"sha256_var": "live.sha256"}}}}
+      ]
+    },
+    {
+      "id": "mig-report-busy",
+      "title": "Reporting refuses a root held by the running server.",
+      "cites": ["FR-015", "CR-S5-1"],
+      "steps": [
+        {
+          "cli": {"actor": "operator", "argv": ["agent-bus", "controller", "migrate", "--root", "/example/root", "--plan", "--json"]},
+          "subst": {"/cli/argv/4": "root"},
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.controller.migrate.response:2",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.migrate",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {"text": "Retry after retry_after_seconds.", "command": null},
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "mig-root-missing",
+      "title": "Reporting refuses a missing bus root.",
+      "cites": ["FR-015"],
+      "steps": [
+        {
+          "cli": {"actor": "operator", "argv": ["agent-bus", "controller", "migrate", "--root", "/example/root", "--journal", "--json"]},
+          "subst": {"/cli/argv/4": "missing.root"},
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.controller.migrate.response:2",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.migrate",
+              "status": "refused",
+              "code": "root_not_found",
+              "message": "No bus root exists at the path examined.",
+              "data": null,
+              "next_step": {
+                "text": "Check --root against scope.root_sha256, the SHA-256 of the path given; initialise a new root with setup.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "scope": {"root_sha256": "0000000000000000000000000000000000000000000000000000000000000000"}
+            },
+            "ignore": ["/scope/root_sha256"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "mig-usage",
+      "title": "The CLI rejects using both reporting modes together.",
+      "cites": ["FR-015", "CS-FLAGS"],
+      "steps": [
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": ["agent-bus", "controller", "migrate", "--root", "/example/root", "--plan", "--journal", "--json"]
+          },
+          "subst": {"/cli/argv/4": "root"},
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.controller.migrate.response:2",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.migrate",
+              "status": "refused",
+              "code": "usage_invalid",
+              "message": "The command line is not valid for this command.",
+              "data": null,
+              "next_step": {
+                "text": "agent-bus <command> --help for a resolved command path; agent-bus --help when the command is unresolved.",
+                "command": "agent-bus controller migrate --help"
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

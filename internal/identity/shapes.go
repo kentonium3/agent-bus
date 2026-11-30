@@ -43,6 +43,8 @@ var (
 	registerShape = object(true, required("bearer_sha256", hashShape), required("machine", slug),
 		required("provider", enumeration("claude_code", "codex")), required("model", pattern(`^[A-Za-z0-9._-]{1,64}$`)),
 		required("capabilities_declared", &contract.Shape{Kind: contract.Array, Items: slug, Unique: true, HasMaxLen: true, MaxLen: 16}))
+	renewShape  = object(true, required("bearer_sha256", hashShape))
+	listShape   = object(false)
 	revokeShape = &contract.Shape{Kind: contract.ObjectKind, Version: true, Members: []contract.Member{
 		{Name: "agent", Shape: pattern(`^a-[0-9a-z]{26}$`)}, {Name: "registration_key", Shape: pattern(`^r-[0-9a-z]{26}$`)},
 	}, Check: func(obj *contract.Object) *contract.Refusal {
@@ -63,10 +65,13 @@ func identityFamilies() []storage.Family {
 		{Name: "identity/credentials", Kind: storage.Record, Shape: record(
 			required("kind", enumeration("base", "session", "operator")), required("subject", text), required("hash", hashShape),
 			required("capabilities", &contract.Shape{Kind: contract.Array, Items: text}), required("audience", audienceShape),
-			required("issued_at", timestamp), required("expires_at", nullableTime), required("revoked_at", nullableTime))},
+			required("issued_at", timestamp), required("expires_at", nullableTime), required("revoked_at", nullableTime),
+			contract.Member{Name: "renewed_at", Shape: nullableTime})},
 		{Name: "identity/credential_by_hash", Kind: storage.Index, Shape: object(true, required("target", pattern(`^c-`)))},
 		{Name: "identity/registration_keys", Kind: storage.Record, Shape: record(
 			required("hash", hashShape), required("status", enumeration("active", "revoked")), required("expires_at", timestamp),
 			required("max_registrations", &contract.Shape{Kind: contract.Integer}), required("uses", integer(0, 0)))},
+		{Name: "identity/lockouts", Kind: storage.Index, Shape: object(true,
+			required("failures", integer(1, 5)), required("window_start", timestamp), required("until", nullableTime))},
 	}
 }

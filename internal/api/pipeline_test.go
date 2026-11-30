@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -16,6 +17,164 @@ import (
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
+
+func TestWorkspaceApprovalBindsPendingReference(t *testing.T) {
+	f := newWiringFixture(t)
+	f.join("example-first", "example-mapped")
+	const bearer = "example-pending"
+	join := func(key, ref string) core.IntentView {
+		t.Helper()
+		var data struct {
+			Intent  core.IntentView
+			Choices []struct{ Command string }
+		}
+		f.ok(f.post("session/join", wiringBase, key, map[string]any{
+			"conversation_ref": bearer, "project": wiringProject, "role": "worker",
+			"workspace_ref": ref, "bearer_sha256": wiringHash(bearer),
+		}), 200, &data)
+		command := "agent-bus project configure --project " + wiringProject + " --approve-workspace " + data.Intent.ID
+		if data.Intent.State != "choosing_workspace" || len(data.Choices) == 0 || data.Choices[0].Command != command {
+			t.Fatalf("workspace choice = %+v", data)
+		}
+		return data.Intent
+	}
+	old := join("clone-b", "example-clone-b")
+	if repeated := join("clone-b-again", "example-clone-b"); repeated.ID != old.ID {
+		t.Fatalf("same reference changed intent from %s to %s", old.ID, repeated.ID)
+	}
+	replacement := join("clone-c", "example-clone-c")
+	before := generation(t, f.store)
+	assertRefusal(t, f.post("project/configure", wiringOperator, "old-approval", map[string]any{
+		"action": "approve_workspace", "project": wiringProject, "intent": old.ID,
+	}), "project.configure", contract.Refuse(contract.CodeStateConflict))
+	if replacement.ID == old.ID || generation(t, f.store) != before {
+		t.Fatalf("replacement reused %s or stale approval changed the store", old.ID)
+	}
+	for _, ref := range []string{"example-clone-b", "example-clone-c"} {
+		if probe := f.join("probe-"+ref, ref); probe.State != "choosing_workspace" {
+			t.Fatalf("clone %s was already mapped: %+v", ref, probe)
+		}
+	}
+	f.approveWorkspace(replacement)
+	if mapped := f.join("example-new-c", "example-clone-c"); mapped.State != "awaiting_acknowledgement" {
+		t.Fatalf("clone C was not mapped: %+v", mapped)
+	}
+	if unmapped := f.join("example-new-b", "example-clone-b"); unmapped.State != "choosing_workspace" {
+		t.Fatalf("clone B was mapped: %+v", unmapped)
+	}
+}
+
+func TestCancelledWorkspaceIntentCannotReuseHash(t *testing.T) {
+	f := newWiringFixture(t)
+	f.join("example-first", "example-mapped")
+	const bearer = "example-pending"
+	intent := f.join(bearer, "example-clone-b")
+	f.ok(f.post("session/cancel", wiringBase, "cancel", map[string]any{"intent": intent.ID}), 200, nil)
+	before := generation(t, f.store)
+	body := map[string]any{
+		"conversation_ref": bearer, "project": wiringProject, "role": "worker",
+		"workspace_ref": "example-clone-c", "bearer_sha256": wiringHash(bearer),
+	}
+	cancelled := intent
+	cancelled.State = "cancelled"
+	assertRefusal(t, f.post("session/join", wiringBase, "cancelled-hash", body), "session.join",
+		contract.Refuse(contract.CodeStateConflict).WithData(map[string]any{"intent": cancelled}).
+			WithCommand("agent-bus session join --conversation "+bearer))
+	assertRefusal(t, f.post("governance/acknowledge", wiringBase, "cancelled-ack", map[string]any{
+		"intent": intent.ID, "digest": f.digest,
+	}), "governance.acknowledge", contract.Refuse(contract.CodeStateConflict).
+		WithData(map[string]any{"intent": cancelled}).WithCommand("agent-bus session join --conversation "+bearer))
+	if generation(t, f.store) != before {
+		t.Fatal("cancelled hash changed the store")
+	}
+	body["bearer_sha256"] = wiringHash("example-replacement")
+	var next struct{ Intent core.IntentView }
+	f.ok(f.post("session/join", wiringBase, "fresh-hash", body), 200, &next)
+	if next.Intent.State != "choosing_workspace" || next.Intent.ID == intent.ID {
+		t.Fatalf("fresh hash did not start a new workspace intent: %+v", next)
+	}
+}
+
+func TestPipelineRepublicationRemovesRoles(t *testing.T) {
+	f := newWiringFixture(t)
+	publication, _ := f.publication(1)
+	export := publication["export"].(map[string]any)
+	roles := export["roles"].([]core.RoleEntry)
+	roles = append(roles,
+		core.RoleEntry{Role: "reviewer", Limit: 1, Capacity: 1, Instructions: "Review.", Grants: []string{"send"}},
+		core.RoleEntry{Role: "unused", Limit: 1, Capacity: 1, Instructions: "Wait.", Grants: []string{}},
+	)
+	publish := func(previous int, entries []core.RoleEntry) {
+		t.Helper()
+		export["roles"] = entries
+		var plan struct {
+			ProjectDigest string `json:"project_digest"`
+		}
+		f.ok(f.post("governance/plan", wiringOperator, "", map[string]any{"export": export}), 200, &plan)
+		publication["approved_digest"], publication["expected_revision"] = plan.ProjectDigest, previous
+		f.ok(f.post("governance/publish", wiringOperator, fmt.Sprintf("roles-%d", previous), publication), 200, nil)
+	}
+	publish(1, roles)
+	mint := func(role, bearer string) string {
+		t.Helper()
+		var join struct {
+			Intent core.IntentView
+			Policy struct{ Digest string }
+		}
+		f.ok(f.post("session/join", wiringBase, bearer, map[string]any{
+			"conversation_ref": bearer, "project": wiringProject, "role": role,
+			"workspace_ref": "example-mapped", "bearer_sha256": wiringHash(bearer),
+		}), 200, &join)
+		f.digest = join.Policy.Digest
+		return f.mint(join.Intent, bearer)
+	}
+	const workerBearer, reviewerBearer = "example-worker", "example-reviewer"
+	worker, reviewer := mint("worker", workerBearer), mint("reviewer", reviewerBearer)
+	send := func(bearer, sender, recipient, key string) *httptest.ResponseRecorder {
+		return f.post("message/send", bearer, key, map[string]any{
+			"kind": "question", "body": "Example question", "session": sender,
+			"project": wiringProject, "to": []string{recipient},
+		})
+	}
+	f.ok(send(workerBearer, worker, reviewer, "before-removal"), 201, nil)
+	check := func(session, bearer, wantStanding string, wantNotices int) {
+		t.Helper()
+		if err := f.store.View(func(tx *storage.Tx) error {
+			standing, _, _, err := f.h.app.Membership.Standing(tx, session, "project")
+			if standing != wantStanding {
+				t.Errorf("standing = %q, want %q", standing, wantStanding)
+			}
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		var inbox struct {
+			Items []struct{ Message struct{ Body string } }
+		}
+		f.ok(respond(f.h, request("GET", "/v1/message/read?kind=instruction_changed", "", bearer)), 200, &inbox)
+		if len(inbox.Items) != wantNotices {
+			t.Errorf("notices = %d, want %d", len(inbox.Items), wantNotices)
+		}
+		if wantNotices != 0 && len(inbox.Items) != 0 {
+			digest := wiringHash("agent-bus: role removed")
+			if !strings.Contains(inbox.Items[0].Message.Body, "(digest "+digest+")") {
+				t.Errorf("role removal notice = %q", inbox.Items[0].Message.Body)
+			}
+		}
+	}
+	publish(2, roles[1:])
+	check(worker, workerBearer, "stale", 1)
+	check(reviewer, reviewerBearer, "current", 0)
+	publish(3, roles[1:2])
+	check(worker, workerBearer, "stale", 1)
+	check(reviewer, reviewerBearer, "current", 0)
+
+	assertRefusal(t, send(workerBearer, worker, reviewer, "before-removal"), "message.send", forbidden("send"))
+	f.ok(send(reviewerBearer, reviewer, worker, "after-removal"), 201, nil)
+	// Fresh writes check effective grants before acknowledgement, and the removed role has no grants.
+	assertRefusal(t, send(workerBearer, worker, reviewer, "after-removal"), "message.send",
+		contract.Refuse(contract.CodeForbidden).WithData(map[string]string{"capability": "send"}))
+}
 
 const testOrigin = "https://bus.example.test"
 const exampleKey = "example-retry-key"
@@ -243,6 +402,119 @@ func TestCommitAndBroadcast(t *testing.T) {
 			}
 			if got := generation(t, store) - before; got != delta || broadcasts != delta {
 				t.Fatalf("generation delta %d, broadcasts %d, want %d", got, broadcasts, delta)
+			}
+		})
+	}
+}
+
+func TestPipelineAuthorizesEffectiveBaseGrants(t *testing.T) {
+	for _, effect := range []string{"allow", "deny"} {
+		t.Run(effect, func(t *testing.T) {
+			f := newWiringFixture(t)
+			const registration = "example-peer-registration"
+			const peerBase = "example-peer-base"
+			f.ok(f.post("identity/issue", wiringOperator, "issue-peer", map[string]any{
+				"bearer_sha256": wiringHash(registration), "max_registrations": 1, "expires_in_seconds": 600,
+			}), 201, nil)
+			f.ok(f.post("identity/register", registration, "register-peer", map[string]any{
+				"bearer_sha256": wiringHash(peerBase), "machine": "example-peer",
+				"provider": "codex", "model": "example-model", "capabilities_declared": []string{},
+			}), 201, nil)
+
+			var base op.Principal
+			if err := f.store.View(func(tx *storage.Tx) error {
+				var err error
+				base, err = f.h.app.Authenticator.Lookup(tx, op.Base, wiringBase)
+				return err
+			}); err != nil {
+				t.Fatal(err)
+			}
+			expires := f.h.clock.Now().Add(10 * time.Second)
+			publication, _ := f.publication(1)
+			export := publication["export"].(map[string]any)
+			export["schema_version"] = 2
+			if effect == "allow" {
+				export["roles"].([]core.RoleEntry)[0].Grants = []string{}
+			}
+			export["exceptions"] = []map[string]any{{
+				"name": "example-send", "scope": "base:" + base.CredentialID,
+				"rule": map[string]string{"grant": "send", "effect": effect}, "valid_until": contract.FormatTime(expires),
+			}}
+			var plan struct {
+				ProjectDigest string `json:"project_digest"`
+			}
+			f.ok(f.post("governance/plan", wiringOperator, "", map[string]any{"export": export}), 200, &plan)
+			publication["approved_digest"] = plan.ProjectDigest
+			f.ok(f.post("governance/publish", wiringOperator, "publish-exception", publication), 200, nil)
+
+			mint := func(base, bearer string) string {
+				t.Helper()
+				var join struct {
+					Intent core.IntentView
+					Policy struct{ Digest string }
+				}
+				f.ok(f.post("session/join", base, bearer, map[string]any{
+					"conversation_ref": bearer, "project": wiringProject, "role": "worker",
+					"workspace_ref": "example-workspace", "bearer_sha256": wiringHash(bearer),
+				}), 200, &join)
+				var minted struct{ Session core.SessionView }
+				f.ok(f.post("governance/acknowledge", base, "mint-"+bearer, map[string]any{
+					"intent": join.Intent.ID, "digest": join.Policy.Digest,
+				}), 200, &minted)
+				return minted.Session.ID
+			}
+			const bearer = "example-sender"
+			const peerBearer = "example-peer"
+			session, peer := mint(wiringBase, bearer), mint(peerBase, peerBearer)
+			send := func(actor, sender, recipient, key string) *httptest.ResponseRecorder {
+				return f.post("message/send", actor, key, map[string]any{
+					"kind": "question", "body": "Example question", "session": sender,
+					"project": wiringProject, "to": []string{recipient},
+				})
+			}
+			checkReplay := func(actor, sender, recipient string) {
+				t.Helper()
+				f.ok(send(actor, sender, recipient, "active"), 201, nil)
+				saved := send(actor, sender, recipient, "active")
+				f.ok(saved, 201, nil)
+				if !bytes.Contains(saved.Body.Bytes(), []byte(`"replayed":true`)) {
+					t.Fatalf("saved receipt was not replayed: %s", saved.Body)
+				}
+			}
+			if effect == "allow" {
+				checkReplay(bearer, session, peer)
+				assertRefusal(t, send(peerBearer, peer, session, "active"), "message.send", forbidden("send"))
+			} else {
+				assertRefusal(t, send(bearer, session, peer, "active"), "message.send", forbidden("send"))
+				checkReplay(peerBearer, peer, session)
+			}
+
+			f.h.clock = fixedClock(expires)
+			var status struct {
+				Revision int
+				Sessions []struct{ Session, Standing string }
+			}
+			f.ok(respond(f.h, request("GET", "/v1/governance/status?project="+wiringProject, "", wiringOperator)), 200, &status)
+			standing := map[string]string{}
+			for _, row := range status.Sessions {
+				standing[row.Session] = row.Standing
+			}
+			if status.Revision != 2 || standing[session] != "stale" || standing[peer] != "current" {
+				t.Errorf("standing after expiry without publication = %+v", status)
+			}
+			if effect == "allow" {
+				assertRefusal(t, send(bearer, session, peer, "expired"), "message.send", forbidden("send"))
+				assertRefusal(t, send(bearer, session, peer, "active"), "message.send", forbidden("send"))
+			} else {
+				assertRefusal(t, send(bearer, session, peer, "expired"), "message.send", contract.Refuse(contract.CodeAcknowledgementRequired))
+			}
+			var inspected struct{ Digest string }
+			f.ok(respond(f.h, request("GET", "/v1/governance/inspect", "", bearer)), 200, &inspected)
+			f.ok(f.post("governance/acknowledge", bearer, "ack-expired", map[string]any{"digest": inspected.Digest}), 200, nil)
+			if effect == "allow" {
+				assertRefusal(t, send(bearer, session, peer, "expired"), "message.send", forbidden("send"))
+			} else {
+				f.ok(send(bearer, session, peer, "expired"), 201, nil)
 			}
 		})
 	}

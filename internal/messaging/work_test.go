@@ -355,3 +355,19 @@ func TestWorkRequestShapes(t *testing.T) {
 		})
 	}
 }
+
+func TestAssignRefusesStaleAssigneeWithWakeOverride(t *testing.T) {
+	f := newWorkTest(t)
+	reasons := []string{"acknowledgement_not_current"}
+	f.service.SetEligibility(&fakeEligibility{CheckFunc: func(_ *storage.Tx, project, session string, opts core.EligibilityOptions) ([]string, error) {
+		if project != exampleProject || session != workerID || opts.Session.ID != workerID || !opts.AllowNotWakeReady {
+			t.Fatalf("eligibility recheck for %q, %q with %+v", project, session, opts)
+		}
+		return reasons, nil
+	}})
+	before := f.storedRows()
+	f.refuse("work.assign", leadID, data{
+		"assignee": workerID, "subject": "Example task", "body": "Example request.", "allow_not_wake_ready": true,
+	}, contract.CodeStateConflict, data{"reasons": reasons})
+	f.assertRowsUnchanged(before)
+}

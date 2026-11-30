@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -117,7 +118,14 @@ func (run *writeRun) prepareSecret(w writeCommand, cfg Config, body map[string]j
 		if slugShape.Pattern.MatchString(project) && slugShape.Pattern.MatchString(role) {
 			p.Scope = &JoinScope{Project: project, Role: role}
 		}
+	case "identity.renew":
+		// The attempt holds the conversation binding. Leaving it out of the
+		// pending entry keeps this secret separate from join candidates.
+		p.Kind = run.renewalKind()
 	case "governance.acknowledge":
+		if body["intent"] == nil {
+			return false, nil
+		}
 		if nonce, ok := w.Options["channel-nonce"]; ok {
 			if !retryKey.Pattern.MatchString(nonce) {
 				return false, usage(run.cmd)
@@ -142,14 +150,22 @@ func (run *writeRun) prepareSecret(w writeCommand, cfg Config, body map[string]j
 			return false, err
 		}
 		st.Origin, st.Hat, st.TrustRootSHA256 = tuple.Origin, tuple.Hat, tuple.TrustRootSHA256
-		if p.Kind == "base" {
+		if a.Operation == "identity.register" {
 			run.store.Base = st.Base
 		}
-		if p.Kind == "session" {
+		if a.Operation == "session.join" {
+			fromIntent := optionalString(fieldString(body, "from_intent"))
 			for _, old := range st.Pending {
-				if old.Kind == p.Kind && old.ConversationRef != nil && *old.ConversationRef == *p.ConversationRef &&
-					sameScope(old.Scope, p.Scope) && sameString(old.ReplacesSession, p.ReplacesSession) {
+				matchesJoin := sameScope(old.Scope, p.Scope)
+				if fromIntent != nil {
+					matchesJoin = sameString(old.Intent, fromIntent)
+				}
+				if old.Kind == p.Kind && sameString(old.ConversationRef, p.ConversationRef) &&
+					matchesJoin && sameString(old.ReplacesSession, p.ReplacesSession) {
 					p.Bearer, p.Intent = old.Bearer, old.Intent
+					if p.Scope == nil {
+						p.Scope = old.Scope
+					}
 					// An unresolved attempt still needs its own reference.
 					if _, err := os.Lstat(l.attemptFile(old.Attempt)); errors.Is(err, os.ErrNotExist) {
 						st.dropPending(old.Attempt)
@@ -170,6 +186,13 @@ func (run *writeRun) prepareSecret(w writeCommand, cfg Config, body map[string]j
 				return unsafeLocation("attempts")
 			}
 		}
+		if a.Operation == "identity.renew" {
+			proof := run.renewalPredecessor(run.store)
+			if err := platform.WriteAtomic(l.predecessor(a.Ref), []byte(proof), 0600); err != nil {
+				return unsafeLocation("attempts")
+			}
+			run.renewalBearer = p.Bearer
+		}
 		body["bearer_sha256"] = jsonValue(sha256Hex([]byte(p.Bearer)))
 		return run.recordIntent(body)
 	})
@@ -184,6 +207,14 @@ func (run *writeRun) retainAcknowledgement() error {
 	a := run.attempt
 	var body map[string]json.RawMessage
 	_ = json.Unmarshal(a.Intent.Body, &body)
+	if run.bearer == "" {
+		if err := run.selectAcknowledgementBearer(body["intent"] != nil); err != nil {
+			return err
+		}
+	}
+	if body["intent"] == nil {
+		return nil
+	}
 	intent := fieldString(body, "intent")
 	return run.client.local.withBearersLocked(func(st *bearerStore) (bool, error) {
 		if st.pending(a.Ref) != nil {
@@ -211,6 +242,41 @@ type membershipView struct {
 	Session *core.SessionView
 }
 
+func (run *writeRun) dropCancelledJoin(reply Reply) error {
+	a := &run.attempt
+	if reply.Code != contract.CodeStateConflict || a.Scope.Conversation == nil ||
+		(a.Operation != "session.join" && (a.Operation != "governance.acknowledge" || a.Scope.Session != nil)) {
+		return nil
+	}
+	var result membershipView
+	if json.Unmarshal(reply.Data, &result) != nil || result.Intent.State != "cancelled" {
+		return nil
+	}
+	dropped := false
+	err := run.client.local.mutateBearers(func(st *bearerStore) (bool, error) {
+		p := st.pending(a.Ref)
+		if p == nil {
+			return false, nil
+		}
+		bearer := p.Bearer
+		sameCandidate := func(old pendingEntry) bool {
+			return old.Kind == "session" && old.Bearer == bearer && sameString(old.ConversationRef, a.Scope.Conversation)
+		}
+		dropped = slices.ContainsFunc(st.Pending, func(old pendingEntry) bool {
+			return sameCandidate(old) && sameString(old.Intent, &result.Intent.ID)
+		})
+		if dropped {
+			st.dropPending(a.Ref)
+			st.Pending = slices.DeleteFunc(st.Pending, sameCandidate)
+		}
+		return dropped, nil
+	})
+	if err == nil && dropped && run.stderr != nil {
+		_, _ = io.WriteString(run.stderr, "agent-bus: the join was cancelled. Run session join to start a new join.\n")
+	}
+	return err
+}
+
 func (run *writeRun) promote(reply Reply) error {
 	a, l := &run.attempt, run.client.local
 	invalid := contract.Refuse(contract.CodeResponseInvalid)
@@ -219,6 +285,8 @@ func (run *writeRun) promote(reply Reply) error {
 	hash := fieldString(body, "bearer_sha256")
 	matches := func(bearer string) bool { return sha256Hex([]byte(bearer)) == hash }
 	switch a.Operation {
+	case "identity.renew":
+		return run.promoteRenewal(matches)
 	case "identity.issue":
 		st, err := l.loadBearers()
 		if err != nil {
@@ -274,6 +342,9 @@ func (run *writeRun) promote(reply Reply) error {
 		}
 		return err
 	case "session.join", "governance.acknowledge":
+		if a.Operation == "governance.acknowledge" && body["intent"] == nil {
+			return nil
+		}
 		var result membershipView
 		if json.Unmarshal(reply.Data, &result) != nil || a.Scope.Conversation == nil ||
 			!intentID.Pattern.MatchString(result.Intent.ID) {

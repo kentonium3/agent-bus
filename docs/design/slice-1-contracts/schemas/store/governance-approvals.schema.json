@@ -55,13 +55,23 @@
       "additionalProperties": false
     },
     "kind": {
-      "const": "intent"
+      "enum": [
+        "intent",
+        "workspace_mapping"
+      ]
     },
     "bound_to": {
       "$ref": "urn:agent-bus:contract:common:1#/$defs/intent_id"
     },
     "approved_by": {
-      "$ref": "urn:agent-bus:contract:common:1#/$defs/bearer_id"
+      "oneOf": [
+        {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/bearer_id"
+        },
+        {
+          "const": "first_use"
+        }
+      ]
     },
     "approved_at": {
       "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
@@ -71,6 +81,15 @@
         "approved",
         "consumed"
       ]
+    },
+    "base": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/bearer_id"
+    },
+    "project": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+    },
+    "workspace_ref": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/workspace_reference"
     }
   },
   "required": [
@@ -87,5 +106,52 @@
     "approved_at",
     "state"
   ],
-  "additionalProperties": false
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "workspace_mapping"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "required": [
+          "base",
+          "project",
+          "workspace_ref"
+        ],
+        "properties": {
+          "state": {
+            "const": "approved"
+          }
+        }
+      },
+      "else": {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "base"
+              ]
+            },
+            {
+              "required": [
+                "project"
+              ]
+            },
+            {
+              "required": [
+                "workspace_ref"
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ]
 }

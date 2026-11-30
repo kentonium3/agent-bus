@@ -1,0 +1,856 @@
+package gates
+
+import (
+	"encoding/json"
+	"fmt"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/kentonium3/agent-bus/internal/contracttest/load"
+)
+
+const (
+	oldWakeWarning = "No wake readiness has been observed for this session yet; it is not eligible for wake-dependent work until it is."
+	newWakeWarning = "No wake readiness has been observed for this session yet. Check project.roster for wake readiness before assigning wake-dependent work."
+)
+
+// These are the measured D6, D7 and D15 changes recorded in freeze.md.
+var frozenReadinessIDs = strings.Fields(`
+	attach-channel-unconfirmed lx-lead-reads-renew lx-retired st-e
+`)
+
+var frozenWarningIDs = strings.Fields(`
+	attach-ack-out-of-band attach-last-notified attach-muted-replacement
+	attach-readiness-timing attach-restart attach-restart-expired attach-wake-hint
+	attach-wrong-nonce cli-join-lost-first-reply cli-replay-not-ok join-approval-gate
+	join-approval-kept-on-slot-failure join-conversation-per-agent join-live-conflict
+	join-one-live-session join-pending-hash-conflict join-slot-full
+	msg-delivery-other-project msg-recipient-project-scope msg-send-membership-switch
+	rec-ack-nonce-lost rec-attach-rotation-lost rec-register-lost roster-available
+	work-assign-lead-only work-remove-holder work-successor-lead
+`)
+
+var frozenWorkspaceIDs = strings.Fields(`
+	attach-ack-out-of-band attach-channel-unconfirmed attach-last-notified
+	attach-muted-replacement attach-readiness-timing attach-restart
+	attach-restart-expired attach-wake-hint attach-wrong-nonce
+	cli-join-launch-id-unsupported cli-join-lost-first-reply cli-join-menu-verbatim
+	cli-lost-begin cli-replay-not-ok dep-revoke hc-bearer-kind hc-bearer-kind-left
+	join-approval-gate join-approval-kept-on-slot-failure join-stale-choice
+	lx-rejoin msg-delivery-nonparty-evidence msg-delivery-other-project
+	msg-recipient-project-scope msg-send-membership-switch rec-ack-nonce-lost
+	rec-attach-rotation-lost rec-register-lost rec-rejoin-rotation-lost
+	roster-available st-a2 work-assign-lead-only work-destination-no-dedup
+	work-force-cancel work-lead-rejoin-alert work-reconcile
+	work-reconcile-destination work-remove-holder work-stalled-finish
+	work-stalled-resume work-successor-lead
+`)
+
+// D21 also adds references to these frozen requests. Expectations stay frozen.
+var frozenFirstUseWorkspaceIDs = strings.Fields(`
+	join-conversation-per-agent join-live-conflict join-one-live-session
+	join-pending-hash-conflict join-replay join-slot-full join-stale-awaiting-ack
+	join-superseded prj-approve-wrong-state
+`)
+
+var retiredFrozenIDs = []string{"gov-publish-key-reuse", "gov-publish-second", "st-newer-format"}
+
+const migrateCurrentLabel = "frozen vector cl-migrate-current"
+const rosterAvailableLabel = "frozen vector roster-available"
+const cliJoinMenuLabel = "frozen vector cli-join-menu-verbatim"
+
+func TestFrozenFields(t *testing.T) {
+	checkRealTree(t, checkFrozenFields)
+	for _, control := range []struct {
+		name string
+		want []string
+	}{
+		{"pass", nil},
+		{"changed-field", []string{"frozen vector control-id step 0 /expect/body/status: value changed"}},
+		{"lost-step", []string{"frozen vector control-id /steps: step count changed from 1 to 0"}},
+		{"changed-id", []string{"frozen vector control-id: missing"}},
+	} {
+		t.Run(control.name, func(t *testing.T) {
+			checkControl(t, func(root string) []string {
+				got := compareFrozenPackages(filepath.Join("testdata", "frozen-fields", "before"), filepath.Join(root, sliceOne), true)
+				if !slices.Equal(got, control.want) {
+					t.Fatalf("failures = %q, want %q", got, control.want)
+				}
+				return got
+			}, filepath.Join("frozen-fields", control.name), control.want...)
+		})
+	}
+}
+
+func TestFrozenMigrateCurrentRejectsOtherChanges(t *testing.T) {
+	root, err := load.FindModuleRoot(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var failures []string
+	before, _ := frozenDocuments(filepath.Join(root, "internal", "contracttest", "gates", "testdata", "pre-slice-2"), true, &failures)
+	after, _ := frozenDocuments(filepath.Join(root, sliceOne), false, &failures)
+	if len(failures) != 0 {
+		t.Fatal(failures)
+	}
+	old, current := before["cl-migrate-current"], after["cl-migrate-current"]
+	step := frozenObject(frozenArray(current["steps"])[1])
+	body := frozenObject(frozenObject(step["expect"])["body"])
+	frozenObject(body["data"])["root"] = "/example/other"
+	compareFrozenDocument(migrateCurrentLabel, old, current, false, false, false, &failures)
+	want := []string{migrateCurrentLabel + " step 1 /expect/body/data/root: value changed"}
+	if !slices.Equal(failures, want) {
+		t.Fatalf("failures = %q, want %q", failures, want)
+	}
+}
+
+func TestFrozenRosterAvailableRejectsOtherChanges(t *testing.T) {
+	root, err := load.FindModuleRoot(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var failures []string
+	before, _ := frozenDocuments(filepath.Join(root, "internal", "contracttest", "gates", "testdata", "pre-slice-2"), true, &failures)
+	after, _ := frozenDocuments(filepath.Join(root, sliceOne), false, &failures)
+	if len(failures) != 0 {
+		t.Fatal(failures)
+	}
+	old, current := before["roster-available"], after["roster-available"]
+	step := frozenObject(frozenArray(current["steps"])[2])
+	body := frozenObject(frozenObject(step["expect"])["body"])
+	frozenObject(body["data"])["role"] = "reviewer"
+	compareFrozenDocument(rosterAvailableLabel, old, current, false, true, true, &failures)
+	want := []string{rosterAvailableLabel + " step 2 /expect/body/data/role: value changed"}
+	if !slices.Equal(failures, want) {
+		t.Fatalf("failures = %q, want %q", failures, want)
+	}
+}
+
+func checkFrozenFields(root string) []string {
+	current := filepath.Join(root, sliceOne)
+	failures := compareFrozenPackages(filepath.Join(root, "internal", "contracttest", "gates", "testdata", "pre-slice-2"), current, false)
+	failures = append(failures, checkFrozenAcknowledgeEnums(current)...)
+	return append(failures, checkFrozenSliceFive(root)...)
+}
+
+// D-C (agent-bus#26) retires exactly this placeholder in favor of the CI vector.
+const retiredSliceFiveID = "snap-busy-rehearsal"
+const sliceFiveReplacementID = "snap-busy-lockout"
+
+func checkFrozenSliceFive(root string) []string {
+	var failures []string
+	baseline := filepath.Join(root, "internal", "contracttest", "gates", "testdata", "pre-slice-5-integration")
+	before, _ := frozenDocuments(baseline, true, &failures)
+	after, _ := frozenDocuments(filepath.Join(root, sliceFive), false, &failures)
+	checkSliceFiveRetirement(before, after, &failures)
+	for id, old := range before {
+		if id == retiredSliceFiveID {
+			continue
+		}
+		label := "frozen vector " + id
+		if current := after[id]; current != nil {
+			compareFrozenSliceFiveVector(id, old, current, &failures)
+		} else {
+			failures = append(failures, label+": missing")
+		}
+	}
+	slices.Sort(failures)
+	return failures
+}
+
+func checkSliceFiveRetirement(before, after map[string]map[string]any, failures *[]string) {
+	if before[retiredSliceFiveID] == nil {
+		*failures = append(*failures, "frozen vector "+retiredSliceFiveID+": retirement missing from baseline")
+	}
+	if after[retiredSliceFiveID] != nil {
+		*failures = append(*failures, "frozen vector "+retiredSliceFiveID+": retired id still present")
+	}
+	if after[sliceFiveReplacementID]["ci"] != true {
+		*failures = append(*failures, "frozen vector "+sliceFiveReplacementID+": CI replacement missing")
+	}
+}
+
+func TestFrozenSliceFiveRetirementRejectsOtherChanges(t *testing.T) {
+	retired := map[string]any{"ci": false}
+	replacement := map[string]any{"ci": true}
+	for _, control := range []struct {
+		name                           string
+		baseline, resurrected, current map[string]any
+		want                           string
+	}{
+		{"lost baseline", nil, nil, replacement, "frozen vector snap-busy-rehearsal: retirement missing from baseline"},
+		{"resurrected", retired, retired, replacement, "frozen vector snap-busy-rehearsal: retired id still present"},
+		{"lost replacement", retired, nil, nil, "frozen vector snap-busy-lockout: CI replacement missing"},
+		{"disabled replacement", retired, nil, retired, "frozen vector snap-busy-lockout: CI replacement missing"},
+	} {
+		t.Run(control.name, func(t *testing.T) {
+			before := map[string]map[string]any{retiredSliceFiveID: control.baseline}
+			after := map[string]map[string]any{retiredSliceFiveID: control.resurrected, sliceFiveReplacementID: control.current}
+			var failures []string
+			checkSliceFiveRetirement(before, after, &failures)
+			if !slices.Equal(failures, []string{control.want}) {
+				t.Fatalf("failures = %q, want %q", failures, control.want)
+			}
+		})
+	}
+}
+
+type frozenVectorStep struct {
+	id    string
+	index int
+}
+
+// D27 carries D7's wording into these three warning messages.
+var sliceFiveWakeSteps = []frozenVectorStep{
+	{"rs-open-work-stalled", 21},
+	{"rs-open-work-stalled", 27},
+	{"rs-old-attempt", 22},
+}
+
+const sliceFiveWakeMessagePath = "/expect/body/warnings/0/message"
+
+// D28 enumerates the current store-format fields that move from 1 to 2.
+var sliceFiveFormatPaths = func() map[frozenVectorStep][]string {
+	statusStore := []string{"/expect/body/data/store/format", "/expect/body/data/store/binary_format"}
+	stubStatusStore := []string{"/harness/args/response/body/data/store/format", "/harness/args/response/body/data/store/binary_format"}
+	migrationVersions := []string{"/expect/body/data/from_version", "/expect/body/data/to_version"}
+	snapshotManifest := []string{"/expect/body/data/manifest/format_version"}
+	inspectManifest := []string{"/harness/args/expect_manifest/format_version"}
+	recordFormat := []string{"/store/records/0/body/format_version"}
+	return map[frozenVectorStep][]string{
+		{"cmp-ok", 24}:                     statusStore,
+		{"cmp-ok", 33}:                     statusStore,
+		{"log-rule-applied", 2}:            statusStore,
+		{"mig-plan-current", 2}:            statusStore,
+		{"mig-plan-current", 5}:            migrationVersions,
+		{"rs-unsafe-mode", 5}:              snapshotManifest,
+		{"rs-manifest-missing", 5}:         snapshotManifest,
+		{"rs-manifest-invalid", 5}:         snapshotManifest,
+		{"rs-snapshot-hash", 5}:            snapshotManifest,
+		{"rs-manifest-generation", 5}:      snapshotManifest,
+		{"rs-manifest-generation", 7}:      inspectManifest,
+		{"rs-manifest-last-sequence", 5}:   snapshotManifest,
+		{"rs-manifest-hat", 5}:             snapshotManifest,
+		{"rs-manifest-origin", 5}:          snapshotManifest,
+		{"rs-manifest-format", 5}:          snapshotManifest,
+		{"rs-manifest-format", 7}:          inspectManifest,
+		{"rs-confirmation", 5}:             snapshotManifest,
+		{"rs-operator-after-restore", 5}:   snapshotManifest,
+		{"rs-old-bearers", 6}:              snapshotManifest,
+		{"rs-revocation-kept", 5}:          snapshotManifest,
+		{"rs-open-work-stalled", 6}:        snapshotManifest,
+		{"rs-old-attempt", 8}:              snapshotManifest,
+		{"ret-superseded-observation", 23}: statusStore,
+		{"ret-replay-receipt", 23}:         statusStore,
+		{"ret-settled-reservation", 16}:    statusStore,
+		{"ret-idle", 7}:                    recordFormat,
+		{"ret-idle", 11}:                   recordFormat,
+		{"ret-idle", 13}:                   statusStore,
+		{"snap-ok", 3}:                     statusStore,
+		{"snap-ok", 4}:                     snapshotManifest,
+		{"snap-ok", 5}:                     inspectManifest,
+		{"snap-ok", 6}:                     statusStore,
+		{"snap-repeat", 3}:                 snapshotManifest,
+		{"snap-repeat", 4}:                 snapshotManifest,
+		{"stat-ok", 0}:                     statusStore,
+		{"stat-cli-ok", 0}:                 statusStore,
+		{"stat-messages-page-two", 2}:      statusStore,
+		{"stat-messages-page-two", 3}:      statusStore,
+		{"stat-index-refused", 1}:          statusStore,
+		{"stat-retry-family-refused", 1}:   statusStore,
+		{"stat-heartbeat-unknown", 2}:      statusStore,
+		{"stat-heartbeat-stale", 3}:        statusStore,
+		{"stat-heartbeat-failing", 2}:      statusStore,
+		{"stat-pending-old", 5}:            statusStore,
+		{"stat-pending-young", 5}:          statusStore,
+		{"stat-counters", 0}:               statusStore,
+		{"stat-counters", 6}:               statusStore,
+		{"stat-counter-carry", 9}:          statusStore,
+		{"stat-counter-carry", 12}:         statusStore,
+		{"stat-cli-invalid-response", 0}:   stubStatusStore,
+	}
+}()
+
+func TestFrozenSliceFiveFormatRejectsOtherChanges(t *testing.T) {
+	one, two := json.Number("1"), json.Number("2")
+	checkFrozenSliceFiveSibling(t, frozenVectorStep{"stat-ok", 0}, "/expect/body/schema_version", one, two)
+	checkFrozenSliceFiveSibling(t, frozenVectorStep{"rs-manifest-format", 12}, "/expect/body/data/from_version", json.Number("9999"), two)
+}
+
+// D29 inserts exactly the two merged registry entries at these status body
+// paths. The relay stub has the same list under its synthetic response body.
+var sliceFiveFamilySteps = []frozenVectorStep{
+	{"cmp-ok", 24},
+	{"cmp-ok", 33},
+	{"log-rule-applied", 2},
+	{"mig-plan-current", 2},
+	{"ret-superseded-observation", 23},
+	{"ret-replay-receipt", 23},
+	{"ret-settled-reservation", 16},
+	{"ret-idle", 13},
+	{"snap-ok", 3},
+	{"snap-ok", 6},
+	{"stat-ok", 0},
+	{"stat-cli-ok", 0},
+	{"stat-messages-page-two", 2},
+	{"stat-messages-page-two", 3},
+	{"stat-index-refused", 1},
+	{"stat-retry-family-refused", 1},
+	{"stat-heartbeat-unknown", 2},
+	{"stat-heartbeat-stale", 3},
+	{"stat-heartbeat-failing", 2},
+	{"stat-pending-old", 5},
+	{"stat-pending-young", 5},
+	{"stat-counters", 0},
+	{"stat-counters", 6},
+	{"stat-counter-carry", 9},
+	{"stat-counter-carry", 12},
+}
+
+var sliceFiveIndexedFamilySteps = []frozenVectorStep{
+	{"stat-ok", 0},
+	{"stat-cli-ok", 0},
+	{"stat-index-refused", 1},
+	{"stat-retry-family-refused", 1},
+}
+
+func applyFrozenFamilyChanges(id string, vector map[string]any) {
+	for _, site := range sliceFiveFamilySteps {
+		if site.id == id {
+			insertFrozenFamilies(vector, site.index, "/expect/body/data/families")
+		}
+	}
+	if id == "stat-cli-invalid-response" {
+		insertFrozenFamilies(vector, 0, "/harness/args/response/body/data/families")
+	}
+	for _, site := range sliceFiveIndexedFamilySteps {
+		if site.id == id {
+			rebaseFrozenFamilyIgnores(vector, site.index)
+		}
+	}
+	if id == "stat-retry-family-refused" {
+		moveFrozenFamilyCount(vector, 1, "/expect/bind", 22, 24)
+		moveFrozenFamilyCount(vector, 1, "/expect/differs", 27, 29)
+	}
+}
+
+func insertFrozenFamilies(vector map[string]any, index int, path string) {
+	fields, key := frozenStepField(vector, index, path)
+	families := frozenArray(fields[key])
+	if len(families) != 28 {
+		return
+	}
+	programs := map[string]any{
+		"name": "governance/programs", "owner": "governance", "kind": "record",
+		"records": json.Number("0"), "read": "controller.status",
+	}
+	lockouts := map[string]any{
+		"name": "identity/lockouts", "owner": "identity", "kind": "index",
+		"records": json.Number("0"), "read": "controller.status",
+	}
+	families = slices.Insert(families, 3, any(programs))
+	fields[key] = slices.Insert(families, 8, any(lockouts))
+}
+
+const frozenFamilyCountPrefix = "/data/families/"
+
+func frozenFamilyCountPath(index int) string {
+	return fmt.Sprintf("%s%d/records", frozenFamilyCountPrefix, index)
+}
+
+func rebaseFrozenFamilyIgnores(vector map[string]any, index int) {
+	fields, key := frozenStepField(vector, index, "/expect/ignore")
+	ignored := frozenArray(fields[key])
+	rebased := make([]any, 0, len(ignored)+2)
+	for _, pointer := range ignored {
+		path, _ := pointer.(string)
+		number, family := strings.CutPrefix(path, frozenFamilyCountPrefix)
+		number, count := strings.CutSuffix(number, "/records")
+		if !family || !count {
+			rebased = append(rebased, pointer)
+			continue
+		}
+		i, err := strconv.Atoi(number)
+		if err != nil {
+			rebased = append(rebased, pointer)
+			continue
+		}
+		// Ignore the two new counts. Existing count checks move with their families.
+		switch i {
+		case 3:
+			rebased = append(rebased, frozenFamilyCountPath(3))
+		case 7:
+			rebased = append(rebased, frozenFamilyCountPath(8))
+		}
+		if i >= 7 {
+			i += 2
+		} else if i >= 3 {
+			i++
+		}
+		rebased = append(rebased, frozenFamilyCountPath(i))
+	}
+	if fields != nil {
+		fields[key] = rebased
+	}
+}
+
+func moveFrozenFamilyCount(vector map[string]any, index int, path string, from, to int) {
+	fields, key := frozenStepField(vector, index, path)
+	pointers := frozenObject(fields[key])
+	before := frozenFamilyCountPath(from)
+	if value, ok := pointers[before]; ok {
+		delete(pointers, before)
+		pointers[frozenFamilyCountPath(to)] = value
+	}
+}
+
+func TestFrozenSliceFiveFamilyChangesRejectOtherChanges(t *testing.T) {
+	checkFrozenSliceFiveSibling(t, frozenVectorStep{"stat-ok", 0}, "/expect/body/data/families/3/read", "controller.status", "work.read")
+	checkFrozenSliceFiveSibling(t, frozenVectorStep{"stat-index-refused", 1}, "/expect/body/data/families/21/records", json.Number("1"), json.Number("0"))
+}
+
+// D30 adds one workspace reference field at each of these restore join steps.
+var sliceFiveRestoreWorkspaceRefs = map[frozenVectorStep]string{
+	{"rs-open-work-stalled", 20}: "example-workspace-worker",
+	{"rs-open-work-stalled", 24}: "example-workspace-lead",
+	{"rs-open-work-stalled", 26}: "example-workspace-lead",
+	{"rs-old-attempt", 19}:       "example-workspace-lead",
+	{"rs-old-attempt", 21}:       "example-workspace-lead",
+}
+
+const sliceFiveRestoreWorkspacePath = "/http/body/workspace_ref"
+
+func TestFrozenSliceFiveRestoreWorkspaceReferences(t *testing.T) {
+	root, err := load.FindModuleRoot(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var failures []string
+	vectors, _ := frozenDocuments(filepath.Join(root, sliceFive), false, &failures)
+	if len(failures) != 0 {
+		t.Fatal(failures)
+	}
+	for site, want := range sliceFiveRestoreWorkspaceRefs {
+		fields, key := frozenStepField(vectors[site.id], site.index, sliceFiveRestoreWorkspacePath)
+		if got := fields[key]; got != want {
+			t.Errorf("%s step %d %s = %v, want %q", site.id, site.index, sliceFiveRestoreWorkspacePath, got, want)
+		}
+	}
+}
+
+func TestFrozenSliceFiveRestoreWorkspaceChangesRejectOtherChanges(t *testing.T) {
+	for site := range sliceFiveRestoreWorkspaceRefs {
+		t.Run(fmt.Sprintf("%s/%d", site.id, site.index), func(t *testing.T) {
+			checkFrozenSliceFiveSibling(t, site, "/http/body/project", "example-project", "other-project")
+			checkFrozenSliceFiveSibling(t, site, "/expect/body/code", "ok", "choice_required")
+		})
+	}
+}
+
+func compareFrozenSliceFiveVector(id string, old, current map[string]any, failures *[]string) {
+	for _, site := range sliceFiveWakeSteps {
+		if site.id == id {
+			replaceFrozenField(old, site.index, sliceFiveWakeMessagePath, oldWakeWarning, newWakeWarning)
+		}
+	}
+	for site, paths := range sliceFiveFormatPaths {
+		if site.id == id {
+			for _, path := range paths {
+				replaceFrozenField(old, site.index, path, json.Number("1"), json.Number("2"))
+			}
+		}
+	}
+	applyFrozenFamilyChanges(id, old)
+	for site, reference := range sliceFiveRestoreWorkspaceRefs {
+		if site.id == id {
+			replaceFrozenField(old, site.index, sliceFiveRestoreWorkspacePath, nil, reference)
+		}
+	}
+	compareFrozenDocument("frozen vector "+id, old, current, false, false, false, failures)
+}
+
+// Apply the approved transition to the baseline so the normal comparison still
+// checks every field, including the new value at the allowed path.
+func replaceFrozenField(vector map[string]any, index int, path string, old, new any) {
+	fields, key := frozenStepField(vector, index, path)
+	if fields != nil && reflect.DeepEqual(fields[key], old) {
+		fields[key] = new
+	}
+}
+
+func frozenStepField(vector map[string]any, index int, path string) (map[string]any, string) {
+	steps := frozenArray(vector["steps"])
+	if index >= len(steps) {
+		return nil, ""
+	}
+	var node any = steps[index]
+	parent, key, _ := strings.Cut(strings.TrimPrefix(path, "/"), "/")
+	for key != "" {
+		switch value := node.(type) {
+		case map[string]any:
+			node = value[parent]
+		case []any:
+			i, err := strconv.Atoi(parent)
+			if err != nil || i < 0 || i >= len(value) {
+				return nil, ""
+			}
+			node = value[i]
+		default:
+			return nil, ""
+		}
+		parent, key, _ = strings.Cut(key, "/")
+	}
+	return frozenObject(node), parent
+}
+
+func TestFrozenSliceFiveWakeRejectsOtherChanges(t *testing.T) {
+	for _, site := range sliceFiveWakeSteps {
+		t.Run(fmt.Sprintf("%s/%d", site.id, site.index), func(t *testing.T) {
+			checkFrozenSliceFiveSibling(t, site, "/expect/body/warnings/0/code", "wake_not_observed", "unexpected")
+		})
+	}
+}
+
+func checkFrozenSliceFiveSibling(t *testing.T, site frozenVectorStep, path string, from, to any) {
+	t.Helper()
+	root, err := load.FindModuleRoot(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var failures []string
+	before, _ := frozenDocuments(filepath.Join(root, "internal", "contracttest", "gates", "testdata", "pre-slice-5-integration"), true, &failures)
+	after, _ := frozenDocuments(filepath.Join(root, sliceFive), false, &failures)
+	if len(failures) != 0 {
+		t.Fatal(failures)
+	}
+	replaceFrozenField(after[site.id], site.index, path, from, to)
+	compareFrozenSliceFiveVector(site.id, before[site.id], after[site.id], &failures)
+	want := []string{fmt.Sprintf("frozen vector %s step %d %s: value changed", site.id, site.index, path)}
+	if !slices.Equal(failures, want) {
+		t.Fatalf("failures = %q, want %q", failures, want)
+	}
+}
+
+func checkFrozenAcknowledgeEnums(dir string) []string {
+	// D24 adds exactly these two codes to /allOf/1/properties/code/enum in
+	// each acknowledgement response. Pin the preceding codes as well.
+	common := strings.Fields("ok choice_required state_conflict not_found request_invalid request_too_large " +
+		"version_unsupported method_not_allowed unauthenticated session_expired not_member internal_error retry_key_reused forbidden")
+	cliOnly := strings.Fields("usage_invalid confirmation_required interrupted credential_missing insecure_endpoint " +
+		"root_not_found unsafe_location outcome_unknown bus_unreachable response_invalid redirect_refused " +
+		"response_too_large could_not_check prerequisite_missing")
+	pkg, _ := load.Load(dir)
+	var failures []string
+	for _, surface := range []string{"op", "cli"} {
+		id := "urn:agent-bus:contract:" + surface + ".governance.acknowledge.response:1"
+		schema := pkg.Schemas[id]
+		want := slices.Clone(common)
+		if surface == "cli" {
+			want = append(want, cliOnly...)
+		}
+		want = append(want, "busy")
+		if schema != nil {
+			allOf := frozenArray(frozenObject(schema.Doc)["allOf"])
+			if len(allOf) > 1 {
+				properties := frozenObject(frozenObject(allOf[1])["properties"])
+				enum := frozenArray(frozenObject(properties["code"])["enum"])
+				if slices.EqualFunc(enum, want, func(value any, code string) bool { return value == code }) {
+					continue
+				}
+			}
+		}
+		failures = append(failures, id+" /allOf/1/properties/code/enum: changed from the D24 enumeration")
+	}
+	return failures
+}
+
+// Use the raw JSON loaded by Load so unmodeled members, nulls and array order
+// are kept in the comparison.
+func frozenDocuments(dir string, snapshotsOnly bool, failures *[]string) (vectors, fixtures map[string]map[string]any) {
+	pkg, findings := load.Load(dir)
+	for _, finding := range findings {
+		// The snapshots intentionally contain just vectors and JSON fixtures.
+		if snapshotsOnly && ((finding.File == "catalogue.json" || finding.File == "contract-tests.md") && finding.Message == "file does not exist" ||
+			finding.File == "schemas" && finding.Message == "path does not exist") {
+			continue
+		}
+		*failures = append(*failures, fmt.Sprintf("%s: %s: %s", dir, finding.File, finding.Message))
+	}
+	vectors = make(map[string]map[string]any)
+	fixtures = make(map[string]map[string]any)
+	for file, doc := range pkg.VectorDocs {
+		if strings.HasPrefix(file, "vectors/fixtures/") {
+			fixtures[file] = frozenObject(doc)
+			continue
+		}
+		for _, value := range frozenArray(frozenObject(doc)["vectors"]) {
+			vector := frozenObject(value)
+			id, _ := vector["id"].(string)
+			if id == "" || vectors[id] != nil {
+				*failures = append(*failures, fmt.Sprintf("%s: empty or duplicate vector id %q", file, id))
+			}
+			vectors[id] = vector
+		}
+	}
+	return vectors, fixtures
+}
+
+func compareFrozenPackages(before, after string, afterIsSnapshot bool) []string {
+	var failures []string
+	oldVectors, oldFixtures := frozenDocuments(before, true, &failures)
+	newVectors, newFixtures := frozenDocuments(after, afterIsSnapshot, &failures)
+	checkFreshCLIJoinSetup(oldVectors["attach-wake-hint"], newVectors["cli-join-menu-verbatim"], &failures)
+	for id, old := range oldVectors {
+		label := "frozen vector " + id
+		current := newVectors[id]
+		switch {
+		case slices.Contains(retiredFrozenIDs, id):
+			if current != nil {
+				failures = append(failures, label+": retired id still present")
+			}
+		case current == nil:
+			failures = append(failures, label+": missing")
+		default:
+			workspace := slices.Contains(frozenWorkspaceIDs, id) || slices.Contains(frozenFirstUseWorkspaceIDs, id)
+			compareFrozenDocument(label, old, current, slices.Contains(frozenReadinessIDs, id),
+				slices.Contains(frozenWarningIDs, id), workspace, &failures)
+		}
+	}
+	for name, old := range oldFixtures {
+		label := "frozen fixture " + name
+		if current := newFixtures[name]; current != nil {
+			team := name == "vectors/fixtures/team.json"
+			compareFrozenDocument(label, old, current, false, team, team, &failures)
+		} else {
+			failures = append(failures, label+": missing")
+		}
+	}
+	slices.Sort(failures)
+	return failures
+}
+
+// D25 runs the original CLI menu assertions with a freshly registered base.
+func checkFreshCLIJoinSetup(attach, current map[string]any, failures *[]string) {
+	steps := frozenArray(current["steps"])
+	attachSteps := frozenArray(attach["steps"])
+	if len(steps) != 4 || len(attachSteps) < 1 {
+		return
+	}
+	diffFrozenJSON(cliJoinMenuLabel+" setup step 0", "", attachSteps[0], steps[0], failures)
+	want := map[string]any{"harness": map[string]any{"action": "write_cli_state", "args": map[string]any{
+		"actor": "worker3", "conversation": nil, "include": []any{"base"},
+	}}}
+	diffFrozenJSON(cliJoinMenuLabel+" setup step 1", "", want, steps[1], failures)
+	current["steps"] = steps[2:]
+}
+
+func compareFrozenDocument(label string, old, current map[string]any, readiness, warning, workspace bool, failures *[]string) {
+	oldSteps := frozenArray(old["steps"])
+	currentSteps := frozenArray(current["steps"])
+	if len(oldSteps) != len(currentSteps) {
+		*failures = append(*failures, fmt.Sprintf("%s /steps: step count changed from %d to %d", label, len(oldSteps), len(currentSteps)))
+		return
+	}
+	for index, value := range oldSteps {
+		step := frozenObject(value)
+		updated := frozenObject(currentSteps[index])
+		if label == cliJoinMenuLabel {
+			cli := frozenObject(step["cli"])
+			if cli["actor"] == "worker" {
+				cli["actor"] = "worker3"
+			}
+		}
+		if readiness {
+			removeOwnReadiness(step, updated)
+		}
+		if warning {
+			updateFrozenWarning(frozenObject(step["expect"]))
+		}
+		if workspace {
+			removeWorkspaceReference(step, updated)
+		}
+		if label == rosterAvailableLabel && (index == 2 || index == 12) {
+			addFrozenRosterSelection(step)
+		}
+		if label == migrateCurrentLabel && index == 1 {
+			// D19 permits only the transition from 1 to 2 at these two paths.
+			body := frozenObject(frozenObject(step["expect"])["body"])
+			data := frozenObject(body["data"])
+			for _, field := range []string{"from_version", "to_version"} {
+				if data[field] == json.Number("1") {
+					data[field] = json.Number("2")
+				}
+			}
+		}
+		diffFrozenJSON(fmt.Sprintf("%s step %d", label, index), "", value, currentSteps[index], failures)
+	}
+	delete(old, "steps")
+	delete(current, "steps")
+	diffFrozenJSON(label, "", old, current, failures)
+}
+
+// D17 binds the selection at this path on the initial and return-to-available reads.
+func addFrozenRosterSelection(step map[string]any) {
+	expect := frozenObject(step["expect"])
+	data := frozenObject(frozenObject(expect["body"])["data"])
+	available := frozenArray(data["available"])
+	frozenObject(available[0])["selection"] = "example-selection"
+	bind := frozenObject(expect["bind"])
+	if bind == nil {
+		bind = make(map[string]any)
+		expect["bind"] = bind
+	}
+	bind["/data/available/0/selection"] = "worker3.selection"
+}
+
+func removeOwnReadiness(old, current map[string]any) {
+	expect := frozenObject(old["expect"])
+	body := frozenObject(expect["body"])
+	if body["operation"] != "session.status" || body["status"] != "ok" {
+		return
+	}
+	http := frozenObject(old["http"])
+	actor, _ := http["actor"].(string)
+	if actor == "" || frozenObject(http["auth"])["bearer"] != actor+".session_bearer" {
+		return
+	}
+	oldSessions := frozenArray(frozenObject(body["data"])["sessions"])
+	currentExpect := frozenObject(current["expect"])
+	currentBody := frozenObject(currentExpect["body"])
+	currentSessions := frozenArray(frozenObject(currentBody["data"])["sessions"])
+	for i, value := range oldSessions {
+		path := fmt.Sprintf("/data/sessions/%d", i)
+		if i >= len(currentSessions) || frozenObject(expect["vars"])[path+"/id"] != actor+".session" {
+			continue
+		}
+		if _, exists := frozenObject(value)["readiness"]; exists {
+			continue
+		}
+		session := frozenObject(currentSessions[i])
+		if readiness := frozenObject(session["readiness"]); readiness != nil {
+			delete(session, "readiness")
+			for field := range readiness {
+				removeNewPointer(expect, currentExpect, "bind", path+"/readiness/"+jsonPointerSegment(field))
+			}
+		}
+	}
+}
+
+func updateFrozenWarning(value any) {
+	switch value := value.(type) {
+	case map[string]any:
+		if value["code"] == "wake_not_observed" && value["message"] == oldWakeWarning {
+			value["message"] = newWakeWarning
+		}
+		for _, child := range value {
+			updateFrozenWarning(child)
+		}
+	case []any:
+		for _, child := range value {
+			updateFrozenWarning(child)
+		}
+	}
+}
+
+func removeWorkspaceReference(old, current map[string]any) {
+	if old["request_schema"] == "urn:agent-bus:contract:op.session.join.request:1" {
+		oldBody := frozenObject(frozenObject(old["http"])["body"])
+		body := frozenObject(frozenObject(current["http"])["body"])
+		if _, exists := oldBody["workspace_ref"]; !exists {
+			if ref, ok := body["workspace_ref"].(string); ok && ref != "" {
+				delete(body, "workspace_ref")
+				removeNewPointer(old, current, "subst", "/http/body/workspace_ref")
+			}
+		}
+	}
+	oldArgs := frozenArray(frozenObject(old["cli"])["argv"])
+	cli := frozenObject(current["cli"])
+	args := frozenArray(cli["argv"])
+	if len(oldArgs) >= 3 && slices.Equal(oldArgs[:3], []any{"agent-bus", "session", "join"}) &&
+		!slices.Contains(oldArgs, any("--workspace-ref")) && len(args) == len(oldArgs)+2 && args[len(oldArgs)] == "--workspace-ref" {
+		if ref, ok := args[len(oldArgs)+1].(string); ok && ref != "" {
+			cli["argv"] = args[:len(oldArgs)]
+			removeNewPointer(old, current, "subst", fmt.Sprintf("/cli/argv/%d", len(oldArgs)+1))
+		}
+	}
+}
+
+func removeNewPointer(old, current map[string]any, member, path string) {
+	if _, exists := frozenObject(old[member])[path]; exists {
+		return
+	}
+	pointers := frozenObject(current[member])
+	if _, exists := pointers[path]; exists {
+		delete(pointers, path)
+		if len(pointers) == 0 {
+			if _, existed := old[member]; !existed {
+				delete(current, member)
+			}
+		}
+	}
+}
+
+func diffFrozenJSON(label, path string, old, current any, failures *[]string) {
+	if reflect.DeepEqual(old, current) {
+		return
+	}
+	switch old := old.(type) {
+	case map[string]any:
+		if current, ok := current.(map[string]any); ok {
+			for key, value := range old {
+				child := path + "/" + jsonPointerSegment(key)
+				if updated, exists := current[key]; exists {
+					diffFrozenJSON(label, child, value, updated, failures)
+				} else {
+					*failures = append(*failures, fmt.Sprintf("%s %s: field removed", label, child))
+				}
+			}
+			for key := range current {
+				if _, exists := old[key]; !exists {
+					*failures = append(*failures, fmt.Sprintf("%s %s/%s: field added", label, path, jsonPointerSegment(key)))
+				}
+			}
+			return
+		}
+	case []any:
+		if current, ok := current.([]any); ok && len(current) == len(old) {
+			for i, value := range old {
+				diffFrozenJSON(label, fmt.Sprintf("%s/%d", path, i), value, current[i], failures)
+			}
+			return
+		}
+	}
+	*failures = append(*failures, fmt.Sprintf("%s %s: value changed", label, path))
+}
+
+func jsonPointerSegment(key string) string {
+	return strings.ReplaceAll(strings.ReplaceAll(key, "~", "~0"), "/", "~1")
+}
+
+func frozenObject(value any) map[string]any {
+	object, _ := value.(map[string]any)
+	return object
+}
+
+func frozenArray(value any) []any {
+	array, _ := value.([]any)
+	return array
+}
+
+func TestFrozenFieldsRejectsSliceFiveChange(t *testing.T) {
+	control := copyPackages(t)
+	// Copy the pinned baselines so the control exercises the same gate as CI.
+	for _, name := range []string{"pre-slice-2", "pre-slice-5-integration"} {
+		path := filepath.Join("internal", "contracttest", "gates", "testdata", name)
+		copyFrozenPackage(t, control, path)
+	}
+	editFrozenVector(t, control, sliceFive, filepath.Join("vectors", "retention.json"), "ret-idle", "ret-idle-renamed", false)
+	want := []string{"frozen vector ret-idle: missing"}
+	if got := checkFrozenFields(control); !slices.Equal(got, want) {
+		t.Fatalf("failures = %q, want %q", got, want)
+	}
+}

@@ -1,0 +1,208 @@
+{
+  "event_count": 77,
+  "last_event_id": "01M8NG957XEX778CKXZDY7W680",
+  "materialized_at": "2026-11-30T05:54:10.301354+00:00",
+  "mission_number": "",
+  "mission_slug": "slice-2-join-governance-01M8MKZH",
+  "mission_type": "",
+  "summary": {
+    "approved": 0,
+    "blocked": 0,
+    "canceled": 0,
+    "claimed": 0,
+    "done": 11,
+    "for_review": 0,
+    "in_progress": 0,
+    "in_review": 0,
+    "planned": 0
+  },
+  "work_packages": {
+    "WP01": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer",
+      "lane": "done",
+      "last_event_id": "01M8NG8TRKYPBVW31SEX36MJBZ",
+      "last_transition_at": "2026-11-30T05:53:59.571390+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/slice-2-join-governance-01M8MKZH-coord/kitty-specs/slice-2-join-governance-01M8MKZH/tasks/WP01-contract-package/review-cycle-1.md",
+        "reference": "review-cycle://slice-2-join-governance-01M8MKZH/WP01-contract-package/review-cycle-1.md",
+        "reviewer": "claude:sonnet:reviewer",
+        "verdict": "approved"
+      },
+      "shell_pid": 229455,
+      "shell_pid_created_at": "1795993632.74"
+    },
+    "WP02": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer",
+      "lane": "done",
+      "last_event_id": "01M8NG8W3WRMT6DR8ETK14HQEF",
+      "last_transition_at": "2026-11-30T05:54:00.956151+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/slice-2-join-governance-01M8MKZH-coord/kitty-specs/slice-2-join-governance-01M8MKZH/tasks/WP02-n7-cli-shapes/review-cycle-1.md",
+        "reference": "review-cycle://slice-2-join-governance-01M8MKZH/WP02-n7-cli-shapes/review-cycle-1.md",
+        "reviewer": "claude:sonnet:reviewer",
+        "verdict": "approved"
+      },
+      "shell_pid": 1721895,
+      "shell_pid_created_at": "1795997474.35"
+    },
+    "WP03": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer",
+      "lane": "done",
+      "last_event_id": "01M8NG8XDE42F9CKT4GXS1YJMH",
+      "last_transition_at": "2026-11-30T05:54:02.286692+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/slice-2-join-governance-01M8MKZH-coord/kitty-specs/slice-2-join-governance-01M8MKZH/tasks/WP03-storage-format-2/review-cycle-1.md",
+        "reference": "review-cycle://slice-2-join-governance-01M8MKZH/WP03-storage-format-2/review-cycle-1.md",
+        "reviewer": "claude:sonnet:reviewer",
+        "verdict": "approved"
+      },
+      "shell_pid": 1890420,
+      "shell_pid_created_at": "1795998922.9"
+    },
+    "WP04": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer",
+      "lane": "done",
+      "last_event_id": "01M8NG8YQ18MXG09GBMN2XT06Y",
+      "last_transition_at": "2026-11-30T05:54:03.617839+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/slice-2-join-governance-01M8MKZH-coord/kitty-specs/slice-2-join-governance-01M8MKZH/tasks/WP04-identity/review-cycle-1.md",
+        "reference": "review-cycle://slice-2-join-governance-01M8MKZH/WP04-identity/review-cycle-1.md",
+        "reviewer": "claude:sonnet:reviewer",
+        "verdict": "approved"
+      },
+      "shell_pid": 1917965,
+      "shell_pid_created_at": "1795999015.94"
+    },
+    "WP05": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer",
+      "lane": "done",
+      "last_event_id": "01M8NG8ZZN2BJM9QCN6CD2FTVC",
+      "last_transition_at": "2026-11-30T05:54:04.917885+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/slice-2-join-governance-01M8MKZH-coord/kitty-specs/slice-2-join-governance-01M8MKZH/tasks/WP05-governance/review-cycle-1.md",
+        "reference": "review-cycle://slice-2-join-governance-01M8MKZH/WP05-governance/review-cycle-1.md",
+        "reviewer": "claude:sonnet:reviewer",
+        "verdict": "approved"
+      },
+      "shell_pid": 1938118,
+      "shell_pid_created_at": "1795999116.18"
+    },
+    "WP06": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer",
+      "lane": "done",
+      "last_event_id": "01M8NG91A1W52A97XV8CFFMEGP",
+      "last_transition_at": "2026-11-30T05:54:06.273292+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/slice-2-join-governance-01M8MKZH-coord/kitty-specs/slice-2-join-governance-01M8MKZH/tasks/WP06-membership/review-cycle-1.md",
+        "reference": "review-cycle://slice-2-join-governance-01M8MKZH/WP06-membership/review-cycle-1.md",
+        "reviewer": "claude:sonnet:reviewer",
+        "verdict": "approved"
+      },
+      "shell_pid": 1954503,
+      "shell_pid_created_at": "1795999174.5"
+    },
+    "WP07": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer",
+      "lane": "done",
+      "last_event_id": "01M8NG8R6YV2S1MD9ET5BZJ4W5",
+      "last_transition_at": "2026-11-30T05:53:56.958154+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/slice-2-join-governance-01M8MKZH-coord/kitty-specs/slice-2-join-governance-01M8MKZH/tasks/WP07-n1-renewal-read/review-cycle-1.md",
+        "reference": "review-cycle://slice-2-join-governance-01M8MKZH/WP07-n1-renewal-read/review-cycle-1.md",
+        "reviewer": "claude:sonnet:reviewer",
+        "verdict": "approved"
+      },
+      "shell_pid": 4000106,
+      "shell_pid_created_at": "1795990117.55"
+    },
+    "WP08": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer",
+      "lane": "done",
+      "last_event_id": "01M8NG92MSDHSE6AVNB6NEVQVP",
+      "last_transition_at": "2026-11-30T05:54:07.641129+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/slice-2-join-governance-01M8MKZH-coord/kitty-specs/slice-2-join-governance-01M8MKZH/tasks/WP08-messaging-roster/review-cycle-1.md",
+        "reference": "review-cycle://slice-2-join-governance-01M8MKZH/WP08-messaging-roster/review-cycle-1.md",
+        "reviewer": "claude:sonnet:reviewer",
+        "verdict": "approved"
+      },
+      "shell_pid": 2050646,
+      "shell_pid_created_at": "1795999408.03"
+    },
+    "WP09": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer",
+      "lane": "done",
+      "last_event_id": "01M8NG93YJ1R17AMDX20KC1CV6",
+      "last_transition_at": "2026-11-30T05:54:08.978366+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/slice-2-join-governance-01M8MKZH-coord/kitty-specs/slice-2-join-governance-01M8MKZH/tasks/WP09-api-cli-wake/review-cycle-1.md",
+        "reference": "review-cycle://slice-2-join-governance-01M8MKZH/WP09-api-cli-wake/review-cycle-1.md",
+        "reviewer": "claude:sonnet:reviewer",
+        "verdict": "approved"
+      },
+      "shell_pid": 2420885,
+      "shell_pid_created_at": "1796001404.43"
+    },
+    "WP10": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer",
+      "lane": "done",
+      "last_event_id": "01M8NG957XEX778CKXZDY7W680",
+      "last_transition_at": "2026-11-30T05:54:10.301354+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/slice-2-join-governance-01M8MKZH-coord/kitty-specs/slice-2-join-governance-01M8MKZH/tasks/WP10-integration-handin/review-cycle-1.md",
+        "reference": "review-cycle://slice-2-join-governance-01M8MKZH/WP10-integration-handin/review-cycle-1.md",
+        "reviewer": "claude:sonnet:reviewer",
+        "verdict": "approved"
+      },
+      "shell_pid": 3139689,
+      "shell_pid_created_at": "1796010282.03"
+    },
+    "WP11": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer",
+      "lane": "done",
+      "last_event_id": "01M8NG8SF92490GR7P5BS1BE05",
+      "last_transition_at": "2026-11-30T05:53:58.249599+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/slice-2-join-governance-01M8MKZH-coord/kitty-specs/slice-2-join-governance-01M8MKZH/tasks/WP11-harness-store-fixture/review-cycle-1.md",
+        "reference": "review-cycle://slice-2-join-governance-01M8MKZH/WP11-harness-store-fixture/review-cycle-1.md",
+        "reviewer": "claude:sonnet:reviewer",
+        "verdict": "approved"
+      },
+      "shell_pid": 1,
+      "shell_pid_created_at": "1795989971.25"
+    }
+  }
+}

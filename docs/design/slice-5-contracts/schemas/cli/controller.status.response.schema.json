@@ -33,7 +33,10 @@
       "if": {"properties": {"code": {"const": "ok"}}},
       "then": {
         "properties": {
-          "data": {"$ref": "urn:agent-bus:contract:op.controller.status.response:1#/$defs/status_data"},
+          "data": {
+            "$ref": "urn:agent-bus:contract:op.controller.status.response:1#/$defs/status_data",
+            "properties": {"families": {"$ref": "#/$defs/families"}}
+          },
           "scope": {"required": ["origin"], "propertyNames": {"const": "origin"}}
         },
         "required": ["scope"]
@@ -82,5 +85,44 @@
       },
       "then": {"properties": {"data": {"type": "null"}}}
     }
-  ]
+  ],
+  "$defs": {
+    "families": {
+      "type": "array",
+      "minItems": 30,
+      "items": false,
+      "prefixItems": [
+        {"allOf": [{"$ref": "urn:agent-bus:contract:op.controller.status.response:1#/$defs/family"}, {"properties": {"name": {"const": "governance/approvals"}, "owner": {"const": "governance"}, "kind": {"const": "record"}, "read": {"const": "controller.status"}}}]},
+        {"allOf": [{"$ref": "urn:agent-bus:contract:op.controller.status.response:1#/$defs/family"}, {"properties": {"name": {"const": "governance/policies"}, "owner": {"const": "governance"}, "kind": {"const": "record"}, "read": {"const": "controller.status"}}}]},
+        {"allOf": [{"$ref": "urn:agent-bus:contract:op.controller.status.response:1#/$defs/family"}, {"properties": {"name": {"const": "governance/policy_current"}, "owner": {"const": "governance"}, "kind": {"const": "index"}, "read": {"const": "controller.status"}}}]},
+        {"allOf": [{"$ref": "urn:agent-bus:contract:op.controller.status.response:1#/$defs/family"}, {"properties": {"name": {"const": "governance/programs"}, "owner": {"const": "governance"}, "kind": {"const": "record"}, "read": {"const": "controller.status"}}}]},
+        {"allOf": [{"$ref": "urn:agent-bus:contract:op.controller.status.response:1#/$defs/family"}, {"properties": {"name": {"const": "governance/projects"}, "owner": {"const": "governance"}, "kind": {"const": "record"}, "read": {"const": "controller.status"}}}]},
+        {"allOf": [{"$ref": "urn:agent-bus:contract:op.controller.status.response:1#/$defs/family"}, {"properties": {"name": {"const": "governance/roles"}, "owner": {"const": "governance"}, "kind": {"const": "record"}, "read": {"const": "controller.status"}}}]},
+        {"allOf": [{"$ref": "urn:agent-bus:contract:op.controller.status.response:1#/$defs/family"}, {"properties": {"name": {"const": "identity/credential_by_hash"}, "owner": {"const": "identity"}, "kind": {"const": "index"}, "read": {"const": "controller.status"}}}]},
+        {"allOf": [{"$ref": "urn:agent-bus:contract:op.controller.status.response:1#/$defs/family"}, {"properties": {"name": {"const": "identity/credentials"}, "owner": {"const": "identity"}, "kind": {"const": "record"}, "read": {"const": "controller.status"}}}]},
+        {"allOf": [{"$ref": "urn:agent-bus:contract:op.controller.status.response:1#/$defs/family"}, {"properties": {"name": {"const": "identity/lockouts"}, "owner": {"const": "identity"}, "kind": {"const": "index"}, "read": {"const": "controller.status"}}}]},
+        {"allOf": [{"$ref": "urn:agent-bus:contract:op.controller.status.response:1#/$defs/family"}, {"properties": {"name": {"const": "identity/registration_keys"}, "owner": {"const": "identity"}, "kind": {"const": "record"}, "read": {"const": "controller.status"}}}]},
+        {"allOf": [{"$ref": "urn:agent-bus:contract:op.controller.status.response:1#/$defs/family"}, {"properties": {"name": {"const": "manager/alerts"}, "owner": {"const": "manager"}, "kind": {"const": "record"}, "read": {"const": "controller.status"}}}]},
+        {"allOf": [{"$ref": "urn:agent-bus:contract:op.controller.status.response:1#/$defs/family"}, {"properties": {"name": {"const": "membership/acknowledgements"}, "owner": {"const": "membership"}, "kind": {"const": "record"}, "read": {"const": "controller.status"}}}]},
+        {"allOf": [{"$ref": "urn:agent-bus:contract:op.controller.status.response:1#/$defs/family"}, {"properties": {"name": {"const": "membership/agents"}, "owner": {"const": "membership"}, "kind": {"const": "record"}, "read": {"const": "controller.status"}}}]},
+        {"allOf": [{"$ref": "urn:agent-bus:contract:op.controller.status.response:1#/$defs/family"}, {"properties": {"name": {"const": "membership/deadlines"}, "owner": {"const": "membership"}, "kind": {"const": "index"}, "read": {"const": "controller.status"}}}]},
+        {"allOf": [{"$ref": "urn:agent-bus:contract:op.controller.status.response:1#/$defs/family"}, {"properties": {"name": {"const": "membership/join_intents"}, "owner": {"const": "membership"}, "kind": {"const": "record"}, "read": {"const": "controller.status"}}}]},
+        {"allOf": [{"$ref": "urn:agent-bus:contract:op.controller.status.response:1#/$defs/family"}, {"properties": {"name": {"const": "membership/seats"}, "owner": {"const": "membership"}, "kind": {"const": "record"}, "read": {"const": "controller.status"}}}]},
+        {"allOf": [{"$ref": "urn:agent-bus:contract:op.controller.status.response:1#/$defs/family"}, {"properties": {"name": {"const": "membership/session_by_conversation"}, "owner": {"const": "membership"}, "kind": {"const": "index"}, "read": {"const": "controller.status"}}}]},
+        {"allOf": [{"$ref": "urn:agent-bus:contract:op.controller.status.response:1#/$defs/family"}, {"properties": {"name": {"const": "membership/sessions"}, "owner": {"const": "membership"}, "kind": {"const": "record"}, "read": {"const": "session.status"}}}]},
+        {"allOf": [{"$ref": "urn:agent-bus:contract:op.controller.status.response:1#/$defs/family"}, {"properties": {"name": {"const": "messaging/cursors"}, "owner": {"const": "messaging"}, "kind": {"const": "record"}, "read": {"const": "controller.status"}}}]},
+        {"allOf": [{"$ref": "urn:agent-bus:contract:op.controller.status.response:1#/$defs/family"}, {"properties": {"name": {"const": "messaging/deadlines"}, "owner": {"const": "messaging"}, "kind": {"const": "index"}, "read": {"const": "controller.status"}}}]},
+        {"allOf": [{"$ref": "urn:agent-bus:contract:op.controller.status.response:1#/$defs/family"}, {"properties": {"name": {"const": "messaging/deliveries"}, "owner": {"const": "messaging"}, "kind": {"const": "record"}, "read": {"const": "message.delivery"}}}]},
+        {"allOf": [{"$ref": "urn:agent-bus:contract:op.controller.status.response:1#/$defs/family"}, {"properties": {"name": {"const": "messaging/inbox"}, "owner": {"const": "messaging"}, "kind": {"const": "index"}, "read": {"const": "controller.status"}}}]},
+        {"allOf": [{"$ref": "urn:agent-bus:contract:op.controller.status.response:1#/$defs/family"}, {"properties": {"name": {"const": "messaging/message_ids"}, "owner": {"const": "messaging"}, "kind": {"const": "index"}, "read": {"const": "controller.status"}}}]},
+        {"allOf": [{"$ref": "urn:agent-bus:contract:op.controller.status.response:1#/$defs/family"}, {"properties": {"name": {"const": "messaging/messages"}, "owner": {"const": "messaging"}, "kind": {"const": "record"}, "read": {"const": "message.read"}}}]},
+        {"allOf": [{"$ref": "urn:agent-bus:contract:op.controller.status.response:1#/$defs/family"}, {"properties": {"name": {"const": "messaging/obligations"}, "owner": {"const": "messaging"}, "kind": {"const": "record"}, "read": {"const": "work.read"}}}]},
+        {"allOf": [{"$ref": "urn:agent-bus:contract:op.controller.status.response:1#/$defs/family"}, {"properties": {"name": {"const": "status/counters"}, "owner": {"const": "status"}, "kind": {"const": "record"}, "read": {"const": "controller.status"}}}]},
+        {"allOf": [{"$ref": "urn:agent-bus:contract:op.controller.status.response:1#/$defs/family"}, {"properties": {"name": {"const": "status/observations"}, "owner": {"const": "status"}, "kind": {"const": "record"}, "read": {"const": "controller.status"}}}]},
+        {"allOf": [{"$ref": "urn:agent-bus:contract:op.controller.status.response:1#/$defs/family"}, {"properties": {"name": {"const": "storage/meta"}, "owner": {"const": "storage"}, "kind": {"const": "record"}, "read": {"const": "controller.status"}}}]},
+        {"allOf": [{"$ref": "urn:agent-bus:contract:op.controller.status.response:1#/$defs/family"}, {"properties": {"name": {"const": "storage/migrations"}, "owner": {"const": "storage"}, "kind": {"const": "record"}, "read": {"const": "controller.status"}}}]},
+        {"allOf": [{"$ref": "urn:agent-bus:contract:op.controller.status.response:1#/$defs/family"}, {"properties": {"name": {"const": "storage/retry_keys"}, "owner": {"const": "storage"}, "kind": {"const": "record"}, "read": {"const": "controller.status"}}}]}
+      ]
+    }
+  }
 }

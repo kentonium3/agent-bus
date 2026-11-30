@@ -176,7 +176,7 @@
               "data": {
                 "snapshot": "store-f1-g1-000000000000.db",
                 "manifest": {
-                  "format_version": 1,
+                  "format_version": 2,
                   "generation": 1,
                   "last_sequence": 0,
                   "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
@@ -268,7 +268,7 @@
               "data": {
                 "snapshot": "store-f1-g1-000000000000.db",
                 "manifest": {
-                  "format_version": 1,
+                  "format_version": 2,
                   "generation": 1,
                   "last_sequence": 0,
                   "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
@@ -360,7 +360,7 @@
               "data": {
                 "snapshot": "store-f1-g1-000000000000.db",
                 "manifest": {
-                  "format_version": 1,
+                  "format_version": 2,
                   "generation": 1,
                   "last_sequence": 0,
                   "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
@@ -455,7 +455,7 @@
               "data": {
                 "snapshot": "store-f1-g1-000000000000.db",
                 "manifest": {
-                  "format_version": 1,
+                  "format_version": 2,
                   "generation": 1,
                   "last_sequence": 0,
                   "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
@@ -547,7 +547,7 @@
               "data": {
                 "snapshot": "store-f1-g1-000000000000.db",
                 "manifest": {
-                  "format_version": 1,
+                  "format_version": 2,
                   "generation": 1,
                   "last_sequence": 0,
                   "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
@@ -577,7 +577,7 @@
             "args": {
               "snapshot": "snapshot",
               "expect_manifest": {
-                "format_version": 1,
+                "format_version": 2,
                 "generation": 1,
                 "last_sequence": 0,
                 "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
@@ -691,7 +691,7 @@
               "data": {
                 "snapshot": "store-f1-g1-000000000000.db",
                 "manifest": {
-                  "format_version": 1,
+                  "format_version": 2,
                   "generation": 1,
                   "last_sequence": 0,
                   "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
@@ -786,7 +786,7 @@
               "data": {
                 "snapshot": "store-f1-g1-000000000000.db",
                 "manifest": {
-                  "format_version": 1,
+                  "format_version": 2,
                   "generation": 1,
                   "last_sequence": 0,
                   "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
@@ -881,7 +881,7 @@
               "data": {
                 "snapshot": "store-f1-g1-000000000000.db",
                 "manifest": {
-                  "format_version": 1,
+                  "format_version": 2,
                   "generation": 1,
                   "last_sequence": 0,
                   "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
@@ -981,7 +981,7 @@
               "data": {
                 "snapshot": "store-f1-g1-000000000000.db",
                 "manifest": {
-                  "format_version": 1,
+                  "format_version": 2,
                   "generation": 1,
                   "last_sequence": 0,
                   "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
@@ -1011,7 +1011,7 @@
             "args": {
               "snapshot": "snapshot",
               "expect_manifest": {
-                "format_version": 1,
+                "format_version": 2,
                 "generation": 1,
                 "last_sequence": 0,
                 "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
@@ -1125,7 +1125,7 @@
               "data": {
                 "snapshot": "store-f1-g1-000000000000.db",
                 "manifest": {
-                  "format_version": 1,
+                  "format_version": 2,
                   "generation": 1,
                   "last_sequence": 0,
                   "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
@@ -1259,7 +1259,7 @@
               "data": {
                 "snapshot": "store-f1-g1-000000000000.db",
                 "manifest": {
-                  "format_version": 1,
+                  "format_version": 2,
                   "generation": 1,
                   "last_sequence": 0,
                   "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
@@ -1529,7 +1529,7 @@
               "data": {
                 "snapshot": "store-f1-g1-000000000000.db",
                 "manifest": {
-                  "format_version": 1,
+                  "format_version": 2,
                   "generation": 1,
                   "last_sequence": 0,
                   "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
@@ -1769,7 +1769,7 @@
               "data": {
                 "snapshot": "store-f1-g1-000000000000.db",
                 "manifest": {
-                  "format_version": 1,
+                  "format_version": 2,
                   "generation": 1,
                   "last_sequence": 0,
                   "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
@@ -2070,7 +2070,7 @@
               "data": {
                 "snapshot": "store-f1-g1-000000000000.db",
                 "manifest": {
-                  "format_version": 1,
+                  "format_version": 2,
                   "generation": 1,
                   "last_sequence": 0,
                   "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
@@ -2424,7 +2424,8 @@
               "conversation_ref": "example-conv-restored-worker",
               "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000015",
               "project": "example-project",
-              "role": "worker"
+              "role": "worker",
+              "workspace_ref": "example-workspace-worker"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
@@ -2549,7 +2550,7 @@
               "warnings": [
                 {
                   "code": "wake_not_observed",
-                  "message": "No wake readiness has been observed for this session yet; it is not eligible for wake-dependent work until it is."
+                  "message": "No wake readiness has been observed for this session yet. Check project.roster for wake readiness before assigning wake-dependent work."
                 }
               ],
               "exclusions": []
@@ -2654,7 +2655,8 @@
               "conversation_ref": "example-conv-restored-lead",
               "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000011",
               "project": "example-project",
-              "role": "lead"
+              "role": "lead",
+              "workspace_ref": "example-workspace-lead"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
@@ -2748,7 +2750,8 @@
               "conversation_ref": "example-conv-restored-lead",
               "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000011",
               "project": "example-project",
-              "role": "lead"
+              "role": "lead",
+              "workspace_ref": "example-workspace-lead"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
@@ -2872,7 +2875,7 @@
               "warnings": [
                 {
                   "code": "wake_not_observed",
-                  "message": "No wake readiness has been observed for this session yet; it is not eligible for wake-dependent work until it is."
+                  "message": "No wake readiness has been observed for this session yet. Check project.roster for wake readiness before assigning wake-dependent work."
                 }
               ],
               "exclusions": []
@@ -3062,7 +3065,7 @@
               "data": {
                 "snapshot": "store-f1-g1-000000000000.db",
                 "manifest": {
-                  "format_version": 1,
+                  "format_version": 2,
                   "generation": 1,
                   "last_sequence": 0,
                   "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
@@ -3263,7 +3266,8 @@
               "conversation_ref": "example-conv-restored-lead",
               "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000011",
               "project": "example-project",
-              "role": "lead"
+              "role": "lead",
+              "workspace_ref": "example-workspace-lead"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
@@ -3357,7 +3361,8 @@
               "conversation_ref": "example-conv-restored-lead",
               "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000011",
               "project": "example-project",
-              "role": "lead"
+              "role": "lead",
+              "workspace_ref": "example-workspace-lead"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
@@ -3481,7 +3486,7 @@
               "warnings": [
                 {
                   "code": "wake_not_observed",
-                  "message": "No wake readiness has been observed for this session yet; it is not eligible for wake-dependent work until it is."
+                  "message": "No wake readiness has been observed for this session yet. Check project.roster for wake readiness before assigning wake-dependent work."
                 }
               ],
               "exclusions": []

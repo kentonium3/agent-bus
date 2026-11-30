@@ -264,6 +264,21 @@ func TestReplySettlement(t *testing.T) {
 	}
 }
 
+func TestAcknowledgementRequired(t *testing.T) {
+	cmd, _ := commandFor("message.send")
+	code := contract.CodeAcknowledgementRequired
+	body := contract.RefusalEnvelope(cmd.operation, contract.Refuse(code))
+	reply, err := acceptReply(cmd, transportReply{
+		outcome: completeReply, status: contract.HTTPStatus(code, cmd.okStatus), body: body,
+	})
+	if err != nil || reply.Code != code {
+		t.Fatalf("reply code = %q, error = %v, want %q", reply.Code, err, code)
+	}
+	if exit := render(io.Discard, cmd.operation, reply, nil, true); exit != contract.ExitCode(code) {
+		t.Errorf("exit = %d, want %d", exit, contract.ExitCode(code))
+	}
+}
+
 func TestLongPollDeadline(t *testing.T) {
 	f := startTLSFixture(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		<-r.Context().Done()

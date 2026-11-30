@@ -23,7 +23,8 @@
             "unauthenticated",
             "internal_error",
             "retry_key_reused",
-            "forbidden"
+            "forbidden",
+            "busy"
           ]
         }
       }

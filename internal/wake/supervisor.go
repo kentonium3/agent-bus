@@ -115,21 +115,39 @@ func (s *supervisor) run(ctx context.Context) contract.Code {
 
 func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionView, cli.Reply, *expiry, string) {
 	var policy *expiry
-	for ctx.Err() == nil {
+	var pollIntent, lastMenu, lastMenuIntent string
+	if state.Project == "" {
+		pollIntent = state.Intent
+	}
+	for first := true; ctx.Err() == nil; first = false {
 		var scope *cli.JoinScope
 		if state.Project != "" && state.Role != "" {
 			scope = &cli.JoinScope{Project: state.Project, Role: state.Role}
 		}
 		reply := s.retry(ctx, s.cachedHeartbeat(), replayable(s.client, func(ctx context.Context) (cli.Reply, error) {
+			if pollIntent != "" {
+				return s.pollJoin(ctx, pollIntent)
+			}
 			return s.client.AttachJoin(ctx, s.conversation, scope)
 		}))
-		if reply.Code != contract.CodeOK {
+		menuReply := pollIntent != "" && reply.Code == contract.CodeChoiceRequired
+		if reply.Code != contract.CodeOK && !menuReply {
 			if reply.Code == contract.CodeStateConflict {
 				// A concurrent acknowledgement may have published the session
 				// before the CLI could select a bearer for the pending join.
 				current, err := s.local.ReadConversation(s.conversation)
 				if err == nil && current.Session != "" {
 					return sessionView{ID: current.Session}, cli.Reply{}, policy, ""
+				}
+				var conflict joinResult
+				if json.Unmarshal(reply.Data, &conflict) == nil && conflict.Intent.State == "cancelled" &&
+					conflict.Intent.ID == state.Intent {
+					if first && state.Pending && err == nil && !current.Pending {
+						s.log.write("the previous join was cancelled. Starting a new join.")
+						state, pollIntent = current, ""
+						continue
+					}
+					s.log.write("the join was cancelled. Run session join to start a new join.")
 				}
 			}
 			return sessionView{}, reply, nil, ""
@@ -141,18 +159,41 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 		if joined.Policy != nil {
 			policy = &joined.Policy.Policy.Expiry
 		}
+		if menuReply && (joined.Intent.State == "awaiting_acknowledgement" || joined.Intent.State == "awaiting_approval") {
+			if joined.Intent.Scope == nil {
+				return sessionView{}, cli.Reply{Code: contract.CodeResponseInvalid}, nil, ""
+			}
+			// The menu refusal carries the scope. Read the full join result for its policy.
+			state.Project, state.Role = joined.Intent.Scope.Project, joined.Intent.Scope.Role
+			pollIntent = ""
+			continue
+		}
 		var nonce string
+		pollIntent = ""
 		switch joined.Intent.State {
 		case "joined":
 			return sessionView{}, reply, policy, nonce
-		case "available":
-			lines := []string{"agent-bus: choose a role by running one of these commands."}
+		case "cancelled":
+			return sessionView{}, cli.Reply{}, nil, ""
+		case "available", "offered", "choosing_workspace":
+			title := "agent-bus: choose a role by running one of these commands."
+			switch joined.Intent.State {
+			case "offered":
+				title = "agent-bus: accept or decline the offer."
+			case "choosing_workspace":
+				title = "agent-bus: choose a workspace."
+			}
+			lines := []string{title}
 			for _, choice := range joined.Choices {
 				if choice.Command != nil {
 					lines = append(lines, *choice.Command)
 				}
 			}
-			s.peer.notify(ctx, strings.Join(lines, "\n"), map[string]any{"intent": joined.Intent.ID})
+			menu := strings.Join(lines, "\n")
+			if menu != lastMenu || joined.Intent.ID != lastMenuIntent {
+				s.peer.notify(ctx, menu, map[string]any{"intent": joined.Intent.ID})
+			}
+			lastMenu, lastMenuIntent, pollIntent = menu, joined.Intent.ID, joined.Intent.ID
 		case "awaiting_acknowledgement":
 			if joined.Policy == nil {
 				return sessionView{}, cli.Reply{Code: contract.CodeResponseInvalid}, nil, ""
@@ -164,7 +205,9 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 			return sessionView{}, cli.Reply{Code: contract.CodeStateConflict}, nil, ""
 		}
 		delay := s.second / 4
-		if joined.Intent.State == "awaiting_approval" {
+		if pollIntent != "" {
+			delay = s.second
+		} else if joined.Intent.State == "awaiting_approval" {
 			// Approval is server-side. Bound those requests by the heartbeat.
 			delay = s.cachedHeartbeat()
 		}
@@ -177,12 +220,27 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 			if state.Session != "" {
 				return sessionView{ID: state.Session}, cli.Reply{}, policy, nonce
 			}
+			if pollIntent != "" {
+				if state.Project != "" && state.Intent != pollIntent {
+					pollIntent = ""
+				}
+				break
+			}
 			if joined.Intent.State == "awaiting_approval" || state.Intent != joined.Intent.ID || !matchesScope(state, joined.Intent.Scope) {
 				break
 			}
 		}
 	}
 	return sessionView{}, cli.Reply{}, nil, ""
+}
+
+func (s *supervisor) pollJoin(ctx context.Context, intent string) (cli.Reply, error) {
+	// An unpinned join can create a new intent after the waiting one is cancelled.
+	req, err := cli.AttachPollRequest(s.conversation, intent)
+	if err != nil {
+		return cli.Reply{}, err
+	}
+	return s.client.Call(ctx, req)
 }
 
 func matchesScope(state cli.Conversation, scope *cli.JoinScope) bool {
@@ -295,6 +353,9 @@ func (s *supervisor) retry(ctx context.Context, delay time.Duration, run call) c
 	var episode bool
 	for ctx.Err() == nil {
 		reply, err := run(ctx)
+		if ctx.Err() != nil {
+			break
+		}
 		code := codeOf(reply, err)
 		if !transient(code) {
 			reply.Code = code

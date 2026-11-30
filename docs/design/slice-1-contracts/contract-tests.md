@@ -62,10 +62,8 @@ File `vectors/governance.json`, surface `http`, setup `project`.
 | `gov-export-invalid` | Invalid export names the member | `request_invalid` | TD-governance |
 | `gov-publish-stale` | Publish with a digest that is not the recompiled one | `approval_stale` | TD-governance |
 | `gov-publish-revision` | Publish with a stale expected revision | `state_conflict` | TD-governance |
-| `gov-publish-second` | Slice 1 publishes one revision per project | `unsupported` | SLICE-LIMIT |
 | `gov-publish-unknown` | Publish for an unknown project | `not_found` | TD-governance |
 | `gov-publish-forbidden` | Publish needs the operator credential | `forbidden` | TD-governance |
-| `gov-publish-key-reuse` | Publish key reused with a changed intent | `unsupported`, `ok`, `retry_key_reused` | CS-RK |
 
 ## Project configuration and join approval
 
@@ -111,7 +109,7 @@ File `vectors/cli-join.json`, surface `cli`, setup `team_cli`.
 
 | Vector | What the test asserts | Codes asserted | Cites |
 |---|---|---|---|
-| `cli-join-menu-verbatim` | The displayed join command runs verbatim and returns the policy | `ok` | D6-L-01, R-13 |
+| `cli-join-menu-verbatim` | A fresh base runs the displayed join command verbatim with its derived first-use workspace reference and receives the policy | `ok` | D6-L-01, R-13 |
 | `cli-join-launch-id-unsupported` | A CLI join with a launch id reaches the server refusal | `unsupported` | F2, FR-018 |
 
 ## Session refresh, status and removal
@@ -306,7 +304,7 @@ File `vectors/cli-recovery.json`, surface `cli`, setup `team_cli`.
 | Vector | What the test asserts | Codes asserted | Cites |
 |---|---|---|---|
 | `rec-rejoin-rotation-lost` | A repeated join recovers the rotation receipt for the same session and can read with the promoted bearer | `outcome_unknown`, `ok` | R-05, R-35, rule-b |
-| `rec-attach-rotation-lost` | A second attach restart recovers a lost rotation and renews the same session | `ok` | R-05, R-35 |
+| `rec-attach-rotation-lost` | A second attach restart from the same workspace recovers a lost rotation and renews the same session | `ok` | R-05, R-35 |
 | `rec-ack-nonce-lost` | An acknowledgement replay uses the retained attempt; both invocations exclude the nonce and retry key from stderr | `ok`, `outcome_unknown` | R-10, R-20 |
 | `rec-issue-lost` | Issuance replay writes the committed secret to the original output path, and registration succeeds with that file | `outcome_unknown`, `ok` | R-26 |
 | `rec-register-lost` | Registration replay returns the saved result and the promoted bearer joins as that agent | `ok`, `outcome_unknown` | R-26 |
@@ -320,7 +318,7 @@ File `vectors/cli-local.json`, surface `cli`, setup `root`.
 | `cl-configure` | controller configure: unchanged, conflict, unsafe root | `unchanged`, `ok`, `state_conflict`, `unsafe_location`, `usage_invalid` | CS-STATUS3 |
 | `cl-run` | controller run: second opener, missing root, clean stop | `busy`, `root_not_found`, `usage_invalid`, `ok` | TD-store-1, reopen |
 | `cl-migrate-busy` | controller migrate while the server holds the store | `busy` (exit 2) | TD-store-1, reopen |
-| `cl-migrate-current` | controller migrate after server stop on a format-1 store | `unchanged` (exit 0), empty steps, null snapshot | TD-store-1, reopen |
+| `cl-migrate-current` | controller migrate after server stop on a format-2 store | `unchanged` (exit 0), empty steps, null snapshot | TD-store-1, reopen |
 | `cl-install` | install configure: unchanged and unsafe configuration directory | `unchanged`, `unsafe_location`, `usage_invalid` | CS-STATUS3 |
 | `cl-provider-floor` | below, at and above the provider floor | `prerequisite_missing`, `ok` | FR-007, OI-63, K-19 |
 | `cl-install-conversation` | per-conversation wake configuration: minted reference, reused on repeat, distinct per destination | `ok`, `unchanged` | FR-017, F4, OI-32 |
@@ -338,15 +336,15 @@ to `attach-restart`, `start-attach-restart-expired` to
 
 | Vector | What the test asserts | Codes asserted | Cites |
 |---|---|---|---|
-| `attach-wake-hint` | A fresh provider receives the menu, then the scoped instructions and acknowledgement command. After acknowledgement it receives the delivery hint and leaves the delivery pending. | `ok` | E5, attach, SEM-2, R2 |
-| `attach-restart` | A restart within the lease keeps the session id and incarnation and hints pending mail. | `ok` | attach, ARCH-03, XV-12 |
-| `attach-restart-expired` | A restart after expiry rejoins with the same session id and incarnation 2 and hints pending mail. | `ok` | attach, ARCH-03, XV-12 |
-| `attach-channel-unconfirmed` | The muted provider completes its MCP handshake while the conversation remains absent from the roster and session status. | `ok` | TD-wake, channel, s2 |
-| `attach-ack-out-of-band` | A session minted without a channel acknowledgement is excluded with `wake_unknown`. | `ok` | channel, ARCH-04, XV-11 |
-| `attach-wrong-nonce` | A wrong nonce still permits acknowledgement, leaves readiness unknown and stores zero readiness observations. | `ok` | channel, R-21, R-28 |
-| `attach-muted-replacement` | Fresh readiness becomes stale while the replacement keeps the same session live. | `ok` | channel, R-04, R-21 |
-| `attach-readiness-timing` | Readiness appears before either interval elapses, a later report stores the 4 s observation interval, and the session remains live. | `ok` | attach, OI-22, OI-39 |
-| `attach-last-notified` | After reopening the store, session status has the exact server receipt time bound from the stored wake notification observation. | `ok` | attach, OI-1, OI-38 |
+| `attach-wake-hint` | A fresh provider receives the menu, and a CLI menu read returns the same choice. The provider receives instructions and the acknowledgement command after the choice runs. Acknowledgement enables a hint and leaves the delivery pending. | `ok` | E5, attach, SEM-2, R2 |
+| `attach-restart` | A restart from the same workspace within the lease keeps the session id and incarnation and hints pending mail. | `ok` | attach, ARCH-03, XV-12 |
+| `attach-restart-expired` | A restart from the same workspace after expiry rejoins with the same session id and incarnation 2 and hints pending mail. | `ok` | attach, ARCH-03, XV-12 |
+| `attach-channel-unconfirmed` | The muted provider attaches from the pending join’s workspace and completes its MCP handshake while the conversation stays absent from the roster and session status. | `ok` | TD-wake, channel, s2 |
+| `attach-ack-out-of-band` | A session joined from the attach workspace and minted without a channel acknowledgement is excluded with `wake_unknown`. | `ok` | channel, ARCH-04, XV-11 |
+| `attach-wrong-nonce` | A wrong nonce for the join in the attach workspace still permits acknowledgement, leaves readiness unknown and stores zero readiness observations. | `ok` | channel, R-21, R-28 |
+| `attach-muted-replacement` | After joining from the attach workspace, readiness becomes stale while the muted replacement keeps the same session live. | `ok` | channel, R-04, R-21 |
+| `attach-readiness-timing` | After a join from the attach workspace, readiness appears before either interval elapses, a later report stores the 4 s observation interval, and the session remains live. | `ok` | attach, OI-22, OI-39 |
+| `attach-last-notified` | After joining from the attach workspace and reopening the store, session status has the exact receipt time bound from the wake notification observation. | `ok` | attach, OI-1, OI-38 |
 
 ## Persisted-record vectors (server stopped before every store assertion)
 
@@ -372,7 +370,6 @@ File `vectors/store-reopen.json`, surface `store`, setup `project`.
 |---|---|---|---|
 | `st-corrupt` | An unknown member in a record of the store's own version | `record_corrupt` | TD-store-6, reopen |
 | `st-older-format` | A store at an older format | `migration_required` | TD-store-6, reopen, CS-VER |
-| `st-newer-format` | A store at a newer format than the binary | `migration_required` | TD-store-6, reopen |
 
 No vector here bounds the reopen time. A strict reopen-time bound is the pass
 criterion of the phase-4 load test, not a per-commit check (OI-56).
@@ -394,3 +391,146 @@ File `vectors/rehearsal.json`, surface `rehearsal`, setup `team_cli`.
 | `project` | `root` | Project example-project with a published policy and three registered agents |
 | `team` | `project` | Lead, worker and reviewer joined. The lead reads to stay live, the worker refreshes and reports readiness, and the reviewer refreshes. |
 | `team_cli` | `team` | The team fixture plus CLI state (client configuration and bearer store) for each actor |
+
+## Slice-2 vector suites and additions
+
+### CLI recovery: rotation, acknowledgement and issuance attempts
+
+File `vectors/cli-recovery.json`, surface `cli`, default setup `team_cli`.
+
+| Vector | What the test asserts | Codes asserted | Cites |
+|---|---|---|---|
+| `rec-non-join-keeps-entry` | A read without a matching pending rotation returns `unauthenticated` and another conversation can still replay its join | `outcome_unknown`, `unauthenticated`, `ok` | agent-bus#12, FR-018 |
+
+### The command line: grammar, streams, attempts, transport and pass-through
+
+File `vectors/cli.json`, surface `cli`, default setup `team_cli`.
+
+| Vector | What the test asserts | Codes asserted | Cites |
+|---|---|---|---|
+| `cli-acknowledgement-required` | A real CLI gated write with stale acknowledgement returns exit 2 | `ok`, `acknowledgement_required` | D4, N2-2 |
+
+### Policy republication and scoped standing
+
+File `vectors/governance-republish.json`, surface `http`, default setup `team`.
+
+| Vector | What the test asserts | Codes asserted | Cites |
+|---|---|---|---|
+| `gov-republish` | Republication makes the acknowledgement stale. The session inspects, acknowledges and sends, then replay is forbidden after its role is removed. HTTP and CLI acknowledge refuse departed and expired sessions. | `ok`, `acknowledgement_required`, `forbidden`, `not_member`, `session_expired` | D1, FR-007, R1-12 |
+| `gov-republish-key-reuse` | Changed export cannot reuse a committed publish key, and approval_stale leaves a key free | `ok`, `approval_stale`, `retry_key_reused` | D2, R1-17 |
+| `gov-export-v1-digest` | Version 1 keeps the independently calculated canonical project and role digests | `ok` | D9, R1-6 |
+| `gov-export-v2-exceptions` | Version 2 accepts a named scoped exception and program directives. Plan and publish refuse an invalid exception date at `/export/exceptions/0/valid_until`. | `ok`, `request_invalid` | D9, FR-013 |
+| `gov-scoped-reads-missing` | Inspect and status refuse an unknown project | `not_found` | FR-010 |
+| `gov-stale-work-begin` | A stale worker cannot begin an existing assigned request | `ok`, `acknowledgement_required` | FR-008 |
+| `gov-stale-work-finish` | A stale worker cannot finish its begun request | `ok`, `acknowledgement_required` | FR-008 |
+| `gov-stale-message-reply` | A stale worker cannot reply to an existing question | `ok`, `acknowledgement_required` | FR-008 |
+| `gov-stale-work-assign` | A stale lead cannot assign work | `ok`, `acknowledgement_required` | FR-008 |
+| `gov-stale-assignee` | Wake override does not waive an assignee’s stale standing | `ok`, `state_conflict` | FR-008a, R1-13 |
+| `gov-exception-expiry` | A live base-scoped deny blocks fresh sends and receipt replays until expiry. A live base-scoped allow permits both only for the selected base. When it expires, both are forbidden before and after re-acknowledgement. | `ok`, `forbidden` | FR-013, R1-14 |
+
+### Peer authentication lockout
+
+File `vectors/identity-lockout.json`, surface `http`, default setup `root`.
+
+“A second peer stays admitted” is not a vector assertion. WP04 covers it in a Go test in `internal/identity` because the runner cannot select a second server-observed peer.
+
+| Vector | What the test asserts | Codes asserted | Cites |
+|---|---|---|---|
+| `identity-lockout-all-routes` | Five different invalid bearers across fresh connections lock all authenticated routes | `unauthenticated`, `busy` | FR-014, R1-7, N2-3 |
+| `identity-lockout-expiry` | An active persisted lockout refuses the peer and an expired counter admits it | `busy`, `ok` | FR-014, R1-7 |
+
+### Credential renewal and safe listing
+
+File `vectors/identity-renew.json`, surface `http`, default setup `team`.
+
+| Vector | What the test asserts | Codes asserted | Cites |
+|---|---|---|---|
+| `identity-renew-base` | A base credential renews itself and replays through the replacement bearer | `ok`, `unauthenticated` | FR-015, R1-9 |
+| `identity-renew-session` | A session credential renews and replays through the replacement bearer | `ok`, `unauthenticated` | FR-015, R1-9 |
+| `identity-renew-hash-conflict` | Renewing onto another credential hash fails | `state_conflict` | FR-015, R1-8 |
+| `identity-list-no-hash` | Operator credential listing contains only the public credential members | `ok` | FR-016 |
+| `identity-renew-base-lost-reply` | CLI restarts after a dropped base renewal reply and recovers the saved receipt | `outcome_unknown`, `ok` | FR-015a, R1-9 |
+| `identity-renew-session-lost-reply` | CLI restarts after a dropped session renewal reply and recovers the saved receipt | `outcome_unknown`, `ok` | FR-015a, R1-9 |
+| `identity-renew-revoked` | A revoked base cannot renew | `ok`, `unauthenticated` | FR-015, R1-8 |
+
+### Join workspace mappings and approval
+
+File `vectors/join-workspace.json`, surface `http`, default setup `project`.
+
+| Vector | What the test asserts | Codes asserted | Cites |
+|---|---|---|---|
+| `join-workspace-reuse` | The operator runs the displayed map command, the agent runs the displayed use command, and a second join from the same clone reuses the approved mapping | `ok` | D15, R1-10 |
+| `join-workspace-different` | Same base with a different reference must choose again | `ok` | D15, R1-10 |
+| `join-workspace-omitted` | Omitted reference never matches an approved mapping | `ok` | D15, R1-10 |
+| `join-workspace-other-base` | A second base with the same machine label records its own first-use mapping | `ok` | D15, D21, R1-10 |
+| `join-workspace-mint-digest-recheck` | A changed digest blocks mint and offers a read of the current policy while keeping the approved mapping | `ok`, `choice_required` | FR-009a, R1-10 |
+| `join-workspace-rejoin-digest-recheck` | Continuity rejoin presents the replacement digest before minting | `ok` | FR-009a, R1-10 |
+| `join-workspace-first-use` | A first reference records an approval in the join transaction | `ok` | D15, D21, R1-10 |
+| `join-workspace-first-use-different` | A second reference after first use requires a workspace choice | `ok` | D15, D21, R1-10 |
+| `join-workspace-first-use-omitted` | A join without a reference requires a workspace choice even on first use | `ok` | D15, D21, R1-10 |
+
+### Send, read, acknowledge, reply and kinds
+
+File `vectors/messaging.json`, surface `http`, default setup `team`.
+
+| Vector | What the test asserts | Codes asserted | Cites |
+|---|---|---|---|
+| `msg-operator-role-handoff` | Even a verified live operator-named role produces the human handoff and no deliveries | `ok`, `choice_required` | FR-017, R1-18 |
+
+### Programs and independent acknowledgement standing
+
+File `vectors/program.json`, surface `http`, default setup `team`.
+
+| Vector | What the test asserts | Codes asserted | Cites |
+|---|---|---|---|
+| `program-standing` | Program project uses a distinct scope, starts at none and becomes stale on change | `ok` | FR-011, FR-012, R1-15 |
+| `program-configure-unchanged` | Identical program configuration keeps the digest and revision | `ok`, `unchanged` | FR-011 |
+| `program-unknown` | Unknown program and unknown member project are refused | `not_found` | FR-011 |
+
+### Roster selection, offers and cancellation
+
+File `vectors/session-offer.json`, surface `http`, default setup `team`.
+
+| Vector | What the test asserts | Codes asserted | Cites |
+|---|---|---|---|
+| `session-offer-lead` | A live lead offers the intent selected from its roster, and acceptance without a workspace reference reuses the waiting intent’s reference | `ok`, `forbidden` | FR-004, N2-4 |
+| `session-offer-operator` | The waiting agent reads each of two offers with an ordinary CLI join and runs the command from its own reply to decline the first and accept the second | `ok` | FR-004, FR-004a |
+| `session-cancel-available` | After cancellation, a CLI join reusing the pending bearer returns the cancelled intent and a fresh join command. The next CLI join gets a new intent. | `ok`, `state_conflict` | FR-005 |
+| `session-cancel-offered` | Cancel an offered intent | `ok` | FR-005 |
+| `session-cancel-workspace` | Cancel a choosing_workspace intent | `ok` | FR-005 |
+| `session-offer-guards` | Unknown selection is refused and an offered intent cannot be offered again | `not_found`, `ok`, `state_conflict` | FR-004 |
+| `session-cancel-guards` | Unknown and terminal intents cannot be cancelled | `ok`, `not_found`, `state_conflict` | FR-005 |
+
+### Session refresh, status and removal
+
+File `vectors/session.json`, surface `http`, default setup `team`.
+
+| Vector | What the test asserts | Codes asserted | Cites |
+|---|---|---|---|
+| `ses-status-own-readiness` | Own status includes readiness, a peer view omits it, and the lead roster shows it | `ok` | D6, N2-6 |
+
+### Strict reopen of the store at server start
+
+File `vectors/store-reopen.json`, surface `store`, default setup `project`.
+
+| Vector | What the test asserts | Codes asserted | Cites |
+|---|---|---|---|
+| `st-format-2-unknown-member` | Strict reopen refuses a format-2 record with only an unknown member | `record_corrupt` | D3, R1-19 |
+| `st-newer-format-3` | Server start and controller migrate refuse a future-format store | `migration_required` | D3, R1-19 |
+
+### Persisted-record vectors (server stopped before every store assertion)
+
+File `vectors/store.json`, surface `store`, default setup `team`.
+
+| Vector | What the test asserts | Codes asserted | Cites |
+|---|---|---|---|
+| `st-program-record` | A governance/programs record survives strict reopen | none | D8, R1-1 |
+| `st-lockout-record` | A identity/lockouts record survives strict reopen | none | D8, R1-1 |
+
+### Offline migration of the slice-1 store
+
+File `vectors/store-migrate.json`, surface `store`, default setup `root`.
+
+| Vector | What the test asserts | Codes asserted | Cites |
+|---|---|---|---|
+| `st-migrate-slice1` | Migrate the checksummed slice-1 store offline from format 1 to 2. After strict reopen, the pending delivery and open obligation are unchanged at their original keys. | `ok` | FR-021, R1-3, N2-5 |

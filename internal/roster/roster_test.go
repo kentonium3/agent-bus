@@ -47,9 +47,10 @@ func TestRosterSnapshot(t *testing.T) {
 	oldIdle, newIdle := exampleSession(2, "idle"), exampleSession(1, "idle")
 	working, loaded := exampleSession(3, "working"), exampleSession(4, "idle")
 	gone, unknown := exampleSession(6, "gone"), exampleSession(5, "idle")
-	waiting := []core.AgentWaiting{
-		{Agent: exampleAgent(gone.Agent), WaitingSince: contract.FormatTime(rosterTime.Add(-time.Hour))},
-		{Agent: exampleAgent(unknown.Agent), WaitingSince: contract.FormatTime(rosterTime)},
+	stale := exampleSession(7, "idle")
+	waiting := []WaitingSelection{
+		{Agent: exampleAgent(gone.Agent), WaitingSince: contract.FormatTime(rosterTime.Add(-time.Hour)), Handle: "_selection-Z"},
+		{Agent: exampleAgent(unknown.Agent), WaitingSince: contract.FormatTime(rosterTime), Handle: "selection-A_"},
 	}
 	service := New(nil, nil, Deps{
 		Roles: &fakeRoles{RoleFunc: func(_ *storage.Tx, project, role string) (core.RoleEntry, bool, error) {
@@ -63,7 +64,7 @@ func TestRosterSnapshot(t *testing.T) {
 				if project != caller.Project || role != "worker" {
 					t.Fatalf("candidate scope = %q, %q", project, role)
 				}
-				return []core.SessionView{gone, loaded, working, unknown, newIdle, oldIdle}, nil
+				return []core.SessionView{stale, gone, loaded, working, unknown, newIdle, oldIdle}, nil
 			},
 			AgentFunc: func(_ *storage.Tx, id string) (core.AgentView, error) { return exampleAgent(id), nil },
 			IdleSinceFunc: func(_ *storage.Tx, id string) (*time.Time, error) {
@@ -77,13 +78,16 @@ func TestRosterSnapshot(t *testing.T) {
 				}
 				return &idle, nil
 			},
-			AvailableFunc: func(_ *storage.Tx, project string) ([]core.AgentWaiting, error) {
-				if project != caller.Project {
-					t.Fatalf("available project = %q", project)
-				}
-				return waiting, nil
-			},
 		},
+		Standing: fakeStanding(func(_ *storage.Tx, id string) (bool, error) {
+			return id != stale.ID, nil
+		}),
+		Selections: fakeSelections(func(_ *storage.Tx, project string) ([]WaitingSelection, error) {
+			if project != caller.Project {
+				t.Fatalf("available project = %q", project)
+			}
+			return waiting, nil
+		}),
 		Load: &fakeLoad{OpenObligationsFunc: func(_ *storage.Tx, id string) (int, error) {
 			if id == loaded.ID {
 				return 1, nil
@@ -124,12 +128,13 @@ func TestRosterSnapshot(t *testing.T) {
 					t.Fatalf("wrong candidate facts: %+v", eligible)
 				}
 				excluded := payload["excluded"].([]exclusion)
-				if len(excluded) != 2 || excluded[0].Session != unknown.ID || excluded[1].Session != gone.ID ||
+				if len(excluded) != 3 || excluded[0].Session != unknown.ID || excluded[1].Session != gone.ID ||
 					!slices.Equal(excluded[0].Reasons, []string{"wake_unknown"}) ||
-					!slices.Equal(excluded[1].Reasons, []string{"lease_expired"}) {
+					!slices.Equal(excluded[1].Reasons, []string{"lease_expired"}) ||
+					excluded[2].Session != stale.ID || !slices.Equal(excluded[2].Reasons, []string{"acknowledgement_not_current"}) {
 					t.Fatalf("wrong exclusions: %+v", excluded)
 				}
-				available := payload["available"].([]core.AgentWaiting)
+				available := payload["available"].([]waitingEntry)
 				if len(available) != 2 || available[0].Agent.ID != waiting[0].Agent.ID || available[1].WaitingSince != waiting[1].WaitingSince {
 					t.Fatalf("wrong available waiting order: %+v", available)
 				}
@@ -137,6 +142,7 @@ func TestRosterSnapshot(t *testing.T) {
 					t.Fatalf("wrong warnings or scope: %+v", result)
 				}
 				assertRosterResponse(t, schema, result)
+				assertSelectionOnlyInAvailable(t, result)
 			},
 		},
 		{
@@ -147,7 +153,7 @@ func TestRosterSnapshot(t *testing.T) {
 				}
 				payload := result.Data.(map[string]any)
 				excluded := payload["excluded"].([]exclusion)
-				if len(payload["eligible"].([]candidate)) != 0 || len(excluded) != 6 ||
+				if len(payload["eligible"].([]candidate)) != 0 || len(excluded) != 7 ||
 					!slices.Equal(excluded[0].Reasons, []string{"requirement_unmet"}) ||
 					!slices.Equal(result.Warnings, []contract.Code{contract.WarnNoEligibleCandidate}) {
 					t.Fatalf("wrong filtered roster or warning: %+v", result)

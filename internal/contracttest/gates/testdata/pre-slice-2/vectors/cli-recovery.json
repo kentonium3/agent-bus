@@ -1,0 +1,1613 @@
+{
+  "schema_version": 1,
+  "suite": "cli-recovery",
+  "title": "CLI recovery: rotation, acknowledgement and issuance attempts",
+  "surface": "cli",
+  "setup": "team_cli",
+  "vectors": [
+    {
+      "id": "rec-rejoin-rotation-lost",
+      "title": "An ordinary rejoin recovers a lost rotation reply before using the new bearer",
+      "cites": [
+        "R-05",
+        "R-35",
+        "rule-b"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "worker"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "wait",
+            "args": {
+              "seconds": 8
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "relay",
+            "args": {
+              "mode": "drop_reply",
+              "match": {
+                "method": "POST",
+                "path": "/v1/session/join"
+              },
+              "times": 1
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "session",
+              "join",
+              "--conversation",
+              "example-conv-worker",
+              "--project",
+              "example-project",
+              "--role",
+              "worker",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 3,
+            "schema": "urn:agent-bus:contract:cli.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "uncertain",
+              "code": "outcome_unknown",
+              "message": "The request was sent and its outcome is not known.",
+              "data": null,
+              "next_step": {
+                "text": "Re-run the same command with --attempt <attempt>.",
+                "command": "agent-bus session join --attempt exampleatt"
+              },
+              "warnings": [],
+              "exclusions": [],
+              "attempt": "exampleatt"
+            },
+            "bind": {
+              "/attempt": "att"
+            },
+            "templates": {
+              "/next_step/command": "agent-bus session join --attempt {att}"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "relay_reset_count",
+            "args": {}
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "session",
+              "join",
+              "--conversation",
+              "example-conv-worker",
+              "--project",
+              "example-project",
+              "--role",
+              "worker",
+              "--json"
+            ]
+          },
+          "expect": {
+            "schema": "urn:agent-bus:contract:cli.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000100",
+                  "state": "joined",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "worker"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [],
+                "policy": null,
+                "session": {
+                  "id": "s-example0000000000000000023",
+                  "agent": "a-example0000000000000000008",
+                  "conversation_ref": "example-conv-worker",
+                  "project": "example-project",
+                  "role": "worker",
+                  "state": "idle",
+                  "presence": "idle",
+                  "lease_deadline": "2000-01-01T00:00:00.000Z",
+                  "retire_deadline": null,
+                  "incarnation": 2,
+                  "seat": null,
+                  "last_notified_at": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "replayed": true
+            },
+            "ignore": [
+              "/data/intent/deadline",
+              "/data/session/lease_deadline"
+            ],
+            "bind": {
+              "/data/intent/id": "worker.rejoin"
+            },
+            "vars": {
+              "/data/session/id": "worker.session",
+              "/data/session/agent": "worker.agent"
+            },
+            "exit": 0
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "message",
+              "read",
+              "--conversation",
+              "example-conv-worker",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.message.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.read",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "cursor": 0,
+                "items": [],
+                "more": false
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000023"
+              }
+            },
+            "vars": {
+              "/scope/session": "worker.session"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "rec-attach-rotation-lost",
+      "title": "Restarted attach recovers a lost rotation and renews the same session",
+      "cites": [
+        "R-05",
+        "R-35"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "worker3",
+            "method": "POST",
+            "path": "/v1/identity/register",
+            "auth": {
+              "bearer": "reg.bearer"
+            },
+            "idempotency_key": "example-key-wp17-cred-01",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "000000000000000000000000000000000000000000000000000000000000002a",
+              "machine": "example-machine-worker3",
+              "provider": "claude_code",
+              "model": "example-model",
+              "capabilities_declared": []
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.register.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker3.base_bearer"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.identity.register.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.register",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "agent": {
+                  "id": "a-example0000000000000000043",
+                  "machine": "example-machine-worker3",
+                  "provider": "claude_code",
+                  "model": "example-model",
+                  "capabilities_declared": [],
+                  "registered_at": "2000-01-01T00:00:00.000Z"
+                },
+                "base": {
+                  "id": "c-example0000000000000000044",
+                  "audience": {
+                    "origin": "https://bus.example.test:8443",
+                    "hat": "example-hat"
+                  }
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/agent/registered_at"
+            ],
+            "bind": {
+              "/data/agent/id": "worker3.agent",
+              "/data/base/id": "worker3.base"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "write_cli_state",
+            "args": {
+              "actor": "worker3",
+              "conversation": null,
+              "include": [
+                "base"
+              ],
+              "programs": "fake"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "make_dir",
+            "args": {
+              "path": "/example/path",
+              "mode": "0700"
+            }
+          },
+          "subst": {
+            "/harness/args/path": "template:{root}.conv"
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker3",
+            "argv": [
+              "agent-bus",
+              "install",
+              "configure",
+              "--origin",
+              "https://bus.example.test:8443",
+              "--hat",
+              "example-hat",
+              "--machine",
+              "example-machine-worker3",
+              "--trust-root-file",
+              "/example/path",
+              "--connect",
+              "localhost:1",
+              "--provider-program",
+              "/example/path",
+              "--wake-config",
+              "/example/path",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/10": "trust_root_file",
+            "/cli/argv/12": "relay.connect",
+            "/cli/argv/14": "provider.program",
+            "/cli/argv/16": "template:{root}.conv/worker3.json"
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.install.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "config_file": "/example/path",
+                "origin": "https://bus.example.test:8443",
+                "hat": "example-hat",
+                "machine": "example-machine-worker3",
+                "wake_config_file": "/example/path",
+                "conversation_ref": "example-conv-worker3"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/config_file",
+              "/data/wake_config_file"
+            ],
+            "bind": {
+              "/data/conversation_ref": "wake.conv"
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker3",
+            "argv": [
+              "agent-bus",
+              "session",
+              "join",
+              "--conversation",
+              "example-conv-worker3",
+              "--project",
+              "example-project",
+              "--role",
+              "worker",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000118",
+                  "state": "awaiting_acknowledgement",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "worker"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Acknowledge the presented instructions",
+                    "command": "agent-bus governance acknowledge --intent j-example --digest example",
+                    "approver": "agent"
+                  }
+                ],
+                "policy": {
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000010",
+                  "policy": {
+                    "schema_version": 1,
+                    "project": "example-project",
+                    "role": {
+                      "role": "worker",
+                      "limit": 3,
+                      "capacity": 2,
+                      "needs_approval": false,
+                      "instructions": "Example worker instructions.",
+                      "grants": [
+                        "send",
+                        "respond",
+                        "work",
+                        "observe",
+                        "wake",
+                        "reconcile"
+                      ]
+                    },
+                    "expiry": {
+                      "session_lease_seconds": 6,
+                      "heartbeat_seconds": 2,
+                      "retirement_seconds": 12,
+                      "observation_interval_seconds": 2,
+                      "handover_lease_seconds": 4,
+                      "join_intent_seconds": 120,
+                      "launch_join_seconds": 4,
+                      "stall_not_begun_seconds": 8
+                    }
+                  }
+                },
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "bind": {
+              "/data/intent/id": "worker3.intent"
+            },
+            "vars": {
+              "/data/policy/digest": "worker.digest"
+            },
+            "templates": {
+              "/data/choices/0/command": "agent-bus governance acknowledge --conversation {wake.conv} --intent {worker3.intent} --digest {worker.digest}"
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "wake.conv"
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider",
+            "args": {
+              "actor": "worker3",
+              "wake_config": "/example/path",
+              "into": "wake"
+            }
+          },
+          "subst": {
+            "/harness/args/wake_config": "template:{root}.conv/worker3.json"
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker3",
+            "argv": [
+              "agent-bus",
+              "governance",
+              "acknowledge",
+              "--conversation",
+              "example-conv-worker3",
+              "--intent",
+              "j-example0000000000000000118",
+              "--digest",
+              "0000000000000000000000000000000000000000000000000000000000000010",
+              "--channel-nonce",
+              "example-channel-nonce",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/6": "worker3.intent",
+            "/cli/argv/8": "worker.digest",
+            "/cli/argv/4": "wake.conv",
+            "/cli/argv/10": "wake.nonce"
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.governance.acknowledge.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.acknowledge",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000118",
+                  "state": "joined",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "worker"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "session": {
+                  "id": "s-example0000000000000000119",
+                  "agent": "a-example0000000000000000008",
+                  "conversation_ref": "example-conv-worker3",
+                  "project": "example-project",
+                  "role": "worker",
+                  "state": "idle",
+                  "presence": "idle",
+                  "lease_deadline": "2000-01-01T00:00:00.000Z",
+                  "retire_deadline": null,
+                  "incarnation": 1,
+                  "seat": null,
+                  "last_notified_at": null
+                },
+                "acknowledgement": {
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000010",
+                  "state": "current",
+                  "acknowledged_at": "2000-01-01T00:00:00.000Z"
+                }
+              },
+              "next_step": null,
+              "warnings": [
+                {
+                  "code": "wake_not_observed",
+                  "message": "No wake readiness has been observed for this session yet; it is not eligible for wake-dependent work until it is."
+                }
+              ],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline",
+              "/data/session/lease_deadline",
+              "/data/acknowledgement/acknowledged_at",
+              "/warnings"
+            ],
+            "bind": {
+              "/data/session/id": "worker3.session"
+            },
+            "vars": {
+              "/data/intent/id": "worker3.intent",
+              "/data/session/agent": "worker3.agent",
+              "/data/acknowledgement/digest": "worker.digest",
+              "/data/session/conversation_ref": "wake.conv"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "relay",
+            "args": {
+              "mode": "drop_reply",
+              "match": {
+                "method": "POST",
+                "path": "/v1/session/join"
+              },
+              "times": 1
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "attach_restart",
+            "args": {
+              "actor": "worker3",
+              "down_seconds": 8
+            }
+          },
+          "note": "The first restart crosses the lease deadline and its rejoin commits, but the reply is lost."
+        },
+        {
+          "harness": {
+            "action": "wait",
+            "args": {
+              "seconds": 2
+            }
+          },
+          "note": "The MCP handshake can finish before the first restart has rejoined. Allow its rotation and dropped reply to complete before restarting again."
+        },
+        {
+          "harness": {
+            "action": "attach_restart",
+            "args": {
+              "actor": "worker3",
+              "down_seconds": 0
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "wait",
+            "args": {
+              "seconds": 8
+            }
+          },
+          "note": "Wait beyond the rotated lease so the status check requires the second attach to have recovered the bearer and kept the session live."
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "GET",
+            "path": "/v1/session/status",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "project": "example-project",
+              "session": "s-example0000000000000000026"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.status.request:1",
+          "subst": {
+            "/http/query/session": "worker3.session"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "sessions": [
+                  {
+                    "id": "s-example0000000000000000119",
+                    "agent": "a-example0000000000000000008",
+                    "conversation_ref": "example-conv-worker3",
+                    "project": "example-project",
+                    "role": "worker",
+                    "state": "idle",
+                    "presence": "idle",
+                    "lease_deadline": "2000-01-01T00:00:00.000Z",
+                    "retire_deadline": null,
+                    "incarnation": 2,
+                    "seat": null,
+                    "last_notified_at": null
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
+              }
+            },
+            "ignore": [
+              "/data/sessions/0/lease_deadline",
+              "/data/sessions/0/last_notified_at"
+            ],
+            "vars": {
+              "/data/sessions/0/id": "worker3.session",
+              "/data/sessions/0/agent": "worker3.agent",
+              "/data/sessions/0/conversation_ref": "wake.conv"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider_assert",
+            "args": {
+              "mcp_initialized": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "rec-ack-nonce-lost",
+      "title": "An acknowledgement attempt retains the nonce across a lost reply",
+      "cites": [
+        "R-10",
+        "R-20"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "worker3",
+            "method": "POST",
+            "path": "/v1/identity/register",
+            "auth": {
+              "bearer": "reg.bearer"
+            },
+            "idempotency_key": "example-key-wp17-cred-01",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "000000000000000000000000000000000000000000000000000000000000002a",
+              "machine": "example-machine-worker3",
+              "provider": "claude_code",
+              "model": "example-model",
+              "capabilities_declared": []
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.register.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker3.base_bearer"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.identity.register.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.register",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "agent": {
+                  "id": "a-example0000000000000000043",
+                  "machine": "example-machine-worker3",
+                  "provider": "claude_code",
+                  "model": "example-model",
+                  "capabilities_declared": [],
+                  "registered_at": "2000-01-01T00:00:00.000Z"
+                },
+                "base": {
+                  "id": "c-example0000000000000000044",
+                  "audience": {
+                    "origin": "https://bus.example.test:8443",
+                    "hat": "example-hat"
+                  }
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/agent/registered_at"
+            ],
+            "bind": {
+              "/data/agent/id": "worker3.agent",
+              "/data/base/id": "worker3.base"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "write_cli_state",
+            "args": {
+              "actor": "worker3",
+              "conversation": null,
+              "include": [
+                "base"
+              ]
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker3",
+            "argv": [
+              "agent-bus",
+              "session",
+              "join",
+              "--conversation",
+              "example-conv-worker3",
+              "--project",
+              "example-project",
+              "--role",
+              "worker",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000118",
+                  "state": "awaiting_acknowledgement",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "worker"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Acknowledge the presented instructions",
+                    "command": "agent-bus governance acknowledge --intent j-example --digest example",
+                    "approver": "agent"
+                  }
+                ],
+                "policy": {
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000010",
+                  "policy": {
+                    "schema_version": 1,
+                    "project": "example-project",
+                    "role": {
+                      "role": "worker",
+                      "limit": 3,
+                      "capacity": 2,
+                      "needs_approval": false,
+                      "instructions": "Example worker instructions.",
+                      "grants": [
+                        "send",
+                        "respond",
+                        "work",
+                        "observe",
+                        "wake",
+                        "reconcile"
+                      ]
+                    },
+                    "expiry": {
+                      "session_lease_seconds": 6,
+                      "heartbeat_seconds": 2,
+                      "retirement_seconds": 12,
+                      "observation_interval_seconds": 2,
+                      "handover_lease_seconds": 4,
+                      "join_intent_seconds": 120,
+                      "launch_join_seconds": 4,
+                      "stall_not_begun_seconds": 8
+                    }
+                  }
+                },
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "bind": {
+              "/data/intent/id": "worker3.intent"
+            },
+            "vars": {
+              "/data/policy/digest": "worker.digest"
+            },
+            "templates": {
+              "/data/choices/0/command": "agent-bus governance acknowledge --conversation example-conv-worker3 --intent {worker3.intent} --digest {worker.digest}"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "relay",
+            "args": {
+              "mode": "drop_reply",
+              "match": {
+                "method": "POST",
+                "path": "/v1/governance/acknowledge"
+              },
+              "times": 1
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker3",
+            "argv": [
+              "agent-bus",
+              "governance",
+              "acknowledge",
+              "--conversation",
+              "example-conv-worker3",
+              "--intent",
+              "j-example0000000000000000118",
+              "--digest",
+              "0000000000000000000000000000000000000000000000000000000000000010",
+              "--channel-nonce",
+              "example-channel-nonce",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 3,
+            "schema": "urn:agent-bus:contract:cli.governance.acknowledge.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.acknowledge",
+              "status": "uncertain",
+              "code": "outcome_unknown",
+              "message": "The request was sent and its outcome is not known.",
+              "data": null,
+              "next_step": {
+                "text": "Re-run the same command with --attempt <attempt>.",
+                "command": "agent-bus governance acknowledge --attempt exampleatt"
+              },
+              "warnings": [],
+              "exclusions": [],
+              "attempt": "exampleatt"
+            },
+            "bind": {
+              "/attempt": "att"
+            },
+            "templates": {
+              "/next_step/command": "agent-bus governance acknowledge --attempt {att}"
+            }
+          },
+          "subst": {
+            "/cli/argv/6": "worker3.intent",
+            "/cli/argv/8": "worker.digest",
+            "/cli/argv/10": "worker3.channel_proof"
+          },
+          "label": "lost-ack",
+          "note": "The proof suffix only generates a random base64url channel nonce for this step."
+        },
+        {
+          "harness": {
+            "action": "read_attempt",
+            "args": {
+              "actor": "worker3",
+              "into": "ackatt",
+              "expect_state": "unknown",
+              "channel_nonce": "worker3.channel_proof"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "channel_candidate_assert",
+            "args": {
+              "actor": "worker3",
+              "conversation": "example-conv-worker3",
+              "absent": true
+            }
+          },
+          "note": "No candidate file exists before the replay; the uncertain first attempt must not write it."
+        },
+        {
+          "cli": {
+            "actor": "worker3",
+            "argv": [
+              "agent-bus",
+              "governance",
+              "acknowledge",
+              "--attempt",
+              "exampleatt",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.governance.acknowledge.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.acknowledge",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000118",
+                  "state": "joined",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "worker"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "session": {
+                  "id": "s-example0000000000000000119",
+                  "agent": "a-example0000000000000000008",
+                  "conversation_ref": "example-conv-worker3",
+                  "project": "example-project",
+                  "role": "worker",
+                  "state": "idle",
+                  "presence": "idle",
+                  "lease_deadline": "2000-01-01T00:00:00.000Z",
+                  "retire_deadline": null,
+                  "incarnation": 1,
+                  "seat": null,
+                  "last_notified_at": null
+                },
+                "acknowledgement": {
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000010",
+                  "state": "current",
+                  "acknowledged_at": "2000-01-01T00:00:00.000Z"
+                }
+              },
+              "next_step": null,
+              "warnings": [
+                {
+                  "code": "wake_not_observed",
+                  "message": "No wake readiness has been observed for this session yet; it is not eligible for wake-dependent work until it is."
+                }
+              ],
+              "exclusions": [],
+              "replayed": true
+            },
+            "ignore": [
+              "/data/intent/deadline",
+              "/data/session/lease_deadline",
+              "/data/acknowledgement/acknowledged_at"
+            ],
+            "bind": {
+              "/data/session/id": "worker3.session"
+            },
+            "vars": {
+              "/data/intent/id": "worker3.intent",
+              "/data/session/agent": "worker3.agent",
+              "/data/acknowledgement/digest": "worker.digest"
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "att"
+          },
+          "label": "ack-replay"
+        },
+        {
+          "harness": {
+            "action": "channel_candidate_assert",
+            "args": {
+              "actor": "worker3",
+              "conversation": "example-conv-worker3",
+              "nonce": "worker3.channel_proof"
+            }
+          },
+          "note": "The replay writes the owner-only candidate holding the retained nonce."
+        },
+        {
+          "harness": {
+            "action": "stderr_assert",
+            "args": {
+              "step": "lost-ack",
+              "not_contains_vars": [
+                "worker3.channel_proof",
+                "ackatt.retry_key"
+              ]
+            }
+          },
+          "note": "The original acknowledgement keeps the nonce and retry key out of stderr."
+        },
+        {
+          "harness": {
+            "action": "stderr_assert",
+            "args": {
+              "step": "ack-replay",
+              "not_contains_vars": [
+                "worker3.channel_proof",
+                "ackatt.retry_key"
+              ]
+            }
+          },
+          "note": "The acknowledgement replay keeps the nonce and retry key out of stderr."
+        }
+      ]
+    },
+    {
+      "id": "rec-issue-lost",
+      "title": "Issuance replay publishes the committed registration secret at the retained path",
+      "cites": [
+        "R-26"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "relay",
+            "args": {
+              "mode": "drop_reply",
+              "match": {
+                "method": "POST",
+                "path": "/v1/identity/issue"
+              },
+              "times": 1
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "identity",
+              "issue",
+              "--max-registrations",
+              "1",
+              "--expires-in-seconds",
+              "600",
+              "--secret-out",
+              "/example/path",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 3,
+            "schema": "urn:agent-bus:contract:cli.identity.issue.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.issue",
+              "status": "uncertain",
+              "code": "outcome_unknown",
+              "message": "The request was sent and its outcome is not known.",
+              "data": null,
+              "next_step": {
+                "text": "Re-run the same command with --attempt <attempt>.",
+                "command": "agent-bus identity issue --attempt exampleatt"
+              },
+              "warnings": [],
+              "exclusions": [],
+              "attempt": "exampleatt"
+            },
+            "bind": {
+              "/attempt": "att"
+            },
+            "templates": {
+              "/next_step/command": "agent-bus identity issue --attempt {att}"
+            }
+          },
+          "subst": {
+            "/cli/argv/8": "worker4.regfile"
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "identity",
+              "issue",
+              "--attempt",
+              "exampleatt",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.identity.issue.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.issue",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "registration": {
+                  "id": "r-example0000000000000000041",
+                  "max_registrations": 1,
+                  "uses": 0,
+                  "expires_at": "2000-01-01T00:00:00.000Z",
+                  "status": "active"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "replayed": true
+            },
+            "ignore": [
+              "/data/registration/expires_at"
+            ],
+            "bind": {
+              "/data/registration/id": "issued.id"
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "att"
+          }
+        },
+        {
+          "harness": {
+            "action": "write_cli_state",
+            "args": {
+              "actor": "worker4",
+              "conversation": "example-conv-worker4",
+              "include": []
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker4",
+            "argv": [
+              "agent-bus",
+              "identity",
+              "register",
+              "--registration-secret-file",
+              "/example/path",
+              "--provider",
+              "claude_code",
+              "--model",
+              "example-model",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "worker4.regfile"
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.identity.register.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.register",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "agent": {
+                  "id": "a-example0000000000000000043",
+                  "machine": "example-machine-worker4",
+                  "provider": "claude_code",
+                  "model": "example-model",
+                  "capabilities_declared": [],
+                  "registered_at": "2000-01-01T00:00:00.000Z"
+                },
+                "base": {
+                  "id": "c-example0000000000000000044",
+                  "audience": {
+                    "origin": "https://bus.example.test:8443",
+                    "hat": "example-hat"
+                  }
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/agent/registered_at"
+            ],
+            "bind": {
+              "/data/agent/id": "worker4.agent",
+              "/data/base/id": "worker4.base"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "rec-register-lost",
+      "title": "Registration replay uses the retained file and promotes the original agent bearer",
+      "cites": [
+        "R-26"
+      ],
+      "steps": [
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "identity",
+              "issue",
+              "--max-registrations",
+              "1",
+              "--expires-in-seconds",
+              "600",
+              "--secret-out",
+              "/example/path",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/8": "worker4.regfile"
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.identity.issue.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.issue",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "registration": {
+                  "id": "r-example0000000000000000041",
+                  "max_registrations": 1,
+                  "uses": 0,
+                  "expires_at": "2000-01-01T00:00:00.000Z",
+                  "status": "active"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/registration/expires_at"
+            ],
+            "bind": {
+              "/data/registration/id": "issued.id"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "write_cli_state",
+            "args": {
+              "actor": "worker4",
+              "conversation": "example-conv-worker4",
+              "include": []
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "relay",
+            "args": {
+              "mode": "drop_reply",
+              "match": {
+                "method": "POST",
+                "path": "/v1/identity/register"
+              },
+              "times": 1
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker4",
+            "argv": [
+              "agent-bus",
+              "identity",
+              "register",
+              "--registration-secret-file",
+              "/example/path",
+              "--provider",
+              "claude_code",
+              "--model",
+              "example-model",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 3,
+            "schema": "urn:agent-bus:contract:cli.identity.register.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.register",
+              "status": "uncertain",
+              "code": "outcome_unknown",
+              "message": "The request was sent and its outcome is not known.",
+              "data": null,
+              "next_step": {
+                "text": "Re-run the same command with --attempt <attempt>.",
+                "command": "agent-bus identity register --attempt exampleatt"
+              },
+              "warnings": [],
+              "exclusions": [],
+              "attempt": "exampleatt"
+            },
+            "bind": {
+              "/attempt": "att"
+            },
+            "templates": {
+              "/next_step/command": "agent-bus identity register --attempt {att}"
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "worker4.regfile"
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker4",
+            "argv": [
+              "agent-bus",
+              "identity",
+              "register",
+              "--attempt",
+              "exampleatt",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.identity.register.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.register",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "agent": {
+                  "id": "a-example0000000000000000043",
+                  "machine": "example-machine-worker4",
+                  "provider": "claude_code",
+                  "model": "example-model",
+                  "capabilities_declared": [],
+                  "registered_at": "2000-01-01T00:00:00.000Z"
+                },
+                "base": {
+                  "id": "c-example0000000000000000044",
+                  "audience": {
+                    "origin": "https://bus.example.test:8443",
+                    "hat": "example-hat"
+                  }
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "replayed": true
+            },
+            "ignore": [
+              "/data/agent/registered_at"
+            ],
+            "bind": {
+              "/data/agent/id": "worker4.agent",
+              "/data/base/id": "worker4.base"
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "att"
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker4",
+            "argv": [
+              "agent-bus",
+              "session",
+              "join",
+              "--conversation",
+              "example-conv-worker4",
+              "--project",
+              "example-project",
+              "--role",
+              "worker",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000118",
+                  "state": "awaiting_acknowledgement",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "worker"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Acknowledge the presented instructions",
+                    "command": "agent-bus governance acknowledge --intent j-example --digest example",
+                    "approver": "agent"
+                  }
+                ],
+                "policy": {
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000010",
+                  "policy": {
+                    "schema_version": 1,
+                    "project": "example-project",
+                    "role": {
+                      "role": "worker",
+                      "limit": 3,
+                      "capacity": 2,
+                      "needs_approval": false,
+                      "instructions": "Example worker instructions.",
+                      "grants": [
+                        "send",
+                        "respond",
+                        "work",
+                        "observe",
+                        "wake",
+                        "reconcile"
+                      ]
+                    },
+                    "expiry": {
+                      "session_lease_seconds": 6,
+                      "heartbeat_seconds": 2,
+                      "retirement_seconds": 12,
+                      "observation_interval_seconds": 2,
+                      "handover_lease_seconds": 4,
+                      "join_intent_seconds": 120,
+                      "launch_join_seconds": 4,
+                      "stall_not_begun_seconds": 8
+                    }
+                  }
+                },
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "bind": {
+              "/data/intent/id": "worker4.intent"
+            },
+            "vars": {
+              "/data/policy/digest": "worker.digest"
+            },
+            "templates": {
+              "/data/choices/0/command": "agent-bus governance acknowledge --conversation example-conv-worker4 --intent {worker4.intent} --digest {worker.digest}"
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker4",
+            "argv": [
+              "agent-bus",
+              "governance",
+              "acknowledge",
+              "--conversation",
+              "example-conv-worker4",
+              "--intent",
+              "j-example0000000000000000118",
+              "--digest",
+              "0000000000000000000000000000000000000000000000000000000000000010",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/6": "worker4.intent",
+            "/cli/argv/8": "worker.digest"
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.governance.acknowledge.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.acknowledge",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000118",
+                  "state": "joined",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "worker"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "session": {
+                  "id": "s-example0000000000000000119",
+                  "agent": "a-example0000000000000000008",
+                  "conversation_ref": "example-conv-worker4",
+                  "project": "example-project",
+                  "role": "worker",
+                  "state": "idle",
+                  "presence": "idle",
+                  "lease_deadline": "2000-01-01T00:00:00.000Z",
+                  "retire_deadline": null,
+                  "incarnation": 1,
+                  "seat": null,
+                  "last_notified_at": null
+                },
+                "acknowledgement": {
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000010",
+                  "state": "current",
+                  "acknowledged_at": "2000-01-01T00:00:00.000Z"
+                }
+              },
+              "next_step": null,
+              "warnings": [
+                {
+                  "code": "wake_not_observed",
+                  "message": "No wake readiness has been observed for this session yet; it is not eligible for wake-dependent work until it is."
+                }
+              ],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline",
+              "/data/session/lease_deadline",
+              "/data/acknowledgement/acknowledged_at"
+            ],
+            "bind": {
+              "/data/session/id": "worker4.session"
+            },
+            "vars": {
+              "/data/intent/id": "worker4.intent",
+              "/data/session/agent": "worker4.agent",
+              "/data/acknowledgement/digest": "worker.digest"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

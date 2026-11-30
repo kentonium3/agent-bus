@@ -57,6 +57,8 @@
     "state": {
       "enum": [
         "available",
+        "offered",
+        "choosing_workspace",
         "awaiting_approval",
         "awaiting_acknowledgement",
         "joined",
@@ -162,6 +164,70 @@
         },
         {
           "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
+        }
+      ]
+    },
+    "offer": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "by": {
+              "oneOf": [
+                {
+                  "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
+                },
+                {
+                  "const": "operator"
+                }
+              ]
+            },
+            "project": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+            },
+            "role": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+            }
+          },
+          "required": [
+            "by",
+            "project",
+            "role"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "workspace": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "reference": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/workspace_reference"
+            },
+            "mapping_id": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "urn:agent-bus:contract:common:1#/$defs/approval_id"
+                }
+              ]
+            }
+          },
+          "required": [
+            "reference",
+            "mapping_id"
+          ],
+          "additionalProperties": false
         }
       ]
     }

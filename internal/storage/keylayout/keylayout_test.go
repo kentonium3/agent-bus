@@ -39,8 +39,8 @@ func TestSchemaLayouts(t *testing.T) {
 func TestRoundTrips(t *testing.T) {
 	for bucket, families := range map[string]map[string]string{
 		"storage":    {"meta": "S", "migrations": "U", "retry_keys": "S"},
-		"identity":   {"credentials": "S", "credential_by_hash": "S", "registration_keys": "S"},
-		"governance": {"projects": "S", "roles": "SS", "policies": "SU", "policy_current": "S", "approvals": "S"},
+		"identity":   {"credentials": "S", "credential_by_hash": "S", "registration_keys": "S", "lockouts": "S"},
+		"governance": {"projects": "S", "roles": "SS", "policies": "SU", "policy_current": "S", "approvals": "S", "programs": "S"},
 		"membership": {"agents": "S", "join_intents": "S", "sessions": "S", "session_by_conversation": "SSSS", "acknowledgements": "SS", "seats": "S", "deadlines": "USS"},
 		"messaging":  {"messages": "U", "message_ids": "S", "deliveries": "S", "inbox": "SUS", "cursors": "S", "obligations": "SS", "deadlines": "USS"},
 		"manager":    {"alerts": "SSU"},
@@ -63,6 +63,15 @@ func TestRoundTrips(t *testing.T) {
 				got, err := Decode(bucket, family, raw)
 				if err != nil || !reflect.DeepEqual(got, key) {
 					t.Fatalf("Decode = %v, %v, want %v", got, err, key)
+				}
+				for i, part := range key {
+					if _, ok := part.(string); ok {
+						key[i] = ""
+						if _, err := Encode(bucket, family, key); err == nil {
+							t.Errorf("Encode accepted empty string at part %d", i)
+						}
+						key[i] = part
+					}
 				}
 			})
 		}

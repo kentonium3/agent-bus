@@ -384,7 +384,7 @@
               "message": "The operation completed.",
               "data": {
                 "server": {"version": "0.0.0-dev", "started_at": "2000-01-01T00:00:00.000Z", "ready": true},
-                "store": {"format": 1, "binary_format": 1, "generation": 1, "file_bytes": 0, "last_reopen_ms": 0},
+                "store": {"format": 2, "binary_format": 2, "generation": 1, "file_bytes": 0, "last_reopen_ms": 0},
                 "migrations": [],
                 "sessions": {"idle": 3, "working": 0, "gone": 0, "left": 0, "retired": 0},
                 "components": [
@@ -407,6 +407,10 @@
                     "read": "controller.status"
                   },
                   {
+                    "name": "governance/programs", "owner": "governance", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
                     "name": "governance/projects", "owner": "governance", "kind": "record", "records": 0,
                     "read": "controller.status"
                   },
@@ -420,6 +424,10 @@
                   },
                   {
                     "name": "identity/credentials", "owner": "identity", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "identity/lockouts", "owner": "identity", "kind": "index", "records": 0,
                     "read": "controller.status"
                   },
                   {
@@ -924,7 +932,7 @@
               "message": "The operation completed.",
               "data": {
                 "server": {"version": "0.0.0-dev", "started_at": "2000-01-01T00:00:00.000Z", "ready": true},
-                "store": {"format": 1, "binary_format": 1, "generation": 1, "file_bytes": 0, "last_reopen_ms": 0},
+                "store": {"format": 2, "binary_format": 2, "generation": 1, "file_bytes": 0, "last_reopen_ms": 0},
                 "migrations": [],
                 "sessions": {"idle": 3, "working": 0, "gone": 0, "left": 0, "retired": 0},
                 "components": [
@@ -947,6 +955,10 @@
                     "read": "controller.status"
                   },
                   {
+                    "name": "governance/programs", "owner": "governance", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
                     "name": "governance/projects", "owner": "governance", "kind": "record", "records": 0,
                     "read": "controller.status"
                   },
@@ -960,6 +972,10 @@
                   },
                   {
                     "name": "identity/credentials", "owner": "identity", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "identity/lockouts", "owner": "identity", "kind": "index", "records": 0,
                     "read": "controller.status"
                   },
                   {
@@ -1342,7 +1358,7 @@
               "message": "The operation completed.",
               "data": {
                 "server": {"version": "0.0.0-dev", "started_at": "2000-01-01T00:00:00.000Z", "ready": true},
-                "store": {"format": 1, "binary_format": 1, "generation": 1, "file_bytes": 0, "last_reopen_ms": 0},
+                "store": {"format": 2, "binary_format": 2, "generation": 1, "file_bytes": 0, "last_reopen_ms": 0},
                 "migrations": [],
                 "sessions": {"idle": 3, "working": 0, "gone": 0, "left": 0, "retired": 0},
                 "components": [
@@ -1365,6 +1381,10 @@
                     "read": "controller.status"
                   },
                   {
+                    "name": "governance/programs", "owner": "governance", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
                     "name": "governance/projects", "owner": "governance", "kind": "record", "records": 0,
                     "read": "controller.status"
                   },
@@ -1378,6 +1398,10 @@
                   },
                   {
                     "name": "identity/credentials", "owner": "identity", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "identity/lockouts", "owner": "identity", "kind": "index", "records": 0,
                     "read": "controller.status"
                   },
                   {
@@ -2298,7 +2322,7 @@
                   "schema_version": 1, "id": "meta", "revision": 1, "generation": 1,
                   "created_at": "2000-01-01T00:00:00.000Z", "updated_at": "2000-01-01T00:00:00.000Z",
                   "last_change": {"by": "command", "name": "controller.configure", "actor": null},
-                  "format_version": 1, "hat": "example-hat", "bus_origin": "https://bus.example.test:8443"
+                  "format_version": 2, "hat": "example-hat", "bus_origin": "https://bus.example.test:8443"
                 },
                 "ignore": ["/revision", "/created_at", "/updated_at", "/last_change", "/hat", "/bus_origin"],
                 "bind": {"/generation": "idle.generation"}
@@ -2321,7 +2345,7 @@
                   "schema_version": 1, "id": "meta", "revision": 1, "generation": 1,
                   "created_at": "2000-01-01T00:00:00.000Z", "updated_at": "2000-01-01T00:00:00.000Z",
                   "last_change": {"by": "command", "name": "controller.configure", "actor": null},
-                  "format_version": 1, "hat": "example-hat", "bus_origin": "https://bus.example.test:8443"
+                  "format_version": 2, "hat": "example-hat", "bus_origin": "https://bus.example.test:8443"
                 },
                 "ignore": ["/revision", "/created_at", "/updated_at", "/last_change", "/hat", "/bus_origin"],
                 "vars": {"/generation": "idle.generation"}
@@ -2343,7 +2367,7 @@
               "message": "The operation completed.",
               "data": {
                 "server": {"version": "0.0.0-dev", "started_at": "2000-01-01T00:00:00.000Z", "ready": true},
-                "store": {"format": 1, "binary_format": 1, "generation": 1, "file_bytes": 0, "last_reopen_ms": 0},
+                "store": {"format": 2, "binary_format": 2, "generation": 1, "file_bytes": 0, "last_reopen_ms": 0},
                 "migrations": [],
                 "sessions": {"idle": 3, "working": 0, "gone": 0, "left": 0, "retired": 0},
                 "components": [
@@ -2366,6 +2390,10 @@
                     "read": "controller.status"
                   },
                   {
+                    "name": "governance/programs", "owner": "governance", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
                     "name": "governance/projects", "owner": "governance", "kind": "record", "records": 0,
                     "read": "controller.status"
                   },
@@ -2379,6 +2407,10 @@
                   },
                   {
                     "name": "identity/credentials", "owner": "identity", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "identity/lockouts", "owner": "identity", "kind": "index", "records": 0,
                     "read": "controller.status"
                   },
                   {

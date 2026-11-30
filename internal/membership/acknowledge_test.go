@@ -2,6 +2,7 @@ package membership
 
 import (
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"slices"
 	"testing"
@@ -202,6 +203,41 @@ func TestAcknowledgeMint(t *testing.T) {
 	}
 }
 
+func TestMintAcknowledgesEffectivePolicy(t *testing.T) {
+	s, store, base := joinStore(t)
+	enableMint(s)
+	s.SetEffective(fakeEffective(func(_ *storage.Tx, project, role, baseID string, _ time.Time) (core.PolicyView, bool, error) {
+		if project != exampleProject || role != "worker" || baseID != base.CredentialID {
+			t.Fatalf("effective scope = %s/%s/%s", project, role, baseID)
+		}
+		return core.PolicyView{Digest: exampleOtherHash, Role: core.RoleEntry{
+			Role: role, Limit: 1, Instructions: "Example instructions", Grants: []string{"observe"},
+		}}, true, nil
+	}))
+	intent, _ := mustJoin(t, s, store, base, 1, joinRequest("worker"))
+	policy := intent.Policy.(map[string]any)
+	role := policy["policy"].(map[string]any)["role"].(core.RoleEntry)
+	if *policy["digest"].(*string) != exampleOtherHash || !slices.Equal(role.Grants, []string{"observe"}) {
+		t.Fatalf("presented policy = %+v", policy)
+	}
+	body := ackRequest(intent.Intent.ID)
+	refuseMembership(t, store, base, s.acknowledge, body, contract.CodeStateConflict, "", false)
+	body["digest"] = exampleOtherHash
+	result, err := callMembership(t, store, base, exampleTime.Add(2*time.Second), s.acknowledge, body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	session := result.Data.(map[string]any)["session"].(core.SessionView)
+	mustView(t, store, func(tx *storage.Tx) error {
+		tx.SetNow(exampleTime)
+		current, grants, err := s.EffectiveStanding(tx, session.ID)
+		if err == nil && (!current || !slices.Equal(grants, []string{"observe"})) {
+			t.Fatalf("minted standing current=%v, grants=%v", current, grants)
+		}
+		return err
+	})
+}
+
 func TestJoinRejoinContinuity(t *testing.T) {
 	s, store, p := joinStore(t)
 	intent, _ := mustJoin(t, s, store, p, 1, joinRequest("lead"))
@@ -258,4 +294,178 @@ func TestJoinRejoinContinuity(t *testing.T) {
 		}
 		return err
 	})
+}
+
+func TestLegacyUnmappedIntentCannotMint(t *testing.T) {
+	s, store, p := joinStore(t)
+	intent, _ := mustJoin(t, s, store, p, 1, joinRequest("worker"))
+	mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error {
+		r := readIntent(t, s, tx, intent.Intent.ID)
+		r.Workspace = nil
+		return s.saveIntent(tx, &r)
+	})
+	refuseMembership(t, store, p, s.acknowledge, ackRequest(intent.Intent.ID), contract.CodeChoiceRequired, "", true)
+}
+
+func TestLegacyApprovedIntentRequiresWorkspace(t *testing.T) {
+	for _, reference := range []string{"", "example-unmapped"} {
+		t.Run(reference, func(t *testing.T) {
+			s, store, p := joinStore(t)
+			body := joinRequest("lead")
+			intent, _ := mustJoin(t, s, store, p, 1, body)
+			approval := enableApproval(t, s, store, intent.Intent.ID)
+			enableMint(s)
+			s.deps.LeadHook = &fakeLeadHook{LeadArrivedFunc: func(*storage.Tx, string, string, time.Time) error { return nil }}
+			mustUpdate(t, store, exampleTime.Add(3*time.Second), func(tx *storage.Tx) error {
+				r := readIntent(t, s, tx, intent.Intent.ID)
+				r.Workspace = nil
+				if reference != "" {
+					r.Workspace = &intentWorkspaceRecord{Reference: reference}
+				}
+				return s.saveIntent(tx, &r)
+			})
+			refusal := refuseMembership(t, store, p, s.acknowledge, ackRequest(intent.Intent.ID), contract.CodeChoiceRequired, "", true)
+			data := refusal.Data.(map[string]any)
+			if data["intent"].(core.IntentView).State != intentWorkspace || len(data["choices"].([]intentChoice)) == 0 {
+				t.Fatalf("workspace selection = %#v", data)
+			}
+			mustView(t, store, func(tx *storage.Tx) error {
+				r := readIntent(t, s, tx, intent.Intent.ID)
+				if r.State != intentWorkspace || r.Session != nil || r.PresentedDigest != nil ||
+					r.Approval == nil || *r.Approval != approval.ID || approval.State != "approved" {
+					t.Fatalf("intent lost its approval or minted: %#v", r)
+				}
+				return nil
+			})
+			if reference != "" {
+				body["workspace_ref"] = reference
+				mustUpdate(t, store, exampleTime.Add(11*time.Second), func(tx *storage.Tx) error {
+					_, err := s.ApproveWorkspace(tx, intent.Intent.ID, exampleID('p', 81), tx.Now())
+					return err
+				})
+			}
+			resumed, _ := mustJoin(t, s, store, p, 12, body)
+			if resumed.Intent.ID != intent.Intent.ID || resumed.Intent.State != intentAck || resumed.Policy == nil {
+				t.Fatalf("join after workspace selection = %#v", resumed)
+			}
+			_, err := callMembership(t, store, p, exampleTime.Add(13*time.Second), s.acknowledge, ackRequest(intent.Intent.ID))
+			if err != nil || approval.State != "consumed" {
+				t.Fatalf("mint after workspace selection: %v, approval = %s", err, approval.State)
+			}
+		})
+	}
+}
+
+func TestAcknowledgeChangedDigestRequiresRead(t *testing.T) {
+	s, store, p := joinStore(t)
+	enableMint(s)
+	body := joinRequest("worker")
+	intent, _ := mustJoin(t, s, store, p, 1, body)
+	changeJoinDigest(s)
+	refusal := refuseMembership(t, store, p, s.acknowledge, ackRequest(intent.Intent.ID), contract.CodeChoiceRequired, "", true)
+	choices := refusal.Data.(map[string]any)["choices"].([]intentChoice)
+	command := fmt.Sprintf(readPolicyCommand, exampleConversation, exampleProject, "worker")
+	if len(choices) != 1 || choices[0].Command == nil || *choices[0].Command != command {
+		t.Fatalf("choices = %#v, want only the policy read", choices)
+	}
+	replacement, _ := mustJoin(t, s, store, p, 11, body)
+	ackCommand := fmt.Sprintf(acknowledgeCommand, exampleConversation, intent.Intent.ID, exampleOtherHash)
+	if replacement.Policy == nil || *replacement.Policy.(map[string]any)["digest"].(*string) != exampleOtherHash ||
+		len(replacement.Choices) != 1 || *replacement.Choices[0].Command != ackCommand {
+		t.Fatalf("replacement policy = %#v", replacement)
+	}
+	ack := ackRequest(intent.Intent.ID)
+	ack["digest"] = exampleOtherHash
+	result, err := callMembership(t, store, p, exampleTime.Add(12*time.Second), s.acknowledge, ack)
+	if err != nil || result.Data.(map[string]any)["session"].(core.SessionView).State != "idle" {
+		t.Fatalf("acknowledge replacement policy: %#v, %v", result, err)
+	}
+}
+
+func changeJoinDigest(s *Service) {
+	policies := s.deps.Policies.(*fakePolicies)
+	current := policies.CurrentFunc
+	policies.CurrentFunc = func(tx *storage.Tx, project string) (core.PolicyView, bool, error) {
+		policy, ok, err := current(tx, project)
+		policy.RoleDigests["worker"] = exampleOtherHash
+		return policy, ok, err
+	}
+}
+
+func TestContinuityResolvesWorkspace(t *testing.T) {
+	for _, name := range []string{"current", "stale", "acknowledge", "omitted"} {
+		t.Run(name, func(t *testing.T) {
+			s, store, base := joinStore(t)
+			enableMint(s)
+			body := joinRequest("worker")
+			intent, _ := mustJoin(t, s, store, base, 1, body)
+			session := mustAcknowledge(t, s, store, base, intent.Intent.ID).Data.(map[string]any)["session"].(core.SessionView)
+			lease, err := contract.ParseTime(session.LeaseDeadline)
+			if err != nil {
+				t.Fatal(err)
+			}
+			mustUpdate(t, store, lease, func(tx *storage.Tx) error {
+				return s.Apply(tx, core.Due{Deadline: lease, Rule: core.RuleSessionLease, Subject: session.ID})
+			})
+			sessionPrincipal := base
+			sessionPrincipal.Kind, sessionPrincipal.SessionID, sessionPrincipal.CredentialID = op.Session, session.ID, exampleID('c', 10)
+			s.deps.Credentials.(*fakeCredentials).ReplaceSessionFunc = func(*storage.Tx, string, string) (string, error) {
+				return exampleID('c', 11), nil
+			}
+			if name != "current" {
+				changeJoinDigest(s)
+			}
+			body["bearer_sha256"] = exampleOtherHash
+			checkGone := func() {
+				t.Helper()
+				mustView(t, store, func(tx *storage.Tx) error {
+					if r := readSession(t, s, tx, session.ID); r.State != "gone" || r.Incarnation != 1 {
+						t.Fatalf("session after refusal: %#v", r)
+					}
+					return nil
+				})
+			}
+			if name == "current" || name == "stale" {
+				body["workspace_ref"] = "example-unmapped"
+				refuseMembership(t, store, sessionPrincipal, s.join, body, contract.CodeStateConflict, "", false)
+				checkGone()
+				body["workspace_ref"] = "example-workspace"
+			} else if name == "omitted" {
+				delete(body, "workspace_ref")
+			}
+			rejoined, _ := mustJoin(t, s, store, sessionPrincipal, 66, body)
+			if name != "current" {
+				if rejoined.Intent.State != intentAck || rejoined.Policy == nil || rejoined.Session != nil {
+					t.Fatalf("stale rejoin = %#v", rejoined)
+				}
+				ack := ackRequest(rejoined.Intent.ID)
+				ack["digest"] = exampleOtherHash
+				if name == "acknowledge" || name == "omitted" {
+					original := s.deps.Workspaces
+					s.SetWorkspaces(fakeWorkspaces{{base.CredentialID, exampleProject, "different-mapped-clone"}: exampleID('p', 91)})
+					if name == "acknowledge" {
+						refuseMembership(t, store, base, s.acknowledge, ack, contract.CodeStateConflict, "", false)
+						checkGone()
+						s.SetWorkspaces(original)
+					}
+				}
+				if _, err := callMembership(t, store, base, exampleTime.Add(67*time.Second), s.acknowledge, ack); err != nil {
+					t.Fatal(err)
+				}
+				rejoined, _ = mustJoin(t, s, store, sessionPrincipal, 68, body)
+			}
+			if rejoined.Session == nil || rejoined.Session.ID != session.ID ||
+				rejoined.Session.State != "idle" || rejoined.Session.Incarnation != 2 {
+				t.Fatalf("rejoin = %#v", rejoined)
+			}
+			mustView(t, store, func(tx *storage.Tx) error {
+				r := readIntent(t, s, tx, rejoined.Intent.ID)
+				if r.Workspace == nil || r.Workspace.Reference != "example-workspace" ||
+					r.Workspace.MappingID == nil || *r.Workspace.MappingID != exampleID('p', 90) {
+					t.Fatalf("rejoined intent workspace = %#v", r.Workspace)
+				}
+				return nil
+			})
+		})
+	}
 }

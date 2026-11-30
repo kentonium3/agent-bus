@@ -18,6 +18,14 @@ func (s *Service) identityOps() []op.Op {
 		{Name: "identity.issue", Method: http.MethodPost, Bearers: op.Operator, Policy: keyed, Owner: "identity", OK: http.StatusCreated, Shape: issueShape, Handle: s.issue},
 		{Name: "identity.register", Method: http.MethodPost, Bearers: op.Registration, Policy: keyed, Owner: "identity", OK: http.StatusCreated, Shape: registerShape, Handle: s.register},
 		{Name: "identity.revoke", Method: http.MethodPost, Bearers: op.Operator, Policy: keyed, Owner: "identity", OK: http.StatusOK, Shape: revokeShape, Handle: s.revoke},
+		{Name: "identity.renew", Method: http.MethodPost, Bearers: op.Base | op.Session, Policy: keyed, Owner: "identity", OK: http.StatusOK,
+			Shape: renewShape, Handle: s.renew, Scope: func(c *op.Call) ([]any, error) {
+				return []any{"credential", c.Principal.CredentialID}, nil
+			}},
+		{Name: "identity.list", Method: http.MethodGet, Bearers: op.Operator, Owner: "identity", OK: http.StatusOK,
+			Shape: listShape, Handle: s.list, Policy: func(json.RawMessage, op.Principal) op.Policy {
+				return op.Policy{Header: op.HeaderForbidden, Key: op.KeyNone, Renew: op.RenewNever}
+			}},
 	}
 }
 

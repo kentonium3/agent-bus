@@ -226,6 +226,181 @@ match the planned signatures and types. The snapshot basename is
 
 ### Slice-5 vector notes
 
-- controller.snapshot `busy`: covered only by the ci:false snapshot-rehearsal placeholder (snap-busy-rehearsal), whose fault the harness cannot run. The real CI vector snap-busy-lockout (peer lockout, then controller.snapshot, then busy) is added at the slice-2/slice-5 integration, which drops this placeholder in the same change. See kentonium3/agent-bus#26.
+- D-C, controller.snapshot `busy` (kentonium3/agent-bus#26): resolved by the CI vector `snap-busy-lockout`. Five failed bearer presentations from one peer cause the next snapshot request from that peer to return `busy` with `retry_after_seconds` even with the valid operator bearer. This retires the `ci: false` placeholder `snap-busy-rehearsal`.
 - cmp-ok step s33: the generation is ignored at that step because the post-compaction reopen timing is fixture-dependent; TestCompactRehearsal asserts the reopened generation is unchanged.
 - design recalibration: cli 4,000, api 1,650 (Kent, 2026-11-30), re-measured at integration and each later slice
+
+## Phase-5 contract changes (slice-2)
+
+| Item | Change | Location | Reason |
+| --- | --- | --- | --- |
+| D1 | Replace `gov-publish-second` with `gov-republish` to cover an accepted revision 2. | Governance vectors, publish response enums and index | `gov-publish-stale` and `gov-publish-forbidden` also send expected revision 1 but are refused earlier, so they do not change. |
+| D2 | Replace `gov-publish-key-reuse` with `gov-republish-key-reuse`. Commit export A under key K, refuse B under K without changing revision or notification count, then publish B under a fresh key. Check that `approval_stale` leaves a refused key free. | Governance vectors and index | The old ending cannot prove same-operation, different-export detection. |
+| D3 | Replace `st-newer-format` with `st-newer-format-3`, covering both server start and `controller migrate`. Add `st-format-2-unknown-member` beside `st-corrupt`. The future-format vector also checks that the migration journal stays empty. | Store reopen vectors and pending snapshot | `st-corrupt` also has invalid timestamps. |
+| D4 | Add `acknowledgement_required` (refused, exit 2, HTTP 409) to the catalogue, envelope and ten gated-write responses. Pin it with a CLI write vector. | Catalogue, schemas and CLI vectors | Every catalogue code needs a vector. The enums are closed. The CLI would otherwise report `outcome_unknown` (N2-2). |
+| D5 | Add `offered` and `choosing_workspace`, nullable offer and workspace members, and disjoint `project` and `program:<id>` acknowledgement scopes. Keep record schema version 1 and the choice command limit at 400 characters. Workspace mapping uses a separate approval of kind `workspace_mapping`. | Join intent, acknowledgement and approval schemas | The baseline already defines `cancelled` and `stale`; the new intent fields and scope need closed representations. |
+| D6 | Add readiness to the caller's own `session.status` item. Peer readiness stays in `project.roster` behind the `roster` grant. Own-session readiness is added only in `attach-channel-unconfirmed`, `lx-lead-reads-renew`, `lx-retired`, `st-e`. | Status schemas, surfaces and vectors | `session.status` data is closed and `readiness_view` exists. |
+| D7 | Reword `wake_not_observed` to name `project.roster`. Replace 29 vector literals and three fixture literals. Affected IDs are `attach-ack-out-of-band`, `attach-last-notified`, `attach-muted-replacement`, `attach-readiness-timing`, `attach-restart`, `attach-restart-expired`, `attach-wake-hint`, `attach-wrong-nonce`, `cli-join-lost-first-reply`, `cli-replay-not-ok`, `join-approval-gate`, `join-approval-kept-on-slot-failure`, `join-conversation-per-agent`, `join-live-conflict`, `join-one-live-session`, `join-pending-hash-conflict`, `join-slot-full`, `msg-delivery-other-project`, `msg-recipient-project-scope`, `msg-send-membership-switch`, `rec-ack-nonce-lost`, `rec-attach-rotation-lost`, `rec-register-lost`, `roster-available`, `work-assign-lead-only`, `work-remove-holder`, `work-successor-lead`. | Catalogue, envelope, surfaces and vectors | Validation forces each literal to equal the catalogue text. |
+| D8 | Add the `governance/programs`, `governance/exceptions` and `identity/lockouts` record families. | Store schemas and key layouts | Each family has a closed record schema and a defined key layout. “A second peer stays admitted” is not a vector assertion. WP04 covers it in a Go test in `internal/identity` (R1-7). |
+| D9 | Accept export v2 beside the byte-identical v1 schema. Verify the unchanged v1 digest independently. | Governance export and policy schemas and vectors | R1-6 preserves the slice-1 digest for an unchanged v1 policy. |
+| D10 | Declare store format 2 and keep the migration journal contract. | Storage meta schema and surfaces | The migration seam is already merged. |
+| D11 | Record items 1 to 6 from agent-bus#12, including the retained entry and `unauthenticated` response for non-join recovery with no match. | Surfaces and CLI recovery vectors | Pin the narrower reading with a vector. |
+| D12 | Add eight HTTP operations, increasing the Transport table from 28 to 36 routes. | Transport, README and route table test | R1-1 requires the route and count pins to land together. |
+| D13 | `controller.migrate`: seam, unchanged. `st-migrate-slice1` runs the command offline from format 1 to 2, then finds the same pending delivery and open obligation by key after strict reopen. | `vectors/store-migrate.json` | The migration seam is already merged. |
+| D14 | Recount vectors and CI participation after replacing three frozen vectors and adding the slice-2 suites. | README, index, frozen IDs and pending snapshot | R1-16 requires baseline, unchanged, measured and unexecuted counts. |
+| D15 | Add workspace references to four join requests in `team.json` and to joins in `attach-ack-out-of-band`, `attach-channel-unconfirmed`, `attach-last-notified`, `attach-muted-replacement`, `attach-readiness-timing`, `attach-restart`, `attach-restart-expired`, `attach-wake-hint`, `attach-wrong-nonce`, `cli-join-launch-id-unsupported`, `cli-join-lost-first-reply`, `cli-join-menu-verbatim`, `cli-lost-begin`, `cli-replay-not-ok`, `dep-revoke`, `hc-bearer-kind`, `hc-bearer-kind-left`, `join-approval-gate`, `join-approval-kept-on-slot-failure`, `join-stale-choice`, `lx-rejoin`, `msg-delivery-nonparty-evidence`, `msg-delivery-other-project`, `msg-recipient-project-scope`, `msg-send-membership-switch`, `rec-ack-nonce-lost`, `rec-attach-rotation-lost`, `rec-register-lost`, `rec-rejoin-rotation-lost`, `roster-available`, `st-a2`, `work-assign-lead-only`, `work-destination-no-dedup`, `work-force-cancel`, `work-lead-rejoin-alert`, `work-reconcile`, `work-reconcile-destination`, `work-remove-holder`, `work-stalled-finish`, `work-stalled-resume`, `work-successor-lead`. Persist mappings as `workspace_mapping` approvals bound to authenticated base, project and reference. D21 allows the first reference for a base and project to create that mapping. Machine labels are self-declared and never the binding. | Team fixtures, join vectors and workspace mapping approval | An omitted reference always requires a workspace choice and cannot mint a session. |
+| D16 | Add `busy` to the 26 existing authenticated responses without it at `8df45d9f`: `governance.acknowledge`, `governance.plan`, `governance.publish`, `identity.issue`, `identity.register`, `identity.revoke`, `message.ack`, `message.delivery`, `message.plan`, `message.read`, `message.reconcile`, `message.reply`, `message.send`, `observation.report`, `project.configure`, `project.roster`, `session.join`, `session.leave`, `session.refresh`, `session.remove`, `session.status`, `work.assign`, `work.begin`, `work.cancel`, `work.finish`, `work.read`. Set `Retry-After` equal to `retry_after_seconds`. | HTTP response schemas and Transport | Lockout answers on every authenticated route and the enums are closed. |
+| D17 | Add a waiting-agent selection handle consumed by `session.offer` and bind it in `roster-available`. Add the typed roster exclusion `acknowledgement_not_current`. | Common schema, offer and roster, including `roster-available` | The lead must be able to name the intent from its own read. |
+| D18 | Document `load_store_fixture` and use it to load the format-1 store written by the `860db905` build. Record the generation recipe, SHA-256 and record IDs alongside the database. | README, `vectors/fixtures/store-slice1.README` and `vectors/store-migrate.json` | The managed runner needs the checksum-verified action to load a binary store. |
+| D19 | Keep `cl-migrate-current` and set `data.from_version` and `data.to_version` to 2. | `vectors/cli-local.json` and frozen-field gate | The binary's current store format is 2. |
+| D20 | Add optional `storage/meta.last_restore_generation`. Base-scoped allow exceptions become inert after restore until republication. Deny exceptions stay in force until expiry. | Storage meta schema and effective policy | A restored base ID may be reused. |
+| D21 | Approve the first supplied workspace reference for an authenticated base and project in the join transaction with `approved_by: first_use`. An unmatched reference with an existing mapping or an omitted reference requires a workspace choice. Add references to these 12 frozen vectors and preserve their response expectations. The vectors are `join-approval-gate`, `join-approval-kept-on-slot-failure`, `join-conversation-per-agent`, `join-live-conflict`, `join-one-live-session`, `join-pending-hash-conflict`, `join-replay`, `join-slot-full`, `join-stale-awaiting-ack`, `join-stale-choice`, `join-superseded` and `prj-approve-wrong-state`. | Scoped join, workspace mapping approvals and join vectors | Kent's ruling (2026-11-30), shape (ii). A base bearer holder can bind the first workspace without operator review. |
+| D22 | Retire `governance/exceptions` and its `st-exception-record` vector. | Store schemas, key layout, format-2 migration and store vectors | Exceptions live in the published policy and its digest covers them. |
+| D23 | See “design recalibration” in [Slice-5 vector notes](#slice-5-vector-notes). | | |
+| D24 | R1-20 adds `session_expired` and `not_member` to acknowledgement responses, and `not_member` to renewal and offer responses. The two frozen acknowledgement allowances cover only `/allOf/1/properties/code/enum`. | `schemas/http/governance.acknowledge.response.schema.json`, `schemas/cli/governance.acknowledge.response.schema.json`, `schemas/http/identity.renew.response.schema.json`, `schemas/cli/identity.renew.response.schema.json`, `schemas/http/session.offer.response.schema.json`, `schemas/cli/session.offer.response.schema.json` | The session gate can refuse gone and departed callers before the operation runs. |
+| D25 | The CLI derives the workspace reference from the clone root's real path, and `attach-wake-hint` step 6 restores the menu read. | `internal/cli/join.go`, `vectors/cli-attach.json` | CLI and attach share the derived reference. |
+| D25 · J-3 | An offer acceptance without a workspace reference reuses the waiting intent's reference. | `internal/membership/offer.go`, `vectors/session-offer.json` | The displayed accept command omits the flag. |
+| D25 · J-1 | Write authorization, retry replay and roster eligibility use effective grants, including live allows and denies and their expiry. | `internal/membership/wiring.go`, `internal/api/retry.go`, `internal/roster/eligibility.go`, `vectors/governance-republish.json` | A role's published grants alone can give the wrong answer for a base. |
+| D25 · D20 | Only base-scoped allows become inert after restore, and base-scoped denies remain effective until expiry. | `internal/governance/exceptions.go` | Restore preserves restrictions while withholding grants for potentially reused base IDs. |
+| D25 · R1-3 | An unmapped carried-over intent goes to `choosing_workspace` before it can mint. | `internal/membership/acknowledge.go` | Mint requires a workspace mapping even when an older intent already has a separate approval. |
+| D25 · R1-4 | Continuity rejoin resolves the submitted workspace mapping again, including at acknowledgement. | `internal/membership/join.go`, `internal/membership/acknowledge.go` | Continuity retains the session while checking the current binding. |
+| D25 · R1-12 | Republication notifies live members of a removed role and leaves their acknowledgement non-current. | `internal/governance/publish.go`, `internal/membership/wiring.go` | Removing the role changes the instructions and invalidates standing. |
+| D25 · R1-5 | Approval binds the displayed reference, and a different reference supersedes the choosing intent with a new id. | `internal/membership/join.go`, `vectors/join-workspace.json` | An operator approves the clone they were shown. |
+| D25 · R1-10 | A digest change preserves approvals and offers a read of the replacement policy before acknowledgement. | `internal/membership/acknowledge.go`, `vectors/join-workspace.json` | Mint waits for the current digest. |
+| D25 · frozen CLI setup | Permit two setup steps before `cli-join-menu-verbatim` and the actor change from `worker` to `worker3` in both original CLI steps. | `vectors/cli-join.json`, `internal/contracttest/gates/frozen_fields_test.go` | A fresh base exercises first-use mapping without pinning its workspace hash. Both original response expectations stay frozen. |
+| D26 | Encode the real clone root's SHA-256 as unpadded base64url, with real cwd as the fallback. R2-7 uses the conversation and issuing intent to match the pending bearer for either displayed answer. R2-13 checks the effective grant before standing on replay, including after role removal. R2-14 derives the reference for new pinned attach polls. R2-15 preserves the reference on decline and resolves it again on acceptance. J2-1/R2-18 reject invalid exception dates in plan and publish. Cancelled joins return the cancelled intent and a fresh join command, and the CLI clears the matching pending bearer. | `surfaces.md` (The request pipeline, Governance and project operations, Join flow), `vectors/session-offer.json`, `vectors/governance-republish.json`, `internal/wake/supervisor_test.go` | Extends existing vectors and aligns the acknowledgement bearer text with D24. |
+| D27 | Carry the D7 catalogue wording into three slice-5 restore warning messages. | `rs-open-work-stalled` steps 21 and 27 and `rs-old-attempt` step 22, at `/expect/body/warnings/0/message` (zero-based steps). | Validation requires the literal to equal the merged catalogue message. |
+| D28 | Update slice-5 current store-format expectations from 1 to 2. | See the [slice-5 format audit](#slice-5-format-audit-d28) for every vector, step and path. | D10 sets the current store format. The unsupported snapshot control stays at 9999. |
+| D29 | Regenerate the slice-5 status family arrays from the merged registry, including the lists embedded in other suites and the CLI relay stub. Add `governance/programs` at index 3 and `identity/lockouts` at index 8. Rebase the four indexed count masks and the retry-family count comparison. | The exact vector steps and paths are pinned by the D29 gate. Both `controller.status` response schemas pin the 30 ordered name/owner/kind/read entries with `minItems: 30` and `items: false`, and retain their version 1 URNs. The HTTP family-name enum uses the same registry. | The registry is authoritative for status. `governance/exceptions` was retired in D22. |
+| D30 | Add D15-style workspace references to five post-restore joins so D21 creates a workspace mapping with `approved_by: first_use` on each base’s first join for the project. Later joins use the same reference for that base. | Slice-5 `vectors/restore.json`: `rs-open-work-stalled` steps 20, 24 and 26, and `rs-old-attempt` steps 19 and 21, each at `/http/body/workspace_ref` (zero-based steps). | The restore reset (094633b) clears base-scoped workspace mappings, so the first join after a restore is first use again. |
+
+R1-1 covers the atomic test and count pins. R1-2 covers the exact warning
+substitution, R1-6 the unchanged v1 digest, R1-7 the peer lockout and R1-9 the
+pending-bearer replay for both eligible bearer kinds. R1-10 covers workspace
+binding, R1-17 receipt-key reuse, R1-18 the additive operator-role handoff
+vector and R1-19 strict reopen controls.
+
+The widened join, project configure and acknowledgement requests carry the
+workspace reference, choice, mapping approval and acknowledgement scope.
+The HTTP acknowledgement response adds the live-session form. The plan and
+publish requests accept either export version.
+
+The D6 planning list has 21 IDs. Four contain a caller-owned status item,
+and the other 17 already assert peer or operator views with no readiness.
+D6 and D7 therefore change 31 distinct frozen IDs and have no overlap.
+D7 replaces 29 suite literals and three team fixture literals.
+D15 uses an opaque reference per actor. A CLI `--attempt` replay reuses
+the saved join request and carries no additional join arguments.
+
+N2-1 compares frozen fields against the pre-slice-2 snapshot. N2-2 pins the
+refused CLI write, N2-3 the authenticated-route lockout responses, N2-4 the
+roster-based offer, N2-5 the checksummed store fixture and N2-6 own-session
+readiness visibility.
+
+The D16 check read each HTTP response code enum and the Transport table from
+`8df45d9f`. The authenticated routes lacking `busy` were exactly the 26
+listed above, and comparison with the edited schemas found `busy` added to
+that same set. The Transport test checks coverage for the new routes as well.
+
+The baseline has 37 codes, 28 routes, 28 store families and 216 vectors
+(212 in CI). The slice-2 package has 38 codes, 36 routes, 30 store families
+and 261 vectors (257 in CI) across 27 suites. Of the 216 baseline vectors,
+159 are unchanged, 54 retain their IDs with recorded changes, and three are
+retired and replaced. The package adds 45 vectors beyond those replacements.
+The four existing rehearsal vectors remain outside CI.
+
+- Add `embed.go` beside the unchanged schemas and catalogue (option d) because
+  `go:embed` cannot reach `docs/` from `internal/`.
+- Delete `internal/contract/catalogue.json` and read the canonical catalogue
+  from the shared embed package.
+- Allow CLI and contract imports of `docs/design/slice-1-contracts`, count it
+  in the contract budget, and assert that the package imports only `embed`.
+
+### Slice-5 format audit (D28)
+
+Paths are relative to the zero-based step. For snapshot filenames whose
+values are bound or substituted, the runtime name comes from the snapshot.
+The missing-snapshot and store-busy controls use a deliberately synthetic
+filename.
+
+| File | Vector ID | Step | JSON path | Old | Result |
+| --- | --- | ---: | --- | ---: | --- |
+| `compact.json` | `cmp-ok` | 24 | `/expect/body/data/store/format` | 1 | 2 |
+| `compact.json` | `cmp-ok` | 24 | `/expect/body/data/store/binary_format` | 1 | 2 |
+| `compact.json` | `cmp-ok` | 33 | `/expect/body/data/store/format` | 1 | 2 |
+| `compact.json` | `cmp-ok` | 33 | `/expect/body/data/store/binary_format` | 1 | 2 |
+| `logs.json` | `log-rule-applied` | 2 | `/expect/body/data/store/format` | 1 | 2 |
+| `logs.json` | `log-rule-applied` | 2 | `/expect/body/data/store/binary_format` | 1 | 2 |
+| `migrate-report.json` | `mig-plan-current` | 2 | `/expect/body/data/store/format` | 1 | 2 |
+| `migrate-report.json` | `mig-plan-current` | 2 | `/expect/body/data/store/binary_format` | 1 | 2 |
+| `migrate-report.json` | `mig-plan-current` | 5 | `/expect/body/data/from_version` | 1 | 2 |
+| `migrate-report.json` | `mig-plan-current` | 5 | `/expect/body/data/to_version` | 1 | 2 |
+| `restore.json` | `rs-unsafe-mode` | 5 | `/expect/body/data/manifest/format_version` | 1 | 2 |
+| `restore.json` | `rs-manifest-missing` | 5 | `/expect/body/data/manifest/format_version` | 1 | 2 |
+| `restore.json` | `rs-manifest-invalid` | 5 | `/expect/body/data/manifest/format_version` | 1 | 2 |
+| `restore.json` | `rs-snapshot-hash` | 5 | `/expect/body/data/manifest/format_version` | 1 | 2 |
+| `restore.json` | `rs-manifest-generation` | 5 | `/expect/body/data/manifest/format_version` | 1 | 2 |
+| `restore.json` | `rs-manifest-generation` | 7 | `/harness/args/expect_manifest/format_version` | 1 | 2 |
+| `restore.json` | `rs-manifest-last-sequence` | 5 | `/expect/body/data/manifest/format_version` | 1 | 2 |
+| `restore.json` | `rs-manifest-hat` | 5 | `/expect/body/data/manifest/format_version` | 1 | 2 |
+| `restore.json` | `rs-manifest-origin` | 5 | `/expect/body/data/manifest/format_version` | 1 | 2 |
+| `restore.json` | `rs-manifest-format` | 5 | `/expect/body/data/manifest/format_version` | 1 | 2 |
+| `restore.json` | `rs-manifest-format` | 7 | `/harness/args/expect_manifest/format_version` | 1 | 2 |
+| `restore.json` | `rs-manifest-format` | 9 | `/harness/args/value` | 9999 | kept (intentional unsupported snapshot format) |
+| `restore.json` | `rs-manifest-format` | 12 | `/expect/body/data/from_version` | 9999 | kept (intentional unsupported snapshot format) |
+| `restore.json` | `rs-confirmation` | 5 | `/expect/body/data/manifest/format_version` | 1 | 2 |
+| `restore.json` | `rs-operator-after-restore` | 5 | `/expect/body/data/manifest/format_version` | 1 | 2 |
+| `restore.json` | `rs-old-bearers` | 6 | `/expect/body/data/manifest/format_version` | 1 | 2 |
+| `restore.json` | `rs-revocation-kept` | 5 | `/expect/body/data/manifest/format_version` | 1 | 2 |
+| `restore.json` | `rs-open-work-stalled` | 6 | `/expect/body/data/manifest/format_version` | 1 | 2 |
+| `restore.json` | `rs-old-attempt` | 8 | `/expect/body/data/manifest/format_version` | 1 | 2 |
+| `retention.json` | `ret-superseded-observation` | 23 | `/expect/body/data/store/format` | 1 | 2 |
+| `retention.json` | `ret-superseded-observation` | 23 | `/expect/body/data/store/binary_format` | 1 | 2 |
+| `retention.json` | `ret-replay-receipt` | 23 | `/expect/body/data/store/format` | 1 | 2 |
+| `retention.json` | `ret-replay-receipt` | 23 | `/expect/body/data/store/binary_format` | 1 | 2 |
+| `retention.json` | `ret-settled-reservation` | 16 | `/expect/body/data/store/format` | 1 | 2 |
+| `retention.json` | `ret-settled-reservation` | 16 | `/expect/body/data/store/binary_format` | 1 | 2 |
+| `retention.json` | `ret-idle` | 7 | `/store/records/0/body/format_version` | 1 | 2 |
+| `retention.json` | `ret-idle` | 11 | `/store/records/0/body/format_version` | 1 | 2 |
+| `retention.json` | `ret-idle` | 13 | `/expect/body/data/store/format` | 1 | 2 |
+| `retention.json` | `ret-idle` | 13 | `/expect/body/data/store/binary_format` | 1 | 2 |
+| `snapshot.json` | `snap-ok` | 3 | `/expect/body/data/store/format` | 1 | 2 |
+| `snapshot.json` | `snap-ok` | 3 | `/expect/body/data/store/binary_format` | 1 | 2 |
+| `snapshot.json` | `snap-ok` | 4 | `/expect/body/data/manifest/format_version` | 1 | 2 |
+| `snapshot.json` | `snap-ok` | 5 | `/harness/args/expect_manifest/format_version` | 1 | 2 |
+| `snapshot.json` | `snap-ok` | 6 | `/expect/body/data/store/format` | 1 | 2 |
+| `snapshot.json` | `snap-ok` | 6 | `/expect/body/data/store/binary_format` | 1 | 2 |
+| `snapshot.json` | `snap-repeat` | 3 | `/expect/body/data/manifest/format_version` | 1 | 2 |
+| `snapshot.json` | `snap-repeat` | 4 | `/expect/body/data/manifest/format_version` | 1 | 2 |
+| `status.json` | `stat-ok` | 0 | `/expect/body/data/store/format` | 1 | 2 |
+| `status.json` | `stat-ok` | 0 | `/expect/body/data/store/binary_format` | 1 | 2 |
+| `status.json` | `stat-cli-ok` | 0 | `/expect/body/data/store/format` | 1 | 2 |
+| `status.json` | `stat-cli-ok` | 0 | `/expect/body/data/store/binary_format` | 1 | 2 |
+| `status.json` | `stat-messages-page-two` | 2 | `/expect/body/data/store/format` | 1 | 2 |
+| `status.json` | `stat-messages-page-two` | 2 | `/expect/body/data/store/binary_format` | 1 | 2 |
+| `status.json` | `stat-messages-page-two` | 3 | `/expect/body/data/store/format` | 1 | 2 |
+| `status.json` | `stat-messages-page-two` | 3 | `/expect/body/data/store/binary_format` | 1 | 2 |
+| `status.json` | `stat-index-refused` | 1 | `/expect/body/data/store/format` | 1 | 2 |
+| `status.json` | `stat-index-refused` | 1 | `/expect/body/data/store/binary_format` | 1 | 2 |
+| `status.json` | `stat-retry-family-refused` | 1 | `/expect/body/data/store/format` | 1 | 2 |
+| `status.json` | `stat-retry-family-refused` | 1 | `/expect/body/data/store/binary_format` | 1 | 2 |
+| `status.json` | `stat-heartbeat-unknown` | 2 | `/expect/body/data/store/format` | 1 | 2 |
+| `status.json` | `stat-heartbeat-unknown` | 2 | `/expect/body/data/store/binary_format` | 1 | 2 |
+| `status.json` | `stat-heartbeat-stale` | 3 | `/expect/body/data/store/format` | 1 | 2 |
+| `status.json` | `stat-heartbeat-stale` | 3 | `/expect/body/data/store/binary_format` | 1 | 2 |
+| `status.json` | `stat-heartbeat-failing` | 2 | `/expect/body/data/store/format` | 1 | 2 |
+| `status.json` | `stat-heartbeat-failing` | 2 | `/expect/body/data/store/binary_format` | 1 | 2 |
+| `status.json` | `stat-pending-old` | 5 | `/expect/body/data/store/format` | 1 | 2 |
+| `status.json` | `stat-pending-old` | 5 | `/expect/body/data/store/binary_format` | 1 | 2 |
+| `status.json` | `stat-pending-young` | 5 | `/expect/body/data/store/format` | 1 | 2 |
+| `status.json` | `stat-pending-young` | 5 | `/expect/body/data/store/binary_format` | 1 | 2 |
+| `status.json` | `stat-counters` | 0 | `/expect/body/data/store/format` | 1 | 2 |
+| `status.json` | `stat-counters` | 0 | `/expect/body/data/store/binary_format` | 1 | 2 |
+| `status.json` | `stat-counters` | 6 | `/expect/body/data/store/format` | 1 | 2 |
+| `status.json` | `stat-counters` | 6 | `/expect/body/data/store/binary_format` | 1 | 2 |
+| `status.json` | `stat-counter-carry` | 9 | `/expect/body/data/store/format` | 1 | 2 |
+| `status.json` | `stat-counter-carry` | 9 | `/expect/body/data/store/binary_format` | 1 | 2 |
+| `status.json` | `stat-counter-carry` | 12 | `/expect/body/data/store/format` | 1 | 2 |
+| `status.json` | `stat-counter-carry` | 12 | `/expect/body/data/store/binary_format` | 1 | 2 |
+| `status.json` | `stat-cli-invalid-response` | 0 | `/harness/args/response/body/data/store/format` | 1 | 2 |
+| `status.json` | `stat-cli-invalid-response` | 0 | `/harness/args/response/body/data/store/binary_format` | 1 | 2 |

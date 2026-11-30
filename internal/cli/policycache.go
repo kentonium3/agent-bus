@@ -84,7 +84,7 @@ func (l *Local) writePolicy(conversation string, raw json.RawMessage) error {
 
 func (run *writeRun) cachePolicy(reply Reply) {
 	if run.attempt.Scope.Conversation == nil ||
-		run.cmd.bearer != joinBearer && run.cmd.operation != "governance.acknowledge" {
+		run.cmd.bearer != joinBearer && !(run.cmd.bearer == acknowledgeBearer && run.attempt.Scope.Session == nil) {
 		return
 	}
 	var data struct {

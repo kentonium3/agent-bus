@@ -493,6 +493,7 @@ stateDiagram-v2
     awaiting_acknowledgement --> joined : acknowledge, and the mint guards hold
     awaiting_acknowledgement --> available : mint guard fails, choices returned
     available --> cancelled : session cancel
+    offered --> cancelled : session cancel
     choosing_workspace --> cancelled : session cancel
     awaiting_approval --> cancelled : session cancel
     awaiting_acknowledgement --> cancelled : session cancel
@@ -511,7 +512,8 @@ diagram for legibility: the intent deadline passing gives `expired`, and a newer
 | none | `session join` (or `agent-bus start`) with valid `--project` and `--role` | `choosing_workspace`, `awaiting_approval` or `awaiting_acknowledgement` | Parameters skip the menus. Bad or ambiguous parameters return `available` with the menu, never a bare refusal. |
 | none | `session join` carrying a launch id, from the conversation that `agent-bus start` launched | `choosing_workspace`, `awaiting_approval` or `awaiting_acknowledgement` | Project, role and workspace come from the seat reservation; see launch binding below. |
 | `available` | Choice: wait to be assigned | `available` | None until an offer arrives. |
-| `available` | `session offer` by a lead or the operator | `offered` | 1: accept (agent); 2: decline (agent). |
+| `available` | `session offer` by a live lead of the target project or the operator | `offered` | 1: accept (agent); 2: decline (agent). The lead selects the waiting intent from its own `project.roster` read. The agent can see the choices through `attach`. |
+| `offered` | Choice: decline the offer | `available` | The current join menu. |
 | `available`, `offered` | Choice of project and role, or accepting the offer | `choosing_workspace` | 1: map this clone (operator approves); 2: use the approved clone at its path (agent); 3: cancel (agent). Skipped when the workspace is already approved and unambiguous. |
 | `choosing_workspace` | A choice that needs operator approval: mapping a new clone, or a role whose policy requires approval per conversation (the lead role by default) | `awaiting_approval` | For the operator: the exact approval command, bound to this intent. For the agent: wait, or cancel. |
 | `awaiting_approval` | Operator approval recorded by `governance`, bound to this intent | `awaiting_acknowledgement` | The scoped policy for the role and project, with its digest. |
@@ -521,6 +523,11 @@ diagram for legibility: the intent deadline passing gives `expired`, and a newer
 | any non-terminal | `session cancel` | `cancelled` | None. Nothing was minted; no membership ends. |
 | any non-terminal | Rule: intent deadline passed | `expired` | None. A new `session join` starts again. |
 | any non-terminal | Newer `session join` from the same conversation, different scope | `superseded` | Choices for the new intent. |
+
+Workspace approval binds the reference to the authenticated base and project.
+Machine labels are self-declared. A join without a reference cannot reuse a
+mapping. An unmapped intent must obtain workspace approval before it can mint,
+including after a store upgrade.
 
 **Mint guards.** The transaction that mints the session checks, at that moment
 and together with the acknowledgement:
@@ -532,6 +539,10 @@ and together with the acknowledgement:
 3. the roster slot is still available: the role's limit is not reached by
    sessions minted since the choice was presented.
 
+Mint and continuity rejoin recheck the effective digest. On a mismatch, the
+intent keeps its approvals and returns to `awaiting_acknowledgement` with the
+replacement policy.
+
 These guards apply equally to interactive joins, parameterised joins and
 non-interactive starts; a seat reservation never stands in for an approval.
 
@@ -540,10 +551,12 @@ authenticated conversation (the base principal plus the conversation
 reference: the one the server minted for a launch, or the one the joining
 conversation presents) and to the hat and origin of the credential; once
 chosen, to the project, the role and the policy digest presented. The stored
-intent carries exactly these fields: principal, conversation, hat, origin,
-chosen scope and presented digest. Every choice and the acknowledgement carry the intent id. A choice
-for a superseded intent, for another conversation or for a different scope is
-refused with `state_conflict`, and the caller gets the current choices.
+intent carries the principal, conversation, hat, origin, chosen scope and
+presented digest. It also records the offer (who made it, project and role)
+and the workspace reference and mapping id when applicable. Every choice and
+the acknowledgement carry the intent id. A choice for a superseded intent,
+for another conversation or for a different scope is refused with
+`state_conflict`, and the caller gets the current choices.
 
 **Launch binding.** A headless `agent-bus start --new` reserves the seat under
 the launcher's principal before any conversation exists (seat machine). The

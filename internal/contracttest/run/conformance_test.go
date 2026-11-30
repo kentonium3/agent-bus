@@ -139,8 +139,10 @@ func expectedConformance(t *testing.T, pkg *model.Package, goos string) map[stri
 }
 
 var stubConformancePasses = map[string]struct{}{
-	"cl-install-tuple": {},
-	"cl-run":           {},
+	"cl-install-tuple":  {},
+	"cl-run":            {},
+	"st-lockout-record": {},
+	"st-program-record": {},
 }
 
 func gradeConformance(report Report, expected map[string]conformanceExpectation, goos string) []string {
@@ -225,7 +227,7 @@ func TestGradeConformanceControls(t *testing.T) {
 	expected := map[string]conformanceExpectation{
 		"ci-vector": {ci: true}, "cl-install-tuple": {ci: true}, "cl-run": {ci: true}, "rh-power-loss": {},
 	}
-	report := Report{Total: len(expected), Passed: len(stubConformancePasses), Failed: 1, Pending: 1, Results: []VectorResult{
+	report := Report{Total: len(expected), Passed: 2, Failed: 1, Pending: 1, Results: []VectorResult{
 		{ID: "ci-vector", Outcome: "failed", Reason: "operation failed"},
 		{ID: "cl-install-tuple", Outcome: "passed"},
 		{ID: "cl-run", Outcome: "passed"},

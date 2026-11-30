@@ -222,6 +222,7 @@ type writeRun struct {
 	continuity    bool
 	bound         bool
 	recoveredJoin bool
+	renewalBearer string
 }
 
 func (c *Client) writeTarget(
@@ -274,12 +275,26 @@ func (c *Client) writeTarget(
 		run.store.Origin, run.store.Hat, run.store.TrustRootSHA256 = cfg.Origin, cfg.Hat, sha256Hex(certs)
 	} else if cmd.bearer != registrationBearer {
 		switch cmd.bearer {
+		case acknowledgeBearer:
+			// Replay needs the session for its scope check before selecting a bearer.
+			run.session, _ = run.store.sessionFor(conversation)
 		case baseBearer:
 			if run.store.Base != nil {
 				run.bearer = run.store.Base.Bearer
 			}
 		case operatorBearer:
 			if run.store.Operator != nil {
+				run.bearer = run.store.Operator.Bearer
+			}
+		case baseOrSessionBearer:
+			switch {
+			case conversation != "":
+				run.session, _ = run.store.sessionFor(conversation)
+				run.bearer = run.session.Bearer
+			case run.store.Base != nil:
+				run.bearer = run.store.Base.Bearer
+			case run.store.Operator != nil:
+				// Let the server report forbidden for an operator-only caller.
 				run.bearer = run.store.Operator.Bearer
 			}
 		default:
@@ -289,13 +304,28 @@ func (c *Client) writeTarget(
 				run.bearer = run.store.Base.Bearer
 			}
 		}
-		if run.bearer == "" {
+		if run.bearer == "" && cmd.bearer != acknowledgeBearer {
 			return run, cfg, contract.Refuse(contract.CodeCredentialMissing)
 		}
 	}
 	bound := run.store.tuple()
 	run.dst, err = connectTarget(cfg, endpoint, &bound)
 	return run, cfg, err
+}
+
+func (run *writeRun) selectAcknowledgementBearer(join bool) error {
+	if join {
+		run.session = sessionEntry{}
+		if run.store.Base != nil {
+			run.bearer = run.store.Base.Bearer
+		}
+	} else {
+		run.bearer = run.session.Bearer
+	}
+	if run.bearer == "" {
+		return contract.Refuse(contract.CodeCredentialMissing)
+	}
+	return nil
 }
 
 func (c *Client) executeWrite(ctx context.Context, w writeCommand) (Reply, error) {
@@ -333,6 +363,11 @@ func (c *Client) executeWriteMode(ctx context.Context, w writeCommand, mode atta
 	var body map[string]json.RawMessage
 	if json.Unmarshal(req.Body, &body) != nil || body == nil {
 		return Reply{}, contract.Refuse(contract.CodeRequestInvalid)
+	}
+	if cmd.bearer == acknowledgeBearer {
+		if err := run.selectAcknowledgementBearer(body["intent"] != nil); err != nil {
+			return Reply{}, err
+		}
 	}
 	if run.continuity {
 		body["project"], body["role"] = jsonValue(run.session.Project), jsonValue(run.session.Role)
@@ -422,7 +457,9 @@ func (run *writeRun) transmit(ctx context.Context, bearer string) (Reply, bool) 
 		bearer: bearer, retryKey: a.Key, sent: func() error { return run.client.record(a, "sent") }}, writeDial)
 	if raw.outcome == completeReply {
 		if reply, err := acceptReply(run.cmd, raw); err == nil {
-			return reply, true
+			if a.Operation != "identity.renew" || !run.renewalReplyExposesSecret(reply) {
+				return reply, true
+			}
 		}
 	}
 	if raw.written != 0 {
@@ -433,10 +470,16 @@ func (run *writeRun) transmit(ctx context.Context, bearer string) (Reply, bool) 
 
 func (run *writeRun) finish(reply Reply, sent, replay bool) (Reply, error) {
 	a := &run.attempt
+	if a.Operation == "identity.renew" {
+		reply = run.verifiedRotation(reply)
+	}
 	if reply.Status == "ok" && !run.recoveredJoin {
 		if err := run.promote(reply); err != nil {
 			reply = localReply(a.Operation, contract.Refuse(contract.CodeOutcomeUnknown))
 		}
+	}
+	if err := run.dropCancelledJoin(reply); err != nil {
+		return Reply{}, err
 	}
 	if replay && reply.Status != "ok" || sent && reply.Status == "uncertain" {
 		state := "unknown"
@@ -449,7 +492,7 @@ func (run *writeRun) finish(reply Reply, sent, replay bool) (Reply, error) {
 	}
 	if err := run.client.local.settle(
 		a.Ref,
-		reply.Status != "ok" || run.recoveredJoin || a.Operation == "governance.acknowledge",
+		reply.Status != "ok" || run.recoveredJoin || a.Operation == "governance.acknowledge" && a.Scope.Session == nil,
 		run.recoveredJoin,
 	); err != nil && reply.Status == "ok" {
 		return withAttempt(localReply(a.Operation, contract.Refuse(contract.CodeOutcomeUnknown)), run.cmd, a.Ref, false), nil

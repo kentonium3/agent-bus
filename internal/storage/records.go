@@ -77,17 +77,19 @@ func (tx *Tx) stamp(meta RecordMeta, generation uint64) RecordMeta {
 	return meta
 }
 
-// WithPreservedLastChange sets a transaction-wide flag used only for session renewal (internal/api/renew.go).
-// It keeps attribution on records updated by fn while stamping revision, generation and update time.
-func (tx *Tx) WithPreservedLastChange(fn func() error) error {
-	previous := tx.preserveLastChange
-	tx.preserveLastChange = true
-	defer func() { tx.preserveLastChange = previous }()
-	return fn()
-}
-
 // PutRecord overlays the common record fields on the owner's record.
 func (b *Bucket) PutRecord(family string, key []any, rec any) error {
+	return b.putRecord(family, key, rec, false)
+}
+
+// PutRecordKeepingLastChange keeps the stored record's last_change while stamping
+// revision, generation and updated_at. Only the record's owner may call it, for
+// bookkeeping writes such as renewing a session lease on a read.
+func (b *Bucket) PutRecordKeepingLastChange(family string, key []any, rec any) error {
+	return b.putRecord(family, key, rec, true)
+}
+
+func (b *Bucket) putRecord(family string, key []any, rec any, keepLastChange bool) error {
 	if err := b.tx.checkStamp(); err != nil {
 		return err
 	}
@@ -126,13 +128,9 @@ func (b *Bucket) PutRecord(family string, key []any, rec any) error {
 	if !ok {
 		return errors.New("storage record must be an object")
 	}
-	generation := b.tx.generation
-	if !b.tx.wrote {
-		generation++
-	}
 	priorChange := meta.LastChange
-	meta = b.tx.stamp(meta, generation)
-	if b.tx.preserveLastChange && previous != nil {
+	meta = b.tx.stamp(meta, b.tx.WriteGeneration())
+	if keepLastChange && previous != nil {
 		meta.LastChange = priorChange
 	}
 	fields := []contract.Field{

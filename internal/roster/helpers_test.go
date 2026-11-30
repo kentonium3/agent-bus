@@ -26,7 +26,6 @@ type fakeSessions struct {
 	Sessions
 	CandidatesFunc func(tx *storage.Tx, project, role string) ([]core.SessionView, error)
 	IdleSinceFunc  func(tx *storage.Tx, sessionID string) (*time.Time, error)
-	AvailableFunc  func(tx *storage.Tx, project string) ([]core.AgentWaiting, error)
 	AgentFunc      func(tx *storage.Tx, agentID string) (core.AgentView, error)
 }
 
@@ -43,12 +42,6 @@ func (f *fakeSessions) IdleSince(tx *storage.Tx, sessionID string) (*time.Time, 
 		return f.IdleSinceFunc(tx, sessionID)
 	}
 	return f.Sessions.IdleSince(tx, sessionID)
-}
-func (f *fakeSessions) Available(tx *storage.Tx, project string) ([]core.AgentWaiting, error) {
-	if f.AvailableFunc != nil {
-		return f.AvailableFunc(tx, project)
-	}
-	return f.Sessions.Available(tx, project)
 }
 func (f *fakeSessions) Agent(tx *storage.Tx, agentID string) (core.AgentView, error) {
 	if f.AgentFunc != nil {
@@ -97,4 +90,23 @@ func (f *fakeReadiness) Readiness(tx *storage.Tx, sessionID string, now time.Tim
 		return f.ReadinessFunc(tx, sessionID, now)
 	}
 	return f.fallback.Readiness(tx, sessionID, now)
+}
+
+type fakeStanding func(tx *storage.Tx, sessionID string) (bool, error)
+
+func (f fakeStanding) EffectiveStanding(tx *storage.Tx, sessionID string) (bool, []string, error) {
+	current, err := f(tx, sessionID)
+	return current, []string{"work"}, err
+}
+
+type effectiveStandingFake func(*storage.Tx, string) (bool, []string, error)
+
+func (f effectiveStandingFake) EffectiveStanding(tx *storage.Tx, sessionID string) (bool, []string, error) {
+	return f(tx, sessionID)
+}
+
+type fakeSelections func(tx *storage.Tx, project string) ([]WaitingSelection, error)
+
+func (f fakeSelections) Waiting(tx *storage.Tx, project string) ([]WaitingSelection, error) {
+	return f(tx, project)
 }

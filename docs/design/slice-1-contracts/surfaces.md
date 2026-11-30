@@ -92,7 +92,7 @@ Every CLI result under `--json` and every HTTP response body uses
 | `governance.publish` | `POST /v1/governance/publish` | operator | yes | 200 |
 | `project.configure` | `POST /v1/project/configure` | operator | yes | 200 |
 | `session.join` | `POST /v1/session/join` | base (or a `gone` session's own bearer, [Join flow](#join-flow)) | yes | 200 |
-| `governance.acknowledge` | `POST /v1/governance/acknowledge` | base | yes | 200 |
+| `governance.acknowledge` | `POST /v1/governance/acknowledge` | base (join intent) or session (own scope) | yes | 200 |
 | `session.refresh` | `POST /v1/session/refresh` | session | yes | 200 |
 | `session.leave` | `POST /v1/session/leave` | session | yes | 200 |
 | `session.status` | `GET /v1/session/status` | session or operator | | 200 |
@@ -111,6 +111,14 @@ Every CLI result under `--json` and every HTTP response body uses
 | `work.cancel` | `POST /v1/work/cancel` | session (grant `assign`) | yes | 200 |
 | `work.read` | `GET /v1/work/read` | session | | 200 |
 | `project.roster` | `GET /v1/project/roster` | session (grant `roster`) | | 200 |
+| `identity.renew` | `POST /v1/identity/renew` | base or session (own credential) | yes | 200 |
+| `identity.list` | `GET /v1/identity/list` | operator |  | 200 |
+| `governance.inspect` | `GET /v1/governance/inspect` | session (own scope) or operator |  | 200 |
+| `governance.status` | `GET /v1/governance/status` | project member or operator |  | 200 |
+| `program.configure` | `POST /v1/program/configure` | operator | yes | 200 |
+| `program.status` | `GET /v1/program/status` | program member or operator |  | 200 |
+| `session.offer` | `POST /v1/session/offer` | operator or live lead of the target project | yes | 200 |
+| `session.cancel` | `POST /v1/session/cancel` | base (own intent) | yes | 200 |
 
 - **Bearers.** Four kinds, each an opaque secret the client generated and of
   which the server stores only the SHA-256: the **operator** bearer (written by
@@ -130,6 +138,17 @@ Every CLI result under `--json` and every HTTP response body uses
   ([pipeline](#the-request-pipeline) step 1). The server never redirects.
   Every response carries the envelope and `Content-Type: application/json`,
   optionally with `charset=utf-8`.
+
+On every authenticated route, the server checks lockout before verifying the
+credential. It keys the counter by a bounded subject hash of the peer observed
+on the accepted connection, stable across fresh connections and independent
+of the bearer and request headers. Five explicit authentication failures in
+15 minutes for one subject hash lock that peer for 15 minutes. A successful
+authentication resets that peer's failure counter. `session_expired` and
+other refusals do not count. Every credential presented by a locked peer
+gets the same opaque `busy` answer, with HTTP `Retry-After` equal to
+`retry_after_seconds`. Other peers and unauthenticated health reads are
+unaffected.
 
 ## The request pipeline
 
@@ -159,11 +178,12 @@ Every request passes these checks in order; the first failure answers.
      registrations are used up.
    - **3b. Bearer kind (OI-27).** A valid bearer of a kind the route does not
      accept is `forbidden` (403) with `data.capability` naming the kind needed:
-     `operator` (operator routes), `session` (session routes), `base`
-     (`session.join`, `governance.acknowledge`). A session bearer is of the
-     session kind whatever its session's state, so this check comes first.
-     On an operator route or on `governance.acknowledge`, a `gone`, `left` or
-     `retired` session's bearer is `forbidden` like any other session bearer.
+     `operator` (operator routes), `session` (session routes), or `base`
+     (base routes). A session bearer is of the session kind whatever its
+     session's state, so this check comes first.
+     `governance.acknowledge` accepts a base bearer for a join intent or a
+     live session bearer for its own scope. A session bearer on an
+     operator-only route is `forbidden` in every session state.
      `session.join` accepts a session bearer only as a `gone` session's proof
      of continuity ([Join flow](#join-flow)); the bearer of a live, `left`
      or `retired` session there is `forbidden`, with `data.capability` `base`.
@@ -171,7 +191,8 @@ Every request passes these checks in order; the first failure answers.
      is `forbidden`.
    - **3c. Session state, on session routes only.** A session route is one
      whose bearer kind in the Transport table includes `session` (`session
-     or operator` included). There, a session bearer of a `gone` session is
+     or operator` and live-session acknowledgement included). There, a
+     session bearer of a `gone` session is
      `session_expired` (401, `WWW-Authenticate: Bearer`, command
      `agent-bus session join`), and of a `left` or `retired` session is
      `not_member` (403).
@@ -290,6 +311,11 @@ absolute server times.
 | `holder_gone` | (the name recorded on each delivery a departure stalls) | consumption `leased` to `stalled` |
 | `retirement` | a `gone` session's `retire_deadline` passes | the session becomes `retired`; its bearer then answers `not_member` |
 | `intent_deadline` | a non-terminal join intent's deadline passes | the intent becomes `expired` |
+| Authentication lockout | 5 authentication failures in 15 minutes per server-observed subject hash | lock that peer for 15 minutes; successful authentication resets its failure counter |
+
+A presentation that matches a revoked credential's or registration key's hash
+does not count toward the peer's failures and is refused with the same
+unauthenticated response. An expired or unknown credential counts.
 
 - **Application.** The server applies each rule within 1 s after its deadline.
   Rules due at the same instant apply in the order `session_lease`,
@@ -327,11 +353,12 @@ absolute server times.
   departure stall alert is raised before R + one session lease. A refresh
   during that window renews the lease (K-17, FR-005).
 - **Lease renewal.** Every successful write authenticated by a session bearer
-  (any keyed write except a replay; not `observation.report`) sets
+  (any keyed write except a replay, `observation.report` or `identity.renew`) sets
   `lease_deadline` to now plus the session lease, in the same transaction, and
   replaces the session's deadline entry. **A successful read authenticated by
   a session bearer renews that session the same way** (WP18 FR-01): the read
-  is the session acting, so a conversation that only reads, such as a lead
+  keeps the stored `last_change` and is the session acting, so a conversation
+  that only reads, such as a lead
   that assigns and then waits on `message read --wait`, stays live without a
   wake channel. The renewal is one small transaction at authorization; a held
   read renews again at its final authorization immediately before it
@@ -397,6 +424,22 @@ It is checked after the retry-key registry and before any other rule of the oper
 credential (that case is OI-29). Acknowledgement rechecks its prospective
 hash in the mint transaction.
 
+**`identity.renew`** (keyed). A live base or session bearer replaces its own
+hash with `bearer_sha256`. The server derives the target credential from
+authentication and keeps its id, kind, grants, audience and validity rule.
+It checks revocation and uniqueness against all credentials, including
+revoked credentials, in the same transaction as the index swap and records
+`renewed_at`. Renewal of a credential does not extend the session lease.
+An old bearer returns `unauthenticated` after the swap. To recover a lost
+reply, replay with the pending new bearer and the original key and body.
+The retry scope is the unchanged credential id. The CLI verifies the id in
+the saved result before promoting the pending bearer. This applies to both
+base and session credentials.
+
+**`identity.list`** (operator read). Returns each credential's id, kind,
+subject, issue, expiry, revocation and renewal times, ordered by issue time
+then id. The response omits secrets, hashes and registration keys.
+
 ## Governance and project operations
 
 **Digests.** A role's **policy** is `{"schema_version": 1, "project": <id>,
@@ -404,20 +447,37 @@ hash in the mint transaction.
 SHA-256 of that object's RFC 8785 form. The **project digest** is the SHA-256
 of the RFC 8785 form of `{"schema_version": 1, "project": <id>, "roles":
 <role entries sorted by role>, "expiry": <expiry>}`. Roles are listed by role
-name everywhere.
+name everywhere. Both export versions are accepted. Version 2 adds scoped
+exceptions and program directives. The unchanged v1 canonical form keeps its
+digest. Exceptions are stored only in the published policy. An exception
+names its scope (project, role or authenticated base), rule and `valid_until`.
+Authorization and roster eligibility use effective grants after applying
+active allow and deny exceptions. The effective grants and digest change
+at expiry without a publish. A base-scoped allow becomes inert after a
+restore until republication. A base-scoped deny stays in force until expiry.
+A session is stale when its acknowledged digest differs from its own effective
+digest, which governs acknowledgement, notification and the authorization gate.
 
 **`governance.plan`** (operator; not keyed; no effect). After decoding: two
 role entries with the same `role` are `request_invalid`, pointer
-`/export/roles/<i>/role` of the second, reason `format`; the project must
-exist (`not_found`). Returns the project digest, each role's digest and
-`expected_revision`, the project's current revision (0 when none).
+`/export/roles/<i>/role` of the second, reason `format`. An invalid exception
+date is `request_invalid` at `/export/exceptions/<i>/valid_until`, reason
+`format`. The project must exist (`not_found`). Returns the project digest,
+each role's digest and `expected_revision`, the project's current revision
+(0 when none).
 
 **`governance.publish`** (operator). Checks, in order: the duplicate-role
-rule; project exists (`not_found`); the recompiled project digest equals
-`approved_digest`, else `approval_stale`; `expected_revision` equals the
-current revision, else `state_conflict`; the project has no published
-revision yet, else `unsupported` with `data.supported`
-`["first_publication"]`. Applies revision 1 and the role records.
+and exception-date rules from plan; project exists (`not_found`); the
+recompiled project digest equals `approved_digest`, else `approval_stale`;
+`expected_revision` equals the
+current revision, else `state_conflict`. Applies the next revision, updates
+the role records and current revision, marks affected acknowledgements
+`stale` and commits one `instruction_changed` system message for each
+affected live session, including members of removed roles, in the same
+transaction. The subject is `Instructions changed`. The body is
+`The instructions for <scope> changed (digest <digest>).
+Run "agent-bus governance inspect" to read them, then acknowledge with
+"agent-bus governance acknowledge".` Existing leases and deliveries are kept.
 
 **`project.configure`** (operator). `action: create`: creates the project
 (`enabled: true`); an existing project is `unchanged`. `action:
@@ -426,7 +486,59 @@ approve_intent`: the intent must exist in that project (`not_found`); if it is
 `awaiting_acknowledgement`; if it already has an approval and is
 `awaiting_acknowledgement` the result is `unchanged` with the same approval;
 any other state is `state_conflict`. An approval stays `approved` until the mint
-that consumes it (OI-31).
+that consumes it (OI-31). Workspace approval is bound to the named intent
+and records a separate `workspace_mapping` approval for the reference
+shown on that intent. A mapping matches only the authenticated base, project
+and client-supplied workspace reference.
+Machine labels are self-declared. Moving out of workspace choice proceeds
+to acknowledgement or to the separate per-intent approval, as the role
+requires.
+
+**`governance.inspect`** (session or operator read). Returns scoped effective
+directives, grants and digest. A session reads its own scope. An operator
+selects the project and role in the query. `scope` names the origin and
+project, and the session when the caller is a session.
+
+**`governance.status`** (project member or operator read). Returns the
+published revision, the project digest and each session's project
+acknowledgement standing. Sessions are ordered by role, then session id.
+`scope` names the origin and project.
+
+**`program.configure`** (keyed, operator). Creates or replaces a program
+with its member projects and directives. The digest covers the program id,
+the sorted project list and the directives. Identical input returns
+`unchanged`. A changed digest advances its revision and marks affected
+program acknowledgements stale in the same transaction.
+
+**`program.status`** (program member or operator read). Returns the
+program and its member sessions' standing, ordered by project, role and
+session id. An absent acknowledgement reads `none`. `scope` carries the
+origin.
+
+**Session acknowledgements.** A session may acknowledge its own current
+digest without an intent, defaulting to `project` scope. Program standing
+is independently stored under `program:<id>`. A mismatched digest is
+`state_conflict`.
+An accepted session acknowledgement returns the scope, current digest,
+`current` standing and acknowledgement time.
+
+**Gated writes.** `message.send`, `message.reply`, `work.assign`, `work.begin`
+and `work.finish` check the effective grant before acknowledgement standing,
+including before releasing a saved receipt. A missing grant returns
+`forbidden` with the grant named by `data.capability`. A held grant with
+stale standing returns `acknowledgement_required` (HTTP 409, CLI exit 2)
+with this message and next step.
+
+> The current instructions must be acknowledged before this write.
+>
+> Inspect the current instructions with agent-bus governance inspect, then acknowledge them.
+
+Reads and display commands carry no caller-state label and remain available,
+including governance inspection and acknowledgement of the new digest.
+Assignment also rechecks the assignee's standing. A candidate whose
+acknowledgement is non-current is excluded with
+`acknowledgement_not_current`, including when the wake-readiness override is
+set.
 
 ## Join flow
 
@@ -506,8 +618,8 @@ left to the caller (WP17 D6-L-01).
 `session` is null except in case 4. The intent's `deadline` is now plus the
 join intent expiry (the project's, or the default when the scope is null).
 
-**`governance.acknowledge`** (base bearer of the intent's agent; another
-agent's or an unknown intent is `not_found`). The mint guards, in order:
+**`governance.acknowledge` with an intent** (base bearer of the intent's agent;
+another agent's or an unknown intent is `not_found`). The mint guards, in order:
 
 1. Intent state: `awaiting_approval` is `choice_required` with `data`
    `{"choices": <awaiting-approval choices>, "intent": <intent>}`; any state
@@ -527,7 +639,68 @@ agent's or an unknown intent is `not_found`). The mint guards, in order:
 On success the session is minted: `state` and `presence` `idle`, incarnation
 1, `lease_deadline` now plus the lease, `retire_deadline` null, `seat` null,
 `last_notified_at` null. The acknowledgement is `current` for the digest.
-The intent becomes `joined`. Warning `wake_not_observed` is added.
+The intent becomes `joined`. Warning `wake_not_observed` is added:
+
+> No wake readiness has been observed for this session yet. Check project.roster for wake readiness before assigning wake-dependent work.
+
+`offered` and `choosing_workspace` are states of the join intent only. A
+rejoin without a project reuses the pending unscoped intent. A verified
+replacement join supersedes older pending intents for the same conversation
+according to the menu rules above. At mint and continuity rejoin the server
+rechecks the effective digest. On mismatch the intent keeps its approvals
+and returns to `awaiting_acknowledgement`. The refusal directs the caller
+to read the replacement policy before acknowledging it.
+
+**Workspace choices.** A scoped join may include an opaque `workspace_ref`.
+A matching approved mapping lets the join proceed. When the authenticated
+base has no approved mapping for the project, the first supplied reference
+records an approved mapping with `approved_by: "first_use"` in the join
+transaction and the join proceeds. This rule also applies when a waiting
+intent supplies a reference. Anyone holding a base bearer can bind that
+base's first workspace in the project without operator review. The machine
+label is never the binding.
+
+When no reference is supplied, a scoped join continuing a pending unscoped
+intent from the same authenticated base reuses that intent's recorded reference.
+The CLI sends a `workspace_ref` on every join, including new pinned attach
+polls. The default is the unpadded base64url encoding of the SHA-256 of the
+clone root's real path. Resolve symlinks and use the nearest ancestor
+(including the current directory) containing `.git`, or the real current
+directory if none exists. A moved clone is a new workspace. Continuity
+rejoin resolves a supplied reference again, including at acknowledgement.
+
+If an approved mapping already exists for the base and project, an
+unmatched reference enters `choosing_workspace`. A different reference
+supersedes an intent already choosing for another reference and issues a
+new intent id. An omitted reference always enters `choosing_workspace`,
+including for an unmapped intent
+carried over from a format-1 store. Such an intent cannot mint a session.
+The choices are map this clone (operator approval), use the approved clone
+(agent), and cancel. Choice commands fit the 400-character bound. Workspace
+mappings are cleared on restore, so the first join after a restore is first use again.
+
+**`session.offer`** (keyed, operator or live lead of the target project).
+The caller selects a waiting intent using the opaque `selection` from the
+caller's own `project.roster` result. The intent becomes `offered` and the
+waiting agent's join displays choice 1 accept and choice 2 decline with
+their commands. The CLI uses the pending bearer for the specified
+conversation and intent when running either command. Acceptance continues
+the join and reuses the intent's recorded workspace reference when the
+request omits it. Declining returns the same intent to `available` and keeps
+the reference for resolution against the next offered project. A lead of
+another project or any non-lead session is `forbidden`.
+
+**`session.cancel`** (keyed, base bearer). The agent may cancel any own
+pending intent, including an offered one. The result is the intent in
+`cancelled` with no session minted or membership ended. An absent or
+unowned intent is `not_found`. A terminal intent is `state_conflict`.
+A join reusing the cancelled intent's pending bearer, or an acknowledgement
+of the cancelled intent, returns `state_conflict` with the cancelled
+`data.intent` and the command `agent-bus session join --conversation <C>`.
+The CLI drops the matching pending bearer and tells the agent to run the
+join again. The next join starts a fresh intent. If attach hits this
+conflict on its first join and drops the pending bearer, it starts a fresh
+join once.
 
 ## Sessions
 
@@ -551,7 +724,12 @@ entries.
 session of another project is `not_member`; an unknown project is
 `not_found`. Returns the project's sessions ordered by role then session id,
 optionally only `session`. `left` and `retired` sessions are listed only with
-`include_departed=true`. `scope`: origin, project.
+`include_departed=true`. `scope`: origin, project. The caller's own item
+includes `readiness` with the same observation as `project.roster`, the
+readiness authority. With no observation, the value and both timestamps are
+null and `fresh` is false. Peer and operator-view items omit the member.
+Peer readiness is available only through `project.roster` with the
+`roster` grant.
 
 **`session.remove`** (operator, or a session with grant `remove` in the same
 project; an unknown session or one in another project is `not_found`).
@@ -583,9 +761,9 @@ the first replay answers `unauthenticated`. The base-bearer replay returns the
 saved `joined` result for the same session. On a verified result, promote
 the pending bearer, settle the rotation attempt, and proceed with the
 triggering command using the promoted bearer. If there is no matching
-pending entry or its replay is refused, the stale-entry rule applies: the
-CLI removes the stale entry and re-joins with the base bearer, while attach
-exits 2.
+pending entry or its replay is refused, a non-join command returns the
+original `unauthenticated` and keeps the stored entry. An explicit join
+can remove the stale entry and rejoin with the base bearer. Attach exits 2.
 
 ## Observations
 
@@ -854,6 +1032,7 @@ order:
 | `seat_paused` | reserved for the deferred slice-4 seats; never produced in slice 1 (a slice-1 session has `seat` null) |
 | `no_capacity` | its role's `capacity` minus its `open` obligations is 0 or less |
 | `requirement_unmet` | its role lacks the `work` grant, or a roster filter (`machine`, `provider`, `capability`) does not match its agent |
+| `acknowledgement_not_current` | its acknowledgement is missing or stale for the effective policy |
 
 **`project.roster`** (grant `roster`; `role` not in the policy is
 `not_found`). Candidates are the project's sessions in that role that are
@@ -865,6 +1044,7 @@ their reasons, by session id. `idle_since` is set when the presence becomes
 unchanged by an idle-to-idle refresh, and null while working. `available`
 lists bare agents with an `available` join intent, one entry per agent (its
 oldest such intent), by `waiting_since`, then agent id.
+Each entry carries an opaque `selection` for use with `session.offer`.
 `waiting_since` is the server time at which the intent last entered
 `available`: its creation in that state, or its return to it when a mint guard
 fails (OI-37). It restarts on every return. `revision` is the store generation and `observed_at` the server time. An empty `eligible` adds warning
@@ -936,9 +1116,9 @@ any JSON, with or without `--json` (OI-47 retired, F12).
 | `agent-bus identity revoke` | `identity.revoke` | one of `--agent A`, `--registration-key K` |
 | `agent-bus governance plan` | `governance.plan` | `--export-file F` |
 | `agent-bus governance publish` | `governance.publish` | `--export-file F --digest D --expected-revision N` |
-| `agent-bus project configure` | `project.configure` | `--project P` and one of `--create`, `--approve-intent J` |
-| `agent-bus session join` | `session.join` | `--conversation C [--project P --role R [--from-intent J]] [--launch-id L]` |
-| `agent-bus governance acknowledge` | `governance.acknowledge` | `--conversation C --intent J --digest D [--channel-nonce N]` |
+| `agent-bus project configure` | `project.configure` | `--project P` and one of `--create`, `--approve-intent J`, `--approve-workspace J` |
+| `agent-bus session join` | `session.join` | `--conversation C [--project P --role R] [--from-intent J] [--choice accept_offer\|decline_offer] [--launch-id L] [--workspace-ref REF]` |
+| `agent-bus governance acknowledge` | `governance.acknowledge` | Join with `--conversation C --intent J --digest D [--channel-nonce N]`. Acknowledge as a session with `--conversation C --digest D [--scope SCOPE]`. |
 | `agent-bus session refresh` | `session.refresh` | `--conversation C [--presence idle\|working]` |
 | `agent-bus session leave` | `session.leave` | `--conversation C` |
 | `agent-bus session status` | `session.status` | `--project P [--conversation C] [--session S] [--include-departed]` |
@@ -972,8 +1152,9 @@ keeps it in the attempt record (R-10).
 At most one option may read stdin: two `-` values are `usage_invalid`.
 
 **Which bearer.** A command with `--conversation C` uses the session bearer
-stored for C (a conversation has at most one live session), or, for
-`governance acknowledge`, the base bearer. **`session join`** uses the session
+stored for C (a conversation has at most one live session).
+`governance acknowledge --intent J` uses the base bearer.
+**`session join`** uses the session
 bearer stored for C when the store holds one (the gone session's own bearer is
 the conversation's proof of continuity, [Join flow](#join-flow)), else the
 base bearer. On `unauthenticated`, first apply the rotation recovery rule
@@ -1135,7 +1316,8 @@ response deadline is `bus_unreachable` (3).
 `urn:agent-bus:contract:local.bearer-store:1`) live in a directory of mode
 0700 with files of mode 0600; any other mode is `unsafe_location` with
 `data.role` `config` or `bearer_store`. The attempts directory has the same
-rule (`attempts`). `install configure` defaults `provider_program` to
+rule (`attempts`). `install configure` creates a missing wake-config parent
+with owner-only access. `install configure` defaults `provider_program` to
 `claude`. A bare program name is looked up on `PATH` when used.
 
 Every CLI or attach process on the OS account takes an exclusive OS file
@@ -1300,9 +1482,10 @@ listens there. A different hat or origin is `state_conflict`.
 **`controller run`** (`--root` required). A path with no bus root is
 `root_not_found` (`scope.root_sha256`). Another process holding the store is `busy`
 (`retry_after_seconds`). The listen address comes from `endpoint.json`. The
-store is reopened strictly: the meta record's `format_version` other than 1 is
-`migration_required` with `data.from_version`; any record that fails its
-family schema is `record_corrupt` with `data.bucket` and `data.family`. These
+store is reopened strictly: the meta record's `format_version` other than 2 is
+`migration_required` with `data.from_version`. A format-1 store requires an
+offline `controller migrate`; a format-3 store is newer than this reader.
+Any record that fails its family schema is `record_corrupt` with `data.bucket` and `data.family`. These
 refusals exit 2 before listening. Then the start-up rules run and the server
 listens. Logs go to stderr. On SIGTERM or SIGINT it stops accepting requests,
 finishes open transactions, writes `ok` with `data.root` and exits 0.
@@ -1425,16 +1608,18 @@ assert the exact key part with `unix_ms:` (OI-5).
 | `identity/credentials` | credential id | credential id |
 | `identity/credential_by_hash` | hash | (index: `target` credential id) |
 | `identity/registration_keys` | registration key id | same |
+| `identity/lockouts` | server-observed peer subject hash | counter with `failures`, `window_start` and `until` |
 | `governance/projects` | project | project |
 | `governance/roles` | project, role | `<project>/<role>` |
 | `governance/policies` | project, revision | `<project>/<revision>` |
 | `governance/policy_current` | project | (index: `target` revision) |
 | `governance/approvals` | approval id | same |
+| `governance/programs` | program id | same |
 | `membership/agents` | agent id | same |
 | `membership/join_intents` | intent id | same |
 | `membership/sessions` | session id | same |
 | `membership/session_by_conversation` | agent id, conversation ref, project, role | (index: `target` session id) |
-| `membership/acknowledgements` | session id, `project` | `<session id>/project` |
+| `membership/acknowledgements` | session id, scope (`project` or `program:<id>`) | `<session id>/<scope>` |
 | `membership/seats` | seat id | same |
 | `membership/deadlines` | deadline, rule name, subject id | (index) |
 | `messaging/messages` | sequence | message id |

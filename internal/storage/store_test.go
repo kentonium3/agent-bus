@@ -51,6 +51,48 @@ func TestCreateFailureRemovesFileAndAllowsRetry(t *testing.T) {
 	assertGeneration(t, s, 1)
 }
 
+func TestLastRestoreGeneration(t *testing.T) {
+	root := t.TempDir()
+	s, err := Create(root, exampleMeta(), nil, nil)
+	mustOK(t, err)
+	check := func(tx *Tx, want uint64) {
+		t.Helper()
+		got, err := tx.LastRestoreGeneration()
+		if err != nil || got != want {
+			t.Fatalf("last restore generation = %d, err = %v, want %d", got, err, want)
+		}
+	}
+	mustOK(t, s.View(func(tx *Tx) error {
+		check(tx, 0)
+		return nil
+	}))
+	mustOK(t, s.Update(func(tx *Tx) error {
+		stampTestTx(tx)
+		mustOK(t, tx.SetLastRestoreGeneration(2))
+		check(tx, 2)
+		return nil
+	}))
+	assertGeneration(t, s, 2)
+	rollback := errors.New("example rollback")
+	err = s.Update(func(tx *Tx) error {
+		stampTestTx(tx)
+		mustOK(t, tx.SetLastRestoreGeneration(3))
+		return rollback
+	})
+	if !errors.Is(err, rollback) {
+		t.Fatalf("update returned %v, want %v", err, rollback)
+	}
+	mustOK(t, s.Close())
+	s, err = Open(root, nil, Options{})
+	mustOK(t, err)
+	defer s.Close()
+	mustOK(t, s.View(func(tx *Tx) error {
+		check(tx, 2)
+		return nil
+	}))
+	assertGeneration(t, s, 2)
+}
+
 func mustPanic(t *testing.T, fn func()) {
 	t.Helper()
 	defer func() {

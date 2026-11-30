@@ -469,6 +469,7 @@
               "enum": [
                 "server_start",
                 "server_stop",
+                "load_store_fixture",
                 "server_restart_after",
                 "wait_ready",
                 "wait",
@@ -510,6 +511,40 @@
             }
           },
           "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "action": {
+                    "const": "load_store_fixture"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "args"
+                ],
+                "properties": {
+                  "args": {
+                    "type": "object",
+                    "properties": {
+                      "fixture": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "sha256": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{64}$"
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "fixture",
+                      "sha256"
+                    ]
+                  }
+                }
+              }
+            },
             {
               "if": {
                 "properties": {

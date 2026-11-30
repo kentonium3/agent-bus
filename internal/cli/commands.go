@@ -3,6 +3,7 @@ package cli
 import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"net/http"
+	"slices"
 	"strings"
 )
 
@@ -16,6 +17,8 @@ const (
 	baseBearer
 	registrationBearer
 	joinBearer
+	baseOrSessionBearer
+	acknowledgeBearer
 )
 
 type command struct {
@@ -67,7 +70,7 @@ func define(operation, method string, bearer bearerKind, status int, keyed bool,
 			}
 		case "create":
 			o.member = ""
-		case "approve-intent":
+		case "approve-intent", "approve-workspace":
 			o.member = "intent"
 		case "delivery":
 			if repeat {
@@ -95,7 +98,7 @@ func define(operation, method string, bearer bearerKind, status int, keyed bool,
 const get, post = http.MethodGet, http.MethodPost
 const evidence = " [evidence:K] [effect-key:E] [reference:R] [note-file:F]"
 
-var commands = []command{
+var commands = slices.Concat([]command{
 	define("controller.compact", "", noBearer, 0, false, "root:P", ""),
 	define("controller.configure", "", noBearer, 0, false, "root:P hat:H origin:URL listen:HOST:PORT", ""),
 	define("controller.migrate", "", noBearer, 0, false, "root:P [plan] [journal]", ""),
@@ -132,8 +135,8 @@ var commands = []command{
 		operatorBearer,
 		200,
 		true,
-		"project:P [create] [approve-intent:J]",
-		"create approve-intent",
+		"project:P [create] [approve-intent:J] [approve-workspace:J]",
+		"create approve-intent approve-workspace",
 	),
 	define(
 		"session.join",
@@ -141,16 +144,16 @@ var commands = []command{
 		joinBearer,
 		200,
 		true,
-		"conversation:C [project:P] [role:R] [from-intent:J] [launch-id:L]",
+		"conversation:C [project:P] [role:R] [from-intent:J] [choice:accept_offer|decline_offer] [launch-id:L] [workspace-ref:REF]",
 		"",
 	),
 	define(
 		"governance.acknowledge",
 		post,
-		baseBearer,
+		acknowledgeBearer,
 		200,
 		true,
-		"conversation:C intent:J digest:D [channel-nonce:NONCE]",
+		"conversation:C [intent:J] digest:D [scope:SCOPE] [channel-nonce:NONCE]",
 		"",
 	),
 	define("session.refresh", post, sessionBearer, 200, true, "conversation:C [presence:idle|working]", ""),
@@ -210,7 +213,7 @@ var commands = []command{
 		"conversation:C role:R [machine:M] [provider:P] [capability:C]",
 		"",
 	),
-}
+}, slice2Commands)
 
 func (c command) path() string { return strings.ReplaceAll(c.operation, ".", " ") }
 

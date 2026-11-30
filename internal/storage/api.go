@@ -24,9 +24,10 @@ type Family struct {
 }
 type Meta struct {
 	RecordMeta
-	FormatVersion int    `json:"format_version"`
-	Hat           string `json:"hat"`
-	BusOrigin     string `json:"bus_origin"`
+	FormatVersion         int    `json:"format_version"`
+	Hat                   string `json:"hat"`
+	BusOrigin             string `json:"bus_origin"`
+	LastRestoreGeneration uint64 `json:"last_restore_generation,omitempty"`
 }
 type RecordMeta struct {
 	SchemaVersion int    `json:"schema_version"`
@@ -78,10 +79,9 @@ type Tx struct {
 	onCommitting    []func(*Tx) error
 	onCommitted     []func()
 
-	preserveLastChange bool
-	skipEmptyCommit    bool
-	migration          bool
-	rules              []string
+	skipEmptyCommit bool
+	migration       bool
+	rules           []string
 }
 
 // Reservation describes a stored retry receipt. Reserve sets State to

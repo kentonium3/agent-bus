@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:op.governance.inspect.request:1",
+  "title": "governance.inspect request query, version 1",
+  "description": "Read effective policy for the authenticated session or the scope selected by the operator.",
+  "type": "object",
+  "properties": {
+    "project": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+    },
+    "role": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+    },
+    "scope": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/acknowledgement_scope"
+    }
+  },
+  "required": [],
+  "additionalProperties": false
+}

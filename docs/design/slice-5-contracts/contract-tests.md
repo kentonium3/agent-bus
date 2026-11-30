@@ -13,7 +13,7 @@ Owner WP is WP02.
 
 | Vector | What the test asserts | Codes asserted | Cites |
 |---|---|---|---|
-| `stat-ok` | Operator sees every section and all 28 registered families once with their reads. The result exposes no path, hash, raw key, value or body. | `ok` | FR-002, FR-003 |
+| `stat-ok` | Operator sees every section and all 30 registered families once with their reads. The result exposes no path, hash, raw key, value or body. | `ok` | FR-002, FR-003 |
 | `stat-cli-ok` | The operator's CLI passes through the status result. | `ok` | US1 |
 | `stat-messages-page-two` | A one-item page of message metadata yields an exclusive cursor for the next item. | `ok` | FR-003 |
 | `stat-index-refused` | Listing an index family is refused with member `family`. Its count is available in status. | `request_invalid` | FR-003 |
@@ -74,20 +74,11 @@ Owner WP is WP03.
 | `snap-repeat` | Repeating the snapshot on identical bytes returns the same manifest and advances the snapshot counter. | `ok` | FR-008, CR-S5-6 |
 | `snap-unsafe-directory` | A non-owner-only snapshots directory is refused with role `snapshot_directory`. POSIX mode assertions use `os:windows`. | `state_conflict` | FR-008 |
 | `snap-unauthenticated` | A missing or invalid operator bearer receives opaque 401. | `unauthenticated` | FR-008 |
+| `snap-busy-lockout` | Five failed presentations lock out the peer. A valid operator bearer from that peer receives `busy` with a matching Retry-After header. | `unauthenticated`, `busy` | D16 |
 | `snap-forbidden` | A valid session bearer is refused with capability `operator`. | `forbidden` | FR-008 |
 | `snap-extra-member` | An extra request body member is refused. | `request_invalid` | CS-DEC |
 | `snap-request-too-large` | A body over the request limit is refused. | `request_too_large` | CS-DEC |
 | `snap-unsupported-version` | An unsupported integer schema version is refused. | `version_unsupported` | CS-VER |
-
-## Online snapshot rehearsal
-
-File `vectors/snapshot-rehearsal.json`, surface `rehearsal`, setup `team`.
-
-Owner WP is WP18.
-
-| Vector | What the test asserts | Codes asserted | Cites |
-|---|---|---|---|
-| `snap-busy-rehearsal` | An injected snapshot conflict returns busy with Retry-After (`ci: false`). | `busy` | D16 |
 
 ## Offline restore
 

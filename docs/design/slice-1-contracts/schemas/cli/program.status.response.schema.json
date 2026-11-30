@@ -1,0 +1,143 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:cli.program.status.response:1",
+  "title": "program.status result envelope, version 1",
+  "description": "Read the program and its member sessions’ acknowledgement standing.",
+  "allOf": [
+    {
+      "$ref": "urn:agent-bus:contract:envelope:1"
+    },
+    {
+      "properties": {
+        "operation": {
+          "const": "program.status"
+        },
+        "code": {
+          "enum": [
+            "ok",
+            "not_found",
+            "not_member",
+            "session_expired",
+            "request_invalid",
+            "request_too_large",
+            "method_not_allowed",
+            "unauthenticated",
+            "forbidden",
+            "busy",
+            "internal_error",
+            "usage_invalid",
+            "confirmation_required",
+            "interrupted",
+            "credential_missing",
+            "insecure_endpoint",
+            "root_not_found",
+            "unsafe_location",
+            "outcome_unknown",
+            "bus_unreachable",
+            "response_invalid",
+            "redirect_refused",
+            "response_too_large",
+            "could_not_check",
+            "prerequisite_missing"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "ok"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "program": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/program_id"
+                  },
+                  "projects": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+                    },
+                    "minItems": 1,
+                    "uniqueItems": true
+                  },
+                  "directives": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "urn:agent-bus:contract:common:1#/$defs/text"
+                    }
+                  },
+                  "digest": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+                  },
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "required": [
+                  "id",
+                  "projects",
+                  "directives",
+                  "digest",
+                  "revision"
+                ],
+                "additionalProperties": false
+              },
+              "sessions": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "session": {
+                      "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
+                    },
+                    "standing": {
+                      "enum": [
+                        "none",
+                        "current",
+                        "stale"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "session",
+                    "standing"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "program",
+              "sessions"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "scope"
+        ]
+      },
+      "else": {
+        "properties": {
+          "data": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+          }
+        }
+      }
+    }
+  ]
+}

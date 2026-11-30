@@ -14,7 +14,9 @@ import (
 )
 
 func TestShapeConformance(t *testing.T) {
-	for name, shape := range map[string]*contract.Shape{"issue": issueShape, "register": registerShape, "revoke": revokeShape} {
+	for name, shape := range map[string]*contract.Shape{
+		"issue": issueShape, "register": registerShape, "revoke": revokeShape, "renew": renewShape, "list": listShape,
+	} {
 		t.Run(name, func(t *testing.T) {
 			shapetest.AssertMatches(t, shape, "urn:agent-bus:contract:op.identity."+name+".request:1")
 		})
@@ -27,9 +29,10 @@ func TestShapeConformance(t *testing.T) {
 		schemas := map[string]*contract.Shape{}
 		fields := map[string]map[string]any{
 			"credentials": {"id": credentialID, "kind": "operator", "subject": credentialID, "hash": digest, "capabilities": []string{},
-				"audience": audience{Origin: "https://bus.example.test", Hat: "example"}, "issued_at": current, "expires_at": nil, "revoked_at": nil},
+				"audience": audience{Origin: "https://bus.example.test", Hat: "example"}, "issued_at": current, "expires_at": nil, "revoked_at": nil, "renewed_at": expiry},
 			"registration_keys":  {"id": "r-" + strings.Repeat("0", 26), "hash": digest, "status": "active", "max_registrations": 1, "uses": 0, "expires_at": expiry},
 			"credential_by_hash": {"target": credentialID},
+			"lockouts":           {"failures": 5, "window_start": current, "until": expiry},
 		}
 		var steps []any
 		for _, family := range Families() {

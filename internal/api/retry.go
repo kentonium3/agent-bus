@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
+	"slices"
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -81,8 +82,21 @@ func retryScope(operation op.Op, call *op.Call) ([]any, error) {
 	}
 }
 
-func replay(operation op.Op, call *op.Call, retry retryIntent, saved *storage.Reservation) (contract.Result, int, error) {
+func (h *handler) replay(operation op.Op, call *op.Call, retry retryIntent, saved *storage.Reservation) (contract.Result, int, error) {
 	var result contract.Result
+	switch operation.Name {
+	case "message.send", "message.reply", "work.assign", "work.begin", "work.finish":
+		current, grants, err := h.app.Membership.EffectiveStanding(call.Tx, call.Principal.SessionID)
+		if err != nil {
+			return result, 0, err
+		}
+		if !slices.Contains(grants, operation.Grant) {
+			return result, 0, forbidden(operation.Grant)
+		}
+		if !current {
+			return result, 0, contract.Refuse(contract.CodeAcknowledgementRequired)
+		}
+	}
 	if err := checkGrant(operation, call.Principal); err != nil {
 		return result, 0, err
 	}
