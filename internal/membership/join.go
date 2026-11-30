@@ -12,38 +12,6 @@ import (
 
 var intentIDShape = pattern(`^j-[0-9a-z]{26}$`)
 
-var joinShape = func() *contract.Shape {
-	shape := versioned(
-		required("conversation_ref", pattern(`^[A-Za-z0-9._:-]{1,128}$`)),
-		required("bearer_sha256", shaShape),
-		contract.Member{Name: "project", Shape: slugShape},
-		contract.Member{Name: "role", Shape: slugShape},
-		contract.Member{Name: "launch_id", Shape: pattern(`^l-[0-9a-z]{26}$`)},
-		contract.Member{Name: "launch_proof", Shape: pattern(`^[A-Za-z0-9_-]{43}$`)},
-		contract.Member{Name: "from_intent", Shape: intentIDShape},
-	)
-	shape.Check = func(obj *contract.Object) *contract.Refusal {
-		if obj.Has("launch_id") {
-			return nil
-		}
-		var missing string
-		switch {
-		case obj.Has("launch_proof"):
-			missing = "launch_id"
-		case obj.Has("project") && !obj.Has("role"):
-			missing = "role"
-		case obj.Has("role") && !obj.Has("project"):
-			missing = "project"
-		default:
-			return nil
-		}
-		return contract.Refuse(contract.CodeRequestInvalid).WithData(map[string]any{
-			"pointer": obj.Pointer(missing), "reason": "missing",
-		})
-	}
-	return shape
-}()
-
 type joinBody struct {
 	ConversationRef string `json:"conversation_ref"`
 	BearerSHA256    string `json:"bearer_sha256"`

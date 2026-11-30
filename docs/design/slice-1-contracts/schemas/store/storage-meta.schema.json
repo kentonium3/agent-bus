@@ -55,7 +55,7 @@
       "additionalProperties": false
     },
     "format_version": {
-      "const": 1
+      "const": 2
     },
     "hat": {
       "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"

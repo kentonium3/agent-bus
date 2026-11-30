@@ -1,0 +1,2147 @@
+{
+  "schema_version": 1,
+  "suite": "session-offer",
+  "title": "Roster selection, offers and cancellation",
+  "surface": "http",
+  "setup": "team",
+  "vectors": [
+    {
+      "id": "session-offer-lead",
+      "title": "A live lead offers the intent selected from its own roster",
+      "cites": [
+        "FR-004",
+        "N2-4"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "worker3",
+            "method": "POST",
+            "path": "/v1/identity/register",
+            "auth": {
+              "bearer": "reg.bearer"
+            },
+            "idempotency_key": "example-key-auto-0199",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "000000000000000000000000000000000000000000000000000000000000002a",
+              "machine": "example-machine-worker3",
+              "provider": "claude_code",
+              "model": "example-model",
+              "capabilities_declared": []
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.register.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker3.base_bearer"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.identity.register.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.register",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "agent": {
+                  "id": "a-example0000000000000000043",
+                  "machine": "example-machine-worker3",
+                  "provider": "claude_code",
+                  "model": "example-model",
+                  "capabilities_declared": [],
+                  "registered_at": "2000-01-01T00:00:00.000Z"
+                },
+                "base": {
+                  "id": "c-example0000000000000000044",
+                  "audience": {
+                    "origin": "https://bus.example.test:8443",
+                    "hat": "example-hat"
+                  }
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/agent/registered_at"
+            ],
+            "bind": {
+              "/data/agent/id": "worker3.agent",
+              "/data/base/id": "worker3.base"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker3",
+            "method": "POST",
+            "path": "/v1/session/join",
+            "auth": {
+              "bearer": "worker3.base_bearer"
+            },
+            "idempotency_key": "example-offer-waiting",
+            "body": {
+              "schema_version": 1,
+              "conversation_ref": "example-conv-worker33",
+              "bearer_sha256": "000000000000000000000000000000000000000000000000000000000000002e"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker3.session_bearer"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000047",
+                  "state": "available",
+                  "scope": null,
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Join example-project as worker",
+                    "command": "agent-bus session join --project example-project --role worker",
+                    "approver": "agent"
+                  },
+                  {
+                    "number": 2,
+                    "label": "Wait to be assigned",
+                    "command": null,
+                    "approver": "agent"
+                  }
+                ],
+                "policy": null,
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "bind": {
+              "/data/intent/id": "worker3.intent"
+            },
+            "templates": {
+              "/data/choices/0/command": "agent-bus session join --conversation example-conv-worker33 --project example-project --role worker --from-intent {worker3.intent}"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "GET",
+            "path": "/v1/project/roster",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "role": "worker"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.project.roster.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.project.roster.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "project.roster",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "observed_at": "2000-01-01T00:00:00.000Z",
+                "revision": 1,
+                "role": "worker",
+                "eligible": [
+                  {
+                    "session": "s-example0000000000000000023",
+                    "agent": {
+                      "id": "a-example0000000000000000008",
+                      "machine": "example-machine-worker",
+                      "provider": "claude_code",
+                      "model": "example-model",
+                      "capabilities_declared": [],
+                      "registered_at": "2000-01-01T00:00:00.000Z"
+                    },
+                    "state": "idle",
+                    "lease_deadline": "2000-01-01T00:00:00.000Z",
+                    "open_work": 0,
+                    "capacity_available": 2,
+                    "idle_since": "2000-01-01T00:00:00.000Z",
+                    "readiness": {
+                      "value": "ready",
+                      "observed_at": "2000-01-01T00:00:00.000Z",
+                      "received_at": "2000-01-01T00:00:00.000Z",
+                      "fresh": true
+                    },
+                    "seat": null
+                  }
+                ],
+                "excluded": [],
+                "available": [
+                  {
+                    "agent": {
+                      "id": "a-example0000000000000000043",
+                      "machine": "example-machine-worker3",
+                      "provider": "claude_code",
+                      "model": "example-model",
+                      "capabilities_declared": [],
+                      "registered_at": "2000-01-01T00:00:00.000Z"
+                    },
+                    "waiting_since": "2000-01-01T00:00:00.000Z",
+                    "selection": "example-selection"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
+              }
+            },
+            "ignore": [
+              "/data/observed_at",
+              "/data/revision",
+              "/data/eligible/0/agent/registered_at",
+              "/data/eligible/0/lease_deadline",
+              "/data/eligible/0/idle_since",
+              "/data/eligible/0/readiness/observed_at",
+              "/data/eligible/0/readiness/received_at",
+              "/data/available/0/agent/registered_at",
+              "/data/available/0/waiting_since"
+            ],
+            "vars": {
+              "/data/eligible/0/session": "worker.session",
+              "/data/eligible/0/agent/id": "worker.agent",
+              "/data/available/0/agent/id": "worker3.agent"
+            },
+            "bind": {
+              "/data/available/0/selection": "worker3.selection"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/session/offer",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-offer-worker",
+            "body": {
+              "schema_version": 1,
+              "selection": "example-selection",
+              "project": "example-project",
+              "role": "worker"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.offer.request:1",
+          "subst": {
+            "/http/body/selection": "worker3.selection"
+          },
+          "expect": {
+            "status": 403,
+            "schema": "urn:agent-bus:contract:op.session.offer.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.offer",
+              "status": "refused",
+              "code": "forbidden",
+              "message": "The credential does not allow this action on this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator or lead for the capability in data.capability.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/session/offer",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-offer-lead",
+            "body": {
+              "schema_version": 1,
+              "selection": "example-selection",
+              "project": "example-project",
+              "role": "worker"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.offer.request:1",
+          "subst": {
+            "/http/body/selection": "worker3.selection"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.offer.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.offer",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000022",
+                  "state": "offered",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "worker"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Accept the offer",
+                    "command": "agent-bus session join --conversation example-conv-worker3 --from-intent j-example0000000000000000022 --choice accept_offer",
+                    "approver": "agent"
+                  },
+                  {
+                    "number": 2,
+                    "label": "Decline the offer",
+                    "command": "agent-bus session join --conversation example-conv-worker3 --from-intent j-example0000000000000000022 --choice decline_offer",
+                    "approver": "agent"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/intent/id": "worker3.intent"
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "templates": {
+              "/data/choices/0/command": "agent-bus session join --conversation example-conv-worker3 --from-intent {worker3.intent} --choice accept_offer",
+              "/data/choices/1/command": "agent-bus session join --conversation example-conv-worker3 --from-intent {worker3.intent} --choice decline_offer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker3",
+            "method": "POST",
+            "path": "/v1/session/join",
+            "auth": {
+              "bearer": "worker3.base_bearer"
+            },
+            "idempotency_key": "example-accept-offer",
+            "body": {
+              "schema_version": 1,
+              "conversation_ref": "example-conv-worker3",
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "project": "example-project",
+              "role": "worker",
+              "workspace_ref": "example-workspace",
+              "choice": "accept_offer",
+              "from_intent": "j-example0000000000000000022"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker3.session_bearer",
+            "/http/body/from_intent": "worker3.intent"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000022",
+                  "state": "choosing_workspace",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "worker"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Map this clone",
+                    "command": "agent-bus project configure --project example-project --approve-workspace j-example0000000000000000022",
+                    "approver": "operator"
+                  },
+                  {
+                    "number": 2,
+                    "label": "Use the approved clone",
+                    "command": "agent-bus session join --conversation example-conv-worker3 --project example-project --role worker",
+                    "approver": "agent"
+                  },
+                  {
+                    "number": 3,
+                    "label": "Cancel",
+                    "command": "agent-bus session cancel --intent j-example0000000000000000022",
+                    "approver": "agent"
+                  }
+                ],
+                "policy": null,
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "bind": {
+              "/data/intent/id": "worker3.workspace.intent"
+            },
+            "templates": {
+              "/data/choices/0/command": "agent-bus project configure --project example-project --approve-workspace {worker3.workspace.intent}",
+              "/data/choices/2/command": "agent-bus session cancel --intent {worker3.workspace.intent}"
+            }
+          }
+        }
+      ],
+      "ci": true
+    },
+    {
+      "id": "session-offer-operator",
+      "title": "Operator offers and the waiting agent declines",
+      "cites": [
+        "FR-004",
+        "FR-004a"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "worker3",
+            "method": "POST",
+            "path": "/v1/identity/register",
+            "auth": {
+              "bearer": "reg.bearer"
+            },
+            "idempotency_key": "example-key-auto-0199",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "000000000000000000000000000000000000000000000000000000000000002a",
+              "machine": "example-machine-worker3",
+              "provider": "claude_code",
+              "model": "example-model",
+              "capabilities_declared": []
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.register.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker3.base_bearer"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.identity.register.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.register",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "agent": {
+                  "id": "a-example0000000000000000043",
+                  "machine": "example-machine-worker3",
+                  "provider": "claude_code",
+                  "model": "example-model",
+                  "capabilities_declared": [],
+                  "registered_at": "2000-01-01T00:00:00.000Z"
+                },
+                "base": {
+                  "id": "c-example0000000000000000044",
+                  "audience": {
+                    "origin": "https://bus.example.test:8443",
+                    "hat": "example-hat"
+                  }
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/agent/registered_at"
+            ],
+            "bind": {
+              "/data/agent/id": "worker3.agent",
+              "/data/base/id": "worker3.base"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker3",
+            "method": "POST",
+            "path": "/v1/session/join",
+            "auth": {
+              "bearer": "worker3.base_bearer"
+            },
+            "idempotency_key": "example-offer-waiting",
+            "body": {
+              "schema_version": 1,
+              "conversation_ref": "example-conv-worker33",
+              "bearer_sha256": "000000000000000000000000000000000000000000000000000000000000002e"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker3.session_bearer"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000047",
+                  "state": "available",
+                  "scope": null,
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Join example-project as worker",
+                    "command": "agent-bus session join --project example-project --role worker",
+                    "approver": "agent"
+                  },
+                  {
+                    "number": 2,
+                    "label": "Wait to be assigned",
+                    "command": null,
+                    "approver": "agent"
+                  }
+                ],
+                "policy": null,
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "bind": {
+              "/data/intent/id": "worker3.intent"
+            },
+            "templates": {
+              "/data/choices/0/command": "agent-bus session join --conversation example-conv-worker33 --project example-project --role worker --from-intent {worker3.intent}"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "GET",
+            "path": "/v1/project/roster",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "role": "worker"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.project.roster.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.project.roster.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "project.roster",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "observed_at": "2000-01-01T00:00:00.000Z",
+                "revision": 1,
+                "role": "worker",
+                "eligible": [
+                  {
+                    "session": "s-example0000000000000000023",
+                    "agent": {
+                      "id": "a-example0000000000000000008",
+                      "machine": "example-machine-worker",
+                      "provider": "claude_code",
+                      "model": "example-model",
+                      "capabilities_declared": [],
+                      "registered_at": "2000-01-01T00:00:00.000Z"
+                    },
+                    "state": "idle",
+                    "lease_deadline": "2000-01-01T00:00:00.000Z",
+                    "open_work": 0,
+                    "capacity_available": 2,
+                    "idle_since": "2000-01-01T00:00:00.000Z",
+                    "readiness": {
+                      "value": "ready",
+                      "observed_at": "2000-01-01T00:00:00.000Z",
+                      "received_at": "2000-01-01T00:00:00.000Z",
+                      "fresh": true
+                    },
+                    "seat": null
+                  }
+                ],
+                "excluded": [],
+                "available": [
+                  {
+                    "agent": {
+                      "id": "a-example0000000000000000043",
+                      "machine": "example-machine-worker3",
+                      "provider": "claude_code",
+                      "model": "example-model",
+                      "capabilities_declared": [],
+                      "registered_at": "2000-01-01T00:00:00.000Z"
+                    },
+                    "waiting_since": "2000-01-01T00:00:00.000Z",
+                    "selection": "example-selection"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
+              }
+            },
+            "ignore": [
+              "/data/observed_at",
+              "/data/revision",
+              "/data/eligible/0/agent/registered_at",
+              "/data/eligible/0/lease_deadline",
+              "/data/eligible/0/idle_since",
+              "/data/eligible/0/readiness/observed_at",
+              "/data/eligible/0/readiness/received_at",
+              "/data/available/0/agent/registered_at",
+              "/data/available/0/waiting_since"
+            ],
+            "vars": {
+              "/data/eligible/0/session": "worker.session",
+              "/data/eligible/0/agent/id": "worker.agent",
+              "/data/available/0/agent/id": "worker3.agent"
+            },
+            "bind": {
+              "/data/available/0/selection": "worker3.selection"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/session/offer",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-offer-operator",
+            "body": {
+              "schema_version": 1,
+              "selection": "example-selection",
+              "project": "example-project",
+              "role": "worker"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.offer.request:1",
+          "subst": {
+            "/http/body/selection": "worker3.selection"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.offer.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.offer",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000022",
+                  "state": "offered",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "worker"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Accept the offer",
+                    "command": "agent-bus session join --conversation example-conv-worker3 --from-intent j-example0000000000000000022 --choice accept_offer",
+                    "approver": "agent"
+                  },
+                  {
+                    "number": 2,
+                    "label": "Decline the offer",
+                    "command": "agent-bus session join --conversation example-conv-worker3 --from-intent j-example0000000000000000022 --choice decline_offer",
+                    "approver": "agent"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/intent/id": "worker3.intent"
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "templates": {
+              "/data/choices/0/command": "agent-bus session join --conversation example-conv-worker3 --from-intent {worker3.intent} --choice accept_offer",
+              "/data/choices/1/command": "agent-bus session join --conversation example-conv-worker3 --from-intent {worker3.intent} --choice decline_offer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker3",
+            "method": "POST",
+            "path": "/v1/session/join",
+            "auth": {
+              "bearer": "worker3.base_bearer"
+            },
+            "idempotency_key": "example-decline-offer",
+            "body": {
+              "schema_version": 1,
+              "conversation_ref": "example-conv-worker33",
+              "bearer_sha256": "000000000000000000000000000000000000000000000000000000000000002e",
+              "from_intent": "j-example0000000000000000022",
+              "choice": "decline_offer"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker3.session_bearer",
+            "/http/body/from_intent": "worker3.intent"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000047",
+                  "state": "available",
+                  "scope": null,
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Join example-project as worker",
+                    "command": "agent-bus session join --project example-project --role worker",
+                    "approver": "agent"
+                  },
+                  {
+                    "number": 2,
+                    "label": "Wait to be assigned",
+                    "command": null,
+                    "approver": "agent"
+                  }
+                ],
+                "policy": null,
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "templates": {
+              "/data/choices/0/command": "agent-bus session join --conversation example-conv-worker33 --project example-project --role worker --from-intent {worker3.intent}"
+            },
+            "vars": {
+              "/data/intent/id": "worker3.intent"
+            }
+          }
+        }
+      ],
+      "ci": true
+    },
+    {
+      "id": "session-cancel-available",
+      "title": "Cancel an available intent",
+      "cites": [
+        "FR-005"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "worker3",
+            "method": "POST",
+            "path": "/v1/identity/register",
+            "auth": {
+              "bearer": "reg.bearer"
+            },
+            "idempotency_key": "example-key-auto-0199",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "000000000000000000000000000000000000000000000000000000000000002a",
+              "machine": "example-machine-worker3",
+              "provider": "claude_code",
+              "model": "example-model",
+              "capabilities_declared": []
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.register.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker3.base_bearer"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.identity.register.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.register",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "agent": {
+                  "id": "a-example0000000000000000043",
+                  "machine": "example-machine-worker3",
+                  "provider": "claude_code",
+                  "model": "example-model",
+                  "capabilities_declared": [],
+                  "registered_at": "2000-01-01T00:00:00.000Z"
+                },
+                "base": {
+                  "id": "c-example0000000000000000044",
+                  "audience": {
+                    "origin": "https://bus.example.test:8443",
+                    "hat": "example-hat"
+                  }
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/agent/registered_at"
+            ],
+            "bind": {
+              "/data/agent/id": "worker3.agent",
+              "/data/base/id": "worker3.base"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker3",
+            "method": "POST",
+            "path": "/v1/session/join",
+            "auth": {
+              "bearer": "worker3.base_bearer"
+            },
+            "idempotency_key": "example-offer-waiting",
+            "body": {
+              "schema_version": 1,
+              "conversation_ref": "example-conv-worker33",
+              "bearer_sha256": "000000000000000000000000000000000000000000000000000000000000002e"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker3.session_bearer"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000047",
+                  "state": "available",
+                  "scope": null,
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Join example-project as worker",
+                    "command": "agent-bus session join --project example-project --role worker",
+                    "approver": "agent"
+                  },
+                  {
+                    "number": 2,
+                    "label": "Wait to be assigned",
+                    "command": null,
+                    "approver": "agent"
+                  }
+                ],
+                "policy": null,
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "bind": {
+              "/data/intent/id": "worker3.intent"
+            },
+            "templates": {
+              "/data/choices/0/command": "agent-bus session join --conversation example-conv-worker33 --project example-project --role worker --from-intent {worker3.intent}"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker3",
+            "method": "POST",
+            "path": "/v1/session/cancel",
+            "auth": {
+              "bearer": "worker3.base_bearer"
+            },
+            "idempotency_key": "example-cancel-worker3",
+            "body": {
+              "schema_version": 1,
+              "intent": "j-example0000000000000000022"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.cancel.request:1",
+          "subst": {
+            "/http/body/intent": "worker3.intent"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.cancel.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.cancel",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000022",
+                  "state": "cancelled",
+                  "scope": null,
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/intent/id": "worker3.intent"
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ]
+          }
+        }
+      ],
+      "ci": true
+    },
+    {
+      "id": "session-cancel-offered",
+      "title": "Cancel an offered intent",
+      "cites": [
+        "FR-005"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "worker3",
+            "method": "POST",
+            "path": "/v1/identity/register",
+            "auth": {
+              "bearer": "reg.bearer"
+            },
+            "idempotency_key": "example-key-auto-0199",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "000000000000000000000000000000000000000000000000000000000000002a",
+              "machine": "example-machine-worker3",
+              "provider": "claude_code",
+              "model": "example-model",
+              "capabilities_declared": []
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.register.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker3.base_bearer"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.identity.register.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.register",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "agent": {
+                  "id": "a-example0000000000000000043",
+                  "machine": "example-machine-worker3",
+                  "provider": "claude_code",
+                  "model": "example-model",
+                  "capabilities_declared": [],
+                  "registered_at": "2000-01-01T00:00:00.000Z"
+                },
+                "base": {
+                  "id": "c-example0000000000000000044",
+                  "audience": {
+                    "origin": "https://bus.example.test:8443",
+                    "hat": "example-hat"
+                  }
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/agent/registered_at"
+            ],
+            "bind": {
+              "/data/agent/id": "worker3.agent",
+              "/data/base/id": "worker3.base"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker3",
+            "method": "POST",
+            "path": "/v1/session/join",
+            "auth": {
+              "bearer": "worker3.base_bearer"
+            },
+            "idempotency_key": "example-offer-waiting",
+            "body": {
+              "schema_version": 1,
+              "conversation_ref": "example-conv-worker33",
+              "bearer_sha256": "000000000000000000000000000000000000000000000000000000000000002e"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker3.session_bearer"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000047",
+                  "state": "available",
+                  "scope": null,
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Join example-project as worker",
+                    "command": "agent-bus session join --project example-project --role worker",
+                    "approver": "agent"
+                  },
+                  {
+                    "number": 2,
+                    "label": "Wait to be assigned",
+                    "command": null,
+                    "approver": "agent"
+                  }
+                ],
+                "policy": null,
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "bind": {
+              "/data/intent/id": "worker3.intent"
+            },
+            "templates": {
+              "/data/choices/0/command": "agent-bus session join --conversation example-conv-worker33 --project example-project --role worker --from-intent {worker3.intent}"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "GET",
+            "path": "/v1/project/roster",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "role": "worker"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.project.roster.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.project.roster.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "project.roster",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "observed_at": "2000-01-01T00:00:00.000Z",
+                "revision": 1,
+                "role": "worker",
+                "eligible": [
+                  {
+                    "session": "s-example0000000000000000023",
+                    "agent": {
+                      "id": "a-example0000000000000000008",
+                      "machine": "example-machine-worker",
+                      "provider": "claude_code",
+                      "model": "example-model",
+                      "capabilities_declared": [],
+                      "registered_at": "2000-01-01T00:00:00.000Z"
+                    },
+                    "state": "idle",
+                    "lease_deadline": "2000-01-01T00:00:00.000Z",
+                    "open_work": 0,
+                    "capacity_available": 2,
+                    "idle_since": "2000-01-01T00:00:00.000Z",
+                    "readiness": {
+                      "value": "ready",
+                      "observed_at": "2000-01-01T00:00:00.000Z",
+                      "received_at": "2000-01-01T00:00:00.000Z",
+                      "fresh": true
+                    },
+                    "seat": null
+                  }
+                ],
+                "excluded": [],
+                "available": [
+                  {
+                    "agent": {
+                      "id": "a-example0000000000000000043",
+                      "machine": "example-machine-worker3",
+                      "provider": "claude_code",
+                      "model": "example-model",
+                      "capabilities_declared": [],
+                      "registered_at": "2000-01-01T00:00:00.000Z"
+                    },
+                    "waiting_since": "2000-01-01T00:00:00.000Z",
+                    "selection": "example-selection"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
+              }
+            },
+            "ignore": [
+              "/data/observed_at",
+              "/data/revision",
+              "/data/eligible/0/agent/registered_at",
+              "/data/eligible/0/lease_deadline",
+              "/data/eligible/0/idle_since",
+              "/data/eligible/0/readiness/observed_at",
+              "/data/eligible/0/readiness/received_at",
+              "/data/available/0/agent/registered_at",
+              "/data/available/0/waiting_since"
+            ],
+            "vars": {
+              "/data/eligible/0/session": "worker.session",
+              "/data/eligible/0/agent/id": "worker.agent",
+              "/data/available/0/agent/id": "worker3.agent"
+            },
+            "bind": {
+              "/data/available/0/selection": "worker3.selection"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/session/offer",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-offer-lead",
+            "body": {
+              "schema_version": 1,
+              "selection": "example-selection",
+              "project": "example-project",
+              "role": "worker"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.offer.request:1",
+          "subst": {
+            "/http/body/selection": "worker3.selection"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.offer.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.offer",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000022",
+                  "state": "offered",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "worker"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Accept the offer",
+                    "command": "agent-bus session join --conversation example-conv-worker3 --from-intent j-example0000000000000000022 --choice accept_offer",
+                    "approver": "agent"
+                  },
+                  {
+                    "number": 2,
+                    "label": "Decline the offer",
+                    "command": "agent-bus session join --conversation example-conv-worker3 --from-intent j-example0000000000000000022 --choice decline_offer",
+                    "approver": "agent"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/intent/id": "worker3.intent"
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "templates": {
+              "/data/choices/0/command": "agent-bus session join --conversation example-conv-worker3 --from-intent {worker3.intent} --choice accept_offer",
+              "/data/choices/1/command": "agent-bus session join --conversation example-conv-worker3 --from-intent {worker3.intent} --choice decline_offer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker3",
+            "method": "POST",
+            "path": "/v1/session/cancel",
+            "auth": {
+              "bearer": "worker3.base_bearer"
+            },
+            "idempotency_key": "example-cancel-worker3",
+            "body": {
+              "schema_version": 1,
+              "intent": "j-example0000000000000000022"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.cancel.request:1",
+          "subst": {
+            "/http/body/intent": "worker3.intent"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.cancel.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.cancel",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000022",
+                  "state": "cancelled",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "worker"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/intent/id": "worker3.intent"
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ]
+          }
+        }
+      ],
+      "ci": true
+    },
+    {
+      "id": "session-cancel-workspace",
+      "title": "Cancel a choosing_workspace intent",
+      "cites": [
+        "FR-005"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/session/join",
+            "auth": {
+              "bearer": "worker.base_bearer"
+            },
+            "idempotency_key": "example-workspace-first",
+            "body": {
+              "schema_version": 1,
+              "conversation_ref": "example-conv-worker",
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "project": "example-project",
+              "role": "worker",
+              "workspace_ref": "example-workspace"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker.session_bearer"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000022",
+                  "state": "choosing_workspace",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "worker"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Map this clone",
+                    "command": "agent-bus project configure --project example-project --approve-workspace j-example0000000000000000022",
+                    "approver": "operator"
+                  },
+                  {
+                    "number": 2,
+                    "label": "Use the approved clone",
+                    "command": "agent-bus session join --conversation example-conv-worker --project example-project --role worker",
+                    "approver": "agent"
+                  },
+                  {
+                    "number": 3,
+                    "label": "Cancel",
+                    "command": "agent-bus session cancel --intent j-example0000000000000000022",
+                    "approver": "agent"
+                  }
+                ],
+                "policy": null,
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "bind": {
+              "/data/intent/id": "worker.workspace.intent"
+            },
+            "templates": {
+              "/data/choices/0/command": "agent-bus project configure --project example-project --approve-workspace {worker.workspace.intent}",
+              "/data/choices/2/command": "agent-bus session cancel --intent {worker.workspace.intent}"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/session/cancel",
+            "auth": {
+              "bearer": "worker.base_bearer"
+            },
+            "idempotency_key": "example-cancel-worker",
+            "body": {
+              "schema_version": 1,
+              "intent": "j-example0000000000000000022"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.cancel.request:1",
+          "subst": {
+            "/http/body/intent": "worker.workspace.intent"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.cancel.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.cancel",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000022",
+                  "state": "cancelled",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "worker"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/intent/id": "worker.workspace.intent"
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ]
+          }
+        }
+      ],
+      "ci": true,
+      "setup": "project"
+    },
+    {
+      "id": "session-offer-guards",
+      "title": "Unknown selection is refused and an offered intent cannot be offered again",
+      "cites": [
+        "FR-004"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/session/offer",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-offer-lead",
+            "body": {
+              "schema_version": 1,
+              "selection": "example-unresolved-selection",
+              "project": "example-project",
+              "role": "worker"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.offer.request:1",
+          "expect": {
+            "status": 404,
+            "schema": "urn:agent-bus:contract:op.session.offer.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.offer",
+              "status": "refused",
+              "code": "not_found",
+              "message": "The named object does not exist in the scope examined.",
+              "data": null,
+              "next_step": {
+                "text": "List the scope with the matching read command and check the id.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker3",
+            "method": "POST",
+            "path": "/v1/identity/register",
+            "auth": {
+              "bearer": "reg.bearer"
+            },
+            "idempotency_key": "example-key-auto-0199",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "000000000000000000000000000000000000000000000000000000000000002a",
+              "machine": "example-machine-worker3",
+              "provider": "claude_code",
+              "model": "example-model",
+              "capabilities_declared": []
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.register.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker3.base_bearer"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.identity.register.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.register",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "agent": {
+                  "id": "a-example0000000000000000043",
+                  "machine": "example-machine-worker3",
+                  "provider": "claude_code",
+                  "model": "example-model",
+                  "capabilities_declared": [],
+                  "registered_at": "2000-01-01T00:00:00.000Z"
+                },
+                "base": {
+                  "id": "c-example0000000000000000044",
+                  "audience": {
+                    "origin": "https://bus.example.test:8443",
+                    "hat": "example-hat"
+                  }
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/agent/registered_at"
+            ],
+            "bind": {
+              "/data/agent/id": "worker3.agent",
+              "/data/base/id": "worker3.base"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker3",
+            "method": "POST",
+            "path": "/v1/session/join",
+            "auth": {
+              "bearer": "worker3.base_bearer"
+            },
+            "idempotency_key": "example-offer-waiting",
+            "body": {
+              "schema_version": 1,
+              "conversation_ref": "example-conv-worker33",
+              "bearer_sha256": "000000000000000000000000000000000000000000000000000000000000002e"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker3.session_bearer"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000047",
+                  "state": "available",
+                  "scope": null,
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Join example-project as worker",
+                    "command": "agent-bus session join --project example-project --role worker",
+                    "approver": "agent"
+                  },
+                  {
+                    "number": 2,
+                    "label": "Wait to be assigned",
+                    "command": null,
+                    "approver": "agent"
+                  }
+                ],
+                "policy": null,
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "bind": {
+              "/data/intent/id": "worker3.intent"
+            },
+            "templates": {
+              "/data/choices/0/command": "agent-bus session join --conversation example-conv-worker33 --project example-project --role worker --from-intent {worker3.intent}"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "GET",
+            "path": "/v1/project/roster",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "role": "worker"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.project.roster.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.project.roster.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "project.roster",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "observed_at": "2000-01-01T00:00:00.000Z",
+                "revision": 1,
+                "role": "worker",
+                "eligible": [
+                  {
+                    "session": "s-example0000000000000000023",
+                    "agent": {
+                      "id": "a-example0000000000000000008",
+                      "machine": "example-machine-worker",
+                      "provider": "claude_code",
+                      "model": "example-model",
+                      "capabilities_declared": [],
+                      "registered_at": "2000-01-01T00:00:00.000Z"
+                    },
+                    "state": "idle",
+                    "lease_deadline": "2000-01-01T00:00:00.000Z",
+                    "open_work": 0,
+                    "capacity_available": 2,
+                    "idle_since": "2000-01-01T00:00:00.000Z",
+                    "readiness": {
+                      "value": "ready",
+                      "observed_at": "2000-01-01T00:00:00.000Z",
+                      "received_at": "2000-01-01T00:00:00.000Z",
+                      "fresh": true
+                    },
+                    "seat": null
+                  }
+                ],
+                "excluded": [],
+                "available": [
+                  {
+                    "agent": {
+                      "id": "a-example0000000000000000043",
+                      "machine": "example-machine-worker3",
+                      "provider": "claude_code",
+                      "model": "example-model",
+                      "capabilities_declared": [],
+                      "registered_at": "2000-01-01T00:00:00.000Z"
+                    },
+                    "waiting_since": "2000-01-01T00:00:00.000Z",
+                    "selection": "example-selection"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
+              }
+            },
+            "ignore": [
+              "/data/observed_at",
+              "/data/revision",
+              "/data/eligible/0/agent/registered_at",
+              "/data/eligible/0/lease_deadline",
+              "/data/eligible/0/idle_since",
+              "/data/eligible/0/readiness/observed_at",
+              "/data/eligible/0/readiness/received_at",
+              "/data/available/0/agent/registered_at",
+              "/data/available/0/waiting_since"
+            ],
+            "vars": {
+              "/data/eligible/0/session": "worker.session",
+              "/data/eligible/0/agent/id": "worker.agent",
+              "/data/available/0/agent/id": "worker3.agent"
+            },
+            "bind": {
+              "/data/available/0/selection": "worker3.selection"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/session/offer",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-offer-lead",
+            "body": {
+              "schema_version": 1,
+              "selection": "example-selection",
+              "project": "example-project",
+              "role": "worker"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.offer.request:1",
+          "subst": {
+            "/http/body/selection": "worker3.selection"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.offer.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.offer",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000022",
+                  "state": "offered",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "worker"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Accept the offer",
+                    "command": "agent-bus session join --conversation example-conv-worker3 --from-intent j-example0000000000000000022 --choice accept_offer",
+                    "approver": "agent"
+                  },
+                  {
+                    "number": 2,
+                    "label": "Decline the offer",
+                    "command": "agent-bus session join --conversation example-conv-worker3 --from-intent j-example0000000000000000022 --choice decline_offer",
+                    "approver": "agent"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/intent/id": "worker3.intent"
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "templates": {
+              "/data/choices/0/command": "agent-bus session join --conversation example-conv-worker3 --from-intent {worker3.intent} --choice accept_offer",
+              "/data/choices/1/command": "agent-bus session join --conversation example-conv-worker3 --from-intent {worker3.intent} --choice decline_offer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/session/offer",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-offer-again",
+            "body": {
+              "schema_version": 1,
+              "selection": "example-selection",
+              "project": "example-project",
+              "role": "worker"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.offer.request:1",
+          "subst": {
+            "/http/body/selection": "worker3.selection"
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.session.offer.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.offer",
+              "status": "refused",
+              "code": "state_conflict",
+              "message": "The object's current state does not allow this change.",
+              "data": null,
+              "next_step": {
+                "text": "Read the current state, decide, and send a new request.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ],
+      "ci": true
+    },
+    {
+      "id": "session-cancel-guards",
+      "title": "Unknown and terminal intents cannot be cancelled",
+      "cites": [
+        "FR-005"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "worker3",
+            "method": "POST",
+            "path": "/v1/identity/register",
+            "auth": {
+              "bearer": "reg.bearer"
+            },
+            "idempotency_key": "example-key-auto-0199",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "000000000000000000000000000000000000000000000000000000000000002a",
+              "machine": "example-machine-worker3",
+              "provider": "claude_code",
+              "model": "example-model",
+              "capabilities_declared": []
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.register.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker3.base_bearer"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.identity.register.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.register",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "agent": {
+                  "id": "a-example0000000000000000043",
+                  "machine": "example-machine-worker3",
+                  "provider": "claude_code",
+                  "model": "example-model",
+                  "capabilities_declared": [],
+                  "registered_at": "2000-01-01T00:00:00.000Z"
+                },
+                "base": {
+                  "id": "c-example0000000000000000044",
+                  "audience": {
+                    "origin": "https://bus.example.test:8443",
+                    "hat": "example-hat"
+                  }
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/agent/registered_at"
+            ],
+            "bind": {
+              "/data/agent/id": "worker3.agent",
+              "/data/base/id": "worker3.base"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker3",
+            "method": "POST",
+            "path": "/v1/session/join",
+            "auth": {
+              "bearer": "worker3.base_bearer"
+            },
+            "idempotency_key": "example-offer-waiting",
+            "body": {
+              "schema_version": 1,
+              "conversation_ref": "example-conv-worker33",
+              "bearer_sha256": "000000000000000000000000000000000000000000000000000000000000002e"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker3.session_bearer"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000047",
+                  "state": "available",
+                  "scope": null,
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Join example-project as worker",
+                    "command": "agent-bus session join --project example-project --role worker",
+                    "approver": "agent"
+                  },
+                  {
+                    "number": 2,
+                    "label": "Wait to be assigned",
+                    "command": null,
+                    "approver": "agent"
+                  }
+                ],
+                "policy": null,
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "bind": {
+              "/data/intent/id": "worker3.intent"
+            },
+            "templates": {
+              "/data/choices/0/command": "agent-bus session join --conversation example-conv-worker33 --project example-project --role worker --from-intent {worker3.intent}"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker3",
+            "method": "POST",
+            "path": "/v1/session/cancel",
+            "auth": {
+              "bearer": "worker3.base_bearer"
+            },
+            "idempotency_key": "example-cancel-worker3",
+            "body": {
+              "schema_version": 1,
+              "intent": "j-example0000000000000000022"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.cancel.request:1",
+          "expect": {
+            "status": 404,
+            "schema": "urn:agent-bus:contract:op.session.cancel.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.cancel",
+              "status": "refused",
+              "code": "not_found",
+              "message": "The named object does not exist in the scope examined.",
+              "data": null,
+              "next_step": {
+                "text": "List the scope with the matching read command and check the id.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker3",
+            "method": "POST",
+            "path": "/v1/session/cancel",
+            "auth": {
+              "bearer": "worker3.base_bearer"
+            },
+            "idempotency_key": "example-cancel-worker3",
+            "body": {
+              "schema_version": 1,
+              "intent": "j-example0000000000000000022"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.cancel.request:1",
+          "subst": {
+            "/http/body/intent": "worker3.intent"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.cancel.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.cancel",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000022",
+                  "state": "cancelled",
+                  "scope": null,
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/intent/id": "worker3.intent"
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ]
+          }
+        },
+        {
+          "http": {
+            "actor": "worker3",
+            "method": "POST",
+            "path": "/v1/session/cancel",
+            "auth": {
+              "bearer": "worker3.base_bearer"
+            },
+            "idempotency_key": "example-cancel-again",
+            "body": {
+              "schema_version": 1,
+              "intent": "j-example0000000000000000022"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.cancel.request:1",
+          "subst": {
+            "/http/body/intent": "worker3.intent"
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.session.cancel.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.cancel",
+              "status": "refused",
+              "code": "state_conflict",
+              "message": "The object's current state does not allow this change.",
+              "data": null,
+              "next_step": {
+                "text": "Read the current state, decide, and send a new request.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ],
+      "ci": true
+    }
+  ]
+}

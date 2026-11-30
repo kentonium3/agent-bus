@@ -16,7 +16,6 @@
             "ok",
             "approval_stale",
             "state_conflict",
-            "unsupported",
             "not_found",
             "forbidden",
             "request_invalid",

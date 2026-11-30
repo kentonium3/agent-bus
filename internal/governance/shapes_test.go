@@ -1,6 +1,8 @@
 package governance
 
 import (
+	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -30,11 +32,25 @@ func TestShapeConformance(t *testing.T) {
 		export := fixtureExport(t)
 		compiled := compile(t, export)
 		steps := []any{shapeExample(prefix+"input.governance-export:1", export)}
+		var exportV2 map[string]any
+		if err := json.Unmarshal(export, &exportV2); err != nil {
+			t.Fatal(err)
+		}
+		stamp := contract.FormatTime(sampleTime)
+		exception := map[string]any{"scope": "role:lead", "name": "example-rule", "valid_until": stamp,
+			"rule": map[string]string{"grant": "send", "effect": "deny"}}
+		exportV2["schema_version"] = 2
+		exportV2["exceptions"] = []any{exception}
+		exportV2["programs"] = []any{map[string]any{"program": "example-program", "directives": []string{"Example directive."}}}
+		steps = append(steps, shapeExample(prefix+"input.governance-export:2", exportV2))
+		shapes["input.governance-export:2"] = exportShape
 		fields := map[string]map[string]any{
-			"projects":  {"enabled": true},
-			"roles":     {"project": compiled.Project, "role": compiled.Roles[0]},
-			"policies":  {"project": compiled.Project, "project_digest": compiled.ProjectDigest, "roles": compiled.RoleDigests, "policy": export},
-			"approvals": {"kind": "intent", "bound_to": "j-" + strings.Repeat("0", 26), "approved_by": "c-" + strings.Repeat("0", 26), "approved_at": contract.FormatTime(sampleTime), "state": "approved"},
+			"projects":   {"enabled": true},
+			"roles":      {"project": compiled.Project, "role": compiled.Roles[0]},
+			"policies":   {"project": compiled.Project, "project_digest": compiled.ProjectDigest, "roles": compiled.RoleDigests, "policy": export},
+			"approvals":  {"kind": "intent", "bound_to": "j-" + strings.Repeat("0", 26), "approved_by": "c-" + strings.Repeat("0", 26), "approved_at": contract.FormatTime(sampleTime), "state": "approved"},
+			"programs":   {"projects": []string{compiled.Project}, "directives": []string{"Example directive."}, "digest": compiled.ProjectDigest},
+			"exceptions": maps.Clone(exception),
 		}
 		for _, family := range Families() {
 			name := strings.TrimPrefix(family.Name, "governance/")
@@ -53,6 +69,19 @@ func TestShapeConformance(t *testing.T) {
 				example["last_change"] = storage.Change{By: "command", Name: "project.configure"}
 			}
 			steps = append(steps, shapeExample(prefix+suffix, example))
+			switch name {
+			case "policies":
+				policyV2 := maps.Clone(example)
+				policyV2["policy"] = exportV2
+				steps = append(steps, shapeExample(prefix+suffix, policyV2))
+			case "approvals":
+				mapping := maps.Clone(example)
+				mapping["kind"] = "workspace_mapping"
+				mapping["base"] = "c-" + strings.Repeat("1", 26)
+				mapping["project"] = compiled.Project
+				mapping["workspace_ref"] = "example-workspace"
+				steps = append(steps, shapeExample(prefix+suffix, mapping))
+			}
 		}
 		useShapeExamples(t, steps)
 		for name, shape := range shapes {
