@@ -1,7 +1,7 @@
 {
-  "event_count": 50,
-  "last_event_id": "01M8MZ4YZN87EDK2TJE9HRGCC1",
-  "materialized_at": "2026-11-30T00:54:47.029542+00:00",
+  "event_count": 51,
+  "last_event_id": "01M8MZ507PMP6ABWAQYKAEHXPK",
+  "materialized_at": "2026-11-30T00:54:48.310078+00:00",
   "mission_number": "",
   "mission_slug": "slice-2-join-governance-01M8MKZH",
   "mission_type": "software-dev",
@@ -12,9 +12,9 @@
     "canceled": 0,
     "claimed": 0,
     "done": 0,
-    "for_review": 1,
+    "for_review": 0,
     "in_progress": 1,
-    "in_review": 1,
+    "in_review": 2,
     "planned": 2
   },
   "work_packages": {
@@ -147,23 +147,23 @@
       }
     },
     "WP05": {
-      "actor": "codex",
-      "agent": "codex:gpt-6.2-sol:implementer",
+      "actor": "claude",
+      "agent": "claude:sonnet:reviewer",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer",
-      "lane": "for_review",
-      "last_event_id": "01M8MZ0W14C6EFWB9FB08F0H98",
-      "last_transition_at": "2026-11-30T00:52:32.932889+00:00",
+      "lane": "in_review",
+      "last_event_id": "01M8MZ507PMP6ABWAQYKAEHXPK",
+      "last_transition_at": "2026-11-30T00:54:48.310078+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "Codex: T024-T028 committed (71dfe20..5e8ceea); governance 1120/1600; sanctioned shapes.go additions for program.configure/inspect/status; exceptions authoritative in policy record, family not written."
       ],
       "provider": "__resolved_provider_absent__",
-      "role": "implementer",
-      "shell_pid": 1938118,
-      "shell_pid_created_at": "1795999116.18",
+      "role": "reviewer",
+      "shell_pid": 2287767,
+      "shell_pid_created_at": "1796000086.16",
       "subtasks": {
         "T024": "done",
         "T025": "done",
