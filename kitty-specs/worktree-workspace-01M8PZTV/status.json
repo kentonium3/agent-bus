@@ -30,7 +30,8 @@
       "last_transition_at": "2026-11-30T20:21:47.555699+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Codex gpt-6.2-sol: main-worktree workspace derivation (join.go), tests asserting on-wire digest, cli gate 4,100, contract text + D33. d34250e. cli 4,056."
+        "Codex gpt-6.2-sol: main-worktree workspace derivation (join.go), tests asserting on-wire digest, cli gate 4,100, contract text + D33. d34250e. cli 4,056.",
+        "Review round 1 passed (claude:sonnet:reviewer, 2026-11-30). Diff d34250e vs each criterion: fallbacks return no error; only cwd/ancestor stat errors propagate; positive tests assert on-wire digest. Revert-test: with derivation disabled, TestJoinLinkedWorktreeWorkspaceReference and TestFindWorkspaceRootWindowsPaths fail. go test ./... green, vet linux/darwin/windows clean, gofmt clean, contract validate errors=0. cli 4,056 (gate 4,100; threshold 4,060). Residual: unreadable config falls back (conservative); native Windows run left to CI."
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
