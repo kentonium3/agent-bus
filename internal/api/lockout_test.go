@@ -286,6 +286,28 @@ func TestStaleStatusAttemptsDiscardLockoutClear(t *testing.T) {
 	}
 	h.routes[path] = operation
 	req := request(http.MethodGet, path, "", lockoutOperator)
+
+	// The handler writes while CounterView holds a read transaction, so a bbolt
+	// remap would wait on that same read. Free a 4 MiB overflow span to cover
+	// the three small writes even on 16 KiB pages. The seed write below starts
+	// without readers and moves the deleted pages onto the allocatable freelist.
+	padding := store.Owner("storage")
+	paddingKey := []any{"test-mmap-padding"}
+	change := storage.Change{By: "command", Name: "test.seed"}
+	if err := store.Update(func(tx *storage.Tx) error {
+		tx.SetNow(now)
+		tx.Change(change)
+		return padding.In(tx).Put("retry_keys", paddingKey, make([]byte, 4<<20))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Update(func(tx *storage.Tx) error {
+		tx.SetNow(now)
+		tx.Change(change)
+		return padding.In(tx).Delete("retry_keys", paddingKey)
+	}); err != nil {
+		t.Fatal(err)
+	}
 	key := seedAuthFailure(t, store, h.app.Identity, req, op.Operator, now)
 	busy := contract.Refuse(contract.CodeBusy)
 	busy.RetryAfter = 1
