@@ -650,7 +650,11 @@ left to the caller (WP17 D6-L-01).
 join intent expiry (the project's, or the default when the scope is null).
 
 **`governance.acknowledge` with an intent** (base bearer of the intent's agent;
-another agent's or an unknown intent is `not_found`). The mint guards, in order:
+another agent's or an unknown intent is `not_found`). For a continuity intent,
+the answer contains only project standing (`current` with the acknowledged
+digest), and the agent then rejoins to rotate the session bearer.
+
+The mint guards, in order:
 
 1. Intent state: `awaiting_approval` is `choice_required` with `data`
    `{"choices": <awaiting-approval choices>, "intent": <intent>}`; any state
@@ -694,10 +698,21 @@ label is never the binding.
 When no reference is supplied, a scoped join continuing a pending unscoped
 intent from the same authenticated base reuses that intent's recorded reference.
 The CLI sends a `workspace_ref` on every join, including new pinned attach
-polls. The default is the unpadded base64url encoding of the SHA-256 of the
-clone root's real path. Resolve symlinks and use the nearest ancestor
-(including the current directory) containing `.git`, or the real current
-directory if none exists. A moved clone is a new workspace. Continuity
+polls. It sends the unpadded base64url encoding of the SHA-256 of the
+workspace root's real path. The nearest ancestor containing `.git`
+(including the current directory) is the workspace root by default. A linked
+Git worktree uses its main worktree root, found through the linked worktree's
+`commondir`. If the metadata is unreadable or ambiguous, the CLI uses the
+linked worktree's own root. With no `.git` at any level, the CLI uses the real
+current directory, so subdirectories have different references. An ancestor
+`.git`, such as a home-directory repository, gives all directories below it
+the same reference.
+
+A fresh scoped join from a linked worktree whose only mapping uses its older
+linked-worktree reference enters `choosing_workspace` for one-time approval.
+A gone-session continuity join with the new, unmapped reference answers
+`state_conflict` until that reference is approved. An existing main-root
+mapping already suffices. A moved clone is a new workspace. Continuity
 rejoin resolves a supplied reference again, including at acknowledgement.
 
 If an approved mapping already exists for the base and project, an
