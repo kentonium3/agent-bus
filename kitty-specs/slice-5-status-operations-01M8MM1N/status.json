@@ -1,7 +1,7 @@
 {
-  "event_count": 134,
-  "last_event_id": "01M8N0JBPN34EDNY7E8HJK59RF",
-  "materialized_at": "2026-11-30T01:19:34.613658+00:00",
+  "event_count": 136,
+  "last_event_id": "01M8N0KC3MW4Q14C5K56G84AX6",
+  "materialized_at": "2026-11-30T01:20:07.792162+00:00",
   "mission_number": "",
   "mission_slug": "slice-5-status-operations-01M8MM1N",
   "mission_type": "software-dev",
@@ -13,9 +13,9 @@
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 0,
+    "in_progress": 1,
     "in_review": 0,
-    "planned": 2
+    "planned": 1
   },
   "work_packages": {
     "WP01": {
@@ -583,11 +583,20 @@
       }
     },
     "WP18": {
-      "actor": "finalize-tasks",
+      "actor": "codex",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
-      "lane": "planned",
-      "last_event_id": "01M8MN8AH5YYCAJ25M19B5C0Y5",
-      "last_transition_at": "2026-11-29T22:01:51.397440+00:00"
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "in_progress",
+      "last_event_id": "01M8N0KC3MW4Q14C5K56G84AX6",
+      "last_transition_at": "2026-11-30T01:20:07.792162+00:00",
+      "model": "__resolved_model_absent__",
+      "provider": "__resolved_provider_absent__",
+      "role": "implementer",
+      "shell_pid": 2439116,
+      "shell_pid_created_at": "1796001605.62"
     },
     "WP19": {
       "actor": "finalize-tasks",
