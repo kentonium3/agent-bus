@@ -1,13 +1,13 @@
 package contract
 
 import (
-	_ "embed"
 	"encoding/json"
 	"slices"
+
+	"github.com/kentonium3/agent-bus/docs/design/slice-1-contracts"
 )
 
-//go:embed catalogue.json
-var catalogueJSON []byte
+var catalogueJSON, catalogueReadError = slice1contracts.FS.ReadFile("catalogue.json")
 
 type entry struct {
 	Code     Code
@@ -23,6 +23,9 @@ type entry struct {
 var catalogue = loadCatalogue()
 
 func loadCatalogue() map[Code]entry {
+	if catalogueReadError != nil {
+		panic(catalogueReadError)
+	}
 	var document struct{ Codes, Warnings []entry }
 	if err := json.Unmarshal(catalogueJSON, &document); err != nil {
 		panic(err)
@@ -34,7 +37,7 @@ func loadCatalogue() map[Code]entry {
 		}
 		known[row.Code] = row
 	}
-	for _, code := range []Code{CodeOK, CodeUnchanged, CodeUsageInvalid, CodeRequestInvalid, CodeRequestTooLarge, CodeVersionUnsupported, CodeMethodNotAllowed, CodeUnsupported, CodeConfirmationRequired, CodeInterrupted, CodeCredentialMissing, CodeInsecureEndpoint, CodeUnauthenticated, CodeSessionExpired, CodeForbidden, CodeNotMember, CodeRootNotFound, CodeNotFound, CodeStateConflict, CodeRetryKeyReused, CodeBusy, CodeRecipientUnknown, CodeRoleVacant, CodeReplyTargetInvalid, CodeApprovalStale, CodePrerequisiteMissing, CodeUnsafeLocation, CodeRecordCorrupt, CodeMigrationRequired, CodeChoiceRequired, CodeOutcomeUnknown, CodeBusUnreachable, CodeResponseInvalid, CodeRedirectRefused, CodeResponseTooLarge, CodeCouldNotCheck, CodeInternalError, WarnScopeNotFound, WarnKindSynonym, WarnWakeNotObserved, WarnSeatStateChanged, WarnNoEligibleCandidate} {
+	for _, code := range []Code{CodeOK, CodeUnchanged, CodeUsageInvalid, CodeRequestInvalid, CodeRequestTooLarge, CodeVersionUnsupported, CodeMethodNotAllowed, CodeUnsupported, CodeConfirmationRequired, CodeInterrupted, CodeCredentialMissing, CodeInsecureEndpoint, CodeUnauthenticated, CodeSessionExpired, CodeForbidden, CodeNotMember, CodeRootNotFound, CodeNotFound, CodeStateConflict, CodeRetryKeyReused, CodeBusy, CodeRecipientUnknown, CodeRoleVacant, CodeReplyTargetInvalid, CodeApprovalStale, CodeAcknowledgementRequired, CodePrerequisiteMissing, CodeUnsafeLocation, CodeRecordCorrupt, CodeMigrationRequired, CodeChoiceRequired, CodeOutcomeUnknown, CodeBusUnreachable, CodeResponseInvalid, CodeRedirectRefused, CodeResponseTooLarge, CodeCouldNotCheck, CodeInternalError, WarnScopeNotFound, WarnKindSynonym, WarnWakeNotObserved, WarnSeatStateChanged, WarnNoEligibleCandidate} {
 		if known[code].Code == "" {
 			panic("missing catalogue code: " + code)
 		}
