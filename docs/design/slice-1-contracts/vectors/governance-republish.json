@@ -7663,7 +7663,8 @@
                   "work",
                   "observe",
                   "wake",
-                  "reconcile"
+                  "reconcile",
+                  "send"
                 ]
               },
               "next_step": null,
@@ -7680,10 +7681,7 @@
             },
             "bind": {
               "/data/digest": "worker.republished.digest"
-            },
-            "ignore": [
-              "/data/grants"
-            ]
+            }
           }
         },
         {
@@ -8536,7 +8534,8 @@
                   "work",
                   "observe",
                   "wake",
-                  "reconcile"
+                  "reconcile",
+                  "send"
                 ]
               },
               "next_step": null,
@@ -8553,10 +8552,7 @@
             },
             "bind": {
               "/data/digest": "worker.republished.digest"
-            },
-            "ignore": [
-              "/data/grants"
-            ]
+            }
           }
         },
         {

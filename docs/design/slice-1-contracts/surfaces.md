@@ -454,9 +454,10 @@ names its scope (project, role or authenticated base), rule and `valid_until`.
 Authorization and roster eligibility use effective grants after applying
 active allow and deny exceptions. A live deny that applies removes its grant
 even when a live allow of the same grant also applies, whatever their order
-in the export. The effective grants and digest change
-at expiry without a publish. A base-scoped allow becomes inert after a
-restore until republication. A base-scoped deny stays in force until expiry.
+in the export. When an applicable exception expires, the effective digest
+changes without a publish, and the effective grants may change too. A
+base-scoped allow becomes inert after a restore until republication. A
+base-scoped deny stays in force until expiry.
 A session is stale when its acknowledged digest differs from its own effective
 digest, which governs acknowledgement, notification and the authorization gate.
 
