@@ -34,23 +34,26 @@ No violation.
 
 ## Engineering Alignment (ruled)
 
-1. **Derivation** (`internal/cli/join.go`, `findWorkspaceRoot`): find the nearest ancestor `dir` containing `.git` as today. If `.git` is a regular file:
-   - read it; if its first line is `gitdir: <path>`, resolve `<path>` (relative to `dir` if not absolute) to `gitdirPath`;
-   - read `gitdirPath/commondir`; if present, resolve its trimmed content relative to `gitdirPath` if not absolute, to `commonPath`;
-   - if `filepath.Base(commonPath) == ".git"` and `filepath.Dir(commonPath)` exists as a directory, the root is that parent's real path (EvalSymlinks);
-   - on any read, parse or stat failure in these steps, the root is `dir` (today's rule). No error is returned for these failures.
-   A `.git` directory, a `.git` file without `commondir` (separate git dir, submodule), and a common dir not named `.git` (bare main repository) keep today's rule. The stat function stays injectable; add an injectable read function for tests.
-2. **Windows**: use `filepath` throughout; tests cover a drive-letter path and a UNC path via `filepath.IsAbs` / `filepath.Join` on GOOS windows (table tests guarded by `runtime.GOOS` or pure path functions with Windows fixtures under `//go:build windows` where the stdlib behaviour differs). CI runs the Windows leg.
-3. **Contract** (slice-1 `surfaces.md` "Workspace choices", the paragraph beginning "The CLI sends a `workspace_ref` on every join"): add the main-worktree rule, the fallback, that a mapping recorded from a linked worktree's own path re-approves once, and the two non-git edge cases (no `.git` means the current directory, so subdirectories differ; an ancestor `.git` folds directories below it). Freeze row D33 (next after #32's D32; renumber at merge if needed). freeze.md recalibration line becomes "cli 4,100, api 1,750 (lead, 2026-11-30)".
-4. **R1-9** (`internal/cli/recovery.go` `verifiedRotation`/`matchesRotation`; `internal/wake/supervisor.go` run loop after `AttachRejoin`): for a continuity attach join (`run.continuity`), an `ok` reply whose intent state is `awaiting_acknowledgement` with a null session and a policy is accepted as a valid continuity outcome (not converted to `outcome_unknown`); the pending rotation and attempt are preserved. The supervisor routes that reply into the existing join loop's `awaiting_acknowledgement` handling (present the policy, acknowledge, poll) instead of returning `response_invalid` for a missing session, then binds the live session as today. Non-continuity rotations keep requiring `joined` with the same session (FR-007). The implementer confirms which bearer the acknowledgement uses (the pending rotation's) against `selectAcknowledgementBearer` and the server's continuity acknowledgement rule before writing code; any mismatch is a design stop.
-5. **Size**: cli now 3,978 after #49 (3,944 on the current base); expected +15 to +25 for derivation and +10 to +20 for R1-9. The gate row moves to 4,100 in WP01 (sanctioned). wake (943/1,900) has room.
+1. **Derivation** (`internal/cli/join.go`, `findWorkspaceRoot`; tightened by post-plan review notes): find the nearest ancestor `dir` containing `.git` as today (cwd and ancestor-stat errors still propagate as today). If `.git` is a regular file:
+   - read it; the content must start with `gitdir: `; take the whole remainder, strip trailing CR/LF only (keep spaces), reject empty; resolve relative to `dir` if not absolute, then EvalSymlinks, then Clean, giving `gitdirPath`;
+   - read `gitdirPath/commondir`; strip trailing CR/LF, reject empty; resolve relative to `gitdirPath` if not absolute, EvalSymlinks, Clean, giving `commonPath`;
+   - accept only if `commonPath` is a directory named `.git` whose parent `main` is a directory that itself contains `.git` resolving (EvalSymlinks) to `commonPath`; then the root is `main`'s real path;
+   - any read, parse, stat or realpath failure in these steps, or any check that does not hold (bare repository, redirected or ambiguous main), returns `dir` (today's rule) with no error.
+   A `.git` directory, a `.git` file without `commondir` (separate git dir, submodule), and a worktree of a worktree (same common dir) are covered by the same rule. Inject stat, read and realpath functions for tests. The existing "worktree with a git file" fixture (an empty `.git` file) stays as malformed-marker coverage. Tests assert the on-wire reference (digest) of distinct main and linked roots: equal for a valid layout; the linked root's digest when the common target is broken while its parent exists. Windows drive-letter and UNC inputs go through the production resolver with an injected filesystem (not bare `filepath` calls).
+2. **Windows**: `filepath` throughout; the injected-filesystem tests carry Windows-form paths; the CI Windows leg runs them natively.
+3. **Contract** (slice-1 `surfaces.md` "Workspace choices", the paragraph beginning "The CLI sends a `workspace_ref` on every join"): the main-worktree rule and fallback; the one-time re-approval, qualified: a fresh scoped join from a worktree whose only mapping is an old linked-worktree reference enters `choosing_workspace`, and a gone-session continuity join with the new unmapped reference answers `state_conflict` until it is approved (a main-root mapping already suffices); the two non-git edge cases; the standing-only acknowledgement for a continuity intent and the follow-up join. Freeze row D33 (renumber at merge if needed); recalibration line "cli 4,100, api 1,750 (lead, 2026-11-30)". The freeze gate does not read D-rows (#47), so FR-005 is verified by review.
+4. **R1-9 manual path (ruling c)**:
+   - **B1, standing-only acknowledgement** (`internal/cli/attempts.go` promote/settle for `governance.acknowledge`, `internal/cli/secrets.go`): when `governance acknowledge --intent` is sent with the base bearer for a continuity intent and the reply is project standing with `state=current`, the presented digest and the intent's scope, settle the attempt as success without expecting an intent+session promotion; keep the stored old session, the pending rotation candidate (its `Intent` and `ReplacesSession`) and any retained channel nonce. A replay of the same attempt after a lost reply returns the same standing answer and settles the same way. The CLI result schema for `governance.acknowledge` gains the standing shape only if the CLI schema (`schemas/cli/governance.acknowledge.response.schema.json`, lists mint and discard today) must describe it; the HTTP schema already admits standing.
+   - **Attach exit** (`internal/cli/recovery.go`, `internal/wake/supervisor.go`): for an attach continuity join, an `ok` reply whose intent is `awaiting_acknowledgement` with a null session and a policy is recognized (not turned into `outcome_unknown`), the pending rotation and attempt are preserved, and the supervisor exits with a clear message plus the exact `governance acknowledge` command (conversation, intent, digest filled in). Ordinary rotation recovery stays strict (negative test). A restarted attach after the acknowledgement continues through the existing continuity rejoin to `joined` and binds the original session.
+   - Tests are real-CLI against a test server (the membership continuity sequence), including a lost acknowledgement reply and the restart; a fake that returns a session on acknowledgement is not acceptable.
+5. **Size**: cli 3,978 after #49. Lead gate 4,100; if J2-4 + B1 + the attach exit exceed 4,060, report to the lead before squeezing or raising. The gate row moves to 4,100 in WP01 (sanctioned); WP02 depends on WP01 so both measure against 4,100.
 
 ## Work package design
 
 | WP | Scope | Depends on | Lane |
 |---|---|---|---|
-| WP01 | Derivation (FR-001..FR-004) with table tests incl. real `git worktree`-shaped fixtures built in `t.TempDir()` (files written by the test, no git executable), relative gitdir and commondir, Windows drive-letter and UNC, moved/deleted main clone fallback, bare main, separate git dir; the cli gate row 4,100; contract paragraph, freeze row D33 and recalibration line (FR-005). | none | a |
-| WP02 | R1-9 (FR-006, FR-007): CLI continuity acceptance and supervisor routing; a test through a live, rebound session (fake server: gone session, policy changed, continuity reply `awaiting_acknowledgement` with null session, acknowledgement, then `joined`, then bound live session); existing rotation tests stay green. | none | b |
+| WP01 | Derivation (FR-001..FR-004) with the tests in alignment 1; the cli gate row 4,100; contract text, freeze row D33 and recalibration line (FR-005). | none | a |
+| WP02 | R1-9 manual path (FR-006, FR-006a, FR-007): standing-only acknowledgement in the CLI with replay; attach exit with the filled-in command; real-CLI tests incl. a lost acknowledgement reply, the restart, and the ordinary-rotation negative case. | WP01 | a |
 
 Per-WP gate as in Technical Context. Codex gpt-6.2-sol implements; a Claude model reviews each WP; Codex astra post-merge.
 
@@ -70,10 +73,10 @@ Per-WP gate as in Technical Context. Codex gpt-6.2-sol implements; a Claude mode
 - **Sequencing/depends-on**: IC-01.
 - **Risks**: freeze row number vs other PRs.
 
-### IC-03 — Attach continuity after a policy change
-- **Purpose**: R1-9.
-- **Relevant requirements**: FR-006, FR-007; SC-002.
-- **Affected surfaces**: `internal/cli/recovery.go`, `internal/wake/supervisor.go`, tests in `internal/cli` and `internal/wake`.
+### IC-03 — Manual recovery after a policy change
+- **Purpose**: R1-9 manual path (ruling c); automatic resume is #51.
+- **Relevant requirements**: FR-006, FR-006a, FR-007; SC-002.
+- **Affected surfaces**: `internal/cli/attempts.go`, `internal/cli/secrets.go`, `internal/cli/recovery.go`, `internal/wake/supervisor.go`, possibly `docs/design/slice-1-contracts/schemas/cli/governance.acknowledge.response.schema.json`, tests in `internal/cli` and `internal/wake`.
 - **Sequencing/depends-on**: none.
 - **Risks**: the acknowledgement bearer for a pending rotation; preserving the attempt.
 
@@ -81,3 +84,13 @@ Per-WP gate as in Technical Context. Codex gpt-6.2-sol implements; a Claude mode
 
 - The mission is created on main before #49 merged; the target branch merges main (with #49) before tasks are finalized, so lanes start from the merged code.
 - A design question in R1-9's acknowledgement path stops for the lead.
+
+## Post-plan review disposition
+
+### Round 1 (Codex gpt-6.2-astra, max, read-only, 2026-11-30): NOT READY
+Report: `~/agent-bus-work/da71c6be/p1fix/29-postplan-codex.md`. Lead ruling 19:57Z: option (c).
+- B1 (standing-only acknowledgement reported as `outcome_unknown`): in scope, alignment 4.
+- B2-B4 (automatic resume: recovery wait state, supervisor polling, real-CLI sequence tests): split to agent-bus #51 with the findings as design input.
+- Notes adopted: derivation tightening and failure semantics, test non-vacuity (on-wire digests, injected Windows filesystem, empty-marker fixture kept), contract qualification of the re-approval and the standing-only acknowledgement, freeze-gate limitation (#47), gate change on WP01 with WP02 after it.
+
+### Round 2: the last round.

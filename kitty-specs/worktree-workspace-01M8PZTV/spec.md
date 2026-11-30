@@ -3,7 +3,7 @@
 **Mission Branch**: `kitty/mission-worktree-workspace-01M8PZTV` (target `fix/worktree-workspace`, then one PR to `main`)
 **Created**: 2026-11-30
 **Status**: Draft
-**Input**: agent-bus #29 items J2-4 and R1-9. Lead rulings 2026-11-30 19:44Z (Kent may override).
+**Input**: agent-bus #29 items J2-4 and R1-9 (manual path). Lead rulings 2026-11-30 19:44Z and 19:57Z (Kent may override). Automatic resume is split out to agent-bus #51.
 
 ## Intent Summary
 
@@ -14,9 +14,9 @@ Separately, when a project's policy changes while a session is gone, a continuit
 This mission:
 - **Main-worktree identity.** A linked worktree resolves to its main worktree's root through the linked worktree's `commondir`, so every worktree of one clone sends the same reference. Every other case keeps today's rule. A linked worktree whose main clone is missing or unreadable also keeps today's rule and never fails the join.
 - **Non-git cases documented.** With no `.git` anywhere the reference is the current directory, so subdirectories differ. An ancestor `.git` (a dotfiles repository in a home directory) folds every directory below it into one reference. Both are written into the contract with no behaviour change.
-- **Attach handles a policy-changed continuity reply.** A continuity rejoin that answers `awaiting_acknowledgement` with no session is handled like the fresh-join poll state: the policy is presented and acknowledged, then the join continues to a live, rebound session.
+- **Manual recovery works (R1-9, ruling c).** `governance acknowledge` for a continuity intent uses the base bearer and the server answers with project standing only (no session). The CLI accepts that standing-only answer as success instead of reporting `outcome_unknown` after the server committed, including when the first reply is lost and the command is re-run. Attach, on a continuity rejoin that answers `awaiting_acknowledgement` with no session, exits with a clear message and the exact, filled-in acknowledge command instead of `outcome_unknown`; after acknowledging, restarting attach completes continuity. Automatic resume is #51.
 
-Primary actors: agents running in git worktrees, and the operator. Trigger: a join from any worktree of an already-mapped clone; a restarted attach after a policy change. Outcome: no operator approval for worktrees of an approved clone; the attach resumes. Invariant: the reference never proves anything (it is client-supplied); the binding stays the authenticated base.
+Primary actors: agents running in git worktrees, and the operator. Trigger: a join from any worktree of an already-mapped clone; a restarted attach after a policy change. Outcome: no operator approval for worktrees of an approved clone; a policy change during an outage is recoverable by running one displayed command and restarting attach. Invariant: the reference never proves anything (it is client-supplied); the binding stays the authenticated base.
 
 Accepted cost: a mapping recorded earlier from a linked worktree's own path stops matching once, so that worktree's next join enters `choosing_workspace` one time.
 
@@ -36,16 +36,19 @@ Accepted cost: a mapping recorded earlier from a linked worktree's own path stop
 4. **Given** Windows real paths with a drive letter or a UNC prefix, **When** the reference is derived, **Then** the same rules hold.
 5. **Given** a `.git` directory, a `.git` file without `commondir` (separate git dir, submodule), or no `.git`, **When** the reference is derived, **Then** it is unchanged from today.
 
-### User Story 2 - A restarted attach survives a policy change (Priority: P1)
+### User Story 2 - Manual recovery after a policy change (Priority: P1)
 
-**Why this priority**: R1-9; a restarted attach can wedge in normal use whenever policy changes during an outage.
+**Why this priority**: R1-9; a policy change while a session is gone is normal use (a power loss, then a republish), and today even the manual path reports `outcome_unknown` after the server commits.
 
-**Independent Test**: A gone session, a policy change, then attach's continuity rejoin.
+**Independent Test**: Real-CLI tests against a test server: a gone session, a policy republish, attach's continuity rejoin, the acknowledgement, attach restarted.
 
 **Acceptance Scenarios**:
 
-1. **Given** a session gone while its project's policy changed, **When** attach's continuity rejoin returns `awaiting_acknowledgement` with the replacement policy and a null session, **Then** attach presents and acknowledges the policy and continues to a live session bound to the conversation, with no `outcome_unknown`.
-2. **Given** the same reply to a non-attach rotation, **Then** behaviour is unchanged.
+1. **Given** a session gone while its project's policy changed, **When** attach's continuity rejoin returns `awaiting_acknowledgement` with the replacement policy and a null session, **Then** attach exits with a message naming the policy change and the exact acknowledge command (conversation, intent and digest filled in), not `outcome_unknown`, and the pending rotation and the stored session are kept.
+2. **Given** that state, **When** the agent runs the displayed acknowledge command, **Then** the CLI reports success with the project standing (current, digest) and does not report `outcome_unknown`.
+3. **Given** the acknowledgement committed but its reply was lost, **When** the command is re-run, **Then** it reports the same success (replay), not `outcome_unknown`.
+4. **Given** the acknowledgement succeeded, **When** attach is restarted, **Then** the continuity rejoin returns `joined` for the original session and attach binds it.
+5. **Given** the same waiting reply to an ordinary (non-attach) rotation, **Then** behaviour is unchanged.
 
 ### Edge Cases
 
@@ -65,7 +68,8 @@ Accepted cost: a mapping recorded earlier from a linked worktree's own path stop
 | FR-003 | Fallback never fails the join | As an agent whose main clone moved or was deleted, I want the reference to fall back to today's rule rather than an error. | High | Open | [build] | no — a test deletes the main repository's worktree metadata and expects the linked root's reference and no error |
 | FR-004 | Other layouts unchanged | As an agent, I want a `.git` directory, a `.git` file without `commondir`, a bare main repository, and no `.git` to keep today's reference. | High | Open | [ratchet] | no — paired tests on the same fixtures as FR-001 |
 | FR-005 | Contract states the rule and the edge cases | As a reader, I want slice-1 surfaces.md "Workspace choices" to state the main-worktree rule, the fallback, the one-time re-approval for old linked-worktree mappings, and the two non-git edge cases, with a freeze row. | Medium | Open | [build] | no — the text and row are reviewed and the freeze gate lists the row |
-| FR-006 | Attach accepts a policy-changed continuity reply | As an agent restarting attach, I want a continuity rejoin answering `awaiting_acknowledgement` with a null session to proceed through acknowledgement to a live, rebound session. | High | Open | [build] | no — a test through a live rebound session fails today with `outcome_unknown` |
+| FR-006 | Standing-only acknowledgement succeeds | As an agent recovering a gone session, I want `governance acknowledge` for a continuity intent to accept the standing-only answer (state current, digest matching the presented one, scope matching the intent) as success, including on replay after a lost reply, keeping the stored session and the pending rotation. | High | Open | [build] | no — a real-CLI test fails today with `outcome_unknown` after the server commit |
+| FR-006a | Attach exits with the exact command | As an agent restarting attach, I want a continuity rejoin answering `awaiting_acknowledgement` with a null session to exit with a clear message and the filled-in acknowledge command, not `outcome_unknown`, and a restart after acknowledging to complete continuity. | High | Open | [build] | no — a real-CLI attach test fails today with `outcome_unknown` |
 | FR-007 | Other rotations unchanged | As an agent, I want non-attach rotations to keep requiring a `joined` reply with the same session. | Medium | Open | [ratchet] | no — the existing rotation tests stay green |
 
 ### Non-Functional Requirements
@@ -81,7 +85,7 @@ Accepted cost: a mapping recorded earlier from a linked worktree's own path stop
 | ID | Title | Constraint | Category | Priority | Status |
 |----|-------|------------|----------|----------|--------|
 | C-001 | No wire change | `session.join` and its schemas are unchanged; the reference stays opaque and client-supplied. | Technical | High | Open |
-| C-002 | Scope | Only J2-4 and R1-9; the other #29 items stay open. | Process | High | Open |
+| C-002 | Scope | Only J2-4 and R1-9's manual path (B1 plus the attach exit); automatic resume is #51; the other #29 items stay open. | Process | High | Open |
 | C-003 | Contract changes recorded | Text changes go through a freeze row. | Process | High | Open |
 | C-004 | Public-repo hygiene | Test paths are placeholders; no real host names, user names or addresses. | Security | High | Open |
 | C-005 | Agent safety | Codex implements in a workspace-write sandbox limited to the git dirs and runs no Spec Kitty command; no tests touch the live bus. | Process | High | Open |
@@ -96,7 +100,7 @@ Accepted cost: a mapping recorded earlier from a linked worktree's own path stop
 ### Measurable Outcomes
 
 - **SC-001**: A Spec Kitty mission's lane and coordination worktrees of an approved clone join with zero operator approvals — [build] · no-op passable: no
-- **SC-002**: A restarted attach after a policy change reaches a live session without operator action beyond acknowledging the policy — [build] · no-op passable: no
+- **SC-002**: After a policy change during an outage, running the one displayed command and restarting attach reaches the original live session, with no `outcome_unknown` at any step — [build] · no-op passable: no
 - **SC-003**: No join fails because of the derivation, including with a missing main clone — [build] · no-op passable: no
 
 ## Assumptions
