@@ -21,8 +21,7 @@ func (x *executor) bind(name string, value any) error {
 	if name == "" {
 		return errors.New("missing binding name")
 	}
-	x.vars.commit(map[string]match.Value{name: {V: value}})
-	return nil
+	return x.vars.commit(map[string]match.Value{name: {V: value}})
 }
 
 func (x *executor) runHarness(ctx context.Context, step model.Step, original []byte, pointer string) error {

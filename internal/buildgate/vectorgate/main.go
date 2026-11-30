@@ -178,6 +178,9 @@ type classification struct {
 
 func classify(report run.Report, expected map[string]expectation, goos string) (classification, error) {
 	var out classification
+	if report.SetupError != "" {
+		return out, fmt.Errorf("runner setup error: %s", report.SetupError)
+	}
 	seen := map[string]bool{}
 	passed, failed, pending := 0, 0, 0
 	for _, v := range report.Results {

@@ -708,6 +708,30 @@ agent-bus <command> [<subcommand>] [options] [--] [operands]
 
 ## Required vectors
 
+### Current store format in vectors
+
+Use the reserved JSON number `current_format` when a vector means the store
+format specified by its contract package. The harness seeds it from the
+`format_version` const in the store-meta schema. Slice 5 inherits the anchor
+from slice 1. Before executing vectors with a supplied binary, the harness
+configures a disposable root once and checks the format the binary wrote to
+`storage/meta` against the anchor. A failed probe or a mismatch stops the run
+before any vector step. Vectors may read the reserved variable in any step.
+Validation and execution reject attempts to capture or overwrite it.
+
+| Use | Vector rule |
+|---|---|
+| Substitute a JSON number into a request or synthetic response | Set the step's `subst` entry to `"current_format"`, for example `"/http/body/format_version": "current_format"`. |
+| Substitute into CLI arguments | Set the step's `subst` entry to a string template, for example `"/cli/argv/6": "template:{current_format}"`. |
+| Compare an expected number | Set a body-relative pointer in `expect.vars` or `store.records[i].vars` to `"current_format"`, for example `"/data/store/format": "current_format"`. The matcher requires equality, and schema validation uses the anchor in the expected body. |
+| Compare a filename containing the format | Set a body-relative pointer in `expect.templates` to a template such as `"store-f{current_format}-g1-000000000000.db"`. |
+
+Numeric examples at bound pointers stay in the vector body. A literal without a
+variable or template rule keeps its existing meaning, including a historical
+migration version or a deliberately unsupported version.
+
+### Required cases
+
 The slice's vector set includes at least these cases. They pin the rules
 above that are easiest to get wrong:
 

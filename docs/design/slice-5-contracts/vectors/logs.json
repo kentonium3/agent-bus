@@ -211,6 +211,7 @@
           "expect": {
             "status": 200,
             "schema": "urn:agent-bus:contract:op.controller.status.response:1",
+            "vars": {"/data/store/format": "current_format", "/data/store/binary_format": "current_format"},
             "body": {
               "schema_version": 1,
               "operation": "controller.status",

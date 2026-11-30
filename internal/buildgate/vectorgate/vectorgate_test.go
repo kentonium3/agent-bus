@@ -10,6 +10,17 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contracttest/run"
 )
 
+func TestClassifySetupError(t *testing.T) {
+	report := run.Report{SetupError: "current_format probe: cannot start CLI"}
+	out, err := classify(report, map[string]expectation{"vector": {}}, "linux")
+	if err == nil || err.Error() != "runner setup error: "+report.SetupError {
+		t.Fatalf("expected setup error, got %v", err)
+	}
+	if len(out.gaps) != 0 || len(out.failures) != 0 {
+		t.Fatalf("setup error classified as a gap or product failure: %+v", out)
+	}
+}
+
 func TestClassify(t *testing.T) {
 	report := run.Report{Passed: 1, Failed: 1, Pending: 2, Total: 4, Results: []run.VectorResult{
 		{ID: "pass", Outcome: "passed"},

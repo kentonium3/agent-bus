@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/kentonium3/agent-bus/internal/contracttest/load"
+	"github.com/kentonium3/agent-bus/internal/contracttest/model"
 	"github.com/kentonium3/agent-bus/internal/contracttest/validate"
 )
 
@@ -39,13 +40,17 @@ func validateCommand(args []string, stdout, stderr io.Writer) int {
 	if report.Deferred {
 		prefix = "warning"
 	}
-	for _, finding := range report.Errors {
-		location := finding.File
-		if finding.Pointer != "" {
-			location += "[" + finding.Pointer + "]"
+	printFindings := func(prefix string, findings []model.Finding) {
+		for _, finding := range findings {
+			location := finding.File
+			if finding.Pointer != "" {
+				location += "[" + finding.Pointer + "]"
+			}
+			fmt.Fprintf(stdout, "%s: %s: check %s: %s\n", prefix, location, finding.Check, finding.Message)
 		}
-		fmt.Fprintf(stdout, "%s: %s: check %s: %s\n", prefix, location, finding.Check, finding.Message)
 	}
+	printFindings(prefix, report.Errors)
+	printFindings("advisory", report.Advisories)
 	fmt.Fprintf(stdout, "schemas=%d files=%d vectors=%d steps=%d instances=%d errors=%d\n",
 		report.Schemas, report.Files, report.Vectors, report.Steps, report.Instances, len(report.Errors))
 	if !report.Deferred && len(report.Errors) != 0 {

@@ -90,6 +90,8 @@ func runCommand(args []string, stdout, stderr io.Writer) int {
 	report := run.Run(ctx, pkg, opts)
 	if *asJSON {
 		_ = json.NewEncoder(stdout).Encode(report)
+	} else if report.SetupError != "" {
+		fmt.Fprintln(stderr, "setup error:", report.SetupError)
 	} else {
 		for _, result := range report.Results {
 			fmt.Fprintf(stdout, "%s %s", result.Outcome, result.ID)
@@ -100,7 +102,7 @@ func runCommand(args []string, stdout, stderr io.Writer) int {
 		}
 		fmt.Fprintf(stdout, "passed=%d failed=%d pending=%d total=%d\n", report.Passed, report.Failed, report.Pending, report.Total)
 	}
-	if ctx.Err() != nil || report.Failed > 0 || (report.Pending > 0 && (given["cli"] || given["server"])) {
+	if ctx.Err() != nil || report.SetupError != "" || report.Failed > 0 || (report.Pending > 0 && (given["cli"] || given["server"])) {
 		return 1
 	}
 	return 0

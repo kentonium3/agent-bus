@@ -174,11 +174,10 @@ func (x *executor) readAttempt(raw []byte) error {
 			return errors.New("attempt channel nonce differs")
 		}
 	}
-	x.vars.commit(map[string]match.Value{
+	return x.vars.commit(map[string]match.Value{
 		args.Into:                {V: record.Attempt},
 		args.Into + ".retry_key": {V: record.RetryKey, Secret: true},
 	})
-	return nil
 }
 
 func (x *executor) workspaceWrite(path string, data []byte, mode os.FileMode, chmod bool) error {

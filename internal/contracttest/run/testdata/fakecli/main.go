@@ -25,9 +25,14 @@ import (
 	"strconv"
 	"syscall"
 	"time"
+
+	"github.com/kentonium3/agent-bus/internal/contracttest/run/testdata/formatstore"
 )
 
 const origin = "https://bus.example.test:8443"
+
+// The counting test sets this filename when building its private fake CLI.
+var probeCountFile string
 
 func main() {
 	args := os.Args[1:]
@@ -35,6 +40,10 @@ func main() {
 	case "controller":
 		root := option(args, "--root")
 		if args[1] == "configure" {
+			if probeCountFile != "" && option(args, "--hat") == "format-probe" {
+				countProbe()
+			}
+			check(formatstore.Write(root, 2))
 			configure(root, option(args, "--listen"))
 		} else {
 			serve(root)
@@ -89,9 +98,22 @@ func main() {
 		data, err := io.ReadAll(os.Stdin)
 		check(err)
 		reply(map[string]string{"input": string(data)})
+	case "echo-arg":
+		reply(map[string]string{"value": args[1]})
 	default:
 		os.Exit(98)
 	}
+}
+
+func countProbe() {
+	binary, err := os.Executable()
+	check(err)
+	path := filepath.Join(filepath.Dir(binary), probeCountFile)
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
+	check(err)
+	_, err = file.WriteString("probe\n")
+	check(err)
+	check(file.Close())
 }
 
 func check(err error) {

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/kentonium3/agent-bus/internal/contracttest/match"
 	"github.com/kentonium3/agent-bus/internal/contracttest/model"
 )
 
@@ -40,7 +41,7 @@ func (v *validation) checkVariables() []model.Finding {
 		if fixture.Extends != nil {
 			maps.Copy(defined, visit(*fixture.Extends))
 		}
-		findings = append(findings, checkStepVariables(fixtureGroups[fixture.File], defined)...)
+		findings = append(findings, v.checkStepVariables(fixtureGroups[fixture.File], defined)...)
 		fixtureVars[name] = defined
 		return defined
 	}
@@ -58,24 +59,36 @@ func (v *validation) checkVariables() []model.Finding {
 		}
 		defined := make(map[string]bool, len(parent))
 		maps.Copy(defined, parent)
-		findings = append(findings, checkStepVariables(group, defined)...)
+		findings = append(findings, v.checkStepVariables(group, defined)...)
 	}
 	return findings
 }
 
-func checkStepVariables(group vectorSteps, defined map[string]bool) []model.Finding {
+func (v *validation) checkStepVariables(group vectorSteps, defined map[string]bool) []model.Finding {
 	for _, name := range []string{
 		"root", "server.listen", "other.listen", "relay.connect", "missing.root", "loose.root", "closed.addr",
-		"workspace.dir", "provider.program", "worker.keyfile", "worker.keyfile2", "worker4.regfile",
+		"workspace.dir", "provider.program", "worker.keyfile", "worker.keyfile2", "worker4.regfile", match.CurrentFormat,
 	} {
 		defined[name] = true
 	}
 	var findings []model.Finding
 	for _, step := range group.steps {
 		use := func(pointer, name string) {
+			if name == match.CurrentFormat && v.formatErr != nil {
+				findings = append(findings, finding(group.file, step.Pointer+pointer, "8", "cannot resolve current_format: "+v.formatErr.Error()))
+				return
+			}
 			if !defined[name] && !strings.HasPrefix(name, "o.") && !secretName.MatchString(name) {
 				findings = append(findings, finding(group.file, step.Pointer+pointer, "8", "variable used before it is defined"))
 			}
+		}
+		define := func(pointer, name string) {
+			if name == match.CurrentFormat {
+				message := fmt.Sprintf("%s cannot bind reserved variable %s", group.subject(), match.CurrentFormat)
+				findings = append(findings, finding(group.file, step.Pointer+pointer, "8", message))
+				return
+			}
+			defined[name] = true
 		}
 		template := func(pointer, value string) {
 			for _, match := range templateName.FindAllStringSubmatch(value, -1) {
@@ -105,9 +118,9 @@ func checkStepVariables(group vectorSteps, defined map[string]bool) []model.Find
 
 		// Body matching binds first. Step inputs above can only use variables
 		// that existed before the step.
-		match := func(pointer string, bind, vars, templates, differs map[string]string) {
-			for _, name := range bind {
-				defined[name] = true
+		checkMatch := func(pointer string, bind, vars, templates, differs map[string]string) {
+			for selector, name := range bind {
+				define(pointer+"/bind/"+pointerPart(selector), name)
 			}
 			for selector, name := range vars {
 				use(pointer+"/vars/"+pointerPart(selector), name)
@@ -120,21 +133,21 @@ func checkStepVariables(group vectorSteps, defined map[string]bool) []model.Find
 			}
 		}
 		if step.Expect != nil {
-			match("/expect", step.Expect.Bind, step.Expect.Vars, step.Expect.Templates, step.Expect.Differs)
+			checkMatch("/expect", step.Expect.Bind, step.Expect.Vars, step.Expect.Templates, step.Expect.Differs)
 		}
 		if step.Store != nil {
 			for i, record := range step.Store.Records {
-				match(fmt.Sprintf("/store/records/%d", i), record.Bind, record.Vars, record.Templates, record.Differs)
+				checkMatch(fmt.Sprintf("/store/records/%d", i), record.Bind, record.Vars, record.Templates, record.Differs)
 			}
 		}
 		if step.Harness != nil {
-			checkHarnessVariables(step.Harness, defined, use)
+			checkHarnessVariables(step.Harness, use, define)
 		}
 	}
 	return findings
 }
 
-func checkHarnessVariables(h *model.HarnessStep, defined map[string]bool, use func(string, string)) {
+func checkHarnessVariables(h *model.HarnessStep, use, define func(string, string)) {
 	var args struct {
 		Into            string
 		NotContainsVars []string `json:"not_contains_vars"`
@@ -164,7 +177,7 @@ func checkHarnessVariables(h *model.HarnessStep, defined map[string]bool, use fu
 			}
 		}
 		if json.Unmarshal(h.Args, &inspection) == nil && inspection.Expect.SHA256Var != "" {
-			defined[inspection.Expect.SHA256Var] = true
+			define("/harness/args/expect/sha256_var", inspection.Expect.SHA256Var)
 		}
 	}
 	if args.Into == "" {
@@ -188,6 +201,6 @@ func checkHarnessVariables(h *model.HarnessStep, defined map[string]bool, use fu
 		suffixes = []string{""}
 	}
 	for _, suffix := range suffixes {
-		defined[args.Into+suffix] = true
+		define("/harness/args/into", args.Into+suffix)
 	}
 }

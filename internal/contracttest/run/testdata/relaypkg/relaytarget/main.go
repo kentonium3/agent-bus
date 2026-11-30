@@ -23,6 +23,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/kentonium3/agent-bus/internal/contracttest/run/testdata/formatstore"
 )
 
 const (
@@ -47,6 +49,8 @@ func main() {
 	trust := flags.String("trust", "", "")
 	count := flags.Int("count", 1, "")
 	flags.Bool("json", false, "")
+	flags.String("hat", "", "")
+	flags.String("origin", "", "")
 	check(flags.Parse(args))
 	switch command {
 	case "configure":
@@ -68,6 +72,7 @@ func main() {
 
 func configure(root, listen string) {
 	check(os.MkdirAll(root, 0700))
+	check(formatstore.Write(root, 2))
 	caPath := filepath.Join(root, "trust-root.crt")
 	caKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	check(err)
