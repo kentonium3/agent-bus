@@ -1,8 +1,10 @@
 package run
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -13,6 +15,7 @@ import (
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contracttest/match"
+	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
 func contextForTest(t *testing.T) (context.Context, context.CancelFunc) {
@@ -157,16 +160,14 @@ func TestWriteCLIState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, file := range []string{"client.json", "bearers.json"} {
-		info, err := os.Stat(filepath.Join(dirs.config, "agent-bus", file))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if runtime.GOOS != "windows" && info.Mode().Perm() != 0600 {
-			t.Errorf("%s was written with mode %o", file, info.Mode().Perm())
+	configDir := filepath.Join(dirs.config, "agent-bus")
+	for _, name := range []string{".", "client.json", "bearers.json"} {
+		if err := platform.CheckOwnerOnly(filepath.Join(configDir, name)); err != nil {
+			t.Fatalf("CLI state %s is not owner-only: %v", name, err)
 		}
 	}
-	data, err := os.ReadFile(filepath.Join(dirs.config, "agent-bus", "bearers.json"))
+	bearersPath := filepath.Join(configDir, "bearers.json")
+	data, err := os.ReadFile(bearersPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,6 +176,27 @@ func TestWriteCLIState(t *testing.T) {
 	}
 	if json.Unmarshal(data, &store) != nil || len(store.Sessions) != 1 || store.Sessions[0].Bearer != x.vars.storedString("alternate.bearer") {
 		t.Error("bearer store did not use the requested session bearer")
+	}
+	reader, err := platform.OpenOwnerOnly(bearersPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	if err := x.writeCLIState([]byte(`{"actor":"worker","include":[]}`)); err != nil {
+		t.Fatal(err)
+	}
+	prior, err := io.ReadAll(reader)
+	if err != nil || !bytes.Equal(prior, data) {
+		t.Fatal("rewriting CLI state changed the file held by an existing reader")
+	}
+	current, err := platform.OpenOwnerOnly(bearersPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer current.Close()
+	updated, err := io.ReadAll(current)
+	if err != nil || json.Unmarshal(updated, &store) != nil || len(store.Sessions) != 0 {
+		t.Fatal("rewriting CLI state did not publish the replacement bearer store")
 	}
 	if err := x.replaceTrustRoot("worker"); err != nil {
 		t.Fatal(err)
@@ -196,6 +218,13 @@ func TestCLIStdinAndExit(t *testing.T) {
 	]`)
 	if err := x.runSteps(t.Context(), steps, nil, "/vectors/0"); err != nil {
 		t.Fatal(err)
+	}
+	steps = testSteps(t, `[
+	  {"cli":{"actor":"operator","argv":["agent-bus","exit","2"]},"expect":{"exit":3}}
+	]`)
+	const want = "/vectors/0/steps/0: CLI exit code differs (expected 3, actual 2; code=<redacted>)"
+	if err := x.runSteps(t.Context(), steps, nil, "/vectors/0"); err == nil || err.Error() != want {
+		t.Error("runner did not preserve the step location and safe exit mismatch details")
 	}
 }
 

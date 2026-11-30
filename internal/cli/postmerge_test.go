@@ -339,3 +339,56 @@ func TestConfirmRemoveRequiresCompletePreviewWrite(t *testing.T) {
 		t.Fatal("confirmed removal after only part of the preview was written")
 	}
 }
+
+func TestReregistrationDiscardsPendingSessionCandidates(t *testing.T) {
+	joinRequests := 0
+	var firstDigest string
+	f := wpFake(t, func(r *http.Request) (int, []byte) {
+		switch r.URL.Path {
+		case "/v1/session/join":
+			joinRequests++
+			body := wpBody(t, r)
+			digest := fieldString(body, "bearer_sha256")
+			if joinRequests == 1 {
+				firstDigest = digest
+				return 0, nil
+			}
+			if digest == firstDigest {
+				t.Error("join sent the old registration's candidate")
+			}
+			return 200, wpOK("session.join", wpJoinResult("awaiting_acknowledgement", nil, nil, nil))
+		case "/v1/identity/register":
+			return 201, wpOK("identity.register", map[string]any{
+				"agent": core.AgentView{ID: wpAgent, CapabilitiesDeclared: []string{}},
+				"base":  map[string]any{"id": wpBase, "audience": map[string]string{"origin": "example", "hat": "example"}},
+			})
+		default:
+			t.Fatal("unexpected operation")
+			return 0, nil
+		}
+	})
+	wpSetBase(t, f.local, false)
+	c := NewClient(f.local, nil)
+	if reply, err := c.Join(t.Context(), wpConversation, nil); err != nil || reply.Code != contract.CodeOutcomeUnknown {
+		t.Fatal("lost join did not retain the attempt")
+	}
+	old := wpSingleAttempt(t, f.local)
+	path := filepath.Join(t.TempDir(), "registration.bearer")
+	key, err := GenerateSecret()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := platform.WriteAtomic(path, []byte(key), 0600); err != nil {
+		t.Fatal(err)
+	}
+	exit, _, _ := wpMain(t, "", "identity", "register", "--registration-secret-file", path, "--provider", "example", "--model", "example")
+	if exit != 0 {
+		t.Fatal("re-registration failed")
+	}
+	if reply, err := c.ReplayAttempt(t.Context(), old.Ref); err != nil || reply.Code != contract.CodeNotMember {
+		t.Error("the old join attempt remained replayable")
+	}
+	if reply, err := c.Join(t.Context(), wpConversation, nil); err != nil || reply.Code != contract.CodeOK {
+		t.Error("could not join with the replacement registration")
+	}
+}

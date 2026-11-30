@@ -334,6 +334,17 @@ with a positive vector, and every other slice-1 vector must still pass.
   migrate).
 - **Done:** every record family has a read (9.7); a migration has positive and
   negative vectors and a rollback rehearsal with outstanding deliveries.
+- **Delivery split (recorded 2026-11-30).** Slice 5 is delivered in two parts.
+  **5a** (mission `slice-5-status-operations`) delivers the status, logs,
+  counters, retention, snapshot, restore and compact surfaces, and the
+  `controller migrate` framework with its `--plan` and `--journal` reports.
+  The first store migration, format 2, is delivered by slice 2's format-2
+  step instead. **5b** (a later mission) holds what needs a real step on top
+  of format 2: the format-3 step and its schemas, the real positive and
+  negative migration vectors, the superseding of `st-newer-format` and
+  `st-older-format`, and the migration half of the rollback rehearsal with
+  outstanding deliveries. 5a's restore rehearsal covers outstanding work
+  (stalled, never re-offered). A stored restore epoch (CR-S5-7) is also 5b.
 - **Binding requirement (WP18 FR-09, retention).** Slice 5 owns retention:
   expiry of settled reservations, replay receipts and superseded observations
   as stated rules with values (9.7), and compaction or snapshot-and-rewrite

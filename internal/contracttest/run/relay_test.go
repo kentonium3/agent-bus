@@ -974,7 +974,11 @@ func TestRelayPackage(t *testing.T) {
 	assertResults(t, report, outcomes)
 	for _, result := range report.Results {
 		if want := reasons[result.ID]; want != "" {
-			if result.Reason != want {
+			matches := result.Reason == want
+			if result.ID == "drop-reply-claims-success" {
+				matches = strings.HasPrefix(result.Reason, want+" (expected 0, actual 3")
+			}
+			if !matches {
 				t.Errorf("%s: expected failure reason %q, got %q", result.ID, want, result.Reason)
 			}
 			t.Logf("%s %s %s", result.Outcome, result.ID, result.Reason)

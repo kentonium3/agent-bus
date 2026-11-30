@@ -15,6 +15,7 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/contracttest/match"
 	"github.com/kentonium3/agent-bus/internal/contracttest/model"
+	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
 type Options struct {
@@ -90,7 +91,7 @@ func runVector(ctx context.Context, pkg *model.Package, suite *model.Suite, v *m
 	if ctx.Err() != nil {
 		return "failed", "execution canceled"
 	}
-	tmp, err := os.MkdirTemp("", "contract-test-")
+	tmp, err := makeWorkspace()
 	if err != nil {
 		return "failed", "cannot create vector workspace"
 	}
@@ -110,8 +111,8 @@ func runVector(ctx context.Context, pkg *model.Package, suite *model.Suite, v *m
 	defer cancel()
 	x := &executor{
 		ctx: ctx, cancel: cancel, tmp: tmp, workspace: workspace, cli: opts.CLI, schemas: schemas, reg: reg,
+		pkgRoot: pkg.Root, catalogue: pkg.Catalogue,
 		groups: make(map[string]*backgroundGroup), heartbeats: make(map[string]heartbeat),
-		pkgRoot: pkg.Root,
 	}
 	x.vars.done = ctx.Done()
 	var relay func()
@@ -175,6 +176,18 @@ func runVector(ctx context.Context, pkg *model.Package, suite *model.Suite, v *m
 	return "passed", ""
 }
 
+func makeWorkspace() (string, error) {
+	tmp, err := os.MkdirTemp("", "contract-test-")
+	if err != nil {
+		return "", err
+	}
+	physical, err := filepath.EvalSymlinks(tmp)
+	if err != nil {
+		_ = os.RemoveAll(tmp)
+	}
+	return physical, err
+}
+
 type executor struct {
 	ctx       context.Context
 	cancel    context.CancelFunc
@@ -183,6 +196,7 @@ type executor struct {
 	workspace *os.Root
 	cli       string
 	vars      variables
+	pathVars  map[string]bool
 	clock     harnessClock
 	labels    labels
 
@@ -194,6 +208,7 @@ type executor struct {
 	cleanups  []func() error
 
 	schemas    schemaCheck
+	catalogue  *model.Catalogue
 	httpMu     sync.Mutex
 	httpClient *http.Client
 
@@ -282,7 +297,14 @@ func (x *executor) runStep(ctx context.Context, step model.Step, original []byte
 		return errors.New("invalid step JSON")
 	}
 	bindings := &stepBindings{vars: &x.vars}
-	doc, err = match.Substitute(doc, step.Subst, bindings)
+	subst := step.Subst
+	if step.StoreWrite != nil {
+		subst, err = x.storeWriteSubst(subst)
+		if err != nil {
+			return err
+		}
+	}
+	doc, err = match.Substitute(doc, subst, bindings)
 	if err != nil {
 		return bindings.matcherError(err)
 	}
@@ -294,7 +316,7 @@ func (x *executor) runStep(ctx context.Context, step model.Step, original []byte
 	if json.Unmarshal(wire, &exp) != nil {
 		return errors.New("invalid expectation")
 	}
-	opts := match.Options{ValidateSchema: x.schemas, NotMinted: notMinted}
+	opts := x.matchOptions(platform.ToContractPath)
 	var result match.Result
 	switch {
 	case step.HTTP != nil:
@@ -329,6 +351,20 @@ func (x *executor) runStep(ctx context.Context, step model.Step, original []byte
 		}
 	}
 	return errors.New("unsupported step")
+}
+
+func (x *executor) matchOptions(toContractPath func(string) string) match.Options {
+	return match.Options{
+		Catalogue:      x.catalogue,
+		ValidateSchema: x.schemas,
+		NotMinted:      notMinted,
+		VarPath: func(name, native string) string {
+			if x.pathVars[name] {
+				return toContractPath(native)
+			}
+			return native
+		},
+	}
 }
 
 // The matcher masks lookup errors from arbitrary environments. Keep only

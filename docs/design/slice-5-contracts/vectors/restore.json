@@ -1,0 +1,3573 @@
+{
+  "schema_version": 1,
+  "suite": "restore",
+  "title": "Offline restore validation, publication and identity reset",
+  "surface": "cli",
+  "setup": "team",
+  "vectors": [
+    {
+      "id": "rs-busy",
+      "title": "Running server holds the root lock and restore is refused with retry after 1 s.",
+      "cites": ["FR-009", "CR-S5-1"],
+      "steps": [
+        {
+          "harness": {"action": "write_file", "args": {"path": "/example/root/store-path.fixture", "content": "store.db"}},
+          "subst": {"/harness/args/path": "template:{root}/store-path.fixture"}
+        },
+        {
+          "harness": {"action": "read_file", "args": {"path": "/example/root/store-path.fixture", "into": "store.path"}},
+          "subst": {"/harness/args/path": "template:{root}/store-path.fixture"}
+        },
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "lead"}}},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "worker"}}},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "reviewer"}}},
+        {"harness": {"action": "file_inspect", "args": {"path_var": "store.path", "expect": {"sha256_var": "live.sha256"}}}},
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": ["agent-bus", "controller", "restore", "--root", "/example/root", "--snapshot", "store-f1-g1-000000000000.db", "--json"]
+          },
+          "subst": {"/cli/argv/4": "root"},
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.controller.restore.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.restore",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {"text": "Retry after retry_after_seconds.", "command": null},
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 1
+            }
+          }
+        },
+        {"harness": {"action": "file_inspect", "args": {"path_var": "store.path", "expect": {"sha256_var": "live.sha256"}}}}
+      ]
+    },
+    {
+      "id": "rs-path-refused",
+      "title": "A name containing a path separator is refused without echoing it.",
+      "cites": ["FR-009"],
+      "steps": [
+        {
+          "harness": {"action": "write_file", "args": {"path": "/example/root/store-path.fixture", "content": "store.db"}},
+          "subst": {"/harness/args/path": "template:{root}/store-path.fixture"}
+        },
+        {
+          "harness": {"action": "read_file", "args": {"path": "/example/root/store-path.fixture", "into": "store.path"}},
+          "subst": {"/harness/args/path": "template:{root}/store-path.fixture"}
+        },
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "lead"}}},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "worker"}}},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "reviewer"}}},
+        {"harness": {"action": "server_stop", "args": {}}},
+        {"harness": {"action": "file_inspect", "args": {"path_var": "store.path", "expect": {"sha256_var": "live.sha256"}}}},
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": ["agent-bus", "controller", "restore", "--root", "/example/root", "--snapshot", "snapshots/example-missing.db", "--json"]
+          },
+          "label": "restore-path-refused",
+          "subst": {"/cli/argv/4": "root"},
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.controller.restore.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.restore",
+              "status": "refused",
+              "code": "not_found",
+              "message": "The named object does not exist in the scope examined.",
+              "data": null,
+              "next_step": {"text": "List the scope with the matching read command and check the id.", "command": null},
+              "warnings": [],
+              "exclusions": []
+            },
+            "stderr_not_contains": ["snapshots/example-missing.db"]
+          }
+        },
+        {"harness": {"action": "file_inspect", "args": {"path_var": "store.path", "expect": {"sha256_var": "live.sha256"}}}}
+      ]
+    },
+    {
+      "id": "rs-snapshot-missing",
+      "title": "An absent basename is refused without echoing it.",
+      "cites": ["FR-009"],
+      "steps": [
+        {
+          "harness": {"action": "write_file", "args": {"path": "/example/root/store-path.fixture", "content": "store.db"}},
+          "subst": {"/harness/args/path": "template:{root}/store-path.fixture"}
+        },
+        {
+          "harness": {"action": "read_file", "args": {"path": "/example/root/store-path.fixture", "into": "store.path"}},
+          "subst": {"/harness/args/path": "template:{root}/store-path.fixture"}
+        },
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "lead"}}},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "worker"}}},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "reviewer"}}},
+        {"harness": {"action": "server_stop", "args": {}}},
+        {"harness": {"action": "file_inspect", "args": {"path_var": "store.path", "expect": {"sha256_var": "live.sha256"}}}},
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": ["agent-bus", "controller", "restore", "--root", "/example/root", "--snapshot", "store-f1-g1-000000000000.db", "--json"]
+          },
+          "subst": {"/cli/argv/4": "root"},
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.controller.restore.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.restore",
+              "status": "refused",
+              "code": "not_found",
+              "message": "The named object does not exist in the scope examined.",
+              "data": null,
+              "next_step": {"text": "List the scope with the matching read command and check the id.", "command": null},
+              "warnings": [],
+              "exclusions": []
+            },
+            "stderr_not_contains": ["store-f1-g1-000000000000.db"]
+          }
+        },
+        {"harness": {"action": "file_inspect", "args": {"path_var": "store.path", "expect": {"sha256_var": "live.sha256"}}}}
+      ]
+    },
+    {
+      "id": "rs-unsafe-mode",
+      "title": "A snapshot or snapshot directory with an unsafe mode is refused with role `snapshot` (POSIX, `os:windows`).",
+      "cites": ["FR-009"],
+      "note": "The POSIX mode check is pending os:windows.",
+      "steps": [
+        {
+          "harness": {"action": "write_file", "args": {"path": "/example/root/store-path.fixture", "content": "store.db"}},
+          "subst": {"/harness/args/path": "template:{root}/store-path.fixture"}
+        },
+        {
+          "harness": {"action": "read_file", "args": {"path": "/example/root/store-path.fixture", "into": "store.path"}},
+          "subst": {"/harness/args/path": "template:{root}/store-path.fixture"}
+        },
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "lead"}}},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "worker"}}},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "reviewer"}}},
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/controller/snapshot",
+            "auth": {"bearer": "operator.bearer"},
+            "idempotency_key": null,
+            "body": {"schema_version": 1}
+          },
+          "request_schema": "urn:agent-bus:contract:op.controller.snapshot.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.controller.snapshot.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.snapshot",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "snapshot": "store-f1-g1-000000000000.db",
+                "manifest": {
+                  "format_version": 1,
+                  "generation": 1,
+                  "last_sequence": 0,
+                  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "taken_at": "2000-01-01T00:00:00.000Z",
+                  "hat": "example-hat",
+                  "origin": "https://bus.example.test:8443"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/snapshot": "snapshot",
+              "/data/manifest/format_version": "snapshot.format_version",
+              "/data/manifest/generation": "snapshot.generation",
+              "/data/manifest/last_sequence": "snapshot.last_sequence",
+              "/data/manifest/sha256": "snapshot.sha256",
+              "/data/manifest/taken_at": "snapshot.taken_at"
+            }
+          }
+        },
+        {"harness": {"action": "server_stop", "args": {}}},
+        {"harness": {"action": "file_inspect", "args": {"path_var": "store.path", "expect": {"sha256_var": "live.sha256"}}}},
+        {
+          "harness": {"action": "file_mutate", "args": {"op": "chmod", "path": "snapshots/store-f1-g1-000000000000.db", "mode": "0660"}},
+          "subst": {"/harness/args/path": "template:snapshots/{snapshot}"}
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": ["agent-bus", "controller", "restore", "--root", "/example/root", "--snapshot", "store-f1-g1-000000000000.db", "--json"]
+          },
+          "subst": {"/cli/argv/4": "root", "/cli/argv/6": "snapshot"},
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.controller.restore.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.restore",
+              "status": "refused",
+              "code": "unsafe_location",
+              "message": "A path is not safe to use: ownership, permissions, link or location.",
+              "data": {"role": "snapshot"},
+              "next_step": {"text": "Repair or move data.path, then re-run.", "command": null},
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {"harness": {"action": "file_inspect", "args": {"path_var": "store.path", "expect": {"sha256_var": "live.sha256"}}}}
+      ]
+    },
+    {
+      "id": "rs-manifest-missing",
+      "title": "A missing manifest is refused with role `snapshot_manifest`.",
+      "cites": ["FR-009"],
+      "steps": [
+        {
+          "harness": {"action": "write_file", "args": {"path": "/example/root/store-path.fixture", "content": "store.db"}},
+          "subst": {"/harness/args/path": "template:{root}/store-path.fixture"}
+        },
+        {
+          "harness": {"action": "read_file", "args": {"path": "/example/root/store-path.fixture", "into": "store.path"}},
+          "subst": {"/harness/args/path": "template:{root}/store-path.fixture"}
+        },
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "lead"}}},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "worker"}}},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "reviewer"}}},
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/controller/snapshot",
+            "auth": {"bearer": "operator.bearer"},
+            "idempotency_key": null,
+            "body": {"schema_version": 1}
+          },
+          "request_schema": "urn:agent-bus:contract:op.controller.snapshot.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.controller.snapshot.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.snapshot",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "snapshot": "store-f1-g1-000000000000.db",
+                "manifest": {
+                  "format_version": 1,
+                  "generation": 1,
+                  "last_sequence": 0,
+                  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "taken_at": "2000-01-01T00:00:00.000Z",
+                  "hat": "example-hat",
+                  "origin": "https://bus.example.test:8443"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/snapshot": "snapshot",
+              "/data/manifest/format_version": "snapshot.format_version",
+              "/data/manifest/generation": "snapshot.generation",
+              "/data/manifest/last_sequence": "snapshot.last_sequence",
+              "/data/manifest/sha256": "snapshot.sha256",
+              "/data/manifest/taken_at": "snapshot.taken_at"
+            }
+          }
+        },
+        {"harness": {"action": "server_stop", "args": {}}},
+        {"harness": {"action": "file_inspect", "args": {"path_var": "store.path", "expect": {"sha256_var": "live.sha256"}}}},
+        {
+          "harness": {"action": "file_mutate", "args": {"op": "delete", "path": "snapshots/store-f1-g1-000000000000.db"}},
+          "subst": {"/harness/args/path": "template:snapshots/{snapshot}.manifest.json"}
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": ["agent-bus", "controller", "restore", "--root", "/example/root", "--snapshot", "store-f1-g1-000000000000.db", "--json"]
+          },
+          "subst": {"/cli/argv/4": "root", "/cli/argv/6": "snapshot"},
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.controller.restore.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.restore",
+              "status": "refused",
+              "code": "record_corrupt",
+              "message": "A stored record failed validation at its own version.",
+              "data": {"role": "snapshot_manifest"},
+              "next_step": {"text": "Stop writing; inspect, then restore the record from backup.", "command": null},
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {"harness": {"action": "file_inspect", "args": {"path_var": "store.path", "expect": {"sha256_var": "live.sha256"}}}}
+      ]
+    },
+    {
+      "id": "rs-manifest-invalid",
+      "title": "An invalid manifest is refused with role `snapshot_manifest`.",
+      "cites": ["FR-009"],
+      "steps": [
+        {
+          "harness": {"action": "write_file", "args": {"path": "/example/root/store-path.fixture", "content": "store.db"}},
+          "subst": {"/harness/args/path": "template:{root}/store-path.fixture"}
+        },
+        {
+          "harness": {"action": "read_file", "args": {"path": "/example/root/store-path.fixture", "into": "store.path"}},
+          "subst": {"/harness/args/path": "template:{root}/store-path.fixture"}
+        },
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "lead"}}},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "worker"}}},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "reviewer"}}},
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/controller/snapshot",
+            "auth": {"bearer": "operator.bearer"},
+            "idempotency_key": null,
+            "body": {"schema_version": 1}
+          },
+          "request_schema": "urn:agent-bus:contract:op.controller.snapshot.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.controller.snapshot.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.snapshot",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "snapshot": "store-f1-g1-000000000000.db",
+                "manifest": {
+                  "format_version": 1,
+                  "generation": 1,
+                  "last_sequence": 0,
+                  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "taken_at": "2000-01-01T00:00:00.000Z",
+                  "hat": "example-hat",
+                  "origin": "https://bus.example.test:8443"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/snapshot": "snapshot",
+              "/data/manifest/format_version": "snapshot.format_version",
+              "/data/manifest/generation": "snapshot.generation",
+              "/data/manifest/last_sequence": "snapshot.last_sequence",
+              "/data/manifest/sha256": "snapshot.sha256",
+              "/data/manifest/taken_at": "snapshot.taken_at"
+            }
+          }
+        },
+        {"harness": {"action": "server_stop", "args": {}}},
+        {"harness": {"action": "file_inspect", "args": {"path_var": "store.path", "expect": {"sha256_var": "live.sha256"}}}},
+        {
+          "harness": {
+            "action": "file_mutate",
+            "args": {"op": "set_json_member", "path": "snapshots/store-f1-g1-000000000000.db", "pointer": "/sha256", "value": "invalid"}
+          },
+          "subst": {"/harness/args/path": "template:snapshots/{snapshot}.manifest.json"}
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": ["agent-bus", "controller", "restore", "--root", "/example/root", "--snapshot", "store-f1-g1-000000000000.db", "--json"]
+          },
+          "subst": {"/cli/argv/4": "root", "/cli/argv/6": "snapshot"},
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.controller.restore.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.restore",
+              "status": "refused",
+              "code": "record_corrupt",
+              "message": "A stored record failed validation at its own version.",
+              "data": {"role": "snapshot_manifest"},
+              "next_step": {"text": "Stop writing; inspect, then restore the record from backup.", "command": null},
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {"harness": {"action": "file_inspect", "args": {"path_var": "store.path", "expect": {"sha256_var": "live.sha256"}}}}
+      ]
+    },
+    {
+      "id": "rs-snapshot-hash",
+      "title": "A flipped byte is refused with role `snapshot` and member `sha256`.",
+      "cites": ["FR-009"],
+      "steps": [
+        {
+          "harness": {"action": "write_file", "args": {"path": "/example/root/store-path.fixture", "content": "store.db"}},
+          "subst": {"/harness/args/path": "template:{root}/store-path.fixture"}
+        },
+        {
+          "harness": {"action": "read_file", "args": {"path": "/example/root/store-path.fixture", "into": "store.path"}},
+          "subst": {"/harness/args/path": "template:{root}/store-path.fixture"}
+        },
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "lead"}}},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "worker"}}},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "reviewer"}}},
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/controller/snapshot",
+            "auth": {"bearer": "operator.bearer"},
+            "idempotency_key": null,
+            "body": {"schema_version": 1}
+          },
+          "request_schema": "urn:agent-bus:contract:op.controller.snapshot.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.controller.snapshot.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.snapshot",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "snapshot": "store-f1-g1-000000000000.db",
+                "manifest": {
+                  "format_version": 1,
+                  "generation": 1,
+                  "last_sequence": 0,
+                  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "taken_at": "2000-01-01T00:00:00.000Z",
+                  "hat": "example-hat",
+                  "origin": "https://bus.example.test:8443"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/snapshot": "snapshot",
+              "/data/manifest/format_version": "snapshot.format_version",
+              "/data/manifest/generation": "snapshot.generation",
+              "/data/manifest/last_sequence": "snapshot.last_sequence",
+              "/data/manifest/sha256": "snapshot.sha256",
+              "/data/manifest/taken_at": "snapshot.taken_at"
+            }
+          }
+        },
+        {"harness": {"action": "server_stop", "args": {}}},
+        {"harness": {"action": "file_inspect", "args": {"path_var": "store.path", "expect": {"sha256_var": "live.sha256"}}}},
+        {
+          "harness": {"action": "file_mutate", "args": {"op": "flip_byte", "path": "snapshots/store-f1-g1-000000000000.db", "offset": 4096}},
+          "subst": {"/harness/args/path": "template:snapshots/{snapshot}"}
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": ["agent-bus", "controller", "restore", "--root", "/example/root", "--snapshot", "store-f1-g1-000000000000.db", "--json"]
+          },
+          "subst": {"/cli/argv/4": "root", "/cli/argv/6": "snapshot"},
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.controller.restore.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.restore",
+              "status": "refused",
+              "code": "record_corrupt",
+              "message": "A stored record failed validation at its own version.",
+              "data": {"role": "snapshot", "member": "sha256"},
+              "next_step": {"text": "Stop writing; inspect, then restore the record from backup.", "command": null},
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {"harness": {"action": "file_inspect", "args": {"path_var": "store.path", "expect": {"sha256_var": "live.sha256"}}}}
+      ]
+    },
+    {
+      "id": "rs-manifest-generation",
+      "title": "The decoded generation disagrees with the manifest and the refusal names `generation`.",
+      "cites": ["FR-009"],
+      "steps": [
+        {
+          "harness": {"action": "write_file", "args": {"path": "/example/root/store-path.fixture", "content": "store.db"}},
+          "subst": {"/harness/args/path": "template:{root}/store-path.fixture"}
+        },
+        {
+          "harness": {"action": "read_file", "args": {"path": "/example/root/store-path.fixture", "into": "store.path"}},
+          "subst": {"/harness/args/path": "template:{root}/store-path.fixture"}
+        },
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "lead"}}},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "worker"}}},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "reviewer"}}},
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/controller/snapshot",
+            "auth": {"bearer": "operator.bearer"},
+            "idempotency_key": null,
+            "body": {"schema_version": 1}
+          },
+          "request_schema": "urn:agent-bus:contract:op.controller.snapshot.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.controller.snapshot.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.snapshot",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "snapshot": "store-f1-g1-000000000000.db",
+                "manifest": {
+                  "format_version": 1,
+                  "generation": 1,
+                  "last_sequence": 0,
+                  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "taken_at": "2000-01-01T00:00:00.000Z",
+                  "hat": "example-hat",
+                  "origin": "https://bus.example.test:8443"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/snapshot": "snapshot",
+              "/data/manifest/format_version": "snapshot.format_version",
+              "/data/manifest/generation": "snapshot.generation",
+              "/data/manifest/last_sequence": "snapshot.last_sequence",
+              "/data/manifest/sha256": "snapshot.sha256",
+              "/data/manifest/taken_at": "snapshot.taken_at"
+            }
+          }
+        },
+        {"harness": {"action": "server_stop", "args": {}}},
+        {
+          "harness": {
+            "action": "snapshot_inspect",
+            "args": {
+              "snapshot": "snapshot",
+              "expect_manifest": {
+                "format_version": 1,
+                "generation": 1,
+                "last_sequence": 0,
+                "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                "taken_at": "2000-01-01T00:00:00.000Z",
+                "hat": "example-hat",
+                "origin": "https://bus.example.test:8443"
+              },
+              "into": "inspected"
+            }
+          },
+          "subst": {
+            "/harness/args/expect_manifest/format_version": "snapshot.format_version",
+            "/harness/args/expect_manifest/generation": "snapshot.generation",
+            "/harness/args/expect_manifest/last_sequence": "snapshot.last_sequence",
+            "/harness/args/expect_manifest/sha256": "snapshot.sha256",
+            "/harness/args/expect_manifest/taken_at": "snapshot.taken_at"
+          }
+        },
+        {"harness": {"action": "file_inspect", "args": {"path_var": "store.path", "expect": {"sha256_var": "live.sha256"}}}},
+        {
+          "harness": {
+            "action": "file_mutate",
+            "args": {"op": "set_json_member", "path": "snapshots/store-f1-g1-000000000000.db", "pointer": "/generation", "value": 9999}
+          },
+          "subst": {"/harness/args/path": "template:snapshots/{snapshot}.manifest.json"}
+        },
+        {
+          "harness": {
+            "action": "file_mutate",
+            "args": {"op": "rename", "path": "snapshots/store-f1-g1-000000000000.db", "to": "snapshots/store-f1-g1-000000000000.db"}
+          },
+          "subst": {
+            "/harness/args/path": "template:snapshots/{snapshot}",
+            "/harness/args/to": "template:snapshots/store-f{snapshot.format_version}-g9999-{inspected.sha256_12}.db"
+          }
+        },
+        {
+          "harness": {
+            "action": "file_mutate",
+            "args": {
+              "op": "rename",
+              "path": "snapshots/store-f1-g1-000000000000.db",
+              "to": "snapshots/store-f1-g1-000000000000.db.manifest.json"
+            }
+          },
+          "subst": {
+            "/harness/args/path": "template:snapshots/{snapshot}.manifest.json",
+            "/harness/args/to": "template:snapshots/store-f{snapshot.format_version}-g9999-{inspected.sha256_12}.db.manifest.json"
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": ["agent-bus", "controller", "restore", "--root", "/example/root", "--snapshot", "store-f1-g1-000000000000.db", "--json"]
+          },
+          "subst": {"/cli/argv/4": "root", "/cli/argv/6": "template:store-f{snapshot.format_version}-g9999-{inspected.sha256_12}.db"},
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.controller.restore.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.restore",
+              "status": "refused",
+              "code": "record_corrupt",
+              "message": "A stored record failed validation at its own version.",
+              "data": {"role": "snapshot", "member": "generation"},
+              "next_step": {"text": "Stop writing; inspect, then restore the record from backup.", "command": null},
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {"harness": {"action": "file_inspect", "args": {"path_var": "store.path", "expect": {"sha256_var": "live.sha256"}}}}
+      ]
+    },
+    {
+      "id": "rs-manifest-last-sequence",
+      "title": "The decoded last sequence disagrees with the manifest and the refusal names `last_sequence`.",
+      "cites": ["FR-009"],
+      "steps": [
+        {
+          "harness": {"action": "write_file", "args": {"path": "/example/root/store-path.fixture", "content": "store.db"}},
+          "subst": {"/harness/args/path": "template:{root}/store-path.fixture"}
+        },
+        {
+          "harness": {"action": "read_file", "args": {"path": "/example/root/store-path.fixture", "into": "store.path"}},
+          "subst": {"/harness/args/path": "template:{root}/store-path.fixture"}
+        },
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "lead"}}},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "worker"}}},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "reviewer"}}},
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/controller/snapshot",
+            "auth": {"bearer": "operator.bearer"},
+            "idempotency_key": null,
+            "body": {"schema_version": 1}
+          },
+          "request_schema": "urn:agent-bus:contract:op.controller.snapshot.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.controller.snapshot.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.snapshot",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "snapshot": "store-f1-g1-000000000000.db",
+                "manifest": {
+                  "format_version": 1,
+                  "generation": 1,
+                  "last_sequence": 0,
+                  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "taken_at": "2000-01-01T00:00:00.000Z",
+                  "hat": "example-hat",
+                  "origin": "https://bus.example.test:8443"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/snapshot": "snapshot",
+              "/data/manifest/format_version": "snapshot.format_version",
+              "/data/manifest/generation": "snapshot.generation",
+              "/data/manifest/last_sequence": "snapshot.last_sequence",
+              "/data/manifest/sha256": "snapshot.sha256",
+              "/data/manifest/taken_at": "snapshot.taken_at"
+            }
+          }
+        },
+        {"harness": {"action": "server_stop", "args": {}}},
+        {"harness": {"action": "file_inspect", "args": {"path_var": "store.path", "expect": {"sha256_var": "live.sha256"}}}},
+        {
+          "harness": {
+            "action": "file_mutate",
+            "args": {"op": "set_json_member", "path": "snapshots/store-f1-g1-000000000000.db", "pointer": "/last_sequence", "value": 9999}
+          },
+          "subst": {"/harness/args/path": "template:snapshots/{snapshot}.manifest.json"}
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": ["agent-bus", "controller", "restore", "--root", "/example/root", "--snapshot", "store-f1-g1-000000000000.db", "--json"]
+          },
+          "subst": {"/cli/argv/4": "root", "/cli/argv/6": "snapshot"},
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.controller.restore.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.restore",
+              "status": "refused",
+              "code": "record_corrupt",
+              "message": "A stored record failed validation at its own version.",
+              "data": {"role": "snapshot", "member": "last_sequence"},
+              "next_step": {"text": "Stop writing; inspect, then restore the record from backup.", "command": null},
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {"harness": {"action": "file_inspect", "args": {"path_var": "store.path", "expect": {"sha256_var": "live.sha256"}}}}
+      ]
+    },
+    {
+      "id": "rs-manifest-hat",
+      "title": "A manifest hat different from the root endpoint is refused with member `hat`.",
+      "cites": ["FR-009"],
+      "steps": [
+        {
+          "harness": {"action": "write_file", "args": {"path": "/example/root/store-path.fixture", "content": "store.db"}},
+          "subst": {"/harness/args/path": "template:{root}/store-path.fixture"}
+        },
+        {
+          "harness": {"action": "read_file", "args": {"path": "/example/root/store-path.fixture", "into": "store.path"}},
+          "subst": {"/harness/args/path": "template:{root}/store-path.fixture"}
+        },
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "lead"}}},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "worker"}}},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "reviewer"}}},
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/controller/snapshot",
+            "auth": {"bearer": "operator.bearer"},
+            "idempotency_key": null,
+            "body": {"schema_version": 1}
+          },
+          "request_schema": "urn:agent-bus:contract:op.controller.snapshot.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.controller.snapshot.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.snapshot",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "snapshot": "store-f1-g1-000000000000.db",
+                "manifest": {
+                  "format_version": 1,
+                  "generation": 1,
+                  "last_sequence": 0,
+                  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "taken_at": "2000-01-01T00:00:00.000Z",
+                  "hat": "example-hat",
+                  "origin": "https://bus.example.test:8443"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/snapshot": "snapshot",
+              "/data/manifest/format_version": "snapshot.format_version",
+              "/data/manifest/generation": "snapshot.generation",
+              "/data/manifest/last_sequence": "snapshot.last_sequence",
+              "/data/manifest/sha256": "snapshot.sha256",
+              "/data/manifest/taken_at": "snapshot.taken_at"
+            }
+          }
+        },
+        {"harness": {"action": "server_stop", "args": {}}},
+        {"harness": {"action": "file_inspect", "args": {"path_var": "store.path", "expect": {"sha256_var": "live.sha256"}}}},
+        {
+          "harness": {
+            "action": "file_mutate",
+            "args": {"op": "set_json_member", "path": "snapshots/store-f1-g1-000000000000.db", "pointer": "/hat", "value": "other-example-hat"}
+          },
+          "subst": {"/harness/args/path": "template:snapshots/{snapshot}.manifest.json"}
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": ["agent-bus", "controller", "restore", "--root", "/example/root", "--snapshot", "store-f1-g1-000000000000.db", "--json"]
+          },
+          "subst": {"/cli/argv/4": "root", "/cli/argv/6": "snapshot"},
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.controller.restore.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.restore",
+              "status": "refused",
+              "code": "state_conflict",
+              "message": "The object's current state does not allow this change.",
+              "data": {"member": "hat"},
+              "next_step": {"text": "Read the current state, decide, and send a new request.", "command": null},
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {"harness": {"action": "file_inspect", "args": {"path_var": "store.path", "expect": {"sha256_var": "live.sha256"}}}}
+      ]
+    },
+    {
+      "id": "rs-manifest-origin",
+      "title": "A manifest origin different from the root endpoint is refused with member `origin`.",
+      "cites": ["FR-009"],
+      "steps": [
+        {
+          "harness": {"action": "write_file", "args": {"path": "/example/root/store-path.fixture", "content": "store.db"}},
+          "subst": {"/harness/args/path": "template:{root}/store-path.fixture"}
+        },
+        {
+          "harness": {"action": "read_file", "args": {"path": "/example/root/store-path.fixture", "into": "store.path"}},
+          "subst": {"/harness/args/path": "template:{root}/store-path.fixture"}
+        },
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "lead"}}},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "worker"}}},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "reviewer"}}},
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/controller/snapshot",
+            "auth": {"bearer": "operator.bearer"},
+            "idempotency_key": null,
+            "body": {"schema_version": 1}
+          },
+          "request_schema": "urn:agent-bus:contract:op.controller.snapshot.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.controller.snapshot.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.snapshot",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "snapshot": "store-f1-g1-000000000000.db",
+                "manifest": {
+                  "format_version": 1,
+                  "generation": 1,
+                  "last_sequence": 0,
+                  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "taken_at": "2000-01-01T00:00:00.000Z",
+                  "hat": "example-hat",
+                  "origin": "https://bus.example.test:8443"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/snapshot": "snapshot",
+              "/data/manifest/format_version": "snapshot.format_version",
+              "/data/manifest/generation": "snapshot.generation",
+              "/data/manifest/last_sequence": "snapshot.last_sequence",
+              "/data/manifest/sha256": "snapshot.sha256",
+              "/data/manifest/taken_at": "snapshot.taken_at"
+            }
+          }
+        },
+        {"harness": {"action": "server_stop", "args": {}}},
+        {"harness": {"action": "file_inspect", "args": {"path_var": "store.path", "expect": {"sha256_var": "live.sha256"}}}},
+        {
+          "harness": {
+            "action": "file_mutate",
+            "args": {
+              "op": "set_json_member",
+              "path": "snapshots/store-f1-g1-000000000000.db",
+              "pointer": "/origin",
+              "value": "https://other.example.test:8443"
+            }
+          },
+          "subst": {"/harness/args/path": "template:snapshots/{snapshot}.manifest.json"}
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": ["agent-bus", "controller", "restore", "--root", "/example/root", "--snapshot", "store-f1-g1-000000000000.db", "--json"]
+          },
+          "subst": {"/cli/argv/4": "root", "/cli/argv/6": "snapshot"},
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.controller.restore.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.restore",
+              "status": "refused",
+              "code": "state_conflict",
+              "message": "The object's current state does not allow this change.",
+              "data": {"member": "origin"},
+              "next_step": {"text": "Read the current state, decide, and send a new request.", "command": null},
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {"harness": {"action": "file_inspect", "args": {"path_var": "store.path", "expect": {"sha256_var": "live.sha256"}}}}
+      ]
+    },
+    {
+      "id": "rs-manifest-format",
+      "title": "An unsupported snapshot format is refused with `from_version`.",
+      "cites": ["FR-009"],
+      "steps": [
+        {
+          "harness": {"action": "write_file", "args": {"path": "/example/root/store-path.fixture", "content": "store.db"}},
+          "subst": {"/harness/args/path": "template:{root}/store-path.fixture"}
+        },
+        {
+          "harness": {"action": "read_file", "args": {"path": "/example/root/store-path.fixture", "into": "store.path"}},
+          "subst": {"/harness/args/path": "template:{root}/store-path.fixture"}
+        },
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "lead"}}},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "worker"}}},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "reviewer"}}},
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/controller/snapshot",
+            "auth": {"bearer": "operator.bearer"},
+            "idempotency_key": null,
+            "body": {"schema_version": 1}
+          },
+          "request_schema": "urn:agent-bus:contract:op.controller.snapshot.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.controller.snapshot.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.snapshot",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "snapshot": "store-f1-g1-000000000000.db",
+                "manifest": {
+                  "format_version": 1,
+                  "generation": 1,
+                  "last_sequence": 0,
+                  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "taken_at": "2000-01-01T00:00:00.000Z",
+                  "hat": "example-hat",
+                  "origin": "https://bus.example.test:8443"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/snapshot": "snapshot",
+              "/data/manifest/format_version": "snapshot.format_version",
+              "/data/manifest/generation": "snapshot.generation",
+              "/data/manifest/last_sequence": "snapshot.last_sequence",
+              "/data/manifest/sha256": "snapshot.sha256",
+              "/data/manifest/taken_at": "snapshot.taken_at"
+            }
+          }
+        },
+        {"harness": {"action": "server_stop", "args": {}}},
+        {
+          "harness": {
+            "action": "snapshot_inspect",
+            "args": {
+              "snapshot": "snapshot",
+              "expect_manifest": {
+                "format_version": 1,
+                "generation": 1,
+                "last_sequence": 0,
+                "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                "taken_at": "2000-01-01T00:00:00.000Z",
+                "hat": "example-hat",
+                "origin": "https://bus.example.test:8443"
+              },
+              "into": "inspected"
+            }
+          },
+          "subst": {
+            "/harness/args/expect_manifest/format_version": "snapshot.format_version",
+            "/harness/args/expect_manifest/generation": "snapshot.generation",
+            "/harness/args/expect_manifest/last_sequence": "snapshot.last_sequence",
+            "/harness/args/expect_manifest/sha256": "snapshot.sha256",
+            "/harness/args/expect_manifest/taken_at": "snapshot.taken_at"
+          }
+        },
+        {"harness": {"action": "file_inspect", "args": {"path_var": "store.path", "expect": {"sha256_var": "live.sha256"}}}},
+        {
+          "harness": {
+            "action": "file_mutate",
+            "args": {"op": "set_json_member", "path": "snapshots/store-f1-g1-000000000000.db", "pointer": "/format_version", "value": 9999}
+          },
+          "subst": {"/harness/args/path": "template:snapshots/{snapshot}.manifest.json"}
+        },
+        {
+          "harness": {
+            "action": "file_mutate",
+            "args": {"op": "rename", "path": "snapshots/store-f1-g1-000000000000.db", "to": "snapshots/store-f1-g1-000000000000.db"}
+          },
+          "subst": {
+            "/harness/args/path": "template:snapshots/{snapshot}",
+            "/harness/args/to": "template:snapshots/store-f9999-g{snapshot.generation}-{inspected.sha256_12}.db"
+          }
+        },
+        {
+          "harness": {
+            "action": "file_mutate",
+            "args": {
+              "op": "rename",
+              "path": "snapshots/store-f1-g1-000000000000.db",
+              "to": "snapshots/store-f1-g1-000000000000.db.manifest.json"
+            }
+          },
+          "subst": {
+            "/harness/args/path": "template:snapshots/{snapshot}.manifest.json",
+            "/harness/args/to": "template:snapshots/store-f9999-g{snapshot.generation}-{inspected.sha256_12}.db.manifest.json"
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": ["agent-bus", "controller", "restore", "--root", "/example/root", "--snapshot", "store-f1-g1-000000000000.db", "--json"]
+          },
+          "subst": {"/cli/argv/4": "root", "/cli/argv/6": "template:store-f9999-g{snapshot.generation}-{inspected.sha256_12}.db"},
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.controller.restore.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.restore",
+              "status": "refused",
+              "code": "migration_required",
+              "message": "Stored records are at another version.",
+              "data": {"from_version": 9999},
+              "next_step": {"text": "Run the migration for data.from_version.", "command": null},
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {"harness": {"action": "file_inspect", "args": {"path_var": "store.path", "expect": {"sha256_var": "live.sha256"}}}}
+      ]
+    },
+    {
+      "id": "rs-confirmation",
+      "title": "No confirmation returns the digest bound to both snapshot and live bytes. A different digest cannot publish.",
+      "cites": ["FR-009"],
+      "steps": [
+        {
+          "harness": {"action": "write_file", "args": {"path": "/example/root/store-path.fixture", "content": "store.db"}},
+          "subst": {"/harness/args/path": "template:{root}/store-path.fixture"}
+        },
+        {
+          "harness": {"action": "read_file", "args": {"path": "/example/root/store-path.fixture", "into": "store.path"}},
+          "subst": {"/harness/args/path": "template:{root}/store-path.fixture"}
+        },
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "lead"}}},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "worker"}}},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "reviewer"}}},
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/controller/snapshot",
+            "auth": {"bearer": "operator.bearer"},
+            "idempotency_key": null,
+            "body": {"schema_version": 1}
+          },
+          "request_schema": "urn:agent-bus:contract:op.controller.snapshot.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.controller.snapshot.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.snapshot",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "snapshot": "store-f1-g1-000000000000.db",
+                "manifest": {
+                  "format_version": 1,
+                  "generation": 1,
+                  "last_sequence": 0,
+                  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "taken_at": "2000-01-01T00:00:00.000Z",
+                  "hat": "example-hat",
+                  "origin": "https://bus.example.test:8443"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/snapshot": "snapshot",
+              "/data/manifest/format_version": "snapshot.format_version",
+              "/data/manifest/generation": "snapshot.generation",
+              "/data/manifest/last_sequence": "snapshot.last_sequence",
+              "/data/manifest/sha256": "snapshot.sha256",
+              "/data/manifest/taken_at": "snapshot.taken_at"
+            }
+          }
+        },
+        {"harness": {"action": "server_stop", "args": {}}},
+        {"harness": {"action": "file_inspect", "args": {"path_var": "store.path", "expect": {"sha256_var": "live.sha256"}}}},
+        {
+          "harness": {"action": "write_file", "args": {"path": "/example/root/confirmation-input.fixture", "content": "[]"}},
+          "subst": {
+            "/harness/args/path": "template:{root}/confirmation-input.fixture",
+            "/harness/args/content": "template:[\"{snapshot.sha256}\",\"{live.sha256}\"]"
+          }
+        },
+        {
+          "harness": {"action": "read_file", "args": {"path": "/example/root/confirmation-input.fixture", "into": "confirmation.input"}},
+          "subst": {"/harness/args/path": "template:{root}/confirmation-input.fixture"}
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": ["agent-bus", "controller", "restore", "--root", "/example/root", "--snapshot", "store-f1-g1-000000000000.db", "--json"]
+          },
+          "subst": {"/cli/argv/4": "root", "/cli/argv/6": "snapshot", "/expect/body/data/expected_digest": "sha256:confirmation.input"},
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.controller.restore.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.restore",
+              "status": "refused",
+              "code": "confirmation_required",
+              "message": "This change needs confirmation, and none could be asked for.",
+              "data": {"expected_digest": "0000000000000000000000000000000000000000000000000000000000000000"},
+              "next_step": {"text": "Review the preview with --dry-run, then re-run with --confirm.", "command": null},
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {"harness": {"action": "file_inspect", "args": {"path_var": "store.path", "expect": {"sha256_var": "live.sha256"}}}},
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "controller",
+              "restore",
+              "--root",
+              "/example/root",
+              "--snapshot",
+              "store-f1-g1-000000000000.db",
+              "--confirm",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "--json"
+            ]
+          },
+          "subst": {"/cli/argv/4": "root", "/expect/body/data/expected_digest": "sha256:confirmation.input", "/cli/argv/6": "snapshot"},
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.controller.restore.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.restore",
+              "status": "refused",
+              "code": "confirmation_required",
+              "message": "This change needs confirmation, and none could be asked for.",
+              "data": {"expected_digest": "0000000000000000000000000000000000000000000000000000000000000000"},
+              "next_step": {"text": "Review the preview with --dry-run, then re-run with --confirm.", "command": null},
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {"harness": {"action": "file_inspect", "args": {"path_var": "store.path", "expect": {"sha256_var": "live.sha256"}}}}
+      ]
+    },
+    {
+      "id": "rs-operator-after-restore",
+      "title": "With confirmation the restore publishes, keeps its backup, and the new owner-only operator bearer can issue a registration key. The old operator bearer is refused. The new secret never reaches stdout or stderr.",
+      "cites": ["FR-009", "FR-010", "FR-014"],
+      "note": "Exact stdout envelope matching leaves no place for the new bearer in either CLI result.",
+      "steps": [
+        {
+          "harness": {"action": "write_file", "args": {"path": "/example/root/store-path.fixture", "content": "store.db"}},
+          "subst": {"/harness/args/path": "template:{root}/store-path.fixture"}
+        },
+        {
+          "harness": {"action": "read_file", "args": {"path": "/example/root/store-path.fixture", "into": "store.path"}},
+          "subst": {"/harness/args/path": "template:{root}/store-path.fixture"}
+        },
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "lead"}}},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "worker"}}},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "reviewer"}}},
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/controller/snapshot",
+            "auth": {"bearer": "operator.bearer"},
+            "idempotency_key": null,
+            "body": {"schema_version": 1}
+          },
+          "request_schema": "urn:agent-bus:contract:op.controller.snapshot.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.controller.snapshot.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.snapshot",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "snapshot": "store-f1-g1-000000000000.db",
+                "manifest": {
+                  "format_version": 1,
+                  "generation": 1,
+                  "last_sequence": 0,
+                  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "taken_at": "2000-01-01T00:00:00.000Z",
+                  "hat": "example-hat",
+                  "origin": "https://bus.example.test:8443"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/snapshot": "snapshot",
+              "/data/manifest/format_version": "snapshot.format_version",
+              "/data/manifest/generation": "snapshot.generation",
+              "/data/manifest/last_sequence": "snapshot.last_sequence",
+              "/data/manifest/sha256": "snapshot.sha256",
+              "/data/manifest/taken_at": "snapshot.taken_at"
+            }
+          }
+        },
+        {"harness": {"action": "server_stop", "args": {}}},
+        {"harness": {"action": "file_inspect", "args": {"path_var": "store.path", "expect": {"sha256_var": "live.sha256"}}}},
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": ["agent-bus", "controller", "restore", "--root", "/example/root", "--snapshot", "store-f1-g1-000000000000.db", "--json"]
+          },
+          "label": "restore-preview",
+          "subst": {"/cli/argv/4": "root", "/cli/argv/6": "snapshot"},
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.controller.restore.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.restore",
+              "status": "refused",
+              "code": "confirmation_required",
+              "message": "This change needs confirmation, and none could be asked for.",
+              "data": {"expected_digest": "0000000000000000000000000000000000000000000000000000000000000000"},
+              "next_step": {"text": "Review the preview with --dry-run, then re-run with --confirm.", "command": null},
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {"/data/expected_digest": "confirmation"}
+          }
+        },
+        {"harness": {"action": "file_inspect", "args": {"path_var": "store.path", "expect": {"sha256_var": "live.sha256"}}}},
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "controller",
+              "restore",
+              "--root",
+              "/example/root",
+              "--snapshot",
+              "store-f1-g1-000000000000.db",
+              "--confirm",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "--json"
+            ]
+          },
+          "label": "restore-publish",
+          "subst": {"/cli/argv/4": "root", "/cli/argv/6": "snapshot", "/cli/argv/8": "confirmation"},
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.controller.restore.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.restore",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "root": "/example/root",
+                "snapshot": "store-f1-g1-000000000000.db",
+                "credentials_revoked": 7,
+                "registration_keys_revoked": 1,
+                "sessions_retired": 3,
+                "work_stalled": 0,
+                "alerts": 0,
+                "operator_bearer_file": "operator.bearer",
+                "backup": "store.db.replaced-1-2000-01-01T00-00-00.000Z"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {"/data/root": "root", "/data/snapshot": "snapshot"},
+            "bind": {"/data/backup": "restore.backup", "/data/operator_bearer_file": "restored.operator.path"}
+          }
+        },
+        {
+          "harness": {"action": "file_inspect", "args": {"path_var": "restore.backup", "expect": {"exists": true, "sha256_var": "live.sha256"}}}
+        },
+        {
+          "harness": {"action": "file_inspect", "args": {"path_var": "restored.operator.path", "expect": {"exists": true, "owner_only": true}}}
+        },
+        {
+          "harness": {"action": "read_file", "args": {"path": "/example/root/operator.bearer", "into": "restored.operator.bearer"}},
+          "subst": {"/harness/args/path": "template:{root}/operator.bearer"}
+        },
+        {
+          "harness": {"action": "stderr_assert", "args": {"step": "restore-preview", "not_contains_vars": ["restored.operator.bearer"]}}
+        },
+        {
+          "harness": {"action": "stderr_assert", "args": {"step": "restore-publish", "not_contains_vars": ["restored.operator.bearer"]}}
+        },
+        {"harness": {"action": "server_start", "args": {}}},
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/identity/issue",
+            "auth": {"bearer": "operator.bearer"},
+            "idempotency_key": "example-wp03-old-operator-refused",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
+              "max_registrations": 10,
+              "expires_in_seconds": 3600
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.issue.request:1",
+          "subst": {"/http/body/bearer_sha256": "sha256:new.reg.bearer"},
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "headers": {"WWW-Authenticate": "*"},
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.issue",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {"text": "Ask the operator for a current credential.", "command": null},
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/identity/issue",
+            "auth": {"bearer": "restored.operator.bearer"},
+            "idempotency_key": "example-wp03-new-reg-issue",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
+              "max_registrations": 10,
+              "expires_in_seconds": 3600
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.issue.request:1",
+          "subst": {"/http/body/bearer_sha256": "sha256:new.reg.bearer"},
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.issue",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "registration": {
+                  "id": "r-example0000000000000000003",
+                  "max_registrations": 10,
+                  "uses": 0,
+                  "expires_at": "2000-01-01T00:00:00.000Z",
+                  "status": "active"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": ["/data/registration/expires_at"],
+            "bind": {"/data/registration/id": "new.reg.id"}
+          }
+        }
+      ]
+    },
+    {
+      "id": "rs-old-bearers",
+      "title": "Pre-restore base and session bearers and an unused pre-snapshot registration key confer no authority.",
+      "cites": ["FR-010"],
+      "steps": [
+        {
+          "harness": {"action": "write_file", "args": {"path": "/example/root/store-path.fixture", "content": "store.db"}},
+          "subst": {"/harness/args/path": "template:{root}/store-path.fixture"}
+        },
+        {
+          "harness": {"action": "read_file", "args": {"path": "/example/root/store-path.fixture", "into": "store.path"}},
+          "subst": {"/harness/args/path": "template:{root}/store-path.fixture"}
+        },
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "lead"}}},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "worker"}}},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "reviewer"}}},
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/identity/issue",
+            "auth": {"bearer": "operator.bearer"},
+            "idempotency_key": "example-wp03-unused-reg-issue",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
+              "max_registrations": 10,
+              "expires_in_seconds": 3600
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.issue.request:1",
+          "subst": {"/http/body/bearer_sha256": "sha256:unused.reg.bearer"},
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.issue",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "registration": {
+                  "id": "r-example0000000000000000003",
+                  "max_registrations": 10,
+                  "uses": 0,
+                  "expires_at": "2000-01-01T00:00:00.000Z",
+                  "status": "active"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": ["/data/registration/expires_at"],
+            "bind": {"/data/registration/id": "unused.reg.id"}
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/controller/snapshot",
+            "auth": {"bearer": "operator.bearer"},
+            "idempotency_key": null,
+            "body": {"schema_version": 1}
+          },
+          "request_schema": "urn:agent-bus:contract:op.controller.snapshot.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.controller.snapshot.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.snapshot",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "snapshot": "store-f1-g1-000000000000.db",
+                "manifest": {
+                  "format_version": 1,
+                  "generation": 1,
+                  "last_sequence": 0,
+                  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "taken_at": "2000-01-01T00:00:00.000Z",
+                  "hat": "example-hat",
+                  "origin": "https://bus.example.test:8443"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/snapshot": "snapshot",
+              "/data/manifest/format_version": "snapshot.format_version",
+              "/data/manifest/generation": "snapshot.generation",
+              "/data/manifest/last_sequence": "snapshot.last_sequence",
+              "/data/manifest/sha256": "snapshot.sha256",
+              "/data/manifest/taken_at": "snapshot.taken_at"
+            }
+          }
+        },
+        {"harness": {"action": "server_stop", "args": {}}},
+        {"harness": {"action": "file_inspect", "args": {"path_var": "store.path", "expect": {"sha256_var": "live.sha256"}}}},
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": ["agent-bus", "controller", "restore", "--root", "/example/root", "--snapshot", "store-f1-g1-000000000000.db", "--json"]
+          },
+          "subst": {"/cli/argv/4": "root", "/cli/argv/6": "snapshot"},
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.controller.restore.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.restore",
+              "status": "refused",
+              "code": "confirmation_required",
+              "message": "This change needs confirmation, and none could be asked for.",
+              "data": {"expected_digest": "0000000000000000000000000000000000000000000000000000000000000000"},
+              "next_step": {"text": "Review the preview with --dry-run, then re-run with --confirm.", "command": null},
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {"/data/expected_digest": "confirmation"}
+          }
+        },
+        {"harness": {"action": "file_inspect", "args": {"path_var": "store.path", "expect": {"sha256_var": "live.sha256"}}}},
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "controller",
+              "restore",
+              "--root",
+              "/example/root",
+              "--snapshot",
+              "store-f1-g1-000000000000.db",
+              "--confirm",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "--json"
+            ]
+          },
+          "label": "restore-publish",
+          "subst": {"/cli/argv/4": "root", "/cli/argv/6": "snapshot", "/cli/argv/8": "confirmation"},
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.controller.restore.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.restore",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "root": "/example/root",
+                "snapshot": "store-f1-g1-000000000000.db",
+                "credentials_revoked": 7,
+                "registration_keys_revoked": 2,
+                "sessions_retired": 3,
+                "work_stalled": 0,
+                "alerts": 0,
+                "operator_bearer_file": "operator.bearer",
+                "backup": "store.db.replaced-1-2000-01-01T00-00-00.000Z"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {"/data/root": "root", "/data/snapshot": "snapshot"},
+            "bind": {"/data/backup": "restore.backup", "/data/operator_bearer_file": "restored.operator.path"}
+          }
+        },
+        {"harness": {"action": "server_start", "args": {}}},
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/session/join",
+            "auth": {"bearer": "worker.base_bearer"},
+            "idempotency_key": "example-key-auto-0011",
+            "body": {
+              "schema_version": 1,
+              "conversation_ref": "example-conv-worker",
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000015",
+              "project": "example-project",
+              "role": "worker"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+          "subst": {"/http/body/bearer_sha256": "sha256:worker.session_bearer"},
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "headers": {"WWW-Authenticate": "*"},
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {"text": "Ask the operator for a current credential.", "command": null},
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/observation/report",
+            "auth": {"bearer": "worker.session_bearer"},
+            "idempotency_key": null,
+            "body": {
+              "schema_version": 1,
+              "observation_id": "o-example0000000000000000028",
+              "subject": "wake_readiness",
+              "value": "ready",
+              "observed_at": "2000-01-01T00:00:00.000Z",
+              "interval_seconds": 2
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.observation.report.request:1",
+          "subst": {"/http/body/observation_id": "o.worker.1", "/http/body/observed_at": "t.worker.1"},
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "headers": {"WWW-Authenticate": "*"},
+            "body": {
+              "schema_version": 1,
+              "operation": "observation.report",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {"text": "Ask the operator for a current credential.", "command": null},
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/identity/register",
+            "auth": {"bearer": "unused.reg.bearer"},
+            "idempotency_key": "example-wp03-unused-worker-register",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000007",
+              "machine": "example-machine-unused-worker",
+              "provider": "claude_code",
+              "model": "example-model",
+              "capabilities_declared": []
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.register.request:1",
+          "subst": {"/http/body/bearer_sha256": "sha256:unused.worker.base_bearer"},
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "headers": {"WWW-Authenticate": "*"},
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.register",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {"text": "Ask the operator for a current credential.", "command": null},
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "rs-revocation-kept",
+      "title": "A credential revoked after the snapshot still fails after restoring that snapshot.",
+      "cites": ["FR-010"],
+      "steps": [
+        {
+          "harness": {"action": "write_file", "args": {"path": "/example/root/store-path.fixture", "content": "store.db"}},
+          "subst": {"/harness/args/path": "template:{root}/store-path.fixture"}
+        },
+        {
+          "harness": {"action": "read_file", "args": {"path": "/example/root/store-path.fixture", "into": "store.path"}},
+          "subst": {"/harness/args/path": "template:{root}/store-path.fixture"}
+        },
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "lead"}}},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "worker"}}},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "reviewer"}}},
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/controller/snapshot",
+            "auth": {"bearer": "operator.bearer"},
+            "idempotency_key": null,
+            "body": {"schema_version": 1}
+          },
+          "request_schema": "urn:agent-bus:contract:op.controller.snapshot.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.controller.snapshot.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.snapshot",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "snapshot": "store-f1-g1-000000000000.db",
+                "manifest": {
+                  "format_version": 1,
+                  "generation": 1,
+                  "last_sequence": 0,
+                  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "taken_at": "2000-01-01T00:00:00.000Z",
+                  "hat": "example-hat",
+                  "origin": "https://bus.example.test:8443"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/snapshot": "snapshot",
+              "/data/manifest/format_version": "snapshot.format_version",
+              "/data/manifest/generation": "snapshot.generation",
+              "/data/manifest/last_sequence": "snapshot.last_sequence",
+              "/data/manifest/sha256": "snapshot.sha256",
+              "/data/manifest/taken_at": "snapshot.taken_at"
+            }
+          }
+        },
+        {
+          "cli": {"actor": "operator", "argv": ["agent-bus", "identity", "revoke", "--agent", "example-agent", "--json"]},
+          "subst": {"/cli/argv/4": "worker.agent"},
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.revoke",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {},
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": ["/data"]
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/session/join",
+            "auth": {"bearer": "worker.base_bearer"},
+            "idempotency_key": "example-key-auto-0011",
+            "body": {
+              "schema_version": 1,
+              "conversation_ref": "example-conv-worker",
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000015",
+              "project": "example-project",
+              "role": "worker"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+          "subst": {"/http/body/bearer_sha256": "sha256:worker.session_bearer"},
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "headers": {"WWW-Authenticate": "*"},
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {"text": "Ask the operator for a current credential.", "command": null},
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {"harness": {"action": "server_stop", "args": {}}},
+        {"harness": {"action": "file_inspect", "args": {"path_var": "store.path", "expect": {"sha256_var": "live.sha256"}}}},
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": ["agent-bus", "controller", "restore", "--root", "/example/root", "--snapshot", "store-f1-g1-000000000000.db", "--json"]
+          },
+          "subst": {"/cli/argv/4": "root", "/cli/argv/6": "snapshot"},
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.controller.restore.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.restore",
+              "status": "refused",
+              "code": "confirmation_required",
+              "message": "This change needs confirmation, and none could be asked for.",
+              "data": {"expected_digest": "0000000000000000000000000000000000000000000000000000000000000000"},
+              "next_step": {"text": "Review the preview with --dry-run, then re-run with --confirm.", "command": null},
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {"/data/expected_digest": "confirmation"}
+          }
+        },
+        {"harness": {"action": "file_inspect", "args": {"path_var": "store.path", "expect": {"sha256_var": "live.sha256"}}}},
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "controller",
+              "restore",
+              "--root",
+              "/example/root",
+              "--snapshot",
+              "store-f1-g1-000000000000.db",
+              "--confirm",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "--json"
+            ]
+          },
+          "label": "restore-publish",
+          "subst": {"/cli/argv/4": "root", "/cli/argv/6": "snapshot", "/cli/argv/8": "confirmation"},
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.controller.restore.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.restore",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "root": "/example/root",
+                "snapshot": "store-f1-g1-000000000000.db",
+                "credentials_revoked": 7,
+                "registration_keys_revoked": 1,
+                "sessions_retired": 3,
+                "work_stalled": 0,
+                "alerts": 0,
+                "operator_bearer_file": "operator.bearer",
+                "backup": "store.db.replaced-1-2000-01-01T00-00-00.000Z"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {"/data/root": "root", "/data/snapshot": "snapshot"},
+            "bind": {"/data/backup": "restore.backup", "/data/operator_bearer_file": "restored.operator.path"}
+          }
+        },
+        {"harness": {"action": "server_start", "args": {}}},
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/session/join",
+            "auth": {"bearer": "worker.base_bearer"},
+            "idempotency_key": "example-key-auto-0011",
+            "body": {
+              "schema_version": 1,
+              "conversation_ref": "example-conv-worker",
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000015",
+              "project": "example-project",
+              "role": "worker"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+          "subst": {"/http/body/bearer_sha256": "sha256:worker.session_bearer"},
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "headers": {"WWW-Authenticate": "*"},
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {"text": "Ask the operator for a current credential.", "command": null},
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "rs-open-work-stalled",
+      "title": "The same delivery, effect key and single obligation survive. The delivery is stalled by rule `restore`, is absent from a new worker's offers, and generates an alert for the next lead.",
+      "cites": ["FR-010", "FR-014", "CR-S5-4"],
+      "steps": [
+        {
+          "harness": {"action": "write_file", "args": {"path": "/example/root/store-path.fixture", "content": "store.db"}},
+          "subst": {"/harness/args/path": "template:{root}/store-path.fixture"}
+        },
+        {
+          "harness": {"action": "read_file", "args": {"path": "/example/root/store-path.fixture", "into": "store.path"}},
+          "subst": {"/harness/args/path": "template:{root}/store-path.fixture"}
+        },
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "lead"}}},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "worker"}}},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "reviewer"}}},
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/work/assign",
+            "auth": {"bearer": "lead.session_bearer"},
+            "idempotency_key": "example-wp03-assign",
+            "body": {"schema_version": 1, "assignee": "s-example0000000000000000023", "subject": "Example task", "body": "Example work."}
+          },
+          "request_schema": "urn:agent-bus:contract:op.work.assign.request:1",
+          "subst": {"/http/body/assignee": "worker.session"},
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "work.assign",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000054",
+                  "sequence": 1,
+                  "conversation": "example-project",
+                  "kind": "request",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000005",
+                    "session": "s-example0000000000000000020",
+                    "role": "lead"
+                  },
+                  "to": ["s-example0000000000000000023"],
+                  "subject": "Example task",
+                  "body": "Example work.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "delivery": {"id": "d-example0000000000000000055", "recipient": "s-example0000000000000000023"},
+                "obligation": {
+                  "request": "m-example0000000000000000054",
+                  "assignee": "s-example0000000000000000023",
+                  "requester": "s-example0000000000000000020",
+                  "state": "open",
+                  "reply": null,
+                  "delivery": {"id": "d-example0000000000000000055", "consumption": "pending", "handover": "not_handed"}
+                },
+                "effects": [
+                  {"kind": "message", "target": "m-example0000000000000000054", "result": "applied"},
+                  {"kind": "delivery", "target": "d-example0000000000000000055", "result": "applied"},
+                  {"kind": "obligation", "target": "m-example/s-example", "result": "applied"}
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": ["/data/message/sequence", "/data/message/created_at"],
+            "bind": {"/data/message/id": "work.request", "/data/delivery/id": "work.delivery"},
+            "vars": {
+              "/data/message/sender/agent": "lead.agent",
+              "/data/message/sender/session": "lead.session",
+              "/data/message/to/0": "worker.session",
+              "/data/delivery/recipient": "worker.session",
+              "/data/obligation/request": "work.request",
+              "/data/obligation/assignee": "worker.session",
+              "/data/obligation/requester": "lead.session",
+              "/data/obligation/delivery/id": "work.delivery",
+              "/data/effects/0/target": "work.request",
+              "/data/effects/1/target": "work.delivery"
+            },
+            "templates": {"/data/effects/2/target": "{work.request}/{worker.session}"}
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/controller/snapshot",
+            "auth": {"bearer": "operator.bearer"},
+            "idempotency_key": null,
+            "body": {"schema_version": 1}
+          },
+          "request_schema": "urn:agent-bus:contract:op.controller.snapshot.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.controller.snapshot.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.snapshot",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "snapshot": "store-f1-g1-000000000000.db",
+                "manifest": {
+                  "format_version": 1,
+                  "generation": 1,
+                  "last_sequence": 0,
+                  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "taken_at": "2000-01-01T00:00:00.000Z",
+                  "hat": "example-hat",
+                  "origin": "https://bus.example.test:8443"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/snapshot": "snapshot",
+              "/data/manifest/format_version": "snapshot.format_version",
+              "/data/manifest/generation": "snapshot.generation",
+              "/data/manifest/last_sequence": "snapshot.last_sequence",
+              "/data/manifest/sha256": "snapshot.sha256",
+              "/data/manifest/taken_at": "snapshot.taken_at"
+            }
+          }
+        },
+        {"harness": {"action": "server_stop", "args": {}}},
+        {
+          "store": {
+            "bucket": "messaging",
+            "family": "deliveries",
+            "where": {"/id": "d-example0000000000000000055"},
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.messaging.deliveries:1",
+                "body": {
+                  "schema_version": 1,
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "id": "d-example0000000000000000055",
+                  "last_change": {"by": "command", "name": "work.assign", "actor": "s-example0000000000000000020"},
+                  "message": {"id": "m-example0000000000000000054", "sequence": 1},
+                  "recipient": "s-example0000000000000000023",
+                  "consumption": "pending",
+                  "handover": "not_handed",
+                  "effect_key": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "claim": null,
+                  "claim_epoch": 0,
+                  "handover_lease": null,
+                  "handover_epoch": 0,
+                  "evidence": [],
+                  "external_effect": null
+                },
+                "ignore": ["/revision", "/generation", "/created_at", "/updated_at", "/message/sequence"],
+                "vars": {
+                  "/id": "work.delivery",
+                  "/message/id": "work.request",
+                  "/recipient": "worker.session",
+                  "/last_change/actor": "lead.session"
+                },
+                "bind": {"/effect_key": "work.effect"}
+              }
+            ]
+          },
+          "subst": {"/store/where/~1id": "work.delivery"}
+        },
+        {
+          "store": {
+            "bucket": "messaging",
+            "family": "obligations",
+            "where": {},
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.messaging.obligations:1",
+                "body": {
+                  "schema_version": 1,
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "id": "m-example0000000000000000054/s-example0000000000000000023",
+                  "last_change": {"by": "command", "name": "work.assign", "actor": "s-example0000000000000000020"},
+                  "request": "m-example0000000000000000054",
+                  "assignee": "s-example0000000000000000023",
+                  "requester": "s-example0000000000000000020",
+                  "state": "open",
+                  "delivery": "d-example0000000000000000055",
+                  "cancel_requested": false,
+                  "reply": null
+                },
+                "ignore": ["/revision", "/generation", "/created_at", "/updated_at"],
+                "vars": {
+                  "/request": "work.request",
+                  "/assignee": "worker.session",
+                  "/requester": "lead.session",
+                  "/delivery": "work.delivery",
+                  "/last_change/actor": "lead.session"
+                },
+                "templates": {"/id": "{work.request}/{worker.session}"}
+              }
+            ]
+          }
+        },
+        {"harness": {"action": "file_inspect", "args": {"path_var": "store.path", "expect": {"sha256_var": "live.sha256"}}}},
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": ["agent-bus", "controller", "restore", "--root", "/example/root", "--snapshot", "store-f1-g1-000000000000.db", "--json"]
+          },
+          "subst": {"/cli/argv/4": "root", "/cli/argv/6": "snapshot"},
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.controller.restore.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.restore",
+              "status": "refused",
+              "code": "confirmation_required",
+              "message": "This change needs confirmation, and none could be asked for.",
+              "data": {"expected_digest": "0000000000000000000000000000000000000000000000000000000000000000"},
+              "next_step": {"text": "Review the preview with --dry-run, then re-run with --confirm.", "command": null},
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {"/data/expected_digest": "confirmation"}
+          }
+        },
+        {"harness": {"action": "file_inspect", "args": {"path_var": "store.path", "expect": {"sha256_var": "live.sha256"}}}},
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "controller",
+              "restore",
+              "--root",
+              "/example/root",
+              "--snapshot",
+              "store-f1-g1-000000000000.db",
+              "--confirm",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "--json"
+            ]
+          },
+          "label": "restore-publish",
+          "subst": {"/cli/argv/4": "root", "/cli/argv/6": "snapshot", "/cli/argv/8": "confirmation"},
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.controller.restore.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.restore",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "root": "/example/root",
+                "snapshot": "store-f1-g1-000000000000.db",
+                "credentials_revoked": 7,
+                "registration_keys_revoked": 1,
+                "sessions_retired": 3,
+                "work_stalled": 1,
+                "alerts": 1,
+                "operator_bearer_file": "operator.bearer",
+                "backup": "store.db.replaced-1-2000-01-01T00-00-00.000Z"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {"/data/root": "root", "/data/snapshot": "snapshot"},
+            "bind": {"/data/backup": "restore.backup", "/data/operator_bearer_file": "restored.operator.path"}
+          }
+        },
+        {
+          "store": {
+            "bucket": "messaging",
+            "family": "deliveries",
+            "where": {"/id": "d-example0000000000000000055"},
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.messaging.deliveries:1",
+                "body": {
+                  "schema_version": 1,
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "id": "d-example0000000000000000055",
+                  "last_change": {"by": "rule", "name": "restore", "actor": null},
+                  "message": {"id": "m-example0000000000000000054", "sequence": 1},
+                  "recipient": "s-example0000000000000000023",
+                  "consumption": "stalled",
+                  "handover": "not_handed",
+                  "effect_key": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "claim": {"holder": "s-example0000000000000000023", "claim_epoch": 1},
+                  "claim_epoch": 1,
+                  "handover_lease": null,
+                  "handover_epoch": 0,
+                  "evidence": [],
+                  "external_effect": null
+                },
+                "ignore": ["/revision", "/generation", "/created_at", "/updated_at", "/message/sequence"],
+                "vars": {"/id": "work.delivery", "/message/id": "work.request", "/recipient": "worker.session", "/effect_key": "work.effect", "/claim/holder": "worker.session"}
+              }
+            ]
+          },
+          "subst": {"/store/where/~1id": "work.delivery"}
+        },
+        {
+          "store": {
+            "bucket": "messaging",
+            "family": "obligations",
+            "where": {},
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.messaging.obligations:1",
+                "body": {
+                  "schema_version": 1,
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "id": "m-example0000000000000000054/s-example0000000000000000023",
+                  "last_change": {"by": "command", "name": "work.assign", "actor": "s-example0000000000000000020"},
+                  "request": "m-example0000000000000000054",
+                  "assignee": "s-example0000000000000000023",
+                  "requester": "s-example0000000000000000020",
+                  "state": "open",
+                  "delivery": "d-example0000000000000000055",
+                  "cancel_requested": false,
+                  "reply": null
+                },
+                "ignore": ["/revision", "/generation", "/created_at", "/updated_at"],
+                "vars": {
+                  "/request": "work.request",
+                  "/assignee": "worker.session",
+                  "/requester": "lead.session",
+                  "/delivery": "work.delivery",
+                  "/last_change/actor": "lead.session"
+                },
+                "templates": {"/id": "{work.request}/{worker.session}"}
+              }
+            ]
+          }
+        },
+        {
+          "harness": {"action": "read_file", "args": {"path": "/example/root/operator.bearer", "into": "restored.operator.bearer"}},
+          "subst": {"/harness/args/path": "template:{root}/operator.bearer"}
+        },
+        {"harness": {"action": "server_start", "args": {}}},
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/identity/issue",
+            "auth": {"bearer": "restored.operator.bearer"},
+            "idempotency_key": "example-wp03-new-reg-issue",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
+              "max_registrations": 10,
+              "expires_in_seconds": 3600
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.issue.request:1",
+          "subst": {"/http/body/bearer_sha256": "sha256:new.reg.bearer"},
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.issue",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "registration": {
+                  "id": "r-example0000000000000000003",
+                  "max_registrations": 10,
+                  "uses": 0,
+                  "expires_at": "2000-01-01T00:00:00.000Z",
+                  "status": "active"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": ["/data/registration/expires_at"],
+            "bind": {"/data/registration/id": "new.reg.id"}
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/identity/register",
+            "auth": {"bearer": "new.reg.bearer"},
+            "idempotency_key": "example-wp03-new-worker-register",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000007",
+              "machine": "example-machine-new-worker",
+              "provider": "claude_code",
+              "model": "example-model",
+              "capabilities_declared": []
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.register.request:1",
+          "subst": {"/http/body/bearer_sha256": "sha256:new.worker.base_bearer"},
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.register",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "agent": {
+                  "id": "a-example0000000000000000008",
+                  "machine": "example-machine-new-worker",
+                  "provider": "claude_code",
+                  "model": "example-model",
+                  "capabilities_declared": [],
+                  "registered_at": "2000-01-01T00:00:00.000Z"
+                },
+                "base": {"id": "c-example0000000000000000009", "audience": {"origin": "https://bus.example.test:8443", "hat": "example-hat"}}
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": ["/data/agent/registered_at"],
+            "bind": {"/data/agent/id": "new.worker.agent", "/data/base/id": "new.worker.base"}
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/session/join",
+            "auth": {"bearer": "new.worker.base_bearer"},
+            "idempotency_key": "example-wp03-rejoin-worker-4",
+            "body": {
+              "schema_version": 1,
+              "conversation_ref": "example-conv-restored-worker",
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000015",
+              "project": "example-project",
+              "role": "worker"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+          "subst": {"/http/body/bearer_sha256": "sha256:new.worker.session_bearer"},
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000022",
+                  "state": "awaiting_acknowledgement",
+                  "scope": {"project": "example-project", "role": "worker"},
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Acknowledge the presented instructions",
+                    "command": "agent-bus governance acknowledge --intent j-example --digest example",
+                    "approver": "agent"
+                  }
+                ],
+                "policy": {
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000010",
+                  "policy": {
+                    "schema_version": 1,
+                    "project": "example-project",
+                    "role": {
+                      "role": "worker",
+                      "limit": 3,
+                      "capacity": 2,
+                      "needs_approval": false,
+                      "instructions": "Example worker instructions.",
+                      "grants": ["send", "respond", "work", "observe", "wake", "reconcile"]
+                    },
+                    "expiry": {
+                      "session_lease_seconds": 6,
+                      "heartbeat_seconds": 2,
+                      "retirement_seconds": 12,
+                      "observation_interval_seconds": 2,
+                      "handover_lease_seconds": 4,
+                      "join_intent_seconds": 120,
+                      "launch_join_seconds": 4,
+                      "stall_not_begun_seconds": 8
+                    }
+                  }
+                },
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": ["/data/intent/deadline"],
+            "bind": {"/data/intent/id": "new.worker.intent"},
+            "vars": {"/data/policy/digest": "worker.digest"},
+            "templates": {
+              "/data/choices/0/command": "agent-bus governance acknowledge --conversation example-conv-restored-worker --intent {new.worker.intent} --digest {worker.digest}"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/governance/acknowledge",
+            "auth": {"bearer": "new.worker.base_bearer"},
+            "idempotency_key": "example-wp03-rejoin-worker-5",
+            "body": {
+              "schema_version": 1,
+              "intent": "j-example0000000000000000022",
+              "digest": "0000000000000000000000000000000000000000000000000000000000000010"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.acknowledge.request:1",
+          "subst": {"/http/body/intent": "new.worker.intent", "/http/body/digest": "worker.digest"},
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.acknowledge",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000022",
+                  "state": "joined",
+                  "scope": {"project": "example-project", "role": "worker"},
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "session": {
+                  "id": "s-example0000000000000000023",
+                  "agent": "a-example0000000000000000008",
+                  "conversation_ref": "example-conv-restored-worker",
+                  "project": "example-project",
+                  "role": "worker",
+                  "state": "idle",
+                  "presence": "idle",
+                  "lease_deadline": "2000-01-01T00:00:00.000Z",
+                  "retire_deadline": null,
+                  "incarnation": 1,
+                  "seat": null,
+                  "last_notified_at": null
+                },
+                "acknowledgement": {
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000010",
+                  "state": "current",
+                  "acknowledged_at": "2000-01-01T00:00:00.000Z"
+                }
+              },
+              "next_step": null,
+              "warnings": [
+                {
+                  "code": "wake_not_observed",
+                  "message": "No wake readiness has been observed for this session yet; it is not eligible for wake-dependent work until it is."
+                }
+              ],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline",
+              "/data/session/lease_deadline",
+              "/data/acknowledgement/acknowledged_at",
+              "/data/session/incarnation"
+            ],
+            "bind": {"/data/session/id": "new.worker.session"},
+            "vars": {
+              "/data/intent/id": "new.worker.intent",
+              "/data/session/agent": "new.worker.agent",
+              "/data/acknowledgement/digest": "worker.digest"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/work/read",
+            "auth": {"bearer": "new.worker.session_bearer"},
+            "idempotency_key": null,
+            "query": {"view": "assigned"}
+          },
+          "request_schema": "urn:agent-bus:contract:op.work.read.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "work.read",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {"obligations": []},
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {"origin": "https://bus.example.test:8443", "project": "example-project", "session": "s-example0000000000000000023"}
+            },
+            "vars": {"/scope/session": "new.worker.session"}
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/identity/register",
+            "auth": {"bearer": "new.reg.bearer"},
+            "idempotency_key": "example-wp03-new-lead-register",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000004",
+              "machine": "example-machine-new-lead",
+              "provider": "claude_code",
+              "model": "example-model",
+              "capabilities_declared": []
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.register.request:1",
+          "subst": {"/http/body/bearer_sha256": "sha256:new.lead.base_bearer"},
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.register",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "agent": {
+                  "id": "a-example0000000000000000005",
+                  "machine": "example-machine-new-lead",
+                  "provider": "claude_code",
+                  "model": "example-model",
+                  "capabilities_declared": [],
+                  "registered_at": "2000-01-01T00:00:00.000Z"
+                },
+                "base": {"id": "c-example0000000000000000006", "audience": {"origin": "https://bus.example.test:8443", "hat": "example-hat"}}
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": ["/data/agent/registered_at"],
+            "bind": {"/data/agent/id": "new.lead.agent", "/data/base/id": "new.lead.base"}
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/session/join",
+            "auth": {"bearer": "new.lead.base_bearer"},
+            "idempotency_key": "example-wp03-rejoin-lead-0",
+            "body": {
+              "schema_version": 1,
+              "conversation_ref": "example-conv-restored-lead",
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000011",
+              "project": "example-project",
+              "role": "lead"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+          "subst": {"/http/body/bearer_sha256": "sha256:new.lead.session_bearer"},
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000018",
+                  "state": "awaiting_approval",
+                  "scope": {"project": "example-project", "role": "lead"},
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Operator approves this join",
+                    "command": "agent-bus project configure --project example-project --approve-intent j-example",
+                    "approver": "operator"
+                  },
+                  {"number": 2, "label": "Wait for approval", "command": null, "approver": "agent"}
+                ],
+                "policy": null,
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": ["/data/intent/deadline"],
+            "bind": {"/data/intent/id": "new.lead.intent"},
+            "templates": {"/data/choices/0/command": "agent-bus project configure --project example-project --approve-intent {new.lead.intent}"}
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/project/configure",
+            "auth": {"bearer": "restored.operator.bearer"},
+            "idempotency_key": "example-wp03-rejoin-lead-1",
+            "body": {"schema_version": 1, "action": "approve_intent", "project": "example-project", "intent": "j-example0000000000000000018"}
+          },
+          "request_schema": "urn:agent-bus:contract:op.project.configure.request:1",
+          "subst": {"/http/body/intent": "new.lead.intent"},
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "project.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "approval": {"id": "p-example0000000000000000019", "intent": "j-example0000000000000000018", "state": "approved"},
+                "intent": {
+                  "id": "j-example0000000000000000018",
+                  "state": "awaiting_acknowledgement",
+                  "scope": {"project": "example-project", "role": "lead"},
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": ["/data/intent/deadline"],
+            "bind": {"/data/approval/id": "new.lead.approval"},
+            "vars": {"/data/approval/intent": "new.lead.intent", "/data/intent/id": "new.lead.intent"}
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/session/join",
+            "auth": {"bearer": "new.lead.base_bearer"},
+            "idempotency_key": "example-wp03-rejoin-lead-2",
+            "body": {
+              "schema_version": 1,
+              "conversation_ref": "example-conv-restored-lead",
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000011",
+              "project": "example-project",
+              "role": "lead"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+          "subst": {"/http/body/bearer_sha256": "sha256:new.lead.session_bearer"},
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000018",
+                  "state": "awaiting_acknowledgement",
+                  "scope": {"project": "example-project", "role": "lead"},
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Acknowledge the presented instructions",
+                    "command": "agent-bus governance acknowledge --intent j-example --digest example",
+                    "approver": "agent"
+                  }
+                ],
+                "policy": {
+                  "digest": "000000000000000000000000000000000000000000000000000000000000000e",
+                  "policy": {
+                    "schema_version": 1,
+                    "project": "example-project",
+                    "role": {
+                      "role": "lead",
+                      "limit": 1,
+                      "capacity": 0,
+                      "needs_approval": true,
+                      "instructions": "Example lead instructions.",
+                      "grants": ["send", "respond", "assign", "roster", "remove", "reconcile", "observe"]
+                    },
+                    "expiry": {
+                      "session_lease_seconds": 6,
+                      "heartbeat_seconds": 2,
+                      "retirement_seconds": 12,
+                      "observation_interval_seconds": 2,
+                      "handover_lease_seconds": 4,
+                      "join_intent_seconds": 120,
+                      "launch_join_seconds": 4,
+                      "stall_not_begun_seconds": 8
+                    }
+                  }
+                },
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": ["/data/intent/deadline"],
+            "vars": {"/data/intent/id": "new.lead.intent", "/data/policy/digest": "lead.digest"},
+            "templates": {
+              "/data/choices/0/command": "agent-bus governance acknowledge --conversation example-conv-restored-lead --intent {new.lead.intent} --digest {lead.digest}"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/governance/acknowledge",
+            "auth": {"bearer": "new.lead.base_bearer"},
+            "idempotency_key": "example-wp03-rejoin-lead-3",
+            "body": {
+              "schema_version": 1,
+              "intent": "j-example0000000000000000018",
+              "digest": "000000000000000000000000000000000000000000000000000000000000000e"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.acknowledge.request:1",
+          "subst": {"/http/body/intent": "new.lead.intent", "/http/body/digest": "lead.digest"},
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.acknowledge",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000018",
+                  "state": "joined",
+                  "scope": {"project": "example-project", "role": "lead"},
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "session": {
+                  "id": "s-example0000000000000000020",
+                  "agent": "a-example0000000000000000005",
+                  "conversation_ref": "example-conv-restored-lead",
+                  "project": "example-project",
+                  "role": "lead",
+                  "state": "idle",
+                  "presence": "idle",
+                  "lease_deadline": "2000-01-01T00:00:00.000Z",
+                  "retire_deadline": null,
+                  "incarnation": 1,
+                  "seat": null,
+                  "last_notified_at": null
+                },
+                "acknowledgement": {
+                  "digest": "000000000000000000000000000000000000000000000000000000000000000e",
+                  "state": "current",
+                  "acknowledged_at": "2000-01-01T00:00:00.000Z"
+                }
+              },
+              "next_step": null,
+              "warnings": [
+                {
+                  "code": "wake_not_observed",
+                  "message": "No wake readiness has been observed for this session yet; it is not eligible for wake-dependent work until it is."
+                }
+              ],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline",
+              "/data/session/lease_deadline",
+              "/data/acknowledgement/acknowledged_at",
+              "/data/session/incarnation"
+            ],
+            "bind": {"/data/session/id": "new.lead.session"},
+            "vars": {
+              "/data/intent/id": "new.lead.intent",
+              "/data/session/agent": "new.lead.agent",
+              "/data/acknowledgement/digest": "lead.digest"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "GET",
+            "path": "/v1/message/read",
+            "auth": {"bearer": "new.lead.session_bearer"},
+            "idempotency_key": null,
+            "query": {"kind": "alert"}
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.read.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.read",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "cursor": 0,
+                "items": [
+                  {
+                    "delivery": {"id": "d-example0000000000000000098", "consumption": "pending", "handover": "not_handed"},
+                    "message": {
+                      "id": "m-example0000000000000000099",
+                      "sequence": 1,
+                      "conversation": "example-project",
+                      "kind": "alert",
+                      "sender": {"kind": "system", "component": "manager"},
+                      "to": ["s-example0000000000000000020"],
+                      "subject": "Stalled delivery",
+                      "body": "A work delivery stalled because its holder lost live authority. Let the assignee resume or finish it, reconcile it, or cancel the work.",
+                      "reply_to": null,
+                      "outcome": null,
+                      "work_ref": null,
+                      "alert": {
+                        "rule": "delivery_stalled",
+                        "delivery": "d-example0000000000000000055",
+                        "request": "m-example0000000000000000054",
+                        "episode": 1
+                      },
+                      "created_at": "2000-01-01T00:00:00.000Z"
+                    }
+                  }
+                ],
+                "more": false
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {"origin": "https://bus.example.test:8443", "project": "example-project", "session": "s-example0000000000000000020"}
+            },
+            "ignore": ["/data/items/0/message/sequence", "/data/items/0/message/created_at"],
+            "bind": {"/data/items/0/delivery/id": "d.al", "/data/items/0/message/id": "m.al"},
+            "vars": {
+              "/data/items/0/message/to/0": "new.lead.session",
+              "/data/items/0/message/alert/delivery": "work.delivery",
+              "/data/items/0/message/alert/request": "work.request",
+              "/scope/session": "new.lead.session"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "rs-old-attempt",
+      "title": "An unsettled attempt replayed after re-registration is refused and creates no new work.",
+      "cites": ["FR-010", "FR-014"],
+      "note": "The stale CLI still holds the pre-restore bearer. The newly registered lead uses a fresh conversation.",
+      "steps": [
+        {
+          "harness": {"action": "write_file", "args": {"path": "/example/root/store-path.fixture", "content": "store.db"}},
+          "subst": {"/harness/args/path": "template:{root}/store-path.fixture"}
+        },
+        {
+          "harness": {"action": "read_file", "args": {"path": "/example/root/store-path.fixture", "into": "store.path"}},
+          "subst": {"/harness/args/path": "template:{root}/store-path.fixture"}
+        },
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "lead"}}},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "worker"}}},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "reviewer"}}},
+        {"harness": {"action": "write_cli_state", "args": {"actor": "lead", "conversation": "example-conv-lead"}}},
+        {
+          "harness": {
+            "action": "relay",
+            "args": {
+              "mode": "respond",
+              "match": {"method": "POST", "path": "/v1/work/assign"},
+              "times": 1,
+              "response": {
+                "status": 500,
+                "body": {
+                  "schema_version": 1,
+                  "operation": "work.assign",
+                  "status": "uncertain",
+                  "code": "internal_error",
+                  "message": "An internal fault interrupted the operation; its outcome is unverified.",
+                  "data": null,
+                  "next_step": {"text": "Inspect state before retrying any write; report with the operation.", "command": null},
+                  "warnings": [],
+                  "exclusions": []
+                }
+              }
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "lead",
+            "argv": [
+              "agent-bus",
+              "work",
+              "assign",
+              "--conversation",
+              "example-conv-lead",
+              "--assignee",
+              "s-example0000000000000000023",
+              "--subject",
+              "Example work",
+              "--body-file",
+              "-",
+              "--json"
+            ],
+            "stdin_text": "Example outstanding attempt."
+          },
+          "subst": {"/cli/argv/6": "worker.session"},
+          "expect": {
+            "exit": 3,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "work.assign",
+              "status": "uncertain",
+              "code": "internal_error",
+              "message": "An internal fault interrupted the operation; its outcome is unverified.",
+              "data": null,
+              "next_step": {
+                "text": "Inspect state before retrying any write; report with the operation.",
+                "command": "agent-bus work assign --attempt exampleatt"
+              },
+              "warnings": [],
+              "exclusions": [],
+              "attempt": "exampleatt"
+            },
+            "bind": {"/attempt": "old.attempt"},
+            "templates": {"/next_step/command": "agent-bus work assign --attempt {old.attempt}"}
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/controller/snapshot",
+            "auth": {"bearer": "operator.bearer"},
+            "idempotency_key": null,
+            "body": {"schema_version": 1}
+          },
+          "request_schema": "urn:agent-bus:contract:op.controller.snapshot.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.controller.snapshot.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.snapshot",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "snapshot": "store-f1-g1-000000000000.db",
+                "manifest": {
+                  "format_version": 1,
+                  "generation": 1,
+                  "last_sequence": 0,
+                  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "taken_at": "2000-01-01T00:00:00.000Z",
+                  "hat": "example-hat",
+                  "origin": "https://bus.example.test:8443"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/snapshot": "snapshot",
+              "/data/manifest/format_version": "snapshot.format_version",
+              "/data/manifest/generation": "snapshot.generation",
+              "/data/manifest/last_sequence": "snapshot.last_sequence",
+              "/data/manifest/sha256": "snapshot.sha256",
+              "/data/manifest/taken_at": "snapshot.taken_at"
+            }
+          }
+        },
+        {"harness": {"action": "server_stop", "args": {}}},
+        {"store": {"bucket": "messaging", "family": "obligations", "where": {}, "count": 0, "records": []}},
+        {"harness": {"action": "file_inspect", "args": {"path_var": "store.path", "expect": {"sha256_var": "live.sha256"}}}},
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": ["agent-bus", "controller", "restore", "--root", "/example/root", "--snapshot", "store-f1-g1-000000000000.db", "--json"]
+          },
+          "subst": {"/cli/argv/4": "root", "/cli/argv/6": "snapshot"},
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.controller.restore.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.restore",
+              "status": "refused",
+              "code": "confirmation_required",
+              "message": "This change needs confirmation, and none could be asked for.",
+              "data": {"expected_digest": "0000000000000000000000000000000000000000000000000000000000000000"},
+              "next_step": {"text": "Review the preview with --dry-run, then re-run with --confirm.", "command": null},
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {"/data/expected_digest": "confirmation"}
+          }
+        },
+        {"harness": {"action": "file_inspect", "args": {"path_var": "store.path", "expect": {"sha256_var": "live.sha256"}}}},
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "controller",
+              "restore",
+              "--root",
+              "/example/root",
+              "--snapshot",
+              "store-f1-g1-000000000000.db",
+              "--confirm",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "--json"
+            ]
+          },
+          "label": "restore-publish",
+          "subst": {"/cli/argv/4": "root", "/cli/argv/6": "snapshot", "/cli/argv/8": "confirmation"},
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.controller.restore.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.restore",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "root": "/example/root",
+                "snapshot": "store-f1-g1-000000000000.db",
+                "credentials_revoked": 7,
+                "registration_keys_revoked": 1,
+                "sessions_retired": 3,
+                "work_stalled": 0,
+                "alerts": 0,
+                "operator_bearer_file": "operator.bearer",
+                "backup": "store.db.replaced-1-2000-01-01T00-00-00.000Z"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {"/data/root": "root", "/data/snapshot": "snapshot"},
+            "bind": {"/data/backup": "restore.backup", "/data/operator_bearer_file": "restored.operator.path"}
+          }
+        },
+        {
+          "harness": {"action": "read_file", "args": {"path": "/example/root/operator.bearer", "into": "restored.operator.bearer"}},
+          "subst": {"/harness/args/path": "template:{root}/operator.bearer"}
+        },
+        {"harness": {"action": "server_start", "args": {}}},
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/identity/issue",
+            "auth": {"bearer": "restored.operator.bearer"},
+            "idempotency_key": "example-wp03-new-reg-issue",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
+              "max_registrations": 10,
+              "expires_in_seconds": 3600
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.issue.request:1",
+          "subst": {"/http/body/bearer_sha256": "sha256:new.reg.bearer"},
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.issue",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "registration": {
+                  "id": "r-example0000000000000000003",
+                  "max_registrations": 10,
+                  "uses": 0,
+                  "expires_at": "2000-01-01T00:00:00.000Z",
+                  "status": "active"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": ["/data/registration/expires_at"],
+            "bind": {"/data/registration/id": "new.reg.id"}
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/identity/register",
+            "auth": {"bearer": "new.reg.bearer"},
+            "idempotency_key": "example-wp03-new-lead-register",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000004",
+              "machine": "example-machine-new-lead",
+              "provider": "claude_code",
+              "model": "example-model",
+              "capabilities_declared": []
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.register.request:1",
+          "subst": {"/http/body/bearer_sha256": "sha256:new.lead.base_bearer"},
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.register",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "agent": {
+                  "id": "a-example0000000000000000005",
+                  "machine": "example-machine-new-lead",
+                  "provider": "claude_code",
+                  "model": "example-model",
+                  "capabilities_declared": [],
+                  "registered_at": "2000-01-01T00:00:00.000Z"
+                },
+                "base": {"id": "c-example0000000000000000006", "audience": {"origin": "https://bus.example.test:8443", "hat": "example-hat"}}
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": ["/data/agent/registered_at"],
+            "bind": {"/data/agent/id": "new.lead.agent", "/data/base/id": "new.lead.base"}
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/session/join",
+            "auth": {"bearer": "new.lead.base_bearer"},
+            "idempotency_key": "example-wp03-rejoin-lead-0",
+            "body": {
+              "schema_version": 1,
+              "conversation_ref": "example-conv-restored-lead",
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000011",
+              "project": "example-project",
+              "role": "lead"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+          "subst": {"/http/body/bearer_sha256": "sha256:new.lead.session_bearer"},
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000018",
+                  "state": "awaiting_approval",
+                  "scope": {"project": "example-project", "role": "lead"},
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Operator approves this join",
+                    "command": "agent-bus project configure --project example-project --approve-intent j-example",
+                    "approver": "operator"
+                  },
+                  {"number": 2, "label": "Wait for approval", "command": null, "approver": "agent"}
+                ],
+                "policy": null,
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": ["/data/intent/deadline"],
+            "bind": {"/data/intent/id": "new.lead.intent"},
+            "templates": {"/data/choices/0/command": "agent-bus project configure --project example-project --approve-intent {new.lead.intent}"}
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/project/configure",
+            "auth": {"bearer": "restored.operator.bearer"},
+            "idempotency_key": "example-wp03-rejoin-lead-1",
+            "body": {"schema_version": 1, "action": "approve_intent", "project": "example-project", "intent": "j-example0000000000000000018"}
+          },
+          "request_schema": "urn:agent-bus:contract:op.project.configure.request:1",
+          "subst": {"/http/body/intent": "new.lead.intent"},
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "project.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "approval": {"id": "p-example0000000000000000019", "intent": "j-example0000000000000000018", "state": "approved"},
+                "intent": {
+                  "id": "j-example0000000000000000018",
+                  "state": "awaiting_acknowledgement",
+                  "scope": {"project": "example-project", "role": "lead"},
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": ["/data/intent/deadline"],
+            "bind": {"/data/approval/id": "new.lead.approval"},
+            "vars": {"/data/approval/intent": "new.lead.intent", "/data/intent/id": "new.lead.intent"}
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/session/join",
+            "auth": {"bearer": "new.lead.base_bearer"},
+            "idempotency_key": "example-wp03-rejoin-lead-2",
+            "body": {
+              "schema_version": 1,
+              "conversation_ref": "example-conv-restored-lead",
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000011",
+              "project": "example-project",
+              "role": "lead"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+          "subst": {"/http/body/bearer_sha256": "sha256:new.lead.session_bearer"},
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000018",
+                  "state": "awaiting_acknowledgement",
+                  "scope": {"project": "example-project", "role": "lead"},
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Acknowledge the presented instructions",
+                    "command": "agent-bus governance acknowledge --intent j-example --digest example",
+                    "approver": "agent"
+                  }
+                ],
+                "policy": {
+                  "digest": "000000000000000000000000000000000000000000000000000000000000000e",
+                  "policy": {
+                    "schema_version": 1,
+                    "project": "example-project",
+                    "role": {
+                      "role": "lead",
+                      "limit": 1,
+                      "capacity": 0,
+                      "needs_approval": true,
+                      "instructions": "Example lead instructions.",
+                      "grants": ["send", "respond", "assign", "roster", "remove", "reconcile", "observe"]
+                    },
+                    "expiry": {
+                      "session_lease_seconds": 6,
+                      "heartbeat_seconds": 2,
+                      "retirement_seconds": 12,
+                      "observation_interval_seconds": 2,
+                      "handover_lease_seconds": 4,
+                      "join_intent_seconds": 120,
+                      "launch_join_seconds": 4,
+                      "stall_not_begun_seconds": 8
+                    }
+                  }
+                },
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": ["/data/intent/deadline"],
+            "vars": {"/data/intent/id": "new.lead.intent", "/data/policy/digest": "lead.digest"},
+            "templates": {
+              "/data/choices/0/command": "agent-bus governance acknowledge --conversation example-conv-restored-lead --intent {new.lead.intent} --digest {lead.digest}"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/governance/acknowledge",
+            "auth": {"bearer": "new.lead.base_bearer"},
+            "idempotency_key": "example-wp03-rejoin-lead-3",
+            "body": {
+              "schema_version": 1,
+              "intent": "j-example0000000000000000018",
+              "digest": "000000000000000000000000000000000000000000000000000000000000000e"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.acknowledge.request:1",
+          "subst": {"/http/body/intent": "new.lead.intent", "/http/body/digest": "lead.digest"},
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.acknowledge",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000018",
+                  "state": "joined",
+                  "scope": {"project": "example-project", "role": "lead"},
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "session": {
+                  "id": "s-example0000000000000000020",
+                  "agent": "a-example0000000000000000005",
+                  "conversation_ref": "example-conv-restored-lead",
+                  "project": "example-project",
+                  "role": "lead",
+                  "state": "idle",
+                  "presence": "idle",
+                  "lease_deadline": "2000-01-01T00:00:00.000Z",
+                  "retire_deadline": null,
+                  "incarnation": 1,
+                  "seat": null,
+                  "last_notified_at": null
+                },
+                "acknowledgement": {
+                  "digest": "000000000000000000000000000000000000000000000000000000000000000e",
+                  "state": "current",
+                  "acknowledged_at": "2000-01-01T00:00:00.000Z"
+                }
+              },
+              "next_step": null,
+              "warnings": [
+                {
+                  "code": "wake_not_observed",
+                  "message": "No wake readiness has been observed for this session yet; it is not eligible for wake-dependent work until it is."
+                }
+              ],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline",
+              "/data/session/lease_deadline",
+              "/data/acknowledgement/acknowledged_at",
+              "/data/session/incarnation"
+            ],
+            "bind": {"/data/session/id": "new.lead.session"},
+            "vars": {
+              "/data/intent/id": "new.lead.intent",
+              "/data/session/agent": "new.lead.agent",
+              "/data/acknowledgement/digest": "lead.digest"
+            }
+          }
+        },
+        {
+          "cli": {"actor": "lead", "argv": ["agent-bus", "work", "assign", "--attempt", "exampleatt", "--json"]},
+          "subst": {"/cli/argv/4": "old.attempt"},
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "work.assign",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {"text": "Ask the operator for a current credential.", "command": "agent-bus work assign --attempt exampleatt"},
+              "warnings": [],
+              "exclusions": [],
+              "attempt": "exampleatt"
+            },
+            "vars": {"/attempt": "old.attempt"},
+            "templates": {"/next_step/command": "agent-bus work assign --attempt {old.attempt}"}
+          }
+        },
+        {"harness": {"action": "server_stop", "args": {}}},
+        {"store": {"bucket": "messaging", "family": "obligations", "where": {}, "count": 0, "records": []}}
+      ]
+    },
+    {
+      "id": "rs-usage",
+      "title": "Omitting the required snapshot flag is a CLI usage refusal.",
+      "cites": ["CS-FLAGS"],
+      "steps": [
+        {
+          "harness": {"action": "write_file", "args": {"path": "/example/root/store-path.fixture", "content": "store.db"}},
+          "subst": {"/harness/args/path": "template:{root}/store-path.fixture"}
+        },
+        {
+          "harness": {"action": "read_file", "args": {"path": "/example/root/store-path.fixture", "into": "store.path"}},
+          "subst": {"/harness/args/path": "template:{root}/store-path.fixture"}
+        },
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "lead"}}},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "worker"}}},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "reviewer"}}},
+        {"harness": {"action": "server_stop", "args": {}}},
+        {"harness": {"action": "file_inspect", "args": {"path_var": "store.path", "expect": {"sha256_var": "live.sha256"}}}},
+        {
+          "cli": {"actor": "operator", "argv": ["agent-bus", "controller", "restore", "--root", "/example/root", "--json"]},
+          "subst": {"/cli/argv/4": "root"},
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.controller.restore.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.restore",
+              "status": "refused",
+              "code": "usage_invalid",
+              "message": "The command line is not valid for this command.",
+              "data": null,
+              "next_step": {
+                "text": "agent-bus <command> --help for a resolved command path; agent-bus --help when the command is unresolved.",
+                "command": "agent-bus controller restore --help"
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {"harness": {"action": "file_inspect", "args": {"path_var": "store.path", "expect": {"sha256_var": "live.sha256"}}}}
+      ]
+    }
+  ]
+}

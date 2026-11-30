@@ -51,6 +51,35 @@ func TestSnapshotDoesNotOverwriteHashedNames(t *testing.T) {
 	}
 }
 
+func TestSnapshotReuseRejectsInvalidManifest(t *testing.T) {
+	for field, value := range map[string]string{"unknown_field": "extra", "taken_at": "invalid"} {
+		t.Run(field, func(t *testing.T) {
+			st, _, dest := openSnapshotFixture(t)
+			original, err := SnapshotStore(st, dest)
+			must(t, err)
+			db, manifest := SnapshotFiles(original)
+			path := filepath.Join(dest, manifest)
+			var doc map[string]json.RawMessage
+			must(t, json.Unmarshal(read(t, path), &doc))
+			doc[field], err = json.Marshal(value)
+			must(t, err)
+			raw, err := json.Marshal(doc)
+			must(t, err)
+			must(t, platform.WriteAtomic(path, raw, 0600))
+
+			if _, err := ReadManifest(dest, db); !errors.Is(err, ErrManifestInvalid) {
+				t.Fatalf("restore manifest reader returned %v, want invalid manifest", err)
+			}
+			if _, err := SnapshotStore(st, dest); err == nil {
+				t.Error("snapshot reuse accepted a manifest the restore reader rejects")
+			}
+			if string(read(t, path)) != string(raw) {
+				t.Error("snapshot reuse changed the existing manifest")
+			}
+		})
+	}
+}
+
 func TestSnapshotStoreConcurrentWrites(t *testing.T) {
 	st, owner, dest := openSnapshotFixture(t)
 	stop, done := make(chan struct{}), make(chan struct{})

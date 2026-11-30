@@ -1,0 +1,136 @@
+package api
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/kentonium3/agent-bus/internal/api/op"
+	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/contracttest/load"
+	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/platform"
+	"github.com/kentonium3/agent-bus/internal/status"
+	"github.com/kentonium3/agent-bus/internal/storage"
+)
+
+const exampleOperator = "example-operator"
+
+func statusRouteFixture(t *testing.T, logger *platform.Logger) (*storage.Store, *components, string) {
+	t.Helper()
+	root := physicalTempDir(t)
+	store := tempStore(t, Families(), nil)
+	_, auth := fixture(t)
+	app := wire(store, platform.SystemClock{}, testOrigin, "example", logger, root)
+	app.Authenticator, app.SessionGate = auth.Authenticator, auth.SessionGate
+	return store, app, root
+}
+
+func checkControllerSchema(t *testing.T, id string, raw []byte) {
+	t.Helper()
+	pkg, findings := load.Load("../../docs/design/slice-5-contracts")
+	if len(findings) != 0 {
+		t.Fatal(findings)
+	}
+	schema, err := load.NewCompiler(pkg).Compile("urn:agent-bus:contract:" + id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var value any
+	if err := json.Unmarshal(raw, &value); err != nil {
+		t.Fatal(err)
+	}
+	if err := schema.Validate(value); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestControllerStatusAndPage(t *testing.T) {
+	store, app, root := statusRouteFixture(t, nil)
+	if err := store.Update(func(tx *storage.Tx) error {
+		tx.SetNow(platform.SystemClock{}.Now())
+		_, err := app.Messaging.PublishAlert(tx, "example", "s-"+strings.Repeat("0", 26), core.AlertEvent{
+			Rule: core.RuleNotBegun, Delivery: "d-" + strings.Repeat("0", 26), Episode: 1,
+		}, tx.Now())
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	var authTx *storage.Tx
+	auth := app.Authenticator
+	app.Authenticator = &fakeAuthenticator{LookupFunc: func(tx *storage.Tx, kind op.BearerKind, bearer string) (op.Principal, error) {
+		authTx = tx
+		return auth.Lookup(tx, kind, bearer)
+	}}
+	h := testHandler(store, app)
+	before := generation(t, store)
+	for _, path := range []string{"/", "/v1/controller/status"} {
+		for _, bearer := range []string{"", "example-invalid"} {
+			assertRefusal(t, respond(h, request("GET", path, "", bearer)), status.StatusOperation, contract.Refuse(contract.CodeUnauthenticated))
+		}
+		for _, bearer := range []string{"example-base", "example-session", "example-registration"} {
+			assertRefusal(t, respond(h, request("GET", path, "", bearer)), status.StatusOperation, forbidden("operator"))
+		}
+		w := respond(h, request("GET", path, "", exampleOperator))
+		if w.Code != 200 || authTx.Wrote() || generation(t, store) != before {
+			t.Fatalf("read failed or changed the store: HTTP %d", w.Code)
+		}
+		if path == "/" {
+			if w.Header().Get("Content-Type") != "text/html; charset=utf-8" {
+				t.Fatal("page lacks HTML content type")
+			}
+			for _, heading := range []string{"Server", "Store", "Sessions", "Components", "Counters", "Families", "Retention", "Migrations", "Stalled pending"} {
+				if !strings.Contains(w.Body.String(), "<h2>"+heading+"</h2>") {
+					t.Errorf("missing heading %q", heading)
+				}
+			}
+			for _, value := range []string{root, exampleOperator, "Assigned work has not been begun within the stall window."} {
+				if strings.Contains(w.Body.String(), value) {
+					t.Error("page contains private data")
+				}
+			}
+			continue
+		}
+		checkControllerSchema(t, "cli.controller.status.response:1", w.Body.Bytes())
+		var reply struct{ Data status.StatusData }
+		if err := json.Unmarshal(w.Body.Bytes(), &reply); err != nil {
+			t.Fatal(err)
+		}
+		got := make(map[string]int)
+		for _, family := range reply.Data.Families {
+			got[family.Name]++
+		}
+		for _, family := range Families() {
+			if got[family.Name] != 1 {
+				t.Errorf("family %q occurs %d times", family.Name, got[family.Name])
+			}
+		}
+	}
+	w := respond(h, request("POST", "/", "", exampleOperator))
+	assertRefusal(t, w, status.StatusOperation, contract.Refuse(contract.CodeMethodNotAllowed))
+	if w.Header().Get("Allow") != "GET" {
+		t.Fatal("missing Allow header")
+	}
+}
+
+func TestStatusQueryValidation(t *testing.T) {
+	store, app, _ := statusRouteFixture(t, nil)
+	h := testHandler(store, app)
+	for _, query := range []string{"limit=1", "after=example"} {
+		w := respond(h, request("GET", "/v1/controller/status?"+query, "", exampleOperator))
+		assertRefusal(t, w, status.StatusOperation, invalid("pointer", "/family", "missing"))
+	}
+	for _, query := range []string{"family=status/counters&limit=0", "family=", "family=status/counters&limit=101", "unknown=example"} {
+		w := respond(h, request("GET", "/v1/controller/status?"+query, "", exampleOperator))
+		if w.Code != 400 || !strings.Contains(w.Body.String(), `"code":"request_invalid"`) {
+			t.Errorf("query %q returned HTTP %d: %s", query, w.Code, w.Body)
+		}
+	}
+	for _, query := range []string{"family=status/counters", "family=status/counters&limit=%2B0001"} {
+		w := respond(h, request("GET", "/v1/controller/status?"+query, "", exampleOperator))
+		if w.Code != 200 {
+			t.Errorf("query %q returned HTTP %d: %s", query, w.Code, w.Body)
+		}
+	}
+}

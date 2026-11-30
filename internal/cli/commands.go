@@ -99,9 +99,13 @@ const get, post = http.MethodGet, http.MethodPost
 const evidence = " [evidence:K] [effect-key:E] [reference:R] [note-file:F]"
 
 var commands = slices.Concat([]command{
+	define("controller.compact", "", noBearer, 0, false, "root:P", ""),
 	define("controller.configure", "", noBearer, 0, false, "root:P hat:H origin:URL listen:HOST:PORT", ""),
-	define("controller.migrate", "", noBearer, 0, false, "root:P", ""),
+	define("controller.migrate", "", noBearer, 0, false, "root:P [plan] [journal]", ""),
+	define("controller.restore", "", noBearer, 0, false, "root:P snapshot:NAME [confirm:DIGEST]", ""),
 	define("controller.run", "", noBearer, 0, false, "root:P", ""),
+	define("controller.snapshot", post, operatorBearer, 200, false, "", ""),
+	define("controller.status", get, operatorBearer, 200, false, "[family:F] [after:ID] [limit:N]", ""),
 	define(
 		"install.configure",
 		"",

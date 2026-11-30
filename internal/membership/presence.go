@@ -107,10 +107,13 @@ func (s *Service) Session(tx *storage.Tx, id string) (core.SessionView, bool, er
 
 func (s *Service) sessions(tx *storage.Tx, include func(sessionRecord) bool) ([]sessionRecord, error) {
 	var records []sessionRecord
-	err := s.owned.In(tx).Scan("sessions", nil, func(_ []any, raw []byte) error {
+	err := s.owned.In(tx).Scan("sessions", nil, func(key []any, raw []byte) error {
 		var r sessionRecord
 		if err := json.Unmarshal(raw, &r); err != nil {
 			return err
+		}
+		if r.ID != key[0] {
+			return fmt.Errorf("session record ID does not match storage key")
 		}
 		if include(r) {
 			records = append(records, r)

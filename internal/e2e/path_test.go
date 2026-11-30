@@ -358,7 +358,7 @@ func TestFirstIntegratedPath(t *testing.T) {
 	}
 	bin, moduleRoot := buildBinary(t)
 	operator, lead, worker := actor{bin, t.TempDir()}, actor{bin, t.TempDir()}, actor{bin, t.TempDir()}
-	root, listen := filepath.Join(t.TempDir(), "bus"), freeLoopbackAddress(t)
+	root, listen := filepath.Join(physicalTempDir(t), "bus"), freeLoopbackAddress(t)
 	trust, bearer := filepath.Join(root, "trust-root.crt"), filepath.Join(root, "operator.bearer")
 	runOK(t, operator, "configure controller", "controller", "configure", "--root", root,
 		"--hat", hat, "--origin", origin, "--listen", listen)

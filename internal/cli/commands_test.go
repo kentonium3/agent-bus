@@ -10,9 +10,13 @@ import (
 
 func TestCommandTable(t *testing.T) {
 	rows := []string{
+		"controller.compact root",
 		"controller.configure root hat origin listen",
-		"controller.migrate root",
+		"controller.migrate root plan journal",
+		"controller.restore root snapshot confirm",
 		"controller.run root",
+		"controller.snapshot",
+		"controller.status family after limit",
 		"install.configure origin hat machine trust-root-file operator-bearer-file connect wake-config provider-program",
 		"attach conversation channel-nonce",
 		"identity.issue max-registrations expires-in-seconds secret-out",
@@ -71,8 +75,8 @@ func TestCommandTable(t *testing.T) {
 			t.Errorf("%s options = %v, want %v", c.operation, names, expect)
 		}
 	}
-	if len(resultShapes) != 36 {
-		t.Errorf("got %d result shape rows, want 36", len(resultShapes))
+	if len(resultShapes) != 38 {
+		t.Errorf("got %d result shape rows, want 38", len(resultShapes))
 	}
 }
 

@@ -2,6 +2,7 @@ package run
 
 import (
 	"encoding/json"
+	"iter"
 	"slices"
 
 	"github.com/kentonium3/agent-bus/internal/contracttest/model"
@@ -21,25 +22,50 @@ func Preflight(chain []*model.Fixture, v *model.Vector, mode Mode, goos string) 
 }
 
 func preflightWith(reg *registry, chain []*model.Fixture, v *model.Vector, mode Mode, goos string) (string, bool) {
-	if mode == NoTarget {
-		return "no-target", true
+	for reason := range reg.pendingReasons(chain, v, mode, goos) {
+		return reason, true
 	}
-	for _, fixture := range chain {
-		if reason := reg.pendingSteps(fixture.Steps, mode, goos); reason != "" {
-			return reason, true
-		}
-	}
-	reason := reg.pendingSteps(v.Steps, mode, goos)
-	return reason, reason != ""
+	return "", false
 }
 
-func (r *registry) pendingSteps(steps []model.Step, mode Mode, goos string) string {
+// PendingReasons visits unsupported steps in fixture and vector order.
+func PendingReasons(chain []*model.Fixture, v *model.Vector, mode Mode, goos string) iter.Seq[string] {
+	return defaultRegistry().pendingReasons(chain, v, mode, goos)
+}
+
+func (r *registry) pendingReasons(chain []*model.Fixture, v *model.Vector, mode Mode, goos string) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		if mode == NoTarget {
+			yield("no-target")
+			return
+		}
+		for _, fixture := range chain {
+			if !r.visitPending(fixture.Steps, mode, goos, yield) {
+				return
+			}
+		}
+		r.visitPending(v.Steps, mode, goos, yield)
+	}
+}
+
+func (r *registry) visitPending(steps []model.Step, mode Mode, goos string, yield func(string) bool) bool {
 	for _, step := range steps {
 		if reason := r.pendingStep(step, mode, goos); reason != "" {
-			return reason
+			if !yield(reason) {
+				return false
+			}
+			continue
+		}
+		if step.Kind == "harness" && step.Harness != nil &&
+			(step.Harness.Action == "background" || step.Harness.Action == "schedule") {
+			var args groupArgs
+			_ = json.Unmarshal(step.Harness.Args, &args)
+			if !r.visitPending(args.Steps, mode, goos, yield) {
+				return false
+			}
 		}
 	}
-	return ""
+	return true
 }
 
 func (r *registry) pendingStep(step model.Step, mode Mode, goos string) string {

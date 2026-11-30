@@ -34,7 +34,7 @@ func newWiringFixture(t *testing.T) wiringFixture {
 	t.Helper()
 	clock := fixedClock(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
 	store := tempStore(t, Families(), nil)
-	app := wire(store, clock, testOrigin, "example")
+	app := wire(store, clock, testOrigin, "example", nil, t.TempDir())
 	if err := store.Update(func(tx *storage.Tx) error {
 		tx.SetNow(clock.Now())
 		tx.Change(storage.Change{By: "command", Name: "test.seed"})

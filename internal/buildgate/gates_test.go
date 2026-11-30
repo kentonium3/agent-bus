@@ -197,7 +197,7 @@ var allowedEdges = map[string][]string{
 	"internal/api": {"internal/api/op", "internal/storage/migrate", "internal/core", "internal/storage", "internal/contract", "internal/platform",
 		"internal/identity", "internal/governance", "internal/membership", "internal/messaging", "internal/roster", "internal/manager", "internal/status"},
 	"internal/cli":      {"internal/core", "internal/contract", "internal/platform", "internal/launcher", embeddedContracts},
-	"internal/install":  {"internal/storage", "internal/identity", "internal/cli", "internal/launcher", "internal/platform", "internal/contract"},
+	"internal/install":  {"internal/storage", "internal/storage/migrate", "internal/identity", "internal/cli", "internal/launcher", "internal/platform", "internal/contract"},
 	"internal/launcher": {"internal/contract"},
 	"internal/wake":     {"internal/cli", "internal/launcher", "internal/contract"},
 	"cmd/agent-bus":     {"internal/api", "internal/cli", "internal/install", "internal/wake"},

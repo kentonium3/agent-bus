@@ -1,0 +1,179 @@
+{
+  "mission_slug": "slice-5-status-operations-01M8MM1N",
+  "mission_number": "",
+  "mission_type": "",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "FR-001 Contracts first: As a maintainer, I want slice 5's contracts (schemas, vectors, surface text, test index) to land first, in `docs/design/slice-5-contracts/`, validate with `contract-test validate`, and sit inside every contract gate (CI validate step, vectorgate selection, frozen-id check).",
+      "proof_type": "automated_test",
+      "evidence": "WP approvals (event log); vectorgate on the WP19 binary: slice-5 65/65, 0 gaps; slice-1 212/212, 0 gaps; named tests green",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-11-30T04:47:05.296698+00:00",
+      "notes": "Verified 2026-11-30 before acceptance."
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "FR-002 controller.status: As the operator, I want `controller.status` (GET, operator bearer) to return the server, store, components, counters, families, retention, migrations, sessions and stalled-pending sections defined in its schema.",
+      "proof_type": "automated_test",
+      "evidence": "WP approvals (event log); vectorgate on the WP19 binary: slice-5 65/65, 0 gaps; slice-1 212/212, 0 gaps; named tests green",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-11-30T04:47:07.100613+00:00",
+      "notes": "Verified 2026-11-30 before acceptance."
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "FR-003 Every family has a read: As the operator, I want every registered family in `controller.status` with owner, record count and its read; record families also readable as common-field metadata, paged by id (`--family F --after ID --limit N`, N \u2264 100); index families counted, never listed; no hash, raw key or value exposed.",
+      "proof_type": "automated_test",
+      "evidence": "WP approvals (event log); vectorgate on the WP19 binary: slice-5 65/65, 0 gaps; slice-1 212/212, 0 gaps; named tests green",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-11-30T04:47:08.927519+00:00",
+      "notes": "Verified 2026-11-30 before acceptance."
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "FR-004 Status page: As the operator, I want one status page, `GET /`, operator bearer: invalid bearer 401 opaque, valid other kind 403 `forbidden` (`capability` `operator`), as JSON routes; on success plain HTML from the same result.",
+      "proof_type": "automated_test",
+      "evidence": "WP approvals (event log); vectorgate on the WP19 binary: slice-5 65/65, 0 gaps; slice-1 212/212, 0 gaps; named tests green",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-11-30T04:47:10.787947+00:00",
+      "notes": "Verified 2026-11-30 before acceptance."
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "FR-005 Heartbeats: As the operator, I want heartbeats for `api`, `sweeper` and `maintenance` that record completed work and its outcome, with states `fresh`, `failing`, `stale`, `unknown`, kept in memory (CR-S5-2).",
+      "proof_type": "automated_test",
+      "evidence": "WP approvals (event log); vectorgate on the WP19 binary: slice-5 65/65, 0 gaps; slice-1 212/212, 0 gaps; named tests green",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-11-30T04:47:12.670267+00:00",
+      "notes": "Verified 2026-11-30 before acceptance."
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "FR-006 Counters: As the operator, I want counters (`server.starts`, `requests.<status>` for the catalogue statuses, `codes.<code>`, `retention.<rule>`, `snapshots.taken`, `beats.<component>.failures`) persisted in `status/counters` by piggyback flush, with read-only counts surviving a graceful restart via an owner-only carry file.",
+      "proof_type": "automated_test",
+      "evidence": "WP approvals (event log); vectorgate on the WP19 binary: slice-5 65/65, 0 gaps; slice-1 212/212, 0 gaps; named tests green",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-11-30T04:47:14.567303+00:00",
+      "notes": "Verified 2026-11-30 before acceptance."
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "FR-007 Structured logs: As the operator, I want one structured log line per event on `controller run`'s stderr (CR-S5-5), valid against `local.log-line:1`, with registered values only, including transport errors, panics and early refusals; never a secret, key, request value or path.",
+      "proof_type": "automated_test",
+      "evidence": "WP approvals (event log); vectorgate on the WP19 binary: slice-5 65/65, 0 gaps; slice-1 212/212, 0 gaps; named tests green",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-11-30T04:47:16.423959+00:00",
+      "notes": "Verified 2026-11-30 before acceptance."
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "FR-008 Online snapshot: As the operator, I want `controller.snapshot` (POST, operator bearer, unkeyed) authorized in a short read transaction and then taken by `SnapshotStore` outside it, with the generation unchanged.",
+      "proof_type": "automated_test",
+      "evidence": "WP approvals (event log); vectorgate on the WP19 binary: slice-5 65/65, 0 gaps; slice-1 212/212, 0 gaps; named tests green",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-11-30T04:47:18.268742+00:00",
+      "notes": "Verified 2026-11-30 before acceptance."
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "FR-009 Restore safety: As the operator, I want `controller restore` (local, holding `LockRoot`) to pin, hash and strictly open one candidate; cross-check every manifest member and the root; require `--confirm <digest>`; keep a unique backup; replace atomically; and be re-runnable after a crash.",
+      "proof_type": "automated_test",
+      "evidence": "WP approvals (event log); vectorgate on the WP19 binary: slice-5 65/65, 0 gaps; slice-1 212/212, 0 gaps; named tests green",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-11-30T04:47:20.168545+00:00",
+      "notes": "Verified 2026-11-30 before acceptance."
+    },
+    {
+      "criterion_id": "FR-010",
+      "description": "FR-010 Restore is an identity epoch reset: As the operator, I want restore to run, in one candidate transaction by rule `restore`: every base, session and operator credential and every registration key revoked; every non-terminal session retired; every open obligation's delivery stalled (alert raised); a fresh operator credential minted, its secret written only to `operator.bearer`.",
+      "proof_type": "automated_test",
+      "evidence": "WP approvals (event log); vectorgate on the WP19 binary: slice-5 65/65, 0 gaps; slice-1 212/212, 0 gaps; named tests green",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-11-30T04:47:22.143544+00:00",
+      "notes": "Verified 2026-11-30 before acceptance."
+    },
+    {
+      "criterion_id": "FR-011",
+      "description": "FR-011 Compaction: As the operator, I want `controller compact` (local, holding `LockRoot`) to rewrite the store with `bbolt.Compact`, check the content digest, keep a backup and replace atomically, writing no record.",
+      "proof_type": "automated_test",
+      "evidence": "WP approvals (event log); vectorgate on the WP19 binary: slice-5 65/65, 0 gaps; slice-1 212/212, 0 gaps; named tests green",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-11-30T04:47:24.021265+00:00",
+      "notes": "Verified 2026-11-30 before acceptance."
+    },
+    {
+      "criterion_id": "FR-012",
+      "description": "FR-012 Retention rules: As the operator, I want retention rules with values: `superseded_observation` (an ended session's observation and its receipt, 7 days), `replay_receipt` (a receipt of a non-stored observation of an ended session, 24 h), `settled_reservation` (an ended session's `session.refresh` receipt, 7 days); receipts whose effect survives are kept, and every other receipt is kept with its missing datum named.",
+      "proof_type": "automated_test",
+      "evidence": "WP approvals (event log); vectorgate on the WP19 binary: slice-5 65/65, 0 gaps; slice-1 212/212, 0 gaps; named tests green",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-11-30T04:47:25.921271+00:00",
+      "notes": "Verified 2026-11-30 before acceptance."
+    },
+    {
+      "criterion_id": "FR-013",
+      "description": "FR-013 Retention timing: As the operator, I want retention's first pass 5 s after ready, then every 600 s; one transaction per rule with its deletion counter; a log line after commit; no write when nothing qualifies.",
+      "proof_type": "automated_test",
+      "evidence": "WP approvals (event log); vectorgate on the WP19 binary: slice-5 65/65, 0 gaps; slice-1 212/212, 0 gaps; named tests green",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-11-30T04:47:27.793461+00:00",
+      "notes": "Verified 2026-11-30 before acceptance."
+    },
+    {
+      "criterion_id": "FR-014",
+      "description": "FR-014 Post-restore runbook: As the operator, I want the post-restore runbook (re-provision the operator, re-register agents, reconcile or reassign stalled work, discard old attempts) in the mission's quickstart.",
+      "proof_type": "manual_test",
+      "evidence": "Real live check passed 2026-11-30 on a new scratch root, hat agent-bus-go, beside the live system: steps 01-19 ok (migrate --plan, status, snapshot, compact, restore via confirmation_required, new operator issued a key, structured logs); all 15 guard paths unchanged by SHA-256 manifest; guard ports listening before and after. Binary built from fix/slice-5-postmerge ae753f1 (the 19 approved lanes plus the reviewed post-merge fixes).",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-11-30T06:31:22.570683+00:00",
+      "notes": "Verified 2026-11-30 before acceptance."
+    },
+    {
+      "criterion_id": "FR-015",
+      "description": "FR-015 Migrate extension: As the operator, I want `controller migrate` to gain `--plan`, a step report with generations, and `--journal` (the `storage/migrations` rows, projected without the snapshot path), still one command.",
+      "proof_type": "automated_test",
+      "evidence": "WP approvals (event log); vectorgate on the WP19 binary: slice-5 65/65, 0 gaps; slice-1 212/212, 0 gaps; named tests green",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-11-30T04:47:31.671678+00:00",
+      "notes": "Verified 2026-11-30 before acceptance."
+    },
+    {
+      "criterion_id": "FR-016",
+      "description": "FR-016 OI-56 reopen time: As the maintainer, I want OI-56 measured at 50 sessions, 5,000 messages, 500 obligations and 100 observations: strict reopen under 1 s; counts, time and runner class recorded.",
+      "proof_type": "automated_test",
+      "evidence": "Strict reopen 169-197 ms over 5 runs at 50 sessions / 5,000 messages / 500 obligations / 100 observations on local Linux, x86-64 32-thread workstation (TestOI56StrictReopen); the CI re-measure is a PR merge gate.",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-11-30T06:31:24.560259+00:00",
+      "notes": "Verified 2026-11-30 before acceptance."
+    },
+    {
+      "criterion_id": "FR-017",
+      "description": "FR-017 Stalled pending delivery (kentonium3/agent-bus#12 item 7): As a lead, I want a delivery whose consumption is `pending` for more than 300 s since it last became `pending`, addressed to an `idle` or `working` session, listed by session with count and oldest time, regardless of the handover facet.",
+      "proof_type": "automated_test",
+      "evidence": "WP approvals (event log); vectorgate on the WP19 binary: slice-5 65/65, 0 gaps; slice-1 212/212, 0 gaps; named tests green",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-11-30T04:47:35.362075+00:00",
+      "notes": "Verified 2026-11-30 before acceptance."
+    }
+  ],
+  "negative_invariants": []
+}

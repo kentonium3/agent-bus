@@ -6,12 +6,17 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
 const storeFile = "store.db"
+
+// ErrLiveJoinIntentCorrupt signals that a restore reset could not import a live
+// join intent. The restore candidate update must roll back before retrying.
+var ErrLiveJoinIntentCorrupt = errors.New("damaged live join intent")
 
 func Create(root string, meta Meta, families []Family, first func(*Store, *Tx) error) (*Store, error) {
 	s, ordered, err := newStore(families)
@@ -76,6 +81,7 @@ func (s *Store) create(meta Meta, ordered []Family, first func(*Store, *Tx) erro
 }
 
 func Open(root string, families []Family, opts Options) (*Store, error) {
+	start := time.Now()
 	s, ordered, err := newStore(families)
 	if err != nil {
 		return nil, err
@@ -98,8 +104,18 @@ func Open(root string, families []Family, opts Options) (*Store, error) {
 		s.Close()
 		return nil, err
 	}
+	s.recordReopen(start)
 	return s, nil
 }
+
+func (s *Store) recordReopen(start time.Time) {
+	s.reopenTime = time.Since(start)
+	s.reopenRecorded = true
+}
+
+// ReopenTime reports the measured duration of the strict open. A created store
+// reports zero, as can a reopen that completes within one clock tick.
+func (s *Store) ReopenTime() time.Duration { return s.reopenTime }
 
 func (s *Store) validate(ordered []Family, format int) error {
 	tx, err := s.engine.Begin(false)

@@ -82,16 +82,18 @@ type Policy struct {
 	Renew  RenewRule
 }
 type Op struct {
-	Name     string
-	Method   string
-	Bearers  BearerKind
-	Policy   func(body json.RawMessage, p Principal) Policy
-	Scope    func(c *Call) ([]any, error)
-	Owner    string
-	Grant    string // checked for session principals only
-	OK       int
-	Shape    *contract.Shape
-	Handle   func(c *Call) (contract.Result, error)
+	Name    string
+	Method  string
+	Bearers BearerKind
+	Policy  func(body json.RawMessage, p Principal) Policy
+	Scope   func(c *Call) ([]any, error)
+	Owner   string
+	Grant   string // checked for session principals only
+	OK      int
+	Shape   *contract.Shape
+	Handle  func(c *Call) (contract.Result, error)
+	// Outside runs after the authorizing read closes. Call.Tx is nil.
+	Outside  func(c *Call) (contract.Result, error)
 	Replay   func(c *Call, saved contract.Result) (contract.Result, error)
 	Warnings func(body json.RawMessage, saved any) []contract.Code
 	// Wait is only for message.read. An empty items array means no matches.

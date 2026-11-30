@@ -31,7 +31,7 @@ func lockoutFixture(t *testing.T) (*storage.Store, *handler, time.Time) {
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	clock := fixedClock(now)
 	store := tempStore(t, Families(), nil)
-	app := wire(store, clock, testOrigin, "example")
+	app := wire(store, clock, testOrigin, "example", nil, t.TempDir())
 	app.Ops = append(app.Ops, testOp("test.operator", http.MethodGet, op.Operator),
 		testOp("test.session", http.MethodGet, op.Session))
 	hash := func(secret string) string {

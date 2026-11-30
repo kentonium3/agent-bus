@@ -330,7 +330,11 @@ func (run *writeRun) promote(reply Reply) error {
 				st.Base != nil && (err != nil || string(proof) != sha256Hex(jsonValue(st.Base))) {
 				return false, invalid
 			}
+			replacing := st.Base != nil
 			st.Base = &baseEntry{result.Base.ID, result.Agent.ID, p.Bearer}
+			if replacing {
+				st.Pending = slices.DeleteFunc(st.Pending, func(entry pendingEntry) bool { return entry.Kind == "session" })
+			}
 			return st.dropPending(a.Ref), nil
 		})
 		if err == nil {

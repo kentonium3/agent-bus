@@ -97,6 +97,7 @@ stateDiagram-v2
 | `gone` | Rule: gone longer than the retirement window (stale-session expiry) | `retired` | None | Live authority ends. History, authorship, addressed mail and open obligations are kept for the lead's disposition. |
 | `idle`, `working`, `gone` | `session leave` | `left` | Caller is the session | Access is revoked. In the same transaction every work claim the session holds goes to `stalled` (delivery D6). `data.effects` lists open obligations as `kept`. |
 | any non-terminal | `session remove` by the lead or operator, or revocation of the base credential | `retired` | Caller holds the remove capability for the project | In the same transaction every work claim the session holds goes to `stalled` (delivery D6). `data.effects`: session record retired (kept, not deleted), access revoked, mail kept (contract standard, required vector 2). |
+| any non-terminal | Offline `controller restore`, rule `restore` (CR-S5-4) | `retired` | Verified snapshot and confirmed restore under the root lock | Access is revoked and held claims are stalled as for `identity.revoke`. The restore transaction stalls open work before retiring sessions. |
 
 A session stays live while its lease is renewed. Nothing about a delivery's
 handover (a wake channel's lease on a provider handover) affects the session.
@@ -337,6 +338,14 @@ There is no `done` outcome for a stalled work delivery: the only way to say the
 work happened is to finish it with its result (D8), and the only way to stop it
 is to cancel it (D10). A requeue (D9) or a new grant of execution (D3, D7)
 always needs an open obligation, so a cancelled item never revives.
+
+**Restore (CR-S5-4).** In the offline reset transaction, an open
+obligation's `pending` delivery transitions to `leased` for its assignee with
+`claim_epoch` incremented, then to `stalled` with reason `holder_gone`. An
+open obligation's `leased` delivery transitions directly to the same
+`stalled` state. Record the change by rule `restore`, preserve the delivery
+and obligation, and retain the alert for the next lead. Restore never
+re-offers the delivery.
 
 ### Handover
 

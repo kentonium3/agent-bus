@@ -68,6 +68,54 @@ func TestShapesVectors(t *testing.T) {
 	}
 }
 
+// Guard the hand-copied controller result rows against the slice-5 vectors.
+func TestControllerResultShapesVectors(t *testing.T) {
+	pkg, findings := load.Load("../../docs/design/slice-5-contracts")
+	if len(findings) != 0 {
+		t.Fatal(findings)
+	}
+	seen := make(map[string]int)
+	for _, suite := range pkg.Suites {
+		for _, vector := range suite.Vectors {
+			for _, step := range vector.Steps {
+				if step.Expect == nil {
+					continue
+				}
+				switch step.Expect.Schema {
+				case "urn:agent-bus:contract:cli.controller.snapshot.response:1",
+					"urn:agent-bus:contract:cli.controller.status.response:1":
+					if step.CLI == nil {
+						continue
+					}
+				case "urn:agent-bus:contract:op.controller.snapshot.response:1":
+					// The CLI uses this HTTP result, and slice 5 ships no successful CLI snapshot vector.
+					if step.HTTP == nil {
+						continue
+					}
+				default:
+					continue
+				}
+				var reply decodedReply
+				if err := json.Unmarshal(step.Expect.Body, &reply); err != nil {
+					t.Fatalf("%s%s: %v", suite.File, step.Pointer, err)
+				}
+				if reply.Status != "ok" {
+					continue
+				}
+				seen[reply.Operation]++
+				if _, known := controllerResultShapes[reply.Operation]; !known || !validResult(reply.Operation, reply.Data) {
+					t.Errorf("%s%s: invalid %s result", suite.File, step.Pointer, reply.Operation)
+				}
+			}
+		}
+	}
+	for _, operation := range []string{"controller.snapshot", "controller.status"} {
+		if seen[operation] == 0 {
+			t.Errorf("no successful %s vector tested", operation)
+		}
+	}
+}
+
 func validVectorResult(reply decodedReply, argv []string) bool {
 	cmd, known := commandFor(reply.Operation)
 	if !slices.Contains(argv, "--discard") && (!known || cmd.method != "") {
