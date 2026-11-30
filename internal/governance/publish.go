@@ -19,6 +19,7 @@ type publicationRequest struct {
 
 type policyRecord struct {
 	ID            string          `json:"id"`
+	Generation    uint64          `json:"generation,omitempty"`
 	Project       string          `json:"project"`
 	ProjectDigest string          `json:"project_digest"`
 	Roles         []RoleDigest    `json:"roles"`

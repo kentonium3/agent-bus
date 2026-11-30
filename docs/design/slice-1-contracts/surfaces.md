@@ -445,9 +445,11 @@ of the RFC 8785 form of `{"schema_version": 1, "project": <id>, "roles":
 <role entries sorted by role>, "expiry": <expiry>}`. Roles are listed by role
 name everywhere. Both export versions are accepted. Version 2 adds scoped
 exceptions and program directives. The unchanged v1 canonical form keeps its
-digest. An exception names its scope (project, role or authenticated base),
-rule and `valid_until`. Effective grants and digest are computed at
-authorization time so expiry takes effect without a publish.
+digest. Exceptions are stored only in the published policy. An exception
+names its scope (project, role or authenticated base), rule and `valid_until`.
+Effective grants and digest are computed at authorization time so expiry
+takes effect without a publish. A base-scoped exception applies only if its
+policy was published after the most recent restore, if any.
 
 **`governance.plan`** (operator; not keyed; no effect). After decoding: two
 role entries with the same `role` are `request_invalid`, pointer
@@ -1565,7 +1567,6 @@ assert the exact key part with `unix_ms:` (OI-5).
 | `governance/policy_current` | project | (index: `target` revision) |
 | `governance/approvals` | approval id | same |
 | `governance/programs` | program id | same |
-| `governance/exceptions` | scope, exception name | scoped rule with `valid_until` |
 | `membership/agents` | agent id | same |
 | `membership/join_intents` | intent id | same |
 | `membership/sessions` | session id | same |

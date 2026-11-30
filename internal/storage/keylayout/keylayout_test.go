@@ -40,7 +40,7 @@ func TestRoundTrips(t *testing.T) {
 	for bucket, families := range map[string]map[string]string{
 		"storage":    {"meta": "S", "migrations": "U", "retry_keys": "S"},
 		"identity":   {"credentials": "S", "credential_by_hash": "S", "registration_keys": "S", "lockouts": "S"},
-		"governance": {"projects": "S", "roles": "SS", "policies": "SU", "policy_current": "S", "approvals": "S", "programs": "S", "exceptions": "SS"},
+		"governance": {"projects": "S", "roles": "SS", "policies": "SU", "policy_current": "S", "approvals": "S", "programs": "S"},
 		"membership": {"agents": "S", "join_intents": "S", "sessions": "S", "session_by_conversation": "SSSS", "acknowledgements": "SS", "seats": "S", "deadlines": "USS"},
 		"messaging":  {"messages": "U", "message_ids": "S", "deliveries": "S", "inbox": "SUS", "cursors": "S", "obligations": "SS", "deadlines": "USS"},
 		"manager":    {"alerts": "SSU"},

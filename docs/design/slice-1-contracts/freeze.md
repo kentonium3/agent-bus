@@ -223,6 +223,9 @@ The package now has 216 vectors, with 212 in CI.
 | D17 | Add a waiting-agent selection handle consumed by `session.offer`, and the typed roster exclusion `acknowledgement_not_current`. | Common schema, offer and roster | The lead must be able to name the intent from its own read. |
 | D18 | Document `load_store_fixture` and use it to load the format-1 store written by the `860db905` build. Record the generation recipe, SHA-256 and record IDs alongside the database. | README, `vectors/fixtures/store-slice1.README` and `vectors/store-migrate.json` | The managed runner needs the checksum-verified action to load a binary store. |
 | D19 | design recalibration: cli 4,000, api 1,650 (Kent, 2026-11-30), re-measured at integration and each later slice. | `internal/buildgate/gates_test.go` | Component size budgets. |
+| D19a | Keep `cl-migrate-current` and set `data.from_version` and `data.to_version` to 2. | `vectors/cli-local.json` and frozen-field gate | The binary's current store format is 2. |
+| D20 | Add optional `storage/meta.last_restore_generation`. Apply base-scoped exceptions only when their policy was written after the last restore. | Storage meta schema and effective policy | A restored base ID may be reused. Republication re-enables its exceptions. |
+| D22 | Retire `governance/exceptions` and its `st-exception-record` vector. | Store schemas, key layout, format-2 migration and store vectors | Exceptions live in the published policy and its digest covers them. |
 
 R1-1 covers the atomic test and count pins. R1-2 covers the exact warning
 substitution, R1-6 the unchanged v1 digest, R1-7 the peer lockout and R1-9 the
@@ -253,10 +256,10 @@ listed above, and comparison with the edited schemas found `busy` added to
 that same set. The Transport test checks coverage for the new routes as well.
 
 The baseline has 37 codes, 28 routes, 28 store families and 216 vectors
-(212 in CI). The slice-2 package has 38 codes, 36 routes, 31 store families
-and 259 vectors (255 in CI) across 27 suites. Of the 216 baseline vectors,
-165 are unchanged, 48 retain their IDs with recorded changes, and three are
-retired and replaced. The package adds 43 vectors beyond those replacements.
+(212 in CI). The slice-2 package has 38 codes, 36 routes, 30 store families
+and 258 vectors (254 in CI) across 27 suites. Of the 216 baseline vectors,
+164 are unchanged, 49 retain their IDs with recorded changes, and three are
+retired and replaced. The package adds 42 vectors beyond those replacements.
 The four existing rehearsal vectors remain outside CI.
 
 - Add `embed.go` beside the unchanged schemas and catalogue (option d) because

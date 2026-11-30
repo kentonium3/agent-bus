@@ -166,6 +166,5 @@ func governanceFamilies() []storage.Family {
 		{Name: "governance/programs", Kind: storage.Record, Shape: recordWithID(programID,
 			required("projects", &contract.Shape{Kind: contract.Array, Items: slug, HasMinLen: true, MinLen: 1, Unique: true}),
 			required("directives", directivesShape), required("digest", hash))},
-		{Name: "governance/exceptions", Kind: storage.Record, Shape: record(exceptionFields...)},
 	}
 }

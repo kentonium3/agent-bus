@@ -17,7 +17,7 @@ func applyFormat2(tx *storage.Tx) error {
 	for _, family := range Families() {
 		owner, name, _ := strings.Cut(family.Name, "/")
 		switch family.Name {
-		case "identity/lockouts", "governance/programs", "governance/exceptions":
+		case "identity/lockouts", "governance/programs":
 			if err := tx.CreateMigrationFamily(owner, name); err != nil {
 				return err
 			}

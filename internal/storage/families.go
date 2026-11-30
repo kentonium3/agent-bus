@@ -26,6 +26,7 @@ var (
 		member("format_version", positive),
 		member("hat", pattern(`^[a-z][a-z0-9-]{0,47}$`)),
 		member("bus_origin", pattern(`^https://[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?$`)),
+		contract.Member{Name: "last_restore_generation", Shape: positive},
 	)
 	migrationShape = recordShape(
 		member("from_version", intShape), member("to_version", intShape), member("snapshot", textShape),

@@ -1,6 +1,7 @@
 package gates
 
 import (
+	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"reflect"
@@ -49,6 +50,8 @@ var frozenWorkspaceIDs = strings.Fields(`
 
 var retiredFrozenIDs = []string{"gov-publish-key-reuse", "gov-publish-second", "st-newer-format"}
 
+const migrateCurrentLabel = "frozen vector cl-migrate-current"
+
 func TestFrozenFields(t *testing.T) {
 	checkRealTree(t, checkFrozenFields)
 	for _, control := range []struct {
@@ -69,6 +72,28 @@ func TestFrozenFields(t *testing.T) {
 				return got
 			}, filepath.Join("frozen-fields", control.name), control.want...)
 		})
+	}
+}
+
+func TestFrozenMigrateCurrentRejectsOtherChanges(t *testing.T) {
+	root, err := load.FindModuleRoot(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var failures []string
+	before, _ := frozenDocuments(filepath.Join(root, "internal", "contracttest", "gates", "testdata", "pre-slice-2"), true, &failures)
+	after, _ := frozenDocuments(filepath.Join(root, sliceOne), false, &failures)
+	if len(failures) != 0 {
+		t.Fatal(failures)
+	}
+	old, current := before["cl-migrate-current"], after["cl-migrate-current"]
+	step := frozenObject(frozenArray(current["steps"])[1])
+	body := frozenObject(frozenObject(step["expect"])["body"])
+	frozenObject(body["data"])["root"] = "/example/other"
+	compareFrozenDocument(migrateCurrentLabel, old, current, false, false, false, &failures)
+	want := []string{migrateCurrentLabel + " step 1 /expect/body/data/root: value changed"}
+	if !slices.Equal(failures, want) {
+		t.Fatalf("failures = %q, want %q", failures, want)
 	}
 }
 
@@ -157,6 +182,16 @@ func compareFrozenDocument(label string, old, current map[string]any, readiness,
 		}
 		if workspace {
 			removeWorkspaceReference(step, updated)
+		}
+		if label == migrateCurrentLabel && index == 1 {
+			// D19a permits only the transition from 1 to 2 at these two paths.
+			body := frozenObject(frozenObject(step["expect"])["body"])
+			data := frozenObject(body["data"])
+			for _, field := range []string{"from_version", "to_version"} {
+				if data[field] == json.Number("1") {
+					data[field] = json.Number("2")
+				}
+			}
 		}
 		diffFrozenJSON(fmt.Sprintf("%s step %d", label, index), "", value, currentSteps[index], failures)
 	}

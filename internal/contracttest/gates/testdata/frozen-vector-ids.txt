@@ -226,7 +226,6 @@ st-c1
 st-corrupt
 st-d
 st-e
-st-exception-record
 st-f
 st-format-2-unknown-member
 st-g
