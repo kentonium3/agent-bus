@@ -109,6 +109,31 @@ func TestReadRenewalPreservesSessionLastChange(t *testing.T) {
 	}
 }
 
+func TestReadRenewalFallsBackToRenew(t *testing.T) {
+	operation := testOp("session.status", http.MethodGet, op.Session)
+	want := core.SessionView{ID: "example-session", Project: "example-project"}
+	operation.Handle = func(call *op.Call) (contract.Result, error) {
+		if call.Renewed == nil || !reflect.DeepEqual(*call.Renewed, want) {
+			t.Errorf("renewed view = %+v, want %+v", call.Renewed, want)
+		}
+		return contract.Result{Code: contract.CodeOK}, nil
+	}
+	store, app := fixture(t, operation)
+	gate := app.SessionGate.(*fakeSessionGate)
+	calls := 0
+	gate.RenewFunc = func(tx *storage.Tx, id string, now time.Time) (core.SessionView, error) {
+		calls++
+		if id != want.ID || now.IsZero() || !now.Equal(tx.Now()) {
+			t.Errorf("renewal used session %q at %v, want %q at %v", id, now, want.ID, tx.Now())
+		}
+		return want, nil
+	}
+	w := respond(testHandler(store, app), request(http.MethodGet, "/v1/session/status", "", want.ID))
+	if w.Code != http.StatusOK || calls != 1 {
+		t.Fatalf("HTTP %d, renewals %d, want HTTP 200 and one renewal", w.Code, calls)
+	}
+}
+
 func TestWriteRenewalRules(t *testing.T) {
 	for _, tt := range []struct {
 		name          string
