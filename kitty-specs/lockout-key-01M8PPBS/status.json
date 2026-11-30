@@ -30,7 +30,8 @@
       "last_transition_at": "2026-11-30T17:56:57.533657+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Codex implemented T001-T006 (cd09776, 4d5b9dc): per-class lockout key, known hashes, retired marker, durable clear, J-10 fail-closed; api gate 1650->1750 per lead."
+        "Codex implemented T001-T006 (cd09776, 4d5b9dc): per-class lockout key, known hashes, retired marker, durable clear, J-10 fail-closed; api gate 1650->1750 per lead.",
+        "Review round 1 (claude:sonnet:reviewer; implementer Codex gpt-6.2-sol) PASS, no blockers. Verified: go test -count=1 ./... all green on linux incl. loopback packages (contracttest/run, e2e); vet linux/darwin/windows, gofmt, hygiene, slice-1 contract validate clean; TestSizeGate green (api 1681/1750 after sanctioned gate change, identity 940/1700). Managed vectorgate slice-1 all-ci: only WP02-owned vectors fail: identity-lockout-all-routes (step 7), identity-lockout-expiry (step 4); st-lockout-record is in store.json, not exercised there. Sole remaining red is those WP02 vector tests. Revert-tests (mutations, each reverted): no immediate clear, join continuity clear, RollbackThen replacement, retired-marker (Delete), class key, known-hash for missing target all turn tests red. Wrong-kind-clears-nothing covered by TestLockoutFailureClassification. Minor: Lookup also treats session subject with extra slash as known (small tightening beyond prompt). Out-of-map edits sanctioned: api/gate_registration_test.go, buildgate/gates_test.go (api row 1750)."
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
