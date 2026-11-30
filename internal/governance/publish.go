@@ -36,6 +36,7 @@ func (s *Service) governanceOps() []op.Op {
 		{Name: "governance.plan", Method: http.MethodPost, Bearers: op.Operator, Policy: unkeyed, Owner: "governance", OK: http.StatusOK, Shape: planShape, Handle: s.plan},
 		{Name: "governance.publish", Method: http.MethodPost, Bearers: op.Operator, Policy: keyed, Owner: "governance", OK: http.StatusOK, Shape: publishShape, Handle: s.publish},
 		{Name: "project.configure", Method: http.MethodPost, Bearers: op.Operator, Policy: keyed, Owner: "governance", OK: http.StatusOK, Shape: configureShape, Handle: s.configure},
+		{Name: "program.configure", Method: http.MethodPost, Bearers: op.Operator, Policy: keyed, Owner: "governance", OK: http.StatusOK, Shape: programConfigureShape, Handle: s.configureProgram},
 	}
 }
 

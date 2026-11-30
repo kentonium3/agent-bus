@@ -18,7 +18,8 @@ type Intents interface {
 }
 
 // Acknowledgements updates standing in the caller's transaction. For the
-// project scope, digests are keyed by role.
+// project scope, digests are keyed by role. For a program, the digest is
+// keyed by scope; an empty map means the project was removed from the program.
 type Acknowledgements interface {
 	MarkStale(tx *storage.Tx, project, scope string, digests map[string]string, at time.Time) ([]string, error)
 }
@@ -67,6 +68,14 @@ type ExportSource struct {
 type RoleDigest struct {
 	Role   string `json:"role"`
 	Digest string `json:"digest"`
+}
+
+type ProgramView struct {
+	ID         string   `json:"id"`
+	Projects   []string `json:"projects"`
+	Directives []string `json:"directives"`
+	Digest     string   `json:"digest"`
+	Revision   uint64   `json:"revision"`
 }
 
 type SpecKittyExport struct{}

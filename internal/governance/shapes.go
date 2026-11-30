@@ -96,6 +96,10 @@ var (
 	}}
 )
 
+var programConfigureShape = object(true, required("program", programID),
+	required("projects", &contract.Shape{Kind: contract.Array, Items: slug, HasMinLen: true, MinLen: 1, Unique: true}),
+	required("directives", directivesShape))
+
 func newExportShape() *contract.Shape {
 	shape := object(false, required("schema_version", &contract.Shape{Kind: contract.Integer}),
 		required("source", object(false, required("name", pattern(`^[a-z][a-z0-9-]{0,63}$`)),
