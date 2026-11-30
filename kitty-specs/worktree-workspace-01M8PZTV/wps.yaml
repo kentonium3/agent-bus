@@ -1,0 +1,68 @@
+work_packages:
+- id: WP01
+  title: Main-worktree workspace derivation, contract text and cli gate
+  dependencies: []
+  owned_files:
+  - internal/cli/join.go
+  - internal/cli/join_test.go
+  - internal/buildgate/gates_test.go
+  - docs/design/slice-1-contracts/surfaces.md
+  - docs/design/slice-1-contracts/freeze.md
+  requirement_refs:
+  - FR-001
+  - FR-002
+  - FR-003
+  - FR-004
+  - FR-005
+  - NFR-001
+  - NFR-002
+  - C-001
+  - C-003
+  - C-004
+  - SC-001
+  - SC-003
+  plan_concern_refs:
+  - IC-01
+  - IC-02
+  subtasks:
+  - T001
+  - T002
+  - T003
+  - T004
+  prompt_file: tasks/WP01-worktree-derivation.md
+- id: WP02
+  title: Manual recovery after a policy change (standing-only acknowledgement, attach exit)
+  dependencies:
+  - WP01
+  owned_files:
+  - internal/cli/attempts.go
+  - internal/cli/recovery.go
+  - internal/cli/secrets.go
+  - internal/cli/attempts_test.go
+  - internal/cli/recovery_test.go
+  - internal/cli/secrets_test.go
+  - internal/cli/continuity_ack_test.go
+  - internal/wake/supervisor.go
+  - internal/wake/attach.go
+  - internal/wake/supervisor_test.go
+  - internal/wake/fakes_test.go
+  - internal/wake/policy_wait_test.go
+  - docs/design/slice-1-contracts/schemas/cli/governance.acknowledge.response.schema.json
+  requirement_refs:
+  - FR-006
+  - FR-006a
+  - FR-007
+  - NFR-002
+  - NFR-003
+  - C-002
+  - C-005
+  - SC-002
+  plan_concern_refs:
+  - IC-03
+  subtasks:
+  - T005
+  - T006
+  - T007
+  - T008
+  - T009
+  prompt_file: tasks/WP02-manual-policy-recovery.md
