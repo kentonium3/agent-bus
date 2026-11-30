@@ -2,7 +2,9 @@ package identity
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -19,6 +21,35 @@ func requireRefusal(t *testing.T, err error, code contract.Code) *contract.Refus
 		t.Fatalf("want %s refusal, got %v", code, err)
 	}
 	return refusal
+}
+
+func TestLockoutKey(t *testing.T) {
+	const peer = "example-peer"
+	keys := make(map[string]bool)
+	for _, tc := range []struct {
+		bearers op.BearerKind
+		class   string
+	}{
+		{op.Operator, "operator"},
+		{op.Session, "agent"},
+		{op.Base, "agent"},
+		{op.Base | op.Session, "agent"},
+		{op.Session | op.Operator, "shared"},
+		{op.Registration, "registration"},
+	} {
+		got := LockoutKey(peer, tc.bearers)
+		want := fmt.Sprintf("%x", sha256.Sum256([]byte(peer+"/"+tc.class)))
+		if got != want {
+			t.Errorf("bearer mask %v did not map to %s", tc.bearers, tc.class)
+		}
+		if got == LockoutKey("example-other-peer", tc.bearers) {
+			t.Errorf("peers share the %s key", tc.class)
+		}
+		keys[got] = true
+	}
+	if len(keys) != 4 || LockoutKey("", op.Operator) != "" {
+		t.Fatal("expected four distinct class keys and an empty key for an empty peer")
+	}
 }
 
 func TestHasAuthFailuresReadsPeerCount(t *testing.T) {
@@ -155,7 +186,7 @@ func TestLockoutPersistsAndHidesBearerValidity(t *testing.T) {
 	})
 }
 
-func TestLockoutCountsOnlyNonRevokedPresentations(t *testing.T) {
+func TestLockoutCountsOnlyUnknownPresentations(t *testing.T) {
 	const peer = "example-peer"
 	store := tempStore(t, Families(), nil)
 	s := New(store.Owner("identity"), nil, Deps{})
@@ -185,11 +216,11 @@ func TestLockoutCountsOnlyNonRevokedPresentations(t *testing.T) {
 	for _, scenario := range []struct {
 		name, peer, bearer string
 		attempts           int
-		revoked            bool
+		known              bool
 	}{
 		{"revoked", peer, "example-revoked-base", 6, true},
 		{"unknown", peer, "example-unknown", 5, false},
-		{"expired", "example-second-peer", "example-expired-base", 1, false},
+		{"expired", "example-second-peer", "example-expired-base", 6, true},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			for attempt := 1; attempt <= scenario.attempts; attempt++ {
@@ -201,7 +232,7 @@ func TestLockoutCountsOnlyNonRevokedPresentations(t *testing.T) {
 					}
 					_, err := s.Issuer().Lookup(tx, op.Base, scenario.bearer)
 					requireRefusal(t, err, contract.CodeUnauthenticated)
-					if !errors.Is(err, ErrRevokedCredential) {
+					if !errors.Is(err, ErrKnownCredential) {
 						if err := s.RecordAuthFailure(tx, scenario.peer); err != nil {
 							return err
 						}
@@ -210,14 +241,14 @@ func TestLockoutCountsOnlyNonRevokedPresentations(t *testing.T) {
 					if err != nil {
 						return err
 					}
-					if scenario.revoked {
+					if scenario.known {
 						if exists {
-							t.Fatalf("revoked presentation %d wrote a failure counter", attempt)
+							t.Fatalf("known presentation %d wrote a failure counter", attempt)
 						}
 					} else if !exists || record.Failures != attempt {
 						t.Fatalf("presentation %d: counter exists = %t, failures = %d", attempt, exists, record.Failures)
 					}
-					if !scenario.revoked && attempt == 5 {
+					if !scenario.known && attempt == 5 {
 						requireRefusal(t, s.CheckLockout(tx, scenario.peer), contract.CodeBusy)
 						return nil
 					}

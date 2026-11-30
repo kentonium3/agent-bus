@@ -217,7 +217,7 @@ Families marked *import* exist only on an imported store.
 | `identity/credentials` | credential id | `kind` (`base`, `session`, `operator`), `subject`, `hash` (SHA-256 of the secret), `capabilities`, `audience` (origin and hat), `issued_at`, `expires_at`, `revoked_at`, `imported` | yes |
 | `identity/credential_by_hash` | hash | credential id (index) | yes |
 | `identity/registration_keys` | key id | `secret_hash`, `status` (`active`, `revoked`), `expires_at`, `max_registrations`, `uses` (consumed slots, reserved before the agent is created), `scope` | yes |
-| `identity/lockouts` | subject hash | `failures`, `until` | yes |
+| `identity/lockouts` | peer and route-class subject hash | `failures`, `window_start`, `until` | yes |
 | `governance/programs`, `governance/projects` | program or project id | registry fields, `enabled`, `designated_lead` | yes (one project) |
 | `governance/roles` | project id, role | `limit`, `capacity`, `needs_approval` | yes |
 | `governance/policies` | scope, revision | `digest`, `policy` (instructions, grants, limits, exceptions), `provenance` | yes |

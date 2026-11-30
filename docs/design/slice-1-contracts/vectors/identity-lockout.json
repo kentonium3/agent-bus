@@ -7,11 +7,12 @@
   "vectors": [
     {
       "id": "identity-lockout-all-routes",
-      "title": "Five different invalid bearers across fresh connections lock all authenticated routes",
+      "title": "Five failures across fresh connections lock every slice-1 operator-only route",
       "cites": [
         "FR-014",
         "R1-7",
-        "N2-3"
+        "N2-3",
+        "lockout-key-01M8PPBS#FR-002"
       ],
       "steps": [
         {
@@ -249,45 +250,6 @@
           "http": {
             "actor": "operator",
             "method": "POST",
-            "path": "/v1/identity/register",
-            "auth": {
-              "bearer": "operator.bearer"
-            },
-            "idempotency_key": "example-locked-identity-register",
-            "body": {
-              "schema_version": 1
-            }
-          },
-          "expect": {
-            "status": 409,
-            "schema": "urn:agent-bus:contract:op.identity.register.response:1",
-            "body": {
-              "schema_version": 1,
-              "operation": "identity.register",
-              "status": "refused",
-              "code": "busy",
-              "message": "Another operation holds this resource.",
-              "data": null,
-              "next_step": {
-                "text": "Retry after retry_after_seconds.",
-                "command": null
-              },
-              "warnings": [],
-              "exclusions": [],
-              "retry_after_seconds": 900
-            },
-            "headers": {
-              "Retry-After": "=retry_after_seconds"
-            },
-            "ignore": [
-              "/retry_after_seconds"
-            ]
-          }
-        },
-        {
-          "http": {
-            "actor": "operator",
-            "method": "POST",
             "path": "/v1/identity/revoke",
             "auth": {
               "bearer": "operator.bearer"
@@ -420,6 +382,1063 @@
             "body": {
               "schema_version": 1,
               "operation": "project.configure",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "ignore": [
+              "/retry_after_seconds"
+            ]
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/identity/list",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.identity.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.list",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "ignore": [
+              "/retry_after_seconds"
+            ]
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/program/configure",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-locked-program-configure",
+            "body": {
+              "schema_version": 1
+            }
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.program.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "program.configure",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "ignore": [
+              "/retry_after_seconds"
+            ]
+          }
+        }
+      ],
+      "ci": true,
+      "note": "The class vectors check same-peer admission to the other classes. A Go test in internal/identity covers admission from a second peer."
+    },
+    {
+      "id": "identity-lockout-expiry",
+      "title": "A persisted operator-class lockout refuses the peer until it expires",
+      "cites": [
+        "FR-014",
+        "R1-7",
+        "lockout-key-01M8PPBS#FR-001"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "store_write": {
+            "bucket": "identity",
+            "family": "lockouts",
+            "key": [
+              "3dcf0647f6039acc6103d87ed638125d5494e9cbc4bc8232387a5a7394e354d9"
+            ],
+            "record": {
+              "schema_version": 1,
+              "failures": 5,
+              "window_start": "2000-01-01T00:00:00.000Z",
+              "until": "2099-01-01T00:00:00.000Z"
+            },
+            "schema_valid": true
+          }
+        },
+        {
+          "store_write": {
+            "bucket": "identity",
+            "family": "lockouts",
+            "key": [
+              "f19340ad3370051b62effe2155339aff1799fbb06bfcc1edad39b0add91a88ad"
+            ],
+            "record": {
+              "schema_version": 1,
+              "failures": 5,
+              "window_start": "2000-01-01T00:00:00.000Z",
+              "until": "2099-01-01T00:00:00.000Z"
+            },
+            "schema_valid": true
+          }
+        },
+        {
+          "harness": {
+            "action": "server_start",
+            "args": {}
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/identity/list",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.identity.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.list",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 1
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "ignore": [
+              "/retry_after_seconds"
+            ]
+          }
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "store_write": {
+            "bucket": "identity",
+            "family": "lockouts",
+            "key": [
+              "3dcf0647f6039acc6103d87ed638125d5494e9cbc4bc8232387a5a7394e354d9"
+            ],
+            "record": {
+              "schema_version": 1,
+              "failures": 5,
+              "window_start": "2000-01-01T00:00:00.000Z",
+              "until": "2000-01-01T00:15:00.000Z"
+            },
+            "schema_valid": true
+          }
+        },
+        {
+          "store_write": {
+            "bucket": "identity",
+            "family": "lockouts",
+            "key": [
+              "f19340ad3370051b62effe2155339aff1799fbb06bfcc1edad39b0add91a88ad"
+            ],
+            "record": {
+              "schema_version": 1,
+              "failures": 5,
+              "window_start": "2000-01-01T00:00:00.000Z",
+              "until": "2000-01-01T00:15:00.000Z"
+            },
+            "schema_valid": true
+          }
+        },
+        {
+          "harness": {
+            "action": "server_start",
+            "args": {}
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/identity/list",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.list.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.identity.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.list",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "credentials": [
+                  {
+                    "id": "c-example0000000000000000009",
+                    "kind": "operator",
+                    "subject": "c-example0000000000000000009",
+                    "issued_at": "2000-01-01T00:00:00.000Z",
+                    "expires_at": null,
+                    "revoked_at": null,
+                    "renewed_at": null
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443"
+              }
+            },
+            "vars": {
+              "/data/credentials/0/id": "operator.id"
+            },
+            "ignore": [
+              "/data/credentials/0/issued_at",
+              "/data/credentials/0/subject"
+            ]
+          }
+        }
+      ],
+      "ci": true,
+      "note": "The operator-class keys cover normalized IPv4 and IPv6 loopback. The active control prevents an unmatched key from making the expiry check pass."
+    },
+    {
+      "id": "identity-lockout-class-operator",
+      "title": "Five operator failures leave the other three classes open",
+      "cites": [
+        "lockout-key-01M8PPBS#FR-001",
+        "lockout-key-01M8PPBS#FR-002",
+        "lockout-key-01M8PPBS#FR-007",
+        "lockout-key-01M8PPBS#FR-012"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "lead"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "worker"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "reviewer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/identity/issue",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-lockout-registration",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000028",
+              "max_registrations": 1,
+              "expires_in_seconds": 600
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.issue.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:reg2.bearer"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.identity.issue.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.issue",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "registration": {
+                  "id": "r-example0000000000000000041",
+                  "max_registrations": 1,
+                  "uses": 0,
+                  "expires_at": "2000-01-01T00:00:00.000Z",
+                  "status": "active"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/registration/expires_at"
+            ],
+            "bind": {
+              "/data/registration/id": "reg2.id"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/identity/list",
+            "auth": {
+              "bearer": "unregistered.bearer1"
+            },
+            "idempotency_key": null
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.list.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.list",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/identity/list",
+            "auth": {
+              "bearer": "unregistered.bearer2"
+            },
+            "idempotency_key": null
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.list.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.list",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/identity/list",
+            "auth": {
+              "bearer": "unregistered.bearer3"
+            },
+            "idempotency_key": null
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.list.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.list",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/identity/list",
+            "auth": {
+              "bearer": "unregistered.bearer4"
+            },
+            "idempotency_key": null
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.list.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.list",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/identity/list",
+            "auth": {
+              "bearer": "unregistered.bearer5"
+            },
+            "idempotency_key": null
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.list.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.list",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/identity/issue",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-lockout-operator-probe",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000028",
+              "max_registrations": 1,
+              "expires_in_seconds": 600
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.issue.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:new.reg.bearer"
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.identity.issue.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.issue",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "ignore": [
+              "/retry_after_seconds"
+            ]
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/identity/renew",
+            "auth": {
+              "bearer": "worker.base_bearer"
+            },
+            "idempotency_key": "example-lockout-renew",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.renew.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker4.base_bearer"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.identity.renew.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.renew",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "credential": {
+                  "id": "c-example0000000000000000009",
+                  "kind": "base",
+                  "renewed_at": "2000-01-01T00:00:00.000Z"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/credential/id": "worker.base"
+            },
+            "bind": {
+              "/data/credential/renewed_at": "base.renewed"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/governance/status",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "project": "example-project"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.status.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-project",
+                "revision": 1,
+                "project_digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                "sessions": [
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "current"
+                  },
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "current"
+                  },
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "current"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
+              }
+            },
+            "vars": {
+              "/data/project_digest": "project_digest"
+            },
+            "ignore": [
+              "/data/sessions"
+            ]
+          }
+        },
+        {
+          "http": {
+            "actor": "worker3",
+            "method": "POST",
+            "path": "/v1/identity/register",
+            "auth": {
+              "bearer": "reg2.bearer"
+            },
+            "idempotency_key": "example-lockout-base",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "000000000000000000000000000000000000000000000000000000000000002a",
+              "machine": "example-machine-worker3",
+              "provider": "claude_code",
+              "model": "example-model",
+              "capabilities_declared": []
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.register.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker3.base_bearer"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.identity.register.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.register",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "agent": {
+                  "id": "a-example0000000000000000043",
+                  "machine": "example-machine-worker3",
+                  "provider": "claude_code",
+                  "model": "example-model",
+                  "capabilities_declared": [],
+                  "registered_at": "2000-01-01T00:00:00.000Z"
+                },
+                "base": {
+                  "id": "c-example0000000000000000044",
+                  "audience": {
+                    "origin": "https://bus.example.test:8443",
+                    "hat": "example-hat"
+                  }
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/agent/registered_at"
+            ],
+            "bind": {
+              "/data/agent/id": "worker3.agent",
+              "/data/base/id": "worker3.base"
+            }
+          }
+        }
+      ],
+      "ci": true,
+      "setup": "team"
+    },
+    {
+      "id": "identity-lockout-class-agent",
+      "title": "Five agent failures leave the other three classes open",
+      "cites": [
+        "lockout-key-01M8PPBS#FR-001",
+        "lockout-key-01M8PPBS#FR-002",
+        "lockout-key-01M8PPBS#FR-007",
+        "lockout-key-01M8PPBS#FR-012"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "lead"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "worker"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "reviewer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/identity/issue",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-lockout-registration",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000028",
+              "max_registrations": 1,
+              "expires_in_seconds": 600
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.issue.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:reg2.bearer"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.identity.issue.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.issue",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "registration": {
+                  "id": "r-example0000000000000000041",
+                  "max_registrations": 1,
+                  "uses": 0,
+                  "expires_at": "2000-01-01T00:00:00.000Z",
+                  "status": "active"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/registration/expires_at"
+            ],
+            "bind": {
+              "/data/registration/id": "reg2.id"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/identity/renew",
+            "auth": {
+              "bearer": "unregistered.bearer1"
+            },
+            "idempotency_key": "example-lockout-renew",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.renew.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker4.base_bearer"
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.renew.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.renew",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/identity/renew",
+            "auth": {
+              "bearer": "unregistered.bearer2"
+            },
+            "idempotency_key": "example-lockout-renew",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.renew.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker4.base_bearer"
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.renew.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.renew",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/identity/renew",
+            "auth": {
+              "bearer": "unregistered.bearer3"
+            },
+            "idempotency_key": "example-lockout-renew",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.renew.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker4.base_bearer"
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.renew.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.renew",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/identity/renew",
+            "auth": {
+              "bearer": "unregistered.bearer4"
+            },
+            "idempotency_key": "example-lockout-renew",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.renew.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker4.base_bearer"
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.renew.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.renew",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/identity/renew",
+            "auth": {
+              "bearer": "unregistered.bearer5"
+            },
+            "idempotency_key": "example-lockout-renew",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.renew.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker4.base_bearer"
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.renew.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.renew",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/identity/renew",
+            "auth": {
+              "bearer": "worker.base_bearer"
+            },
+            "idempotency_key": "example-lockout-renew",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.renew.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker4.base_bearer"
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.identity.renew.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.renew",
               "status": "refused",
               "code": "busy",
               "message": "Another operation holds this resource.",
@@ -576,81 +1595,6 @@
             "body": {
               "schema_version": 1,
               "operation": "session.leave",
-              "status": "refused",
-              "code": "busy",
-              "message": "Another operation holds this resource.",
-              "data": null,
-              "next_step": {
-                "text": "Retry after retry_after_seconds.",
-                "command": null
-              },
-              "warnings": [],
-              "exclusions": [],
-              "retry_after_seconds": 900
-            },
-            "headers": {
-              "Retry-After": "=retry_after_seconds"
-            },
-            "ignore": [
-              "/retry_after_seconds"
-            ]
-          }
-        },
-        {
-          "http": {
-            "actor": "operator",
-            "method": "GET",
-            "path": "/v1/session/status",
-            "auth": {
-              "bearer": "operator.bearer"
-            },
-            "idempotency_key": null
-          },
-          "expect": {
-            "status": 409,
-            "schema": "urn:agent-bus:contract:op.session.status.response:1",
-            "body": {
-              "schema_version": 1,
-              "operation": "session.status",
-              "status": "refused",
-              "code": "busy",
-              "message": "Another operation holds this resource.",
-              "data": null,
-              "next_step": {
-                "text": "Retry after retry_after_seconds.",
-                "command": null
-              },
-              "warnings": [],
-              "exclusions": [],
-              "retry_after_seconds": 900
-            },
-            "headers": {
-              "Retry-After": "=retry_after_seconds"
-            },
-            "ignore": [
-              "/retry_after_seconds"
-            ]
-          }
-        },
-        {
-          "http": {
-            "actor": "operator",
-            "method": "POST",
-            "path": "/v1/session/remove",
-            "auth": {
-              "bearer": "operator.bearer"
-            },
-            "idempotency_key": null,
-            "body": {
-              "schema_version": 1
-            }
-          },
-          "expect": {
-            "status": 409,
-            "schema": "urn:agent-bus:contract:op.session.remove.response:1",
-            "body": {
-              "schema_version": 1,
-              "operation": "session.remove",
               "status": "refused",
               "code": "busy",
               "message": "Another operation holds this resource.",
@@ -886,42 +1830,6 @@
             "body": {
               "schema_version": 1,
               "operation": "message.plan",
-              "status": "refused",
-              "code": "busy",
-              "message": "Another operation holds this resource.",
-              "data": null,
-              "next_step": {
-                "text": "Retry after retry_after_seconds.",
-                "command": null
-              },
-              "warnings": [],
-              "exclusions": [],
-              "retry_after_seconds": 900
-            },
-            "headers": {
-              "Retry-After": "=retry_after_seconds"
-            },
-            "ignore": [
-              "/retry_after_seconds"
-            ]
-          }
-        },
-        {
-          "http": {
-            "actor": "operator",
-            "method": "GET",
-            "path": "/v1/message/delivery",
-            "auth": {
-              "bearer": "operator.bearer"
-            },
-            "idempotency_key": null
-          },
-          "expect": {
-            "status": 409,
-            "schema": "urn:agent-bus:contract:op.message.delivery.response:1",
-            "body": {
-              "schema_version": 1,
-              "operation": "message.delivery",
               "status": "refused",
               "code": "busy",
               "message": "Another operation holds this resource.",
@@ -1251,8 +2159,524 @@
         {
           "http": {
             "actor": "operator",
+            "method": "POST",
+            "path": "/v1/session/cancel",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-locked-session-cancel",
+            "body": {
+              "schema_version": 1
+            }
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.session.cancel.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.cancel",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "ignore": [
+              "/retry_after_seconds"
+            ]
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/identity/issue",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-lockout-operator-probe",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000028",
+              "max_registrations": 1,
+              "expires_in_seconds": 600
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.issue.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:new.reg.bearer"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.identity.issue.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.issue",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "registration": {
+                  "id": "r-example0000000000000000041",
+                  "max_registrations": 1,
+                  "uses": 0,
+                  "expires_at": "2000-01-01T00:00:00.000Z",
+                  "status": "active"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/registration/expires_at"
+            ],
+            "bind": {
+              "/data/registration/id": "new.reg.id"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
             "method": "GET",
-            "path": "/v1/identity/list",
+            "path": "/v1/governance/status",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "project": "example-project"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.status.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-project",
+                "revision": 1,
+                "project_digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                "sessions": [
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "current"
+                  },
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "current"
+                  },
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "current"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
+              }
+            },
+            "vars": {
+              "/data/project_digest": "project_digest"
+            },
+            "ignore": [
+              "/data/sessions"
+            ]
+          }
+        },
+        {
+          "http": {
+            "actor": "worker3",
+            "method": "POST",
+            "path": "/v1/identity/register",
+            "auth": {
+              "bearer": "reg2.bearer"
+            },
+            "idempotency_key": "example-lockout-base",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "000000000000000000000000000000000000000000000000000000000000002a",
+              "machine": "example-machine-worker3",
+              "provider": "claude_code",
+              "model": "example-model",
+              "capabilities_declared": []
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.register.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker3.base_bearer"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.identity.register.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.register",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "agent": {
+                  "id": "a-example0000000000000000043",
+                  "machine": "example-machine-worker3",
+                  "provider": "claude_code",
+                  "model": "example-model",
+                  "capabilities_declared": [],
+                  "registered_at": "2000-01-01T00:00:00.000Z"
+                },
+                "base": {
+                  "id": "c-example0000000000000000044",
+                  "audience": {
+                    "origin": "https://bus.example.test:8443",
+                    "hat": "example-hat"
+                  }
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/agent/registered_at"
+            ],
+            "bind": {
+              "/data/agent/id": "worker3.agent",
+              "/data/base/id": "worker3.base"
+            }
+          }
+        }
+      ],
+      "ci": true,
+      "setup": "team"
+    },
+    {
+      "id": "identity-lockout-class-shared",
+      "title": "Five shared failures leave the other three classes open",
+      "cites": [
+        "lockout-key-01M8PPBS#FR-001",
+        "lockout-key-01M8PPBS#FR-002",
+        "lockout-key-01M8PPBS#FR-007",
+        "lockout-key-01M8PPBS#FR-012"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "lead"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "worker"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "reviewer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/identity/issue",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-lockout-registration",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000028",
+              "max_registrations": 1,
+              "expires_in_seconds": 600
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.issue.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:reg2.bearer"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.identity.issue.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.issue",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "registration": {
+                  "id": "r-example0000000000000000041",
+                  "max_registrations": 1,
+                  "uses": 0,
+                  "expires_at": "2000-01-01T00:00:00.000Z",
+                  "status": "active"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/registration/expires_at"
+            ],
+            "bind": {
+              "/data/registration/id": "reg2.id"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/governance/status",
+            "auth": {
+              "bearer": "unregistered.bearer1"
+            },
+            "idempotency_key": null,
+            "query": {
+              "project": "example-project"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.status.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.governance.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.status",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/governance/status",
+            "auth": {
+              "bearer": "unregistered.bearer2"
+            },
+            "idempotency_key": null,
+            "query": {
+              "project": "example-project"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.status.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.governance.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.status",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/governance/status",
+            "auth": {
+              "bearer": "unregistered.bearer3"
+            },
+            "idempotency_key": null,
+            "query": {
+              "project": "example-project"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.status.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.governance.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.status",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/governance/status",
+            "auth": {
+              "bearer": "unregistered.bearer4"
+            },
+            "idempotency_key": null,
+            "query": {
+              "project": "example-project"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.status.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.governance.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.status",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/governance/status",
+            "auth": {
+              "bearer": "unregistered.bearer5"
+            },
+            "idempotency_key": null,
+            "query": {
+              "project": "example-project"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.status.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.governance.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.status",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/governance/status",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "project": "example-project"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.status.request:1",
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.governance.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.status",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "ignore": [
+              "/retry_after_seconds"
+            ]
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/session/status",
             "auth": {
               "bearer": "operator.bearer"
             },
@@ -1260,10 +2684,85 @@
           },
           "expect": {
             "status": 409,
-            "schema": "urn:agent-bus:contract:op.identity.list.response:1",
+            "schema": "urn:agent-bus:contract:op.session.status.response:1",
             "body": {
               "schema_version": 1,
-              "operation": "identity.list",
+              "operation": "session.status",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "ignore": [
+              "/retry_after_seconds"
+            ]
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/session/remove",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "body": {
+              "schema_version": 1
+            }
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.session.remove.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.remove",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "ignore": [
+              "/retry_after_seconds"
+            ]
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/message/delivery",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.message.delivery.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.delivery",
               "status": "refused",
               "code": "busy",
               "message": "Another operation holds this resource.",
@@ -1336,45 +2835,6 @@
             "body": {
               "schema_version": 1,
               "operation": "governance.status",
-              "status": "refused",
-              "code": "busy",
-              "message": "Another operation holds this resource.",
-              "data": null,
-              "next_step": {
-                "text": "Retry after retry_after_seconds.",
-                "command": null
-              },
-              "warnings": [],
-              "exclusions": [],
-              "retry_after_seconds": 900
-            },
-            "headers": {
-              "Retry-After": "=retry_after_seconds"
-            },
-            "ignore": [
-              "/retry_after_seconds"
-            ]
-          }
-        },
-        {
-          "http": {
-            "actor": "operator",
-            "method": "POST",
-            "path": "/v1/program/configure",
-            "auth": {
-              "bearer": "operator.bearer"
-            },
-            "idempotency_key": "example-locked-program-configure",
-            "body": {
-              "schema_version": 1
-            }
-          },
-          "expect": {
-            "status": 409,
-            "schema": "urn:agent-bus:contract:op.program.configure.response:1",
-            "body": {
-              "schema_version": 1,
-              "operation": "program.configure",
               "status": "refused",
               "code": "busy",
               "message": "Another operation holds this resource.",
@@ -1474,21 +2934,996 @@
           "http": {
             "actor": "operator",
             "method": "POST",
-            "path": "/v1/session/cancel",
+            "path": "/v1/identity/issue",
             "auth": {
               "bearer": "operator.bearer"
             },
-            "idempotency_key": "example-locked-session-cancel",
+            "idempotency_key": "example-lockout-operator-probe",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000028",
+              "max_registrations": 1,
+              "expires_in_seconds": 600
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.issue.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:new.reg.bearer"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.identity.issue.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.issue",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "registration": {
+                  "id": "r-example0000000000000000041",
+                  "max_registrations": 1,
+                  "uses": 0,
+                  "expires_at": "2000-01-01T00:00:00.000Z",
+                  "status": "active"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/registration/expires_at"
+            ],
+            "bind": {
+              "/data/registration/id": "new.reg.id"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/identity/renew",
+            "auth": {
+              "bearer": "worker.base_bearer"
+            },
+            "idempotency_key": "example-lockout-renew",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.renew.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker4.base_bearer"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.identity.renew.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.renew",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "credential": {
+                  "id": "c-example0000000000000000009",
+                  "kind": "base",
+                  "renewed_at": "2000-01-01T00:00:00.000Z"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/credential/id": "worker.base"
+            },
+            "bind": {
+              "/data/credential/renewed_at": "base.renewed"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker3",
+            "method": "POST",
+            "path": "/v1/identity/register",
+            "auth": {
+              "bearer": "reg2.bearer"
+            },
+            "idempotency_key": "example-lockout-base",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "000000000000000000000000000000000000000000000000000000000000002a",
+              "machine": "example-machine-worker3",
+              "provider": "claude_code",
+              "model": "example-model",
+              "capabilities_declared": []
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.register.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker3.base_bearer"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.identity.register.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.register",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "agent": {
+                  "id": "a-example0000000000000000043",
+                  "machine": "example-machine-worker3",
+                  "provider": "claude_code",
+                  "model": "example-model",
+                  "capabilities_declared": [],
+                  "registered_at": "2000-01-01T00:00:00.000Z"
+                },
+                "base": {
+                  "id": "c-example0000000000000000044",
+                  "audience": {
+                    "origin": "https://bus.example.test:8443",
+                    "hat": "example-hat"
+                  }
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/agent/registered_at"
+            ],
+            "bind": {
+              "/data/agent/id": "worker3.agent",
+              "/data/base/id": "worker3.base"
+            }
+          }
+        }
+      ],
+      "ci": true,
+      "setup": "team"
+    },
+    {
+      "id": "identity-lockout-class-registration",
+      "title": "Five registration failures leave the other three classes open",
+      "cites": [
+        "lockout-key-01M8PPBS#FR-001",
+        "lockout-key-01M8PPBS#FR-002",
+        "lockout-key-01M8PPBS#FR-007",
+        "lockout-key-01M8PPBS#FR-012"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "lead"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "worker"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "reviewer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/identity/issue",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-lockout-registration",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000028",
+              "max_registrations": 1,
+              "expires_in_seconds": 600
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.issue.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:reg2.bearer"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.identity.issue.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.issue",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "registration": {
+                  "id": "r-example0000000000000000041",
+                  "max_registrations": 1,
+                  "uses": 0,
+                  "expires_at": "2000-01-01T00:00:00.000Z",
+                  "status": "active"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/registration/expires_at"
+            ],
+            "bind": {
+              "/data/registration/id": "reg2.id"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker3",
+            "method": "POST",
+            "path": "/v1/identity/register",
+            "auth": {
+              "bearer": "unregistered.bearer1"
+            },
+            "idempotency_key": "example-lockout-base",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "000000000000000000000000000000000000000000000000000000000000002a",
+              "machine": "example-machine-worker3",
+              "provider": "claude_code",
+              "model": "example-model",
+              "capabilities_declared": []
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.register.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker3.base_bearer"
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.register.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.register",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker3",
+            "method": "POST",
+            "path": "/v1/identity/register",
+            "auth": {
+              "bearer": "unregistered.bearer2"
+            },
+            "idempotency_key": "example-lockout-base",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "000000000000000000000000000000000000000000000000000000000000002a",
+              "machine": "example-machine-worker3",
+              "provider": "claude_code",
+              "model": "example-model",
+              "capabilities_declared": []
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.register.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker3.base_bearer"
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.register.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.register",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker3",
+            "method": "POST",
+            "path": "/v1/identity/register",
+            "auth": {
+              "bearer": "unregistered.bearer3"
+            },
+            "idempotency_key": "example-lockout-base",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "000000000000000000000000000000000000000000000000000000000000002a",
+              "machine": "example-machine-worker3",
+              "provider": "claude_code",
+              "model": "example-model",
+              "capabilities_declared": []
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.register.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker3.base_bearer"
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.register.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.register",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker3",
+            "method": "POST",
+            "path": "/v1/identity/register",
+            "auth": {
+              "bearer": "unregistered.bearer4"
+            },
+            "idempotency_key": "example-lockout-base",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "000000000000000000000000000000000000000000000000000000000000002a",
+              "machine": "example-machine-worker3",
+              "provider": "claude_code",
+              "model": "example-model",
+              "capabilities_declared": []
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.register.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker3.base_bearer"
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.register.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.register",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker3",
+            "method": "POST",
+            "path": "/v1/identity/register",
+            "auth": {
+              "bearer": "unregistered.bearer5"
+            },
+            "idempotency_key": "example-lockout-base",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "000000000000000000000000000000000000000000000000000000000000002a",
+              "machine": "example-machine-worker3",
+              "provider": "claude_code",
+              "model": "example-model",
+              "capabilities_declared": []
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.register.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker3.base_bearer"
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.register.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.register",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker3",
+            "method": "POST",
+            "path": "/v1/identity/register",
+            "auth": {
+              "bearer": "reg2.bearer"
+            },
+            "idempotency_key": "example-lockout-base",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "000000000000000000000000000000000000000000000000000000000000002a",
+              "machine": "example-machine-worker3",
+              "provider": "claude_code",
+              "model": "example-model",
+              "capabilities_declared": []
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.register.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker3.base_bearer"
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.identity.register.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.register",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "ignore": [
+              "/retry_after_seconds"
+            ]
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/identity/register",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-locked-identity-register",
             "body": {
               "schema_version": 1
             }
           },
           "expect": {
             "status": 409,
-            "schema": "urn:agent-bus:contract:op.session.cancel.response:1",
+            "schema": "urn:agent-bus:contract:op.identity.register.response:1",
             "body": {
               "schema_version": 1,
-              "operation": "session.cancel",
+              "operation": "identity.register",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "ignore": [
+              "/retry_after_seconds"
+            ]
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/identity/issue",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-lockout-operator-probe",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000028",
+              "max_registrations": 1,
+              "expires_in_seconds": 600
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.issue.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:new.reg.bearer"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.identity.issue.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.issue",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "registration": {
+                  "id": "r-example0000000000000000041",
+                  "max_registrations": 1,
+                  "uses": 0,
+                  "expires_at": "2000-01-01T00:00:00.000Z",
+                  "status": "active"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/registration/expires_at"
+            ],
+            "bind": {
+              "/data/registration/id": "new.reg.id"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/identity/renew",
+            "auth": {
+              "bearer": "worker.base_bearer"
+            },
+            "idempotency_key": "example-lockout-renew",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.renew.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker4.base_bearer"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.identity.renew.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.renew",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "credential": {
+                  "id": "c-example0000000000000000009",
+                  "kind": "base",
+                  "renewed_at": "2000-01-01T00:00:00.000Z"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/credential/id": "worker.base"
+            },
+            "bind": {
+              "/data/credential/renewed_at": "base.renewed"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/governance/status",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "project": "example-project"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.status.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-project",
+                "revision": 1,
+                "project_digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                "sessions": [
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "current"
+                  },
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "current"
+                  },
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "current"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
+              }
+            },
+            "vars": {
+              "/data/project_digest": "project_digest"
+            },
+            "ignore": [
+              "/data/sessions"
+            ]
+          }
+        }
+      ],
+      "ci": true,
+      "setup": "team"
+    },
+    {
+      "id": "identity-lockout-known-expired",
+      "title": "A known expired bearer does not count as the fifth failure",
+      "cites": [
+        "lockout-key-01M8PPBS#FR-003",
+        "lockout-key-01M8PPBS#FR-012"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "store_write": {
+            "bucket": "identity",
+            "family": "credentials",
+            "key": [
+              "c-example0000000000000000009"
+            ],
+            "record": {
+              "schema_version": 1,
+              "id": "c-example0000000000000000009",
+              "revision": 1,
+              "generation": 1,
+              "created_at": "2000-01-01T00:00:00.000Z",
+              "updated_at": "2000-01-01T00:00:00.000Z",
+              "last_change": {
+                "by": "command",
+                "name": "identity.register",
+                "actor": null
+              },
+              "kind": "base",
+              "subject": "a-example0000000000000000008",
+              "hash": "0000000000000000000000000000000000000000000000000000000000000000",
+              "capabilities": [],
+              "audience": {
+                "origin": "https://bus.example.test:8443",
+                "hat": "example-hat"
+              },
+              "issued_at": "2000-01-01T00:00:00.000Z",
+              "expires_at": "2000-01-01T00:00:01.000Z",
+              "revoked_at": null
+            },
+            "schema_valid": true
+          },
+          "subst": {
+            "/store_write/key/0": "worker.base",
+            "/store_write/record/id": "worker.base",
+            "/store_write/record/subject": "worker.agent",
+            "/store_write/record/hash": "sha256:worker.base_bearer"
+          }
+        },
+        {
+          "harness": {
+            "action": "server_start",
+            "args": {}
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/identity/list",
+            "auth": {
+              "bearer": "unregistered.bearer1"
+            },
+            "idempotency_key": null
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.list.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.list",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/identity/list",
+            "auth": {
+              "bearer": "unregistered.bearer2"
+            },
+            "idempotency_key": null
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.list.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.list",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/identity/list",
+            "auth": {
+              "bearer": "unregistered.bearer3"
+            },
+            "idempotency_key": null
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.list.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.list",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/identity/list",
+            "auth": {
+              "bearer": "unregistered.bearer4"
+            },
+            "idempotency_key": null
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.list.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.list",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/identity/list",
+            "auth": {
+              "bearer": "worker.base_bearer"
+            },
+            "idempotency_key": null
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.list.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.list",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/identity/list",
+            "auth": {
+              "bearer": "unregistered.bearer5"
+            },
+            "idempotency_key": null
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.list.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.list",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/identity/issue",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-lockout-operator-probe",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000028",
+              "max_registrations": 1,
+              "expires_in_seconds": 600
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.issue.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:new.reg.bearer"
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.identity.issue.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.issue",
               "status": "refused",
               "code": "busy",
               "message": "Another operation holds this resource.",
@@ -1511,58 +3946,84 @@
         }
       ],
       "ci": true,
-      "note": "A second peer stays admitted is not a vector assertion. WP04 covers it in a Go test in internal/identity because the runner cannot select a second server-observed peer."
+      "setup": "project"
     },
     {
-      "id": "identity-lockout-expiry",
-      "title": "An active persisted lockout refuses the peer and an expired counter admits it",
+      "id": "identity-lockout-known-renewed",
+      "title": "A known renewed bearer does not count as the fifth failure",
       "cites": [
-        "FR-014",
-        "R1-7"
+        "lockout-key-01M8PPBS#FR-003",
+        "lockout-key-01M8PPBS#FR-012"
       ],
       "steps": [
         {
           "harness": {
-            "action": "server_stop",
-            "args": {}
-          }
-        },
-        {
-          "store_write": {
-            "bucket": "identity",
-            "family": "lockouts",
-            "key": [
-              "12ca17b49af2289436f303e0166030a21e525d266e209267433801a8fd4071a0"
-            ],
-            "record": {
-              "schema_version": 1,
-              "failures": 5,
-              "window_start": "2000-01-01T00:00:00.000Z",
-              "until": "2099-01-01T00:00:00.000Z"
-            },
-            "schema_valid": true
-          }
-        },
-        {
-          "store_write": {
-            "bucket": "identity",
-            "family": "lockouts",
-            "key": [
-              "cfaf4100c043006b11bd8179bfda4893900aac84db925213ec82a2cf81ab8c9b"
-            ],
-            "record": {
-              "schema_version": 1,
-              "failures": 5,
-              "window_start": "2000-01-01T00:00:00.000Z",
-              "until": "2099-01-01T00:00:00.000Z"
-            },
-            "schema_valid": true
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "lead"
+            }
           }
         },
         {
           "harness": {
-            "action": "server_start",
-            "args": {}
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "worker"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "reviewer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/identity/renew",
+            "auth": {
+              "bearer": "worker.base_bearer"
+            },
+            "idempotency_key": "example-lockout-renew",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.renew.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker4.base_bearer"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.identity.renew.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.renew",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "credential": {
+                  "id": "c-example0000000000000000009",
+                  "kind": "base",
+                  "renewed_at": "2000-01-01T00:00:00.000Z"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/credential/id": "worker.base"
+            },
+            "bind": {
+              "/data/credential/renewed_at": "base.renewed"
+            }
           }
         },
         {
@@ -1571,16 +4032,224 @@
             "method": "GET",
             "path": "/v1/identity/list",
             "auth": {
-              "bearer": "operator.bearer"
+              "bearer": "unregistered.bearer1"
             },
             "idempotency_key": null
           },
+          "request_schema": "urn:agent-bus:contract:op.identity.list.request:1",
           "expect": {
-            "status": 409,
+            "status": 401,
             "schema": "urn:agent-bus:contract:op.identity.list.response:1",
             "body": {
               "schema_version": 1,
               "operation": "identity.list",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/identity/list",
+            "auth": {
+              "bearer": "unregistered.bearer2"
+            },
+            "idempotency_key": null
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.list.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.list",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/identity/list",
+            "auth": {
+              "bearer": "unregistered.bearer3"
+            },
+            "idempotency_key": null
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.list.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.list",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/identity/list",
+            "auth": {
+              "bearer": "unregistered.bearer4"
+            },
+            "idempotency_key": null
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.list.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.list",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/identity/list",
+            "auth": {
+              "bearer": "worker.base_bearer"
+            },
+            "idempotency_key": null
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.list.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.list",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/identity/list",
+            "auth": {
+              "bearer": "unregistered.bearer5"
+            },
+            "idempotency_key": null
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.list.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.list",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/identity/issue",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-lockout-operator-probe",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000028",
+              "max_registrations": 1,
+              "expires_in_seconds": 600
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.issue.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:new.reg.bearer"
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.identity.issue.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.issue",
               "status": "refused",
               "code": "busy",
               "message": "Another operation holds this resource.",
@@ -1591,7 +4260,7 @@
               },
               "warnings": [],
               "exclusions": [],
-              "retry_after_seconds": 1
+              "retry_after_seconds": 900
             },
             "headers": {
               "Retry-After": "=retry_after_seconds"
@@ -1600,49 +4269,270 @@
               "/retry_after_seconds"
             ]
           }
-        },
+        }
+      ],
+      "ci": true,
+      "setup": "team"
+    },
+    {
+      "id": "identity-lockout-retired-reissue",
+      "title": "A renewed-away hash cannot be issued again",
+      "cites": [
+        "lockout-key-01M8PPBS#FR-004",
+        "lockout-key-01M8PPBS#FR-012"
+      ],
+      "steps": [
         {
           "harness": {
-            "action": "server_stop",
-            "args": {}
-          }
-        },
-        {
-          "store_write": {
-            "bucket": "identity",
-            "family": "lockouts",
-            "key": [
-              "12ca17b49af2289436f303e0166030a21e525d266e209267433801a8fd4071a0"
-            ],
-            "record": {
-              "schema_version": 1,
-              "failures": 5,
-              "window_start": "2000-01-01T00:00:00.000Z",
-              "until": "2000-01-01T00:15:00.000Z"
-            },
-            "schema_valid": true
-          }
-        },
-        {
-          "store_write": {
-            "bucket": "identity",
-            "family": "lockouts",
-            "key": [
-              "cfaf4100c043006b11bd8179bfda4893900aac84db925213ec82a2cf81ab8c9b"
-            ],
-            "record": {
-              "schema_version": 1,
-              "failures": 5,
-              "window_start": "2000-01-01T00:00:00.000Z",
-              "until": "2000-01-01T00:15:00.000Z"
-            },
-            "schema_valid": true
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "lead"
+            }
           }
         },
         {
           "harness": {
-            "action": "server_start",
-            "args": {}
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "worker"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "reviewer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/identity/renew",
+            "auth": {
+              "bearer": "worker.base_bearer"
+            },
+            "idempotency_key": "example-lockout-renew",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.renew.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker4.base_bearer"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.identity.renew.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.renew",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "credential": {
+                  "id": "c-example0000000000000000009",
+                  "kind": "base",
+                  "renewed_at": "2000-01-01T00:00:00.000Z"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/credential/id": "worker.base"
+            },
+            "bind": {
+              "/data/credential/renewed_at": "base.renewed"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/identity/issue",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-lockout-retired-reissue",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000028",
+              "max_registrations": 1,
+              "expires_in_seconds": 600
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.issue.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker.base_bearer"
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.identity.issue.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.issue",
+              "status": "refused",
+              "code": "state_conflict",
+              "message": "The object's current state does not allow this change.",
+              "data": null,
+              "next_step": {
+                "text": "Read the current state, decide, and send a new request.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ],
+      "ci": true,
+      "setup": "team"
+    },
+    {
+      "id": "identity-lockout-durable-clear",
+      "title": "An accepted operator bearer clears failures even when its query is refused",
+      "cites": [
+        "lockout-key-01M8PPBS#FR-006",
+        "lockout-key-01M8PPBS#FR-012"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/identity/list",
+            "auth": {
+              "bearer": "unregistered.bearer1"
+            },
+            "idempotency_key": null
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.list.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.list",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/identity/list",
+            "auth": {
+              "bearer": "unregistered.bearer2"
+            },
+            "idempotency_key": null
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.list.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.list",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/identity/list",
+            "auth": {
+              "bearer": "unregistered.bearer3"
+            },
+            "idempotency_key": null
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.list.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.list",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/identity/list",
+            "auth": {
+              "bearer": "unregistered.bearer4"
+            },
+            "idempotency_key": null
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.list.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.list",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
           }
         },
         {
@@ -1653,28 +4543,533 @@
             "auth": {
               "bearer": "operator.bearer"
             },
-            "idempotency_key": null
+            "idempotency_key": null,
+            "query": {
+              "example_extra": "1"
+            }
           },
-          "request_schema": "urn:agent-bus:contract:op.identity.list.request:1",
           "expect": {
-            "status": 200,
+            "status": 400,
             "schema": "urn:agent-bus:contract:op.identity.list.response:1",
             "body": {
               "schema_version": 1,
               "operation": "identity.list",
+              "status": "refused",
+              "code": "request_invalid",
+              "message": "The request does not match its schema.",
+              "data": {
+                "pointer": "",
+                "reason": "unknown_member"
+              },
+              "next_step": {
+                "text": "Correct the member named by data.pointer, then send again.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/identity/list",
+            "auth": {
+              "bearer": "unregistered.bearer5"
+            },
+            "idempotency_key": null
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.list.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.list",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/identity/list",
+            "auth": {
+              "bearer": "unregistered.bearer6"
+            },
+            "idempotency_key": null
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.list.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.list",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/identity/list",
+            "auth": {
+              "bearer": "unregistered.bearer7"
+            },
+            "idempotency_key": null
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.list.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.list",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/identity/list",
+            "auth": {
+              "bearer": "unregistered.bearer8"
+            },
+            "idempotency_key": null
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.list.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.list",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/identity/issue",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-lockout-operator-probe",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000028",
+              "max_registrations": 1,
+              "expires_in_seconds": 600
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.issue.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:new.reg.bearer"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.identity.issue.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.issue",
               "status": "ok",
               "code": "ok",
               "message": "The operation completed.",
               "data": {
-                "credentials": [
+                "registration": {
+                  "id": "r-example0000000000000000041",
+                  "max_registrations": 1,
+                  "uses": 0,
+                  "expires_at": "2000-01-01T00:00:00.000Z",
+                  "status": "active"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/registration/expires_at"
+            ],
+            "bind": {
+              "/data/registration/id": "new.reg.id"
+            }
+          }
+        }
+      ],
+      "ci": true
+    },
+    {
+      "id": "identity-lockout-wrong-kind",
+      "title": "A valid session bearer leaves operator failures intact",
+      "cites": [
+        "lockout-key-01M8PPBS#FR-001",
+        "lockout-key-01M8PPBS#FR-006",
+        "lockout-key-01M8PPBS#FR-012"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "lead"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "worker"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "reviewer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/identity/list",
+            "auth": {
+              "bearer": "unregistered.bearer1"
+            },
+            "idempotency_key": null
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.list.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.list",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/identity/list",
+            "auth": {
+              "bearer": "unregistered.bearer2"
+            },
+            "idempotency_key": null
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.list.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.list",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/identity/list",
+            "auth": {
+              "bearer": "unregistered.bearer3"
+            },
+            "idempotency_key": null
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.list.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.list",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/identity/list",
+            "auth": {
+              "bearer": "unregistered.bearer4"
+            },
+            "idempotency_key": null
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.list.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.list",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/identity/list",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": null
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.list.request:1",
+          "expect": {
+            "status": 403,
+            "schema": "urn:agent-bus:contract:op.identity.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.list",
+              "status": "refused",
+              "code": "forbidden",
+              "message": "The credential does not allow this action on this resource.",
+              "data": {
+                "capability": "operator"
+              },
+              "next_step": {
+                "text": "Ask the operator or lead for the capability in data.capability.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/identity/list",
+            "auth": {
+              "bearer": "unregistered.bearer5"
+            },
+            "idempotency_key": null
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.list.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.list",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/identity/issue",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-lockout-operator-probe",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000028",
+              "max_registrations": 1,
+              "expires_in_seconds": 600
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.issue.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:new.reg.bearer"
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.identity.issue.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.issue",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "ignore": [
+              "/retry_after_seconds"
+            ]
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/governance/status",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "project": "example-project"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.status.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-project",
+                "revision": 1,
+                "project_digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                "sessions": [
                   {
-                    "id": "c-example0000000000000000009",
-                    "kind": "operator",
-                    "subject": "c-example0000000000000000009",
-                    "issued_at": "2000-01-01T00:00:00.000Z",
-                    "expires_at": null,
-                    "revoked_at": null,
-                    "renewed_at": null
+                    "session": "s-example0000000000000000023",
+                    "standing": "current"
+                  },
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "current"
+                  },
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "current"
                   }
                 ]
               },
@@ -1682,21 +5077,22 @@
               "warnings": [],
               "exclusions": [],
               "scope": {
-                "origin": "https://bus.example.test:8443"
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
               }
             },
             "vars": {
-              "/data/credentials/0/id": "operator.id"
+              "/data/project_digest": "project_digest"
             },
             "ignore": [
-              "/data/credentials/0/issued_at",
-              "/data/credentials/0/subject"
+              "/data/sessions"
             ]
           }
         }
       ],
       "ci": true,
-      "note": "Covers the SHA-256 subject key for normalized IPv4 and IPv6 loopback. The active control prevents an unmatched key from making the expiry check pass."
+      "setup": "team",
+      "note": "The shared probe also catches the old peer-wide lock after the operator probe is refused."
     }
   ]
 }
