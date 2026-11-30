@@ -1,7 +1,7 @@
 {
   "rows": {
     "#31": {
-      "evidence_ref": "<link or commit>",
+      "evidence_ref": "WP01 commits 722b7a2..cbc3b81",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -9,8 +9,8 @@
       "scope": null,
       "source_file": "spec.md",
       "title": "<fill at WP-implementation time>",
-      "verdict": "unknown",
-      "wp": null
+      "verdict": "in-mission",
+      "wp": "WP01"
     },
     "#55": {
       "evidence_ref": "<link or commit>",
