@@ -15,7 +15,7 @@
 - Rationale: a known hash is not a guess; counting it is what made J-5 likely.
 
 ## R-4 Keep renewed-away hashes how?
-- Decision (revised after post-plan B4, lead 17:19Z): keep the old `credential_by_hash` entry with its target overwritten by the fixed marker `c-retired`, which resolves to no credential.
+- Decision (revised after post-plan B4, lead 17:19Z): keep the old `credential_by_hash` entry with its target overwritten by the fixed marker `c-retiredcredentialmarker000`, which resolves to no credential.
 - Rationale: no schema or format change; the hash stays taken; a previous binary (rollback) resolves the marker to no credential and refuses, whereas pointing at the live credential would let the previous binary authenticate the predecessor. Cost: one index entry per renewal (retention: slice 5, noted in #32).
 - Rejected: keep the target pointing at the credential and compare hashes in Lookup (unsafe under binary rollback).
 - Checked: `internal/storage`, `internal/status`, `ResetAll` and the format steps never assume one index entry per credential (`credential_by_hash` appears only in identity's issuer, renew and credentials code, the status registry, and count-only status vectors).

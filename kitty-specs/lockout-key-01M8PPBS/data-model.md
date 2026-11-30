@@ -15,7 +15,7 @@
 
 ## identity/credential_by_hash (schema unchanged)
 - Before: one entry per credential (its current hash).
-- After: the current hash points at the credential; each predecessor hash (renewed away after this release) points at the fixed marker `c-retired`, which resolves to no credential. Any index hit that does not resolve to a usable credential is known, never valid, never counted.
+- After: the current hash points at the credential; each predecessor hash (renewed away after this release) points at the fixed marker `c-retiredcredentialmarker000`, which resolves to no credential. Any index hit that does not resolve to a usable credential is known, never valid, never counted.
 
 ## Peer subject hash (unchanged)
 - hex sha256 of the peer address (IPv4, or IPv6 masked to /64), as computed in `internal/api/lockout.go`.
