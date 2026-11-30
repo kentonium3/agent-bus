@@ -41,6 +41,65 @@ func listenLoopback(t *testing.T) net.Listener {
 	return listener
 }
 
+func TestControllerResultShapes(t *testing.T) {
+	for _, tc := range []struct {
+		name, member string
+		parent       string
+	}{
+		{"snapshot", "sha256", "manifest"},
+		{"status", "components", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			op := "controller." + tc.name
+			raw, err := os.ReadFile("../../docs/design/slice-5-contracts/vectors/" + tc.name + ".json")
+			if err != nil {
+				t.Fatal(err)
+			}
+			var suite struct {
+				Vectors []struct {
+					Steps []struct {
+						Expect struct {
+							Schema string
+							Body   json.RawMessage
+						}
+					}
+				}
+			}
+			if err := json.Unmarshal(raw, &suite); err != nil {
+				t.Fatal(err)
+			}
+			var body json.RawMessage
+			for _, step := range suite.Vectors[0].Steps {
+				if step.Expect.Schema == "urn:agent-bus:contract:op."+op+".response:1" {
+					body = step.Expect.Body
+					break
+				}
+			}
+			cmd, _ := commandFor(op)
+			if _, err := acceptReply(cmd, transportReply{status: 200, body: body}); err != nil {
+				t.Fatalf("vector reply was rejected: %v", err)
+			}
+			var envelope map[string]any
+			if err := json.Unmarshal(body, &envelope); err != nil {
+				t.Fatal(err)
+			}
+			data := envelope["data"].(map[string]any)
+			data["future_member"] = true
+			if _, err := acceptReply(cmd, transportReply{status: 200, body: jsonValue(envelope)}); err != nil {
+				t.Fatalf("extra data member was rejected: %v", err)
+			}
+			if tc.parent != "" {
+				data = data[tc.parent].(map[string]any)
+			}
+			delete(data, tc.member)
+			_, err = acceptReply(cmd, transportReply{status: 200, body: jsonValue(envelope)})
+			if refusal, ok := errors.AsType[*contract.Refusal](err); !ok || refusal.Code != contract.CodeResponseInvalid {
+				t.Fatalf("missing %s returned %v", tc.member, err)
+			}
+		})
+	}
+}
+
 func testCertificates(t *testing.T) ([]byte, tls.Certificate) {
 	t.Helper()
 	now := time.Now()

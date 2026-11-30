@@ -33,12 +33,20 @@ jobs:
       - run: go build ./...
       - run: go vet ./...
       - run: go test ./...
+      - name: Check Windows replacement and restore fallback
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          go test -count=1 -v -run '^(TestReplaceFileFallbackFlush)$' ./internal/platform
+          go test -count=1 -v -run '^(TestRestoreLiveInspectionPanic)$' ./internal/install
       - name: Check size, linked modules and import graph
         run: go test -count=1 -v -run 'TestSizeGate|TestLinkedModules|TestImportGraph' ./internal/buildgate
       - name: The product binary never links the stopped-store tooling (uncached)
         run: go test -count=1 -run '^TestCommandDoesNotImportStoppedStore$' ./internal/storage/stoppedstore
       - name: Validate slice-1 contracts
         run: go run ./cmd/contract-test validate docs/design/slice-1-contracts
+      - name: Validate slice-5 contracts
+        run: go run ./cmd/contract-test validate docs/design/slice-5-contracts
       - name: Validate slice-4 contracts (deferred)
         run: go run ./cmd/contract-test validate --deferred docs/design/slice-4-contracts
       - name: Check repository hygiene
@@ -93,6 +101,48 @@ jobs:
             printf '%s\n' '```'
             if [[ -f "$RUNNER_TEMP/vectorgate.txt" ]]; then
               cat "$RUNNER_TEMP/vectorgate.txt"
+            fi
+            printf '%s\n' '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  vectors-slice5:
+    name: Slice-5 vectors and rehearsals (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Build agent-bus
+        shell: bash
+        run: |
+          EXE=
+          if [[ "$RUNNER_OS" == Windows ]]; then EXE=.exe; fi
+          printf 'EXE=%s\n' "$EXE" >> "$GITHUB_ENV"
+          go build -o "$RUNNER_TEMP/agent-bus$EXE" ./cmd/agent-bus
+      - name: Vector gate, slice 5 (require zero harness gaps)
+        shell: bash
+        run: set -o pipefail; go run ./internal/buildgate/vectorgate --bin "$RUNNER_TEMP/agent-bus$EXE" --select all-ci --require-zero-gaps docs/design/slice-5-contracts | tee "$RUNNER_TEMP/vectorgate-slice5.txt"
+      - name: Run restore, compaction, and strict reopen rehearsals
+        shell: bash
+        run: set -o pipefail; go test -count=1 -v -run 'TestRestoreRehearsals|TestCompactRehearsal|TestOI56StrictReopen' ./internal/e2e | tee "$RUNNER_TEMP/rehearsals.txt"
+      - name: Slice-5 vector and rehearsal summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            printf '%s\n' '```'
+            if [[ -f "$RUNNER_TEMP/vectorgate-slice5.txt" ]]; then
+              cat "$RUNNER_TEMP/vectorgate-slice5.txt"
+            fi
+            if [[ -f "$RUNNER_TEMP/rehearsals.txt" ]]; then
+              grep -F 'OI-56 population' "$RUNNER_TEMP/rehearsals.txt" || [[ $? -eq 1 ]]
             fi
             printf '%s\n' '```'
           } >> "$GITHUB_STEP_SUMMARY"

@@ -388,6 +388,38 @@ func senderShape() *contract.Shape {
 }
 
 var resultShapes = map[string][]*contract.Shape{
+	"controller.snapshot": {open(
+		required("snapshot", str),
+		required("manifest", object(
+			required("format_version", integer), required("generation", integer),
+			required("last_sequence", integer), required("sha256", str),
+			required("taken_at", str), required("hat", str), required("origin", str),
+		)),
+	)},
+	"controller.status": {open(
+		required("server", object(required("version", str), required("started_at", str), required("ready", boolean))),
+		required("store", object(
+			required("format", integer), required("binary_format", integer), required("generation", integer),
+			required("file_bytes", integer), required("last_reopen_ms", integer),
+		)),
+		required("migrations", array(object(
+			required("sequence", integer), required("from_version", integer), required("to_version", integer),
+			required("generation_before", integer), required("generation_after", integer),
+			required("started_at", str), required("finished_at", nullable(str)), required("result", str),
+		))),
+		required("sessions", object(
+			required("idle", integer), required("working", integer), required("gone", integer),
+			required("left", integer), required("retired", integer),
+		)),
+		required("components", array(object(
+			required("component", str), required("at", nullable(str)), required("interval_ms", integer),
+			required("state", str), required("code", nullable(str)),
+		))),
+		required("counters", open()),
+		required("families", array(object(required("name", str), required("owner", str), required("kind", str), required("records", integer), required("read", str)))),
+		required("retention", array(object(required("rule", str), required("age_seconds", integer), required("last_run", nullable(str)), required("deleted", integer)))),
+		required("stalled_pending", array(object(required("session", str), required("project", str), required("role", str), required("count", integer), required("oldest", str)))),
+	)},
 	"governance.acknowledge": {
 		open(
 			required("intent", intentViewResult),

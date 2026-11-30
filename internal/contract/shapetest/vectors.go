@@ -2,7 +2,8 @@ package shapetest
 
 import (
 	"fmt"
-	"path/filepath"
+	"maps"
+	"slices"
 )
 
 func object(value any) map[string]any {
@@ -15,10 +16,10 @@ func array(value any) []any {
 	return items
 }
 
-func visitInstances(dir, schemaID string, visit func(id, location string, value any, query bool)) (int, error) {
+func visitInstances(docs map[string]any, schemaID string, visit func(id, location string, value any, query bool)) int {
 	count := 0
-	err := walkJSON(filepath.Join(dir, "vectors"), ".json", func(doc any) error {
-		root := object(doc)
+	for _, file := range slices.Sorted(maps.Keys(docs)) {
+		root := object(docs[file])
 		vectors := array(root["vectors"])
 		if _, fixture := root["fixture"].(string); fixture {
 			vectors = []any{root}
@@ -34,9 +35,8 @@ func visitInstances(dir, schemaID string, visit func(id, location string, value 
 				visit(id, location, value, query)
 			})
 		}
-		return nil
-	})
-	return count, err
+	}
+	return count
 }
 
 func walkSteps(value any, path, schemaID string, visit func(location string, value any, query bool)) {

@@ -1,0 +1,332 @@
+# Slice-5 contract surfaces
+
+## The envelope in slice 5
+
+Use the [slice-1 envelope](../slice-1-contracts/surfaces.md#the-envelope-in-slice-1)
+and the catalogue entries in [this package](catalogue.json). Slice-5 operation
+schemas define refusal data as a superset of `common#refusal_data`, including the
+snapshot roles below. A borrowed operation is checked against the shared
+envelope schema and its vector's concrete body.
+
+## Transport
+
+| Operation | Route | Bearer kind | Keyed | `ok` status |
+|---|---|---|---|---|
+| `controller.status` | `GET /v1/controller/status` | operator | no | 200 |
+| `controller.snapshot` | `POST /v1/controller/snapshot` | operator | no | 200 |
+
+The operator status page is `GET /`. Its successful response is HTTP 200 with
+a plain HTML body.
+
+## The request pipeline
+
+Follow the [slice-1 request pipeline](../slice-1-contracts/surfaces.md#the-request-pipeline)
+in the same order. Status and the page read in a read transaction.
+`controller.snapshot` is an `Outside` operation. Authorize it in a short read
+transaction, close that transaction, then take the snapshot through the store
+snapshot seam outside any write transaction. The snapshot leaves generation
+unchanged. A concurrent writer can advance generation independently.
+
+## Controller status
+
+`agent-bus controller status --root R [--family F] [--after ID] [--limit N]` uses the
+status route. The GET has no body. The optional query fields are `family` (a
+registered `bucket/family` name), `after` (an exclusive record id cursor), and
+`limit` (a decimal integer 1 through 100). Both `after` and `limit` require
+`family`. Pages follow storage key order (sequence order for `messaging/messages`),
+with complete and stable traversal under the cursor. The default page size is 100
+when `limit` is absent. Pages contain at most 100 items, and return a nullable
+continuation id in `next`. Reads write no records.
+
+| Result section | Members and source |
+|---|---|
+| `server` | `version`, `started_at`, `ready` |
+| `store` | `format`, `binary_format`, `generation`, `file_bytes`, `last_reopen_ms` for the last complete strict open |
+| `components` | One entry per heartbeat component with `component`, `at` (nullable), `interval_ms`, `state`, `code` (nullable) |
+| `counters` | Names mapped to non-negative integer counts |
+| `families` | Every registered family exactly once, with `name`, `owner`, `kind` (`record` or `index`), `records` and `read` |
+| `retention` | One entry per rule with `rule`, `age_seconds`, `last_run` (nullable) and `deleted` |
+| `migrations` | The projected migration journal rows described under [Controller migrate](#controller-migrate) |
+| `sessions` | Counts for `idle`, `working`, `gone`, `left` and `retired` |
+| `stalled_pending` | Groups with `session`, `project`, `role`, `count` and `oldest` |
+| `records` | Present for an accepted `family` query. `items` contains common-field record metadata and `next` is the cursor. |
+
+The result contains no filesystem path, hash, raw key, record value or message
+body. Index families and `storage/retry_keys` expose counts only. An unknown
+family returns `not_found`. A malformed query returns `request_invalid`.
+Requesting a listing for an index family or `storage/retry_keys` also returns
+`request_invalid`, with `member` set to `family`.
+
+### Family reads
+
+`families[].read` is the operation in the second column. Record families also
+support metadata paging with `controller.status`, subject to the exclusions
+stated above. The built-in storage families are registered by the store in
+addition to the families supplied by `migrate.Families()`.
+
+| Registered family | Read | Projection |
+|---|---|---|
+| `governance/approvals` | `controller.status` | Metadata |
+| `governance/policies` | `controller.status` | Metadata |
+| `governance/policy_current` | `controller.status` | Count only |
+| `governance/projects` | `controller.status` | Metadata |
+| `governance/roles` | `controller.status` | Metadata |
+| `identity/credential_by_hash` | `controller.status` | Count only |
+| `identity/credentials` | `controller.status` | Metadata |
+| `identity/registration_keys` | `controller.status` | Metadata |
+| `manager/alerts` | `controller.status` | Metadata |
+| `membership/acknowledgements` | `controller.status` | Metadata |
+| `membership/agents` | `controller.status` | Metadata |
+| `membership/deadlines` | `controller.status` | Count only |
+| `membership/join_intents` | `controller.status` | Metadata |
+| `membership/seats` | `controller.status` | Metadata |
+| `membership/session_by_conversation` | `controller.status` | Count only |
+| `membership/sessions` | `session.status` | Session status |
+| `messaging/cursors` | `controller.status` | Metadata |
+| `messaging/deadlines` | `controller.status` | Count only |
+| `messaging/deliveries` | `message.delivery` | Delivery state |
+| `messaging/inbox` | `controller.status` | Count only |
+| `messaging/message_ids` | `controller.status` | Count only |
+| `messaging/messages` | `message.read` | Message read |
+| `messaging/obligations` | `work.read` | Open work |
+| `status/counters` | `controller.status` | Counter values |
+| `status/observations` | `controller.status` | Metadata |
+| `storage/meta` | `controller.status` | Store summary |
+| `storage/migrations` | `controller.status` | Journal projection |
+| `storage/retry_keys` | `controller.status` | Count only |
+
+### Status page
+
+Authenticate and authorize before rendering. An invalid or missing bearer
+gets opaque HTTP 401 `unauthenticated` with `WWW-Authenticate`. A valid
+bearer of another kind gets HTTP 403 `forbidden`, with `capability` set to
+`operator`. Success renders the same result as `controller.status` in a plain
+HTML document, with the same limits on exposed data.
+
+## Heartbeats and counters
+
+A heartbeat records a component's last completed work and its outcome. It
+lives in process memory (CR-S5-2).
+
+| Component | Work observed | Interval |
+|---|---|---|
+| `api` | In-process `health.ready` read | 30 s |
+| `sweeper` | Completed manager sweep | 250 ms |
+| `maintenance` | Completed maintenance pass | 30 s |
+
+A component is first observed at the end of its first unit of work; `maintenance` is first observed no earlier than the first retention pass, 5 s after ready.
+
+State is `unknown` before the first observation, `stale` when the last
+observation is older than three intervals, `failing` for a current failure,
+and `fresh` for a current success.
+
+Counters are `server.starts`, `requests.<status>` for `ok`, `refused` and
+`uncertain`, `codes.<code>`, `retention.<rule>`, `snapshots.taken`, and
+`beats.<component>.failures`. Counters persist in `status/counters` by
+flushing during transactions that already write. A counter flush alone never
+advances generation.
+
+On graceful shutdown, publish unflushed increments durably to the owner-only
+`<root>/counters.carry.json` with a random batch id. The next start loads the
+batch in memory. The first write transaction adds its counts, writes marker
+`carry.<batch>` with value 1 and removes any older carry marker in the same
+transaction. Remove the file after commit. If a start finds the batch's
+marker already committed, remove the file without applying its increments
+again.
+
+## Structured logs
+
+CR-S5-5 assigns `controller run` stderr to the structured stream. Each line
+is one JSON object defined by `urn:agent-bus:contract:local.log-line:1`. Its
+required members are `schema_version` (1), `at` (RFC 3339 UTC), `level`
+(`info`, `warn`, `error`), `component`, and `event`. Optional members are
+`operation`, `status`, `code`, `rule`, `duration_ms`, `count` and
+`generation`. The last three are numeric.
+
+Components are `api`, `sweeper`, `maintenance`, `storage` and `status`.
+Events are `start`, `ready`, `request`, `rule_applied`, `retention_run`,
+`snapshot`, `beat_failed`, `transport_error`, `request_panic` and `shutdown`.
+Operations, statuses, codes and rules come from their registered sets. The
+logger substitutes `unregistered` for an unregistered component, event,
+operation, code or rule. No secret, retry key, request value or path may
+appear in a line.
+
+Emit a `request` line and count its status and code for each request
+outcome, including early refusals and panics. Emit `transport_error` and
+`request_panic` on their corresponding paths. After a write commits, emit
+`rule_applied` once per distinct rule recorded by the transaction. Emit a
+`retention_run` line after a retention deletion commits.
+
+## Retention
+
+An ended session is `left` or `retired`. The first retention pass runs 5 s
+after ready, and subsequent passes run every 600 s. Age is a strict
+threshold. A record exactly at its threshold survives.
+
+| Rule | Eligible deletion | Age |
+|---|---|---|
+| `superseded_observation` | An ended session's observation and its exact committed receipt, deleted together | 7 days after the observation's `received_at` |
+| `replay_receipt` | A committed `observation.report` receipt whose observation is no longer stored or was never stored, with an ended-session scope identified by matching its receipt hash | 24 h after `committed_at` |
+| `settled_reservation` | A committed `session.refresh` receipt whose `data.session.id` names an ended session | 7 days after `committed_at` |
+
+For each rule, collect candidates, recheck eligibility, delete and increment
+`retention.<rule>` by the number deleted in the same write transaction.
+Skip the write if nothing qualifies. Retain the receipt of a stored
+observation while it exists, except when the pair is deleted by
+`superseded_observation`. Keep receipts belonging to `idle`, `working` and
+`gone` sessions, `in_progress` receipts, and receipts with surviving effects
+(sends, assignments, finishes, acknowledgements, joins, leaves, removals,
+registrations and revocations). Keep `seat:` observations and receipts with
+scope whose principal cannot be determined from the stored hash.
+
+## Controller snapshot
+
+`agent-bus controller snapshot --root R` invokes the operator-only POST with the
+unkeyed body `{"schema_version":1}`. The server takes a consistent store
+copy through `SnapshotStore`. Under `<root>/snapshots/`, publish the
+owner-only database `store-f<format>-g<generation>-<sha256[:12]>.db` before
+publishing its corresponding `<name>.manifest.json`, where `<name>` is the
+full database basename. The manifest contains `format_version`, `generation`,
+`last_sequence`, `sha256`, `taken_at`, `hat` and `origin`. Return the
+basename and manifest in `ok` data, and count the successful snapshot under
+`snapshots.taken`. Repeating the operation with identical bytes returns the
+existing manifest. An unsafe snapshots directory returns HTTP 409
+`state_conflict` with `role` `snapshot_directory`.
+
+## Controller restore
+
+`agent-bus controller restore --root P --snapshot NAME [--confirm DIGEST]`
+runs locally with the server stopped. Restore holds the non-blocking
+`LockRoot` through validation, confirmation and publication. A successful
+command exits 0.
+
+| Check, in order | Failure code | Refusal data |
+|---|---|---|
+| Root lock is held by another opener | `busy` | `retry_after_seconds` 1 |
+| Snapshot name fails the plain-basename check or is absent | `not_found` | None. The name is never echoed. |
+| Snapshot or snapshots directory fails the owner-only check | `unsafe_location` | `role` `snapshot` |
+| Manifest is missing or invalid | `record_corrupt` | `role` `snapshot_manifest` |
+| Manifest hat or origin differs from the root endpoint | `state_conflict` | `member` `hat` or `origin` |
+| Manifest format differs from the binary's | `migration_required` | `from_version` |
+| Candidate bytes differ from the manifest hash | `record_corrupt` | `role` `snapshot`, `member` `sha256` |
+| Strictly opened store differs from the manifest | `record_corrupt` | `role` `snapshot`, `member` `format_version`, `generation`, `last_sequence`, `hat` or `origin`, as applicable |
+| Confirmation is absent or differs | `confirmation_required` | `expected_digest` |
+
+Compute `expected_digest` under the lock as lowercase hex SHA-256 of the
+UTF-8 JSON array `["<manifest sha256>","<live store.db sha256>"]` with no
+spaces. A refusal before publication leaves live `store.db` byte-for-byte
+unchanged.
+
+Restore performs an identity epoch reset in one transaction on the
+candidate. First revoke every base, session and operator credential and every
+registration key. Then stall every open obligation's delivery by rule
+`restore`, keeping its identity and effect key and raising a
+`delivery_stalled` alert for the next lead. Next retire every non-terminal
+session. Finally mint a fresh operator credential. Every record written by
+the reset carries rule `restore`. The secret is written only to owner-only
+`operator.bearer` via its publication file. The command result names the file.
+
+Publication, under the root lock:
+
+1. Verify the snapshot and confirmation. Copy live `store.db` to the unique
+   owner-only backup `store.db.replaced-<generation>-<utc time>` using exclusive
+   create. Sync the backup and directory.
+2. Copy the snapshot to owner-only `store.db.candidate`. Hash and strictly open
+   the same candidate bytes and cross-check the manifest and destination.
+3. Run the reset transaction on the candidate, then strictly reopen the result.
+4. Durably publish the new operator secret to owner-only `operator.bearer.next`.
+5. Atomically replace `store.db` with the candidate and then atomically replace
+   `operator.bearer` with `operator.bearer.next`.
+
+An interruption leaves either the old or the new database at `store.db`.
+Re-run the same restore to complete it. If the live database was already
+replaced, its hash changed and the re-run requires a new confirmation.
+
+## Controller compact
+
+`agent-bus controller compact --root P` runs locally with the server
+stopped. It holds `LockRoot` throughout, returning `busy` with
+`retry_after_seconds` 1 if another opener has the lock. Run `bbolt.Compact`
+into `store.db.next`, strictly reopen it, and compare the content digest over
+records and indexes with the live store's digest. A mismatch returns
+`internal_error` and leaves the live database in place. With freed pages the
+candidate is strictly smaller. Keep the same kind of unique durable backup as
+restore, then atomically replace `store.db`. Compaction writes no record and
+leaves generation unchanged. Success exits 0.
+
+## Controller migrate
+
+`agent-bus controller migrate --root P [--plan] [--journal]` is the local
+maintenance command. Use one of the two reporting flags at a time.
+`--plan` lists pending steps in order with `from`, `to` and `name`, changes
+nothing, and returns `unchanged` when the list is empty. The run without a
+flag preserves the migration seam's result, including each applied step's
+`generation_before` and `generation_after`.
+
+`--journal` projects the `storage/migrations` rows using `sequence`,
+`from_version`, `to_version`, `generation_before`, `generation_after`,
+`started_at`, `finished_at` (nullable), and `result`. This projection
+excludes the stored snapshot path. The status result uses the same projection.
+
+## Post-restore runbook (FR-014)
+
+A restore is an identity epoch reset: every bearer and registration key is invalidated, every session is
+retired, all open work is stalled (alerts kept for the next lead), and a fresh operator credential is minted.
+
+0. Before re-registering, stop every old agent on each machine: old agents retrying with revoked credentials count toward their machine's lockout.
+1. Stop the server.
+2. `agent-bus controller restore --root R --snapshot <name>`: the refusal `confirmation_required` returns the
+   `expected_digest`; re-run with `--confirm <digest>`. Any refusal leaves `store.db` unchanged. If the command
+   is interrupted, re-run the same restore; it completes (if `store.db` was already replaced, it asks for
+   a new `--confirm` digest).
+3. Start the server (`agent-bus controller run --root R`).
+4. Re-provision the operator: `agent-bus install configure` with the new `R/operator.bearer`.
+5. Issue registration keys; each agent registers and joins again (pre-restore bearers answer
+   `unauthenticated`).
+6. The lead reads its alerts and, per stalled delivery, reconciles, cancels or re-assigns it. Nothing is
+   offered again by itself.
+7. Each agent discards its pre-restore attempts (`--discard`); a replayed one creates no work.
+
+Restore discards the operator's retained `identity.issue` attempts on the machine where it runs, for the same OS user. On any other operator machine, or if restore ran as a different OS user, delete the retained issuance attempts by hand before using the CLI there.
+
+Accepted loss (charter item 15): everything written after the snapshot, all live membership and mail
+addressed to pre-restore sessions. Never lost: a revocation (every credential is revoked anyway) and open work
+(it survives as stalled).
+
+## Stalled pending deliveries
+
+For kentonium3/agent-bus#12 item 7, report deliveries with consumption
+`pending` for strictly more than 300 s since they last entered that state.
+The recipient must be `idle` or `working`. The handover facet has no effect
+on eligibility. Group by recipient session with project, role, count and
+the oldest qualifying pending time. This is a read; it changes no delivery.
+
+## OI-56 strict reopen
+
+On Linux CI, measure full strict `storage.Open` on a stopped store populated
+with 50 sessions, 5,000 messages, 500 obligations and 100 observations. The
+reopen must take under 1 s. Record the counts, elapsed time and runner class.
+Measure `controller.status` at the same population with a 1 s limit.
+
+## Harness actions (slice 5)
+
+WP17 implements these additions. The existing `server_start`, `server_stop`,
+`wait_ready`, `read_file` and `set_time` actions are reused.
+
+| Action | Arguments | Effect |
+|---|---|---|
+| `counter_wait` | `counter`, `at_least` (non-negative integer), optional `timeout_seconds` (default 30 s, maximum 120 s) | Poll operator status every 250 ms until the named counter reaches the threshold. |
+| `snapshot_inspect` | `snapshot` (variable name), `expect_manifest` (object), `into` (variable name) | Locate and check the snapshot and its manifest, and bind the inspected result. The bound result also carries `sha256_12`, the first 12 lowercase hex characters of the snapshot's sha256, exactly the prefix in `store-f<N>-g<G>-<hash12>.db`. |
+| `file_inspect` | `path_var`, `expect` with optional `exists`, `owner_only`, `size_less_than_var`, `sha256_var` | Check existence, owner-only mode, size against a bound size, or SHA-256, binding an unbound digest variable or comparing a bound one. |
+| `log_capture` | `into`, `validate_schema` fixed to `urn:agent-bus:contract:local.log-line:1`, `forbid_markers` (variable names), optional `events_in_order` | Check every non-empty captured stderr line against the schema and forbid the bound marker values. When supplied, require the named events in that order. |
+| `file_mutate` | `op`, exactly one of `path` or `path_var`, plus the operation arguments below | Alter a fixture file with the server stopped. Every path, including a resolved variable and a destination, must be root-relative and remain inside the bus root. |
+
+`file_mutate` supports `copy` and `rename` with `to`, `delete` with no
+further argument, `flip_byte` with a non-negative integer `offset`,
+`set_json_member` with a JSON `pointer` and `value`, and `chmod` with an
+octal `mode` string. `chmod` is POSIX-only and uses supported reason
+`os:windows` on Windows.
+
+A `store_write` step can use `ago:<seconds>` as a `subst` source. The
+harness binds it as the RFC 3339 UTC timestamp at its current clock minus the
+given non-negative seconds.

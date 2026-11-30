@@ -1,0 +1,790 @@
+{
+  "schema_version": 1,
+  "suite": "compact",
+  "title": "Offline compaction and strict reopen",
+  "surface": "cli",
+  "setup": "team",
+  "vectors": [
+    {
+      "id": "cmp-busy",
+      "title": "A running server prevents compaction with a retry delay of 1 s.",
+      "cites": ["FR-011", "CR-S5-1"],
+      "steps": [
+        {
+          "cli": {"actor": "operator", "argv": ["agent-bus", "controller", "compact", "--root", "/example/root", "--json"]},
+          "subst": {"/cli/argv/4": "root"},
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.controller.compact.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.compact",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {"text": "Retry after retry_after_seconds.", "command": null},
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "cmp-ok",
+      "title": "Compacting freed pages yields a strictly smaller file, equal content digest, unchanged generation, a backup and a strict reopen.",
+      "cites": ["FR-011"],
+      "steps": [
+        {
+          "harness": {"action": "write_file", "args": {"path": "/example/root/store-path.fixture", "content": "store.db"}},
+          "subst": {"/harness/args/path": "template:{root}/store-path.fixture"}
+        },
+        {
+          "harness": {"action": "read_file", "args": {"path": "/example/root/store-path.fixture", "into": "store.path"}},
+          "subst": {"/harness/args/path": "template:{root}/store-path.fixture"}
+        },
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "lead"}}},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "worker"}}},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "reviewer"}}},
+        {"harness": {"action": "write_cli_state", "args": {"actor": "worker", "conversation": "example-conv-worker"}}},
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": ["agent-bus", "session", "refresh", "--conversation", "example-conv-worker", "--presence", "working", "--json"]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.refresh",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {},
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": ["/data"]
+          }
+        },
+        {
+          "cli": {"actor": "worker", "argv": ["agent-bus", "session", "leave", "--conversation", "example-conv-worker", "--json"]},
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.leave",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {},
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": ["/data"]
+          }
+        },
+        {"harness": {"action": "server_stop", "args": {}}},
+        {
+          "harness": {"action": "set_time", "args": {"into": "aged.receipt", "offset_seconds": -604860}},
+          "note": "Seven days and 60 seconds old, beyond the settled-reservation retention cutoff."
+        },
+        {
+          "store": {
+            "bucket": "storage",
+            "family": "retry_keys",
+            "where": {
+              "/operation": "session.refresh",
+              "/result/data/session/id": "s-example0000000000000000023",
+              "/result/data/session/presence": "working"
+            },
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.storage.retry_keys:1",
+                "body": {
+                  "schema_version": 1,
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "id": "0000000000000000000000000000000000000000000000000000000000000001",
+                  "last_change": {"by": "command", "name": "session.refresh", "actor": "s-example0000000000000000023"},
+                  "operation": "session.refresh",
+                  "intent_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "owner": "membership",
+                  "state": "committed",
+                  "result": {
+                    "status": "ok",
+                    "code": "ok",
+                    "http_status": 200,
+                    "data": {"session": {"id": "s-example0000000000000000023"}, "fixture_padding": "example padding"}
+                  },
+                  "committed_at": "2000-01-01T00:00:00.000Z",
+                  "replays": 0
+                },
+                "bind": {"": "refresh.receipt", "/id": "refresh.receipt_key"}
+              }
+            ]
+          },
+          "subst": {"/store/where/~1result~1data~1session~1id": "worker.session"}
+        },
+        {
+          "store_write": {
+            "bucket": "storage",
+            "family": "retry_keys",
+            "key": ["0000000000000000000000000000000000000000000000000000000000000000"],
+            "record": {
+              "schema_version": 1,
+              "revision": 1,
+              "generation": 1,
+              "created_at": "2000-01-01T00:00:00.000Z",
+              "updated_at": "2000-01-01T00:00:00.000Z",
+              "id": "0000000000000000000000000000000000000000000000000000000000000001",
+              "last_change": {"by": "command", "name": "session.refresh", "actor": "s-example0000000000000000023"},
+              "operation": "session.refresh",
+              "intent_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "owner": "membership",
+              "state": "committed",
+              "result": {
+                "status": "ok",
+                "code": "ok",
+                "http_status": 200,
+                "data": {"session": {"id": "s-example0000000000000000023"}, "fixture_padding": "example padding"}
+              },
+              "committed_at": "2000-01-01T00:00:00.000Z",
+              "replays": 0
+            }
+          },
+          "subst": {
+            "/store_write/key/0": "refresh.receipt_key",
+            "/store_write/record": "refresh.receipt",
+            "/store_write/record/committed_at": "aged.receipt"
+          },
+          "note": "Age the receipt created by the server before leaving the worker session."
+        },
+        {
+          "harness": {
+            "action": "write_file",
+            "args": {
+              "path": "/example/root/compact-padding.fixture",
+              "content": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+            }
+          },
+          "subst": {"/harness/args/path": "template:{root}/compact-padding.fixture"}
+        },
+        {
+          "harness": {"action": "read_file", "args": {"path": "/example/root/compact-padding.fixture", "into": "compact.padding"}},
+          "subst": {"/harness/args/path": "template:{root}/compact-padding.fixture"}
+        },
+        {
+          "store_write": {
+            "bucket": "storage",
+            "family": "retry_keys",
+            "key": ["0000000000000000000000000000000000000000000000000000000000000001"],
+            "record": {
+              "schema_version": 1,
+              "revision": 1,
+              "generation": 1,
+              "created_at": "2000-01-01T00:00:00.000Z",
+              "updated_at": "2000-01-01T00:00:00.000Z",
+              "id": "0000000000000000000000000000000000000000000000000000000000000001",
+              "last_change": {"by": "command", "name": "session.refresh", "actor": "s-example0000000000000000023"},
+              "operation": "session.refresh",
+              "intent_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "owner": "membership",
+              "state": "committed",
+              "result": {
+                "status": "ok",
+                "code": "ok",
+                "http_status": 200,
+                "data": {"session": {"id": "s-example0000000000000000023"}, "fixture_padding": "example padding"}
+              },
+              "committed_at": "2000-01-01T00:00:00.000Z",
+              "replays": 0
+            }
+          },
+          "subst": {
+            "/store_write/record/last_change/actor": "worker.session",
+            "/store_write/record/result/data/session/id": "worker.session",
+            "/store_write/record/committed_at": "aged.receipt",
+            "/store_write/record/result/data/fixture_padding": "template:{compact.padding}{compact.padding}{compact.padding}{compact.padding}{compact.padding}{compact.padding}{compact.padding}{compact.padding}"
+          }
+        },
+        {
+          "store_write": {
+            "bucket": "storage",
+            "family": "retry_keys",
+            "key": ["0000000000000000000000000000000000000000000000000000000000000002"],
+            "record": {
+              "schema_version": 1,
+              "revision": 1,
+              "generation": 1,
+              "created_at": "2000-01-01T00:00:00.000Z",
+              "updated_at": "2000-01-01T00:00:00.000Z",
+              "id": "0000000000000000000000000000000000000000000000000000000000000002",
+              "last_change": {"by": "command", "name": "session.refresh", "actor": "s-example0000000000000000023"},
+              "operation": "session.refresh",
+              "intent_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "owner": "membership",
+              "state": "committed",
+              "result": {
+                "status": "ok",
+                "code": "ok",
+                "http_status": 200,
+                "data": {"session": {"id": "s-example0000000000000000023"}, "fixture_padding": "example padding"}
+              },
+              "committed_at": "2000-01-01T00:00:00.000Z",
+              "replays": 0
+            }
+          },
+          "subst": {
+            "/store_write/record/last_change/actor": "worker.session",
+            "/store_write/record/result/data/session/id": "worker.session",
+            "/store_write/record/committed_at": "aged.receipt",
+            "/store_write/record/result/data/fixture_padding": "template:{compact.padding}{compact.padding}{compact.padding}{compact.padding}{compact.padding}{compact.padding}{compact.padding}{compact.padding}"
+          }
+        },
+        {
+          "store_write": {
+            "bucket": "storage",
+            "family": "retry_keys",
+            "key": ["0000000000000000000000000000000000000000000000000000000000000003"],
+            "record": {
+              "schema_version": 1,
+              "revision": 1,
+              "generation": 1,
+              "created_at": "2000-01-01T00:00:00.000Z",
+              "updated_at": "2000-01-01T00:00:00.000Z",
+              "id": "0000000000000000000000000000000000000000000000000000000000000003",
+              "last_change": {"by": "command", "name": "session.refresh", "actor": "s-example0000000000000000023"},
+              "operation": "session.refresh",
+              "intent_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "owner": "membership",
+              "state": "committed",
+              "result": {
+                "status": "ok",
+                "code": "ok",
+                "http_status": 200,
+                "data": {"session": {"id": "s-example0000000000000000023"}, "fixture_padding": "example padding"}
+              },
+              "committed_at": "2000-01-01T00:00:00.000Z",
+              "replays": 0
+            }
+          },
+          "subst": {
+            "/store_write/record/last_change/actor": "worker.session",
+            "/store_write/record/result/data/session/id": "worker.session",
+            "/store_write/record/committed_at": "aged.receipt",
+            "/store_write/record/result/data/fixture_padding": "template:{compact.padding}{compact.padding}{compact.padding}{compact.padding}{compact.padding}{compact.padding}{compact.padding}{compact.padding}"
+          }
+        },
+        {
+          "store_write": {
+            "bucket": "storage",
+            "family": "retry_keys",
+            "key": ["0000000000000000000000000000000000000000000000000000000000000004"],
+            "record": {
+              "schema_version": 1,
+              "revision": 1,
+              "generation": 1,
+              "created_at": "2000-01-01T00:00:00.000Z",
+              "updated_at": "2000-01-01T00:00:00.000Z",
+              "id": "0000000000000000000000000000000000000000000000000000000000000004",
+              "last_change": {"by": "command", "name": "session.refresh", "actor": "s-example0000000000000000023"},
+              "operation": "session.refresh",
+              "intent_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "owner": "membership",
+              "state": "committed",
+              "result": {
+                "status": "ok",
+                "code": "ok",
+                "http_status": 200,
+                "data": {"session": {"id": "s-example0000000000000000023"}, "fixture_padding": "example padding"}
+              },
+              "committed_at": "2000-01-01T00:00:00.000Z",
+              "replays": 0
+            }
+          },
+          "subst": {
+            "/store_write/record/last_change/actor": "worker.session",
+            "/store_write/record/result/data/session/id": "worker.session",
+            "/store_write/record/committed_at": "aged.receipt",
+            "/store_write/record/result/data/fixture_padding": "template:{compact.padding}{compact.padding}{compact.padding}{compact.padding}{compact.padding}{compact.padding}{compact.padding}{compact.padding}"
+          }
+        },
+        {
+          "store_write": {
+            "bucket": "storage",
+            "family": "retry_keys",
+            "key": ["0000000000000000000000000000000000000000000000000000000000000005"],
+            "record": {
+              "schema_version": 1,
+              "revision": 1,
+              "generation": 1,
+              "created_at": "2000-01-01T00:00:00.000Z",
+              "updated_at": "2000-01-01T00:00:00.000Z",
+              "id": "0000000000000000000000000000000000000000000000000000000000000005",
+              "last_change": {"by": "command", "name": "session.refresh", "actor": "s-example0000000000000000023"},
+              "operation": "session.refresh",
+              "intent_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "owner": "membership",
+              "state": "committed",
+              "result": {
+                "status": "ok",
+                "code": "ok",
+                "http_status": 200,
+                "data": {"session": {"id": "s-example0000000000000000023"}, "fixture_padding": "example padding"}
+              },
+              "committed_at": "2000-01-01T00:00:00.000Z",
+              "replays": 0
+            }
+          },
+          "subst": {
+            "/store_write/record/last_change/actor": "worker.session",
+            "/store_write/record/result/data/session/id": "worker.session",
+            "/store_write/record/committed_at": "aged.receipt",
+            "/store_write/record/result/data/fixture_padding": "template:{compact.padding}{compact.padding}{compact.padding}{compact.padding}{compact.padding}{compact.padding}{compact.padding}{compact.padding}"
+          }
+        },
+        {
+          "store_write": {
+            "bucket": "storage",
+            "family": "retry_keys",
+            "key": ["0000000000000000000000000000000000000000000000000000000000000006"],
+            "record": {
+              "schema_version": 1,
+              "revision": 1,
+              "generation": 1,
+              "created_at": "2000-01-01T00:00:00.000Z",
+              "updated_at": "2000-01-01T00:00:00.000Z",
+              "id": "0000000000000000000000000000000000000000000000000000000000000006",
+              "last_change": {"by": "command", "name": "session.refresh", "actor": "s-example0000000000000000023"},
+              "operation": "session.refresh",
+              "intent_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "owner": "membership",
+              "state": "committed",
+              "result": {
+                "status": "ok",
+                "code": "ok",
+                "http_status": 200,
+                "data": {"session": {"id": "s-example0000000000000000023"}, "fixture_padding": "example padding"}
+              },
+              "committed_at": "2000-01-01T00:00:00.000Z",
+              "replays": 0
+            }
+          },
+          "subst": {
+            "/store_write/record/last_change/actor": "worker.session",
+            "/store_write/record/result/data/session/id": "worker.session",
+            "/store_write/record/committed_at": "aged.receipt",
+            "/store_write/record/result/data/fixture_padding": "template:{compact.padding}{compact.padding}{compact.padding}{compact.padding}{compact.padding}{compact.padding}{compact.padding}{compact.padding}"
+          }
+        },
+        {
+          "store_write": {
+            "bucket": "storage",
+            "family": "retry_keys",
+            "key": ["0000000000000000000000000000000000000000000000000000000000000007"],
+            "record": {
+              "schema_version": 1,
+              "revision": 1,
+              "generation": 1,
+              "created_at": "2000-01-01T00:00:00.000Z",
+              "updated_at": "2000-01-01T00:00:00.000Z",
+              "id": "0000000000000000000000000000000000000000000000000000000000000007",
+              "last_change": {"by": "command", "name": "session.refresh", "actor": "s-example0000000000000000023"},
+              "operation": "session.refresh",
+              "intent_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "owner": "membership",
+              "state": "committed",
+              "result": {
+                "status": "ok",
+                "code": "ok",
+                "http_status": 200,
+                "data": {"session": {"id": "s-example0000000000000000023"}, "fixture_padding": "example padding"}
+              },
+              "committed_at": "2000-01-01T00:00:00.000Z",
+              "replays": 0
+            }
+          },
+          "subst": {
+            "/store_write/record/last_change/actor": "worker.session",
+            "/store_write/record/result/data/session/id": "worker.session",
+            "/store_write/record/committed_at": "aged.receipt",
+            "/store_write/record/result/data/fixture_padding": "template:{compact.padding}{compact.padding}{compact.padding}{compact.padding}{compact.padding}{compact.padding}{compact.padding}{compact.padding}"
+          }
+        },
+        {
+          "store_write": {
+            "bucket": "storage",
+            "family": "retry_keys",
+            "key": ["0000000000000000000000000000000000000000000000000000000000000008"],
+            "record": {
+              "schema_version": 1,
+              "revision": 1,
+              "generation": 1,
+              "created_at": "2000-01-01T00:00:00.000Z",
+              "updated_at": "2000-01-01T00:00:00.000Z",
+              "id": "0000000000000000000000000000000000000000000000000000000000000008",
+              "last_change": {"by": "command", "name": "session.refresh", "actor": "s-example0000000000000000023"},
+              "operation": "session.refresh",
+              "intent_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "owner": "membership",
+              "state": "committed",
+              "result": {
+                "status": "ok",
+                "code": "ok",
+                "http_status": 200,
+                "data": {"session": {"id": "s-example0000000000000000023"}, "fixture_padding": "example padding"}
+              },
+              "committed_at": "2000-01-01T00:00:00.000Z",
+              "replays": 0
+            }
+          },
+          "subst": {
+            "/store_write/record/last_change/actor": "worker.session",
+            "/store_write/record/result/data/session/id": "worker.session",
+            "/store_write/record/committed_at": "aged.receipt",
+            "/store_write/record/result/data/fixture_padding": "template:{compact.padding}{compact.padding}{compact.padding}{compact.padding}{compact.padding}{compact.padding}{compact.padding}{compact.padding}"
+          }
+        },
+        {"harness": {"action": "server_start", "args": {}}},
+        {"harness": {"action": "counter_wait", "args": {"counter": "retention.settled_reservation", "at_least": 9}}},
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/controller/status",
+            "auth": {"bearer": "operator.bearer"},
+            "idempotency_key": null
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.controller.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "server": {"version": "0.0.0-dev", "started_at": "2000-01-01T00:00:00.000Z", "ready": true},
+                "store": {"format": 1, "binary_format": 1, "generation": 1, "file_bytes": 1, "last_reopen_ms": 0},
+                "components": [
+                  {"component": "api", "at": null, "interval_ms": 30000, "state": "unknown", "code": null},
+                  {"component": "sweeper", "at": null, "interval_ms": 250, "state": "unknown", "code": null},
+                  {"component": "maintenance", "at": null, "interval_ms": 30000, "state": "unknown", "code": null}
+                ],
+                "counters": {},
+                "families": [
+                  {"name": "governance/approvals", "owner": "governance", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "governance/policies", "owner": "governance", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "governance/policy_current", "owner": "governance", "kind": "index", "records": 0, "read": "controller.status"},
+                  {"name": "governance/projects", "owner": "governance", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "governance/roles", "owner": "governance", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "identity/credential_by_hash", "owner": "identity", "kind": "index", "records": 0, "read": "controller.status"},
+                  {"name": "identity/credentials", "owner": "identity", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "identity/registration_keys", "owner": "identity", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "manager/alerts", "owner": "manager", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "membership/acknowledgements", "owner": "membership", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "membership/agents", "owner": "membership", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "membership/deadlines", "owner": "membership", "kind": "index", "records": 0, "read": "controller.status"},
+                  {"name": "membership/join_intents", "owner": "membership", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "membership/seats", "owner": "membership", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "membership/session_by_conversation", "owner": "membership", "kind": "index", "records": 0, "read": "controller.status"},
+                  {"name": "membership/sessions", "owner": "membership", "kind": "record", "records": 0, "read": "session.status"},
+                  {"name": "messaging/cursors", "owner": "messaging", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "messaging/deadlines", "owner": "messaging", "kind": "index", "records": 0, "read": "controller.status"},
+                  {"name": "messaging/deliveries", "owner": "messaging", "kind": "record", "records": 0, "read": "message.delivery"},
+                  {"name": "messaging/inbox", "owner": "messaging", "kind": "index", "records": 0, "read": "controller.status"},
+                  {"name": "messaging/message_ids", "owner": "messaging", "kind": "index", "records": 0, "read": "controller.status"},
+                  {"name": "messaging/messages", "owner": "messaging", "kind": "record", "records": 0, "read": "message.read"},
+                  {"name": "messaging/obligations", "owner": "messaging", "kind": "record", "records": 0, "read": "work.read"},
+                  {"name": "status/counters", "owner": "status", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "status/observations", "owner": "status", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "storage/meta", "owner": "storage", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "storage/migrations", "owner": "storage", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "storage/retry_keys", "owner": "storage", "kind": "record", "records": 0, "read": "controller.status"}
+                ],
+                "retention": [
+                  {"rule": "superseded_observation", "age_seconds": 604800, "last_run": null, "deleted": 0},
+                  {"rule": "replay_receipt", "age_seconds": 86400, "last_run": null, "deleted": 0},
+                  {"rule": "settled_reservation", "age_seconds": 604800, "last_run": null, "deleted": 0}
+                ],
+                "migrations": [],
+                "sessions": {"idle": 3, "working": 0, "gone": 0, "left": 0, "retired": 0},
+                "stalled_pending": []
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {"origin": "https://bus.example.test:8443"}
+            },
+            "ignore": [
+              "/data/server",
+              "/data/components",
+              "/data/counters",
+              "/data/families",
+              "/data/retention",
+              "/data/migrations",
+              "/data/sessions",
+              "/data/stalled_pending",
+              "/data/store/format",
+              "/data/store/binary_format",
+              "/data/store/last_reopen_ms"
+            ],
+            "bind": {"/data/store/generation": "compact.generation", "/data/store/file_bytes": "compact.before"}
+          }
+        },
+        {"harness": {"action": "server_stop", "args": {}}},
+        {
+          "store": {
+            "bucket": "storage",
+            "family": "retry_keys",
+            "where": {"/id": "0000000000000000000000000000000000000000000000000000000000000000"},
+            "count": 0,
+            "records": []
+          },
+          "subst": {"/store/where/~1id": "refresh.receipt_key"}
+        },
+        {"harness": {"action": "file_inspect", "args": {"path_var": "store.path", "expect": {"sha256_var": "live.sha256"}}}},
+        {
+          "cli": {"actor": "operator", "argv": ["agent-bus", "controller", "compact", "--root", "/example/root", "--json"]},
+          "subst": {"/cli/argv/4": "root"},
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.controller.compact.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.compact",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "root": "/example/root",
+                "bytes_before": 1,
+                "bytes_after": 1,
+                "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                "generation": 1,
+                "backup": "store.db.replaced-1-2000-01-01T00-00-00.000Z"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {"/data/root": "root", "/data/generation": "compact.generation", "/data/bytes_before": "compact.before"},
+            "bind": {"/data/bytes_after": "compact.after", "/data/digest": "compact.digest", "/data/backup": "compact.backup"}
+          }
+        },
+        {"harness": {"action": "file_inspect", "args": {"path_var": "store.path", "expect": {"size_less_than_var": "compact.before"}}}},
+        {
+          "harness": {"action": "file_inspect", "args": {"path_var": "compact.backup", "expect": {"exists": true, "sha256_var": "live.sha256"}}}
+        },
+        {
+          "cli": {"actor": "operator", "argv": ["agent-bus", "controller", "compact", "--root", "/example/root", "--json"]},
+          "subst": {"/cli/argv/4": "root"},
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.controller.compact.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.compact",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "root": "/example/root",
+                "bytes_before": 1,
+                "bytes_after": 1,
+                "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                "generation": 1,
+                "backup": "store.db.replaced-1-2000-01-01T00-00-00.000Z"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/root": "root",
+              "/data/generation": "compact.generation",
+              "/data/bytes_before": "compact.after",
+              "/data/digest": "compact.digest"
+            },
+            "ignore": ["/data/bytes_after"],
+            "differs": {"/data/backup": "compact.backup"}
+          }
+        },
+        {"harness": {"action": "server_start", "args": {}}},
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/controller/status",
+            "auth": {"bearer": "operator.bearer"},
+            "idempotency_key": null
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.controller.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "server": {"version": "0.0.0-dev", "started_at": "2000-01-01T00:00:00.000Z", "ready": true},
+                "store": {"format": 1, "binary_format": 1, "generation": 1, "file_bytes": 1, "last_reopen_ms": 0},
+                "components": [
+                  {"component": "api", "at": null, "interval_ms": 30000, "state": "unknown", "code": null},
+                  {"component": "sweeper", "at": null, "interval_ms": 250, "state": "unknown", "code": null},
+                  {"component": "maintenance", "at": null, "interval_ms": 30000, "state": "unknown", "code": null}
+                ],
+                "counters": {},
+                "families": [
+                  {"name": "governance/approvals", "owner": "governance", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "governance/policies", "owner": "governance", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "governance/policy_current", "owner": "governance", "kind": "index", "records": 0, "read": "controller.status"},
+                  {"name": "governance/projects", "owner": "governance", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "governance/roles", "owner": "governance", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "identity/credential_by_hash", "owner": "identity", "kind": "index", "records": 0, "read": "controller.status"},
+                  {"name": "identity/credentials", "owner": "identity", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "identity/registration_keys", "owner": "identity", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "manager/alerts", "owner": "manager", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "membership/acknowledgements", "owner": "membership", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "membership/agents", "owner": "membership", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "membership/deadlines", "owner": "membership", "kind": "index", "records": 0, "read": "controller.status"},
+                  {"name": "membership/join_intents", "owner": "membership", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "membership/seats", "owner": "membership", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "membership/session_by_conversation", "owner": "membership", "kind": "index", "records": 0, "read": "controller.status"},
+                  {"name": "membership/sessions", "owner": "membership", "kind": "record", "records": 0, "read": "session.status"},
+                  {"name": "messaging/cursors", "owner": "messaging", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "messaging/deadlines", "owner": "messaging", "kind": "index", "records": 0, "read": "controller.status"},
+                  {"name": "messaging/deliveries", "owner": "messaging", "kind": "record", "records": 0, "read": "message.delivery"},
+                  {"name": "messaging/inbox", "owner": "messaging", "kind": "index", "records": 0, "read": "controller.status"},
+                  {"name": "messaging/message_ids", "owner": "messaging", "kind": "index", "records": 0, "read": "controller.status"},
+                  {"name": "messaging/messages", "owner": "messaging", "kind": "record", "records": 0, "read": "message.read"},
+                  {"name": "messaging/obligations", "owner": "messaging", "kind": "record", "records": 0, "read": "work.read"},
+                  {"name": "status/counters", "owner": "status", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "status/observations", "owner": "status", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "storage/meta", "owner": "storage", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "storage/migrations", "owner": "storage", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "storage/retry_keys", "owner": "storage", "kind": "record", "records": 0, "read": "controller.status"}
+                ],
+                "retention": [
+                  {"rule": "superseded_observation", "age_seconds": 604800, "last_run": null, "deleted": 0},
+                  {"rule": "replay_receipt", "age_seconds": 86400, "last_run": null, "deleted": 0},
+                  {"rule": "settled_reservation", "age_seconds": 604800, "last_run": null, "deleted": 0}
+                ],
+                "migrations": [],
+                "sessions": {"idle": 3, "working": 0, "gone": 0, "left": 0, "retired": 0},
+                "stalled_pending": []
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {"origin": "https://bus.example.test:8443"}
+            },
+            "ignore": [
+              "/data/server",
+              "/data/components",
+              "/data/counters",
+              "/data/families",
+              "/data/retention",
+              "/data/migrations",
+              "/data/sessions",
+              "/data/stalled_pending",
+              "/data/store/format",
+              "/data/store/binary_format",
+              "/data/store/file_bytes",
+              "/data/store/last_reopen_ms",
+              "/data/store/generation"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "cmp-digest-mismatch",
+      "title": "Unequal content digest prevents replacement (`ci: false`).",
+      "cites": ["FR-011"],
+      "ci": false,
+      "note": "Local rehearsal. Inject a digest mismatch after opening the candidate and before replacing the live database.",
+      "steps": [
+        {
+          "harness": {"action": "write_file", "args": {"path": "/example/root/store-path.fixture", "content": "store.db"}},
+          "subst": {"/harness/args/path": "template:{root}/store-path.fixture"}
+        },
+        {
+          "harness": {"action": "read_file", "args": {"path": "/example/root/store-path.fixture", "into": "store.path"}},
+          "subst": {"/harness/args/path": "template:{root}/store-path.fixture"}
+        },
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "lead"}}},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "worker"}}},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "reviewer"}}},
+        {"harness": {"action": "server_stop", "args": {}}},
+        {"harness": {"action": "file_inspect", "args": {"path_var": "store.path", "expect": {"sha256_var": "live.sha256"}}}},
+        {"harness": {"action": "fault_injector", "args": {"target": "cli", "actor": "operator", "fault": "compact_digest_mismatch"}}},
+        {
+          "cli": {"actor": "operator", "argv": ["agent-bus", "controller", "compact", "--root", "/example/root", "--json"]},
+          "subst": {"/cli/argv/4": "root"},
+          "expect": {
+            "exit": 3,
+            "schema": "urn:agent-bus:contract:cli.controller.compact.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.compact",
+              "status": "uncertain",
+              "code": "internal_error",
+              "message": "An internal fault interrupted the operation; its outcome is unverified.",
+              "data": null,
+              "next_step": {"text": "Inspect state before retrying any write; report with the operation.", "command": null},
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {"harness": {"action": "file_inspect", "args": {"path_var": "store.path", "expect": {"sha256_var": "live.sha256"}}}}
+      ]
+    },
+    {
+      "id": "cmp-usage",
+      "title": "Invalid compact flags fail in the CLI.",
+      "cites": ["CS-FLAGS"],
+      "steps": [
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": ["agent-bus", "controller", "compact", "--root", "/example/root", "--example-invalid", "--json"]
+          },
+          "subst": {"/cli/argv/4": "root"},
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.controller.compact.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.compact",
+              "status": "refused",
+              "code": "usage_invalid",
+              "message": "The command line is not valid for this command.",
+              "data": null,
+              "next_step": {
+                "text": "agent-bus <command> --help for a resolved command path; agent-bus --help when the command is unresolved.",
+                "command": "agent-bus controller compact --help"
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

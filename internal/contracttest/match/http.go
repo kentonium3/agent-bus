@@ -1,12 +1,14 @@
 package match
 
 import (
+	"bytes"
 	"encoding/json"
 	"maps"
 	"math/big"
 	"mime"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -18,8 +20,8 @@ type HTTPResponse struct {
 	Elapsed time.Duration
 }
 
-// MatchHTTP checks status, headers, elapsed time, and the JSON body. It accepts
-// parameters on the single required application/json Content-Type field.
+// MatchHTTP checks status, headers, elapsed time, and the body. An explicitly
+// expected HTML content type uses expect.body as a raw text marker.
 func MatchHTTP(exp Expectation, resp HTTPResponse, env Env, opt Options) (Result, error) {
 	if exp.Status == nil {
 		return Result{}, Mismatch{"/status", "expected HTTP status missing"}
@@ -37,7 +39,15 @@ func MatchHTTP(exp Expectation, resp HTTPResponse, env Env, opt Options) (Result
 		return Result{}, Mismatch{"/headers/Content-Type", "expected one Content-Type field"}
 	}
 	mediaType, _, err := mime.ParseMediaType(contentType[0])
-	if err != nil || mediaType != "application/json" {
+	var rawHTML bool
+	for name, value := range exp.Headers {
+		if strings.EqualFold(name, "Content-Type") {
+			expectedType, _, parseErr := mime.ParseMediaType(value)
+			rawHTML = parseErr == nil && expectedType == "text/html" && mediaType == expectedType
+			break
+		}
+	}
+	if err != nil || (mediaType != "application/json" && !rawHTML) {
 		return Result{}, Mismatch{"/headers/Content-Type", "expected application/json"}
 	}
 	var decoded any
@@ -71,6 +81,20 @@ func MatchHTTP(exp Expectation, resp HTTPResponse, env Env, opt Options) (Result
 	}
 	if err := checkElapsed(exp.ElapsedMinSeconds, resp.Elapsed); err != nil {
 		return Result{}, err
+	}
+	if rawHTML {
+		var marker *string
+		if json.Unmarshal(exp.Body, &marker) != nil || marker == nil || *marker == "" {
+			return Result{}, Mismatch{"/body", "expected a nonempty HTML marker"}
+		}
+		if !bytes.Contains(resp.Body, []byte(*marker)) {
+			return Result{}, Mismatch{"/body", "HTML marker missing"}
+		}
+		// The HTML schema describes a JSON string. Preserve the full response
+		// for schema validation, including any forbidden-content patterns.
+		body := string(resp.Body)
+		actual, _ := json.Marshal(body)
+		return matchBody(exp, actual, body, body, env, opt)
 	}
 	if !decodedBody {
 		return MatchBody(exp, resp.Body, env, opt)

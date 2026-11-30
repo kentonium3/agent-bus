@@ -15,35 +15,55 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contracttest/validate"
 )
 
+const sliceFive = "docs/design/slice-5-contracts"
+
+var frozenPackages = []string{sliceOne, sliceFive}
+
 func readFrozenIDs(path string) ([]string, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
-	ids := markdownLines(data)
-	if ids[len(ids)-1] == "" {
-		ids = ids[:len(ids)-1]
+	lines := markdownLines(data)
+	if lines[len(lines)-1] == "" {
+		lines = lines[:len(lines)-1]
 	}
-	seen := make(map[string]bool, len(ids))
-	for i, id := range ids {
+	var ids []string
+	seen := make(map[string]bool, len(lines))
+	var previous string
+	for i, id := range lines {
 		switch {
 		case id == "":
 			return nil, fmt.Errorf("line %d: blank vector id", i+1)
 		case strings.TrimSpace(id) != id:
 			return nil, fmt.Errorf("line %d: surrounding whitespace", i+1)
+		case strings.HasPrefix(id, "#"):
+			previous = ""
+			continue
 		case seen[id]:
 			return nil, fmt.Errorf("line %d: duplicate vector id %q", i+1, id)
-		case i > 0 && id < ids[i-1]:
+		case id < previous:
 			return nil, fmt.Errorf("line %d: vector id %q is out of order", i+1, id)
 		}
 		seen[id] = true
+		ids = append(ids, id)
+		previous = id
 	}
 	return ids, nil
 }
 
 func checkFrozenIDs(root string, frozen []string) []string {
 	var failures []string
-	ids := readVectorIDs(root, filepath.Join(sliceOne, "vectors"), &failures)
+	ids := make(map[string]string)
+	for _, pkg := range frozenPackages {
+		for id, path := range readVectorIDs(root, filepath.Join(pkg, "vectors"), &failures) {
+			if first, duplicate := ids[id]; duplicate {
+				failures = append(failures, fmt.Sprintf("duplicate vector id across packages: %s (%s, %s)", id, first, path))
+				continue
+			}
+			ids[id] = path
+		}
+	}
 	for _, id := range frozen {
 		if _, exists := ids[id]; !exists {
 			failures = append(failures, "frozen vector id missing: "+id)
@@ -70,23 +90,25 @@ func TestFrozenVectorIDs(t *testing.T) {
 
 	file := filepath.Join("vectors", "http-common.json")
 	t.Run("removed-with-row", func(t *testing.T) {
-		root := copySliceOne(t)
+		root := copyPackages(t)
 		const id = "hc-duplicate-member"
-		editFrozenVector(t, root, file, id, "", false)
-		requireValidFrozenControl(t, root)
+		editFrozenVector(t, root, sliceOne, file, id, "", false)
+		requireValidFrozenControl(t, root, sliceOne)
 		want := []string{"frozen vector id missing: " + id}
 		if got := checkFrozenIDs(root, frozen); !slices.Equal(got, want) {
 			t.Fatalf("failures = %q, want %q", got, want)
 		}
 	})
 	t.Run("same-count-rename", func(t *testing.T) {
-		root := copySliceOne(t)
-		editFrozenVector(t, root, file, "hc-case-folded", "hc-case-folded-renamed", false)
-		requireValidFrozenControl(t, root)
+		root := copyPackages(t)
 		var readFailures []string
-		ids := readVectorIDs(root, filepath.Join(sliceOne, "vectors"), &readFailures)
-		if len(readFailures) != 0 || len(ids) != len(frozen) {
-			t.Fatalf("read %d vector IDs, want %d, read failures: %v", len(ids), len(frozen), readFailures)
+		dir := filepath.Join(sliceOne, "vectors")
+		before := readVectorIDs(root, dir, &readFailures)
+		editFrozenVector(t, root, sliceOne, file, "hc-case-folded", "hc-case-folded-renamed", false)
+		requireValidFrozenControl(t, root, sliceOne)
+		after := readVectorIDs(root, dir, &readFailures)
+		if len(readFailures) != 0 || len(after) != len(before) {
+			t.Fatalf("read %d vector IDs, want %d, read failures: %v", len(after), len(before), readFailures)
 		}
 		want := []string{
 			"frozen vector id missing: hc-case-folded",
@@ -101,29 +123,54 @@ func TestFrozenVectorIDs(t *testing.T) {
 		}
 	})
 	t.Run("added-with-row", func(t *testing.T) {
-		root := copySliceOne(t)
+		root := copyPackages(t)
 		const id = "hc-method-copy"
-		editFrozenVector(t, root, file, "hc-method", id, true)
-		requireValidFrozenControl(t, root)
+		editFrozenVector(t, root, sliceOne, file, "hc-method", id, true)
+		requireValidFrozenControl(t, root, sliceOne)
 		want := []string{"vector id not in frozen list: hc-method-copy (vectors/http-common.json)"}
 		if got := checkFrozenIDs(root, frozen); !slices.Equal(got, want) {
 			t.Fatalf("failures = %q, want %q", got, want)
 		}
-		index, _ := slices.BinarySearch(frozen, id)
-		updated := slices.Insert(slices.Clone(frozen), index, id)
+		updated := append(slices.Clone(frozen), id)
 		if got := checkFrozenIDs(root, updated); len(got) != 0 {
 			t.Fatalf("failures with updated list = %q", got)
 		}
 	})
+	t.Run("slice5-removed-with-row", func(t *testing.T) {
+		root := copyPackages(t)
+		const id = "ret-idle"
+		editFrozenVector(t, root, sliceFive, filepath.Join("vectors", "retention.json"), id, "", false)
+		requireValidFrozenControl(t, root, sliceFive)
+		want := []string{"frozen vector id missing: " + id}
+		got := checkFrozenIDs(root, frozen)
+		if !slices.Equal(got, want) {
+			t.Fatalf("failures = %q, want %q", got, want)
+		}
+		t.Log(got[0])
+	})
+	t.Run("slice5-duplicate-id", func(t *testing.T) {
+		root := copyPackages(t)
+		editFrozenVector(t, root, sliceFive, filepath.Join("vectors", "retention.json"), "ret-idle", "hc-duplicate-member", false)
+		want := []string{
+			"duplicate vector id across packages: hc-duplicate-member (" + sliceOne + "/vectors/http-common.json, " + sliceFive + "/vectors/retention.json)",
+			"frozen vector id missing: ret-idle",
+		}
+		if got := checkFrozenIDs(root, frozen); !slices.Equal(got, want) {
+			t.Fatalf("failures = %q, want %q", got, want)
+		}
+	})
 	t.Run("empty-package", func(t *testing.T) {
 		root := t.TempDir()
-		if err := os.MkdirAll(filepath.Join(root, sliceOne, "vectors"), 0o755); err != nil {
-			t.Fatal(err)
+		for _, pkg := range frozenPackages {
+			if err := os.MkdirAll(filepath.Join(root, pkg, "vectors"), 0o755); err != nil {
+				t.Fatal(err)
+			}
 		}
 		want := make([]string, len(frozen))
 		for i, id := range frozen {
 			want[i] = "frozen vector id missing: " + id
 		}
+		slices.Sort(want)
 		if got := checkFrozenIDs(root, frozen); !slices.Equal(got, want) {
 			t.Fatalf("empty package: got %d failures, want one missing-id failure for each of %d entries", len(got), len(want))
 		}
@@ -137,7 +184,9 @@ func TestReadFrozenIDsRejects(t *testing.T) {
 		want string
 	}{
 		{"duplicate", "a\na\n", "line 2: duplicate vector id"},
+		{"duplicate-across-blocks", "a\n# slice 5\na\n", "line 3: duplicate vector id"},
 		{"unsorted", "b\na\n", "line 2: vector id \"a\" is out of order"},
+		{"unsorted-in-slice-5", "z\n# slice 5\nb\na\n", "line 4: vector id \"a\" is out of order"},
 		{"blank", "a\n\n", "line 2: blank vector id"},
 		{"trailing-space", "a\nb \n", "line 2: surrounding whitespace"},
 	} {
@@ -153,14 +202,38 @@ func TestReadFrozenIDsRejects(t *testing.T) {
 	}
 }
 
+func TestReadFrozenIDsBlocks(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "ids.txt")
+	if err := os.WriteFile(path, []byte("y\nz\n# slice 5\na\nb\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"y", "z", "a", "b"}
+	if got, err := readFrozenIDs(path); err != nil || !slices.Equal(got, want) {
+		t.Fatalf("ids = %q, err = %v, want %q", got, err, want)
+	}
+}
+
+func copyPackages(t *testing.T) string {
+	t.Helper()
+	root := copySliceOne(t)
+	copyFrozenPackage(t, root, sliceFive)
+	return root
+}
+
 func copySliceOne(t *testing.T) string {
+	t.Helper()
+	root := t.TempDir()
+	copyFrozenPackage(t, root, sliceOne)
+	return root
+}
+
+func copyFrozenPackage(t *testing.T, root, pkg string) {
 	t.Helper()
 	moduleRoot, err := load.FindModuleRoot(".")
 	if err != nil {
 		t.Fatal(err)
 	}
-	root := t.TempDir()
-	source := filepath.Join(moduleRoot, sliceOne)
+	source := filepath.Join(moduleRoot, pkg)
 	err = filepath.WalkDir(source, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -169,7 +242,7 @@ func copySliceOne(t *testing.T) string {
 		if err != nil {
 			return err
 		}
-		dest := filepath.Join(root, sliceOne, rel)
+		dest := filepath.Join(root, pkg, rel)
 		if entry.IsDir() {
 			return os.MkdirAll(dest, 0o755)
 		}
@@ -185,12 +258,11 @@ func copySliceOne(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return root
 }
 
-func editFrozenVector(t *testing.T, root, file, id, newID string, add bool) {
+func editFrozenVector(t *testing.T, root, pkg, file, id, newID string, add bool) {
 	t.Helper()
-	path := filepath.Join(root, sliceOne, file)
+	path := filepath.Join(root, pkg, file)
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
@@ -228,12 +300,12 @@ func editFrozenVector(t *testing.T, root, file, id, newID string, add bool) {
 	if err := os.WriteFile(path, data, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	editFrozenIndexRow(t, root, id, newID, add)
+	editFrozenIndexRow(t, root, pkg, id, newID, add)
 }
 
-func editFrozenIndexRow(t *testing.T, root, id, newID string, add bool) {
+func editFrozenIndexRow(t *testing.T, root, pkg, id, newID string, add bool) {
 	t.Helper()
-	path := filepath.Join(root, sliceOne, "contract-tests.md")
+	path := filepath.Join(root, pkg, "contract-tests.md")
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
@@ -266,9 +338,9 @@ func editFrozenIndexRow(t *testing.T, root, id, newID string, add bool) {
 	}
 }
 
-func requireValidFrozenControl(t *testing.T, root string) {
+func requireValidFrozenControl(t *testing.T, root, dir string) {
 	t.Helper()
-	pkg, findings := load.Load(filepath.Join(root, sliceOne))
+	pkg, findings := load.Load(filepath.Join(root, dir))
 	report := validate.Run(pkg, validate.Options{LoadFindings: findings})
 	if len(report.Errors) != 0 {
 		t.Fatalf("mutated package is invalid: %+v", report.Errors)
