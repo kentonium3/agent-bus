@@ -24,6 +24,18 @@
       "verdict": "in-mission",
       "wp": "WP01"
     },
+    "#48": {
+      "evidence_ref": "context-only citation (merged #48, current-format binding); no work owed",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
+      "wp": "WP01"
+    },
     "#55": {
       "evidence_ref": "S1 merged in base 920a5ba; not in this mission's scope",
       "fr": null,
