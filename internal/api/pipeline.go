@@ -1,8 +1,8 @@
 package api
 
 import (
+	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"regexp"
@@ -27,14 +27,12 @@ func (h *handler) snapshot(ctx context.Context, operation op.Op, input requestIn
 	var outside *op.Call
 	get := operation.Method == http.MethodGet
 	finish := func(result contract.Result, status int) {
-		if get && operation.Outside == nil && operation.Name != statusOperation {
+		if get && operation.Name != statusOperation && operation.Outside == nil {
 			var scope contract.Scope
 			if result.Scope != nil {
 				scope = *result.Scope
 			}
-			if scope.Origin == "" {
-				scope.Origin = h.origin
-			}
+			scope.Origin = cmp.Or(scope.Origin, h.origin)
 			result.Scope = &scope
 		} else {
 			result.Scope = nil
@@ -48,7 +46,7 @@ func (h *handler) snapshot(ctx context.Context, operation op.Op, input requestIn
 	}
 	err := run(func(tx *storage.Tx) error {
 		if writable {
-			if err := h.beforeWrite(tx); err != nil {
+			if err := h.app.beforeWrite(tx); err != nil {
 				return err
 			}
 		}
@@ -87,7 +85,7 @@ func (h *handler) snapshot(ctx context.Context, operation op.Op, input requestIn
 		result, status, err := h.invoke(operation, call, input.retryKeys)
 		if fallback, ok := err.(storage.RollbackThen); ok {
 			return storage.RollbackThen(func(fresh *storage.Tx) error {
-				if err := h.beforeWrite(fresh); err != nil {
+				if err := h.app.beforeWrite(fresh); err != nil {
 					return err
 				}
 				return fallback(fresh)
@@ -127,8 +125,6 @@ func (h *handler) snapshot(ctx context.Context, operation op.Op, input requestIn
 }
 
 var noRetry = op.Policy{Header: op.HeaderForbidden, Key: op.KeyNone, Renew: op.RenewNever}
-
-func unkeyedPolicy(json.RawMessage, op.Principal) op.Policy { return noRetry }
 
 var bearerSyntax = regexp.MustCompile(`^[A-Za-z0-9._~+/-]+=*$`)
 

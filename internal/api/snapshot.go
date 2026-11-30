@@ -18,8 +18,7 @@ import (
 func snapshotOp(store *storage.Store, root string, service *status.Service, logger *platform.Logger) op.Op {
 	dest := filepath.Join(root, "snapshots")
 	return op.Op{Name: "controller.snapshot", Method: http.MethodPost, Bearers: op.Operator, OK: http.StatusOK,
-		Shape:  &contract.Shape{Kind: contract.ObjectKind, Version: true},
-		Policy: unkeyedPolicy,
+		Shape: &contract.Shape{Kind: contract.ObjectKind, Version: true},
 		Outside: func(*op.Call) (contract.Result, error) {
 			manifest, err := migrate.SnapshotStore(store, dest)
 			if err != nil {

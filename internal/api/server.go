@@ -23,8 +23,9 @@ type handler struct {
 }
 
 func newHandler(store *storage.Store, origin string, clock platform.Clock, app *components) http.Handler {
-	ops := append(healthOps(), app.Ops...)
-	return &handler{store, origin, clock, app, routes(ops)}
+	table := routes(append(healthOps(), app.Ops...))
+	table["/"] = table["/v1/controller/status"]
+	return &handler{store, origin, clock, app, table}
 }
 
 func newServer(h http.Handler, certificate tls.Certificate) *http.Server {
@@ -63,12 +64,8 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			code = writeRefusal(w, name, contract.Refuse(contract.CodeInternalError))
 		}
 	}()
-	path := r.URL.Path
-	if path == "/" {
-		path = "/v1/controller/status"
-	}
-	operation, found := h.routes[path]
-	if !found || r.URL.EscapedPath() != r.URL.Path {
+	operation := h.routes[r.URL.Path]
+	if operation.Name == "" || r.URL.EscapedPath() != r.URL.Path {
 		code = writeRefusal(w, name, contract.Refuse(contract.CodeNotFound))
 		return
 	}

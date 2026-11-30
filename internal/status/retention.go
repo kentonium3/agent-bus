@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
@@ -135,7 +136,7 @@ func (s *Service) retainReceipts(tx *storage.Tx, rule string, ended map[string]b
 	if err != nil {
 		return 0, err
 	}
-	count := 0
+	count, skipped := 0, 0
 	for _, receipt := range receipts {
 		if receipt.State != "committed" || !receipt.CommittedAt.Before(cutoff) {
 			continue
@@ -145,7 +146,8 @@ func (s *Service) retainReceipts(tx *storage.Tx, rule string, ended map[string]b
 			Session     struct{ ID string }
 		}
 		if err := json.Unmarshal(receipt.Data, &data); err != nil {
-			return 0, err
+			skipped++
+			continue
 		}
 		eligible := data.Session.ID != "" && ended[data.Session.ID]
 		if rule == replayReceipt {
@@ -160,6 +162,10 @@ func (s *Service) retainReceipts(tx *storage.Tx, rule string, ended map[string]b
 			}
 			count++
 		}
+	}
+	if skipped != 0 {
+		fields := platform.Fields{Rule: rule, Code: string(contract.CodeRecordCorrupt), Count: int64(skipped)}
+		tx.OnCommitted(func() { s.deps.Logger.Log("warn", ComponentMaintenance, "retention_run", fields) })
 	}
 	return count, nil
 }

@@ -10,6 +10,8 @@ import (
 	"maps"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -186,5 +188,144 @@ func sendInvalidTLS(t *testing.T, h http.Handler) {
 	}
 	if _, err := io.Copy(io.Discard, conn); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestRunStartupAndCarry(t *testing.T) {
+	root, _ := controllerFixture(t, nil)
+	logFile, err := os.CreateTemp(t.TempDir(), "server-log-")
+	requireStageB(t, err)
+	defer logFile.Close()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	// A canceled startup reaches Run's shutdown path without opening a socket.
+	func() {
+		stderr := os.Stderr
+		os.Stderr = logFile
+		defer func() { os.Stderr = stderr }()
+		for range 2 {
+			requireStageB(t, Run(ctx, Config{Root: root}))
+		}
+	}()
+	_, err = logFile.Seek(0, io.SeekStart)
+	requireStageB(t, err)
+	lines := bufio.NewScanner(logFile)
+	for _, event := range []string{"start", "shutdown", "start", "shutdown"} {
+		if !lines.Scan() || !strings.Contains(lines.Text(), `"event":"`+event+`"`) {
+			t.Fatalf("missing %s log event", event)
+		}
+		checkControllerSchema(t, "local.log-line:1", lines.Bytes())
+	}
+	if lines.Scan() {
+		t.Fatal("unexpected lifecycle log event")
+	}
+	requireStageB(t, lines.Err())
+
+	raw, err := os.ReadFile(filepath.Join(root, "counters.carry.json"))
+	requireStageB(t, err)
+	var carry struct{ Counts map[string]uint64 }
+	requireStageB(t, json.Unmarshal(raw, &carry))
+	if carry.Counts["server.starts"] != 2 {
+		t.Fatal("shutdown did not preserve both startup counts")
+	}
+}
+
+func TestServeJoinsMaintenanceBeforeReturning(t *testing.T) {
+	listener := &pipeListener{incoming: make(chan net.Conn), closed: make(chan struct{})}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	started := make(chan struct{})
+	sweeperStopped := make(chan struct{})
+	maintenanceStopping := make(chan struct{})
+	releaseMaintenance := make(chan struct{})
+	defer close(releaseMaintenance)
+
+	server := newServer(http.NotFoundHandler(), testCertificate(t))
+	maintenanceErr := errors.New("example maintenance failure")
+	stopped := make(chan error, 1)
+	go func() {
+		stopped <- serve(ctx, server, listener, func(ctx context.Context) error {
+			<-ctx.Done()
+			close(sweeperStopped)
+			return ctx.Err()
+		}, func(ctx context.Context) error {
+			close(started)
+			<-ctx.Done()
+			close(maintenanceStopping)
+			<-releaseMaintenance
+			return maintenanceErr
+		})
+	}()
+	receive(t, started)
+	cancel()
+	receive(t, sweeperStopped)
+	receive(t, maintenanceStopping)
+	select {
+	case <-stopped:
+		t.Fatal("serve returned while maintenance could still write")
+	default:
+	}
+	// Release once via a send; the deferred close also releases on failure.
+	releaseMaintenance <- struct{}{}
+	if err := receive(t, stopped); !errors.Is(err, maintenanceErr) {
+		t.Fatal("serve lost the maintenance exit error")
+	}
+}
+
+func TestRetentionSkipsAndCountsUndecodableReceiptData(t *testing.T) {
+	var logs bytes.Buffer
+	clock := platform.SystemClock{}
+	store := tempStore(t, Families(), nil)
+	session, err := contract.NewID('s')
+	requireStageB(t, err)
+	const rule = "settled_reservation"
+	service := status.New(store.Owner("status"), clock, status.Deps{
+		Ended:  func(*storage.Tx) ([]string, error) { return []string{session}, nil },
+		Logger: serverLogger(&logs, clock),
+	})
+	scope := []any{"session", session}
+	now := clock.Now()
+	requireStageB(t, store.Update(func(tx *storage.Tx) error {
+		tx.SetNow(now.Add(-8 * 24 * time.Hour))
+		tx.Change(storage.Change{By: "command", Name: "session.refresh"})
+		reservation := storage.Reservation{Operation: "session.refresh", Owner: "membership", IntentSHA256: strings.Repeat("0", 64),
+			Result: storage.ReservedResult{Code: "ok", Status: "ok", HTTPStatus: 200}}
+		reservation.Result.Data = []byte(`{"session":1}`)
+		requireStageB(t, tx.Reserve(scope, "example-bad", reservation))
+		reservation.Result.Data, err = json.Marshal(map[string]any{"session": map[string]string{"id": session}})
+		requireStageB(t, err)
+		return tx.Reserve(scope, "example-good", reservation)
+	}))
+	requireStageB(t, store.Update(func(tx *storage.Tx) error {
+		tx.SetNow(now)
+		deleted, err := service.RetainRule(tx, rule, now)
+		if err == nil && deleted != 1 {
+			t.Errorf("removed %d eligible receipts, want 1", deleted)
+		}
+		return err
+	}))
+	requireStageB(t, store.View(func(tx *storage.Tx) error {
+		_, bad, err := tx.Reservation(scope, "example-bad")
+		requireStageB(t, err)
+		_, good, err := tx.Reservation(scope, "example-good")
+		if !bad || good {
+			t.Error("retention did not preserve only the undecodable receipt")
+		}
+		return err
+	}))
+	lines := bufio.NewScanner(&logs)
+	if !lines.Scan() {
+		t.Fatal("missing retention warning")
+	}
+	checkControllerSchema(t, "local.log-line:1", lines.Bytes())
+	var warning struct {
+		Event, Level, Rule, Code string
+		Count                    int
+	}
+	requireStageB(t, json.Unmarshal(lines.Bytes(), &warning))
+	if warning.Event != "retention_run" || warning.Level != "warn" || warning.Rule != rule ||
+		warning.Code != string(contract.CodeRecordCorrupt) || warning.Count != 1 {
+		t.Fatal("retention warning did not count the skipped receipt")
 	}
 }

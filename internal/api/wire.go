@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
+	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/governance"
 	"github.com/kentonium3/agent-bus/internal/identity"
 	"github.com/kentonium3/agent-bus/internal/manager"
@@ -19,10 +20,8 @@ import (
 
 type components struct {
 	Identity      *identity.Service
-	Governance    *governance.Service
 	Membership    *membership.Service
 	Messaging     *messaging.Service
-	Roster        *roster.Service
 	Manager       *manager.Service
 	Status        *status.Service
 	Logger        *platform.Logger
@@ -40,6 +39,7 @@ func wire(store *storage.Store, clock platform.Clock, origin, hat string, logger
 	governanceService := governance.New(store.Owner("governance"), clock, governance.Deps{Source: governance.SpecKittyExport{}})
 	var memberService *membership.Service
 	var messageService *messaging.Service
+	ready := routes(healthOps())["/v1/health/ready"].Handle
 	statusService := status.New(store.Owner("status"), clock, status.Deps{
 		Sessions: func(tx *storage.Tx) (status.SessionCounts, error) {
 			summary, err := memberService.Summary(tx)
@@ -57,6 +57,12 @@ func wire(store *storage.Store, clock platform.Clock, origin, hat string, logger
 		Migrations: (*storage.Tx).Migrations, Logger: logger, Root: root,
 		Server:    status.ServerInfo{Version: "0.0.0-dev", StartedAt: clock.Now(), Ready: true},
 		FileBytes: store.FileBytes, ReopenTime: store.ReopenTime,
+		Ready: func() error {
+			return store.View(func(tx *storage.Tx) error {
+				_, err := ready(&op.Call{Tx: tx})
+				return err
+			})
+		},
 	})
 	memberService = membership.New(store.Owner("membership"), clock, membership.Deps{
 		Policies: governanceService, Notifications: statusService, Origin: origin, Hat: hat,
@@ -81,9 +87,17 @@ func wire(store *storage.Store, clock platform.Clock, origin, hat string, logger
 	messageService.SetStallHook(managerService)
 	sweeper := manager.NewSweeper(store, managerService, memberService, messageService, manager.Ticker{}, notifier)
 	sweeper.BeforeWrite = statusService.FlushCounters
+	sweeper.Observe = func(at time.Time, rules []string, err error) {
+		beat := status.Beat{Component: status.ComponentSweeper, At: at, Interval: manager.SweepInterval, OK: err == nil}
+		if err != nil {
+			beat.Code = string(contract.CodeInternalError)
+		}
+		statusService.Beat(beat)
+		logRules(logger, status.ComponentSweeper, rules)
+	}
 	return &components{
-		Identity: identityService, Governance: governanceService, Membership: memberService,
-		Messaging: messageService, Roster: rosterService, Manager: managerService, Status: statusService, Logger: logger,
+		Identity: identityService, Membership: memberService,
+		Messaging: messageService, Manager: managerService, Status: statusService, Logger: logger,
 		Authenticator: identityService.Issuer(), SessionGate: memberService, Notifier: notifier, Sweeper: sweeper,
 		Ops: slices.Concat(identityService.Ops(), governanceService.Ops(), memberService.Ops(),
 			messageService.Ops(), rosterService.Ops(), managerService.Ops(), statusService.Ops(),
@@ -94,29 +108,3 @@ func wire(store *storage.Store, clock platform.Clock, origin, hat string, logger
 func wireIdentity(store *storage.Store, clock platform.Clock, agents identity.Agents) *identity.Service {
 	return identity.New(store.Owner("identity"), clock, identity.Deps{Agents: agents})
 }
-
-var (
-	_ Authenticator            = (*identity.Issuer)(nil)
-	_ SessionGate              = (*membership.Service)(nil)
-	_ membership.Credentials   = (*identity.Service)(nil)
-	_ membership.Policies      = (*governance.Service)(nil)
-	_ membership.Holds         = (*messaging.Service)(nil)
-	_ membership.LeadHook      = (*manager.Service)(nil)
-	_ membership.Notifications = (*status.Service)(nil)
-	_ identity.Agents          = (*membership.Service)(nil)
-	_ governance.Intents       = (*membership.Service)(nil)
-	_ messaging.Members        = (*membership.Service)(nil)
-	_ messaging.Policy         = (*governance.Service)(nil)
-	_ messaging.Eligibility    = (*roster.Service)(nil)
-	_ messaging.StallHook      = (*manager.Service)(nil)
-	_ roster.Sessions          = (*membership.Service)(nil)
-	_ roster.Roles             = (*governance.Service)(nil)
-	_ roster.Load              = (*messaging.Service)(nil)
-	_ roster.Readiness         = (*status.Service)(nil)
-	_ manager.Publisher        = (*messaging.Service)(nil)
-	_ manager.Leads            = (*membership.Service)(nil)
-	_ manager.RuleSource       = (*membership.Service)(nil)
-	_ manager.RuleSource       = (*messaging.Service)(nil)
-	_ manager.Broadcaster      = (*messaging.Notifier)(nil)
-	_ requestNotifier          = (*messaging.Notifier)(nil)
-)
