@@ -16,10 +16,6 @@ on:
         description: Apply verified changes after inspecting the preview
         type: boolean
         default: false
-      takeover:
-        description: Explicitly reconsider completed classification; holds remain absolute
-        type: boolean
-        default: false
 
 permissions: {}
 
@@ -34,7 +30,7 @@ jobs:
       mode: ${{ inputs.mode || 'catchup' }}
       issue: ${{ fromJSON(inputs.issue || '0') }}
       apply_changes: ${{ inputs.apply_changes || false }}
-      takeover: ${{ inputs.takeover || false }}
+      takeover: false
       anthropic_organization_id: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
       anthropic_federation_rule_id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
       anthropic_service_account_id: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
