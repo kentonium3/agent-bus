@@ -491,7 +491,8 @@ project, and the session when the caller is a session.
 
 **`governance.status`** (project member or operator read). Returns the
 published revision, the project digest and each session's project
-acknowledgement standing. `scope` names the origin and project.
+acknowledgement standing. Sessions are ordered by role, then session id.
+`scope` names the origin and project.
 
 **`program.configure`** (keyed, operator). Creates or replaces a program
 with its member projects and directives. The digest covers the program id,

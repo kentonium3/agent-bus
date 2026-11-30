@@ -110,8 +110,10 @@ func TestEffectiveStanding(t *testing.T) {
 func TestProjectStanding(t *testing.T) {
 	s, store := sessionStore(t)
 	deadline := exampleTime.Add(time.Minute)
-	later := seedSession(t, s, store, 2, "gone", "lead", deadline)
-	earlier := seedSession(t, s, store, 1, "idle", "worker", deadline)
+	lead := seedSession(t, s, store, 8, "gone", "lead", deadline)
+	reviewer := seedSession(t, s, store, 6, "idle", "reviewer", deadline)
+	laterWorker := seedSession(t, s, store, 2, "idle", "worker", deadline)
+	earlierWorker := seedSession(t, s, store, 1, "idle", "worker", deadline)
 	seedSession(t, s, store, 3, "left", "worker", deadline)
 	seedSession(t, s, store, 4, "retired", "worker", deadline)
 	outsider := seedSession(t, s, store, 5, "idle", "worker", deadline)
@@ -121,12 +123,17 @@ func TestProjectStanding(t *testing.T) {
 		if err := s.saveSession(tx, &r); err != nil {
 			return err
 		}
-		_, err := s.putAcknowledgement(tx, later, projectScope, exampleJoinHash, exampleTime)
+		_, err := s.putAcknowledgement(tx, lead, projectScope, exampleJoinHash, exampleTime)
 		return err
 	})
 	mustView(t, store, func(tx *storage.Tx) error {
 		standing, err := s.ProjectStanding(tx, exampleProject)
-		want := []ProjectStanding{{Session: earlier, Standing: "none"}, {Session: later, Standing: "current"}}
+		want := []ProjectStanding{
+			{Session: lead, Standing: "current"},
+			{Session: reviewer, Standing: "none"},
+			{Session: earlierWorker, Standing: "none"},
+			{Session: laterWorker, Standing: "none"},
+		}
 		if err != nil || !reflect.DeepEqual(standing, want) {
 			t.Fatalf("project standing = %#v, %v, want %#v", standing, err, want)
 		}

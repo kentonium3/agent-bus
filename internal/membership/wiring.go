@@ -59,7 +59,9 @@ func (s *Service) ProjectStanding(tx *storage.Tx, project string) ([]ProjectStan
 	if err != nil {
 		return nil, err
 	}
-	slices.SortFunc(sessions, func(a, b sessionRecord) int { return cmp.Compare(a.ID, b.ID) })
+	slices.SortFunc(sessions, func(a, b sessionRecord) int {
+		return cmp.Or(cmp.Compare(a.Role, b.Role), cmp.Compare(a.ID, b.ID))
+	})
 	standing := make([]ProjectStanding, 0, len(sessions))
 	for _, session := range sessions {
 		state, _, _, err := s.Standing(tx, session.ID, projectScope)
