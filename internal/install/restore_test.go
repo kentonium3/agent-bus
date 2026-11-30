@@ -269,6 +269,31 @@ func resetFixtureOperator(st *storage.Store, input ResetInput) (ResetResult, err
 
 func TestRestorePublication(t *testing.T) {
 	f := newRestoreFixture(t)
+	state := t.TempDir()
+	t.Setenv("XDG_STATE_HOME", state)
+	attempts := filepath.Join(state, "agent-bus", "attempts")
+	maintenanceOK(t, platform.CreateOwnerOnlyDir(filepath.Dir(attempts)))
+	maintenanceOK(t, platform.CreateOwnerOnlyDir(attempts))
+	record := func(ref, op, origin string) string {
+		return fmt.Sprintf(`{"attempt":%q,"operation":%q,"scope":{"origin":%q}}`, ref, op, origin)
+	}
+	files := map[string]string{
+		"issuance.json": record("issuance", "identity.issue", f.manifest.Origin),
+		"workone.json":  record("workone", "work.begin", f.manifest.Origin),
+		"foreign.json":  record("foreign", "identity.issue", "https://other.example.test"),
+		"invalid.json":  `{"attempt":"invalid","operation":"identity.issue"`,
+		"mismatch.json": record("workone", "identity.issue", f.manifest.Origin),
+	}
+	for name, raw := range files {
+		maintenanceOK(t, platform.WriteAtomic(filepath.Join(attempts, name), []byte(raw), 0600))
+	}
+	if runtime.GOOS != "windows" {
+		files["readable.json"] = record("readable", "identity.issue", f.manifest.Origin)
+		path := filepath.Join(attempts, "readable.json")
+		maintenanceOK(t, os.WriteFile(path, []byte(files["readable.json"]), 0644))
+		maintenanceOK(t, os.Chmod(path, 0644))
+		maintenanceOK(t, os.Symlink("workone.json", filepath.Join(attempts, "symlink.json")))
+	}
 	old := snapshot(t, f.live())
 	priorBearer := snapshot(t, filepath.Join(f.root, operatorBearer)).data
 	var restored ResetResult
@@ -326,6 +351,24 @@ func TestRestorePublication(t *testing.T) {
 		t.Fatal("new bearer was not published")
 	}
 	requireNoMaintenanceTemps(t, f.root)
+	if _, err := os.Lstat(filepath.Join(attempts, "issuance.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("restored bus's issuance attempt remains")
+	}
+	delete(files, "issuance.json")
+	for name, want := range files {
+		raw, err := os.ReadFile(filepath.Join(attempts, name))
+		maintenanceOK(t, err)
+		if string(raw) != want {
+			t.Errorf("unrelated or unreadable attempt changed: %s", name)
+		}
+	}
+	if runtime.GOOS != "windows" {
+		target, err := os.Readlink(filepath.Join(attempts, "symlink.json"))
+		maintenanceOK(t, err)
+		if target != "workone.json" {
+			t.Fatal("attempt symlink changed")
+		}
+	}
 
 	// The published operator record is the durable marker. Use the real issuer
 	// and identity.issue handler with the bearer as read from the published file.

@@ -5,9 +5,11 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -192,12 +194,71 @@ func restore(root, name, confirm string, families []storage.Family, reset func(*
 	if err := publishRestore(live, candidate, resetHash, next, resetResult.OperatorSecret); err != nil {
 		return contract.Result{}, err
 	}
+	discardIssuanceAttempts(ep.Origin)
 	return contract.Result{Code: contract.CodeOK, Data: map[string]any{
 		"root": platform.ToContractPath(root), "snapshot": name, "backup": backup,
 		"credentials_revoked": resetResult.Credentials, "registration_keys_revoked": resetResult.RegistrationKeys,
 		"sessions_retired": resetResult.Sessions, "work_stalled": resetResult.StalledWork,
 		"alerts": resetResult.Alerts, "operator_bearer_file": operatorBearer,
 	}}, nil
+}
+
+var issuanceAttemptRef = pattern(`^[a-z0-9]{6,16}$`).Pattern
+
+// CLI attempts are stored per user. Match the endpoint origin recorded by the
+// CLI so restoring one bus leaves other buses' attempts alone.
+func discardIssuanceAttempts(origin string) {
+	state := os.Getenv("XDG_STATE_HOME")
+	if state == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return
+		}
+		state = filepath.Join(home, ".local", "state")
+	}
+	state = filepath.Join(state, "agent-bus")
+	if platform.CheckOwnerOnly(state) != nil {
+		return
+	}
+	path := filepath.Join(state, "attempts")
+	if _, err := os.Lstat(path); err != nil {
+		return
+	}
+	dir, err := platform.OpenPublicationDir(path)
+	if err != nil {
+		return
+	}
+	defer dir.Close()
+	entries, err := fs.ReadDir(dir.FS(), ".")
+	if err != nil {
+		return
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		ref, ok := strings.CutSuffix(name, ".json")
+		if !ok || !issuanceAttemptRef.MatchString(ref) || !entry.Type().IsRegular() {
+			continue
+		}
+		file, err := dir.OpenOwnerFile(name)
+		if err != nil {
+			continue
+		}
+		raw, err := io.ReadAll(file)
+		file.Close()
+		var attempt struct {
+			Ref       string `json:"attempt"`
+			Operation string `json:"operation"`
+			Scope     struct {
+				Origin string `json:"origin"`
+			} `json:"scope"`
+		}
+		// Cleanup is best effort once both live files have been published.
+		if err == nil && jsonv2.Unmarshal(raw, &attempt) == nil && attempt.Ref == ref &&
+			attempt.Operation == "identity.issue" && attempt.Scope.Origin == origin {
+			_ = dir.Remove(attempt.Ref + ".json")
+		}
+	}
+	_ = dir.Sync()
 }
 
 func verifySnapshot(st *storage.Store, m migrate.Manifest) error {
