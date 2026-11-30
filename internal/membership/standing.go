@@ -82,12 +82,14 @@ func (s *Service) MarkStale(tx *storage.Tx, project, scope string, digests map[s
 		if err != nil {
 			return nil, err
 		}
-		if !ok || ack.State == "stale" || ack.Digest == digest {
+		if !ok || ack.Digest == digest {
 			continue
 		}
-		ack.State = "stale"
-		if err := s.saveAcknowledgement(tx, &ack); err != nil {
-			return nil, err
+		if ack.State != "stale" {
+			ack.State = "stale"
+			if err := s.saveAcknowledgement(tx, &ack); err != nil {
+				return nil, err
+			}
 		}
 		changed = append(changed, r.ID)
 	}

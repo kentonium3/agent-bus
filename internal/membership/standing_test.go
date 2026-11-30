@@ -22,16 +22,29 @@ func TestMarkStaleAndAcknowledge(t *testing.T) {
 				return err
 			}
 		}
-		for _, want := range [][]string{{worker}, {}} {
-			changed, err := s.MarkStale(tx, exampleProject, projectScope, map[string]string{"lead": exampleOtherHash, "worker": exampleJoinHash}, exampleTime)
-			if err != nil {
-				return err
-			}
-			if !reflect.DeepEqual(changed, want) {
-				t.Fatalf("changed %v, want %v", changed, want)
-			}
+		changed, err := s.MarkStale(tx, exampleProject, projectScope, map[string]string{"lead": exampleOtherHash, "worker": exampleJoinHash}, exampleTime)
+		if err != nil {
+			return err
+		}
+		if !reflect.DeepEqual(changed, []string{worker}) {
+			t.Fatalf("first republication affected %v, want only %s", changed, worker)
 		}
 		return nil
+	})
+	mustUpdate(t, store, exampleTime.Add(time.Second), func(tx *storage.Tx) error {
+		before, _, err := s.loadAcknowledgement(tx, worker, projectScope)
+		if err != nil {
+			return err
+		}
+		changed, err := s.MarkStale(tx, exampleProject, projectScope, map[string]string{"worker": "0000000000000000000000000000000000000000000000000000000000000017"}, exampleTime.Add(time.Second))
+		if err != nil {
+			return err
+		}
+		after, _, err := s.loadAcknowledgement(tx, worker, projectScope)
+		if err == nil && (!reflect.DeepEqual(changed, []string{worker}) || !reflect.DeepEqual(after, before)) {
+			t.Fatalf("second republication affected %v and wrote acknowledgement %v", changed, !reflect.DeepEqual(after, before))
+		}
+		return err
 	})
 	p := op.Principal{Kind: op.Session, SessionID: worker}
 	body := map[string]any{"schema_version": 1, "digest": exampleOtherHash}
