@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:local.snapshot-manifest:1",
+  "title": "Snapshot manifest",
+  "type": "object",
+  "properties": {
+    "format_version": {"type": "integer"},
+    "generation": {"type": "integer", "minimum": 0},
+    "last_sequence": {"type": "integer", "minimum": 0},
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "taken_at": {"$ref": "urn:agent-bus:contract:common:1#/$defs/time", "format": "date-time"},
+    "hat": {"type": "string"},
+    "origin": {"type": "string"}
+  },
+  "required": ["format_version", "generation", "last_sequence", "sha256", "taken_at", "hat", "origin"],
+  "additionalProperties": false
+}
