@@ -1,0 +1,49 @@
+{
+  "accept_commit": "f6264b4ca5787cbab86db4ec13ed691ace754d23",
+  "acceptance_history": [
+    {
+      "accept_commit": "f6264b4ca5787cbab86db4ec13ed691ace754d23",
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-11-30T23:24:33.961176+00:00",
+      "accepted_by": "kgale",
+      "accepted_from_commit": "22c053a479ea65e23ae53d790faec0193ee95844",
+      "path_conventions_waived": {
+        "reason": "Go repo layout (internal/, cmd/) does not match the default src/ tests/ path conventions; known spec-kitty#2330"
+      }
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-11-30T23:24:33.961176+00:00",
+  "accepted_by": "kgale",
+  "accepted_from_commit": "22c053a479ea65e23ae53d790faec0193ee95844",
+  "contracts": "none",
+  "contracts_rationale": "The contract changes are to the existing slice-1 contract package (store schema, surfaces text, vectors, freeze row) and are delivered by WP01/WP02, not a mission contracts/ directory.",
+  "create_return_branch": "fix/approval-scope",
+  "created_at": "2026-11-30T21:29:53.438450+00:00",
+  "flattened": false,
+  "friendly_name": "Scoped join approvals and approval re-evaluation",
+  "mid8": "01M8Q5TG",
+  "mission_base_sha": "9637d8694f5e0d91db7c57b1a24dbe9f50fe64d0",
+  "mission_branch": "kitty/mission-approval-scope-01M8Q5TG",
+  "mission_id": "01M8Q5TGGHEFJBMHKKXEHQ5R2X",
+  "mission_number": 6,
+  "mission_slug": "approval-scope-01M8Q5TG",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "An operator approval is bound only to a join intent, so after a lost slot race and a different offer it can authorize a project or role the operator never approved (R2-1, security). And when a republished policy newly requires approval for an intent already awaiting acknowledgement, the join is stranded or skips approval (R1-22). This mission scopes approvals to project and role with legacy compatibility, replaces them atomically, and re-evaluates approval on re-presentation (agent-bus #31).",
+  "purpose_tldr": "Make an operator's join approval hold only for the project and role it was granted for, and re-check approval when a changed policy newly requires it.",
+  "slug": "approval-scope-01M8Q5TG",
+  "status_phase": "1",
+  "target_branch": "fix/approval-scope",
+  "topology": "single_branch",
+  "topology_decision": {
+    "code_lane_count": 2,
+    "from": "single_branch",
+    "rule": "wp_count_le_2",
+    "target_protected": false,
+    "to": "single_branch",
+    "wp_count": 2
+  },
+  "topology_settled": true,
+  "topology_source": "default"
+}

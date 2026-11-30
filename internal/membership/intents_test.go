@@ -150,7 +150,7 @@ func TestConversationOfIntent(t *testing.T) {
 	}
 }
 
-func TestApproveIntent(t *testing.T) {
+func TestApproveIntentReplacesPointer(t *testing.T) {
 	s, store, p := joinStore(t)
 	r, _ := mustJoin(t, s, store, p, 1, joinRequest("lead"))
 	var view core.IntentView
@@ -159,17 +159,16 @@ func TestApproveIntent(t *testing.T) {
 		view, err = s.ApproveIntent(tx, exampleProject, r.Intent.ID, exampleID('p', 1))
 		return err
 	})
-	before := generation(t, store)
 	mustUpdate(t, store, exampleTime.Add(3*time.Second), func(tx *storage.Tx) error {
-		stored := readIntent(t, s, tx, r.Intent.ID)
 		again, err := s.ApproveIntent(tx, exampleProject, r.Intent.ID, exampleID('p', 2))
-		if err != nil || !reflect.DeepEqual(again, view) || !reflect.DeepEqual(stored.view(), view) || stored.State != intentAck ||
+		stored := readIntent(t, s, tx, r.Intent.ID)
+		if err != nil || !reflect.DeepEqual(again, view) || stored.State != intentAck ||
 			stored.PresentedDigest == nil || *stored.PresentedDigest != exampleJoinHash ||
-			stored.Approval == nil || *stored.Approval != exampleID('p', 1) {
-			t.Fatalf("approved intent: %#v, %#v, %v", stored, again, err)
+			stored.Approval == nil || *stored.Approval != exampleID('p', 2) {
+			t.Fatalf("replacement intent: %#v, %#v, %v", stored, again, err)
 		}
 		read, ok, err := s.Intent(tx, exampleProject, stored.ID)
-		if err != nil || !ok || !reflect.DeepEqual(read, view) {
+		if err != nil || !ok || read.ApprovalReference() != *stored.Approval || !reflect.DeepEqual(read.WithApprovalReference(""), view) {
 			t.Fatalf("read intent: %#v, %t, %v", read, ok, err)
 		}
 		_, ok, err = s.Intent(tx, "other-project", stored.ID)
@@ -178,9 +177,6 @@ func TestApproveIntent(t *testing.T) {
 		}
 		return nil
 	})
-	if generation(t, store) != before {
-		t.Fatal("idempotent approval or intent lookup wrote to the store")
-	}
 }
 
 func TestIntentPendingTransitions(t *testing.T) {

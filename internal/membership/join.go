@@ -287,14 +287,33 @@ func (s *Service) joinRoleOpen(tx *storage.Tx, body joinBody) (bool, error) {
 }
 
 func (s *Service) pendingJoinResult(c *op.Call, r intentRecord) (contract.Result, error) {
-	if r.State != intentAck {
+	if r.State != intentApproval && r.State != intentAck {
 		return joinResult(c, r, nil, nil), nil
 	}
 	policy, err := s.intentPolicy(c.Tx, r)
 	if err != nil {
 		return contract.Result{}, err
 	}
-	if r.PresentedDigest == nil || policy.Digest != *r.PresentedDigest {
+	if r.State == intentApproval {
+		if policy.Role.NeedsApproval || r.Session != nil || !r.workspaceMapped() {
+			r.Choices = approvalChoices(r)
+			return joinResult(c, r, nil, nil), nil
+		}
+	} else if r.workspaceMapped() {
+		// Recheck the grant even when the digest is unchanged.
+		_, needsApproval, err := s.requiredApproval(c.Tx, r, policy)
+		if err != nil {
+			return contract.Result{}, err
+		}
+		if needsApproval {
+			r.waitForApproval()
+			if err := s.saveIntent(c.Tx, &r); err != nil {
+				return contract.Result{}, err
+			}
+			return joinResult(c, r, nil, nil), nil
+		}
+	}
+	if r.State == intentApproval || r.PresentedDigest == nil || policy.Digest != *r.PresentedDigest {
 		if err := r.present(policy); err != nil {
 			return contract.Result{}, err
 		}
@@ -448,7 +467,7 @@ func (s *Service) prepareScopedIntent(tx *storage.Tx, r *intentRecord, policy co
 			}
 			if ok && mapping != "" {
 				r.Workspace.MappingID = &mapping
-				return r.afterWorkspace(policy)
+				return s.afterWorkspace(tx, r, policy)
 			}
 		}
 	}
@@ -456,9 +475,17 @@ func (s *Service) prepareScopedIntent(tx *storage.Tx, r *intentRecord, policy co
 	return nil
 }
 
-func (r *intentRecord) afterWorkspace(policy core.PolicyView) error {
-	if policy.Role.NeedsApproval && r.Approval == nil {
-		r.State, r.Choices = intentApproval, approvalChoices(*r)
+func (r intentRecord) workspaceMapped() bool {
+	return r.Workspace != nil && r.Workspace.MappingID != nil
+}
+
+func (s *Service) afterWorkspace(tx *storage.Tx, r *intentRecord, policy core.PolicyView) error {
+	_, needsApproval, err := s.requiredApproval(tx, *r, policy)
+	if err != nil {
+		return err
+	}
+	if needsApproval {
+		r.waitForApproval()
 		return nil
 	}
 	return r.present(policy)

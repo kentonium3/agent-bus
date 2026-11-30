@@ -190,7 +190,37 @@ func (s *Service) Intent(tx *storage.Tx, project, intentID string) (core.IntentV
 	if err != nil || !ok || !r.inProject(project) {
 		return core.IntentView{}, false, err
 	}
-	return r.view(), true, nil
+	return r.approvalView(), true, nil
+}
+
+func (r intentRecord) approvalView() core.IntentView {
+	view := r.view()
+	if r.Approval != nil && r.Session == nil {
+		return view.WithApprovalReference(*r.Approval)
+	}
+	return view
+}
+
+// requiredApproval returns the verified grant for a fresh, approval-required join.
+func (s *Service) requiredApproval(tx *storage.Tx, r intentRecord, policy core.PolicyView) (string, bool, error) {
+	if r.Session != nil || !policy.Role.NeedsApproval {
+		return "", false, nil
+	}
+	if r.Approval == nil {
+		return "", true, nil
+	}
+	approval, ok, err := s.deps.Policies.Approval(tx, r.ID)
+	if err != nil {
+		return "", false, err
+	}
+	if ok && r.approvalView().MatchesApproval(approval) {
+		return approval.ID, false, nil
+	}
+	return "", true, nil
+}
+
+func (r *intentRecord) waitForApproval() {
+	r.State, r.PresentedDigest, r.Choices = intentApproval, nil, approvalChoices(*r)
 }
 
 func (s *Service) ApproveIntent(tx *storage.Tx, project, intentID, approvalID string) (core.IntentView, error) {
@@ -201,10 +231,7 @@ func (s *Service) ApproveIntent(tx *storage.Tx, project, intentID, approvalID st
 	if !ok || !r.inProject(project) {
 		return core.IntentView{}, contract.Refuse(contract.CodeNotFound)
 	}
-	if r.State == intentAck && r.Approval != nil {
-		return r.view(), nil
-	}
-	if r.State != intentApproval {
+	if r.Session != nil || (r.State != intentApproval && (r.State != intentAck || !r.workspaceMapped())) {
 		return core.IntentView{}, contract.Refuse(contract.CodeStateConflict)
 	}
 	policy, err := s.intentPolicy(tx, r)
@@ -270,7 +297,7 @@ func (s *Service) ApproveWorkspace(tx *storage.Tx, intentID, mappingID string, _
 		return core.IntentView{}, err
 	}
 	r.Workspace.MappingID = &mappingID
-	if err := r.afterWorkspace(policy); err != nil {
+	if err := s.afterWorkspace(tx, &r, policy); err != nil {
 		return core.IntentView{}, err
 	}
 	if err := s.saveIntent(tx, &r); err != nil {

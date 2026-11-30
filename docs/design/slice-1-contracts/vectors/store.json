@@ -4454,6 +4454,486 @@
       ],
       "ci": true,
       "setup": "root"
+    },
+    {
+      "id": "st-approval-scope-reopen",
+      "title": "Strict reopen accepts mixed approval forms and refuses each half-scoped intent form",
+      "cites": [
+        "D36",
+        "approval-scope-01M8Q5TG FR-001",
+        "approval-scope-01M8Q5TG FR-005",
+        "approval-scope-01M8Q5TG FR-006"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "store_write": {
+            "bucket": "governance",
+            "family": "approvals",
+            "key": [
+              "p-00000000000000000000000001"
+            ],
+            "record": {
+              "schema_version": 1,
+              "id": "p-00000000000000000000000001",
+              "revision": 1,
+              "generation": 1,
+              "created_at": "2000-01-01T00:00:00.000Z",
+              "updated_at": "2000-01-01T00:00:00.000Z",
+              "last_change": {
+                "by": "command",
+                "name": "project.configure",
+                "actor": "c-example0000000000000000001"
+              },
+              "kind": "intent",
+              "bound_to": "j-00000000000000000000000001",
+              "approved_by": "c-example0000000000000000001",
+              "approved_at": "2000-01-01T00:00:00.000Z",
+              "state": "approved"
+            }
+          }
+        },
+        {
+          "store_write": {
+            "bucket": "governance",
+            "family": "approvals",
+            "key": [
+              "p-00000000000000000000000002"
+            ],
+            "record": {
+              "schema_version": 1,
+              "id": "p-00000000000000000000000002",
+              "revision": 1,
+              "generation": 1,
+              "created_at": "2000-01-01T00:00:00.000Z",
+              "updated_at": "2000-01-01T00:00:00.000Z",
+              "last_change": {
+                "by": "command",
+                "name": "project.configure",
+                "actor": "c-example0000000000000000001"
+              },
+              "kind": "intent",
+              "bound_to": "j-00000000000000000000000002",
+              "approved_by": "c-example0000000000000000001",
+              "approved_at": "2000-01-01T00:00:00.000Z",
+              "state": "consumed"
+            }
+          }
+        },
+        {
+          "store_write": {
+            "bucket": "governance",
+            "family": "approvals",
+            "key": [
+              "p-00000000000000000000000003"
+            ],
+            "record": {
+              "schema_version": 1,
+              "id": "p-00000000000000000000000003",
+              "revision": 1,
+              "generation": 1,
+              "created_at": "2000-01-01T00:00:00.000Z",
+              "updated_at": "2000-01-01T00:00:00.000Z",
+              "last_change": {
+                "by": "command",
+                "name": "project.configure",
+                "actor": "c-example0000000000000000001"
+              },
+              "kind": "intent",
+              "bound_to": "j-00000000000000000000000003",
+              "approved_by": "c-example0000000000000000001",
+              "approved_at": "2000-01-01T00:00:00.000Z",
+              "state": "approved",
+              "project": "example-project",
+              "role": "lead"
+            }
+          }
+        },
+        {
+          "store_write": {
+            "bucket": "governance",
+            "family": "approvals",
+            "key": [
+              "p-00000000000000000000000004"
+            ],
+            "record": {
+              "schema_version": 1,
+              "id": "p-00000000000000000000000004",
+              "revision": 1,
+              "generation": 1,
+              "created_at": "2000-01-01T00:00:00.000Z",
+              "updated_at": "2000-01-01T00:00:00.000Z",
+              "last_change": {
+                "by": "command",
+                "name": "project.configure",
+                "actor": "c-example0000000000000000001"
+              },
+              "kind": "intent",
+              "bound_to": "j-00000000000000000000000004",
+              "approved_by": "c-example0000000000000000001",
+              "approved_at": "2000-01-01T00:00:00.000Z",
+              "state": "consumed",
+              "project": "example-project",
+              "role": "reviewer"
+            }
+          }
+        },
+        {
+          "store_write": {
+            "bucket": "governance",
+            "family": "approvals",
+            "key": [
+              "p-00000000000000000000000005"
+            ],
+            "record": {
+              "schema_version": 1,
+              "id": "p-00000000000000000000000005",
+              "revision": 1,
+              "generation": 1,
+              "created_at": "2000-01-01T00:00:00.000Z",
+              "updated_at": "2000-01-01T00:00:00.000Z",
+              "last_change": {
+                "by": "command",
+                "name": "session.join",
+                "actor": "c-example0000000000000000001"
+              },
+              "kind": "workspace_mapping",
+              "bound_to": "j-00000000000000000000000003",
+              "approved_by": "first_use",
+              "approved_at": "2000-01-01T00:00:00.000Z",
+              "state": "approved",
+              "base": "c-example0000000000000000002",
+              "project": "example-project",
+              "workspace_ref": "example-workspace-worker"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "server_start",
+            "args": {}
+          }
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "store": {
+            "bucket": "governance",
+            "family": "approvals",
+            "where": {
+              "/id": "p-00000000000000000000000001"
+            },
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.governance.approvals:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "p-00000000000000000000000001",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "project.configure",
+                    "actor": "c-example0000000000000000001"
+                  },
+                  "kind": "intent",
+                  "bound_to": "j-00000000000000000000000001",
+                  "approved_by": "c-example0000000000000000001",
+                  "approved_at": "2000-01-01T00:00:00.000Z",
+                  "state": "approved"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "store": {
+            "bucket": "governance",
+            "family": "approvals",
+            "where": {
+              "/id": "p-00000000000000000000000002"
+            },
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.governance.approvals:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "p-00000000000000000000000002",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "project.configure",
+                    "actor": "c-example0000000000000000001"
+                  },
+                  "kind": "intent",
+                  "bound_to": "j-00000000000000000000000002",
+                  "approved_by": "c-example0000000000000000001",
+                  "approved_at": "2000-01-01T00:00:00.000Z",
+                  "state": "consumed"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "store": {
+            "bucket": "governance",
+            "family": "approvals",
+            "where": {
+              "/id": "p-00000000000000000000000003"
+            },
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.governance.approvals:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "p-00000000000000000000000003",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "project.configure",
+                    "actor": "c-example0000000000000000001"
+                  },
+                  "kind": "intent",
+                  "bound_to": "j-00000000000000000000000003",
+                  "approved_by": "c-example0000000000000000001",
+                  "approved_at": "2000-01-01T00:00:00.000Z",
+                  "state": "approved",
+                  "project": "example-project",
+                  "role": "lead"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "store": {
+            "bucket": "governance",
+            "family": "approvals",
+            "where": {
+              "/id": "p-00000000000000000000000004"
+            },
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.governance.approvals:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "p-00000000000000000000000004",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "project.configure",
+                    "actor": "c-example0000000000000000001"
+                  },
+                  "kind": "intent",
+                  "bound_to": "j-00000000000000000000000004",
+                  "approved_by": "c-example0000000000000000001",
+                  "approved_at": "2000-01-01T00:00:00.000Z",
+                  "state": "consumed",
+                  "project": "example-project",
+                  "role": "reviewer"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "store": {
+            "bucket": "governance",
+            "family": "approvals",
+            "where": {
+              "/id": "p-00000000000000000000000005"
+            },
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.governance.approvals:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "p-00000000000000000000000005",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "session.join",
+                    "actor": "c-example0000000000000000001"
+                  },
+                  "kind": "workspace_mapping",
+                  "bound_to": "j-00000000000000000000000003",
+                  "approved_by": "first_use",
+                  "approved_at": "2000-01-01T00:00:00.000Z",
+                  "state": "approved",
+                  "base": "c-example0000000000000000002",
+                  "project": "example-project",
+                  "workspace_ref": "example-workspace-worker"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "store_write": {
+            "bucket": "governance",
+            "family": "approvals",
+            "key": [
+              "p-00000000000000000000000003"
+            ],
+            "record": {
+              "schema_version": 1,
+              "id": "p-00000000000000000000000003",
+              "revision": 1,
+              "generation": 1,
+              "created_at": "2000-01-01T00:00:00.000Z",
+              "updated_at": "2000-01-01T00:00:00.000Z",
+              "last_change": {
+                "by": "command",
+                "name": "project.configure",
+                "actor": "c-example0000000000000000001"
+              },
+              "kind": "intent",
+              "bound_to": "j-00000000000000000000000003",
+              "approved_by": "c-example0000000000000000001",
+              "approved_at": "2000-01-01T00:00:00.000Z",
+              "state": "approved",
+              "project": "example-project"
+            },
+            "schema_valid": false
+          },
+          "note": "Overwrite the same approved row with just its project scope member."
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "controller",
+              "run",
+              "--root",
+              "/example/path",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "root"
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.controller.run.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.run",
+              "status": "refused",
+              "code": "record_corrupt",
+              "message": "A stored record failed validation at its own version.",
+              "data": {
+                "bucket": "governance",
+                "family": "approvals"
+              },
+              "next_step": {
+                "text": "Stop writing; inspect, then restore the record from backup.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "note": "Strict reopen refuses the project-only approval."
+        },
+        {
+          "store_write": {
+            "bucket": "governance",
+            "family": "approvals",
+            "key": [
+              "p-00000000000000000000000003"
+            ],
+            "record": {
+              "schema_version": 1,
+              "id": "p-00000000000000000000000003",
+              "revision": 1,
+              "generation": 1,
+              "created_at": "2000-01-01T00:00:00.000Z",
+              "updated_at": "2000-01-01T00:00:00.000Z",
+              "last_change": {
+                "by": "command",
+                "name": "project.configure",
+                "actor": "c-example0000000000000000001"
+              },
+              "kind": "intent",
+              "bound_to": "j-00000000000000000000000003",
+              "approved_by": "c-example0000000000000000001",
+              "approved_at": "2000-01-01T00:00:00.000Z",
+              "state": "approved",
+              "role": "lead"
+            },
+            "schema_valid": false
+          },
+          "note": "Overwrite the same approved row with just its role scope member."
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "controller",
+              "run",
+              "--root",
+              "/example/path",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "root"
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.controller.run.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.run",
+              "status": "refused",
+              "code": "record_corrupt",
+              "message": "A stored record failed validation at its own version.",
+              "data": {
+                "bucket": "governance",
+                "family": "approvals"
+              },
+              "next_step": {
+                "text": "Stop writing; inspect, then restore the record from backup.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ],
+      "ci": true
     }
   ]
 }

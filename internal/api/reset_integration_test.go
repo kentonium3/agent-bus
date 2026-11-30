@@ -144,7 +144,7 @@ func (f *restoreHTTP) join(reg, name, project, role, digest string) string {
 	var joined struct{ Intent struct{ ID string } }
 	f.post("session/join", base, restoreJoinBody(project, role, name, session), &joined)
 	if role == "lead" {
-		f.post("project/configure", f.operator, restoreFields{"action": "approve_intent", "project": project, "intent": joined.Intent.ID}, nil)
+		f.post("project/configure", f.operator, restoreFields{"action": "approve_intent", "project": project, "intent": joined.Intent.ID, "role": role}, nil)
 	}
 	var ack struct{ Session struct{ ID string } }
 	f.post("governance/acknowledge", base, restoreFields{"intent": joined.Intent.ID, "digest": digest}, &ack)

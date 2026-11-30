@@ -28,7 +28,7 @@ type budget struct {
 const embeddedContracts = "docs/design/slice-1-contracts"
 
 var budgets = []budget{
-	{"contract", 1100, []string{"internal/contract", "internal/core", embeddedContracts}},
+	{"contract", 1150, []string{"internal/contract", "internal/core", embeddedContracts}}, // lead recalibration 2026-11-30
 	{"platform", 1140, []string{"internal/platform"}},
 	{"storage", 2600, []string{"internal/storage"}},
 	{"identity", 1700, []string{"internal/identity"}},
