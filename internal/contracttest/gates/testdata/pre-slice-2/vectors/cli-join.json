@@ -1,0 +1,223 @@
+{
+  "schema_version": 1,
+  "suite": "cli-join",
+  "title": "Join from the command line: verbatim menu commands and the launch-id seam",
+  "surface": "cli",
+  "setup": "team_cli",
+  "vectors": [
+    {
+      "id": "cli-join-menu-verbatim",
+      "title": "The displayed join command runs verbatim and returns the policy",
+      "cites": [
+        "D6-L-01",
+        "R-13"
+      ],
+      "steps": [
+        {
+          "label": "menu",
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "session",
+              "join",
+              "--conversation",
+              "example-conv-worker-menu",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000022",
+                  "state": "available",
+                  "scope": null,
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Join example-project as worker",
+                    "command": "agent-bus session join --conversation example-conv-worker-menu --project example-project --role worker --from-intent j-example0000000000000000022",
+                    "approver": "agent"
+                  },
+                  {
+                    "number": 2,
+                    "label": "Wait to be assigned",
+                    "command": null,
+                    "approver": "agent"
+                  }
+                ],
+                "policy": null,
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "bind": {
+              "/data/intent/id": "menu.intent",
+              "/data/choices/0/command": "menu.choice"
+            },
+            "templates": {
+              "/data/choices/0/command": "agent-bus session join --conversation example-conv-worker-menu --project example-project --role worker --from-intent {menu.intent}"
+            }
+          },
+          "note": "Check the echoed command against the template, then execute the captured command verbatim."
+        },
+        {
+          "label": "choice",
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "<choice>",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/0": "argv:menu.choice"
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000086",
+                  "state": "awaiting_acknowledgement",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "worker"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Acknowledge the presented instructions",
+                    "command": "agent-bus governance acknowledge --conversation example-conv-worker-menu --intent j-example0000000000000000086 --digest 0000000000000000000000000000000000000000000000000000000000000010",
+                    "approver": "agent"
+                  }
+                ],
+                "policy": {
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000010",
+                  "policy": {
+                    "schema_version": 1,
+                    "project": "example-project",
+                    "role": {
+                      "role": "worker",
+                      "limit": 3,
+                      "capacity": 2,
+                      "needs_approval": false,
+                      "instructions": "Example worker instructions.",
+                      "grants": [
+                        "send",
+                        "respond",
+                        "work",
+                        "observe",
+                        "wake",
+                        "reconcile"
+                      ]
+                    },
+                    "expiry": {
+                      "session_lease_seconds": 6,
+                      "heartbeat_seconds": 2,
+                      "retirement_seconds": 12,
+                      "observation_interval_seconds": 2,
+                      "handover_lease_seconds": 4,
+                      "join_intent_seconds": 120,
+                      "launch_join_seconds": 4,
+                      "stall_not_begun_seconds": 8
+                    }
+                  }
+                },
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "bind": {
+              "/data/intent/id": "choice.intent"
+            },
+            "vars": {
+              "/data/policy/digest": "worker.digest"
+            },
+            "templates": {
+              "/data/choices/0/command": "agent-bus governance acknowledge --conversation example-conv-worker-menu --intent {choice.intent} --digest {worker.digest}"
+            }
+          },
+          "note": "The expansion is `[\"agent-bus\",\"session\",\"join\",\"--conversation\",\"example-conv-worker-menu\",\"--project\",\"example-project\",\"--role\",\"worker\",\"--from-intent\",\"<menu.intent>\",\"--json\"]`."
+        }
+      ]
+    },
+    {
+      "id": "cli-join-launch-id-unsupported",
+      "title": "A CLI join with a launch id reaches the server refusal",
+      "cites": [
+        "F2",
+        "FR-018"
+      ],
+      "steps": [
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "session",
+              "join",
+              "--conversation",
+              "example-conv-worker-launch",
+              "--launch-id",
+              "l-example0000000000000000099",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "refused",
+              "code": "unsupported",
+              "message": "This build does not support the requested option, platform or provider.",
+              "data": {
+                "pointer": "/launch_id",
+                "supported": []
+              },
+              "next_step": {
+                "text": "Choose a supported value from data.supported.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "note": "The CLI sends `launch_id` without `launch_proof`, so the server's `unsupported` refusal reaches the caller unchanged (exit 2), as required by the CLI contract in surfaces.md (R2-5)."
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,376 @@
+{
+  "schema_version": 1,
+  "suite": "project",
+  "title": "Project configuration and join approval",
+  "surface": "http",
+  "setup": "project",
+  "vectors": [
+    {
+      "id": "prj-create-unchanged",
+      "title": "Creating an existing project is unchanged",
+      "cites": [
+        "CS-STATUS3"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/project/configure",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-auto-0040",
+            "body": {
+              "schema_version": 1,
+              "action": "create",
+              "project": "example-project"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.project.configure.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.project.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "project.configure",
+              "status": "ok",
+              "code": "unchanged",
+              "message": "Already in the requested state; nothing changed.",
+              "data": {
+                "project": {
+                  "id": "example-project",
+                  "enabled": true
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "prj-approve-unknown",
+      "title": "Approving an unknown intent",
+      "cites": [
+        "SM-join"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/project/configure",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-auto-0041",
+            "body": {
+              "schema_version": 1,
+              "action": "approve_intent",
+              "project": "example-project",
+              "intent": "j-example0000000000000000099"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.project.configure.request:1",
+          "expect": {
+            "status": 404,
+            "schema": "urn:agent-bus:contract:op.project.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "project.configure",
+              "status": "refused",
+              "code": "not_found",
+              "message": "The named object does not exist in the scope examined.",
+              "data": null,
+              "next_step": {
+                "text": "List the scope with the matching read command and check the id.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "prj-approve-wrong-state",
+      "title": "Approving an intent that is not awaiting approval",
+      "cites": [
+        "SM-join"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/session/join",
+            "auth": {
+              "bearer": "worker.base_bearer"
+            },
+            "idempotency_key": "example-key-auto-0042",
+            "body": {
+              "schema_version": 1,
+              "conversation_ref": "example-conv-worker",
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000015",
+              "project": "example-project",
+              "role": "worker"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker.session_bearer"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000022",
+                  "state": "awaiting_acknowledgement",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "worker"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Acknowledge the presented instructions",
+                    "command": "agent-bus governance acknowledge --intent j-example --digest example",
+                    "approver": "agent"
+                  }
+                ],
+                "policy": {
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000010",
+                  "policy": {
+                    "schema_version": 1,
+                    "project": "example-project",
+                    "role": {
+                      "role": "worker",
+                      "limit": 3,
+                      "capacity": 2,
+                      "needs_approval": false,
+                      "instructions": "Example worker instructions.",
+                      "grants": [
+                        "send",
+                        "respond",
+                        "work",
+                        "observe",
+                        "wake",
+                        "reconcile"
+                      ]
+                    },
+                    "expiry": {
+                      "session_lease_seconds": 6,
+                      "heartbeat_seconds": 2,
+                      "retirement_seconds": 12,
+                      "observation_interval_seconds": 2,
+                      "handover_lease_seconds": 4,
+                      "join_intent_seconds": 120,
+                      "launch_join_seconds": 4,
+                      "stall_not_begun_seconds": 8
+                    }
+                  }
+                },
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "bind": {
+              "/data/intent/id": "worker.intent"
+            },
+            "vars": {
+              "/data/policy/digest": "worker.digest"
+            },
+            "templates": {
+              "/data/choices/0/command": "agent-bus governance acknowledge --conversation example-conv-worker --intent {worker.intent} --digest {worker.digest}"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/project/configure",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-auto-0043",
+            "body": {
+              "schema_version": 1,
+              "action": "approve_intent",
+              "project": "example-project",
+              "intent": "j-example0000000000000000022"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.project.configure.request:1",
+          "subst": {
+            "/http/body/intent": "worker.intent"
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.project.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "project.configure",
+              "status": "refused",
+              "code": "state_conflict",
+              "message": "The object's current state does not allow this change.",
+              "data": null,
+              "next_step": {
+                "text": "Read the current state, decide, and send a new request.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "prj-forbidden",
+      "title": "Only the operator configures projects",
+      "cites": [
+        "TD-governance"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/project/configure",
+            "auth": {
+              "bearer": "lead.base_bearer"
+            },
+            "idempotency_key": "example-key-auto-0044",
+            "body": {
+              "schema_version": 1,
+              "action": "create",
+              "project": "example-other"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.project.configure.request:1",
+          "expect": {
+            "status": 403,
+            "schema": "urn:agent-bus:contract:op.project.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "project.configure",
+              "status": "refused",
+              "code": "forbidden",
+              "message": "The credential does not allow this action on this resource.",
+              "data": {
+                "capability": "operator"
+              },
+              "next_step": {
+                "text": "Ask the operator or lead for the capability in data.capability.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "prj-key-reuse",
+      "title": "Same key, different project",
+      "cites": [
+        "CS-RK"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/project/configure",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-prj-k",
+            "body": {
+              "schema_version": 1,
+              "action": "create",
+              "project": "example-other"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.project.configure.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.project.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "project.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": {
+                  "id": "example-other",
+                  "enabled": true
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/project/configure",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-prj-k",
+            "body": {
+              "schema_version": 1,
+              "action": "create",
+              "project": "example-third"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.project.configure.request:1",
+          "expect": {
+            "status": 422,
+            "schema": "urn:agent-bus:contract:op.project.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "project.configure",
+              "status": "refused",
+              "code": "retry_key_reused",
+              "message": "This retry key was already used for a different request.",
+              "data": null,
+              "next_step": {
+                "text": "Send the new request with a new retry key.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

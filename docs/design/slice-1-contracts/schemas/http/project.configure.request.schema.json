@@ -46,6 +46,30 @@
         "intent"
       ],
       "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "action": {
+          "const": "approve_workspace"
+        },
+        "project": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+        },
+        "intent": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/intent_id"
+        }
+      },
+      "required": [
+        "schema_version",
+        "action",
+        "project",
+        "intent"
+      ],
+      "additionalProperties": false
     }
   ]
 }

@@ -1,0 +1,180 @@
+{
+  "schema_version": 1,
+  "suite": "store-migrate",
+  "title": "Offline migration of the slice-1 store",
+  "surface": "store",
+  "setup": "root",
+  "vectors": [
+    {
+      "id": "st-migrate-slice1",
+      "title": "A pending delivery and open obligation survive migration from format 1 to 2",
+      "cites": [
+        "FR-021",
+        "R1-3",
+        "N2-5"
+      ],
+      "ci": true,
+      "steps": [
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "harness": {
+            "action": "load_store_fixture",
+            "args": {
+              "fixture": "store-slice1.db",
+              "sha256": "9ee4101802e31d038d9c2ad9c231ce0185419c193a765d9a99e7b60c53838ba3"
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "controller",
+              "migrate",
+              "--root",
+              "/example/path",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "root"
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.controller.migrate.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.migrate",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "root": "/example/path",
+                "from_version": 1,
+                "to_version": 2,
+                "steps": [
+                  {
+                    "from": 1,
+                    "to": 2,
+                    "name": "format-2",
+                    "generation_before": 15,
+                    "generation_after": 16
+                  }
+                ],
+                "snapshot": "/example/path"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/root": "root"
+            },
+            "ignore": [
+              "/data/steps/0/name",
+              "/data/snapshot"
+            ]
+          }
+        },
+        {
+          "harness": {
+            "action": "server_start",
+            "args": {}
+          }
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "store": {
+            "bucket": "messaging",
+            "family": "deliveries",
+            "where": {},
+            "key_parts": [
+              "d-4ujum3g4hw6ytkl9evsy1tz177"
+            ],
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.messaging.deliveries:1",
+                "body": {
+                  "claim": null,
+                  "claim_epoch": 0,
+                  "consumption": "pending",
+                  "created_at": "2026-11-29T23:46:21.718Z",
+                  "effect_key": "84326c258b42731e6628b150256bb32052f3a321a86a7d00054a7d20e6d7f163",
+                  "evidence": [],
+                  "external_effect": null,
+                  "generation": 13,
+                  "handover": "not_handed",
+                  "handover_epoch": 0,
+                  "handover_lease": null,
+                  "id": "d-4ujum3g4hw6ytkl9evsy1tz177",
+                  "last_change": {
+                    "actor": "s-ccqx1wmtzexlp5vjkexvpbfpdw",
+                    "by": "command",
+                    "name": "work.assign"
+                  },
+                  "message": {
+                    "id": "m-otmpcffgpqzkeutc92mktxf684",
+                    "sequence": 1
+                  },
+                  "recipient": "s-so2wy260jt4pbcu5e44dsrgnsi",
+                  "revision": 1,
+                  "schema_version": 1,
+                  "updated_at": "2026-11-29T23:46:21.718Z"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "store": {
+            "bucket": "messaging",
+            "family": "obligations",
+            "where": {},
+            "key_parts": [
+              "m-otmpcffgpqzkeutc92mktxf684",
+              "s-so2wy260jt4pbcu5e44dsrgnsi"
+            ],
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.messaging.obligations:1",
+                "body": {
+                  "assignee": "s-so2wy260jt4pbcu5e44dsrgnsi",
+                  "cancel_requested": false,
+                  "created_at": "2026-11-29T23:46:21.718Z",
+                  "delivery": "d-4ujum3g4hw6ytkl9evsy1tz177",
+                  "generation": 13,
+                  "id": "m-otmpcffgpqzkeutc92mktxf684/s-so2wy260jt4pbcu5e44dsrgnsi",
+                  "last_change": {
+                    "actor": "s-ccqx1wmtzexlp5vjkexvpbfpdw",
+                    "by": "command",
+                    "name": "work.assign"
+                  },
+                  "reply": null,
+                  "request": "m-otmpcffgpqzkeutc92mktxf684",
+                  "requester": "s-ccqx1wmtzexlp5vjkexvpbfpdw",
+                  "revision": 1,
+                  "schema_version": 1,
+                  "state": "open",
+                  "updated_at": "2026-11-29T23:46:21.718Z"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
