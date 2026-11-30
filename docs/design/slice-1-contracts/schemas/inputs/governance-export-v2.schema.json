@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:input.governance-export:2",
+  "title": "Governance source export (input to governance.plan and governance.publish), version 2",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 2
+    },
+    "source": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,63}$"
+        },
+        "revision": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._-]{1,64}$"
+        }
+      },
+      "required": [
+        "name",
+        "revision"
+      ],
+      "additionalProperties": false
+    },
+    "project": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+    },
+    "roles": {
+      "type": "array",
+      "items": {
+        "$ref": "urn:agent-bus:contract:common:1#/$defs/role_entry"
+      },
+      "minItems": 1,
+      "maxItems": 16
+    },
+    "expiry": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/expiry"
+    },
+    "exceptions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string",
+            "pattern": "^(project|role:[a-z][a-z0-9-]{0,47}|base:c-[0-9a-z]{26})$",
+            "description": "Project-wide, role-specific, or authenticated-base-specific within the export project."
+          },
+          "name": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+          },
+          "rule": {
+            "type": "object",
+            "properties": {
+              "grant": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/grant"
+              },
+              "effect": {
+                "enum": [
+                  "allow",
+                  "deny"
+                ]
+              }
+            },
+            "required": [
+              "grant",
+              "effect"
+            ],
+            "additionalProperties": false
+          },
+          "valid_until": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+          }
+        },
+        "required": [
+          "scope",
+          "name",
+          "rule",
+          "valid_until"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "programs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "program": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/program_id"
+          },
+          "directives": {
+            "type": "array",
+            "items": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/text"
+            }
+          }
+        },
+        "required": [
+          "program",
+          "directives"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "source",
+    "project",
+    "roles",
+    "expiry"
+  ],
+  "additionalProperties": false
+}

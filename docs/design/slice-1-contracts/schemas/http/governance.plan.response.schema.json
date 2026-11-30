@@ -21,7 +21,8 @@
             "version_unsupported",
             "method_not_allowed",
             "unauthenticated",
-            "internal_error"
+            "internal_error",
+            "busy"
           ]
         }
       }

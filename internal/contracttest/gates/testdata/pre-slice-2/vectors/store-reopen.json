@@ -1,0 +1,213 @@
+{
+  "schema_version": 1,
+  "suite": "store-reopen",
+  "title": "Strict reopen of the store at server start",
+  "surface": "store",
+  "setup": "project",
+  "vectors": [
+    {
+      "id": "st-corrupt",
+      "title": "An unknown member in a record of the store's own version",
+      "cites": [
+        "TD-store-6",
+        "reopen"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "store_write": {
+            "bucket": "governance",
+            "family": "projects",
+            "key": [
+              "example-project"
+            ],
+            "record": {
+              "schema_version": 1,
+              "id": "example-project",
+              "revision": 1,
+              "generation": 1,
+              "created_at": "2000-01-01T00:00:00Z",
+              "updated_at": "2000-01-01T00:00:00Z",
+              "last_change": {
+                "by": "command",
+                "name": "project.configure",
+                "actor": null
+              },
+              "enabled": true,
+              "example_extra": true
+            },
+            "schema_valid": false
+          },
+          "note": "Replaces the stored record; the extra member makes it corrupt."
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "controller",
+              "run",
+              "--root",
+              "/example/path",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "root"
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.controller.run.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.run",
+              "status": "refused",
+              "code": "record_corrupt",
+              "message": "A stored record failed validation at its own version.",
+              "data": {
+                "bucket": "governance",
+                "family": "projects"
+              },
+              "next_step": {
+                "text": "Stop writing; inspect, then restore the record from backup.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "st-older-format",
+      "title": "A store at an older format",
+      "cites": [
+        "TD-store-6",
+        "reopen",
+        "CS-VER"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "store_write": {
+            "bucket": "storage",
+            "family": "meta",
+            "key": [
+              "meta"
+            ],
+            "raw_text": "{\"bus_origin\":\"https://bus.example.test:8443\",\"created_at\":\"2000-01-01T00:00:00Z\",\"format_version\":0,\"generation\":1,\"hat\":\"example-hat\",\"id\":\"meta\",\"last_change\":{\"actor\":null,\"by\":\"command\",\"name\":\"controller.configure\"},\"revision\":1,\"schema_version\":1,\"updated_at\":\"2000-01-01T00:00:00Z\"}"
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "controller",
+              "run",
+              "--root",
+              "/example/path",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "root"
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.controller.run.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.run",
+              "status": "refused",
+              "code": "migration_required",
+              "message": "Stored records are at another version.",
+              "data": {
+                "from_version": 0
+              },
+              "next_step": {
+                "text": "Run the migration for data.from_version.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "st-newer-format",
+      "title": "A store at a newer format than the binary",
+      "cites": [
+        "TD-store-6",
+        "reopen"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "store_write": {
+            "bucket": "storage",
+            "family": "meta",
+            "key": [
+              "meta"
+            ],
+            "raw_text": "{\"bus_origin\":\"https://bus.example.test:8443\",\"created_at\":\"2000-01-01T00:00:00Z\",\"format_version\":2,\"generation\":1,\"hat\":\"example-hat\",\"id\":\"meta\",\"last_change\":{\"actor\":null,\"by\":\"command\",\"name\":\"controller.configure\"},\"revision\":1,\"schema_version\":1,\"updated_at\":\"2000-01-01T00:00:00Z\"}"
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "controller",
+              "run",
+              "--root",
+              "/example/path",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "root"
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.controller.run.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.run",
+              "status": "refused",
+              "code": "migration_required",
+              "message": "Stored records are at another version.",
+              "data": {
+                "from_version": 2
+              },
+              "next_step": {
+                "text": "Run the migration for data.from_version.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

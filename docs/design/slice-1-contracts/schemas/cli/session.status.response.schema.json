@@ -61,7 +61,7 @@
               "sessions": {
                 "type": "array",
                 "items": {
-                  "$ref": "urn:agent-bus:contract:common:1#/$defs/session_view"
+                  "$ref": "urn:agent-bus:contract:common:1#/$defs/session_status_item"
                 }
               }
             },
