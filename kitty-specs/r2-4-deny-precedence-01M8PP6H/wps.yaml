@@ -1,0 +1,62 @@
+work_packages:
+- id: WP01
+  title: 'Deny precedence in effective grants, unit tests and contract text'
+  dependencies: []
+  owned_files:
+  - internal/governance/exceptions.go
+  - internal/governance/exceptions_test.go
+  - docs/design/slice-1-contracts/surfaces.md
+  - docs/design/slice-1-contracts/freeze.md
+  requirement_refs:
+  - FR-001
+  - FR-002
+  - FR-005
+  - FR-006
+  - NFR-001
+  - C-001
+  - C-002
+  - C-003
+  plan_concern_refs:
+  - IC-01
+  - IC-02
+  subtasks:
+  - T001
+  - T002
+  - T003
+  - T004
+  prompt_file: tasks/WP01-deny-precedence.md
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol
+- id: WP02
+  title: 'Write-path proofs: both-order vectors and the after-restore HTTP test'
+  dependencies:
+  - WP01
+  owned_files:
+  - docs/design/slice-1-contracts/vectors/governance-republish.json
+  - docs/design/slice-1-contracts/contract-tests.md
+  - internal/contracttest/gates/testdata/frozen-vector-ids.txt
+  - internal/api/reset_slice2_integration_test.go
+  requirement_refs:
+  - FR-003
+  - FR-004
+  - FR-005
+  - NFR-002
+  - NFR-003
+  - SC-001
+  - SC-002
+  - SC-003
+  plan_concern_refs:
+  - IC-03
+  - IC-04
+  subtasks:
+  - T005
+  - T006
+  - T007
+  - T008
+  prompt_file: tasks/WP02-write-path-proofs.md
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol

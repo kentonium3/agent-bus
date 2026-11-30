@@ -13,6 +13,95 @@ import (
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
+func TestEffectiveExceptionsConflictFree(t *testing.T) {
+	var policy policyExport
+	if err := json.Unmarshal(fixtureExport(t), &policy); err != nil {
+		t.Fatal(err)
+	}
+	policy.Version = 2
+	until := contract.FormatTime(sampleTime.Add(time.Hour))
+	policy.Exceptions = []policyException{
+		{Name: "example-deny-roster", Scope: "project", Rule: exceptionRuleData{Grant: "roster", Effect: "deny"}, ValidUntil: until},
+		{Name: "example-allow-observe", Scope: "project", Rule: exceptionRuleData{Grant: "observe", Effect: "allow"}, ValidUntil: until},
+		{Name: "example-deny-respond", Scope: "project", Rule: exceptionRuleData{Grant: "respond", Effect: "deny"}, ValidUntil: until},
+		{Name: "example-allow-send", Scope: "project", Rule: exceptionRuleData{Grant: "send", Effect: "allow"}, ValidUntil: until},
+		{Name: "example-repeat-observe", Scope: "project", Rule: exceptionRuleData{Grant: "observe", Effect: "allow"}, ValidUntil: until},
+	}
+	role := core.RoleEntry{Role: "worker", Grants: []string{"respond", "work"}}
+	view, err := effective(policy, role, "example-base", sampleTime, 1, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"work", "observe", "send"}; !slices.Equal(view.Role.Grants, want) {
+		t.Errorf("grants = %v, want %v", view.Role.Grants, want)
+	}
+	const wantDigest = "bf0c5e799b8166403284f33ebdb746d62a947a8b26d65451cb3ad4e9b6656662"
+	if view.Digest != wantDigest {
+		t.Errorf("digest = %q, want %q", view.Digest, wantDigest)
+	}
+}
+
+func TestEffectiveExceptionsDenyPrecedence(t *testing.T) {
+	const base = "example-base"
+	for _, tc := range []struct {
+		name, denyScope, allowScope string
+		holdsSend, expired          bool
+		restoreGeneration          uint64
+		wantSend                   bool
+	}{
+		{name: "base_and_project", denyScope: "base:" + base, allowScope: "project"},
+		{name: "project_and_role", denyScope: "project", allowScope: "role:worker"},
+		{name: "same_scope", denyScope: "project", allowScope: "project"},
+		{name: "already_granted", denyScope: "project", allowScope: "project", holdsSend: true},
+		{name: "expired_deny", denyScope: "project", allowScope: "project", expired: true, wantSend: true},
+		{name: "different_base", denyScope: "base:example-other", allowScope: "project", wantSend: true},
+		{name: "after_restore", denyScope: "base:" + base, allowScope: "project", restoreGeneration: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			role := core.RoleEntry{Role: "worker", Grants: []string{"work", "respond"}}
+			if tc.holdsSend {
+				role.Grants = append(role.Grants, "send")
+			}
+			wantGrants := []string{"respond", "work"}
+			if tc.wantSend {
+				wantGrants = []string{"respond", "send", "work"}
+			}
+			liveUntil := contract.FormatTime(sampleTime.Add(time.Hour))
+			denyUntil := liveUntil
+			if tc.expired {
+				denyUntil = contract.FormatTime(sampleTime)
+			}
+			deny := policyException{Name: "example-deny", Scope: tc.denyScope, Rule: exceptionRuleData{Grant: "send", Effect: "deny"}, ValidUntil: denyUntil}
+			allow := policyException{Name: "example-allow", Scope: tc.allowScope, Rule: exceptionRuleData{Grant: "send", Effect: "allow"}, ValidUntil: liveUntil}
+			var denyFirst, allowFirst []string
+			for _, order := range []struct {
+				name       string
+				exceptions []policyException
+				grants     *[]string
+			}{
+				{name: "deny_first", exceptions: []policyException{deny, allow}, grants: &denyFirst},
+				{name: "allow_first", exceptions: []policyException{allow, deny}, grants: &allowFirst},
+			} {
+				t.Run(order.name, func(t *testing.T) {
+					policy := policyExport{Version: 2, Project: "example-project", Exceptions: order.exceptions}
+					view, err := effective(policy, role, base, sampleTime, 1, tc.restoreGeneration)
+					if err != nil {
+						t.Fatal(err)
+					}
+					slices.Sort(view.Role.Grants)
+					*order.grants = view.Role.Grants
+					if !slices.Equal(view.Role.Grants, wantGrants) {
+						t.Errorf("grants = %v, want %v", view.Role.Grants, wantGrants)
+					}
+				})
+			}
+			if !slices.Equal(denyFirst, allowFirst) {
+				t.Errorf("grant membership differs by export order: deny first = %v, allow first = %v", denyFirst, allowFirst)
+			}
+		})
+	}
+}
+
 func TestEffectiveExceptionsExpireWithoutPublication(t *testing.T) {
 	base, peer := "c-"+strings.Repeat("1", 26), "c-"+strings.Repeat("2", 26)
 	expires := sampleTime.Add(time.Minute)

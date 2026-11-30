@@ -1,0 +1,49 @@
+{
+  "accept_commit": "7ea0e66a33aeba3ef809d511a0084668512ae5c9",
+  "acceptance_history": [
+    {
+      "accept_commit": "7ea0e66a33aeba3ef809d511a0084668512ae5c9",
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-11-30T17:45:14.488058+00:00",
+      "accepted_by": "kgale",
+      "accepted_from_commit": "d9920bb0c4654314d3874c23dcd0fa555335e1ac",
+      "path_conventions_waived": {
+        "reason": "Go repo layout: no src/ or tests/ (spec-kitty/spec-kitty#2330), as for slice 5"
+      }
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-11-30T17:45:14.488058+00:00",
+  "accepted_by": "kgale",
+  "accepted_from_commit": "d9920bb0c4654314d3874c23dcd0fa555335e1ac",
+  "contracts": "none",
+  "contracts_rationale": "The mission adds no interface: it changes how existing effective grants are computed. The contract-document edits (one surfaces.md sentence, a freeze row, contract-tests rows and two vectors) live in docs/design/slice-1-contracts.",
+  "create_return_branch": "fix/r2-4-deny-precedence",
+  "created_at": "2026-11-30T16:56:50.411313+00:00",
+  "flattened": false,
+  "friendly_name": "R2-4: a live deny always wins over an allow",
+  "mid8": "01M8PP6H",
+  "mission_base_sha": "2ee22c97b7f1204e2e254161eedefdc2a1363748",
+  "mission_branch": "kitty/mission-r2-4-deny-precedence-01M8PP6H",
+  "mission_id": "01M8PP6HEYK3X8G1G0Z6GGAR98",
+  "mission_number": 4,
+  "mission_slug": "r2-4-deny-precedence-01M8PP6H",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "A valid policy export can list a base-scoped deny of a grant before a project allow of the same grant; effective-grant evaluation applies exceptions in list order, so the allow re-adds the grant and the denied base can send while its denial is unexpired, including after restore. This mission makes deny precedence independent of order and pins it with contract vectors.",
+  "purpose_tldr": "Make a live deny exception win over any allow of the same grant, whatever order the exceptions are listed in.",
+  "slug": "r2-4-deny-precedence-01M8PP6H",
+  "status_phase": "1",
+  "target_branch": "fix/r2-4-deny-precedence",
+  "topology": "single_branch",
+  "topology_decision": {
+    "code_lane_count": 2,
+    "from": "single_branch",
+    "rule": "wp_count_le_2",
+    "target_protected": false,
+    "to": "single_branch",
+    "wp_count": 2
+  },
+  "topology_settled": true,
+  "topology_source": "default"
+}

@@ -31,6 +31,7 @@ func (s *Service) EffectivePolicy(tx *storage.Tx, project, role, base string, no
 
 func effective(policy policyExport, role core.RoleEntry, base string, now time.Time, policyGeneration, restoreGeneration uint64) (core.PolicyView, error) {
 	var live []policyException
+	var denied []string
 	role.Grants = slices.Clone(role.Grants)
 	for _, exception := range policy.Exceptions {
 		appliesToBase := exception.Scope == "base:"+base && (exception.Rule.Effect != "allow" || policyGeneration > restoreGeneration)
@@ -46,13 +47,17 @@ func effective(policy policyExport, role core.RoleEntry, base string, now time.T
 		}
 		live = append(live, exception)
 		grant := exception.Rule.Grant
-		index := slices.Index(role.Grants, grant)
 		switch {
-		case exception.Rule.Effect == "allow" && index < 0:
+		case exception.Rule.Effect == "allow" && !slices.Contains(role.Grants, grant):
 			role.Grants = append(role.Grants, grant)
-		case exception.Rule.Effect == "deny" && index >= 0:
-			role.Grants = slices.Delete(role.Grants, index, index+1)
+		case exception.Rule.Effect == "deny":
+			denied = append(denied, grant)
 		}
+	}
+	if len(denied) > 0 {
+		role.Grants = slices.DeleteFunc(role.Grants, func(grant string) bool {
+			return slices.Contains(denied, grant)
+		})
 	}
 	// Project standing covers the role policy and its live exceptions. Program
 	// directives have separate standing, and an unmodified role keeps its v1 digest.

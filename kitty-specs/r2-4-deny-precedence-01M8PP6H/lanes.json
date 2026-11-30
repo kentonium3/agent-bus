@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "mission_slug": "r2-4-deny-precedence-01M8PP6H",
+  "mission_id": "01M8PP6HEYK3X8G1G0Z6GGAR98",
+  "mission_branch": "kitty/mission-r2-4-deny-precedence-01M8PP6H",
+  "target_branch": "fix/r2-4-deny-precedence",
+  "lanes": [
+    {
+      "lane_id": "lane-planning",
+      "wp_ids": [
+        "WP01",
+        "WP02"
+      ],
+      "write_scope": [
+        "docs/design/slice-1-contracts/contract-tests.md",
+        "docs/design/slice-1-contracts/freeze.md",
+        "docs/design/slice-1-contracts/surfaces.md",
+        "docs/design/slice-1-contracts/vectors/governance-republish.json",
+        "internal/api/reset_slice2_integration_test.go",
+        "internal/contracttest/gates/testdata/frozen-vector-ids.txt",
+        "internal/governance/exceptions.go",
+        "internal/governance/exceptions_test.go"
+      ],
+      "predicted_surfaces": [],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    }
+  ],
+  "computed_at": "2026-11-30T17:03:51.229425+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [],
+  "planning_commit_sha": "2326736b7b40e39dcf21d1be8ed485d1d8154ac5"
+}
