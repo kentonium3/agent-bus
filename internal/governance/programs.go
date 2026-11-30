@@ -72,7 +72,13 @@ func (s *Service) markProgramStale(c *op.Call, previous, next ProgramView) error
 	for _, project := range slices.Compact(projects) {
 		digests := map[string]string{}
 		if _, included := slices.BinarySearch(next.Projects, project); included {
-			digests[scope] = next.Digest
+			policy, _, err := s.Current(c.Tx, project)
+			if err != nil {
+				return err
+			}
+			for role := range policy.RoleDigests {
+				digests[role] = next.Digest
+			}
 		}
 		if _, err := s.deps.Acknowledgements.MarkStale(c.Tx, project, scope, digests, c.Now); err != nil {
 			return err

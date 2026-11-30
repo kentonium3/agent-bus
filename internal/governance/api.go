@@ -41,9 +41,8 @@ type SessionStanding struct {
 	Standing string `json:"standing"`
 }
 
-// Acknowledgements updates standing in the caller's transaction. For the
-// project scope, digests are keyed by role. For a program, the digest is
-// keyed by scope; an empty map means the project was removed from the program.
+// Acknowledgements updates standing in the caller's transaction. Digests are
+// keyed by role, including when the acknowledgement scope is a program.
 type Acknowledgements interface {
 	MarkStale(tx *storage.Tx, project, scope string, digests map[string]string, at time.Time) ([]string, error)
 }
