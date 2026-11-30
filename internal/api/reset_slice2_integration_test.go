@@ -2,6 +2,8 @@ package api
 
 import (
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -436,4 +438,93 @@ func TestRestoreSlice2D20BaseExceptions(t *testing.T) {
 	checkGrants(restored, session, "observe", "roster")
 	publish(restored)
 	checkGrants(restored, session, "observe", "roster", "send")
+}
+
+func TestRestoreSlice2DenyBeatsProjectAllow(t *testing.T) {
+	for _, order := range []string{"deny-first", "allow-first"} {
+		t.Run(order, func(t *testing.T) {
+			live := newSlice2RestoreHTTP(t)
+			baseID := registerSlice2Base(live, slice2Base)
+			live.post("project/configure", live.operator, restoreFields{"action": "create", "project": slice2Project}, nil)
+
+			now := live.clock.Now()
+			denyUntil := now.Add(5 * time.Second)
+			deny := restoreFields{
+				"name": "example-base-deny-send", "scope": "base:" + baseID,
+				"rule": restoreFields{"grant": "send", "effect": "deny"}, "valid_until": contract.FormatTime(denyUntil),
+			}
+			allow := restoreFields{
+				"name": "example-project-allow-send", "scope": "project",
+				"rule": restoreFields{"grant": "send", "effect": "allow"}, "valid_until": contract.FormatTime(now.Add(30 * time.Second)),
+			}
+			exceptions := []restoreFields{deny, allow}
+			if order == "allow-first" {
+				slices.Reverse(exceptions)
+			}
+			policy := restoreFields{
+				"schema_version": 2, "project": slice2Project,
+				"source": restoreFields{"name": "example-charter-export", "revision": "example-rev-1"},
+				"roles":  []core.RoleEntry{{Role: "worker", Limit: 4, Capacity: 2, Instructions: "Example instructions.", Grants: []string{"respond"}}},
+				"expiry": core.Expiry{
+					SessionLeaseSeconds: 60, HeartbeatSeconds: 10, RetirementSeconds: 120, ObservationIntervalSeconds: 10,
+					HandoverLeaseSeconds: 30, JoinIntentSeconds: 60, LaunchJoinSeconds: 30, StallNotBegunSeconds: 20,
+				},
+				"exceptions": exceptions,
+			}
+			var plan struct {
+				Digest   string `json:"project_digest"`
+				Revision int    `json:"expected_revision"`
+			}
+			live.send("POST", "/v1/governance/plan", live.operator, "", restoreFields{"export": policy}, contract.CodeOK, &plan)
+			live.post("governance/publish", live.operator, restoreFields{
+				"export": policy, "approved_digest": plan.Digest, "expected_revision": plan.Revision,
+			}, nil)
+
+			restored := resetSlice2HTTP(live)
+			reenableSlice2TestBase(restored, baseID)
+			mint := func(base, ref string) (string, string) {
+				t.Helper()
+				joined := slice2JoinWorkspace(restored, base, "worker", ref, "example-workspace")
+				var ack struct{ Session core.SessionView }
+				restored.post("governance/acknowledge", base, restoreFields{"intent": joined.Intent.ID, "digest": joined.Policy.Digest}, &ack)
+				if ack.Session.ID == "" {
+					t.Fatalf("join for %s did not yield a session", ref)
+				}
+				return ack.Session.ID, joined.Policy.Digest
+			}
+			const peerBase = "example-recipient-base"
+			registerSlice2Base(restored, peerBase)
+			recipient, _ := mint(peerBase, "example-recipient")
+			const senderRef = "example-sender"
+			const bearer = senderRef + "-session"
+			sender, deniedDigest := mint(slice2Base, senderRef)
+
+			body, err := json.Marshal(restoreFields{
+				"schema_version": 1, "project": slice2Project, "session": sender,
+				"kind": "question", "to": []string{recipient}, "body": "Example question.",
+			})
+			requireStageB(t, err)
+			send := func(key string) *httptest.ResponseRecorder {
+				req := request("POST", "/v1/message/send", string(body), bearer)
+				req.Header.Set("Idempotency-Key", key)
+				return respond(restored.handler, req)
+			}
+			assertRefusal(t, send("example-deny-live"), "message.send", forbidden("send"))
+
+			restored.clock.at = denyUntil
+			assertRefusal(t, send("example-deny-expired"), "message.send", contract.Refuse(contract.CodeAcknowledgementRequired))
+			var inspected struct{ Digest string }
+			restored.send("GET", "/v1/governance/inspect", bearer, "", nil, contract.CodeOK, &inspected)
+			if inspected.Digest == "" || inspected.Digest == deniedDigest {
+				t.Fatal("deny expiry did not yield a new effective digest")
+			}
+			restored.post("governance/acknowledge", bearer, restoreFields{"scope": "project", "digest": inspected.Digest}, nil)
+			sent := send("example-acknowledged-expiry")
+			var result struct{ Code contract.Code }
+			requireStageB(t, json.Unmarshal(sent.Body.Bytes(), &result))
+			if sent.Code != http.StatusCreated || result.Code != contract.CodeOK {
+				t.Fatalf("send after acknowledgement returned HTTP %d, code %s", sent.Code, result.Code)
+			}
+		})
+	}
 }
