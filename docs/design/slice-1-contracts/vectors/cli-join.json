@@ -14,18 +14,89 @@
       ],
       "steps": [
         {
+          "http": {
+            "actor": "worker3",
+            "method": "POST",
+            "path": "/v1/identity/register",
+            "auth": {
+              "bearer": "reg.bearer"
+            },
+            "idempotency_key": "example-key-auto-0307",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "000000000000000000000000000000000000000000000000000000000000002a",
+              "machine": "example-machine-worker3",
+              "provider": "claude_code",
+              "model": "example-model",
+              "capabilities_declared": []
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.register.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker3.base_bearer"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.identity.register.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.register",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "agent": {
+                  "id": "a-example0000000000000000043",
+                  "machine": "example-machine-worker3",
+                  "provider": "claude_code",
+                  "model": "example-model",
+                  "capabilities_declared": [],
+                  "registered_at": "2000-01-01T00:00:00.000Z"
+                },
+                "base": {
+                  "id": "c-example0000000000000000044",
+                  "audience": {
+                    "origin": "https://bus.example.test:8443",
+                    "hat": "example-hat"
+                  }
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/agent/registered_at"
+            ],
+            "bind": {
+              "/data/agent/id": "worker3.agent",
+              "/data/base/id": "worker3.base"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "write_cli_state",
+            "args": {
+              "actor": "worker3",
+              "conversation": null,
+              "include": [
+                "base"
+              ]
+            }
+          }
+        },
+        {
           "label": "menu",
           "cli": {
-            "actor": "worker",
+            "actor": "worker3",
             "argv": [
               "agent-bus",
               "session",
               "join",
               "--conversation",
               "example-conv-worker-menu",
-              "--json",
-              "--workspace-ref",
-              "example-workspace-worker"
+              "--json"
             ]
           },
           "expect": {
@@ -82,7 +153,7 @@
         {
           "label": "choice",
           "cli": {
-            "actor": "worker",
+            "actor": "worker3",
             "argv": [
               "<choice>",
               "--json"

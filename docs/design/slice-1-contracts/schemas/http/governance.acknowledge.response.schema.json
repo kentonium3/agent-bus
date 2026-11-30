@@ -22,6 +22,8 @@
             "version_unsupported",
             "method_not_allowed",
             "unauthenticated",
+            "session_expired",
+            "not_member",
             "internal_error",
             "retry_key_reused",
             "forbidden",

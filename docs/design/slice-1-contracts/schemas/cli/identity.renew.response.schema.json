@@ -16,6 +16,7 @@
           "enum": [
             "ok",
             "session_expired",
+            "not_member",
             "state_conflict",
             "request_invalid",
             "request_too_large",

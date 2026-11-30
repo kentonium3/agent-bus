@@ -449,9 +449,10 @@ name everywhere. Both export versions are accepted. Version 2 adds scoped
 exceptions and program directives. The unchanged v1 canonical form keeps its
 digest. Exceptions are stored only in the published policy. An exception
 names its scope (project, role or authenticated base), rule and `valid_until`.
-Effective grants and digest are computed at authorization time so expiry
-takes effect without a publish. A base-scoped exception applies only if its
-policy was published after the most recent restore, if any.
+Authorization and roster eligibility use effective grants after applying
+active allow and deny exceptions. The effective grants and digest change
+at expiry without a publish. A base-scoped allow becomes inert after a
+restore until republication. A base-scoped deny stays in force until expiry.
 A session is stale when its acknowledged digest differs from its own effective
 digest, which governs acknowledgement, notification and the authorization gate.
 
@@ -467,8 +468,9 @@ rule; project exists (`not_found`); the recompiled project digest equals
 current revision, else `state_conflict`. Applies the next revision, updates
 the role records and current revision, marks affected acknowledgements
 `stale` and commits one `instruction_changed` system message for each
-affected live session, in the same transaction. The subject is `Instructions
-changed`. The body is `The instructions for <scope> changed (digest <digest>).
+affected live session, including members of removed roles, in the same
+transaction. The subject is `Instructions changed`. The body is
+`The instructions for <scope> changed (digest <digest>).
 Run "agent-bus governance inspect" to read them, then acknowledge with
 "agent-bus governance acknowledge".` Existing leases and deliveries are kept.
 
@@ -480,8 +482,9 @@ approve_intent`: the intent must exist in that project (`not_found`); if it is
 `awaiting_acknowledgement` the result is `unchanged` with the same approval;
 any other state is `state_conflict`. An approval stays `approved` until the mint
 that consumes it (OI-31). Workspace approval is bound to the named intent
-and records a separate `workspace_mapping` approval. A mapping matches only
-the authenticated base, project and client-supplied workspace reference.
+and records a separate `workspace_mapping` approval for the reference
+shown on that intent. A mapping matches only the authenticated base, project
+and client-supplied workspace reference.
 Machine labels are self-declared. Moving out of workspace choice proceeds
 to acknowledgement or to the separate per-intent approval, as the role
 requires.
@@ -508,8 +511,9 @@ session id. An absent acknowledgement reads `none`. `scope` carries the
 origin.
 
 **Session acknowledgements.** A session may acknowledge its own current
-digest, defaulting to `project` scope. Program standing is independently
-stored under `program:<id>`. A mismatched digest is `state_conflict`.
+digest without an intent, defaulting to `project` scope. Program standing
+is independently stored under `program:<id>`. A mismatched digest is
+`state_conflict`.
 An accepted session acknowledgement returns the scope, current digest,
 `current` standing and acknowledgement time.
 
@@ -638,7 +642,8 @@ rejoin without a project reuses the pending unscoped intent. A verified
 replacement join supersedes older pending intents for the same conversation
 according to the menu rules above. At mint and continuity rejoin the server
 rechecks the effective digest. On mismatch the intent keeps its approvals
-and returns to `awaiting_acknowledgement` with the current policy.
+and returns to `awaiting_acknowledgement`. The refusal directs the caller
+to read the replacement policy before acknowledging it.
 
 **Workspace choices.** A scoped join may include an opaque `workspace_ref`.
 A matching approved mapping lets the join proceed. When the authenticated
@@ -651,10 +656,15 @@ label is never the binding.
 
 When no reference is supplied, a scoped join continuing a pending unscoped
 intent from the same authenticated base reuses that intent's recorded reference.
+The CLI sends a `workspace_ref` on every join, defaulting to the SHA-256 hash
+of the clone root's real path. Continuity rejoin resolves a supplied
+reference again, including at acknowledgement.
 
 If an approved mapping already exists for the base and project, an
-unmatched reference enters `choosing_workspace`. An omitted reference
-always enters `choosing_workspace`, including for an unmapped intent
+unmatched reference enters `choosing_workspace`. A different reference
+supersedes an intent already choosing for another reference and issues a
+new intent id. An omitted reference always enters `choosing_workspace`,
+including for an unmapped intent
 carried over from a format-1 store. Such an intent cannot mint a session.
 The choices are map this clone (operator approval), use the approved clone
 (agent), and cancel. Choice commands fit the 400-character bound. Workspace
@@ -664,8 +674,9 @@ mappings are cleared on restore, so the first join after a restore is first use 
 The caller selects a waiting intent using the opaque `selection` from the
 caller's own `project.roster` result. The intent becomes `offered` and the
 waiting agent's attach displays choice 1 accept and choice 2 decline with
-their commands. Acceptance continues the join. Declining returns the intent
-to `available`. A lead of another project or any non-lead session is
+their commands. Acceptance continues the join and reuses the intent's
+recorded workspace reference when the request omits it. Declining returns
+the intent to `available`. A lead of another project or any non-lead session is
 `forbidden`.
 
 **`session.cancel`** (keyed, base bearer). The agent may cancel any own
@@ -1087,9 +1098,9 @@ any JSON, with or without `--json` (OI-47 retired, F12).
 | `agent-bus identity revoke` | `identity.revoke` | one of `--agent A`, `--registration-key K` |
 | `agent-bus governance plan` | `governance.plan` | `--export-file F` |
 | `agent-bus governance publish` | `governance.publish` | `--export-file F --digest D --expected-revision N` |
-| `agent-bus project configure` | `project.configure` | `--project P` and one of `--create`, `--approve-intent J` |
-| `agent-bus session join` | `session.join` | `--conversation C [--project P --role R [--from-intent J]] [--launch-id L]` |
-| `agent-bus governance acknowledge` | `governance.acknowledge` | `--conversation C --intent J --digest D [--channel-nonce N]` |
+| `agent-bus project configure` | `project.configure` | `--project P` and one of `--create`, `--approve-intent J`, `--approve-workspace J` |
+| `agent-bus session join` | `session.join` | `--conversation C [--project P --role R] [--from-intent J] [--choice accept_offer\|decline_offer] [--launch-id L] [--workspace-ref REF]` |
+| `agent-bus governance acknowledge` | `governance.acknowledge` | Join with `--conversation C --intent J --digest D [--channel-nonce N]`. Acknowledge as a session with `--conversation C --digest D [--scope SCOPE]`. |
 | `agent-bus session refresh` | `session.refresh` | `--conversation C [--presence idle\|working]` |
 | `agent-bus session leave` | `session.leave` | `--conversation C` |
 | `agent-bus session status` | `session.status` | `--project P [--conversation C] [--session S] [--include-departed]` |
@@ -1123,8 +1134,9 @@ keeps it in the attempt record (R-10).
 At most one option may read stdin: two `-` values are `usage_invalid`.
 
 **Which bearer.** A command with `--conversation C` uses the session bearer
-stored for C (a conversation has at most one live session), or, for
-`governance acknowledge`, the base bearer. **`session join`** uses the session
+stored for C (a conversation has at most one live session).
+`governance acknowledge --intent J` uses the base bearer.
+**`session join`** uses the session
 bearer stored for C when the store holds one (the gone session's own bearer is
 the conversation's proof of continuity, [Join flow](#join-flow)), else the
 base bearer. On `unauthenticated`, first apply the rotation recovery rule

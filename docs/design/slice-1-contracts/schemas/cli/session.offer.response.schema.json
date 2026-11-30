@@ -18,6 +18,7 @@
             "not_found",
             "state_conflict",
             "session_expired",
+            "not_member",
             "request_invalid",
             "request_too_large",
             "method_not_allowed",

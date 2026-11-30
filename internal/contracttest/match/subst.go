@@ -48,7 +48,7 @@ type argvExpansion struct {
 }
 
 // Substitute replaces existing step placeholders with typed variables and
-// returns a copy. The argv: form expands one element into join-command tokens,
+// returns a copy. The argv: form expands one element into displayed command tokens,
 // preserving other elements. The executor replaces the leading agent-bus
 // with the configured binary and invokes it directly.
 func Substitute(step any, subst map[string]string, env Env) (any, error) {
@@ -169,7 +169,7 @@ func prepareArgv(step any, ptr, name string, env Env) (argvExpansion, error) {
 	if !ok {
 		return argvExpansion{}, Mismatch{ptr, "argv requires a string"}
 	}
-	tokens, err := joinTokens(text)
+	tokens, err := displayedCommandTokens(text)
 	if err != nil {
 		return argvExpansion{}, atPointer(ptr, err)
 	}
@@ -201,25 +201,30 @@ func getStringArray(step any, parent, ptr string) ([]any, error) {
 	return array, nil
 }
 
-func joinTokens(command string) ([]string, error) {
+func displayedCommandTokens(command string) ([]string, error) {
 	tokens := strings.Split(command, " ")
 	badToken := func(i int) Mismatch {
-		return Mismatch{Reason: "invalid join command at token position " + strconv.Itoa(i)}
+		return Mismatch{Reason: "invalid displayed command at token position " + strconv.Itoa(i)}
 	}
-	for i, word := range []string{"agent-bus", "session", "join"} {
-		if i >= len(tokens) || tokens[i] != word {
-			return nil, badToken(i)
+	if len(tokens) < 3 || tokens[0] != "agent-bus" {
+		return nil, badToken(0)
+	}
+	var flags []string
+	switch {
+	case tokens[1] == "session" && tokens[2] == "join":
+		flags = []string{"--conversation", "--project", "--role", "--from-intent", "--choice"}
+	case tokens[1] == "project" && tokens[2] == "configure":
+		flags = []string{"--project", "--approve-workspace"}
+		if len(tokens) != 3+2*len(flags) {
+			return nil, badToken(3)
 		}
+	default:
+		return nil, badToken(1)
 	}
 	seen := make(map[string]bool)
 	for i := 3; i < len(tokens); i += 2 {
 		flag := tokens[i]
-		switch flag {
-		case "--conversation", "--project", "--role", "--from-intent":
-		default:
-			return nil, badToken(i)
-		}
-		if seen[flag] {
+		if !slices.Contains(flags, flag) || seen[flag] {
 			return nil, badToken(i)
 		}
 		seen[flag] = true
@@ -229,6 +234,9 @@ func joinTokens(command string) ([]string, error) {
 		value := tokens[i+1]
 		if value == "" || strings.HasPrefix(value, "--") || strings.ContainsRune(value, 0) ||
 			strings.ContainsFunc(value, unicode.IsSpace) {
+			return nil, badToken(i + 1)
+		}
+		if flag == "--choice" && value != "accept_offer" && value != "decline_offer" {
 			return nil, badToken(i + 1)
 		}
 	}

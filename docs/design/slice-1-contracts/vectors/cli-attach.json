@@ -195,9 +195,7 @@
               "join",
               "--conversation",
               "00000000-0000-4000-8000-000000000122",
-              "--json",
-              "--workspace-ref",
-              "example-workspace-worker3"
+              "--json"
             ]
           },
           "expect": {
@@ -870,9 +868,7 @@
               "example-project",
               "--role",
               "worker",
-              "--json",
-              "--workspace-ref",
-              "example-workspace-worker3"
+              "--json"
             ]
           },
           "subst": {
@@ -1418,9 +1414,7 @@
               "example-project",
               "--role",
               "worker",
-              "--json",
-              "--workspace-ref",
-              "example-workspace-worker3"
+              "--json"
             ]
           },
           "subst": {
@@ -1966,9 +1960,7 @@
               "example-project",
               "--role",
               "worker",
-              "--json",
-              "--workspace-ref",
-              "example-workspace-worker3"
+              "--json"
             ]
           },
           "subst": {
@@ -2434,9 +2426,7 @@
               "example-project",
               "--role",
               "worker",
-              "--json",
-              "--workspace-ref",
-              "example-workspace-worker3"
+              "--json"
             ]
           },
           "subst": {
@@ -2890,9 +2880,7 @@
               "example-project",
               "--role",
               "worker",
-              "--json",
-              "--workspace-ref",
-              "example-workspace-worker3"
+              "--json"
             ]
           },
           "subst": {
@@ -3369,9 +3357,7 @@
               "example-project",
               "--role",
               "worker",
-              "--json",
-              "--workspace-ref",
-              "example-workspace-worker3"
+              "--json"
             ]
           },
           "subst": {
@@ -4302,9 +4288,7 @@
               "example-readiness-timing",
               "--role",
               "worker",
-              "--json",
-              "--workspace-ref",
-              "example-workspace-worker3"
+              "--json"
             ]
           },
           "subst": {
@@ -4901,9 +4885,7 @@
               "example-project",
               "--role",
               "worker",
-              "--json",
-              "--workspace-ref",
-              "example-workspace-worker3"
+              "--json"
             ]
           },
           "subst": {

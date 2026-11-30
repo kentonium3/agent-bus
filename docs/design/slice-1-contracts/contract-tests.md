@@ -109,7 +109,7 @@ File `vectors/cli-join.json`, surface `cli`, setup `team_cli`.
 
 | Vector | What the test asserts | Codes asserted | Cites |
 |---|---|---|---|
-| `cli-join-menu-verbatim` | The displayed join command runs verbatim and returns the policy | `ok` | D6-L-01, R-13 |
+| `cli-join-menu-verbatim` | A fresh base runs the displayed join command verbatim with its derived first-use workspace reference and receives the policy | `ok` | D6-L-01, R-13 |
 | `cli-join-launch-id-unsupported` | A CLI join with a launch id reaches the server refusal | `unsupported` | F2, FR-018 |
 
 ## Session refresh, status and removal
@@ -304,7 +304,7 @@ File `vectors/cli-recovery.json`, surface `cli`, setup `team_cli`.
 | Vector | What the test asserts | Codes asserted | Cites |
 |---|---|---|---|
 | `rec-rejoin-rotation-lost` | A repeated join recovers the rotation receipt for the same session and can read with the promoted bearer | `outcome_unknown`, `ok` | R-05, R-35, rule-b |
-| `rec-attach-rotation-lost` | A second attach restart recovers a lost rotation and renews the same session | `ok` | R-05, R-35 |
+| `rec-attach-rotation-lost` | A second attach restart from the same workspace recovers a lost rotation and renews the same session | `ok` | R-05, R-35 |
 | `rec-ack-nonce-lost` | An acknowledgement replay uses the retained attempt; both invocations exclude the nonce and retry key from stderr | `ok`, `outcome_unknown` | R-10, R-20 |
 | `rec-issue-lost` | Issuance replay writes the committed secret to the original output path, and registration succeeds with that file | `outcome_unknown`, `ok` | R-26 |
 | `rec-register-lost` | Registration replay returns the saved result and the promoted bearer joins as that agent | `ok`, `outcome_unknown` | R-26 |
@@ -336,15 +336,15 @@ to `attach-restart`, `start-attach-restart-expired` to
 
 | Vector | What the test asserts | Codes asserted | Cites |
 |---|---|---|---|
-| `attach-wake-hint` | A fresh provider receives the menu, then the scoped instructions and acknowledgement command. After acknowledgement it receives the delivery hint and leaves the delivery pending. | `ok` | E5, attach, SEM-2, R2 |
-| `attach-restart` | A restart within the lease keeps the session id and incarnation and hints pending mail. | `ok` | attach, ARCH-03, XV-12 |
-| `attach-restart-expired` | A restart after expiry rejoins with the same session id and incarnation 2 and hints pending mail. | `ok` | attach, ARCH-03, XV-12 |
-| `attach-channel-unconfirmed` | The muted provider completes its MCP handshake while the conversation remains absent from the roster and session status. | `ok` | TD-wake, channel, s2 |
-| `attach-ack-out-of-band` | A session minted without a channel acknowledgement is excluded with `wake_unknown`. | `ok` | channel, ARCH-04, XV-11 |
-| `attach-wrong-nonce` | A wrong nonce still permits acknowledgement, leaves readiness unknown and stores zero readiness observations. | `ok` | channel, R-21, R-28 |
-| `attach-muted-replacement` | Fresh readiness becomes stale while the replacement keeps the same session live. | `ok` | channel, R-04, R-21 |
-| `attach-readiness-timing` | Readiness appears before either interval elapses, a later report stores the 4 s observation interval, and the session remains live. | `ok` | attach, OI-22, OI-39 |
-| `attach-last-notified` | After reopening the store, session status has the exact server receipt time bound from the stored wake notification observation. | `ok` | attach, OI-1, OI-38 |
+| `attach-wake-hint` | A fresh provider receives the menu, and a CLI menu read returns the same choice. The provider receives instructions and the acknowledgement command after the choice runs. Acknowledgement enables a hint and leaves the delivery pending. | `ok` | E5, attach, SEM-2, R2 |
+| `attach-restart` | A restart from the same workspace within the lease keeps the session id and incarnation and hints pending mail. | `ok` | attach, ARCH-03, XV-12 |
+| `attach-restart-expired` | A restart from the same workspace after expiry rejoins with the same session id and incarnation 2 and hints pending mail. | `ok` | attach, ARCH-03, XV-12 |
+| `attach-channel-unconfirmed` | The muted provider attaches from the pending join’s workspace and completes its MCP handshake while the conversation stays absent from the roster and session status. | `ok` | TD-wake, channel, s2 |
+| `attach-ack-out-of-band` | A session joined from the attach workspace and minted without a channel acknowledgement is excluded with `wake_unknown`. | `ok` | channel, ARCH-04, XV-11 |
+| `attach-wrong-nonce` | A wrong nonce for the join in the attach workspace still permits acknowledgement, leaves readiness unknown and stores zero readiness observations. | `ok` | channel, R-21, R-28 |
+| `attach-muted-replacement` | After joining from the attach workspace, readiness becomes stale while the muted replacement keeps the same session live. | `ok` | channel, R-04, R-21 |
+| `attach-readiness-timing` | After a join from the attach workspace, readiness appears before either interval elapses, a later report stores the 4 s observation interval, and the session remains live. | `ok` | attach, OI-22, OI-39 |
+| `attach-last-notified` | After joining from the attach workspace and reopening the store, session status has the exact receipt time bound from the wake notification observation. | `ok` | attach, OI-1, OI-38 |
 
 ## Persisted-record vectors (server stopped before every store assertion)
 
@@ -416,7 +416,7 @@ File `vectors/governance-republish.json`, surface `http`, default setup `team`.
 
 | Vector | What the test asserts | Codes asserted | Cites |
 |---|---|---|---|
-| `gov-republish` | Republication advances revision, makes the affected acknowledgement stale and permits re-acknowledgement | `ok`, `acknowledgement_required` | D1, FR-007, R1-12 |
+| `gov-republish` | Republication makes the acknowledgement stale. The session inspects the new policy, acknowledges without an intent and sends. HTTP and CLI acknowledge refuse departed and expired sessions. | `ok`, `acknowledgement_required` | D1, FR-007, R1-12 |
 | `gov-republish-key-reuse` | Changed export cannot reuse a committed publish key, and approval_stale leaves a key free | `ok`, `approval_stale`, `retry_key_reused` | D2, R1-17 |
 | `gov-export-v1-digest` | Version 1 keeps the independently calculated canonical project and role digests | `ok` | D9, R1-6 |
 | `gov-export-v2-exceptions` | Version 2 accepts a named scoped exception and program directives | `ok` | D9, FR-013 |
@@ -426,7 +426,7 @@ File `vectors/governance-republish.json`, surface `http`, default setup `team`.
 | `gov-stale-message-reply` | A stale worker cannot reply to an existing question | `ok`, `acknowledgement_required` | FR-008 |
 | `gov-stale-work-assign` | A stale lead cannot assign work | `ok`, `acknowledgement_required` | FR-008 |
 | `gov-stale-assignee` | Wake override does not waive an assignee’s stale standing | `ok`, `state_conflict` | FR-008a, R1-13 |
-| `gov-exception-expiry` | A base-scoped exception expires without a publish, and another base in the same role keeps its grant and digest | `ok` | FR-013, R1-14 |
+| `gov-exception-expiry` | A live base-scoped deny blocks a fresh send and a receipt replay until expiry. A live base-scoped allow permits both only for the selected base in the role. | `ok` | FR-013, R1-14 |
 
 ### Peer authentication lockout
 
@@ -459,11 +459,11 @@ File `vectors/join-workspace.json`, surface `http`, default setup `project`.
 
 | Vector | What the test asserts | Codes asserted | Cites |
 |---|---|---|---|
-| `join-workspace-reuse` | Approved mapping is reused by the same base, project and reference | `ok` | D15, R1-10 |
+| `join-workspace-reuse` | The operator runs the displayed map command, the agent runs the displayed use command, and a second join from the same clone reuses the approved mapping | `ok` | D15, R1-10 |
 | `join-workspace-different` | Same base with a different reference must choose again | `ok` | D15, R1-10 |
 | `join-workspace-omitted` | Omitted reference never matches an approved mapping | `ok` | D15, R1-10 |
 | `join-workspace-other-base` | A second base with the same machine label records its own first-use mapping | `ok` | D15, D21, R1-10 |
-| `join-workspace-mint-digest-recheck` | A changed digest blocks mint while keeping the approved mapping | `ok`, `choice_required` | FR-009a, R1-12 |
+| `join-workspace-mint-digest-recheck` | A changed digest blocks mint and offers a read of the current policy while keeping the approved mapping | `ok`, `choice_required` | FR-009a, R1-12 |
 | `join-workspace-rejoin-digest-recheck` | Continuity rejoin presents the replacement digest before minting | `ok` | FR-009a, R1-12 |
 | `join-workspace-first-use` | A first reference records an approval in the join transaction | `ok` | D15, D21, R1-10 |
 | `join-workspace-first-use-different` | A second reference after first use requires a workspace choice | `ok` | D15, D21, R1-10 |
@@ -493,8 +493,8 @@ File `vectors/session-offer.json`, surface `http`, default setup `team`.
 
 | Vector | What the test asserts | Codes asserted | Cites |
 |---|---|---|---|
-| `session-offer-lead` | A live lead offers the intent selected from its own roster | `ok`, `forbidden` | FR-004, N2-4 |
-| `session-offer-operator` | Operator offers and the waiting agent declines | `ok` | FR-004, FR-004a |
+| `session-offer-lead` | A live lead offers the intent selected from its roster, and acceptance without a workspace reference reuses the waiting intent’s reference | `ok`, `forbidden` | FR-004, N2-4 |
+| `session-offer-operator` | The operator offers, then the agent runs the displayed decline command and runs the displayed accept command after a new offer | `ok` | FR-004, FR-004a |
 | `session-cancel-available` | Cancel an available intent | `ok` | FR-005 |
 | `session-cancel-offered` | Cancel an offered intent | `ok` | FR-005 |
 | `session-cancel-workspace` | Cancel a choosing_workspace intent | `ok` | FR-005 |
