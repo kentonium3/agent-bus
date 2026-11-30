@@ -527,7 +527,8 @@
       "last_transition_at": "2026-11-30T01:19:34.613658+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "cli/cmd wiring; cli 3,693/3,700; astra-4 b + e2e restore check"
+        "cli/cmd wiring; cli 3,693/3,700; astra-4 b + e2e restore check",
+        "Review passed (Claude Sonnet 5.5, 2026-11-29): cli 3693/3700; restore binding, astra-4 cleanup (owner-only, post-publish, origin+ref+op match) and flipped test verified; vectorgate 0 failures/0 gaps"
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
