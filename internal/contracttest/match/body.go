@@ -6,6 +6,8 @@ import (
 	"maps"
 	"slices"
 	"strings"
+
+	"github.com/kentonium3/agent-bus/internal/contracttest/model"
 )
 
 // Expectation holds the vector schema's body, HTTP, and CLI expectation
@@ -27,8 +29,10 @@ type Expectation struct {
 	StdoutClosed      *bool             `json:"stdout_closed,omitempty"`
 }
 
-// Options supplies runner policy for schema validation and echoed values.
+// Options supplies runner policy for diagnostics, schema validation, and echoed values.
 type Options struct {
+	// Catalogue identifies the codes and next-step text safe to report.
+	Catalogue *model.Catalogue
 	// ValidateSchema checks the original expected and actual documents, in
 	// that order. The executor must supply it to enforce expect.schema.
 	ValidateSchema func(schema string, document []byte) error

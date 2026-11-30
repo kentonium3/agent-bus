@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/contracttest/model"
 )
 
 // CLIResult holds process status, output, elapsed time, and the runner's
@@ -43,7 +43,7 @@ func MatchCLI(exp Expectation, res CLIResult, env Env, opt Options) (Result, err
 		return Result{}, Mismatch{"/exit", "expected CLI exit code missing"}
 	}
 	if res.Exit != *exp.Exit {
-		return Result{}, Mismatch{"/exit", resultMismatch("CLI exit code differs", *exp.Exit, res.Exit, res.Stdout)}
+		return Result{}, Mismatch{"/exit", resultMismatch("CLI exit code differs", *exp.Exit, res.Exit, res.Stdout, opt.Catalogue)}
 	}
 	if err := StderrNotContains(res.Stderr, exp.StderrNotContains); err != nil {
 		return Result{}, err
@@ -55,29 +55,33 @@ func MatchCLI(exp Expectation, res CLIResult, env Env, opt Options) (Result, err
 	return MatchBody(exp, doc, env, opt)
 }
 
-func resultMismatch(prefix string, expected, actual int, body []byte) string {
+func resultMismatch(prefix string, expected, actual int, body []byte, catalogue *model.Catalogue) string {
 	reason := fmt.Sprintf("%s (expected %d, actual %d", prefix, expected, actual)
 	var reply struct {
-		Code     contract.Code   `json:"code"`
+		Code     string          `json:"code"`
 		NextStep json.RawMessage `json:"next_step"`
 	}
 	if json.Unmarshal(body, &reply) != nil || reply.Code == "" {
 		return reason + ")"
 	}
-	// Only emit values from the built-in catalogue. A target can put arbitrary
+	// Only emit values from the package catalogue. A target can put arbitrary
 	// data into any envelope field, including next_step.command.
-	text, known := contract.LookupNextStepText(reply.Code)
-	if known {
-		reason += "; code=" + string(reply.Code)
-	} else {
-		reason += "; code=<redacted>"
+	code, text := "<redacted>", ""
+	if catalogue != nil {
+		if entry, known := catalogue.Code(reply.Code); known {
+			code = entry.Code
+			if entry.NextStep != nil {
+				text = *entry.NextStep
+			}
+		}
 	}
+	reason += "; code=" + code
 	if len(reply.NextStep) != 0 {
 		var step struct{ Text string }
 		switch {
 		case bytes.Equal(reply.NextStep, []byte("null")):
 			reason += "; next_step=null"
-		case known && text != "" && json.Unmarshal(reply.NextStep, &step) == nil && step.Text == text:
+		case text != "" && json.Unmarshal(reply.NextStep, &step) == nil && step.Text == text:
 			reason += "; next_step=" + strconv.Quote(text)
 		default:
 			reason += "; next_step=<redacted>"

@@ -6,10 +6,17 @@ import (
 	"testing"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/contracttest/model"
 )
 
 func TestHTTPStatusMismatchDiagnostics(t *testing.T) {
 	const reason = "HTTP status differs (expected 201, actual 500"
+	nextStep := "Repair or move data.path, then re-run."
+	catalogue := &model.Catalogue{Codes: []model.CodeEntry{
+		{Code: "ok"},
+		{Code: "unsafe_location", NextStep: &nextStep},
+	}}
+	catalogue.IndexCodes()
 	for _, tc := range []struct{ name, body, suffix string }{
 		{"known code and step", string(contract.RefusalEnvelope("session.refresh",
 			contract.Refuse(contract.CodeUnsafeLocation).WithCommand("synthetic-command-marker"))),
@@ -28,7 +35,7 @@ func TestHTTPStatusMismatchDiagnostics(t *testing.T) {
 				Status: http.StatusInternalServerError,
 				Header: http.Header{"Set-Cookie": {"synthetic-header-marker"}},
 				Body:   []byte(tc.body),
-			}, nil, Options{})
+			}, nil, Options{Catalogue: catalogue})
 			var mismatch Mismatch
 			if !errors.As(err, &mismatch) || mismatch.Pointer != "/status" || mismatch.Reason != reason+tc.suffix {
 				t.Error("status mismatch did not contain exactly the safe diagnostic detail")
