@@ -64,7 +64,8 @@
       "last_transition_at": "2026-11-30T18:41:57.778502+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Codex implemented T007-T011 (f4a1232, a6c2e75 D32 renumber, 421379b registry snapshot): per-class lockout contract text, 11 new vectors, D32 row, api gate 1750 line."
+        "Codex implemented T007-T011 (f4a1232, a6c2e75 D32 renumber, 421379b registry snapshot): per-class lockout contract text, 11 new vectors, D32 row, api gate 1750 line.",
+        "Review round 1 (claude:sonnet:reviewer; implementer Codex gpt-6.2-sol) PASS after registry snapshot fix R1-1 (TestFrozenPendingSnapshot, lead-approved out-of-map edit 421379b). Verified: go test -count=1 ./... green (36 pkgs); vet linux/darwin/windows, gofmt, hygiene clean; both contract validates 0 errors; vectorgate slice-1 and slice-5 all-ci require-zero-gaps: 0 gaps, 0 failures on lane binary. Non-vacuity: binary from base 2ee22c97 fails identity-lockout-expiry, class-operator/agent/shared/registration, known-expired, known-renewed, retired-reissue, durable-clear, wrong-kind (slice-1) and rs-retired-hash-after-restore, cmp-retired-hash-row (slice-5) at the decisive steps; all pass on lane. Surfaces 3a Bearer and identity.renew state_conflict rewordings match WP01 behaviour (knownRefusal for unusable/retired hashes; retired marker reserves hash). Retired-marker row not treated as corrupt by restore or compact. Freeze row D32. Residual: identity-lockout-all-routes now operator-only and passes on base by design (recorded in D32)."
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
