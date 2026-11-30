@@ -1165,6 +1165,227 @@
           }
         }
       ]
+    },
+    {
+      "id": "ses-status-own-readiness",
+      "title": "Own status includes readiness, a peer view omits it, and the lead roster shows it",
+      "cites": [
+        "D6",
+        "N2-6"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/session/status",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "project": "example-project",
+              "session": "s-example0000000000000000023"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.status.request:1",
+          "subst": {
+            "/http/query/session": "worker.session"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "sessions": [
+                  {
+                    "id": "s-example0000000000000000023",
+                    "agent": "a-example0000000000000000008",
+                    "conversation_ref": "example-conv-worker",
+                    "project": "example-project",
+                    "role": "worker",
+                    "state": "idle",
+                    "presence": "idle",
+                    "lease_deadline": "2000-01-01T00:00:00.000Z",
+                    "retire_deadline": null,
+                    "incarnation": 1,
+                    "seat": null,
+                    "last_notified_at": null,
+                    "readiness": {
+                      "value": "ready",
+                      "observed_at": "2000-01-01T00:00:00.000Z",
+                      "received_at": "2000-01-01T00:00:00.000Z",
+                      "fresh": true
+                    }
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
+              }
+            },
+            "ignore": [
+              "/data/sessions/0/lease_deadline",
+              "/data/sessions/0/readiness/observed_at",
+              "/data/sessions/0/readiness/received_at"
+            ],
+            "vars": {
+              "/data/sessions/0/id": "worker.session",
+              "/data/sessions/0/agent": "worker.agent"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "GET",
+            "path": "/v1/session/status",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "project": "example-project",
+              "session": "s-example0000000000000000023"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.status.request:1",
+          "subst": {
+            "/http/query/session": "worker.session"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "sessions": [
+                  {
+                    "id": "s-example0000000000000000023",
+                    "agent": "a-example0000000000000000008",
+                    "conversation_ref": "example-conv-worker",
+                    "project": "example-project",
+                    "role": "worker",
+                    "state": "idle",
+                    "presence": "idle",
+                    "lease_deadline": "2000-01-01T00:00:00.000Z",
+                    "retire_deadline": null,
+                    "incarnation": 1,
+                    "seat": null,
+                    "last_notified_at": null
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
+              }
+            },
+            "ignore": [
+              "/data/sessions/0/lease_deadline"
+            ],
+            "vars": {
+              "/data/sessions/0/id": "worker.session",
+              "/data/sessions/0/agent": "worker.agent"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "GET",
+            "path": "/v1/project/roster",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "role": "worker"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.project.roster.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.project.roster.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "project.roster",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "observed_at": "2000-01-01T00:00:00.000Z",
+                "revision": 1,
+                "role": "worker",
+                "eligible": [
+                  {
+                    "session": "s-example0000000000000000023",
+                    "agent": {
+                      "id": "a-example0000000000000000008",
+                      "machine": "example-machine-worker",
+                      "provider": "claude_code",
+                      "model": "example-model",
+                      "capabilities_declared": [],
+                      "registered_at": "2000-01-01T00:00:00.000Z"
+                    },
+                    "state": "idle",
+                    "lease_deadline": "2000-01-01T00:00:00.000Z",
+                    "open_work": 0,
+                    "capacity_available": 2,
+                    "idle_since": "2000-01-01T00:00:00.000Z",
+                    "readiness": {
+                      "value": "ready",
+                      "observed_at": "2000-01-01T00:00:00.000Z",
+                      "received_at": "2000-01-01T00:00:00.000Z",
+                      "fresh": true
+                    },
+                    "seat": null
+                  }
+                ],
+                "excluded": [],
+                "available": []
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
+              }
+            },
+            "ignore": [
+              "/data/observed_at",
+              "/data/revision",
+              "/data/eligible/0/agent/registered_at",
+              "/data/eligible/0/lease_deadline",
+              "/data/eligible/0/idle_since",
+              "/data/eligible/0/readiness/observed_at",
+              "/data/eligible/0/readiness/received_at"
+            ],
+            "vars": {
+              "/data/eligible/0/session": "worker.session",
+              "/data/eligible/0/agent/id": "worker.agent"
+            }
+          }
+        }
+      ],
+      "ci": true
     }
   ]
 }

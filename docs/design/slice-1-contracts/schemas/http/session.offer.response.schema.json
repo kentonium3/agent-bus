@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:op.session.offer.response:1",
+  "title": "session.offer result envelope, version 1",
+  "description": "The operator or a live lead session of the target project offers a role to the waiting intent selected from project.roster.",
+  "allOf": [
+    {
+      "$ref": "urn:agent-bus:contract:envelope:1"
+    },
+    {
+      "properties": {
+        "operation": {
+          "const": "session.offer"
+        },
+        "code": {
+          "enum": [
+            "ok",
+            "not_found",
+            "state_conflict",
+            "session_expired",
+            "request_invalid",
+            "request_too_large",
+            "method_not_allowed",
+            "unauthenticated",
+            "forbidden",
+            "busy",
+            "internal_error",
+            "version_unsupported",
+            "retry_key_reused"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "ok"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "intent": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/intent_view"
+              },
+              "choices": {
+                "type": "array",
+                "items": {
+                  "$ref": "urn:agent-bus:contract:common:1#/$defs/choice"
+                }
+              }
+            },
+            "required": [
+              "intent",
+              "choices"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "data": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+          }
+        }
+      }
+    }
+  ]
+}

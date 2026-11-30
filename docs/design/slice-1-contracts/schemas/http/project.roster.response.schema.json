@@ -22,7 +22,8 @@
             "request_too_large",
             "method_not_allowed",
             "unauthenticated",
-            "internal_error"
+            "internal_error",
+            "busy"
           ]
         }
       }
@@ -68,7 +69,8 @@
               "available": {
                 "type": "array",
                 "items": {
-                  "$ref": "urn:agent-bus:contract:common:1#/$defs/available_agent"
+                  "$ref": "urn:agent-bus:contract:common:1#/$defs/available_agent",
+                  "description": "Each waiting entry reports the selection handle accepted by session.offer."
                 }
               }
             },

@@ -1,0 +1,10 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:op.identity.list.request:1",
+  "title": "identity.list request query, version 1",
+  "description": "As operator, list credential metadata without secrets or hashes.",
+  "type": "object",
+  "properties": {},
+  "required": [],
+  "additionalProperties": false
+}

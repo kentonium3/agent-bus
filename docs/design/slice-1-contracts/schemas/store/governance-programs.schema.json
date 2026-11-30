@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:store.governance.programs:1",
+  "title": "Stored record governance/programs, format version 1",
+  "description": "Keyed by program id.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "id": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/program_id"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "generation": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "created_at": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+    },
+    "updated_at": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+    },
+    "last_change": {
+      "type": "object",
+      "properties": {
+        "by": {
+          "enum": [
+            "command",
+            "rule"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.]{0,63}$"
+        },
+        "actor": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "by",
+        "name",
+        "actor"
+      ],
+      "additionalProperties": false
+    },
+    "projects": {
+      "type": "array",
+      "items": {
+        "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "directives": {
+      "type": "array",
+      "items": {
+        "$ref": "urn:agent-bus:contract:common:1#/$defs/text"
+      }
+    },
+    "digest": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+    }
+  },
+  "required": [
+    "schema_version",
+    "id",
+    "revision",
+    "generation",
+    "created_at",
+    "updated_at",
+    "last_change",
+    "projects",
+    "directives",
+    "digest"
+  ],
+  "additionalProperties": false
+}

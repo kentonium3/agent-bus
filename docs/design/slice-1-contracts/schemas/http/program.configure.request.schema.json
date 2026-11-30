@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:op.program.configure.request:1",
+  "title": "program.configure request body, version 1",
+  "description": "As operator, create or replace a program and its directives. A valid Idempotency-Key header is required.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "program": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/program_id"
+    },
+    "projects": {
+      "type": "array",
+      "items": {
+        "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "directives": {
+      "type": "array",
+      "items": {
+        "$ref": "urn:agent-bus:contract:common:1#/$defs/text"
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "program",
+    "projects",
+    "directives"
+  ],
+  "additionalProperties": false
+}
