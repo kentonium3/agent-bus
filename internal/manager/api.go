@@ -2,9 +2,12 @@ package manager
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
+	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
@@ -53,6 +56,32 @@ func (s *Service) Ops() []op.Op               { return nil }
 func Families() []storage.Family              { return managerFamilies() }
 func (s *Service) Families() []storage.Family { return Families() }
 
+// RestoreStalled makes the current episode eligible for delivery to the next lead.
+func (s *Service) RestoreStalled(tx *storage.Tx, ref core.DeliveryRef, at time.Time) error {
+	state, err := s.deps.Publisher.DeliveryState(tx, ref.ID)
+	if err != nil {
+		return err
+	}
+	key := []any{core.RuleDeliveryStalled, ref.ID, state.Episode}
+	raw, exists, err := s.owned.In(tx).Get(alertsFamily, key)
+	if err != nil {
+		return err
+	}
+	if !exists {
+		return s.Stalled(tx, ref, core.RuleDeliveryStalled, at)
+	}
+	var alert alertRecord
+	if err := json.Unmarshal(raw, &alert); err != nil {
+		return err
+	}
+	if alert.Rule != core.RuleDeliveryStalled || alert.Subject != ref.ID || alert.Episode != state.Episode {
+		return errors.New("alert tuple does not match storage key")
+	}
+	alert.Message = nil
+	alert.RaisedAt = contract.FormatTime(at)
+	return s.putAlert(tx, alert)
+}
+
 const SweepInterval = 250 * time.Millisecond
 
 type Ticker struct{}
@@ -65,6 +94,8 @@ type Sweeper struct {
 	membership, messaging RuleSource
 	scheduler             Scheduler
 	broadcaster           Broadcaster
+	BeforeWrite           func(*storage.Tx) error                       // Called before each sweep update when set.
+	Observe               func(at time.Time, rules []string, err error) // Called after each Sweep when set.
 }
 
 func NewSweeper(store *storage.Store, manager *Service, membership, messaging RuleSource, scheduler Scheduler, broadcaster Broadcaster) *Sweeper {

@@ -61,9 +61,16 @@ func (s *Sweeper) Run(ctx context.Context) error {
 	}
 }
 
-func (s *Sweeper) Sweep(upTo time.Time) error {
+func (s *Sweeper) Sweep(upTo time.Time) (err error) {
+	var rules []string
+	if s.Observe != nil {
+		defer func() {
+			slices.Sort(rules)
+			s.Observe(upTo, slices.Compact(rules), err)
+		}()
+	}
 	var due []core.Due
-	err := s.store.View(func(tx *storage.Tx) error {
+	err = s.store.View(func(tx *storage.Tx) error {
 		var err error
 		due, err = s.collectDue(tx, upTo)
 		return err
@@ -74,6 +81,14 @@ func (s *Sweeper) Sweep(upTo time.Time) error {
 	for len(due) > 0 {
 		deadline := due[0].Deadline
 		err := s.store.Update(func(tx *storage.Tx) error {
+			if s.BeforeWrite != nil {
+				if err := s.BeforeWrite(tx); err != nil {
+					return err
+				}
+			}
+			if s.Observe != nil {
+				tx.OnCommitted(func() { rules = append(rules, tx.Rules()...) })
+			}
 			tx.SetNow(s.manager.clock.Now())
 			defer beginExplicitPublication(tx)()
 			return s.applyInstant(tx, deadline, false)

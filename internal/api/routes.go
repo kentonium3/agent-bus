@@ -14,8 +14,12 @@ func routes(ops []op.Op) map[string]op.Op {
 	for _, operation := range ops {
 		noun, verb, ok := strings.Cut(operation.Name, ".")
 		path := "/v1/" + noun + "/" + strings.ReplaceAll(verb, "_", "-")
-		if !ok || noun == "" || verb == "" || operation.Method == "" || operation.Shape == nil || operation.Handle == nil {
+		if !ok || noun == "" || verb == "" || operation.Method == "" || operation.Shape == nil || (operation.Handle == nil) == (operation.Outside == nil) {
 			panic("invalid HTTP operation descriptor")
+		}
+		if operation.Outside != nil && (operation.Bearers != op.Operator || operation.Scope != nil ||
+			operation.Wait != nil || (operation.Policy != nil && operation.Policy(nil, op.Principal{Kind: op.Operator}) != noRetry)) {
+			panic("invalid outside operation descriptor")
 		}
 		if _, exists := table[path]; exists {
 			panic("duplicate HTTP route")
