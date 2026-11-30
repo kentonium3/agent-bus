@@ -236,6 +236,138 @@ func TestFrozenSliceFiveFormatRejectsOtherChanges(t *testing.T) {
 	checkFrozenSliceFiveSibling(t, frozenVectorStep{"rs-manifest-format", 12}, "/expect/body/data/from_version", json.Number("9999"), two)
 }
 
+// D29 inserts exactly the two merged registry entries at these status body
+// paths. The relay stub has the same list under its synthetic response body.
+var sliceFiveFamilySteps = []frozenVectorStep{
+	{"cmp-ok", 24},
+	{"cmp-ok", 33},
+	{"log-rule-applied", 2},
+	{"mig-plan-current", 2},
+	{"ret-superseded-observation", 23},
+	{"ret-replay-receipt", 23},
+	{"ret-settled-reservation", 16},
+	{"ret-idle", 13},
+	{"snap-ok", 3},
+	{"snap-ok", 6},
+	{"stat-ok", 0},
+	{"stat-cli-ok", 0},
+	{"stat-messages-page-two", 2},
+	{"stat-messages-page-two", 3},
+	{"stat-index-refused", 1},
+	{"stat-retry-family-refused", 1},
+	{"stat-heartbeat-unknown", 2},
+	{"stat-heartbeat-stale", 3},
+	{"stat-heartbeat-failing", 2},
+	{"stat-pending-old", 5},
+	{"stat-pending-young", 5},
+	{"stat-counters", 0},
+	{"stat-counters", 6},
+	{"stat-counter-carry", 9},
+	{"stat-counter-carry", 12},
+}
+
+var sliceFiveIndexedFamilySteps = []frozenVectorStep{
+	{"stat-ok", 0},
+	{"stat-cli-ok", 0},
+	{"stat-index-refused", 1},
+	{"stat-retry-family-refused", 1},
+}
+
+func applyFrozenFamilyChanges(id string, vector map[string]any) {
+	for _, site := range sliceFiveFamilySteps {
+		if site.id == id {
+			insertFrozenFamilies(vector, site.index, "/expect/body/data/families")
+		}
+	}
+	if id == "stat-cli-invalid-response" {
+		insertFrozenFamilies(vector, 0, "/harness/args/response/body/data/families")
+	}
+	for _, site := range sliceFiveIndexedFamilySteps {
+		if site.id == id {
+			rebaseFrozenFamilyIgnores(vector, site.index)
+		}
+	}
+	if id == "stat-retry-family-refused" {
+		moveFrozenFamilyCount(vector, 1, "/expect/bind", 22, 24)
+		moveFrozenFamilyCount(vector, 1, "/expect/differs", 27, 29)
+	}
+}
+
+func insertFrozenFamilies(vector map[string]any, index int, path string) {
+	fields, key := frozenStepField(vector, index, path)
+	families := frozenArray(fields[key])
+	if len(families) != 28 {
+		return
+	}
+	programs := map[string]any{
+		"name": "governance/programs", "owner": "governance", "kind": "record",
+		"records": json.Number("0"), "read": "controller.status",
+	}
+	lockouts := map[string]any{
+		"name": "identity/lockouts", "owner": "identity", "kind": "index",
+		"records": json.Number("0"), "read": "controller.status",
+	}
+	families = slices.Insert(families, 3, any(programs))
+	fields[key] = slices.Insert(families, 8, any(lockouts))
+}
+
+const frozenFamilyCountPrefix = "/data/families/"
+
+func frozenFamilyCountPath(index int) string {
+	return fmt.Sprintf("%s%d/records", frozenFamilyCountPrefix, index)
+}
+
+func rebaseFrozenFamilyIgnores(vector map[string]any, index int) {
+	fields, key := frozenStepField(vector, index, "/expect/ignore")
+	ignored := frozenArray(fields[key])
+	rebased := make([]any, 0, len(ignored)+2)
+	for _, pointer := range ignored {
+		path, _ := pointer.(string)
+		number, family := strings.CutPrefix(path, frozenFamilyCountPrefix)
+		number, count := strings.CutSuffix(number, "/records")
+		if !family || !count {
+			rebased = append(rebased, pointer)
+			continue
+		}
+		i, err := strconv.Atoi(number)
+		if err != nil {
+			rebased = append(rebased, pointer)
+			continue
+		}
+		// Ignore the two new counts. Existing count checks move with their families.
+		switch i {
+		case 3:
+			rebased = append(rebased, frozenFamilyCountPath(3))
+		case 7:
+			rebased = append(rebased, frozenFamilyCountPath(8))
+		}
+		if i >= 7 {
+			i += 2
+		} else if i >= 3 {
+			i++
+		}
+		rebased = append(rebased, frozenFamilyCountPath(i))
+	}
+	if fields != nil {
+		fields[key] = rebased
+	}
+}
+
+func moveFrozenFamilyCount(vector map[string]any, index int, path string, from, to int) {
+	fields, key := frozenStepField(vector, index, path)
+	pointers := frozenObject(fields[key])
+	before := frozenFamilyCountPath(from)
+	if value, ok := pointers[before]; ok {
+		delete(pointers, before)
+		pointers[frozenFamilyCountPath(to)] = value
+	}
+}
+
+func TestFrozenSliceFiveFamilyChangesRejectOtherChanges(t *testing.T) {
+	checkFrozenSliceFiveSibling(t, frozenVectorStep{"stat-ok", 0}, "/expect/body/data/families/3/read", "controller.status", "work.read")
+	checkFrozenSliceFiveSibling(t, frozenVectorStep{"stat-index-refused", 1}, "/expect/body/data/families/21/records", json.Number("1"), json.Number("0"))
+}
+
 func compareFrozenSliceFiveVector(id string, old, current map[string]any, failures *[]string) {
 	for _, site := range sliceFiveWakeSteps {
 		if site.id == id {
@@ -249,15 +381,23 @@ func compareFrozenSliceFiveVector(id string, old, current map[string]any, failur
 			}
 		}
 	}
+	applyFrozenFamilyChanges(id, old)
 	compareFrozenDocument("frozen vector "+id, old, current, false, false, false, failures)
 }
 
 // Apply the approved transition to the baseline so the normal comparison still
 // checks every field, including the new value at the allowed path.
 func replaceFrozenField(vector map[string]any, index int, path string, old, new any) {
+	fields, key := frozenStepField(vector, index, path)
+	if fields != nil && reflect.DeepEqual(fields[key], old) {
+		fields[key] = new
+	}
+}
+
+func frozenStepField(vector map[string]any, index int, path string) (map[string]any, string) {
 	steps := frozenArray(vector["steps"])
 	if index >= len(steps) {
-		return
+		return nil, ""
 	}
 	var node any = steps[index]
 	parent, key, _ := strings.Cut(strings.TrimPrefix(path, "/"), "/")
@@ -268,17 +408,15 @@ func replaceFrozenField(vector map[string]any, index int, path string, old, new 
 		case []any:
 			i, err := strconv.Atoi(parent)
 			if err != nil || i < 0 || i >= len(value) {
-				return
+				return nil, ""
 			}
 			node = value[i]
 		default:
-			return
+			return nil, ""
 		}
 		parent, key, _ = strings.Cut(key, "/")
 	}
-	if object := frozenObject(node); object != nil && reflect.DeepEqual(object[parent], old) {
-		object[parent] = new
-	}
+	return frozenObject(node), parent
 }
 
 func TestFrozenSliceFiveWakeRejectsOtherChanges(t *testing.T) {

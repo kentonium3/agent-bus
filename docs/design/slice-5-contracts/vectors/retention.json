@@ -407,6 +407,10 @@
                     "read": "controller.status"
                   },
                   {
+                    "name": "governance/programs", "owner": "governance", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
                     "name": "governance/projects", "owner": "governance", "kind": "record", "records": 0,
                     "read": "controller.status"
                   },
@@ -420,6 +424,10 @@
                   },
                   {
                     "name": "identity/credentials", "owner": "identity", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "identity/lockouts", "owner": "identity", "kind": "index", "records": 0,
                     "read": "controller.status"
                   },
                   {
@@ -947,6 +955,10 @@
                     "read": "controller.status"
                   },
                   {
+                    "name": "governance/programs", "owner": "governance", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
                     "name": "governance/projects", "owner": "governance", "kind": "record", "records": 0,
                     "read": "controller.status"
                   },
@@ -960,6 +972,10 @@
                   },
                   {
                     "name": "identity/credentials", "owner": "identity", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "identity/lockouts", "owner": "identity", "kind": "index", "records": 0,
                     "read": "controller.status"
                   },
                   {
@@ -1365,6 +1381,10 @@
                     "read": "controller.status"
                   },
                   {
+                    "name": "governance/programs", "owner": "governance", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
                     "name": "governance/projects", "owner": "governance", "kind": "record", "records": 0,
                     "read": "controller.status"
                   },
@@ -1378,6 +1398,10 @@
                   },
                   {
                     "name": "identity/credentials", "owner": "identity", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "identity/lockouts", "owner": "identity", "kind": "index", "records": 0,
                     "read": "controller.status"
                   },
                   {
@@ -2366,6 +2390,10 @@
                     "read": "controller.status"
                   },
                   {
+                    "name": "governance/programs", "owner": "governance", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
                     "name": "governance/projects", "owner": "governance", "kind": "record", "records": 0,
                     "read": "controller.status"
                   },
@@ -2379,6 +2407,10 @@
                   },
                   {
                     "name": "identity/credentials", "owner": "identity", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "identity/lockouts", "owner": "identity", "kind": "index", "records": 0,
                     "read": "controller.status"
                   },
                   {

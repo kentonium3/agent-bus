@@ -131,6 +131,7 @@ func TestControllerStatusAndPage(t *testing.T) {
 			}
 			continue
 		}
+		checkControllerSchema(t, "op.controller.status.response:1", w.Body.Bytes())
 		checkControllerSchema(t, "cli.controller.status.response:1", w.Body.Bytes())
 		var reply struct{ Data status.StatusData }
 		if err := json.Unmarshal(w.Body.Bytes(), &reply); err != nil {
@@ -150,6 +151,61 @@ func TestControllerStatusAndPage(t *testing.T) {
 	assertRefusal(t, w, status.StatusOperation, contract.Refuse(contract.CodeMethodNotAllowed))
 	if w.Header().Get("Allow") != "GET" {
 		t.Fatal("missing Allow header")
+	}
+}
+
+func TestControllerStatusSchemasPinRegisteredFamilies(t *testing.T) {
+	store, app, _ := statusRouteFixture(t, nil)
+	w := respond(testHandler(store, app), request("GET", "/v1/controller/status", "", exampleOperator))
+	if w.Code != 200 {
+		t.Fatalf("controller.status: HTTP %d", w.Code)
+	}
+	var reply struct{ Data status.StatusData }
+	if err := json.Unmarshal(w.Body.Bytes(), &reply); err != nil {
+		t.Fatal(err)
+	}
+	registered := store.Registered()
+	if len(reply.Data.Families) != len(registered) {
+		t.Fatalf("status reports %d families, registry has %d", len(reply.Data.Families), len(registered))
+	}
+	pkg, findings := load.Load("../../docs/design/slice-5-contracts")
+	if len(findings) != 0 {
+		t.Fatal(findings)
+	}
+	compiler := load.NewCompiler(pkg)
+	for _, surface := range []string{"op", "cli"} {
+		t.Run(surface, func(t *testing.T) {
+			id := "urn:agent-bus:contract:" + surface + ".controller.status.response:1#/$defs/families"
+			schema, err := compiler.Compile(id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(schema.PrefixItems) != len(registered) || schema.MinItems == nil || *schema.MinItems != len(registered) {
+				t.Fatalf("schema has %d prefix items, want %d prefix items and the same minItems", len(schema.PrefixItems), len(registered))
+			}
+			if schema.Items2020 == nil || schema.Items2020.Bool == nil || *schema.Items2020.Bool {
+				t.Fatal("schema must reject items after prefixItems")
+			}
+			for i, family := range registered {
+				prefix := schema.PrefixItems[i]
+				if len(prefix.AllOf) != 2 || reply.Data.Families[i].Name != family.Name {
+					t.Fatalf("unexpected schema or status item %d for %s", i, family.Name)
+				}
+				owner, _, _ := strings.Cut(family.Name, "/")
+				kind := "record"
+				if family.Kind == storage.Index {
+					kind = "index"
+				}
+				for field, want := range map[string]string{
+					"name": family.Name, "owner": owner, "kind": kind, "read": reply.Data.Families[i].Read,
+				} {
+					property := prefix.AllOf[1].Properties[field]
+					if property == nil || property.Const == nil || *property.Const != want {
+						t.Errorf("prefixItems[%d] %s must pin %q", i, field, want)
+					}
+				}
+			}
+		})
 	}
 }
 
