@@ -157,13 +157,14 @@ func TestAttachPolicyWait(t *testing.T) {
 			var stdout, stderr bytes.Buffer
 			args := append(strings.Fields(displayed)[1:], "--json")
 			if exit := cli.Main(args, nil, &stdout, &stderr); exit != 0 {
-				t.Fatalf("displayed command returned exit %d: %s", exit, stdout.String())
+				t.Fatalf("displayed command returned exit %d\nenvelope: %s\nstderr: %q", exit, stdout.String(), stderr.String())
 			}
 			var envelope map[string]any
 			must(t, json.Unmarshal(stdout.Bytes(), &envelope))
 			must(t, f.schemas["cli.governance.acknowledge"].Validate(envelope))
-			if envelope["code"] != "ok" || envelope["replayed"] != false || !reflect.DeepEqual(envelope["data"], standing) {
-				t.Fatal("displayed command did not return the standing receipt")
+			_, replayed := envelope["replayed"]
+			if envelope["code"] != "ok" || replayed || !reflect.DeepEqual(envelope["data"], standing) {
+				t.Fatalf("displayed command did not return the standing receipt\nenvelope: %s\nstderr: %q", stdout.String(), stderr.String())
 			}
 
 			restarted := startPeer(t, 40*time.Millisecond)
