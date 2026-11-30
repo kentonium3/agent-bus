@@ -9,6 +9,9 @@ requirement_refs:
 planning_base_branch: fix/lockout-key
 merge_target_branch: fix/lockout-key
 branch_strategy: Planning artifacts for this mission were generated on fix/lockout-key. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into fix/lockout-key unless the human explicitly redirects the landing branch.
+base_branch: kitty/mission-lockout-key-01M8PPBS
+base_commit: bb8ec0f4a2b9bd5b33d38259d255a395d5208e5c
+created_at: '2026-11-30T17:35:18.588190+00:00'
 subtasks:
 - T012
 - T013
