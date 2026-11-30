@@ -3,6 +3,7 @@ set -eu
 
 usage() {
     printf '%s\n' 'usage: live-check.sh --bin PATH --root DIR --hat NAME --port N [--guard PATH]... [--guard-port P]... [--dry-run]' >&2
+    printf '%s\n' 'The root must not exist, including for --dry-run. In --dry-run, PATH may be a planned binary.' >&2
     exit 2
 }
 
@@ -84,7 +85,9 @@ done
 
 [ -n "$bin" ] && [ -n "$root" ] && [ -n "$hat" ] && [ -n "$port" ] || usage
 case $bin in /*) ;; *) bin=./$bin ;; esac
-[ -f "$bin" ] && [ -x "$bin" ] || usage
+if [ "$dry_run" -eq 0 ] || [ -e "$bin" ] || [ -L "$bin" ]; then
+    [ -f "$bin" ] && [ -x "$bin" ] || usage
+fi
 [ "$hat" != personal ] || refuse 'the personal hat is excluded'
 base_dir=$(physical_directory .) || refuse 'could not resolve the working directory'
 base_dir=${base_dir%??}
@@ -165,7 +168,16 @@ Save each command's JSON in <work>/steps/NN-<name>.json.
    worker: message ack --conversation live-check-worker --delivery <delivery> --json
 12 lead and worker: session leave --conversation <actor conversation> --json
 13 kill -TERM "$pid"; wait "$pid" (finish the controller run step)
-Save controller stderr in <work>/controller.log.
+14 operator, server stopped: controller migrate --root <root>/controller --plan --json (unchanged)
+15 start the controller; operator: controller status --json (validate the response, no paths, all heartbeats fresh)
+16 operator: controller snapshot --json; check its generation against status before and after
+17 stop the controller; operator: controller compact --root <root>/controller --json (ok confirms digest equality; check file size)
+18 operator: controller restore --root <root>/controller --snapshot <name> --json
+   Repeat with --confirm <expected_digest> from the confirmation_required reply.
+   Start the controller, then install configure as in step 03 with the new operator bearer.
+   Issue one registration key as in step 04, then stop the controller.
+19 validate every server stderr line as one JSON object and check for bearer or registration-key values.
+Save controller stderr in <work>/controller.log and separate logs for the later runs.
 Write <work>/evidence/guards.before and guards.after with recursive mode, type and SHA-256 evidence.
 Write <work>/evidence/sockets.before and sockets.after with sorted listening sockets.
 Compare the guard manifests and check that each guard port listens before and after the run.
@@ -223,6 +235,7 @@ cleanup() {
         kill -TERM "$pid" 2>/dev/null || :
         wait "$pid" || :
     fi
+    rm -f -- "$work/operator/bearers.before" "$work/lead/bearers.before" "$work/worker/bearers.before" || status=1
     if [ "$before_ready" -eq 1 ]; then
         guards_captured=0
         if write_guards "$evidence/guards.after" "$@"; then guards_captured=1; else status=1; fi
@@ -280,15 +293,19 @@ actor_cmd() {
 report_step() {
     code=$(sed -n 's/^{"schema_version":1,"operation":"[^"]*","status":"[^"]*","code":"\([a-z_]*\)".*/\1/p' "$3")
     printf '%s %s: %s\n' "$1" "$2" "${code:-missing}"
-    [ "$code" = ok ]
+    [ "$code" = "${4:-ok}" ]
 }
 
-step() {
+capture_step() {
     step_number=$1 step_name=$2
     shift 2
     last_step=$work/steps/$step_number-$step_name.json
     command_status=0
     actor_cmd "$@" > "$last_step" 2>/dev/null || command_status=$?
+}
+
+step() {
+    capture_step "$@"
     report_step "$step_number" "$step_name" "$last_step" && [ "$command_status" -eq 0 ] || exit 1
 }
 
@@ -303,25 +320,38 @@ field() {
     printf '%s\n' "$field_value"
 }
 
+start_controller() {
+    run_number=$1
+    run_reply=$work/steps/$run_number-run.json
+    XDG_CONFIG_HOME="$work/operator/config" XDG_STATE_HOME="$work/operator/state" \
+        "$bin" controller run --root "$controller" --json > "$run_reply" 2> "$2" &
+    pid=$!
+    elapsed=0
+    while :; do
+        if ! kill -0 "$pid" 2>/dev/null || [ "$elapsed" -ge 15 ]; then
+            report_step "$run_number" run "$run_reply" || :
+            exit 1
+        fi
+        current_sockets=$(ss -ltnH) || exit 1
+        if listening "$port" "$current_sockets"; then break; fi
+        sleep 1
+        elapsed=$((elapsed + 1))
+    done
+}
+
+stop_controller() {
+    stop_status=0
+    kill -TERM "$pid" 2>/dev/null || stop_status=1
+    wait "$pid" || stop_status=1
+    pid=
+    report_step "$run_number" run "$run_reply" && [ "$stop_status" -eq 0 ] || exit 1
+}
+
 origin=https://127.0.0.1:$port
 export_file=$work/export.json
 body_file=$work/body.txt
 step 01 configure operator controller configure --root "$controller" --hat "$hat" --origin "$origin" --listen "127.0.0.1:$port"
-run_reply=$work/steps/02-run.json
-XDG_CONFIG_HOME="$work/operator/config" XDG_STATE_HOME="$work/operator/state" \
-    "$bin" controller run --root "$controller" --json > "$run_reply" 2> "$work/controller.log" &
-pid=$!
-elapsed=0
-while :; do
-    if ! kill -0 "$pid" 2>/dev/null || [ "$elapsed" -ge 15 ]; then
-        report_step 02 run "$run_reply" || :
-        exit 1
-    fi
-    current_sockets=$(ss -ltnH) || exit 1
-    if listening "$port" "$current_sockets"; then break; fi
-    sleep 1
-    elapsed=$((elapsed + 1))
-done
+start_controller 02 "$work/controller.log"
 
 step 03 install-operator operator install configure --origin "$origin" --hat "$hat" --machine live-check \
     --trust-root-file "$controller/trust-root.crt" --operator-bearer-file "$controller/operator.bearer"
@@ -382,10 +412,118 @@ step 10 send lead message send --conversation live-check-lead --kind question --
 step 11 read worker message read --conversation live-check-worker
 delivery=$(field 's/^.*"data":{.*"items":\[{.*"delivery":{[^}]*"id":"\(d-[a-z0-9]\{26\}\)".*/\1/p') || exit 1
 step 11 ack worker message ack --conversation live-check-worker --delivery "$delivery"
+# Keep the old values available for the final leak check, even after leave
+# removes session bearers and install configure replaces the operator bearer.
+for member in operator lead worker; do
+    cp -- "$work/$member/config/agent-bus/bearers.json" "$work/$member/bearers.before"
+done
 step 12 leave-lead lead session leave --conversation live-check-lead
 step 12 leave-worker worker session leave --conversation live-check-worker
-stop_status=0
-kill -TERM "$pid" 2>/dev/null || stop_status=1
-wait "$pid" || stop_status=1
-pid=
-report_step 02 run "$run_reply" && [ "$stop_status" -eq 0 ] || exit 1
+stop_controller
+
+capture_step 14 migrate-plan operator controller migrate --root "$controller" --plan
+report_step 14 migrate-plan "$last_step" unchanged && [ "$command_status" -eq 0 ] || exit 1
+
+status_is_public_and_fresh() {
+    # The CLI validates the response shape. Allow the scope origin and the
+    # contract's owner/family names in the otherwise path-free status reply.
+    awk -v origin="$origin" '
+        {
+            if (!match($0, /"components":\[[^]]*\]/)) exit 1
+            beats = substr($0, RSTART, RLENGTH)
+            if (gsub(/"state":"fresh"/, "", beats) != 3 || beats ~ /"state":/) exit 1
+            previous = ""
+            while (match($0, /"([^"\\]|\\.)*"/)) {
+                value = substr($0, RSTART + 1, RLENGTH - 2)
+                if (value ~ /[\/\\]/ &&
+                    !(previous == "origin" && value == origin) &&
+                    !(previous == "name" && value ~ /^[a-z_]+\/[a-z_]+$/)) exit 1
+                previous = value
+                $0 = substr($0, RSTART + RLENGTH)
+            }
+        }
+        END { if (NR != 1) exit 1 }
+    ' "$1"
+}
+
+start_controller 15 "$work/controller-status.log"
+elapsed=0
+while :; do
+    step 15 status operator controller status
+    if status_is_public_and_fresh "$last_step"; then break; fi
+    [ "$elapsed" -lt 15 ] || refuse 'status named a path or did not report fresh heartbeats'
+    sleep 1
+    elapsed=$((elapsed + 1))
+done
+generation_pattern='s/^.*"store":{[^}]*"generation":\([0-9][0-9]*\)[,}].*/\1/p'
+generation=$(field "$generation_pattern") || exit 1
+
+step 16 snapshot operator controller snapshot
+snapshot=$(field 's/^.*"snapshot":"\(store-f[0-9][0-9]*-g[0-9][0-9]*-[0-9a-f]\{12\}\.db\)".*/\1/p') || exit 1
+snapshot_generation=$(field 's/^.*"manifest":{[^}]*"generation":\([0-9][0-9]*\)[,}].*/\1/p') || exit 1
+step 16 status-after-snapshot operator controller status
+after_generation=$(field "$generation_pattern") || exit 1
+[ "$snapshot_generation" = "$generation" ] && [ "$after_generation" = "$generation" ] ||
+    refuse 'the snapshot generation did not match status before and after'
+stop_controller
+
+bytes_before=$(stat -c '%s' -- "$controller/store.db") || exit 1
+step 17 compact operator controller compact --root "$controller"
+bytes_after=$(stat -c '%s' -- "$controller/store.db") || exit 1
+[ "$bytes_after" -le "$bytes_before" ] || refuse 'compaction enlarged the database'
+# Compact returns ok only after comparing the strictly reopened digest with
+# the original logical digest. Retain that checked digest in the reply.
+field 's/^.*"data":{[^}]*"digest":"\([0-9a-f]\{64\}\)".*/\1/p' > "$evidence/compact.digest" || exit 1
+
+capture_step 18 restore-preview operator controller restore --root "$controller" --snapshot "$snapshot"
+report_step 18 restore-preview "$last_step" confirmation_required && [ "$command_status" -eq 2 ] || exit 1
+confirm=$(field 's/^.*"data":{[^}]*"expected_digest":"\([0-9a-f]\{64\}\)".*/\1/p') || exit 1
+step 18 restore operator controller restore --root "$controller" --snapshot "$snapshot" --confirm "$confirm"
+start_controller 18 "$work/controller-restored.log"
+step 18 install-operator operator install configure --origin "$origin" --hat "$hat" --machine live-check \
+    --trust-root-file "$controller/trust-root.crt" --operator-bearer-file "$controller/operator.bearer"
+step 18 issue operator identity issue --max-registrations 1 --expires-in-seconds 600 \
+    --secret-out "$work/operator/restored-registration.secret"
+stop_controller
+
+check_logs() {
+    LC_ALL=C awk '
+        BEGIN {
+            string = "\"([^\"\\\\[:cntrl:]]|\\\\([\"\\\\/bfnrt]|u[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]))*\""
+            number = "-?(0|[1-9][0-9]*)([.][0-9]+)?([eE][+-]?[0-9]+)?"
+            member = string "[ \t]*:[ \t]*(" string "|" number "|true|false|null)"
+            object = "^[ \t]*[{][ \t]*(" member "([ \t]*,[ \t]*" member ")*)?[ \t]*[}][ \t]*$"
+            # Also catch credentials generated and discarded between captures.
+            token = ""
+            for (i = 0; i < 43; i++) token = token "[A-Za-z0-9_-]"
+            for (i = 1; i <= 7; i++) {
+                captured = 0
+                while ((read_status = (getline secret < ARGV[i])) > 0) {
+                    if (i <= 3) {
+                        while (match(secret, /"bearer":"[A-Za-z0-9_-]+"/)) {
+                            secrets[substr(secret, RSTART + 10, RLENGTH - 11)] = 1
+                            secret = substr(secret, RSTART + RLENGTH)
+                            captured++
+                        }
+                    } else {
+                        if (length(secret) != 43 || secret ~ /[^A-Za-z0-9_-]/) exit 1
+                        secrets[secret] = 1
+                        captured++
+                    }
+                }
+                if (read_status < 0 || !captured) exit 1
+                close(ARGV[i])
+                delete ARGV[i]
+            }
+        }
+        $0 !~ object { exit 1 }
+        { for (secret in secrets) if (index($0, secret)) exit 1 }
+        $0 ~ token { exit 1 }
+    ' "$work/operator/bearers.before" "$work/lead/bearers.before" "$work/worker/bearers.before" \
+        "$controller/operator.bearer" "$work/lead/registration.secret" \
+        "$work/worker/registration.secret" "$work/operator/restored-registration.secret" \
+        "$work/controller.log" "$work/controller-status.log" "$work/controller-restored.log"
+}
+check_logs || refuse 'server stderr contained invalid structured logs or credential material'
+printf '%s\n' '19 structured logs: ok' > "$evidence/structured-logs"
+printf '%s\n' '19 structured logs: ok'
