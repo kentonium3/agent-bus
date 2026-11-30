@@ -169,6 +169,30 @@ func TestStatusCountersAcrossFlush(t *testing.T) {
 	})
 }
 
+func TestCounterViewRefusesAfterThreeOvertakes(t *testing.T) {
+	store, service := controllerFixture(t)
+	attempts := 0
+	err := CounterView(store)(func(tx *storage.Tx) error {
+		attempts++
+		if attempts > 3 {
+			t.Fatal("status read retried after three overtakes")
+		}
+		service.Count("requests.ok", 1)
+		requireNoStatusError(t, store.Update(func(write *storage.Tx) error {
+			if err := service.FlushCounters(write); err != nil {
+				return err
+			}
+			return seedWake(service, write, testSession, wakeReadiness, observationFixtureID(attempts), testTime)
+		}))
+		_, err := service.Status(tx, testTime, StatusQuery{})
+		return err
+	})
+	var refusal *contract.Refusal
+	if attempts != 3 || !errors.As(err, &refusal) || refusal.Code != contract.CodeBusy || refusal.RetryAfter != 1 {
+		t.Fatalf("attempts = %d, error = %v, want busy with one-second retry after three attempts", attempts, err)
+	}
+}
+
 func assertStatusPrivate(t *testing.T, raw []byte, root string) {
 	t.Helper()
 	for label, secret := range map[string]string{

@@ -19,11 +19,14 @@ var errStaleCounters = errors.New("status counter flush superseded the read snap
 // CounterView restarts a view if its snapshot predates an already consumed flush.
 func CounterView(store *storage.Store) func(func(*storage.Tx) error) error {
 	return func(read func(*storage.Tx) error) error {
-		for {
+		for range 3 {
 			if err := store.View(read); err != errStaleCounters {
 				return err
 			}
 		}
+		refusal := contract.Refuse(contract.CodeBusy)
+		refusal.RetryAfter = 1
+		return refusal
 	}
 }
 

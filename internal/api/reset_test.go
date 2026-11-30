@@ -26,7 +26,7 @@ func TestResetRetiresAuthorityAndStallsOpenWork(t *testing.T) {
 	var sessions []string
 	var deliveries []restoreDelivery
 	store, err := storage.Create(root, storage.Meta{Hat: "example", BusOrigin: testOrigin}, Families(), func(store *storage.Store, tx *storage.Tx) error {
-		sessions, deliveries = seedRestoreCandidate(t, store, tx, clock)
+		sessions, deliveries = seedRestoreCandidate(t, store, tx, clock, store.Owner("messaging").In(tx))
 		return nil
 	})
 	requireStageB(t, err)
@@ -109,12 +109,62 @@ func TestResetRetiresAuthorityAndStallsOpenWork(t *testing.T) {
 	assertRefusal(t, respond(h, register), "identity.register", contract.Refuse(contract.CodeUnauthenticated))
 }
 
+func TestResetRejectsMismatchedHeldDeliveryID(t *testing.T) {
+	clock := fixedClock(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
+	root := physicalTempDir(t)
+	var targetKey []any
+	var targetBefore []byte
+	store, err := storage.Create(root, storage.Meta{Hat: "example", BusOrigin: testOrigin}, Families(), func(store *storage.Store, tx *storage.Tx) error {
+		bucket := store.Owner("messaging").In(tx)
+		sessions, deliveries := seedRestoreCandidate(t, store, tx, clock, bucket)
+		other, leased := deliveries[0], deliveries[1]
+		// Leave this claim for retirement, outside the open-obligation pass.
+		requireStageB(t, bucket.Delete("obligations", []any{leased.request, sessions[1]}))
+		key := []any{leased.id}
+		raw, _, err := bucket.Get("deliveries", key)
+		requireStageB(t, err)
+		var row map[string]json.RawMessage
+		requireStageB(t, json.Unmarshal(raw, &row))
+		row["id"], err = json.Marshal(other.id)
+		requireStageB(t, err)
+		requireStageB(t, bucket.PutRecord("deliveries", key, row))
+
+		targetKey = []any{other.id}
+		raw, _, err = bucket.Get("deliveries", targetKey)
+		targetBefore = bytes.Clone(raw)
+		return err
+	})
+	requireStageB(t, err)
+	requireStageB(t, store.Close())
+	store, err = storage.Open(root, Families(), storage.Options{})
+	requireStageB(t, err)
+
+	before := generation(t, store)
+	result, err := Reset(store, ResetInput{Origin: testOrigin, Hat: "example", Clock: clock})
+	if err == nil || !strings.Contains(err.Error(), "inbox delivery record ID does not match storage key") ||
+		result != (ResetResult{}) || generation(t, store) != before {
+		t.Fatal("reset did not abort and roll back on the mismatched inbox delivery")
+	}
+	requireStageB(t, store.Close())
+	store, err = storage.Open(root, Families(), storage.Options{})
+	requireStageB(t, err)
+	defer store.Close()
+	requireStageB(t, store.View(func(tx *storage.Tx) error {
+		raw, found, err := store.Owner("messaging").In(tx).Get("deliveries", targetKey)
+		requireStageB(t, err)
+		if !found || !bytes.Equal(raw, targetBefore) {
+			t.Fatal("reset changed the delivery named by the mismatched ID")
+		}
+		return nil
+	}))
+}
+
 type restoreDelivery struct {
 	id, request, effect string
 	obligation          []byte
 }
 
-func seedRestoreCandidate(t *testing.T, store *storage.Store, tx *storage.Tx, clock fixedClock) ([]string, []restoreDelivery) {
+func seedRestoreCandidate(t *testing.T, store *storage.Store, tx *storage.Tx, clock fixedClock, bucket *storage.Bucket) ([]string, []restoreDelivery) {
 	t.Helper()
 	now := clock.Now()
 	tx.SetNow(now)
@@ -153,7 +203,6 @@ func seedRestoreCandidate(t *testing.T, store *storage.Store, tx *storage.Tx, cl
 		sessions = append(sessions, id)
 	}
 
-	bucket := store.Owner("messaging").In(tx)
 	tx.Change(storage.Change{By: "command", Name: "work.assign"})
 	var deliveries []restoreDelivery
 	for i, state := range []string{"pending", "leased"} {

@@ -3,9 +3,11 @@ package manager
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
@@ -95,6 +97,37 @@ func TestPublishErrorRollsBackAlert(t *testing.T) {
 	})
 	if !errors.Is(err, failure) || len(readAlerts(t, store, service)) != 0 {
 		t.Fatalf("publication failure did not roll back: %v", err)
+	}
+}
+
+func TestQueuedPublicationRejectsMismatchedAlertTuple(t *testing.T) {
+	published := false
+	publisher := &fakePublisher{
+		DeliveryStateFunc: func(*storage.Tx, string) (core.DeliveryState, error) {
+			return core.DeliveryState{Episode: 1, Consumption: "stalled"}, nil
+		},
+		PublishAlertFunc: func(*storage.Tx, string, string, core.AlertEvent, time.Time) (string, error) {
+			published = true
+			return message, nil
+		},
+	}
+	leads := &fakeLeads{LiveLeadAtFunc: func(*storage.Tx, string, time.Time) (string, bool, error) {
+		return "successor", true, nil
+	}}
+	store, service := managerStore(t, publisher, leads)
+	err := store.Update(func(tx *storage.Tx) error {
+		tx.SetNow(testTime)
+		if err := service.Stalled(tx, core.DeliveryRef{ID: delivery, Project: "example"}, core.RuleDeliveryStalled, testTime); err != nil {
+			return err
+		}
+		wrongEpisode := alertRecord{ID: "example-alert", Rule: core.RuleDeliveryStalled,
+			Subject: delivery, Episode: 2, RaisedAt: contract.FormatTime(testTime)}
+		tx.Change(storage.Change{By: "rule", Name: core.RuleDeliveryStalled})
+		return service.owned.In(tx).PutRecord(alertsFamily, []any{core.RuleDeliveryStalled, delivery, uint64(1)}, wrongEpisode)
+	})
+	if err == nil || !strings.Contains(err.Error(), "queued alert tuple does not match storage key") ||
+		published || len(readAlerts(t, store, service)) != 0 {
+		t.Fatalf("mismatched queued alert did not roll back before publication: %v", err)
 	}
 }
 
