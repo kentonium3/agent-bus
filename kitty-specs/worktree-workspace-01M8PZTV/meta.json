@@ -33,6 +33,7 @@
   "purpose_context": "Under first-use workspace mapping, each git worktree (Spec Kitty lanes, coord and integration worktrees) hashes to its own workspace reference, so every worktree after the first needs operator approval. This mission resolves a linked worktree to its main clone's root, documents the non-git edge cases, and fixes attach treating a policy-changed continuity reply as outcome_unknown (agent-bus #29: J2-4, R1-9).",
   "purpose_tldr": "Let every git worktree of an approved clone join without operator approval, and stop attach wedging when policy changed while a session was gone.",
   "slug": "worktree-workspace-01M8PZTV",
+  "status_phase": "1",
   "target_branch": "fix/worktree-workspace",
   "topology": "single_branch",
   "topology_decision": {
