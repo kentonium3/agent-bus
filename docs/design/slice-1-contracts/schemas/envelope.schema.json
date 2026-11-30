@@ -56,6 +56,7 @@
         "role_vacant",
         "reply_target_invalid",
         "approval_stale",
+        "acknowledgement_required",
         "prerequisite_missing",
         "unsafe_location",
         "record_corrupt",
@@ -176,7 +177,7 @@
             "then": {
               "properties": {
                 "message": {
-                  "const": "No wake readiness has been observed for this session yet; it is not eligible for wake-dependent work until it is."
+                  "const": "No wake readiness has been observed for this session yet. Check project.roster for wake readiness before assigning wake-dependent work."
                 }
               }
             }
@@ -1020,6 +1021,36 @@
             "properties": {
               "text": {
                 "const": "Plan again and ask for a fresh approval."
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "acknowledgement_required"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "then": {
+        "properties": {
+          "status": {
+            "const": "refused"
+          },
+          "message": {
+            "const": "The current instructions must be acknowledged before this write."
+          },
+          "next_step": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "const": "Inspect the current instructions with agent-bus governance inspect, then acknowledge them."
               }
             }
           }

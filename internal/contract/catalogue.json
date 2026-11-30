@@ -293,6 +293,18 @@
       "owner": "install"
     },
     {
+      "code": "acknowledgement_required",
+      "status": "refused",
+      "exit": 2,
+      "http": [
+        409
+      ],
+      "retry": false,
+      "message": "The current instructions must be acknowledged before this write.",
+      "next_step": "Inspect the current instructions with agent-bus governance inspect, then acknowledge them.",
+      "owner": "membership"
+    },
+    {
       "code": "prerequisite_missing",
       "status": "refused",
       "exit": 2,
@@ -434,7 +446,7 @@
     },
     {
       "code": "wake_not_observed",
-      "message": "No wake readiness has been observed for this session yet; it is not eligible for wake-dependent work until it is."
+      "message": "No wake readiness has been observed for this session yet. Check project.roster for wake readiness before assigning wake-dependent work."
     },
     {
       "code": "seat_state_changed",

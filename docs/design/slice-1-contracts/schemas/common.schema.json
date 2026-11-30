@@ -18,7 +18,7 @@
     "abs_path": {
       "type": "string",
       "maxLength": 4096,
-      "pattern": "^/[^\\r\\n\u2028\u2029]*$"
+      "pattern": "^/[^\\r\\n  ]*$"
     },
     "origin": {
       "type": "string",
@@ -312,6 +312,8 @@
         "state": {
           "enum": [
             "available",
+            "offered",
+            "choosing_workspace",
             "awaiting_approval",
             "awaiting_acknowledgement",
             "joined",
@@ -1337,7 +1339,8 @@
               "wake_unknown",
               "seat_paused",
               "no_capacity",
-              "requirement_unmet"
+              "requirement_unmet",
+              "acknowledgement_not_current"
             ]
           },
           "minItems": 1
@@ -1357,6 +1360,9 @@
         },
         "waiting_since": {
           "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+        },
+        "selection": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/roster_selection"
         }
       },
       "required": [
@@ -1452,7 +1458,8 @@
                   "wake_unknown",
                   "seat_paused",
                   "no_capacity",
-                  "requirement_unmet"
+                  "requirement_unmet",
+                  "acknowledgement_not_current"
                 ]
               }
             },
@@ -1552,6 +1559,147 @@
     "launch_proof": {
       "type": "string",
       "pattern": "^[A-Za-z0-9_-]{43}$"
+    },
+    "roster_selection": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "description": "Opaque selection handle for a waiting intent returned by project.roster."
+    },
+    "workspace_reference": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "description": "Opaque client-minted reference for a clone."
+    },
+    "acknowledgement_scope": {
+      "type": "string",
+      "pattern": "^(project|program:[a-z0-9][a-z0-9-]{0,63})$"
+    },
+    "session_status_item": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
+        },
+        "agent": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/agent_id"
+        },
+        "conversation_ref": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/conversation_ref"
+        },
+        "project": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+        },
+        "role": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+        },
+        "state": {
+          "enum": [
+            "idle",
+            "working",
+            "gone",
+            "left",
+            "retired"
+          ]
+        },
+        "presence": {
+          "enum": [
+            "idle",
+            "working"
+          ]
+        },
+        "lease_deadline": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+        },
+        "retire_deadline": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+            }
+          ]
+        },
+        "incarnation": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "seat": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+            }
+          ]
+        },
+        "last_notified_at": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+            }
+          ]
+        },
+        "readiness": {
+          "oneOf": [
+            {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/readiness_view"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": "null"
+                },
+                "observed_at": {
+                  "type": "null"
+                },
+                "received_at": {
+                  "type": "null"
+                },
+                "fresh": {
+                  "const": false
+                }
+              },
+              "required": [
+                "value",
+                "observed_at",
+                "received_at",
+                "fresh"
+              ],
+              "additionalProperties": false
+            }
+          ],
+          "description": "Present only for the authenticated session itself."
+        }
+      },
+      "required": [
+        "id",
+        "agent",
+        "conversation_ref",
+        "project",
+        "role",
+        "state",
+        "presence",
+        "lease_deadline",
+        "retire_deadline",
+        "incarnation",
+        "seat",
+        "last_notified_at"
+      ],
+      "additionalProperties": false
+    },
+    "program_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
     }
   }
 }

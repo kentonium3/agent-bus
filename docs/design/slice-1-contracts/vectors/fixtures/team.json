@@ -18,7 +18,8 @@
           "conversation_ref": "example-conv-lead",
           "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000011",
           "project": "example-project",
-          "role": "lead"
+          "role": "lead",
+          "workspace_ref": "example-workspace-lead"
         }
       },
       "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
@@ -153,7 +154,8 @@
           "conversation_ref": "example-conv-lead",
           "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000011",
           "project": "example-project",
-          "role": "lead"
+          "role": "lead",
+          "workspace_ref": "example-workspace-lead"
         }
       },
       "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
@@ -303,7 +305,7 @@
           "warnings": [
             {
               "code": "wake_not_observed",
-              "message": "No wake readiness has been observed for this session yet; it is not eligible for wake-dependent work until it is."
+              "message": "No wake readiness has been observed for this session yet. Check project.roster for wake readiness before assigning wake-dependent work."
             }
           ],
           "exclusions": []
@@ -337,7 +339,8 @@
           "conversation_ref": "example-conv-worker",
           "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000015",
           "project": "example-project",
-          "role": "worker"
+          "role": "worker",
+          "workspace_ref": "example-workspace-worker"
         }
       },
       "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
@@ -488,7 +491,7 @@
           "warnings": [
             {
               "code": "wake_not_observed",
-              "message": "No wake readiness has been observed for this session yet; it is not eligible for wake-dependent work until it is."
+              "message": "No wake readiness has been observed for this session yet. Check project.roster for wake readiness before assigning wake-dependent work."
             }
           ],
           "exclusions": []
@@ -522,7 +525,8 @@
           "conversation_ref": "example-conv-reviewer",
           "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000018",
           "project": "example-project",
-          "role": "reviewer"
+          "role": "reviewer",
+          "workspace_ref": "example-workspace-reviewer"
         }
       },
       "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
@@ -666,7 +670,7 @@
           "warnings": [
             {
               "code": "wake_not_observed",
-              "message": "No wake readiness has been observed for this session yet; it is not eligible for wake-dependent work until it is."
+              "message": "No wake readiness has been observed for this session yet. Check project.roster for wake readiness before assigning wake-dependent work."
             }
           ],
           "exclusions": []

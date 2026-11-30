@@ -1,0 +1,300 @@
+package gates
+
+import (
+	"fmt"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/kentonium3/agent-bus/internal/contracttest/load"
+)
+
+const (
+	oldWakeWarning = "No wake readiness has been observed for this session yet; it is not eligible for wake-dependent work until it is."
+	newWakeWarning = "No wake readiness has been observed for this session yet. Check project.roster for wake readiness before assigning wake-dependent work."
+)
+
+// These are the measured D6, D7 and D15 changes recorded in freeze.md.
+var frozenReadinessIDs = strings.Fields(`
+	attach-channel-unconfirmed lx-lead-reads-renew lx-retired st-e
+`)
+
+var frozenWarningIDs = strings.Fields(`
+	attach-ack-out-of-band attach-last-notified attach-muted-replacement
+	attach-readiness-timing attach-restart attach-restart-expired attach-wake-hint
+	attach-wrong-nonce cli-join-lost-first-reply cli-replay-not-ok join-approval-gate
+	join-approval-kept-on-slot-failure join-conversation-per-agent join-live-conflict
+	join-one-live-session join-pending-hash-conflict join-slot-full
+	msg-delivery-other-project msg-recipient-project-scope msg-send-membership-switch
+	rec-ack-nonce-lost rec-attach-rotation-lost rec-register-lost roster-available
+	work-assign-lead-only work-remove-holder work-successor-lead
+`)
+
+var frozenWorkspaceIDs = strings.Fields(`
+	attach-ack-out-of-band attach-channel-unconfirmed attach-last-notified
+	attach-muted-replacement attach-readiness-timing attach-restart
+	attach-restart-expired attach-wake-hint attach-wrong-nonce
+	cli-join-launch-id-unsupported cli-join-lost-first-reply cli-join-menu-verbatim
+	cli-lost-begin cli-replay-not-ok dep-revoke hc-bearer-kind hc-bearer-kind-left
+	lx-rejoin msg-delivery-nonparty-evidence msg-delivery-other-project
+	msg-recipient-project-scope msg-send-membership-switch rec-ack-nonce-lost
+	rec-attach-rotation-lost rec-register-lost rec-rejoin-rotation-lost
+	roster-available st-a2 work-assign-lead-only work-destination-no-dedup
+	work-force-cancel work-lead-rejoin-alert work-reconcile
+	work-reconcile-destination work-remove-holder work-stalled-finish
+	work-stalled-resume work-successor-lead
+`)
+
+var retiredFrozenIDs = []string{"gov-publish-key-reuse", "gov-publish-second", "st-newer-format"}
+
+func TestFrozenFields(t *testing.T) {
+	checkRealTree(t, checkFrozenFields)
+	for _, control := range []struct {
+		name string
+		want []string
+	}{
+		{"pass", nil},
+		{"changed-field", []string{"frozen vector control-id step 0 /expect/body/status: value changed"}},
+		{"lost-step", []string{"frozen vector control-id /steps: step count changed from 1 to 0"}},
+		{"changed-id", []string{"frozen vector control-id: missing"}},
+	} {
+		t.Run(control.name, func(t *testing.T) {
+			checkControl(t, func(root string) []string {
+				got := compareFrozenPackages(filepath.Join("testdata", "frozen-fields", "before"), filepath.Join(root, sliceOne), true)
+				if !slices.Equal(got, control.want) {
+					t.Fatalf("failures = %q, want %q", got, control.want)
+				}
+				return got
+			}, filepath.Join("frozen-fields", control.name), control.want...)
+		})
+	}
+}
+
+func checkFrozenFields(root string) []string {
+	return compareFrozenPackages(filepath.Join(root, "internal", "contracttest", "gates", "testdata", "pre-slice-2"), filepath.Join(root, sliceOne), false)
+}
+
+// Use the raw JSON loaded by Load so unmodeled members, nulls and array order
+// are kept in the comparison.
+func frozenDocuments(dir string, snapshotsOnly bool, failures *[]string) (vectors, fixtures map[string]map[string]any) {
+	pkg, findings := load.Load(dir)
+	for _, finding := range findings {
+		// The snapshots intentionally contain just vectors and JSON fixtures.
+		if snapshotsOnly && ((finding.File == "catalogue.json" || finding.File == "contract-tests.md") && finding.Message == "file does not exist" ||
+			finding.File == "schemas" && finding.Message == "path does not exist") {
+			continue
+		}
+		*failures = append(*failures, fmt.Sprintf("%s: %s: %s", dir, finding.File, finding.Message))
+	}
+	vectors = make(map[string]map[string]any)
+	fixtures = make(map[string]map[string]any)
+	for file, doc := range pkg.VectorDocs {
+		if strings.HasPrefix(file, "vectors/fixtures/") {
+			fixtures[file] = frozenObject(doc)
+			continue
+		}
+		for _, value := range frozenArray(frozenObject(doc)["vectors"]) {
+			vector := frozenObject(value)
+			id, _ := vector["id"].(string)
+			if id == "" || vectors[id] != nil {
+				*failures = append(*failures, fmt.Sprintf("%s: empty or duplicate vector id %q", file, id))
+			}
+			vectors[id] = vector
+		}
+	}
+	return vectors, fixtures
+}
+
+func compareFrozenPackages(before, after string, afterIsSnapshot bool) []string {
+	var failures []string
+	oldVectors, oldFixtures := frozenDocuments(before, true, &failures)
+	newVectors, newFixtures := frozenDocuments(after, afterIsSnapshot, &failures)
+	for id, old := range oldVectors {
+		label := "frozen vector " + id
+		current := newVectors[id]
+		switch {
+		case slices.Contains(retiredFrozenIDs, id):
+			if current != nil {
+				failures = append(failures, label+": retired id still present")
+			}
+		case current == nil:
+			failures = append(failures, label+": missing")
+		default:
+			compareFrozenDocument(label, old, current, slices.Contains(frozenReadinessIDs, id),
+				slices.Contains(frozenWarningIDs, id), slices.Contains(frozenWorkspaceIDs, id), &failures)
+		}
+	}
+	for name, old := range oldFixtures {
+		label := "frozen fixture " + name
+		if current := newFixtures[name]; current != nil {
+			team := name == "vectors/fixtures/team.json"
+			compareFrozenDocument(label, old, current, false, team, team, &failures)
+		} else {
+			failures = append(failures, label+": missing")
+		}
+	}
+	slices.Sort(failures)
+	return failures
+}
+
+func compareFrozenDocument(label string, old, current map[string]any, readiness, warning, workspace bool, failures *[]string) {
+	oldSteps := frozenArray(old["steps"])
+	currentSteps := frozenArray(current["steps"])
+	if len(oldSteps) != len(currentSteps) {
+		*failures = append(*failures, fmt.Sprintf("%s /steps: step count changed from %d to %d", label, len(oldSteps), len(currentSteps)))
+		return
+	}
+	for index, value := range oldSteps {
+		step := frozenObject(value)
+		updated := frozenObject(currentSteps[index])
+		if readiness {
+			removeOwnReadiness(step, updated)
+		}
+		if warning {
+			updateFrozenWarning(frozenObject(step["expect"]))
+		}
+		if workspace {
+			removeWorkspaceReference(step, updated)
+		}
+		diffFrozenJSON(fmt.Sprintf("%s step %d", label, index), "", value, currentSteps[index], failures)
+	}
+	delete(old, "steps")
+	delete(current, "steps")
+	diffFrozenJSON(label, "", old, current, failures)
+}
+
+func removeOwnReadiness(old, current map[string]any) {
+	expect := frozenObject(old["expect"])
+	body := frozenObject(expect["body"])
+	if body["operation"] != "session.status" || body["status"] != "ok" {
+		return
+	}
+	http := frozenObject(old["http"])
+	actor, _ := http["actor"].(string)
+	if actor == "" || frozenObject(http["auth"])["bearer"] != actor+".session_bearer" {
+		return
+	}
+	oldSessions := frozenArray(frozenObject(body["data"])["sessions"])
+	currentExpect := frozenObject(current["expect"])
+	currentBody := frozenObject(currentExpect["body"])
+	currentSessions := frozenArray(frozenObject(currentBody["data"])["sessions"])
+	for i, value := range oldSessions {
+		path := fmt.Sprintf("/data/sessions/%d", i)
+		if i >= len(currentSessions) || frozenObject(expect["vars"])[path+"/id"] != actor+".session" {
+			continue
+		}
+		if _, exists := frozenObject(value)["readiness"]; exists {
+			continue
+		}
+		session := frozenObject(currentSessions[i])
+		if readiness := frozenObject(session["readiness"]); readiness != nil {
+			delete(session, "readiness")
+			for field := range readiness {
+				removeNewPointer(expect, currentExpect, "bind", path+"/readiness/"+jsonPointerSegment(field))
+			}
+		}
+	}
+}
+
+func updateFrozenWarning(value any) {
+	switch value := value.(type) {
+	case map[string]any:
+		if value["code"] == "wake_not_observed" && value["message"] == oldWakeWarning {
+			value["message"] = newWakeWarning
+		}
+		for _, child := range value {
+			updateFrozenWarning(child)
+		}
+	case []any:
+		for _, child := range value {
+			updateFrozenWarning(child)
+		}
+	}
+}
+
+func removeWorkspaceReference(old, current map[string]any) {
+	if old["request_schema"] == "urn:agent-bus:contract:op.session.join.request:1" {
+		oldBody := frozenObject(frozenObject(old["http"])["body"])
+		body := frozenObject(frozenObject(current["http"])["body"])
+		if _, exists := oldBody["workspace_ref"]; !exists {
+			if ref, ok := body["workspace_ref"].(string); ok && ref != "" {
+				delete(body, "workspace_ref")
+				removeNewPointer(old, current, "subst", "/http/body/workspace_ref")
+			}
+		}
+	}
+	oldArgs := frozenArray(frozenObject(old["cli"])["argv"])
+	cli := frozenObject(current["cli"])
+	args := frozenArray(cli["argv"])
+	if len(oldArgs) >= 3 && slices.Equal(oldArgs[:3], []any{"agent-bus", "session", "join"}) &&
+		!slices.Contains(oldArgs, any("--workspace-ref")) && len(args) == len(oldArgs)+2 && args[len(oldArgs)] == "--workspace-ref" {
+		if ref, ok := args[len(oldArgs)+1].(string); ok && ref != "" {
+			cli["argv"] = args[:len(oldArgs)]
+			removeNewPointer(old, current, "subst", fmt.Sprintf("/cli/argv/%d", len(oldArgs)+1))
+		}
+	}
+}
+
+func removeNewPointer(old, current map[string]any, member, path string) {
+	if _, exists := frozenObject(old[member])[path]; exists {
+		return
+	}
+	pointers := frozenObject(current[member])
+	if _, exists := pointers[path]; exists {
+		delete(pointers, path)
+		if len(pointers) == 0 {
+			if _, existed := old[member]; !existed {
+				delete(current, member)
+			}
+		}
+	}
+}
+
+func diffFrozenJSON(label, path string, old, current any, failures *[]string) {
+	if reflect.DeepEqual(old, current) {
+		return
+	}
+	switch old := old.(type) {
+	case map[string]any:
+		if current, ok := current.(map[string]any); ok {
+			for key, value := range old {
+				child := path + "/" + jsonPointerSegment(key)
+				if updated, exists := current[key]; exists {
+					diffFrozenJSON(label, child, value, updated, failures)
+				} else {
+					*failures = append(*failures, fmt.Sprintf("%s %s: field removed", label, child))
+				}
+			}
+			for key := range current {
+				if _, exists := old[key]; !exists {
+					*failures = append(*failures, fmt.Sprintf("%s %s/%s: field added", label, path, jsonPointerSegment(key)))
+				}
+			}
+			return
+		}
+	case []any:
+		if current, ok := current.([]any); ok && len(current) == len(old) {
+			for i, value := range old {
+				diffFrozenJSON(label, fmt.Sprintf("%s/%d", path, i), value, current[i], failures)
+			}
+			return
+		}
+	}
+	*failures = append(*failures, fmt.Sprintf("%s %s: value changed", label, path))
+}
+
+func jsonPointerSegment(key string) string {
+	return strings.ReplaceAll(strings.ReplaceAll(key, "~", "~0"), "/", "~1")
+}
+
+func frozenObject(value any) map[string]any {
+	object, _ := value.(map[string]any)
+	return object
+}
+
+func frozenArray(value any) []any {
+	array, _ := value.([]any)
+	return array
+}
