@@ -413,6 +413,44 @@ func TestFrozenSliceFiveFamilyChangesRejectOtherChanges(t *testing.T) {
 	checkFrozenSliceFiveSibling(t, frozenVectorStep{"stat-index-refused", 1}, "/expect/body/data/families/21/records", json.Number("1"), json.Number("0"))
 }
 
+// D30 adds one workspace reference field at each of these restore join steps.
+var sliceFiveRestoreWorkspaceRefs = map[frozenVectorStep]string{
+	{"rs-open-work-stalled", 20}: "example-workspace-worker",
+	{"rs-open-work-stalled", 24}: "example-workspace-lead",
+	{"rs-open-work-stalled", 26}: "example-workspace-lead",
+	{"rs-old-attempt", 19}:       "example-workspace-lead",
+	{"rs-old-attempt", 21}:       "example-workspace-lead",
+}
+
+const sliceFiveRestoreWorkspacePath = "/http/body/workspace_ref"
+
+func TestFrozenSliceFiveRestoreWorkspaceReferences(t *testing.T) {
+	root, err := load.FindModuleRoot(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var failures []string
+	vectors, _ := frozenDocuments(filepath.Join(root, sliceFive), false, &failures)
+	if len(failures) != 0 {
+		t.Fatal(failures)
+	}
+	for site, want := range sliceFiveRestoreWorkspaceRefs {
+		fields, key := frozenStepField(vectors[site.id], site.index, sliceFiveRestoreWorkspacePath)
+		if got := fields[key]; got != want {
+			t.Errorf("%s step %d %s = %v, want %q", site.id, site.index, sliceFiveRestoreWorkspacePath, got, want)
+		}
+	}
+}
+
+func TestFrozenSliceFiveRestoreWorkspaceChangesRejectOtherChanges(t *testing.T) {
+	for site := range sliceFiveRestoreWorkspaceRefs {
+		t.Run(fmt.Sprintf("%s/%d", site.id, site.index), func(t *testing.T) {
+			checkFrozenSliceFiveSibling(t, site, "/http/body/project", "example-project", "other-project")
+			checkFrozenSliceFiveSibling(t, site, "/expect/body/code", "ok", "choice_required")
+		})
+	}
+}
+
 func compareFrozenSliceFiveVector(id string, old, current map[string]any, failures *[]string) {
 	for _, site := range sliceFiveWakeSteps {
 		if site.id == id {
@@ -427,6 +465,11 @@ func compareFrozenSliceFiveVector(id string, old, current map[string]any, failur
 		}
 	}
 	applyFrozenFamilyChanges(id, old)
+	for site, reference := range sliceFiveRestoreWorkspaceRefs {
+		if site.id == id {
+			replaceFrozenField(old, site.index, sliceFiveRestoreWorkspacePath, nil, reference)
+		}
+	}
 	compareFrozenDocument("frozen vector "+id, old, current, false, false, false, failures)
 }
 

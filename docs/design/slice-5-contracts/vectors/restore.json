@@ -2424,7 +2424,8 @@
               "conversation_ref": "example-conv-restored-worker",
               "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000015",
               "project": "example-project",
-              "role": "worker"
+              "role": "worker",
+              "workspace_ref": "example-workspace-worker"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
@@ -2654,7 +2655,8 @@
               "conversation_ref": "example-conv-restored-lead",
               "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000011",
               "project": "example-project",
-              "role": "lead"
+              "role": "lead",
+              "workspace_ref": "example-workspace-lead"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
@@ -2748,7 +2750,8 @@
               "conversation_ref": "example-conv-restored-lead",
               "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000011",
               "project": "example-project",
-              "role": "lead"
+              "role": "lead",
+              "workspace_ref": "example-workspace-lead"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
@@ -3263,7 +3266,8 @@
               "conversation_ref": "example-conv-restored-lead",
               "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000011",
               "project": "example-project",
-              "role": "lead"
+              "role": "lead",
+              "workspace_ref": "example-workspace-lead"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
@@ -3357,7 +3361,8 @@
               "conversation_ref": "example-conv-restored-lead",
               "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000011",
               "project": "example-project",
-              "role": "lead"
+              "role": "lead",
+              "workspace_ref": "example-workspace-lead"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
