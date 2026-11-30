@@ -191,6 +191,9 @@ func TestRestoreSlice2CancelsPendingJoinIntents(t *testing.T) {
 type restoreApproval struct {
 	ID         string
 	Kind       string
+	State      string
+	Project    string
+	Role       string
 	BoundTo    string `json:"bound_to"`
 	ApprovedBy string `json:"approved_by"`
 	Reference  string `json:"workspace_ref"`
@@ -212,6 +215,76 @@ func restoreApprovals(f *slice2RestoreHTTP) []restoreApproval {
 		})
 	})
 	return approvals
+}
+
+func TestLegacyIntentApprovalDeliveryIsIdempotent(t *testing.T) {
+	f := newSlice2RestoreHTTP(t)
+	f.publish(slice2Project)
+	registerSlice2Base(f, slice2Base)
+	intent := slice2JoinWorkspace(f, slice2Base, "lead", "example-legacy-join", "example-mapped").Intent
+	body := restoreFields{"schema_version": 1, "action": "approve_intent", "project": slice2Project, "intent": intent.ID, "role": "lead"}
+	var original struct{ Approval restoreApproval }
+	f.post("project/configure", f.operator, body, &original)
+	f.withOwner("governance", func(store *storage.Store, owner *storage.Owned) error {
+		return store.Update(func(tx *storage.Tx) error {
+			tx.SetNow(f.clock.Now())
+			tx.Change(storage.Change{By: "command", Name: "test.seed"})
+			bucket := owner.In(tx)
+			key := []any{original.Approval.ID}
+			raw, _, err := bucket.Get("approvals", key)
+			if err != nil {
+				return err
+			}
+			var row map[string]json.RawMessage
+			if err := json.Unmarshal(raw, &row); err != nil {
+				return err
+			}
+			delete(row, "project")
+			delete(row, "role")
+			return bucket.PutRecord("approvals", key, row)
+		})
+	})
+
+	raw, err := json.Marshal(body)
+	requireStageB(t, err)
+	deliver := func(key string, want contract.Code, replayed bool) string {
+		t.Helper()
+		req := request("POST", "/v1/project/configure", string(raw), f.operator)
+		req.Header.Set("Idempotency-Key", key)
+		res := respond(f.handler, req)
+		var got struct {
+			Code     contract.Code
+			Replayed bool
+			Data     struct {
+				Approval restoreApproval
+				Intent   core.IntentView
+			}
+		}
+		requireStageB(t, json.Unmarshal(res.Body.Bytes(), &got))
+		if res.Code != http.StatusOK || got.Code != want || got.Replayed != replayed ||
+			got.Data.Intent.ID != intent.ID || got.Data.Intent.State != "awaiting_acknowledgement" || got.Data.Approval.ID == "" {
+			t.Fatalf("approval delivery returned %d %s, want %s (replayed = %t)", res.Code, res.Body, want, replayed)
+		}
+		return got.Data.Approval.ID
+	}
+	const key = "example-legacy-reapproval"
+	newID := deliver(key, contract.CodeOK, false)
+	if replayedID := deliver(key, contract.CodeOK, true); newID == original.Approval.ID || replayedID != newID {
+		t.Fatalf("legacy grant %s, replacement %s, replayed %s", original.Approval.ID, newID, replayedID)
+	}
+	if freshID := deliver("example-fresh-reapproval", contract.CodeUnchanged, false); freshID != newID {
+		t.Fatalf("fresh approve returned %s, want original replacement %s", freshID, newID)
+	}
+	var bound []restoreApproval
+	for _, row := range restoreApprovals(f) {
+		if row.Kind == "intent" && row.BoundTo == intent.ID {
+			bound = append(bound, row)
+		}
+	}
+	if len(bound) != 1 || bound[0].ID != newID || bound[0].State != "approved" ||
+		bound[0].Project != slice2Project || bound[0].Role != "lead" {
+		t.Fatalf("stored approvals = %+v, want one scoped replacement %s", bound, newID)
+	}
 }
 
 func TestRestoreSlice2ClearsIntentWorkspaceApproval(t *testing.T) {

@@ -58,6 +58,15 @@ func TestInvalidApprovalFirstContact(t *testing.T) {
 			approval.Project, approval.Role = tc.project, tc.role
 			enableMint(s)
 			s.deps.LeadHook = &fakeLeadHook{LeadArrivedFunc: func(*storage.Tx, string, string, time.Time) error { return nil }}
+			mustView(t, store, func(tx *storage.Tx) error {
+				r := readIntent(t, s, tx, id)
+				occupied, err := s.occupiedSlots(tx)
+				if err == nil && (r.State != intentAck || !r.workspaceMapped() || r.Session != nil ||
+					r.PresentedDigest == nil || *r.PresentedDigest != exampleJoinHash || len(occupied) != 0) {
+					t.Fatalf("fixture must be ready to mint except for approval scope: intent=%+v slots=%v", r, occupied)
+				}
+				return err
+			})
 
 			var choices []intentChoice
 			if tc.read {
@@ -124,7 +133,9 @@ func TestApprovalRequirementRemoved(t *testing.T) {
 	setWorkerApprovalRequirement(s, true)
 	initial, _ := mustJoin(t, s, store, p, 1, body)
 	id := initial.Intent.ID
-	assertApprovalWait(t, s, store, id, initial.Choices)
+	if initial.Intent.State != intentApproval {
+		t.Fatalf("initial intent state = %s, want %s", initial.Intent.State, intentApproval)
+	}
 	changeJoinDigest(s)
 	setWorkerApprovalRequirement(s, false)
 
@@ -358,10 +369,13 @@ func TestApprovalScopeAfterLosingSlot(t *testing.T) {
 	for _, tc := range []struct {
 		name, project, role string
 		needsApproval       bool
+		decline             bool
 	}{
-		{"role only", exampleProject, "reviewer", true},
-		{"project only", otherProject, "lead", true},
-		{"optional role", exampleProject, "worker", false},
+		{name: "role only", project: exampleProject, role: "reviewer", needsApproval: true},
+		{name: "project only", project: otherProject, role: "lead", needsApproval: true},
+		{name: "optional role", project: exampleProject, role: "worker"},
+		{name: "same scope after retirement", project: exampleProject, role: "lead"},
+		{name: "declined role then same scope", project: exampleProject, role: "lead", decline: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s, store, owner, base, configure := wireScopeApprovalTest(t)
@@ -402,27 +416,21 @@ func TestApprovalScopeAfterLosingSlot(t *testing.T) {
 				mapping = *readIntent(t, s, tx, id).Workspace.MappingID
 				return nil
 			})
-			seedSession(t, s, store, 1, "gone", "lead", exampleTime.Add(time.Minute))
-			refuseMembership(t, store, base, s.acknowledge, ackRequest(id), contract.CodeChoiceRequired, "", true)
-
-			offer := map[string]any{"selection": selectionHandle(tc.project, id), "project": tc.project, "role": tc.role}
-			if _, err := callMembership(t, store, operator, exampleTime.Add(11*time.Second), s.offer, offer); err != nil {
-				t.Fatal(err)
-			}
-			answer := joinRequest(tc.role)
-			answer["project"], answer["from_intent"], answer["choice"] = tc.project, id, "accept_offer"
-			resumed, _ := mustJoin(t, s, store, base, 12, answer)
-			wantState := intentAck
-			if tc.needsApproval {
-				wantState = intentApproval
-			}
-			if resumed.Intent.ID != id || resumed.Intent.State != wantState {
-				t.Fatalf("re-offer returned %+v, want %s on %s", resumed, wantState, id)
-			}
-			if tc.project == exampleProject && tc.needsApproval {
-				refuseMembership(t, store, operator, configure, request, contract.CodeStateConflict, "", false)
+			retirement := exampleTime.Add(13 * time.Second)
+			blocker := seedSession(t, s, store, 1, "gone", "lead", retirement.Add(-7*24*time.Hour))
+			refusal := refuseMembership(t, store, base, s.acknowledge, ackRequest(id), contract.CodeChoiceRequired, "", true)
+			if lost := refusal.Data.(map[string]any)["intent"].(core.IntentView); lost.ID != id || lost.State != intentAvailable {
+				t.Fatalf("slot loss did not return the original intent to the menu: %+v", lost)
 			}
 
+			offer := func(second int, project, role string) {
+				t.Helper()
+				body := map[string]any{"selection": selectionHandle(project, id), "project": project, "role": role}
+				got, err := callMembership(t, store, operator, exampleTime.Add(time.Duration(second)*time.Second), s.offer, body)
+				if err != nil || got.Code != contract.CodeOK {
+					t.Fatalf("offer %s/%s: %+v, %v", project, role, got, err)
+				}
+			}
 			checkGrant := func(wantID, project, role, state string) {
 				t.Helper()
 				mustView(t, store, func(tx *storage.Tx) error {
@@ -436,20 +444,94 @@ func TestApprovalScopeAfterLosingSlot(t *testing.T) {
 					return err
 				})
 			}
-			checkGrant(oldID, exampleProject, "lead", "approved")
+
+			if tc.decline {
+				offer(11, exampleProject, "reviewer")
+				answer := joinRequest("reviewer")
+				answer["from_intent"], answer["choice"] = id, "decline_offer"
+				declined, _ := mustJoin(t, s, store, base, 12, answer)
+				if declined.Intent.ID != id || declined.Intent.State != intentAvailable {
+					t.Fatalf("decline = %+v, want original intent back in menu", declined.Intent)
+				}
+				mustView(t, store, func(tx *storage.Tx) error {
+					r := readIntent(t, s, tx, id)
+					if r.Approval == nil || *r.Approval != oldID {
+						t.Fatalf("decline changed approval pointer: %+v", r)
+					}
+					return checkScopeGrants(t, owner, tx, id, mapping, oldID)
+				})
+			}
+			sameScope := tc.project == exampleProject && tc.role == "lead"
+			if sameScope {
+				mustUpdate(t, store, retirement, func(tx *storage.Tx) error {
+					return s.Apply(tx, core.Due{Deadline: retirement, Rule: core.RuleRetirement, Subject: blocker})
+				})
+			}
+			offer(14, tc.project, tc.role)
+			answer := joinRequest(tc.role)
+			answer["project"], answer["from_intent"], answer["choice"] = tc.project, id, "accept_offer"
+			resumed, _ := mustJoin(t, s, store, base, 15, answer)
+			wantState := intentAck
+			if tc.needsApproval {
+				wantState = intentApproval
+			}
+			if resumed.Intent.ID != id || resumed.Intent.State != wantState {
+				t.Fatalf("re-offer returned %+v, want %s on %s", resumed, wantState, id)
+			}
+			if tc.project == exampleProject && tc.needsApproval {
+				got, err := callMembership(t, store, operator, exampleTime.Add(16*time.Second), configure, request)
+				requireRefusal(t, err, contract.CodeStateConflict, false)
+				if got.Data != nil {
+					t.Fatalf("stale approve returned approval data: %+v", got)
+				}
+				assertApprovalWait(t, s, store, id, resumed.Choices)
+				mustView(t, store, func(tx *storage.Tx) error {
+					r := readIntent(t, s, tx, id)
+					if r.Scope == nil || *r.Scope != (core.IntentScope{Project: tc.project, Role: tc.role}) ||
+						r.Approval == nil || *r.Approval != oldID {
+						t.Fatalf("stale approve changed intent scope or pointer: %+v", r)
+					}
+					return nil
+				})
+			}
+			if tc.needsApproval {
+				checkGrant(oldID, exampleProject, "lead", "approved")
+			}
+			mint := func() {
+				t.Helper()
+				got, err := callMembership(t, store, base, exampleTime.Add(18*time.Second), s.acknowledge, ackRequest(id))
+				if err != nil || got.Code != contract.CodeOK {
+					t.Fatalf("acknowledgement = %+v, %v", got, err)
+				}
+			}
 
 			if tc.needsApproval {
 				request["project"], request["role"] = tc.project, tc.role
-				newID := approve(13)
+				newID := approve(17)
 				if newID == oldID {
 					t.Fatalf("re-approval reused old ID %s", oldID)
 				}
-				mustAcknowledge(t, s, store, base, id)
+				mustView(t, store, func(tx *storage.Tx) error {
+					r := readIntent(t, s, tx, id)
+					if r.Approval == nil || *r.Approval != newID || r.State != intentAck {
+						t.Fatalf("re-approval did not set the new pointer: %+v", r)
+					}
+					if _, exists, err := owner.In(tx).Get("approvals", []any{oldID}); err != nil || exists {
+						t.Fatalf("old approval still present = %t, error = %v", exists, err)
+					}
+					return nil
+				})
+				checkGrant(newID, tc.project, tc.role, "approved")
+				mint()
 				checkGrant(newID, tc.project, tc.role, "consumed")
-			} else {
-				mustAcknowledge(t, s, store, base, id)
-				checkGrant(oldID, exampleProject, "lead", "approved")
+				return
 			}
+			mint()
+			oldState := "approved"
+			if sameScope {
+				oldState = "consumed"
+			}
+			checkGrant(oldID, exampleProject, "lead", oldState)
 		})
 	}
 }

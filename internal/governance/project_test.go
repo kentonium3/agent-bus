@@ -1,6 +1,9 @@
 package governance
 
 import (
+	"encoding/json"
+	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -80,21 +83,32 @@ func TestApprovalScopeSurvivesStrictReopen(t *testing.T) {
 	root := t.TempDir()
 	families := Families()
 	bearer := "c-" + strings.Repeat("0", 26)
-	approvals := []approvalRecord{
-		{ID: "p-" + strings.Repeat("1", 26), BoundTo: "j-" + strings.Repeat("1", 26), State: "approved"},
-		{ID: "p-" + strings.Repeat("2", 26), BoundTo: "j-" + strings.Repeat("2", 26), State: "approved", Project: "example-project", Role: "lead"},
-		{ID: "p-" + strings.Repeat("3", 26), BoundTo: "j-" + strings.Repeat("3", 26), State: "consumed", Project: "example-project", Role: "worker"},
+	approvals := []struct{ state, project, role string }{
+		{state: "approved"},
+		{state: "approved", project: "example-project", role: "lead"},
+		{state: "consumed", project: "example-project", role: "worker"},
+		{state: "consumed"},
+	}
+	mapping := approvalRecord{
+		ID: "p-" + strings.Repeat("5", 26), BoundTo: fmt.Sprintf("j-%026d", 1), Kind: "workspace_mapping",
+		State: "approved", ApprovedBy: bearer, ApprovedAt: contract.FormatTime(sampleTime),
+		Base: bearer, Project: "example-project", Reference: "example-workspace",
 	}
 	store, err := storage.Create(root, storage.Meta{Hat: "example", BusOrigin: "https://bus.example.test"}, families,
 		func(store *storage.Store, tx *storage.Tx) error {
 			bucket := store.Owner("governance").In(tx)
-			for _, record := range approvals {
-				record.Kind, record.ApprovedBy, record.ApprovedAt = "intent", bearer, contract.FormatTime(sampleTime)
-				if err := bucket.PutRecord("approvals", []any{record.ID}, record); err != nil {
+			for i, fixture := range approvals {
+				record := approvalRecord{ID: fmt.Sprintf("p-%026d", i+1), BoundTo: fmt.Sprintf("j-%026d", i+1), Kind: "intent",
+					State: fixture.state, ApprovedBy: bearer, ApprovedAt: contract.FormatTime(sampleTime)}
+				var scope map[string]string
+				if fixture.project != "" {
+					scope = map[string]string{"project": fixture.project, "role": fixture.role}
+				}
+				if err := seedApprovalForStrictReopen(t, bucket, record, scope); err != nil {
 					return err
 				}
 			}
-			return nil
+			return bucket.PutRecord("approvals", []any{mapping.ID}, mapping)
 		})
 	if err != nil {
 		t.Fatal(err)
@@ -111,19 +125,86 @@ func TestApprovalScopeSurvivesStrictReopen(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	service := New(reopened.Owner("governance"), nil, Deps{})
+	owner := reopened.Owner("governance")
 	if err := reopened.View(func(tx *storage.Tx) error {
-		for _, want := range approvals {
-			got, exists, err := service.Approval(tx, want.BoundTo)
+		for i, want := range approvals {
+			id := fmt.Sprintf("p-%026d", i+1)
+			raw, exists, err := owner.In(tx).Get("approvals", []any{id})
 			if err != nil {
 				return err
 			}
-			if !exists || got.ID != want.ID || got.State != want.State || got.Project != want.Project || got.Role != want.Role {
-				t.Errorf("approval %s: got %+v, want state %s and scope %q/%q", want.ID, got, want.State, want.Project, want.Role)
+			var row struct{ ID, State, Project, Role string }
+			if !exists || json.Unmarshal(raw, &row) != nil || row.ID != id ||
+				row.State != want.state || row.Project != want.project || row.Role != want.role {
+				t.Errorf("approval %s: got %+v, want state %s and scope %q/%q", id, row, want.state, want.project, want.role)
 			}
+		}
+		raw, exists, err := owner.In(tx).Get("approvals", []any{mapping.ID})
+		if err != nil {
+			return err
+		}
+		var got approvalRecord
+		if !exists || json.Unmarshal(raw, &got) != nil || got != mapping {
+			t.Errorf("reopened workspace mapping = %+v, want %+v", got, mapping)
 		}
 		return nil
 	}); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestStrictReopenRefusesHalfScopedApproval(t *testing.T) {
+	for _, state := range []string{"approved", "consumed"} {
+		for _, scope := range []struct{ field, value string }{{"project", "example-project"}, {"role", "lead"}} {
+			t.Run(state+"/"+scope.field+" only", func(t *testing.T) {
+				root := t.TempDir()
+				families := Families()
+				id := "p-" + strings.Repeat("1", 26)
+				store, err := storage.Create(root, storage.Meta{Hat: "example", BusOrigin: "https://bus.example.test"}, families,
+					func(store *storage.Store, tx *storage.Tx) error {
+						legacy := approvalRecord{ID: id, Kind: "intent", State: state, BoundTo: "j-" + strings.Repeat("1", 26),
+							ApprovedBy: "c-" + strings.Repeat("1", 26), ApprovedAt: contract.FormatTime(sampleTime)}
+						return seedApprovalForStrictReopen(t, store.Owner("governance").In(tx), legacy, map[string]string{scope.field: scope.value})
+					})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := store.Close(); err != nil {
+					t.Fatal(err)
+				}
+				reopened, err := storage.Open(root, families, storage.Options{})
+				if err == nil {
+					reopened.Close()
+					t.Fatal("strict reopen accepted a half-scoped approval")
+				}
+				var refusal *contract.Refusal
+				want := map[string]any{"bucket": "governance", "family": "approvals"}
+				if !errors.As(err, &refusal) || refusal.Code != contract.CodeRecordCorrupt || !reflect.DeepEqual(refusal.Data, want) {
+					t.Fatalf("strict reopen = %v, want corrupt governance approvals", err)
+				}
+			})
+		}
+	}
+}
+
+// Seed a stamped row, then bypass write validation so strict open decides
+// whether the persisted scope fields are valid.
+func seedApprovalForStrictReopen(t *testing.T, bucket *storage.Bucket, record approvalRecord, scope map[string]string) error {
+	t.Helper()
+	key := []any{record.ID}
+	if err := bucket.PutRecord("approvals", key, record); err != nil || len(scope) == 0 {
+		return err
+	}
+	raw, _, err := bucket.Get("approvals", key)
+	if err != nil {
+		return err
+	}
+	var row map[string]any
+	if err := json.Unmarshal(raw, &row); err != nil {
+		return err
+	}
+	for field, value := range scope {
+		row[field] = value
+	}
+	return bucket.Put("approvals", key, marshal(t, row))
 }
