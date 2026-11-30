@@ -227,8 +227,9 @@ func TestRegistrationOpaque401(t *testing.T) {
 				!bytes.Equal(rec.Body.Bytes(), want) {
 				t.Fatalf("HTTP %d, WWW-Authenticate: %q, body %s", rec.Code, rec.Header().Get("WWW-Authenticate"), rec.Body)
 			}
-			// Registration counts every opaque 401 except a revoked bearer.
-			if got := generation(); (tt.name == "revoked" && got != before) || (tt.name != "revoked" && got <= before) {
+			// Known bearer hashes never count toward lockout. Unknown and missing bearers do.
+			counts := tt.name == "unknown" || tt.name == "no-bearer"
+			if got := generation(); (counts && got <= before) || (!counts && got != before) {
 				t.Fatalf("unexpected generation change from %d to %d", before, got)
 			}
 		})

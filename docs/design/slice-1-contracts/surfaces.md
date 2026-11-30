@@ -141,14 +141,35 @@ Every CLI result under `--json` and every HTTP response body uses
 
 On every authenticated route, the server checks lockout before verifying the
 credential. It keys the counter by a bounded subject hash of the peer observed
-on the accepted connection, stable across fresh connections and independent
-of the bearer and request headers. Five explicit authentication failures in
-15 minutes for one subject hash lock that peer for 15 minutes. A successful
-authentication resets that peer's failure counter. `session_expired` and
-other refusals do not count. Every credential presented by a locked peer
-gets the same opaque `busy` answer, with HTTP `Retry-After` equal to
-`retry_after_seconds`. Other peers and unauthenticated health reads are
-unaffected.
+on the accepted connection and the route's class, stable across fresh
+connections and independent of the bearer and request headers. The class
+comes from the accepted bearer kinds. The `operator` class accepts only
+operator bearers, `agent` accepts base and/or session bearers, `shared`
+accepts operator and at least one agent kind, and `registration` accepts
+only registration secrets.
+The 15-minute counting window starts at the first counted failure. Five
+counted authentication failures in that window lock the peer out of that
+class for 15 minutes. Every credential presented to a locked class gets
+the same opaque `busy` answer, with HTTP `Retry-After` equal to
+`retry_after_seconds`. Other classes, other peers and unauthenticated
+health reads are unaffected.
+
+Missing, malformed and unknown credentials count. A known but unusable
+credential is refused with the same opaque `unauthenticated` response and
+does not count. Successful authentication with a bearer of an accepted kind
+clears the class's counter even if a later check refuses the request. For
+`session.join` with a session bearer, the gone session must first be
+accepted as continuity proof. A bearer rejected by that check, including
+one whose session is retired during the request, clears nothing. A valid
+bearer that fails the kind check clears nothing. `session_expired` and
+other refusals do not count.
+
+A never-valid bearer from a misbehaving local agent can still lock its host
+out of agent routes for 15 minutes, and out of shared routes if it fails there.
+Operator-only routes stay open when those failures occur in other classes.
+The read-view routes `controller.status` and POST `controller.snapshot`
+write the counter after the read, so concurrent requests from one peer can
+exceed five counted failures in a window.
 
 ## The request pipeline
 
@@ -168,14 +189,11 @@ Every request passes these checks in order; the first failure answers.
    query) over 8192 bytes, is `request_too_large` (413) with
    `data.limit_bytes` (262144 or 8192), before any decoding.
 3. **Authentication and bearer kind.**
-   - **3a. Bearer.** A missing, malformed, unknown or wrong bearer is `unauthenticated` (401,
-     `WWW-Authenticate: Bearer`), whatever the cause. A bearer of a revoked
-     base credential and a bearer of an earlier session incarnation are
-     unknown.
-     The registration route accepts only registration secrets: any other
-     bearer there is unknown, so `unauthenticated`. A registration secret
-     authenticates while its key is active and unexpired, even when its
-     registrations are used up.
+   - **3a. Bearer.** A missing, malformed, unknown or unusable bearer is
+     `unauthenticated` (401, `WWW-Authenticate: Bearer`). The registration
+     route gives the same refusal for any other kind of bearer. A registration
+     secret authenticates while its key is active and unexpired, even when
+     its registrations are used up.
    - **3b. Bearer kind (OI-27).** A valid bearer of a kind the route does not
      accept is `forbidden` (403) with `data.capability` naming the kind needed:
      `operator` (operator routes), `session` (session routes), or `base`
@@ -271,7 +289,7 @@ body>]` are equal, so a reordered recipient list is the same intent.
   reservation is written in the same transaction with that result, so an
   `unchanged` result replays as `unchanged`.
 - A reservation for another operation, or the same operation with another
-  intent: `retry_key_reused` (422); nothing changes.
+  intent: `retry_key_reused` (422). The retry operation makes no changes.
 - The same operation and intent, committed: the caller is authorized again
   under the current state (bearer, membership, grants). If that fails, the
   current refusal is returned and the saved result is not disclosed. Otherwise
@@ -283,6 +301,9 @@ body>]` are equal, so a reordered recipient list is the same intent.
   together with its committed result.
 - `observation.report` uses its `observation_id` as the key, in the same
   registry and the session scope, instead of the header.
+
+These write guarantees apply to the retry operation itself. Authentication
+may commit a lockout-counter clear, which advances the store generation.
 
 **What a refusal writes.** A refused or uncertain result writes no
 reservation and leaves its retry key free. An uncertain result makes no
@@ -311,11 +332,17 @@ absolute server times.
 | `holder_gone` | (the name recorded on each delivery a departure stalls) | consumption `leased` to `stalled` |
 | `retirement` | a `gone` session's `retire_deadline` passes | the session becomes `retired`; its bearer then answers `not_member` |
 | `intent_deadline` | a non-terminal join intent's deadline passes | the intent becomes `expired` |
-| Authentication lockout | 5 authentication failures in 15 minutes per server-observed subject hash | lock that peer for 15 minutes; successful authentication resets its failure counter |
+| Authentication lockout | 5 counted authentication failures in 15 minutes per server-observed peer and route class | lock that peer out of that class for 15 minutes. Successful authentication of an accepted kind resets the class's counter |
 
-A presentation that matches a revoked credential's or registration key's hash
-does not count toward the peer's failures and is refused with the same
-unauthenticated response. An expired or unknown credential counts.
+A hash is known when it has a credential-index entry or registration-key
+record. Any index entry that does not resolve to a usable credential is known,
+including a revoked, expired or renewed-away credential, a missing target,
+an invalid session subject, or a credential hash on the registration route.
+Revoked and expired registration keys are also known. These unusable bearers
+all receive the same `unauthenticated` response without counting toward lockout.
+An active, unexpired registration key still authenticates after its uses are
+spent, so a receipt can be replayed and an accepted authentication clears the
+registration counter even if a fresh registration is refused.
 
 - **Application.** The server applies each rule within 1 s after its deadline.
   Rules due at the same instant apply in the order `session_lease`,
@@ -416,9 +443,9 @@ session's `work_claim` entries. An already revoked agent is `unchanged` with
 `effects` `[]`.
 
 **Hash uniqueness (OI-48).** `identity.issue`, `identity.register` and `session.join` each propose the
-SHA-256 of a new secret. When that hash already belongs to a different credential (a registration key,
-a base credential or a session bearer, revoked ones included), the result is `state_conflict`,
-`data` null, and nothing changes: the existing credential keeps working and no mapping is replaced.
+SHA-256 of a new secret. When that hash is already reserved (by a registration key,
+a credential or a retired hash), the result is `state_conflict`,
+`data` null, and the existing mappings stay in place.
 It is checked after the retry-key registry and before any other rule of the operation (for
 `session.join`, right after the `launch_id` rule). A pending intent's prospective hash is not a
 credential (that case is OI-29). Acknowledgement rechecks its prospective
@@ -430,7 +457,8 @@ authentication and keeps its id, kind, grants, audience and validity rule.
 It checks revocation and uniqueness against all credentials, including
 revoked credentials, in the same transaction as the index swap and records
 `renewed_at`. Renewal of a credential does not extend the session lease.
-An old bearer returns `unauthenticated` after the swap. To recover a lost
+The previous bearer stays known to the bus: it authenticates nothing, does
+not count toward lockout, and its hash cannot be issued again. To recover a lost
 reply, replay with the pending new bearer and the original key and body.
 The retry scope is the unchanged credential id. The CLI verifies the id in
 the saved result before promoting the pending bearer. This applies to both
@@ -1609,9 +1637,9 @@ assert the exact key part with `unix_ms:` (OI-5).
 | `storage/migrations` | sequence | sequence as text |
 | `storage/retry_keys` | hex SHA-256 of the RFC 8785 form of `[<scope array>, <key>]` | the same hex |
 | `identity/credentials` | credential id | credential id |
-| `identity/credential_by_hash` | hash | (index: `target` credential id) |
+| `identity/credential_by_hash` | hash | index with a `target` credential id. Renewal keeps the previous hash under the reserved retired marker `c-retiredcredentialmarker000`, which resolves to no credential |
 | `identity/registration_keys` | registration key id | same |
-| `identity/lockouts` | server-observed peer subject hash | counter with `failures`, `window_start` and `until` |
+| `identity/lockouts` | server-observed peer and route-class subject hash | counter with `failures`, `window_start` and `until` |
 | `governance/projects` | project | project |
 | `governance/roles` | project, role | `<project>/<role>` |
 | `governance/policies` | project, revision | `<project>/<revision>` |
