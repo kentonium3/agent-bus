@@ -32,6 +32,7 @@
   "purpose_context": "The bus locks a peer out after five failed credential presentations. Today the lock is keyed by peer address alone and counts stale but known credentials (expired, renewed-away), so on a shared host one agent retrying an old credential locks out every client, the operator included. This mission keeps guess protection while scoping the counter by route class, exempting known credentials, persisting the reset on success, and hardens renewal reply handling (agent-bus #32).",
   "purpose_tldr": "Stop one local agent from locking every other session on the same machine out of the bus.",
   "slug": "lockout-key-01M8PPBS",
+  "status_phase": "1",
   "target_branch": "fix/lockout-key",
   "topology": "lanes_with_coord",
   "topology_decision": {
