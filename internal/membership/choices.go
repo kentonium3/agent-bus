@@ -67,12 +67,16 @@ func acknowledgementChoices(r intentRecord) []intentChoice {
 	return []intentChoice{{Number: 1, Label: acknowledgeLabel, Command: &command, Approver: "agent"}}
 }
 
+func readPolicyChoice(r intentRecord) intentChoice {
+	command := fmt.Sprintf(readPolicyCommand, r.ConversationRef, r.Scope.Project, r.Scope.Role)
+	return intentChoice{Number: 1, Label: readPolicyLabel, Command: &command, Approver: "agent"}
+}
+
 func staleChoices(r intentRecord) []intentChoice {
 	if r.State != intentAck {
 		return r.Choices
 	}
-	command := fmt.Sprintf(readPolicyCommand, r.ConversationRef, r.Scope.Project, r.Scope.Role)
-	choices := append([]intentChoice{{Number: 1, Label: readPolicyLabel, Command: &command, Approver: "agent"}}, r.Choices...)
+	choices := append([]intentChoice{readPolicyChoice(r)}, r.Choices...)
 	for i := 1; i < len(choices); i++ {
 		choices[i].Number = i + 1
 	}

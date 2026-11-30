@@ -1,6 +1,7 @@
 package governance
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,6 +13,8 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
+
+var roleRemovedDigest = fmt.Sprintf("%x", sha256.Sum256([]byte("agent-bus: role removed")))
 
 type publicationRequest struct {
 	Export           json.RawMessage `json:"export"`
@@ -136,7 +139,7 @@ func (s *Service) publish(c *op.Call) (contract.Result, error) {
 		changed = previous.Generation <= restoreGeneration
 	}
 	if revision != 0 && changed {
-		if err := s.notifyRepublication(c, project); err != nil {
+		if err := s.notifyRepublication(c, project, previous.Roles); err != nil {
 			return contract.Result{}, err
 		}
 	}
@@ -144,7 +147,7 @@ func (s *Service) publish(c *op.Call) (contract.Result, error) {
 		"project_digest": compiled.ProjectDigest, "roles": compiled.RoleDigests}}, nil
 }
 
-func (s *Service) notifyRepublication(c *op.Call, project string) error {
+func (s *Service) notifyRepublication(c *op.Call, project string, previous []RoleDigest) error {
 	if s.deps.Acknowledgements == nil || s.deps.Notifier == nil {
 		return errors.New("governance republication owners are not wired")
 	}
@@ -162,11 +165,15 @@ func (s *Service) notifyRepublication(c *op.Call, project string) error {
 			return "", errors.New("affected session is outside the published policy scope")
 		}
 		view, hasRole, err := s.EffectivePolicy(c.Tx, project, role, base, c.Now)
-		if err != nil || !hasRole {
+		if err != nil {
 			return "", err
 		}
-		digests[session] = view.Digest
-		return view.Digest, nil
+		digest := view.Digest
+		if !hasRole && slices.ContainsFunc(previous, func(entry RoleDigest) bool { return entry.Role == role }) {
+			digest = roleRemovedDigest
+		}
+		digests[session] = digest
+		return digest, nil
 	}
 	sessions, err := s.deps.Acknowledgements.MarkStale(c.Tx, project, scope, digestFor, c.Now)
 	if err != nil {

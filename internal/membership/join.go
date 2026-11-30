@@ -89,6 +89,12 @@ func (s *Service) join(c *op.Call) (contract.Result, error) {
 	if err != nil {
 		return contract.Result{}, err
 	}
+	for _, r := range intents {
+		if r.State == "cancelled" && r.BearerSHA256 == body.BearerSHA256 &&
+			(c.Principal.Kind == op.Session || r.Principal.Base == c.Principal.CredentialID) {
+			return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
+		}
+	}
 	var answer intentRecord
 	if body.FromIntent != "" {
 		if c.Principal.Kind == op.Base {
@@ -135,6 +141,9 @@ func (s *Service) join(c *op.Call) (contract.Result, error) {
 			}
 			if body.WorkspaceRef != "" {
 				if r.State == intentWorkspace {
+					if r.Workspace != nil && r.Workspace.Reference != "" && r.Workspace.Reference != body.WorkspaceRef {
+						return s.newJoin(c, body, intents)
+					}
 					return s.chooseWorkspace(c, r, body.WorkspaceRef)
 				}
 				if r.Workspace != nil && r.Workspace.Reference != body.WorkspaceRef {
@@ -344,17 +353,16 @@ func (s *Service) rejoin(c *op.Call, body joinBody, session *sessionRecord, inte
 		if pending.State == intentJoined {
 			joined = append(joined, pending)
 		}
-		if pending.State == intentAck {
+		if pending.State == intentAck && r.Session == nil {
 			if pending.BearerSHA256 != body.BearerSHA256 {
 				return contract.Result{}, contract.Refuse(contract.CodeStateConflict).WithData(map[string]any{"intent": pending.view()})
 			}
 			r = pending
-			break
 		}
 	}
+	previous := newestIntent(joined)
 	if r.Session == nil {
-		previous := newestIntent(joined)
-		r.Approval, r.Workspace = previous.Approval, previous.Workspace
+		r.Approval = previous.Approval
 	}
 	policy, err := s.intentPolicy(c.Tx, r)
 	if err != nil {
@@ -364,8 +372,22 @@ func (s *Service) rejoin(c *op.Call, body joinBody, session *sessionRecord, inte
 	if err != nil {
 		return contract.Result{}, err
 	}
+	var workspaceChanged bool
+	if body.WorkspaceRef != "" {
+		workspace, err := s.resolveContinuityWorkspace(c.Tx, r, body.WorkspaceRef)
+		if err != nil {
+			return contract.Result{}, err
+		}
+		workspaceChanged = r.Workspace == nil || r.Workspace.Reference != workspace.Reference ||
+			r.Workspace.MappingID == nil || *r.Workspace.MappingID != *workspace.MappingID
+		r.Workspace = workspace
+	}
 	if state != "current" || digest != policy.Digest {
-		return s.presentContinuity(c, r, session.ID, body.WorkspaceRef, policy, intents)
+		// Only a reference supplied during this rejoin is subject to a recheck at acknowledgement.
+		return s.presentContinuity(c, r, session.ID, workspaceChanged, policy, intents)
+	}
+	if r.Workspace == nil {
+		r.Workspace = previous.Workspace
 	}
 	if _, err := s.deps.Credentials.ReplaceSession(c.Tx, c.Principal.CredentialID, body.BearerSHA256); err != nil {
 		return contract.Result{}, err
@@ -422,7 +444,7 @@ func (s *Service) prepareScopedIntent(tx *storage.Tx, r *intentRecord, policy co
 }
 
 func (r *intentRecord) afterWorkspace(policy core.PolicyView) error {
-	if policy.Role.NeedsApproval {
+	if policy.Role.NeedsApproval && r.Approval == nil {
 		r.State, r.Choices = intentApproval, approvalChoices(*r)
 		return nil
 	}
@@ -446,29 +468,40 @@ func (s *Service) chooseWorkspace(c *op.Call, r intentRecord, reference string) 
 	return joinResult(c, r, presentedPolicy(r, policy), nil), nil
 }
 
-func (s *Service) presentContinuity(c *op.Call, r intentRecord, sessionID, reference string, policy core.PolicyView, intents []intentRecord) (contract.Result, error) {
-	existing := r.Session != nil
-	if !existing {
-		if reference != "" && (r.Workspace == nil || r.Workspace.Reference != reference) {
-			r.Workspace = &intentWorkspaceRecord{Reference: reference}
-		}
-		r.Session = &sessionID
+func (s *Service) resolveContinuityWorkspace(tx *storage.Tx, r intentRecord, reference string) (*intentWorkspaceRecord, error) {
+	if s.deps.Workspaces == nil {
+		return nil, fmt.Errorf("membership workspace mapping is not wired")
 	}
-	if r.PresentedDigest == nil || *r.PresentedDigest != policy.Digest {
+	mapping, ok, err := s.deps.Workspaces.ResolveWorkspace(tx, r.ID, r.Principal.Base, r.Scope.Project, reference)
+	if err != nil {
+		return nil, err
+	}
+	if !ok || mapping == "" {
+		return nil, contract.Refuse(contract.CodeStateConflict)
+	}
+	return &intentWorkspaceRecord{Reference: reference, MappingID: &mapping}, nil
+}
+
+func (s *Service) presentContinuity(c *op.Call, r intentRecord, sessionID string, workspaceChanged bool, policy core.PolicyView, intents []intentRecord) (contract.Result, error) {
+	digestChanged := r.PresentedDigest == nil || *r.PresentedDigest != policy.Digest
+	if digestChanged {
 		if err := r.present(policy); err != nil {
 			return contract.Result{}, err
 		}
-		if existing {
+	}
+	if r.Session != nil {
+		if digestChanged || workspaceChanged {
 			if err := s.saveIntent(c.Tx, &r); err != nil {
 				return contract.Result{}, err
 			}
-		} else {
-			if err := s.supersedeIntents(c.Tx, intents); err != nil {
-				return contract.Result{}, err
-			}
-			if err := s.createIntent(c, &r, policy); err != nil {
-				return contract.Result{}, err
-			}
+		}
+	} else {
+		r.Session = &sessionID
+		if err := s.supersedeIntents(c.Tx, intents); err != nil {
+			return contract.Result{}, err
+		}
+		if err := s.createIntent(c, &r, policy); err != nil {
+			return contract.Result{}, err
 		}
 	}
 	return s.pendingJoinResult(c, r)
