@@ -538,17 +538,18 @@ acknowledgement standing. Sessions are ordered by role, then session id.
 **`program.configure`** (keyed, operator). Creates or replaces a program
 with its member projects and directives. The digest covers the program id,
 the sorted project list and the directives. Identical input returns
-`unchanged`. A changed digest advances its revision and marks affected
-program acknowledgements stale in the same transaction.
+`unchanged`. A changed digest advances its revision and preserves existing
+acknowledgement records.
 
 **`program.status`** (program member or operator read). Returns the
 program and its member sessions' standing, ordered by project, role and
-session id. An absent acknowledgement reads `none`. `scope` carries the
-origin.
+session id. Standing is `none` without an acknowledgement, `current` when
+the acknowledged digest matches the current program digest, and `stale`
+when the digests differ. `scope` carries the origin.
 
 **Session acknowledgements.** A session may acknowledge its own current
-digest without an intent, defaulting to `project` scope. Program standing
-is independently stored under `program:<id>`. A mismatched digest is
+digest without an intent, defaulting to `project` scope. Program
+acknowledgements use the separate scope `program:<id>`. A mismatched digest is
 `state_conflict`.
 An accepted session acknowledgement returns the scope, current digest,
 `current` standing and acknowledgement time.
@@ -621,15 +622,24 @@ left to the caller (WP17 D6-L-01).
    using the request’s conversation reference.
 4. The conversation has a `gone` session for that scope: **rejoin with
    continuity** is allowed only when the request is authenticated by that gone
-   session's own bearer (every slice-1 session is native; sessions a later
-   migration imports without credential hashes follow its own rule) (the conversation's proof that it is the same
-   conversation). Then the session returns to `idle` with `incarnation` + 1,
-   `retire_deadline` null and the new bearer hash; the old bearer stops
-   working. In the lead role the same transaction publishes every undelivered
-   open alert to it ([Stall alerts](#stall-alerts)). Result: an intent in state `joined`, `choices` `[]`, `policy` null,
-   and the `session`. With the base bearer instead, the result is
-   `state_conflict`: continuity is not proven, and the conversation's gone
-   session still holds that scope.
+   session's own bearer, which proves continuity. Every slice-1 session is
+   native. A later migration may define its own rule for sessions imported
+   without credential hashes. With the base bearer, the result is
+   `state_conflict` because the gone session still holds that scope and the
+   bearer does not prove continuity.
+   - If the role was removed from the published policy, the result is
+     `state_conflict` before the digest comparison.
+   - If the role still exists and the session has no project acknowledgement
+     or its acknowledged digest differs from the current effective project
+     digest, the result is `ok` with an `awaiting_acknowledgement` intent, the
+     current `policy`, and `session: null`.
+   - If the acknowledged project digest matches, the session rejoins
+     immediately and returns to `idle` with `incarnation` + 1,
+     `retire_deadline` null and the new bearer hash. The old bearer stops
+     working. In the lead role the same transaction publishes every
+     undelivered open alert to it ([Stall alerts](#stall-alerts)). The result
+     includes an intent in state `joined`, `choices` `[]`, `policy` null,
+     and the `session`.
 5. The conversation has a non-terminal intent for the same scope: that intent
    is returned in its current state with its choices and policy if the hash
    matches. If the request's `bearer_sha256` differs from the intent's
@@ -646,8 +656,9 @@ left to the caller (WP17 D6-L-01).
    - otherwise `awaiting_acknowledgement` with its choice and `policy`:
      `{"digest": <role digest>, "policy": <role policy>}`.
 
-`session` is null except in case 4. The intent's `deadline` is now plus the
-join intent expiry (the project's, or the default when the scope is null).
+`session` is null until continuity rejoin succeeds in case 4. The intent's
+`deadline` is now plus the join intent expiry (the project's, or the default
+when the scope is null).
 
 **`governance.acknowledge` with an intent** (base bearer of the intent's agent;
 another agent's or an unknown intent is `not_found`). The mint guards, in order:
@@ -677,10 +688,12 @@ The intent becomes `joined`. Warning `wake_not_observed` is added:
 `offered` and `choosing_workspace` are states of the join intent only. A
 rejoin without a project reuses the pending unscoped intent. A verified
 replacement join supersedes older pending intents for the same conversation
-according to the menu rules above. At mint and continuity rejoin the server
-rechecks the effective digest. On mismatch the intent keeps its approvals
-and returns to `awaiting_acknowledgement`. The refusal directs the caller
-to read the replacement policy before acknowledging it.
+according to the menu rules above. At acknowledgement for mint or continuity
+rejoin, the server rechecks the effective digest. If it has changed since
+the policy was presented, the intent keeps its approvals and stays in
+`awaiting_acknowledgement` with the replacement digest. The `choice_required`
+refusal directs the caller to read the replacement policy before
+acknowledging it.
 
 **Workspace choices.** A scoped join may include an opaque `workspace_ref`.
 A matching approved mapping lets the join proceed. When the authenticated
@@ -717,9 +730,12 @@ waiting agent's join displays choice 1 accept and choice 2 decline with
 their commands. The CLI uses the pending bearer for the specified
 conversation and intent when running either command. Acceptance continues
 the join and reuses the intent's recorded workspace reference when the
-request omits it. Declining returns the same intent to `available` and keeps
-the reference for resolution against the next offered project. A lead of
-another project or any non-lead session is `forbidden`.
+request omits it. The recipient can accept an already-issued offer after its
+issuer loses the lead role, provided the target role still exists and has an
+open slot. Acceptance does not reauthorize the issuer. Declining returns the
+same intent to `available` and keeps the reference for resolution against the
+next offered project. A lead of another project or any non-lead session is
+`forbidden`.
 
 **`session.cancel`** (keyed, base bearer). The agent may cancel any own
 pending intent, including an offered one. The result is the intent in
@@ -900,12 +916,12 @@ are `{kind: "delivery", target: <delivery id>, result}` in request order.
 finish`; `ask` `question` `agent-bus message send`; `report_progress`
 `progress` `agent-bus message send`; `report_blocker` `blocker` `agent-bus
 message send`; `reply_discussion` `reply` `agent-bus message reply`.
-`data.scope_kind` is `project`. **The plan names only a command the caller
-may run:** `assign_work` from a session that is not the project's lead is
-`forbidden` with `data.capability` `lead`, and an intent whose command needs a
-grant the caller's role lacks (`work` for `finish_work`, `send` for the three
-send intents, `respond` for `reply_discussion`) is `forbidden` naming that
-grant. Any other intent is `request_invalid` with
+`data.scope_kind` is `project`. `assign_work` first requires the project's
+lead role. Any other role receives `forbidden` with `data.capability` `lead`.
+Each intent also requires an effective grant (`assign` for `assign_work`,
+`work` for `finish_work`, `send` for the three send intents, `respond` for
+`reply_discussion`). A missing grant returns `forbidden` naming that grant.
+Any other intent is `request_invalid` with
 `data` `{"pointer": "/intent", "reason": "unknown_intent", "valid_intents":
 [the six, in this order]}`. `scope`: origin, project, session.
 

@@ -1,6 +1,8 @@
 package governance
 
 import (
+	"bytes"
+	"encoding/json"
 	"net/http"
 	"reflect"
 	"slices"
@@ -30,35 +32,10 @@ func TestConfigureProgram(t *testing.T) {
 	const project = "example-project"
 	invoke(t, store, "project.configure", service.configure, map[string]any{"action": "create", "project": project}, contract.CodeOK, true)
 	invoke(t, store, "project.configure", service.configure, map[string]any{"action": "create", "project": "example-other"}, contract.CodeOK, true)
-	export := fixtureExport(t)
-	invoke(t, store, "governance.publish", service.publish, publicationRequest{
-		Export: export, ApprovedDigest: compile(t, export).ProjectDigest,
-	}, contract.CodeOK, true)
 	body := map[string]any{
 		"schema_version": 1, "program": "project", "projects": []string{"example-other", project},
 		"directives": []string{"Example directive."},
 	}
-	var calls int
-	service.SetAcknowledgements(fakeAcknowledgements(func(tx *storage.Tx, gotProject, scope string, digestFor func(session, role string) (string, error), at time.Time) ([]string, error) {
-		calls++
-		if (gotProject != project && gotProject != "example-other") || scope != "program:project" || at != sampleTime {
-			t.Fatalf("unexpected staleness scope %q for %q at %v", scope, gotProject, at)
-		}
-		view, ok, err := service.Program(tx, "project")
-		if err != nil || !ok || view.Revision != 2 {
-			t.Fatalf("program=%+v, exists=%v, err=%v", view, ok, err)
-		}
-		for _, role := range []string{"lead", "reviewer", "worker", "unknown"} {
-			want := ""
-			if gotProject == project && role != "unknown" {
-				want = view.Digest
-			}
-			if got, err := digestFor("", role); got != want || err != nil {
-				t.Fatalf("staleness digest for %s = %q, %v, want %q", role, got, err, want)
-			}
-		}
-		return nil, nil
-	}))
 	run := func(want contract.Code, writes bool) contract.Result {
 		t.Helper()
 		if _, refusal := contract.Decode(marshal(t, body), operation.Shape); refusal != nil {
@@ -73,16 +50,16 @@ func TestConfigureProgram(t *testing.T) {
 	}
 	body["projects"] = []string{project, "example-other"}
 	unchanged := run(contract.CodeUnchanged, false).Data.(map[string]any)["program"].(ProgramView)
-	if !reflect.DeepEqual(unchanged, first) || calls != 0 {
-		t.Fatalf("unchanged program = %+v, staleness calls = %d", unchanged, calls)
+	if !reflect.DeepEqual(unchanged, first) {
+		t.Fatalf("unchanged program = %+v", unchanged)
 	}
 	body["projects"] = []string{"example-missing"}
 	run(contract.CodeNotFound, false)
 	body["projects"] = []string{project, "example-other"}
 	body["directives"] = []string{"Updated example directive."}
 	changed := run(contract.CodeOK, true).Data.(map[string]any)["program"].(ProgramView)
-	if changed.Revision != 2 || changed.Digest == first.Digest || calls != 2 {
-		t.Fatalf("updated program = %+v, staleness calls = %d", changed, calls)
+	if changed.Revision != 2 || changed.Digest == first.Digest {
+		t.Fatalf("updated program = %+v", changed)
 	}
 }
 
@@ -93,7 +70,7 @@ func (p membershipPrograms) Program(tx *storage.Tx, id string) (membership.Progr
 	return membership.ProgramView{ID: view.ID, Projects: view.Projects, Directives: view.Directives, Digest: view.Digest, Revision: int(view.Revision)}, ok, err
 }
 
-func TestReconfigureProgramStalesWorkerAcknowledgement(t *testing.T) {
+func TestReconfigureProgramDerivesStandingWithoutWritingAcknowledgements(t *testing.T) {
 	store := tempStore(t, slices.Concat(Families(), membership.Families()), nil)
 	service := New(store.Owner("governance"), nil, Deps{Source: SpecKittyExport{}})
 	memberOwner := store.Owner("membership")
@@ -101,23 +78,78 @@ func TestReconfigureProgramStalesWorkerAcknowledgement(t *testing.T) {
 	service.SetAcknowledgements(members)
 	export := fixtureExport(t)
 	compiled := compile(t, export)
+	const otherProject = "example-other"
 	invoke(t, store, "project.configure", service.configure, map[string]any{"action": "create", "project": compiled.Project}, contract.CodeOK, true)
+	invoke(t, store, "project.configure", service.configure, map[string]any{"action": "create", "project": otherProject}, contract.CodeOK, true)
 	invoke(t, store, "governance.publish", service.publish, publicationRequest{
 		Export: export, ApprovedDigest: compiled.ProjectDigest,
 	}, contract.CodeOK, true)
 	const session = "s-00000000000000000000000001"
 	const agent = "a-00000000000000000000000001"
 	seedLiveMember(t, store, memberOwner, compiled.Project, "worker", session, agent)
-	body := map[string]any{"program": "example-program", "projects": []string{compiled.Project}, "directives": []string{"First directive."}}
+	projects := []string{compiled.Project, otherProject}
+	body := map[string]any{"program": "example-program", "projects": projects, "directives": []string{"First directive."}}
 	first := invoke(t, store, "program.configure", service.configureProgram, body, contract.CodeOK, true).Data.(map[string]any)["program"].(ProgramView)
 	const scope = "program:example-program"
 	acknowledgeMember(t, store, members, session, scope, first.Digest)
-	body["directives"] = []string{"Updated directive."}
+	readAck := func() []byte {
+		t.Helper()
+		var record []byte
+		if err := store.View(func(tx *storage.Tx) error {
+			raw, found, err := memberOwner.In(tx).Get("acknowledgements", []any{session, scope})
+			if err == nil && !found {
+				t.Fatal("missing program acknowledgement")
+			}
+			record = raw
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return record
+	}
+	before := readAck()
+	var calls int
+	service.SetAcknowledgements(fakeAcknowledgements(func(tx *storage.Tx, project, scope string, digestFor func(session, role string) (string, error), at time.Time) ([]string, error) {
+		calls++
+		return members.MarkStale(tx, project, scope, digestFor, at)
+	}))
+	body["projects"] = []string{otherProject}
 	invoke(t, store, "program.configure", service.configureProgram, body, contract.CodeOK, true)
+	body["projects"] = projects
+	body["directives"] = []string{"Updated directive."}
+	updated := invoke(t, store, "program.configure", service.configureProgram, body, contract.CodeOK, true).Data.(map[string]any)["program"].(ProgramView)
+	if calls != 0 {
+		t.Errorf("program reconfiguration made %d MarkStale calls, want 0", calls)
+	}
+	if after := readAck(); !bytes.Equal(before, after) {
+		t.Errorf("program acknowledgement changed from %s to %s", before, after)
+	}
+	var status op.Op
+	for _, candidate := range members.Ops() {
+		if candidate.Name == "program.status" {
+			status = candidate
+			break
+		}
+	}
+	if status.Handle == nil {
+		t.Fatal("program.status is missing")
+	}
 	if err := store.View(func(tx *storage.Tx) error {
-		state, digest, ok, err := members.Standing(tx, session, scope)
-		if err != nil || !ok || state != "stale" || digest != first.Digest {
-			t.Fatalf("worker program acknowledgement = %q, %q, %t, %v", state, digest, ok, err)
+		result, err := status.Handle(&op.Call{Tx: tx, Principal: op.Principal{Kind: op.Operator}, Query: map[string]string{"program": updated.ID}})
+		if err != nil {
+			return err
+		}
+		var response struct {
+			Program  ProgramView
+			Sessions []struct{ Session, Standing string }
+		}
+		raw := marshal(t, result.Data)
+		if err := json.Unmarshal(raw, &response); err != nil {
+			return err
+		}
+		if updated.Digest == first.Digest || response.Program.Digest != updated.Digest || len(response.Sessions) != 1 ||
+			response.Sessions[0].Session != session || response.Sessions[0].Standing != "stale" {
+			t.Fatalf("unexpected program status: %s", raw)
 		}
 		return nil
 	}); err != nil {

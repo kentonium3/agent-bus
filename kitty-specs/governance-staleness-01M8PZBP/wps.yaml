@@ -1,0 +1,68 @@
+work_packages:
+- id: WP01
+  title: 'Membership: digest-derived rejoin and program standing; published-lead authority on offer'
+  dependencies: []
+  owned_files:
+  - internal/membership/join.go
+  - internal/membership/join_test.go
+  - internal/membership/standing.go
+  - internal/membership/standing_test.go
+  - internal/membership/offer.go
+  - internal/membership/offer_test.go
+  - docs/design/slice-1-contracts/vectors/join.json
+  - docs/design/slice-1-contracts/vectors/session-offer.json
+  - docs/design/slice-1-contracts/vectors/program.json
+  - docs/design/slice-1-contracts/contract-tests.md
+  - docs/design/slice-1-contracts/surfaces.md
+  - internal/contracttest/gates/testdata/frozen-vector-ids.txt
+  requirement_refs:
+  - FR-003
+  - FR-004
+  - FR-007
+  - FR-009
+  - NFR-001
+  - C-001
+  - C-002
+  - C-003
+  plan_concern_refs:
+  - IC-02
+  - IC-04
+  subtasks:
+  - T001
+  - T002
+  - T003
+  - T004
+  prompt_file: tasks/WP01-membership-standing-lead.md
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol
+- id: WP02
+  title: 'Governance and messaging: delete the dead program write (J-8); planner assign offer (#45)'
+  dependencies:
+  - WP01
+  owned_files:
+  - internal/governance/programs.go
+  - internal/governance/programs_test.go
+  - internal/messaging/plan.go
+  - internal/messaging/plan_test.go
+  - docs/design/slice-1-contracts/vectors/messaging.json
+  requirement_refs:
+  - FR-005
+  - FR-008
+  - NFR-002
+  - NFR-003
+  - SC-001
+  - SC-002
+  plan_concern_refs:
+  - IC-02
+  - IC-04
+  subtasks:
+  - T005
+  - T006
+  - T007
+  prompt_file: tasks/WP02-governance-messaging.md
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol

@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -21,7 +22,8 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 )
 
-const choiceCommand = "agent-bus session join --conversation " + conversation + " --project example --role worker --from-intent " + intentID
+const scopedJoinCommand = "agent-bus session join --conversation " + conversation + " --project example --role worker"
+const choiceCommand = scopedJoinCommand + " --from-intent " + intentID
 
 func TestRestartedAttachPollUsesCurrentClone(t *testing.T) {
 	local, _, _ := startLocal(t)
@@ -196,16 +198,152 @@ func TestAttachPollsOffer(t *testing.T) {
 	}
 }
 
+func TestFirstJoinResumesAfterInterleavedPoll(t *testing.T) {
+	const budget = 10 * time.Second
+	f, _ := joinBusWithResponseTimeout(t, int(budget/time.Second)+5)
+	reached := make(chan int, 1)
+	release := make(chan struct{})
+	releaseOnce := sync.OnceFunc(func() { close(release) })
+	handleJoin := f.handler
+	f.setHandler(func(w http.ResponseWriter, r *http.Request, req busRequest) {
+		if req.Operation == "session.join" && req.Body["project"] == "example" && req.Body["from_intent"] != nil {
+			select {
+			case reached <- len(f.snapshot()):
+			default:
+			}
+			select {
+			case <-release:
+			case <-r.Context().Done():
+				return
+			}
+		}
+		handleJoin(w, r, req)
+	})
+	p := startPeer(t, 125*time.Millisecond)
+	p.handshake()
+	menu := p.next()
+	if menu.Params.Meta["intent"] != intentID || !strings.Contains(menu.Params.Content, choiceCommand) {
+		t.Fatal("attach did not show the join menu")
+	}
+	client := cli.NewClient(f.local, nil)
+	ctx, cancel := context.WithTimeout(t.Context(), budget)
+	defer cancel()
+	reread, err := client.Join(ctx, conversation, nil)
+	must(t, err)
+	if reread.Code != contract.CodeOK {
+		t.Fatalf("CLI reread returned %s", reread.Code)
+	}
+	done := make(chan struct{})
+	t.Cleanup(func() {
+		releaseOnce()
+		awaitSignal(t, done)
+	})
+	var reply cli.Reply
+	var joinErr error
+	go func() {
+		defer close(done)
+		reply, joinErr = client.Call(ctx, cli.Request{Operation: "session.join", Conversation: conversation,
+			Body: []byte(`{"schema_version":1,"conversation_ref":"example-conversation","project":"example","role":"worker","from_intent":"` + intentID + `"}`)})
+	}()
+	var baseline int
+	select {
+	case baseline = <-reached:
+	case <-ctx.Done():
+		t.Fatal("CLI scoped join did not reach the gate")
+	}
+	// The first poll may have prepared its pending entry before the scoped join.
+	// The second poll must prepare its entry while the scoped reply is held.
+	for {
+		polls := 0
+		for _, req := range f.snapshot()[baseline:] {
+			if req.Operation == "session.join" && req.Body["project"] == nil && req.Body["from_intent"] != nil {
+				polls++
+			}
+		}
+		if polls >= 2 {
+			break
+		}
+		select {
+		case <-f.changed:
+		case <-ctx.Done():
+			t.Fatalf("saw %d of 2 menu polls after the scoped join reached the gate", polls)
+		}
+	}
+	releaseOnce()
+	select {
+	case <-done:
+	case <-ctx.Done():
+		t.Fatal("CLI scoped join did not settle before the deadline")
+	}
+	must(t, joinErr)
+	if reply.Code != contract.CodeOK {
+		t.Fatalf("operator choice returned %s", reply.Code)
+	}
+	instructions := p.nextWithContext(ctx)
+	if instructions.Method != "notifications/claude/channel" || instructions.Params.Meta["intent"] != scopedIntent ||
+		!strings.Contains(instructions.Params.Content, instructionsText) {
+		t.Fatal("interleaved poll did not lead to scoped join instructions")
+	}
+	assertScopedJoinResume(t, f)
+	p.input.Close()
+	p.finish(0, f)
+}
+
+func assertScopedJoinResume(t *testing.T, f *fakeBus) {
+	t.Helper()
+	var firstScoped busRequest
+	found := false
+	for _, req := range f.requestsFor("session.join", "") {
+		if !found {
+			if req.Body["project"] == "example" && req.Body["from_intent"] == intentID {
+				firstScoped = req
+				found = true
+			}
+			continue
+		}
+		if req.Body["project"] == nil && req.Body["from_intent"] != nil {
+			continue
+		}
+		hash, _ := firstScoped.Body["bearer_sha256"].(string)
+		if req.Body["project"] != "example" || req.Body["from_intent"] != nil ||
+			hash == "" || req.Body["bearer_sha256"] != hash || req.Bearer != baseBearer ||
+			req.Key == firstScoped.Key || req.Key == "" {
+			t.Fatal("resume did not reuse the pending secret with a fresh retry key and no menu reference")
+		}
+		return
+	}
+	t.Fatal("did not see a scoped join from the menu followed by a scoped resume")
+}
+
+// joinBus serves the join menu and scoped policy. After a scoped join arrives,
+// stale menu polls receive choice_required with the scoped intent and its choices.
+// Choice 2 mirrors the server's acknowledge command in membership/choices.go's
+// staleChoices, as checked by TestJoinStaleAwaitingAck.
 func joinBus(t *testing.T) (*fakeBus, object) {
 	t.Helper()
-	f := startBus(t, false)
+	return joinBusWithResponseTimeout(t, defaultBusResponseTimeoutSeconds)
+}
+
+func joinBusWithResponseTimeout(t *testing.T, responseTimeoutSeconds int) (*fakeBus, object) {
+	t.Helper()
+	f := startBusWithResponseTimeout(t, false, responseTimeoutSeconds)
 	policy := object{"digest": digest, "policy": object{"schema_version": 1, "project": "example", "expiry": policyFixture(2, 4),
 		"role": object{"role": "worker", "instructions": instructionsText, "limit": 2, "capacity": 1, "needs_approval": false, "grants": []string{"observe", "wake"}}}}
+	var scopedArrived atomic.Bool
 	f.setHandler(func(w http.ResponseWriter, r *http.Request, req busRequest) {
 		switch req.Operation {
 		case "session.join":
 			if req.Body["project"] == "example" {
+				scopedArrived.Store(true)
 				f.reply(w, req, contract.CodeOK, joinFixture(scopedIntent, "awaiting_acknowledgement", scopeFixture, []object{}, policy, nil))
+			} else if req.Body["project"] == nil && req.Body["from_intent"] != nil && scopedArrived.Load() {
+				f.reply(w, req, contract.CodeChoiceRequired, object{
+					"intent": intentFixture(scopedIntent, "awaiting_acknowledgement", scopeFixture),
+					"choices": []object{
+						{"number": 1, "label": "Read the presented instructions", "command": scopedJoinCommand, "approver": "agent"},
+						{"number": 2, "label": "Acknowledge the presented instructions", "command": "agent-bus governance acknowledge --conversation " + conversation + " --intent " + scopedIntent + " --digest " + digest, "approver": "agent"},
+					},
+				})
 			} else {
 				f.reply(w, req, contract.CodeOK, joinFixture(intentID, "available", nil,
 					[]object{
@@ -242,8 +380,14 @@ func TestFirstJoinAndResume(t *testing.T) {
 	must(t, err)
 	var reread joinResult
 	must(t, json.Unmarshal(reply.Data, &reread))
-	repeated := f.requestsFor("session.join", "")[1]
-	if reply.Code != contract.CodeOK || repeated.Key == req.Key || repeated.Body["bearer_sha256"] != req.Body["bearer_sha256"] ||
+	var repeated busRequest
+	for _, join := range f.requestsFor("session.join", "") {
+		if join.Key != req.Key && join.Body["project"] == nil && join.Body["from_intent"] == nil {
+			repeated = join
+			break
+		}
+	}
+	if reply.Code != contract.CodeOK || repeated.Key == "" || repeated.Body["bearer_sha256"] != req.Body["bearer_sha256"] ||
 		reread.Intent.ID != menu.Params.Meta["intent"] || len(reread.Choices) == 0 ||
 		reread.Choices[0].Command == nil || *reread.Choices[0].Command != choices {
 		t.Fatal("CLI reread did not preserve the notified menu and pending secret")
@@ -257,12 +401,7 @@ func TestFirstJoinAndResume(t *testing.T) {
 	if p.next().Params.Meta["intent"] != scopedIntent {
 		t.Fatal("scoped join did not trigger instructions")
 	}
-	joins := f.await("session.join", "", 4, time.Second)
-	firstScoped, resumed := joins[2], joins[3]
-	if resumed.Body["bearer_sha256"] != firstScoped.Body["bearer_sha256"] || resumed.Body["from_intent"] != nil ||
-		resumed.Bearer != baseBearer || resumed.Key == firstScoped.Key || resumed.Key == "" {
-		t.Fatal("resume did not reuse the pending secret with a fresh retry key and no menu reference")
-	}
+	assertScopedJoinResume(t, f)
 	p.input.Close()
 	p.finish(0, f)
 }

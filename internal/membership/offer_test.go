@@ -2,6 +2,7 @@ package membership
 
 import (
 	"fmt"
+	"maps"
 	"testing"
 	"time"
 
@@ -91,6 +92,49 @@ func TestOfferAuthorityAndAcceptance(t *testing.T) {
 				t.Fatalf("accept = %#v, want %s", got, want)
 			}
 		})
+	}
+}
+
+func TestOfferRequiresPublishedLead(t *testing.T) {
+	s, store, base := joinStore(t)
+	menu, _ := mustJoin(t, s, store, base, 1, joinRequest(""))
+	lead := seedSession(t, s, store, 1, "idle", "lead", exampleTime.Add(time.Minute))
+	principal := op.Principal{Kind: op.Session, SessionID: lead}
+	body := map[string]any{"schema_version": 1, "selection": selectionHandle(exampleProject, menu.Intent.ID), "project": exampleProject, "role": "worker"}
+	policies := s.deps.Policies.(*fakePolicies)
+	role := policies.RoleFunc
+	leadPublished := false
+	policies.RoleFunc = func(tx *storage.Tx, project, name string) (core.RoleEntry, bool, error) {
+		if name == "lead" && !leadPublished {
+			return core.RoleEntry{}, false, nil
+		}
+		return role(tx, project, name)
+	}
+	wantData := map[string]string{"capability": "lead"}
+	fresh := refuseMembership(t, store, principal, s.offer, body, contract.CodeForbidden, "", false)
+	if data, _ := fresh.Data.(map[string]string); !maps.Equal(data, wantData) {
+		t.Fatalf("fresh offer refusal data = %#v, want %#v", fresh.Data, wantData)
+	}
+
+	leadPublished = true
+	if _, err := callMembership(t, store, principal, exampleTime.Add(2*time.Second), s.offer, body); err != nil {
+		t.Fatal(err)
+	}
+	leadPublished = false
+	retryScope := func(c *op.Call) (contract.Result, error) {
+		_, err := s.offerRetryScope(c)
+		return contract.Result{}, err
+	}
+	replay := refuseMembership(t, store, principal, retryScope, body, contract.CodeForbidden, "", false)
+	if data, _ := replay.Data.(map[string]string); !maps.Equal(data, wantData) {
+		t.Fatalf("offer retry refusal data = %#v, want %#v", replay.Data, wantData)
+	}
+
+	accept := joinRequest("worker")
+	accept["from_intent"], accept["choice"] = menu.Intent.ID, "accept_offer"
+	accepted, _ := mustJoin(t, s, store, base, 11, accept)
+	if accepted.Intent.ID != menu.Intent.ID || accepted.Intent.State != intentAck || accepted.Policy == nil || accepted.Session != nil {
+		t.Fatalf("accept after issuer role removal = %#v", accepted)
 	}
 }
 

@@ -272,6 +272,46 @@ func TestJoinOneLiveSession(t *testing.T) {
 	mustJoin(t, s, store, p, 5, joinRequest("reviewer"))
 }
 
+func TestRejoinWithRestoredDigest(t *testing.T) {
+	s, store, base := joinStore(t)
+	intent, _ := mustJoin(t, s, store, base, 1, joinRequest("worker"))
+	enableMint(s)
+	session := mustAcknowledge(t, s, store, base, intent.Intent.ID).Data.(map[string]any)["session"].(core.SessionView)
+	lease, err := contract.ParseTime(session.LeaseDeadline)
+	if err != nil {
+		t.Fatal(err)
+	}
+	policies := s.deps.Policies.(*fakePolicies)
+	original := policies.CurrentFunc
+	policies.CurrentFunc = func(tx *storage.Tx, project string) (core.PolicyView, bool, error) {
+		policy, ok, err := original(tx, project)
+		policy.RoleDigests["worker"] = exampleOtherHash
+		return policy, ok, err
+	}
+	mustUpdate(t, store, exampleTime.Add(5*time.Second), func(tx *storage.Tx) error {
+		marked, err := s.MarkStale(tx, exampleProject, projectScope, digestsByRole(map[string]string{"worker": exampleOtherHash}), tx.Now())
+		if err == nil && !slices.Equal(marked, []string{session.ID}) {
+			t.Fatalf("sessions marked stale = %v", marked)
+		}
+		return err
+	})
+	mustUpdate(t, store, lease, func(tx *storage.Tx) error {
+		return s.Apply(tx, core.Due{Deadline: lease, Rule: core.RuleSessionLease, Subject: session.ID})
+	})
+	policies.CurrentFunc = original
+	s.deps.Credentials.(*fakeCredentials).ReplaceSessionFunc = func(*storage.Tx, string, string) (string, error) {
+		return exampleID('c', 11), nil
+	}
+	continuity := op.Principal{Kind: op.Session, AgentID: base.AgentID, SessionID: session.ID, CredentialID: exampleID('c', 10)}
+	join := joinRequest("worker")
+	join["bearer_sha256"] = exampleOtherHash
+	got, _ := mustJoin(t, s, store, continuity, 70, join)
+	if got.Session == nil || got.Session.ID != session.ID || got.Session.Incarnation != 2 ||
+		got.Intent.State != intentJoined || got.Policy != nil || len(got.Choices) != 0 {
+		t.Fatalf("rejoin with restored digest = %#v", got)
+	}
+}
+
 func TestJoinBadParams(t *testing.T) {
 	s, store, p := joinStore(t)
 	menu, _ := mustJoin(t, s, store, p, 1, joinRequest(""))

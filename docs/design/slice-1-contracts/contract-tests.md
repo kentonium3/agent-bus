@@ -102,6 +102,7 @@ File `vectors/join.json`, surface `http`, setup `project`.
 | `join-approval-kept-on-slot-failure` | An approval stays approved when the slot check fails and is consumed on a successful mint | `ok`, `choice_required` | mint-guard-2, mint-guard-3, OI-31 |
 | `join-conversation-per-agent` | Different agents can mint sessions for the same conversation reference | `ok`, `state_conflict` | SM-session, OI-32 |
 | `join-hash-taken` | A join with a hash already mapped to another credential is refused | `state_conflict`, `ok` | SM-join, OI-48 |
+| `join-rejoin-restored-digest` | Restoring the worker's acknowledged project digest while it is gone lets it resume the same session immediately | `ok` | SM-session, FR-004, R2-9 |
 
 ## Join from the command line
 
@@ -191,6 +192,7 @@ File `vectors/messaging.json`, surface `http`, setup `team`.
 | `msg-delivery-other-project` | A roster grant in another project shows nothing here | `ok`, `not_found` | TD-messaging |
 | `msg-held-read` | A held read is reauthorized before it releases anything | `ok`, `session_expired` | SEM-2, TD-api |
 | `msg-plan` | message plan names the one kind and command per intent | `forbidden`, `ok`, `request_invalid` | SEM-6, kinds, D6-L-06 |
+| `msg-plan-assign-denied` | A live exception denying assign removes the lead's work assign offer and names the missing grant | `ok`, `forbidden` | FR-008, #45 |
 | `msg-delivery-hidden` | Delivery records are visible only to parties | `ok`, `not_found` | TD-messaging |
 | `msg-recipient-project-scope` | Role and session addresses resolve only inside the sender's own project | `ok`, `role_vacant`, `recipient_unknown` | TD-messaging, kinds, RF-16 |
 | `msg-delivery-party-view` | A nonparty roster reader gets receipt metadata without evidence. The sender sees the full message and evidence. | `ok` | TD-messaging, XV-07, ARCH-02, R-36 |
@@ -497,6 +499,8 @@ File `vectors/program.json`, surface `http`, default setup `team`.
 | `program-standing` | Program project uses a distinct scope, starts at none and becomes stale on change | `ok` | FR-011, FR-012, R1-15 |
 | `program-configure-unchanged` | Identical program configuration keeps the digest and revision | `ok`, `unchanged` | FR-011 |
 | `program-unknown` | Unknown program and unknown member project are refused | `not_found` | FR-011 |
+| `program-standing-gone` | A directive change makes a gone worker's program standing stale while its project standing stays current | `ok` | FR-003, J2-2 |
+| `program-standing-readd` | A removed and re-added project's sessions follow the program digest, including when the original digest returns | `ok` | FR-005, J-8 |
 
 ### Roster selection, offers and cancellation
 
@@ -511,6 +515,10 @@ File `vectors/session-offer.json`, surface `http`, default setup `team`.
 | `session-cancel-workspace` | Cancel a choosing_workspace intent | `ok` | FR-005 |
 | `session-offer-guards` | Unknown selection is refused and an offered intent cannot be offered again | `not_found`, `ok`, `state_conflict` | FR-004 |
 | `session-cancel-guards` | Unknown and terminal intents cannot be cancelled | `ok`, `not_found`, `state_conflict` | FR-005 |
+| `session-offer-issuer-removed-accept` | The recipient can accept an outstanding offer after the issuer's lead role is removed while the target role has an open slot | `ok` | FR-004, FR-007, R2-5 |
+| `session-offer-removed-lead` | A former lead is forbidden from making a fresh offer after the published role is removed | `ok`, `forbidden` | FR-007, R2-5 |
+| `session-offer-removed-lead-replay` | Removing the published lead role prevents release of a successful offer receipt | `ok`, `forbidden` | FR-007, R2-5 |
+| `session-offer-stale-lead` | A lead with stale project standing can offer while the lead role remains published | `ok` | FR-007, R2-5 |
 
 ### Session refresh, status and removal
 
