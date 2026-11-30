@@ -47,12 +47,12 @@
     {
       "criterion_id": "FR-004",
       "description": "Verify FR-004 is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "proof_type": "vector+go-test",
+      "evidence": "vectors session-offer-lead (lead offers from own roster selection, other caller forbidden, accept continues to awaiting_acknowledgement), session-offer-operator (decline -> available), session-offer-guards; TestOfferRoundTrip, TestOfferAuthorityAndAcceptance, TestRosterSelectionPassThrough (lane-j 6d8d45f, code identical to cff3684; go test ./... green, 685 top-level PASS)",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:acceptance",
+      "verified_at": "2026-11-30T05:50:47.305512+00:00",
+      "notes": "Selection handle bound from project.roster (D17); a non-lead caller gets forbidden."
     },
     {
       "criterion_id": "FR-004a",
