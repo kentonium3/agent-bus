@@ -115,28 +115,24 @@ func TestReadRenewalPreservesSessionLastChange(t *testing.T) {
 	}
 }
 
-func TestReadRenewalFallsBackToRenew(t *testing.T) {
+func TestReadRenewalFailsClosedWithoutReadRenewer(t *testing.T) {
 	operation := testOp("session.status", http.MethodGet, op.Session)
-	want := core.SessionView{ID: "example-session", Project: "example-project"}
-	operation.Handle = func(call *op.Call) (contract.Result, error) {
-		if call.Renewed == nil || !reflect.DeepEqual(*call.Renewed, want) {
-			t.Errorf("renewed view = %+v, want %+v", call.Renewed, want)
-		}
-		return contract.Result{Code: contract.CodeOK}, nil
+	operation.Handle = func(*op.Call) (contract.Result, error) {
+		t.Fatal("operation ran without a read renewal")
+		return contract.Result{}, nil
 	}
 	store, app := fixture(t, operation)
 	gate := app.SessionGate.(*fakeSessionGate)
 	calls := 0
-	gate.RenewFunc = func(tx *storage.Tx, id string, now time.Time) (core.SessionView, error) {
+	gate.RenewFunc = func(*storage.Tx, string, time.Time) (core.SessionView, error) {
 		calls++
-		if id != want.ID || now.IsZero() || !now.Equal(tx.Now()) {
-			t.Errorf("renewal used session %q at %v, want %q at %v", id, now, want.ID, tx.Now())
-		}
-		return want, nil
+		return core.SessionView{}, nil
 	}
-	w := respond(testHandler(store, app), request(http.MethodGet, "/v1/session/status", "", want.ID))
-	if w.Code != http.StatusOK || calls != 1 {
-		t.Fatalf("HTTP %d, renewals %d, want HTTP 200 and one renewal", w.Code, calls)
+	app.SessionGate = struct{ SessionGate }{gate}
+	w := respond(testHandler(store, app), request(http.MethodGet, "/v1/session/status", "", "example-session"))
+	assertRefusal(t, w, operation.Name, contract.Refuse(contract.CodeInternalError))
+	if calls != 0 {
+		t.Fatalf("write renewal called %d times", calls)
 	}
 }
 
@@ -293,8 +289,10 @@ func TestJoinCommitsDueRetirementBeforeDecoding(t *testing.T) {
 	clock := &adjustableClock{at: now}
 	store, app, p := seededGate(t, clock, now, "gone", core.RuleRetirement)
 	h := newHandler(store, testOrigin, clock, app)
+	req := request("POST", "/v1/session/join", "invalid", "example-session")
+	key := seedAuthFailure(t, store, app.Identity, req, op.Base|op.Session, now)
 	before := generation(t, store)
-	w := respond(h, request("POST", "/v1/session/join", "invalid", "example-session"))
+	w := respond(h, req)
 	assertRefusal(t, w, "session.join", forbidden("base"))
 	if err := store.View(func(tx *storage.Tx) error {
 		state, _, err := app.Membership.State(tx, p.SessionID)
@@ -305,6 +303,7 @@ func TestJoinCommitsDueRetirementBeforeDecoding(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	assertAuthFailures(t, store, app.Identity, key, true)
 }
 
 func TestWriteExpiryRollsBackOperationAndCommitsTransition(t *testing.T) {
@@ -322,8 +321,9 @@ func TestWriteExpiryRollsBackOperationAndCommitsTransition(t *testing.T) {
 		return contract.Result{Code: contract.CodeOK}, err
 	}
 	app.Ops = append(app.Ops, operation)
-	before := generation(t, store)
 	req := request("POST", "/v1/message/ack", "{}", "example-session")
+	key := seedAuthFailure(t, store, app.Identity, req, op.Session, clock.Now())
+	before := generation(t, store)
 	req.Header.Set("Idempotency-Key", exampleKey)
 	w := respond(newHandler(store, testOrigin, clock, app), req)
 	assertRefusal(t, w, operation.Name, contract.Refuse(contract.CodeSessionExpired).WithCommand("agent-bus session join"))
@@ -357,4 +357,5 @@ func TestWriteExpiryRollsBackOperationAndCommitsTransition(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	assertAuthFailures(t, store, app.Identity, key, false)
 }

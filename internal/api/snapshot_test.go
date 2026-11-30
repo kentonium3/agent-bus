@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -78,6 +79,20 @@ func TestSnapshotSuccessClearsAuthFailures(t *testing.T) {
 		if got := generation(t, store); got != want {
 			t.Fatalf("generation after snapshot = %d, want %d", got, want)
 		}
+	}
+}
+
+func TestSnapshotRefusalClearsAuthFailures(t *testing.T) {
+	store, app, _ := statusRouteFixture(t, nil)
+	h := testHandler(store, app)
+	req := request("POST", snapshotPath, "{", exampleOperator)
+	key := seedAuthFailure(t, store, app.Identity, req, op.Operator, time.Now())
+	before := generation(t, store)
+	assertRefusal(t, respond(h, req), "controller.snapshot", invalid("pointer", "", "not_json"))
+	assertAuthFailures(t, store, app.Identity, key, false)
+	w := respond(h, request("POST", snapshotPath, snapshotBody, exampleOperator))
+	if got := readSnapshot(t, w).Manifest.Generation; got != before+1 {
+		t.Fatalf("manifest generation = %d, want %d", got, before+1)
 	}
 }
 

@@ -1,0 +1,29 @@
+{
+  "entries": [
+    {
+      "created_at": "2026-11-30T16:59:52.525788Z",
+      "decision_id": "01M8PPC3AD24F0ZYKPEQAERKKR",
+      "final_answer": "Confirmed as ruled by the agent-bus-go lead 2026-11-30 16:58Z (bus discussion-552a21e1...; Kent may override; Kent in session agreed J-5 is not tenable and #32 is P1): A, B, C approved; remainder documented in surfaces.md with follow-up agent-bus#44; R1-18, R1-19, J-10 ride along; integrity and restore must accept several index entries per credential, with a vector.",
+      "input_key": "confirmed_design",
+      "mission_id": "01M8PPBSBJXSZ59145KDFC2RTS",
+      "mission_slug": "lockout-key-01M8PPBS",
+      "opened_by": "cli",
+      "options": [
+        "Confirmed as ruled",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "Is the #32 design (A known hashes don't count, B peer+route-class key, C persisted reset, documented remainder, ride-alongs R1-18/R1-19/J-10) the confirmed intent?",
+      "rationale": null,
+      "resolved_at": "2026-11-30T16:59:58.350068Z",
+      "resolved_by": null,
+      "slot_key": "specify.scope.confirmed-design",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    }
+  ],
+  "mission_id": "01M8PPBSBJXSZ59145KDFC2RTS",
+  "version": 1
+}

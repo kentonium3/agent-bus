@@ -225,7 +225,7 @@ type frozenFormatBinding struct {
 	pointers []string
 }
 
-// D32 binds current-format fields at these exact vector steps and pointers.
+// D33 binds current-format fields at these exact vector steps and pointers.
 var frozenCurrentFormatSites = func() map[frozenVectorStep]frozenFormatBinding {
 	status := frozenFormatBinding{expectVarsPath, []string{"/data/store/format", "/data/store/binary_format"}}
 	meta := frozenFormatBinding{recordVarsPath, []string{"/format_version"}}
