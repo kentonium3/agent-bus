@@ -311,6 +311,8 @@ absolute server times.
 | `intent_deadline` | a non-terminal join intent's deadline passes | the intent becomes `expired` |
 | Authentication lockout | 5 authentication failures in 15 minutes per server-observed subject hash | lock that peer for 15 minutes; successful authentication resets its failure counter |
 
+A presentation that matches a revoked credential's hash does not count toward the peer's failures; it is refused with the same unauthenticated response. An expired or unknown credential counts.
+
 - **Application.** The server applies each rule within 1 s after its deadline.
   Rules due at the same instant apply in the order `session_lease`,
   `retirement`, `not_begun`, `delivery_stalled`, then by subject id (OI-36).

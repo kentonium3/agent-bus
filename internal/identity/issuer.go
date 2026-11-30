@@ -3,12 +3,23 @@ package identity
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"strings"
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
+
+// ErrRevokedCredential identifies an unauthenticated refusal for a revoked bearer.
+var ErrRevokedCredential = errors.New("revoked credential")
+
+type revokedRefusal struct {
+	*contract.Refusal
+}
+
+func (r revokedRefusal) Is(target error) bool { return target == ErrRevokedCredential }
+func (r revokedRefusal) Unwrap() error        { return r.Refusal }
 
 func bearerHash(bearer string) string {
 	sum := sha256.Sum256([]byte(bearer))
@@ -27,9 +38,6 @@ func (i *Issuer) Lookup(tx *storage.Tx, route op.BearerKind, bearer string) (op.
 	}
 	hash := bearerHash(bearer)
 	bucket := i.service.owned.In(tx)
-	if route == op.Registration {
-		return lookupRegistration(tx, bucket, hash)
-	}
 	index, exists, err := getRecord[credentialIndex](bucket, "credential_by_hash", hash)
 	if err != nil {
 		return op.Principal{}, err
@@ -42,7 +50,13 @@ func (i *Issuer) Lookup(tx *storage.Tx, route op.BearerKind, bearer string) (op.
 	if err != nil {
 		return op.Principal{}, err
 	}
-	if !exists || entry.RevokedAt != nil {
+	if exists && entry.RevokedAt != nil {
+		return op.Principal{}, revokedRefusal{unauthenticated()}
+	}
+	if route == op.Registration {
+		return lookupRegistration(tx, bucket, hash)
+	}
+	if !exists {
 		return op.Principal{}, unauthenticated()
 	}
 	if entry.ExpiresAt != nil {
@@ -72,6 +86,9 @@ func lookupRegistration(tx *storage.Tx, bucket *storage.Bucket, hash string) (op
 	key, err := findRegistrationKey(bucket, hash)
 	if err != nil {
 		return op.Principal{}, err
+	}
+	if key.Status == "revoked" {
+		return op.Principal{}, revokedRefusal{unauthenticated()}
 	}
 	if key.Status != "active" {
 		return op.Principal{}, unauthenticated()
