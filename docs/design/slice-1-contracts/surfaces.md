@@ -1457,7 +1457,14 @@ Diagnostics go to stderr.
      `joined` result. On `unauthenticated`, attach first applies the recovery
      rule in [Sessions](#sessions) and CLI attempts (R-05). A remaining
      `not_member` or `unauthenticated` ends attach with exit 2 and a
-     diagnostic on stderr.
+     diagnostic on stderr. If a retained rotation replayed at startup (before
+     the refresh), or the continuity rejoin after `session_expired`, answers
+     `awaiting_acknowledgement` with no session because the policy changed
+     while the session was gone, attach settles that waiting reply, sends the
+     role's replacement instructions in one channel notification (no channel
+     nonce), prints the `governance acknowledge` command with conversation,
+     intent and digest on stderr, and exits 2. After the agent acknowledges, a
+     restarted attach completes the continuity rejoin.
    - **Resume a join:** With a pending join and no session entry for `C`,
      attach uses the base bearer and a fresh retry key to join for the
      pending entry's scope and prospective secret hash, without
