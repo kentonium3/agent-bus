@@ -240,3 +240,96 @@ func testJoinReturnsRecoveredRotation(t *testing.T, code contract.Code) {
 		t.Fatalf("expected both attempts to be removed, got %d remaining: %v", len(attempts), err)
 	}
 }
+
+func TestWaitingReceiptRotationRecovery(t *testing.T) {
+	for _, attach := range []bool{true, false} {
+		name := "ordinary_recovery"
+		if attach {
+			name = "attach_recovery"
+		}
+		t.Run(name, func(t *testing.T) {
+			scope := &JoinScope{Project: "project", Role: "worker"}
+			policy := map[string]any{"digest": strings.Repeat("a", 64), "policy": map[string]any{
+				"schema_version": 1, "project": scope.Project,
+				"expiry": core.Expiry{SessionLeaseSeconds: 90, HeartbeatSeconds: 2, RetirementSeconds: 300,
+					ObservationIntervalSeconds: 4, HandoverLeaseSeconds: 30, JoinIntentSeconds: 90,
+					LaunchJoinSeconds: 90, StallNotBegunSeconds: 180},
+				"role": core.RoleEntry{Role: scope.Role, Limit: 2, Capacity: 1, Instructions: "Read the example policy.",
+					Grants: []string{"observe"}},
+			}}
+			waiting := wpJoinResult("awaiting_acknowledgement", scope, nil, policy)
+			var key, hash string
+			var calls int
+			f := wpFake(t, func(r *http.Request) (int, []byte) {
+				calls++
+				bearer := r.Header.Get("Authorization")
+				body := wpBody(t, r)
+				gotKey := r.Header.Get("Idempotency-Key")
+				gotHash := fieldString(body, "bearer_sha256")
+				if r.URL.Path != "/v1/session/join" || gotKey == "" || !hexDigest.Pattern.MatchString(gotHash) {
+					t.Fatal("expected a keyed continuity join")
+				}
+				if calls == 1 {
+					if bearer != "Bearer example-session" {
+						t.Fatal("first request did not use the old bearer")
+					}
+					key, hash = gotKey, gotHash
+					return 0, nil
+				}
+				if gotKey != key || gotHash != hash {
+					t.Fatal("recovery did not replay the retained request")
+				}
+				if calls == 2 && bearer == "Bearer example-session" {
+					return 401, wpRefused("session.join", contract.CodeUnauthenticated)
+				}
+				if calls != 3 || bearer != "Bearer example-base" {
+					t.Fatal("recovery did not fall back to the base bearer")
+				}
+				return 200, contract.Envelope("session.join", contract.Result{
+					Code: contract.CodeOK, Replayed: true, Data: waiting,
+				})
+			})
+			wpSetBase(t, f.local, true)
+			client := NewClient(f.local, nil)
+			reply, err := client.AttachRejoin(t.Context(), wpConversation)
+			if err != nil || reply.Code != contract.CodeOutcomeUnknown {
+				t.Fatalf("initial lost wait returned %s: %v", reply.Code, err)
+			}
+			a := wpSingleAttempt(t, f.local)
+			before, err := f.local.loadBearers()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if attach {
+				reply, err = client.AttachRecover(t.Context(), wpConversation)
+				if err != nil || reply.Code != contract.CodeOK || !reply.Replayed {
+					t.Fatalf("attach did not recover the waiting receipt: %s, %v", reply.Code, err)
+				}
+			} else {
+				reply, err = client.Recover(t.Context(), wpConversation)
+				if err != nil || reply.Code != contract.CodeOutcomeUnknown {
+					t.Fatalf("ordinary recovery accepted a waiting receipt: %s, %v", reply.Code, err)
+				}
+			}
+			after, err := f.local.loadBearers()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if calls != 3 || after.Sessions[0] != before.Sessions[0] || len(after.Pending) != 1 {
+				t.Fatal("recovery changed the predecessor or discarded the candidate")
+			}
+			p := after.pending(a.Ref)
+			if p == nil || sha256Hex([]byte(p.Bearer)) != hash || !sameString(p.ReplacesSession, &after.Sessions[0].Session) {
+				t.Fatal("recovery did not keep the original candidate")
+			}
+			retained, err := f.local.readAttempt(a.Ref)
+			if attach {
+				if !os.IsNotExist(err) || !sameString(p.Intent, &wpIntent) || !sameScope(p.Scope, scope) {
+					t.Fatal("verified wait did not retain the intent and settle the join journal")
+				}
+			} else if err != nil || retained.Key != key || p.Intent != nil {
+				t.Fatal("ordinary recovery accepted the intent or settled an unverified join")
+			}
+		})
+	}
+}

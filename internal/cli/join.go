@@ -182,7 +182,7 @@ func (c *Client) AttachRecover(ctx context.Context, conversation string) (Reply,
 		return Reply{}, err
 	}
 	old, _ := st.sessionFor(conversation)
-	reply, _, err := c.replayRotation(ctx, old, st.Pending)
+	reply, _, err := c.replayRotation(ctx, old, st.Pending, true)
 	return reply, err
 }
 

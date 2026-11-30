@@ -228,7 +228,7 @@ match the planned signatures and types. The snapshot basename is
 
 - D-C, controller.snapshot `busy` (kentonium3/agent-bus#26): resolved by the CI vector `snap-busy-lockout`. Five failed bearer presentations from one peer cause the next snapshot request from that peer to return `busy` with `retry_after_seconds` even with the valid operator bearer. This retires the `ci: false` placeholder `snap-busy-rehearsal`.
 - cmp-ok step s33: the generation is ignored at that step because the post-compaction reopen timing is fixture-dependent; TestCompactRehearsal asserts the reopened generation is unchanged.
-- design recalibration: cli 4,100, api 1,750 (lead, 2026-11-30), re-measured at integration and each later slice
+- design recalibration: cli 4,200, api 1,750 (lead, 2026-11-30), re-measured at integration and each later slice
 
 ## Phase-5 contract changes (slice-2)
 

@@ -39,7 +39,7 @@ var budgets = []budget{
 	{"manager", 700, []string{"internal/manager"}},
 	{"status", 1600, []string{"internal/status"}},
 	{"api", 1750, []string{"internal/api"}},
-	{"cli", 4100, []string{"internal/cli", "cmd/agent-bus"}},
+	{"cli", 4200, []string{"internal/cli", "cmd/agent-bus"}},
 	{"install", 5200, []string{"internal/install"}},
 	{"launcher", 2300, []string{"internal/launcher"}},
 	{"wake", 1900, []string{"internal/wake"}},

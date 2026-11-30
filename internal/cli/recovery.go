@@ -44,6 +44,7 @@ func (c *Client) replay(
 	discard bool,
 	stderr io.Writer,
 	rotating sessionEntry,
+	attach ...bool,
 ) (Reply, error) {
 	if !attemptRef.Pattern.MatchString(ref) {
 		return Reply{}, usage(expected)
@@ -122,16 +123,38 @@ func (c *Client) replay(
 	}
 	reply, sent := run.dispatch(ctx, true)
 	if rotating.Session != "" {
-		reply = run.verifiedRotation(reply)
+		reply = run.verifiedRotation(reply, attach...)
 	}
 	return run.finish(reply, sent, true)
 }
 
-func (run *writeRun) verifiedRotation(reply Reply) Reply {
-	if reply.Status == "ok" && !run.matchesRotation(reply) {
+func (run *writeRun) verifiedRotation(reply Reply, attach ...bool) Reply {
+	if reply.Status == "ok" && !run.matchesRotation(reply) &&
+		!((run.continuity || len(attach) != 0 && attach[0]) && rotationWait(reply, run.session)) {
 		return localReply(reply.Operation, contract.Refuse(contract.CodeOutcomeUnknown))
 	}
 	return reply
+}
+
+func rotationWait(reply Reply, old sessionEntry) bool {
+	var view struct {
+		membershipView
+		Policy *struct {
+			Digest string
+			Policy struct {
+				Project string
+				Role    struct{ Role string }
+			}
+		}
+	}
+	if json.Unmarshal(reply.Data, &view) != nil || view.Session != nil ||
+		view.Intent.State != "awaiting_acknowledgement" || !intentID.Pattern.MatchString(view.Intent.ID) ||
+		view.Intent.Scope == nil || view.Policy == nil {
+		return false
+	}
+	return view.Intent.Scope.Project == old.Project && view.Intent.Scope.Role == old.Role &&
+		view.Policy.Policy.Project == old.Project && view.Policy.Policy.Role.Role == old.Role &&
+		hexDigest.Pattern.MatchString(view.Policy.Digest)
 }
 
 func (run *writeRun) matchesRotation(reply Reply) bool {
@@ -182,18 +205,22 @@ func (c *Client) replayRotation(
 	ctx context.Context,
 	old sessionEntry,
 	pending []pendingEntry,
+	attach ...bool,
 ) (Reply, sessionEntry, error) {
 	for _, p := range pending {
 		if p.Kind != "session" || old.Session == "" ||
 			!sameString(p.ConversationRef, &old.ConversationRef) || !sameString(p.ReplacesSession, &old.Session) {
 			continue
 		}
-		reply, err := c.replay(ctx, p.Attempt, command{}, false, nil, old)
+		reply, err := c.replay(ctx, p.Attempt, command{}, false, nil, old, attach...)
 		if err == nil && reply.Code == "" {
 			continue
 		}
 		if err != nil || reply.Status != "ok" {
 			return reply, sessionEntry{}, err
+		}
+		if len(attach) != 0 && attach[0] && rotationWait(reply, old) {
+			return reply, sessionEntry{}, nil
 		}
 		st, err := c.local.loadBearers()
 		next, _ := st.sessionFor(old.ConversationRef)

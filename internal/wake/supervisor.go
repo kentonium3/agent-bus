@@ -3,6 +3,7 @@ package wake
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"sync"
 	"time"
@@ -74,6 +75,9 @@ func (s *supervisor) run(ctx context.Context) contract.Code {
 			return s.client.AttachRecover(ctx, s.conversation)
 		})
 		if reply.Code == contract.CodeOK {
+			if code := s.continuityWait(reply); code != "" {
+				return code
+			}
 			liveCtx, err = s.client.BindSession(ctx, s.conversation, state.Session)
 			if err != nil {
 				return codeOf(cli.Reply{}, err)
@@ -88,6 +92,9 @@ func (s *supervisor) run(ctx context.Context) contract.Code {
 			reply = s.retry(liveCtx, s.cachedHeartbeat(), func(ctx context.Context) (cli.Reply, error) {
 				return s.client.AttachRejoin(ctx, s.conversation)
 			})
+			if code := s.continuityWait(reply); code != "" {
+				return code
+			}
 			session, policy, nonce, liveCtx = sessionView{}, nil, "", ctx
 		}
 		if session.ID == "" {
@@ -111,6 +118,27 @@ func (s *supervisor) run(ctx context.Context) contract.Code {
 		reply = cli.Reply{Code: code}
 	}
 	return ""
+}
+
+func (s *supervisor) continuityWait(reply cli.Reply) contract.Code {
+	if reply.Code != contract.CodeOK || reply.Status != "ok" || reply.Operation != "session.join" {
+		return ""
+	}
+	var joined struct {
+		joinResult
+		Session *sessionView
+	}
+	if json.Unmarshal(reply.Data, &joined) != nil || joined.Intent.State != "awaiting_acknowledgement" {
+		return ""
+	}
+	if joined.Session != nil || joined.Policy == nil || !conversationRef.MatchString(s.conversation) ||
+		!policyIntent.MatchString(joined.Intent.ID) || !policyDigest.MatchString(joined.Policy.Digest) {
+		return contract.CodeResponseInvalid
+	}
+	s.log.write(fmt.Sprintf("the project policy changed. Acknowledge it, then restart attach.\n"+
+		"agent-bus governance acknowledge --conversation %s --intent %s --digest %s",
+		s.conversation, joined.Intent.ID, joined.Policy.Digest))
+	return contract.CodeAcknowledgementRequired
 }
 
 func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionView, cli.Reply, *expiry, string) {
