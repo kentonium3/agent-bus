@@ -15,13 +15,16 @@ requirement_refs:
 - SC-005
 planning_base_branch: feat/slice-5-status-operations
 merge_target_branch: feat/slice-5-status-operations
-branch_strategy: Planning artifacts for this mission were generated on feat/slice-5-status-operations. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes
-  must merge back into feat/slice-5-status-operations unless the human explicitly redirects the landing branch.
+branch_strategy: Planning artifacts for this mission were generated on feat/slice-5-status-operations. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/slice-5-status-operations unless the human explicitly redirects the landing branch.
+base_branch: kitty/mission-slice-5-status-operations-01M8MM1N
+base_commit: 722316470dbe1ac89d08ed8059cf624aeb55ad58
+created_at: '2026-11-30T01:20:07.733157+00:00'
 subtasks:
 - T079
 - T080
 - T081
 - T082
+agent: codex
 history: []
 agent_profile: implementer-ivan
 authoritative_surface: internal/e2e/
@@ -38,7 +41,6 @@ owned_files:
 role: implementer
 tags: []
 tracker_refs: []
-agent: codex
 ---
 
 # WP18: e2e: restore and compact rehearsals, OI-56 reopen measurement
