@@ -75,7 +75,7 @@ func (s *supervisor) run(ctx context.Context) contract.Code {
 			return s.client.AttachRecover(ctx, s.conversation)
 		})
 		if reply.Code == contract.CodeOK {
-			if code := s.continuityWait(reply); code != "" {
+			if code := s.continuityWait(ctx, reply); code != "" {
 				return code
 			}
 			liveCtx, err = s.client.BindSession(ctx, s.conversation, state.Session)
@@ -92,7 +92,7 @@ func (s *supervisor) run(ctx context.Context) contract.Code {
 			reply = s.retry(liveCtx, s.cachedHeartbeat(), func(ctx context.Context) (cli.Reply, error) {
 				return s.client.AttachRejoin(ctx, s.conversation)
 			})
-			if code := s.continuityWait(reply); code != "" {
+			if code := s.continuityWait(ctx, reply); code != "" {
 				return code
 			}
 			session, policy, nonce, liveCtx = sessionView{}, nil, "", ctx
@@ -120,7 +120,7 @@ func (s *supervisor) run(ctx context.Context) contract.Code {
 	return ""
 }
 
-func (s *supervisor) continuityWait(reply cli.Reply) contract.Code {
+func (s *supervisor) continuityWait(ctx context.Context, reply cli.Reply) contract.Code {
 	if reply.Code != contract.CodeOK || reply.Status != "ok" || reply.Operation != "session.join" {
 		return ""
 	}
@@ -135,9 +135,15 @@ func (s *supervisor) continuityWait(reply cli.Reply) contract.Code {
 		!policyIntent.MatchString(joined.Intent.ID) || !policyDigest.MatchString(joined.Policy.Digest) {
 		return contract.CodeResponseInvalid
 	}
+	policy, digest := joined.Policy.Policy, joined.Policy.Digest
+	content := fmt.Sprintf("agent-bus: your instructions as %s in %s follow. %s",
+		policy.Role.Role, policy.Project, policy.Role.Instructions)
+	if !s.peer.notify(ctx, content, map[string]any{"intent": joined.Intent.ID, "digest": digest}) {
+		return ""
+	}
 	s.log.write(fmt.Sprintf("the project policy changed. Acknowledge it, then restart attach.\n"+
 		"agent-bus governance acknowledge --conversation %s --intent %s --digest %s",
-		s.conversation, joined.Intent.ID, joined.Policy.Digest))
+		s.conversation, joined.Intent.ID, digest))
 	return contract.CodeAcknowledgementRequired
 }
 

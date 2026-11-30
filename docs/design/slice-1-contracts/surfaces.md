@@ -698,8 +698,9 @@ label is never the binding.
 When no reference is supplied, a scoped join continuing a pending unscoped
 intent from the same authenticated base reuses that intent's recorded reference.
 The CLI sends a `workspace_ref` on every join, including new pinned attach
-polls. It sends the unpadded base64url encoding of the SHA-256 of the
-workspace root's real path. The nearest ancestor containing `.git`
+polls. By default, it sends the unpadded base64url encoding of the SHA-256 of
+the workspace root's real path. Use `--workspace-ref` to supply a reference
+explicitly. The nearest ancestor containing `.git`
 (including the current directory) is the workspace root by default. A linked
 Git worktree uses its main worktree root, found through the linked worktree's
 `commondir`. If the metadata is unreadable or ambiguous, the CLI uses the
@@ -803,13 +804,22 @@ conversation C answers `unauthenticated`, the CLI and a restarted
 `replaces_session` matches that session. They first replay that entry's
 attempt as `session join --attempt` does: try the retained request and retry
 key with the stored session bearer, then retry once with the base bearer if
-the first replay answers `unauthenticated`. The base-bearer replay returns the
-saved `joined` result for the same session. On a verified result, promote
-the pending bearer, settle the rotation attempt, and proceed with the
+the first replay answers `unauthenticated`. The base-bearer replay can return
+the saved `joined` result for the same session. On a verified `joined` result,
+promote the pending bearer, settle the rotation attempt, and proceed with the
 triggering command using the promoted bearer. If there is no matching
 pending entry or its replay is refused, a non-join command returns the
 original `unauthenticated` and keeps the stored entry. An explicit join
 can remove the stale entry and rejoin with the base bearer. Attach exits 2.
+
+Attach also accepts a verified `awaiting_acknowledgement` continuity reply
+with replacement policy and a null session, on expiry or on startup replay.
+It presents the replacement role instructions through its MCP channel,
+prints `agent-bus governance acknowledge --conversation C --intent J --digest D`
+with the receipt's values, and exits 2 with `acknowledgement_required`.
+Attach settles the join journal and keeps the stored session and pending
+bearer without promoting a session. After acknowledgement, restart attach to
+complete the rotation.
 
 ## Observations
 

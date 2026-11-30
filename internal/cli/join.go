@@ -126,7 +126,11 @@ func mainWorktree(dir string, stat func(string) (os.FileInfo, error), read func(
 		return ""
 	}
 	config, err := read(filepath.Join(common, "config"))
-	if err != nil || !hasMainWorktreeConfig(string(config)) {
+	if err != nil || !hasMainWorktreeConfig(string(config), false) {
+		return ""
+	}
+	config, err = read(filepath.Join(common, "config.worktree"))
+	if !errors.Is(err, os.ErrNotExist) && (err != nil || !hasMainWorktreeConfig(string(config), true)) {
 		return ""
 	}
 	resolved, err := realpath(main)
@@ -136,26 +140,58 @@ func mainWorktree(dir string, stat func(string) (os.FileInfo, error), read func(
 	return filepath.Clean(resolved)
 }
 
-func hasMainWorktreeConfig(config string) bool {
+func hasMainWorktreeConfig(config string, worktreeConfig bool) bool {
 	core := false
-	for line := range strings.SplitSeq(config, "\n") {
+	for line := range strings.SplitSeq(strings.TrimPrefix(config, "\ufeff"), "\n") {
 		line = strings.TrimSpace(line)
-		if strings.HasPrefix(line, "[") {
-			section, _, closed := strings.Cut(line[1:], "]")
-			core = closed && strings.EqualFold(strings.TrimSpace(section), "core")
+		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, ";") {
 			continue
+		}
+		// Includes and continued lines can hide settings from a plain line scan.
+		if strings.HasSuffix(line, "\\") || strings.ContainsRune(line, '\x00') {
+			return false
+		}
+		if strings.HasPrefix(line, "[") {
+			end := strings.IndexByte(line, ']')
+			if end < 0 {
+				return false
+			}
+			section := strings.ToLower(strings.TrimSpace(line[1:end]))
+			name := section
+			if suffix := strings.IndexAny(name, " \t."); suffix >= 0 {
+				name = name[:suffix]
+			}
+			if name == "include" || name == "includeif" {
+				return false
+			}
+			core = section == "core"
+			line = strings.TrimSpace(line[end+1:])
+		}
+		if comment := strings.IndexAny(line, "#;"); comment >= 0 {
+			line = line[:comment]
 		}
 		key, value, assigned := strings.Cut(line, "=")
-		if !core || !assigned {
-			continue
-		}
-		if comment := strings.IndexAny(value, "#;"); comment >= 0 {
-			value = value[:comment]
-		}
 		key = strings.TrimSpace(key)
-		value = strings.Trim(strings.TrimSpace(value), `"`)
-		if strings.EqualFold(key, "worktree") || strings.EqualFold(key, "bare") && strings.EqualFold(value, "true") {
+		if core && strings.EqualFold(key, "worktree") {
 			return false
+		}
+		if core && strings.EqualFold(key, "bare") {
+			if !assigned || worktreeConfig {
+				return false
+			}
+			value = strings.TrimSpace(value)
+			if unquoted, ok := strings.CutPrefix(value, `"`); ok {
+				var closed bool
+				value, closed = strings.CutSuffix(unquoted, `"`)
+				if !closed {
+					return false
+				}
+			}
+			switch strings.ToLower(value) {
+			case "", "false", "no", "off", "0":
+			default:
+				return false
+			}
 		}
 	}
 	return true

@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"io"
 	"net/http"
 	"reflect"
 	"strings"
@@ -14,7 +15,46 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/launcher"
 )
+
+type policyWaitOutput struct {
+	mu     sync.Mutex
+	buffer bytes.Buffer
+}
+
+func (o *policyWaitOutput) Write(data []byte) (int, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.buffer.Write(data)
+}
+
+func runPolicyWait(t *testing.T) string {
+	t.Helper()
+	in, input := io.Pipe()
+	t.Cleanup(func() {
+		input.Close()
+		in.Close()
+	})
+	// Record MCP and diagnostics in one transcript to check their write order.
+	var output policyWaitOutput
+	exit := make(chan int, 1)
+	go func() {
+		exit <- attach([]string{"attach", "--conversation", conversation}, in, &output, &output, 40*time.Millisecond)
+	}()
+	p := testPeer{t: t, input: input}
+	p.send(`{"jsonrpc":"2.0","id":1,"method":"initialize"}`)
+	p.send(`{"jsonrpc":"2.0","method":"notifications/initialized"}`)
+	select {
+	case code := <-exit:
+		if code != 2 {
+			t.Fatalf("attach exit %d, want 2", code)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("attach did not exit promptly")
+	}
+	return output.buffer.String()
+}
 
 func TestAttachPolicyWait(t *testing.T) {
 	for _, trigger := range []string{"expiry", "startup_replay"} {
@@ -132,17 +172,32 @@ func TestAttachPolicyWait(t *testing.T) {
 					t.Fatalf("dropped waiting reply returned %s", reply.Code)
 				}
 			}
-			p := startPeer(t, 40*time.Millisecond)
-			p.handshake()
-			log := p.finish(2, f)
+			log := runPolicyWait(t)
 			want := "agent-bus governance acknowledge --conversation " + conversation + " --intent " + scopedIntent + " --digest " + digest
+			wantInstructions := "agent-bus: your instructions as worker in example follow. " + instructionsText
+			presented := false
 			var displayed string
 			for line := range strings.SplitSeq(log, "\n") {
+				var msg peerMessage
+				if strings.HasPrefix(line, "{") {
+					must(t, json.Unmarshal([]byte(line), &msg))
+					if msg.Method == launcher.ClaudeChannelMethod {
+						if msg.Params.Content != wantInstructions || len(msg.Params.Meta) != 2 ||
+							msg.Params.Meta["intent"] != scopedIntent || msg.Params.Meta["digest"] != digest {
+							t.Fatal("unexpected MCP instructions notification")
+						}
+						presented = true
+					}
+				}
 				if strings.HasPrefix(line, "agent-bus governance acknowledge ") {
+					if !presented {
+						t.Fatal("acknowledge command appeared before the MCP instructions")
+					}
 					displayed = line
 				}
 			}
-			if displayed != want || !strings.Contains(log, "project policy changed") || strings.Contains(log, "outcome_unknown") {
+			if displayed != want || !strings.Contains(log, "project policy changed") ||
+				!strings.Contains(log, string(contract.CodeAcknowledgementRequired)) || strings.Contains(log, "outcome_unknown") {
 				t.Fatalf("attach did not exit with the manual recovery command: %s", log)
 			}
 			waitJoins := f.requestsFor("session.join", "")

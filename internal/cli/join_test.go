@@ -327,16 +327,25 @@ func assertJoinWorkspaceReference(t *testing.T, root string) {
 
 func TestJoinLinkedWorktreeWorkspaceReference(t *testing.T) {
 	for _, tc := range []struct {
-		name, config, fallback string
-		relative, crlf         bool
+		name, config, worktreeConfig, fallback string
+		relative, crlf                         bool
 	}{
 		{name: "absolute paths and spaces"},
 		{name: "relative paths and CRLF", relative: true, crlf: true},
 		{name: "separate git dir or submodule", fallback: "missing commondir"},
 		{name: "common target deleted", fallback: "deleted"},
 		{name: "main marker replaced by file", fallback: "replaced"},
-		{name: "bare", config: "[CoRe]\n  BaRe = TrUe  # example\n", fallback: "config"},
+		{name: "bare uppercase", config: "[CORE]\n  BARE = TRUE  # example\n", fallback: "config"},
+		{name: "bare valueless", config: "[core]\n  bare  ; example\n", fallback: "config"},
+		{name: "bare yes", config: "[core]\n  bare = yes\n", fallback: "config"},
+		{name: "bare on", config: "[core]\n  bare = \"On\"\n", fallback: "config"},
+		{name: "bare one", config: "[core]\n  bare = 1\n", fallback: "config"},
 		{name: "redirected", config: "[core]\n\tWoRkTrEe = ../other\n", fallback: "config"},
+		{name: "worktree config redirects", worktreeConfig: "[core]\n  worktree = ../other\n", fallback: "config.worktree"},
+		{name: "worktree config sets bare", worktreeConfig: "[core]\n  bare = false\n", fallback: "config.worktree"},
+		{name: "worktree config unrelated", worktreeConfig: "[core]\n  filemode = true\n"},
+		{name: "worktree config includes another file", worktreeConfig: "[includeIf \"gitdir:example/\"]\n  path = more-config\n", fallback: "config.worktree"},
+		{name: "ambiguous bare", config: "[core]\n  bare = maybe\n", fallback: "config"},
 		{name: "unreadable config", fallback: "missing config"},
 		{name: "wrong back reference", fallback: "wrong back reference"},
 		{name: "malformed marker", fallback: "malformed marker"},
@@ -368,6 +377,9 @@ func TestJoinLinkedWorktreeWorkspaceReference(t *testing.T) {
 				config = "[core]\n\tbare = false\n[remote \"example\"]\n\tworktree = ../ignored\n"
 			}
 			write(filepath.Join(common, "config"), config)
+			if tc.worktreeConfig != "" {
+				write(filepath.Join(common, "config.worktree"), tc.worktreeConfig)
+			}
 
 			linkWorktree := func(root, metadata string) {
 				t.Helper()
@@ -413,6 +425,20 @@ func TestJoinLinkedWorktreeWorkspaceReference(t *testing.T) {
 			if tc.fallback == "missing config" {
 				if err := os.Remove(filepath.Join(common, "config")); err != nil {
 					t.Fatal(err)
+				}
+			}
+			if tc.worktreeConfig != "" {
+				var reads int
+				got, err := findWorkspaceRoot(linked, os.Stat, func(path string) ([]byte, error) {
+					reads++
+					return os.ReadFile(path)
+				}, filepath.EvalSymlinks)
+				want := main
+				if tc.fallback != "" {
+					want = linked
+				}
+				if err != nil || got != want || reads != 5 {
+					t.Fatalf("workspace root = %q with %d reads and error %v, want %q with 5 reads", got, reads, err, want)
 				}
 			}
 			if tc.fallback != "" {

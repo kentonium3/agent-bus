@@ -242,19 +242,34 @@ func testJoinReturnsRecoveredRotation(t *testing.T, code contract.Code) {
 }
 
 func TestWaitingReceiptRotationRecovery(t *testing.T) {
-	for _, attach := range []bool{true, false} {
-		name := "ordinary_recovery"
-		if attach {
-			name = "attach_recovery"
-		}
-		t.Run(name, func(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		attach  bool
+		invalid bool
+	}{
+		{name: "attach_recovery", attach: true},
+		{name: "ordinary_recovery"},
+		{name: "wrong_project", attach: true, invalid: true},
+		{name: "wrong_role", attach: true, invalid: true},
+		{name: "wrong_digest", attach: true, invalid: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			scope := &JoinScope{Project: "project", Role: "worker"}
-			policy := map[string]any{"digest": strings.Repeat("a", 64), "policy": map[string]any{
-				"schema_version": 1, "project": scope.Project,
+			project, role, digest := scope.Project, scope.Role, strings.Repeat("a", 64)
+			switch tc.name {
+			case "wrong_project":
+				project = "other-project"
+			case "wrong_role":
+				role = "other-role"
+			case "wrong_digest":
+				digest = strings.Repeat("z", 64)
+			}
+			policy := map[string]any{"digest": digest, "policy": map[string]any{
+				"schema_version": 1, "project": project,
 				"expiry": core.Expiry{SessionLeaseSeconds: 90, HeartbeatSeconds: 2, RetirementSeconds: 300,
 					ObservationIntervalSeconds: 4, HandoverLeaseSeconds: 30, JoinIntentSeconds: 90,
 					LaunchJoinSeconds: 90, StallNotBegunSeconds: 180},
-				"role": core.RoleEntry{Role: scope.Role, Limit: 2, Capacity: 1, Instructions: "Read the example policy.",
+				"role": core.RoleEntry{Role: role, Limit: 2, Capacity: 1, Instructions: "Read the example policy.",
 					Grants: []string{"observe"}},
 			}}
 			waiting := wpJoinResult("awaiting_acknowledgement", scope, nil, policy)
@@ -300,16 +315,17 @@ func TestWaitingReceiptRotationRecovery(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if attach {
-				reply, err = client.AttachRecover(t.Context(), wpConversation)
+			reply, promoted, err := client.replayRotation(t.Context(), before.Sessions[0], before.Pending, tc.attach)
+			if promoted != (sessionEntry{}) {
+				t.Fatal("waiting reply promoted a session")
+			}
+			verified := tc.attach && !tc.invalid
+			if verified {
 				if err != nil || reply.Code != contract.CodeOK || !reply.Replayed {
 					t.Fatalf("attach did not recover the waiting receipt: %s, %v", reply.Code, err)
 				}
-			} else {
-				reply, err = client.Recover(t.Context(), wpConversation)
-				if err != nil || reply.Code != contract.CodeOutcomeUnknown {
-					t.Fatalf("ordinary recovery accepted a waiting receipt: %s, %v", reply.Code, err)
-				}
+			} else if err != nil || reply.Code != contract.CodeOutcomeUnknown {
+				t.Fatalf("recovery accepted an unverified waiting receipt: %s, %v", reply.Code, err)
 			}
 			after, err := f.local.loadBearers()
 			if err != nil {
@@ -323,12 +339,12 @@ func TestWaitingReceiptRotationRecovery(t *testing.T) {
 				t.Fatal("recovery did not keep the original candidate")
 			}
 			retained, err := f.local.readAttempt(a.Ref)
-			if attach {
+			if verified {
 				if !os.IsNotExist(err) || !sameString(p.Intent, &wpIntent) || !sameScope(p.Scope, scope) {
 					t.Fatal("verified wait did not retain the intent and settle the join journal")
 				}
 			} else if err != nil || retained.Key != key || p.Intent != nil {
-				t.Fatal("ordinary recovery accepted the intent or settled an unverified join")
+				t.Fatal("recovery accepted the intent or settled an unverified join")
 			}
 		})
 	}
