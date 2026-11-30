@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/storage/keylayout"
@@ -39,7 +40,11 @@ func (b *Bucket) Put(family string, key []any, raw []byte) error {
 	if err != nil {
 		return err
 	}
-	return b.tx.write(func() error { return b.tx.engine.Put(b.owner.name, family, encoded, raw) })
+	if err := b.tx.write(func() error { return b.tx.engine.Put(b.owner.name, family, encoded, raw) }); err != nil {
+		return err
+	}
+	b.tx.noteRule()
+	return nil
 }
 
 func (b *Bucket) Delete(family string, key []any) error {
@@ -54,7 +59,11 @@ func (b *Bucket) Delete(family string, key []any) error {
 	if err != nil || raw == nil {
 		return err
 	}
-	return b.tx.write(func() error { return b.tx.engine.Delete(b.owner.name, family, encoded) })
+	if err := b.tx.write(func() error { return b.tx.engine.Delete(b.owner.name, family, encoded) }); err != nil {
+		return err
+	}
+	b.tx.noteRule()
+	return nil
 }
 
 func (tx *Tx) stamp(meta RecordMeta, generation uint64) RecordMeta {
@@ -146,7 +155,11 @@ func (b *Bucket) PutRecord(family string, key []any, rec any) error {
 	if err != nil {
 		return err
 	}
-	return b.tx.write(func() error { return b.tx.engine.Put(b.owner.name, family, encoded, raw) })
+	if err := b.tx.write(func() error { return b.tx.engine.Put(b.owner.name, family, encoded, raw) }); err != nil {
+		return err
+	}
+	b.tx.noteRule()
+	return nil
 }
 
 // PutIndex writes a versioned marker or an index with a string or integer target.
@@ -182,3 +195,12 @@ func (b *Bucket) PutIndex(family string, key []any, target any) error {
 	}
 	return b.Put(family, key, raw)
 }
+
+func (tx *Tx) noteRule() {
+	if tx.change.By == "rule" && !slices.Contains(tx.rules, tx.change.Name) {
+		tx.rules = append(tx.rules, tx.change.Name)
+	}
+}
+
+// Rules returns the distinct names of rules that wrote, in first-applied order.
+func (tx *Tx) Rules() []string { return slices.Clone(tx.rules) }
