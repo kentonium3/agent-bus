@@ -24,6 +24,7 @@
           "expect": {
             "status": 200,
             "schema": "urn:agent-bus:contract:op.controller.status.response:1",
+            "vars": {"/data/store/format": "current_format", "/data/store/binary_format": "current_format"},
             "body": {
               "schema_version": 1,
               "operation": "controller.status",
@@ -120,6 +121,7 @@
           "expect": {
             "exit": 0,
             "schema": "urn:agent-bus:contract:cli.controller.status.response:1",
+            "vars": {"/data/store/format": "current_format", "/data/store/binary_format": "current_format"},
             "body": {
               "schema_version": 1,
               "operation": "controller.status",
@@ -467,6 +469,8 @@
               "/data/records/items/0/updated_at"
             ],
             "vars": {
+              "/data/store/format": "current_format",
+              "/data/store/binary_format": "current_format",
               "/data/records/items/0/last_change/actor": "lead.session",
               "/data/records/next": "page.first"
             },
@@ -580,6 +584,8 @@
               "/data/records/items/0/updated_at"
             ],
             "vars": {
+              "/data/store/format": "current_format",
+              "/data/store/binary_format": "current_format",
               "/data/records/items/0/last_change/actor": "lead.session"
             },
             "differs": {
@@ -689,6 +695,7 @@
           "expect": {
             "status": 200,
             "schema": "urn:agent-bus:contract:op.controller.status.response:1",
+            "vars": {"/data/store/format": "current_format", "/data/store/binary_format": "current_format"},
             "body": {
               "schema_version": 1,
               "operation": "controller.status",
@@ -903,6 +910,7 @@
           "expect": {
             "status": 200,
             "schema": "urn:agent-bus:contract:op.controller.status.response:1",
+            "vars": {"/data/store/format": "current_format", "/data/store/binary_format": "current_format"},
             "body": {
               "schema_version": 1,
               "operation": "controller.status",
@@ -1575,6 +1583,7 @@
           "expect": {
             "status": 200,
             "schema": "urn:agent-bus:contract:op.controller.status.response:1",
+            "vars": {"/data/store/format": "current_format", "/data/store/binary_format": "current_format"},
             "body": {
               "schema_version": 1,
               "operation": "controller.status",
@@ -1677,6 +1686,7 @@
           "expect": {
             "status": 200,
             "schema": "urn:agent-bus:contract:op.controller.status.response:1",
+            "vars": {"/data/store/format": "current_format", "/data/store/binary_format": "current_format"},
             "body": {
               "schema_version": 1,
               "operation": "controller.status",
@@ -1776,6 +1786,7 @@
           "expect": {
             "status": 200,
             "schema": "urn:agent-bus:contract:op.controller.status.response:1",
+            "vars": {"/data/store/format": "current_format", "/data/store/binary_format": "current_format"},
             "body": {
               "schema_version": 1,
               "operation": "controller.status",
@@ -2126,6 +2137,8 @@
               "/data/counters", "/data/sessions", "/data/stalled_pending/0/oldest"
             ],
             "vars": {
+              "/data/store/format": "current_format",
+              "/data/store/binary_format": "current_format",
               "/data/stalled_pending/0/session": "worker.session"
             }
           }
@@ -2330,6 +2343,7 @@
           "expect": {
             "status": 200,
             "schema": "urn:agent-bus:contract:op.controller.status.response:1",
+            "vars": {"/data/store/format": "current_format", "/data/store/binary_format": "current_format"},
             "body": {
               "schema_version": 1,
               "operation": "controller.status",
@@ -2423,6 +2437,7 @@
           "expect": {
             "status": 200,
             "schema": "urn:agent-bus:contract:op.controller.status.response:1",
+            "vars": {"/data/store/format": "current_format", "/data/store/binary_format": "current_format"},
             "body": {
               "schema_version": 1,
               "operation": "controller.status",
@@ -2560,6 +2575,7 @@
           "expect": {
             "status": 200,
             "schema": "urn:agent-bus:contract:op.controller.status.response:1",
+            "vars": {"/data/store/format": "current_format", "/data/store/binary_format": "current_format"},
             "body": {
               "schema_version": 1,
               "operation": "controller.status",
@@ -2792,6 +2808,7 @@
           "expect": {
             "status": 200,
             "schema": "urn:agent-bus:contract:op.controller.status.response:1",
+            "vars": {"/data/store/format": "current_format", "/data/store/binary_format": "current_format"},
             "body": {
               "schema_version": 1,
               "operation": "controller.status",
@@ -3046,6 +3063,8 @@
               "/data/sessions", "/data/counters"
             ],
             "vars": {
+              "/data/store/format": "current_format",
+              "/data/store/binary_format": "current_format",
               "/data/counters/requests.refused": "carried.requests.refused",
               "/data/counters/codes.forbidden": "carried.codes.forbidden"
             }
@@ -3090,6 +3109,7 @@
       "cites": ["CS-HTTP"],
       "steps": [
         {
+          "subst": {"/harness/args/response/body/data/store/format": "current_format", "/harness/args/response/body/data/store/binary_format": "current_format"},
           "harness": {
             "action": "relay",
             "args": {

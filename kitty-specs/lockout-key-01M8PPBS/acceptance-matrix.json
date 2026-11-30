@@ -1,0 +1,129 @@
+{
+  "mission_slug": "lockout-key-01M8PPBS",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Verify FR-001 is satisfied",
+      "proof_type": "vector+go-test",
+      "evidence": "TestLockoutKey, TestLockoutClassIsolation; vectors identity-lockout-class-operator/-agent/-shared/-registration; go test -count=1 ./... green on lane-b ba9b64a (WP01+WP02) and lane-c 2380380 (WP03), run by orchestrator 2026-11-30; vectorgates slice-1 and slice-5 all-ci 0 gaps 0 failures on lane-b (WP02 report, lane-s1.txt/lane-s5.txt)",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:acceptance",
+      "verified_at": "2026-11-30T18:45:58.189809+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Verify FR-002 is satisfied",
+      "proof_type": "vector+go-test",
+      "evidence": "identity-lockout-all-routes (operator class), identity-lockout-class-* busy for the valid bearer; TestLockoutClassIsolation; go test -count=1 ./... green on lane-b ba9b64a (WP01+WP02) and lane-c 2380380 (WP03), run by orchestrator 2026-11-30; vectorgates slice-1 and slice-5 all-ci 0 gaps 0 failures on lane-b (WP02 report, lane-s1.txt/lane-s5.txt)",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:acceptance",
+      "verified_at": "2026-11-30T18:46:00.658949+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Verify FR-003 is satisfied",
+      "proof_type": "vector+go-test",
+      "evidence": "TestLockoutCountsOnlyUnknownPresentations, issuer opacity table; vectors identity-lockout-known-expired, -known-renewed; go test -count=1 ./... green on lane-b ba9b64a (WP01+WP02) and lane-c 2380380 (WP03), run by orchestrator 2026-11-30; vectorgates slice-1 and slice-5 all-ci 0 gaps 0 failures on lane-b (WP02 report, lane-s1.txt/lane-s5.txt)",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:acceptance",
+      "verified_at": "2026-11-30T18:46:03.098531+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Verify FR-004 is satisfied",
+      "proof_type": "vector+go-test",
+      "evidence": "identity renew test (retired marker c-retiredcredentialmarker000, previous-lookup rule); vector identity-lockout-retired-reissue (state_conflict); go test -count=1 ./... green on lane-b ba9b64a (WP01+WP02) and lane-c 2380380 (WP03), run by orchestrator 2026-11-30; vectorgates slice-1 and slice-5 all-ci 0 gaps 0 failures on lane-b (WP02 report, lane-s1.txt/lane-s5.txt)",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:acceptance",
+      "verified_at": "2026-11-30T18:46:05.610093+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "Verify FR-005 is satisfied",
+      "proof_type": "vector+go-test",
+      "evidence": "TestRetiredHashSurvivesStoreValidation (strict reopen + store validation); vectors rs-retired-hash-after-restore, cmp-retired-hash-row; go test -count=1 ./... green on lane-b ba9b64a (WP01+WP02) and lane-c 2380380 (WP03), run by orchestrator 2026-11-30; vectorgates slice-1 and slice-5 all-ci 0 gaps 0 failures on lane-b (WP02 report, lane-s1.txt/lane-s5.txt)",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:acceptance",
+      "verified_at": "2026-11-30T18:46:08.085373+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "Verify FR-006 is satisfied",
+      "proof_type": "vector+go-test",
+      "evidence": "TestLockoutClearSurvivesInvalidQuery, TestWritableLockoutClearOnHandlerError, TestSnapshotRefusalClearsAuthFailures, join-state and due-retirement tests with seeded counters; vectors identity-lockout-durable-clear, -wrong-kind; go test -count=1 ./... green on lane-b ba9b64a (WP01+WP02) and lane-c 2380380 (WP03), run by orchestrator 2026-11-30; vectorgates slice-1 and slice-5 all-ci 0 gaps 0 failures on lane-b (WP02 report, lane-s1.txt/lane-s5.txt)",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:acceptance",
+      "verified_at": "2026-11-30T18:46:10.554080+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "Verify FR-007 is satisfied",
+      "proof_type": "go-test",
+      "evidence": "TestLockoutFailureClassification restated (missing, malformed, unknown count); go test -count=1 ./... green on lane-b ba9b64a (WP01+WP02) and lane-c 2380380 (WP03), run by orchestrator 2026-11-30; vectorgates slice-1 and slice-5 all-ci 0 gaps 0 failures on lane-b (WP02 report, lane-s1.txt/lane-s5.txt)",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:acceptance",
+      "verified_at": "2026-11-30T18:46:12.857772+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "Verify FR-008 is satisfied",
+      "proof_type": "review",
+      "evidence": "slice-1 surfaces.md lockout paragraph, limits row, store row, renewal sentence, 3a Bearer step, both known limits; freeze row D32; slice-5 runbook line; data-model row (WP02 approved, review R1); contract validate 270/77 vectors 0 errors",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:acceptance",
+      "verified_at": "2026-11-30T18:46:15.176447+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "Verify FR-009 is satisfied",
+      "proof_type": "go-test",
+      "evidence": "TestRenewMatchesExactMembers (ordered case-variant accept/reject, base id and session kind; fails on old renew.go per WP03 revert-test); go test -count=1 ./... green on lane-b ba9b64a (WP01+WP02) and lane-c 2380380 (WP03), run by orchestrator 2026-11-30; vectorgates slice-1 and slice-5 all-ci 0 gaps 0 failures on lane-b (WP02 report, lane-s1.txt/lane-s5.txt)",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:acceptance",
+      "verified_at": "2026-11-30T18:46:17.605041+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-010",
+      "description": "Verify FR-010 is satisfied",
+      "proof_type": "go-test",
+      "evidence": "TestRenewRejectsSingleSecretEcho (6 echoes x text/JSON, outcome_unknown, attempt and pending bearer kept, no secret on stdout/stderr; fails on old renew.go); go test -count=1 ./... green on lane-b ba9b64a (WP01+WP02) and lane-c 2380380 (WP03), run by orchestrator 2026-11-30; vectorgates slice-1 and slice-5 all-ci 0 gaps 0 failures on lane-b (WP02 report, lane-s1.txt/lane-s5.txt)",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:acceptance",
+      "verified_at": "2026-11-30T18:46:19.956609+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-011",
+      "description": "Verify FR-011 is satisfied",
+      "proof_type": "go-test",
+      "evidence": "TestReadRenewalFailsClosedWithoutReadRenewer (Renew never called); go test -count=1 ./... green on lane-b ba9b64a (WP01+WP02) and lane-c 2380380 (WP03), run by orchestrator 2026-11-30; vectorgates slice-1 and slice-5 all-ci 0 gaps 0 failures on lane-b (WP02 report, lane-s1.txt/lane-s5.txt)",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:acceptance",
+      "verified_at": "2026-11-30T18:46:22.309093+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-012",
+      "description": "Verify FR-012 is satisfied",
+      "proof_type": "vector",
+      "evidence": "11 new vectors pinned in frozen-vector-ids.txt; all fail on a base 2ee22c97 binary and pass on lane-b (WP02 non-vacuity: base-s1.txt/base-s5.txt); known-expired pending in managed mode (store_write) as recorded in TestFrozenPendingSnapshot",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:acceptance",
+      "verified_at": "2026-11-30T18:46:24.615335+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    }
+  ],
+  "negative_invariants": []
+}

@@ -135,8 +135,7 @@ func handleSnapshotInspect(_ context.Context, x *executor, args snapshotInspectA
 	for key, value := range manifest {
 		bindings[args.Into+"."+key] = match.Value{V: value}
 	}
-	x.vars.commit(bindings)
-	return nil
+	return x.vars.commit(bindings)
 }
 
 type fileInspectArgs struct {

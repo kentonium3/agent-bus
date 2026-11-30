@@ -7,6 +7,8 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 )
 
+const retiredMarker = "c-retiredcredentialmarker000"
+
 func (s *Service) renew(c *op.Call) (contract.Result, error) {
 	var req struct {
 		Hash string `json:"bearer_sha256"`
@@ -25,7 +27,7 @@ func (s *Service) renew(c *op.Call) (contract.Result, error) {
 	if err := s.requireAvailableHash(c.Tx, req.Hash); err != nil {
 		return contract.Result{}, err
 	}
-	if err := bucket.Delete("credential_by_hash", []any{entry.Hash}); err != nil {
+	if err := bucket.PutIndex("credential_by_hash", []any{entry.Hash}, retiredMarker); err != nil {
 		return contract.Result{}, err
 	}
 	now := contract.FormatTime(c.Now)

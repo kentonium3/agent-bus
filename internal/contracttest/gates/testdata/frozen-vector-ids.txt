@@ -106,7 +106,16 @@ id-revoke-registration-key
 id-wrong-secret
 identity-list-no-hash
 identity-lockout-all-routes
+identity-lockout-class-agent
+identity-lockout-class-operator
+identity-lockout-class-registration
+identity-lockout-class-shared
+identity-lockout-durable-clear
 identity-lockout-expiry
+identity-lockout-known-expired
+identity-lockout-known-renewed
+identity-lockout-retired-reissue
+identity-lockout-wrong-kind
 identity-renew-base
 identity-renew-base-lost-reply
 identity-renew-hash-conflict
@@ -276,6 +285,7 @@ work-two-open
 cmp-busy
 cmp-digest-mismatch
 cmp-ok
+cmp-retired-hash-row
 cmp-usage
 log-request-lifecycle
 log-request-panic
@@ -306,6 +316,7 @@ rs-old-bearers
 rs-open-work-stalled
 rs-operator-after-restore
 rs-path-refused
+rs-retired-hash-after-restore
 rs-revocation-kept
 rs-snapshot-hash
 rs-snapshot-missing

@@ -524,6 +524,8 @@
               "exclusions": []
             },
             "vars": {
+              "/data/from_version": "current_format",
+              "/data/to_version": "current_format",
               "/data/root": "root"
             }
           }

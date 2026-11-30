@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
@@ -45,7 +46,7 @@ func (h *handler) renewRead(call *op.Call) error {
 	if gate, ok := h.app.SessionGate.(readRenewer); ok {
 		return renew(call, call.Now, gate.RenewRead)
 	}
-	return renew(call, call.Now, h.app.SessionGate.Renew)
+	return errors.New("session gate cannot renew a read")
 }
 
 func (h *handler) renewWrite(call *op.Call, rule op.RenewRule) error {

@@ -1,0 +1,55 @@
+{
+  "accept_commit": "7983dee0f3775a0df7405a8930610b60a130e2e3",
+  "acceptance_history": [
+    {
+      "accept_commit": "7983dee0f3775a0df7405a8930610b60a130e2e3",
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-11-30T19:12:04.567621+00:00",
+      "accepted_by": "kgale",
+      "accepted_from_commit": "ddddc772008bf6e90324ea7a6989fa1ba42a69ca",
+      "path_conventions_waived": {
+        "reason": "Go repo layout: no src/ or tests/ (spec-kitty/spec-kitty#2330), as for slice 5"
+      }
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-11-30T19:12:04.567621+00:00",
+  "accepted_by": "kgale",
+  "accepted_from_commit": "ddddc772008bf6e90324ea7a6989fa1ba42a69ca",
+  "baseline_merge_commit": "0709ebb8a51e1e9f6bff17ba2c4e717153d67de2",
+  "contracts": "none",
+  "contracts_rationale": "No product interface changes: the mission adds a contract-harness variable and moves vector literals to it.",
+  "coordination_branch": "kitty/mission-current-format-binding-01M8PTFM",
+  "create_return_branch": "fix/current-format-binding",
+  "created_at": "2026-11-30T18:11:42.761306+00:00",
+  "flattened": false,
+  "friendly_name": "Current-format binding for contract vectors (#25)",
+  "merged_at": "2026-11-30T19:12:21.115984+00:00",
+  "merged_commit": "b9e998ff7a339a981a9faa9c78b47d91b04364f5",
+  "mid8": "01M8PTFM",
+  "mission_base_sha": "0709ebb8a51e1e9f6bff17ba2c4e717153d67de2",
+  "mission_branch": "kitty/mission-current-format-binding-01M8PTFM",
+  "mission_id": "01M8PTFMGXMZ10A3RQ77S4VPQ6",
+  "mission_number": 5,
+  "mission_slug": "current-format-binding-01M8PTFM",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "Contract vectors hardcode the store format the binary writes; every format bump hand-edits about 140 sites and adds frozen-field allowances (D19, D28). This mission adds a current_format binding probed from the binary under test, moves the current-format literals to it, and retires the allowances it makes pointless, before slice 5b bumps the format to 3.",
+  "purpose_tldr": "Let contract vectors say 'the binary's current store format' through a harness binding, so a store-format bump edits no vectors.",
+  "slug": "current-format-binding-01M8PTFM",
+  "status_phase": "1",
+  "target_branch": "fix/current-format-binding",
+  "topology": "lanes_with_coord",
+  "topology_decision": {
+    "code_lane_count": 3,
+    "from": "single_branch",
+    "rule": "lanes_with_coord",
+    "target_protected": false,
+    "to": "lanes_with_coord",
+    "wp_count": 3
+  },
+  "topology_settled": true,
+  "topology_source": "default",
+  "vcs": "git",
+  "vcs_locked_at": "2026-11-30T18:19:07.710253+00:00"
+}

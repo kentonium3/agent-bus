@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/kentonium3/agent-bus/internal/contracttest/load"
@@ -19,25 +20,31 @@ type Options struct {
 	LoadFindings []model.Finding
 }
 
+type Report struct {
+	model.ValidateReport
+	Advisories []model.Finding
+}
+
 type vectorSteps struct {
-	file, setup, setupPointer string
-	inFixture                 bool
-	steps                     []model.Step // In declaration order, including nested steps.
+	file, id, setup, setupPointer string
+	inFixture                     bool
+	steps                         []model.Step // In declaration order, including nested steps.
 }
 
 type validation struct {
-	pkg      *model.Package
-	compiler *jsonschema.Compiler
-	groups   []vectorSteps
-	report   model.ValidateReport
+	pkg       *model.Package
+	compiler  *jsonschema.Compiler
+	groups    []vectorSteps
+	format    json.Number
+	formatErr error
+	report    Report
 }
 
 // Run validates a loaded package. When Files is set, package-wide coverage and
 // index checks are omitted, and findings are scoped to those paths.
-func Run(pkg *model.Package, opts Options) model.ValidateReport {
-	v := validation{pkg: pkg, report: model.ValidateReport{
-		Deferred: opts.Deferred, Schemas: len(pkg.Schemas),
-	}}
+func Run(pkg *model.Package, opts Options) Report {
+	v := validation{pkg: pkg}
+	v.report.Deferred, v.report.Schemas = opts.Deferred, len(pkg.Schemas)
 	for _, finding := range opts.LoadFindings {
 		if finding.File == "." {
 			v.report.Errors = []model.Finding{finding}
@@ -51,6 +58,11 @@ func Run(pkg *model.Package, opts Options) model.ValidateReport {
 		}
 	}
 	v.compiler = load.NewCompiler(pkg)
+	if version, err := load.CurrentFormat(pkg); err == nil {
+		v.format = json.Number(strconv.FormatInt(version, 10))
+	} else {
+		v.formatErr = err
+	}
 	// Apply the same step shape used by the package's fixture schema.
 	nestedSchema, err := v.compiler.Compile(vectorSchema + "#/oneOf/1/properties/steps/items")
 	if err != nil {
@@ -64,7 +76,7 @@ func Run(pkg *model.Package, opts Options) model.ValidateReport {
 		v.groups = append(v.groups, group)
 	}
 	for _, fixture := range pkg.Fixtures {
-		addGroup(vectorSteps{file: fixture.File, inFixture: true}, fixture.Steps, "")
+		addGroup(vectorSteps{file: fixture.File, id: fixture.Name, inFixture: true}, fixture.Steps, "")
 	}
 	for _, suite := range pkg.Suites {
 		for _, vector := range suite.Vectors {
@@ -73,7 +85,7 @@ func Run(pkg *model.Package, opts Options) model.ValidateReport {
 			if vector.Setup != nil {
 				setup, pointer = *vector.Setup, vector.Pointer+"/setup"
 			}
-			addGroup(vectorSteps{file: suite.File, setup: setup, setupPointer: pointer}, vector.Steps, vector.Pointer)
+			addGroup(vectorSteps{file: suite.File, id: vector.ID, setup: setup, setupPointer: pointer}, vector.Steps, vector.Pointer)
 		}
 	}
 	for _, group := range v.groups {
@@ -93,21 +105,30 @@ func Run(pkg *model.Package, opts Options) model.ValidateReport {
 	if len(opts.Files) == 0 {
 		findings = append(findings, v.checkIndex()...)
 	} else {
-		findings = slices.DeleteFunc(findings, func(f model.Finding) bool {
-			return !slices.Contains(opts.Files, f.File)
-		})
+		findings = slices.DeleteFunc(findings, func(f model.Finding) bool { return !slices.Contains(opts.Files, f.File) })
 		for _, file := range opts.Files {
 			if !slices.Contains(pkg.Files, file) {
 				findings = append(findings, finding(file, "", "load", "file is not in the package"))
 			}
 		}
 	}
-	slices.SortStableFunc(findings, func(a, b model.Finding) int {
-		return cmp.Or(cmp.Compare(a.File, b.File), cmp.Compare(a.Pointer, b.Pointer),
-			cmp.Compare(a.Check, b.Check), cmp.Compare(a.Message, b.Message))
-	})
+	slices.SortStableFunc(findings, compareFindings)
 	v.report.Errors = findings
+	v.report.Advisories = v.checkFormatLiterals(opts.Files)
+	slices.SortStableFunc(v.report.Advisories, compareFindings)
 	return v.report
+}
+
+func compareFindings(a, b model.Finding) int {
+	return cmp.Or(cmp.Compare(a.File, b.File), cmp.Compare(a.Pointer, b.Pointer),
+		cmp.Compare(a.Check, b.Check), cmp.Compare(a.Message, b.Message))
+}
+
+func (g vectorSteps) subject() string {
+	if g.inFixture {
+		return fmt.Sprintf("fixture %q", g.id)
+	}
+	return fmt.Sprintf("vector %q", g.id)
 }
 
 func finding(file, pointer, check, message string) model.Finding {

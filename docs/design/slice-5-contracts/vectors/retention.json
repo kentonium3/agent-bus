@@ -379,6 +379,7 @@
           },
           "expect": {
             "status": 200, "schema": "urn:agent-bus:contract:op.controller.status.response:1",
+            "vars": {"/data/store/format": "current_format", "/data/store/binary_format": "current_format"},
             "body": {
               "schema_version": 1, "operation": "controller.status", "status": "ok", "code": "ok",
               "message": "The operation completed.",
@@ -927,6 +928,7 @@
           },
           "expect": {
             "status": 200, "schema": "urn:agent-bus:contract:op.controller.status.response:1",
+            "vars": {"/data/store/format": "current_format", "/data/store/binary_format": "current_format"},
             "body": {
               "schema_version": 1, "operation": "controller.status", "status": "ok", "code": "ok",
               "message": "The operation completed.",
@@ -1353,6 +1355,7 @@
           },
           "expect": {
             "status": 200, "schema": "urn:agent-bus:contract:op.controller.status.response:1",
+            "vars": {"/data/store/format": "current_format", "/data/store/binary_format": "current_format"},
             "body": {
               "schema_version": 1, "operation": "controller.status", "status": "ok", "code": "ok",
               "message": "The operation completed.",
@@ -2318,6 +2321,7 @@
             "records": [
               {
                 "schema": "urn:agent-bus:contract:store.storage.meta:1",
+                "vars": {"/format_version": "current_format"},
                 "body": {
                   "schema_version": 1, "id": "meta", "revision": 1, "generation": 1,
                   "created_at": "2000-01-01T00:00:00.000Z", "updated_at": "2000-01-01T00:00:00.000Z",
@@ -2348,7 +2352,7 @@
                   "format_version": 2, "hat": "example-hat", "bus_origin": "https://bus.example.test:8443"
                 },
                 "ignore": ["/revision", "/created_at", "/updated_at", "/last_change", "/hat", "/bus_origin"],
-                "vars": {"/generation": "idle.generation"}
+                "vars": {"/format_version": "current_format", "/generation": "idle.generation"}
               }
             ]
           }
@@ -2362,6 +2366,7 @@
           },
           "expect": {
             "status": 200, "schema": "urn:agent-bus:contract:op.controller.status.response:1",
+            "vars": {"/data/store/format": "current_format", "/data/store/binary_format": "current_format"},
             "body": {
               "schema_version": 1, "operation": "controller.status", "status": "ok", "code": "ok",
               "message": "The operation completed.",

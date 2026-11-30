@@ -2,7 +2,9 @@ package identity
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -10,6 +12,7 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
@@ -136,6 +139,9 @@ func TestRenewAndReplay(t *testing.T) {
 				tx.SetNow(sampleTime.Add(2 * time.Minute))
 				_, err := s.Issuer().Lookup(tx, operation.Bearers, oldBearer)
 				requireRefusal(t, err, contract.CodeUnauthenticated)
+				if !errors.Is(err, ErrKnownCredential) {
+					t.Fatal("retired hash is unknown")
+				}
 				replayed, err := invokeRenewWithRetry(operation, callWithBearer(tx, newBearer, body), key)
 				if err != nil || !replayed.Replayed || replayed.Code != first.Code || !reflect.DeepEqual(replayed.Data, first.Data) {
 					t.Fatalf("replay did not return the saved result: %v", err)
@@ -161,13 +167,17 @@ func TestRenewAndReplay(t *testing.T) {
 					}
 				}
 				indexEntries := 0
+				oldIndexed := false
 				err := bucket.Scan("credential_by_hash", nil, func(key []any, raw []byte) error {
 					var index credentialIndex
 					if err := json.Unmarshal(raw, &index); err != nil {
 						return err
 					}
 					if key[0] == oldHash {
-						t.Error("old hash remains indexed")
+						oldIndexed = true
+						if index.Target != retiredMarker {
+							t.Error("old hash does not target the retired marker")
+						}
 					}
 					if index.Target == id {
 						indexEntries++
@@ -177,6 +187,9 @@ func TestRenewAndReplay(t *testing.T) {
 					}
 					return nil
 				})
+				if !oldIndexed {
+					t.Error("old hash is missing from the index")
+				}
 				if indexEntries != 1 {
 					t.Errorf("credential has %d index entries, want 1", indexEntries)
 				}
@@ -185,6 +198,103 @@ func TestRenewAndReplay(t *testing.T) {
 				t.Fatal(err)
 			}
 		})
+	}
+}
+
+// previousLookupTarget follows the pre-mission index and credential lookup.
+func previousLookupTarget(bucket *storage.Bucket, bearer string) (string, error) {
+	index, found, err := getRecord[credentialIndex](bucket, "credential_by_hash", bearerHash(bearer))
+	if err != nil || !found {
+		return "", err
+	}
+	entry, found, err := getRecord[credential](bucket, "credentials", index.Target)
+	if err == nil && !found {
+		return "", unauthenticated()
+	}
+	return entry.ID, err
+}
+
+func TestRetiredHashSurvivesStoreValidation(t *testing.T) {
+	const oldBearer, newBearer = "example-old", "example-new"
+	parent, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Join(parent, "controller")
+	if err := platform.CreateOwnerOnlyDir(root); err != nil {
+		t.Fatal(err)
+	}
+	store, err := storage.Create(root, storage.Meta{Hat: "example", BusOrigin: "https://bus.example.test"}, Families(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if store != nil {
+			if err := store.Close(); err != nil {
+				t.Error(err)
+			}
+		}
+	})
+	s := New(store.Owner("identity"), nil, Deps{})
+	agent, session := "a-"+strings.Repeat("1", 26), "s-"+strings.Repeat("1", 26)
+	registration := "r-" + strings.Repeat("1", 26)
+	var id string
+	write(t, store, "identity.register", func(tx *storage.Tx) error {
+		var err error
+		id, err = s.CreateSession(tx, bearerHash(oldBearer), agent, session)
+		if err != nil {
+			return err
+		}
+		key := registrationKey{registrationView: registrationView{
+			ID: registration, Status: "active", MaxRegistrations: 1,
+			ExpiresAt: contract.FormatTime(sampleTime.Add(time.Hour)),
+		}, Hash: bearerHash("example-registration")}
+		return s.owned.In(tx).PutRecord("registration_keys", []any{registration}, key)
+	})
+	write(t, store, "identity.renew", func(tx *storage.Tx) error {
+		_, err := s.renew(&op.Call{Tx: tx, Now: tx.Now(), Principal: op.Principal{Kind: op.Session, CredentialID: id},
+			Body: renewalBody(bearerHash(newBearer))})
+		return err
+	})
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	store, err = storage.Open(root, Families(), storage.Options{})
+	if err != nil {
+		t.Fatalf("strict reopen with retired marker: %v", err)
+	}
+	s = New(store.Owner("identity"), nil, Deps{})
+	write(t, store, "identity.register", func(tx *storage.Tx) error {
+		bucket := s.owned.In(tx)
+		target, err := previousLookupTarget(bucket, oldBearer)
+		requireRefusal(t, err, contract.CodeUnauthenticated)
+		if target != "" {
+			t.Fatal("previous lookup resolved the retired hash to a credential")
+		}
+		target, err = previousLookupTarget(bucket, newBearer)
+		if err != nil || target != id {
+			t.Fatalf("previous lookup did not resolve the current hash: %v", err)
+		}
+
+		oldHash := bearerHash(oldBearer)
+		_, err = s.CreateOperator(tx, oldHash, "")
+		requireRefusal(t, err, contract.CodeStateConflict)
+		_, err = s.CreateSession(tx, oldHash, agent, session)
+		requireRefusal(t, err, contract.CodeStateConflict)
+		_, err = s.register(&op.Call{Tx: tx, Now: tx.Now(), Principal: op.Principal{Kind: op.Registration, CredentialID: registration},
+			Body: renewalBody(oldHash)})
+		requireRefusal(t, err, contract.CodeStateConflict)
+		return nil
+	})
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	store = nil
+	// The explicit read-only check runs the same store validator as server startup.
+	if err := storage.WithMigrationStore(root, Families(), false, func(probe *storage.MigrationStore, _ int) error {
+		return probe.Validate(storage.CurrentFormat)
+	}); err != nil {
+		t.Fatalf("integrity check with retired marker: %v", err)
 	}
 }
 

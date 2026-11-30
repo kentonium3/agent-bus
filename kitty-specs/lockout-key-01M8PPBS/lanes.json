@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "mission_slug": "lockout-key-01M8PPBS",
+  "mission_id": "01M8PPBSBJXSZ59145KDFC2RTS",
+  "mission_branch": "kitty/mission-lockout-key-01M8PPBS",
+  "target_branch": "fix/lockout-key",
+  "lanes": [
+    {
+      "lane_id": "lane-a",
+      "wp_ids": [
+        "WP01"
+      ],
+      "write_scope": [
+        "internal/api/lockout.go",
+        "internal/api/lockout_test.go",
+        "internal/api/longpoll_test.go",
+        "internal/api/pipeline.go",
+        "internal/api/pipeline_test.go",
+        "internal/api/renew.go",
+        "internal/api/renew_test.go",
+        "internal/api/snapshot_test.go",
+        "internal/identity/issuer.go",
+        "internal/identity/issuer_test.go",
+        "internal/identity/lockout.go",
+        "internal/identity/lockout_test.go",
+        "internal/identity/renew.go",
+        "internal/identity/renew_test.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-c",
+      "wp_ids": [
+        "WP03"
+      ],
+      "write_scope": [
+        "internal/cli/renew.go",
+        "internal/cli/renew_test.go"
+      ],
+      "predicted_surfaces": [
+        "api"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-b",
+      "wp_ids": [
+        "WP02"
+      ],
+      "write_scope": [
+        "docs/design/data-model.md",
+        "docs/design/slice-1-contracts/contract-tests.md",
+        "docs/design/slice-1-contracts/freeze.md",
+        "docs/design/slice-1-contracts/surfaces.md",
+        "docs/design/slice-1-contracts/vectors/identity-lockout.json",
+        "docs/design/slice-1-contracts/vectors/store.json",
+        "docs/design/slice-5-contracts/contract-tests.md",
+        "docs/design/slice-5-contracts/surfaces.md",
+        "docs/design/slice-5-contracts/vectors/compact.json",
+        "docs/design/slice-5-contracts/vectors/restore.json",
+        "internal/contracttest/gates/testdata/frozen-vector-ids.txt"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-a"
+      ],
+      "parallel_group": 1
+    }
+  ],
+  "computed_at": "2026-11-30T17:33:42.784506+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [],
+  "planning_commit_sha": "2ee22c97b7f1204e2e254161eedefdc2a1363748"
+}

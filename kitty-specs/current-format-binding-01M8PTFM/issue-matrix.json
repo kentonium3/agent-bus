@@ -1,0 +1,29 @@
+{
+  "rows": {
+    "#25": {
+      "evidence_ref": "WP01 binding core (ffc3b7b), WP02 validate advisory, WP03: 46 sites moved, validate reports 0 advisories; vectorgates 259/0/0 and 68/0/0",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "Contract harness: a current-format binding so a store-format bump changes no vectors",
+      "verdict": "fixed",
+      "wp": "WP03"
+    },
+    "#32": {
+      "evidence_ref": "Cited for context only: sequencing and freeze-row renumbering with worker A's mission; no work owed here",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "Lockout key (worker A's mission)",
+      "verdict": "not-applicable",
+      "wp": null
+    }
+  },
+  "schema_version": 1
+}

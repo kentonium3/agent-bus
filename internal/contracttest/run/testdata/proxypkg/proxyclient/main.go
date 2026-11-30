@@ -10,7 +10,10 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"time"
+
+	"github.com/kentonium3/agent-bus/internal/contracttest/run/testdata/formatstore"
 )
 
 const timeout = 3 * time.Second
@@ -18,6 +21,12 @@ const timeout = 3 * time.Second
 func main() {
 	code, status := "ok", 0
 	switch os.Args[1] {
+	case "controller":
+		root := slices.Index(os.Args, "--root")
+		if len(os.Args) < 3 || os.Args[2] != "configure" || root < 0 || root+1 >= len(os.Args) ||
+			formatstore.Write(os.Args[root+1], 2) != nil {
+			code, status = "configure_failed", 3
+		}
 	case "connect":
 		if !connect(os.Args[2]) {
 			code, status = "no_reply", 3

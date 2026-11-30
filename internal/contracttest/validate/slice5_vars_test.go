@@ -29,7 +29,7 @@ func TestSlice5SnapshotBindingOrder(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			group := vectorSteps{file: "vectors/restore.json", steps: tc.steps}
-			findings := checkStepVariables(group, make(map[string]bool))
+			findings := new(validation).checkStepVariables(group, make(map[string]bool))
 			if len(findings) != tc.want {
 				t.Fatalf("got %v, want %d findings", findings, tc.want)
 			}
@@ -52,7 +52,8 @@ func TestSlice5AgoSubstitution(t *testing.T) {
 	} {
 		t.Run(tc.value, func(t *testing.T) {
 			step := model.Step{Pointer: "/s", Subst: map[string]string{"/store/records/0/at": tc.value}}
-			findings := checkStepVariables(vectorSteps{file: "vectors/status.json", steps: []model.Step{step}}, make(map[string]bool))
+			group := vectorSteps{file: "vectors/status.json", steps: []model.Step{step}}
+			findings := new(validation).checkStepVariables(group, make(map[string]bool))
 			if len(findings) != tc.want {
 				t.Fatalf("got %v, want %d findings", findings, tc.want)
 			}

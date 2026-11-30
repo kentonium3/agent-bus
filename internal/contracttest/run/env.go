@@ -16,6 +16,8 @@ import (
 
 const promiseWait = 10 * time.Second
 
+var errReservedFormat = errors.New("harness error: current_format is a reserved variable")
+
 type bindingError string
 
 func (err bindingError) Error() string { return string(err) }
@@ -27,6 +29,7 @@ type promisedBinding struct {
 }
 
 type variables struct {
+	currentFormat    json.Number // Set once before any vector steps run.
 	mu               sync.Mutex
 	values           map[string]match.Value
 	providerDefaults map[string]bool
@@ -37,6 +40,9 @@ type variables struct {
 }
 
 func (v *variables) Lookup(name string) (match.Value, error) {
+	if name == match.CurrentFormat && v.currentFormat != "" {
+		return match.Value{V: v.currentFormat}, nil
+	}
 	v.mu.Lock()
 	if value, ok := v.values[name]; ok {
 		v.mu.Unlock()
@@ -134,8 +140,8 @@ func (v *variables) bindProviderDefault(name string, value match.Value) {
 	}
 }
 
-func (v *variables) bindSecret(name string, value any) {
-	v.commit(map[string]match.Value{name: {V: value, Secret: true}})
+func (v *variables) bindSecret(name string, value any) error {
+	return v.commit(map[string]match.Value{name: {V: value, Secret: true}})
 }
 
 func (v *variables) storedString(name string) string {
@@ -145,10 +151,14 @@ func (v *variables) storedString(name string) string {
 	return value
 }
 
-func (v *variables) commit(bound map[string]match.Value) {
+func (v *variables) commit(bound map[string]match.Value) error {
+	if _, exists := bound[match.CurrentFormat]; exists {
+		return errReservedFormat
+	}
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	v.commitLocked(bound)
+	return nil
 }
 
 func (v *variables) commitLocked(bound map[string]match.Value) {
@@ -207,7 +217,10 @@ type sessionScope struct {
 	Project, Role string
 }
 
-func (v *variables) commitSession(bound map[string]match.Value, response []byte) {
+func (v *variables) commitSession(bound map[string]match.Value, response []byte) error {
+	if _, exists := bound[match.CurrentFormat]; exists {
+		return errReservedFormat
+	}
 	var envelope struct {
 		Data struct {
 			Session struct {
@@ -224,6 +237,7 @@ func (v *variables) commitSession(bound map[string]match.Value, response []byte)
 		v.sessions[session.ID] = session.sessionScope
 	}
 	v.commitLocked(bound)
+	return nil
 }
 
 func (v *variables) session(id string) sessionScope {
