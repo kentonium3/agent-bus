@@ -168,10 +168,85 @@ var sliceFiveWakeSteps = []frozenVectorStep{
 
 const sliceFiveWakeMessagePath = "/expect/body/warnings/0/message"
 
+// D28 enumerates the current store-format fields that move from 1 to 2.
+var sliceFiveFormatPaths = func() map[frozenVectorStep][]string {
+	statusStore := []string{"/expect/body/data/store/format", "/expect/body/data/store/binary_format"}
+	stubStatusStore := []string{"/harness/args/response/body/data/store/format", "/harness/args/response/body/data/store/binary_format"}
+	migrationVersions := []string{"/expect/body/data/from_version", "/expect/body/data/to_version"}
+	snapshotManifest := []string{"/expect/body/data/manifest/format_version"}
+	inspectManifest := []string{"/harness/args/expect_manifest/format_version"}
+	recordFormat := []string{"/store/records/0/body/format_version"}
+	return map[frozenVectorStep][]string{
+		{"cmp-ok", 24}:                     statusStore,
+		{"cmp-ok", 33}:                     statusStore,
+		{"log-rule-applied", 2}:            statusStore,
+		{"mig-plan-current", 2}:            statusStore,
+		{"mig-plan-current", 5}:            migrationVersions,
+		{"rs-unsafe-mode", 5}:              snapshotManifest,
+		{"rs-manifest-missing", 5}:         snapshotManifest,
+		{"rs-manifest-invalid", 5}:         snapshotManifest,
+		{"rs-snapshot-hash", 5}:            snapshotManifest,
+		{"rs-manifest-generation", 5}:      snapshotManifest,
+		{"rs-manifest-generation", 7}:      inspectManifest,
+		{"rs-manifest-last-sequence", 5}:   snapshotManifest,
+		{"rs-manifest-hat", 5}:             snapshotManifest,
+		{"rs-manifest-origin", 5}:          snapshotManifest,
+		{"rs-manifest-format", 5}:          snapshotManifest,
+		{"rs-manifest-format", 7}:          inspectManifest,
+		{"rs-confirmation", 5}:             snapshotManifest,
+		{"rs-operator-after-restore", 5}:   snapshotManifest,
+		{"rs-old-bearers", 6}:              snapshotManifest,
+		{"rs-revocation-kept", 5}:          snapshotManifest,
+		{"rs-open-work-stalled", 6}:        snapshotManifest,
+		{"rs-old-attempt", 8}:              snapshotManifest,
+		{"ret-superseded-observation", 23}: statusStore,
+		{"ret-replay-receipt", 23}:         statusStore,
+		{"ret-settled-reservation", 16}:    statusStore,
+		{"ret-idle", 7}:                    recordFormat,
+		{"ret-idle", 11}:                   recordFormat,
+		{"ret-idle", 13}:                   statusStore,
+		{"snap-ok", 3}:                     statusStore,
+		{"snap-ok", 4}:                     snapshotManifest,
+		{"snap-ok", 5}:                     inspectManifest,
+		{"snap-ok", 6}:                     statusStore,
+		{"snap-repeat", 3}:                 snapshotManifest,
+		{"snap-repeat", 4}:                 snapshotManifest,
+		{"stat-ok", 0}:                     statusStore,
+		{"stat-cli-ok", 0}:                 statusStore,
+		{"stat-messages-page-two", 2}:      statusStore,
+		{"stat-messages-page-two", 3}:      statusStore,
+		{"stat-index-refused", 1}:          statusStore,
+		{"stat-retry-family-refused", 1}:   statusStore,
+		{"stat-heartbeat-unknown", 2}:      statusStore,
+		{"stat-heartbeat-stale", 3}:        statusStore,
+		{"stat-heartbeat-failing", 2}:      statusStore,
+		{"stat-pending-old", 5}:            statusStore,
+		{"stat-pending-young", 5}:          statusStore,
+		{"stat-counters", 0}:               statusStore,
+		{"stat-counters", 6}:               statusStore,
+		{"stat-counter-carry", 9}:          statusStore,
+		{"stat-counter-carry", 12}:         statusStore,
+		{"stat-cli-invalid-response", 0}:   stubStatusStore,
+	}
+}()
+
+func TestFrozenSliceFiveFormatRejectsOtherChanges(t *testing.T) {
+	one, two := json.Number("1"), json.Number("2")
+	checkFrozenSliceFiveSibling(t, frozenVectorStep{"stat-ok", 0}, "/expect/body/schema_version", one, two)
+	checkFrozenSliceFiveSibling(t, frozenVectorStep{"rs-manifest-format", 12}, "/expect/body/data/from_version", json.Number("9999"), two)
+}
+
 func compareFrozenSliceFiveVector(id string, old, current map[string]any, failures *[]string) {
 	for _, site := range sliceFiveWakeSteps {
 		if site.id == id {
 			replaceFrozenField(old, site.index, sliceFiveWakeMessagePath, oldWakeWarning, newWakeWarning)
+		}
+	}
+	for site, paths := range sliceFiveFormatPaths {
+		if site.id == id {
+			for _, path := range paths {
+				replaceFrozenField(old, site.index, path, json.Number("1"), json.Number("2"))
+			}
 		}
 	}
 	compareFrozenDocument("frozen vector "+id, old, current, false, false, false, failures)
@@ -201,7 +276,7 @@ func replaceFrozenField(vector map[string]any, index int, path string, old, new 
 		}
 		parent, key, _ = strings.Cut(key, "/")
 	}
-	if object := frozenObject(node); reflect.DeepEqual(object[parent], old) && object != nil {
+	if object := frozenObject(node); object != nil && reflect.DeepEqual(object[parent], old) {
 		object[parent] = new
 	}
 }

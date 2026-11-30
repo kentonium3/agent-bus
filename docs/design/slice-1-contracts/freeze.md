@@ -270,6 +270,7 @@ match the planned signatures and types. The snapshot basename is
 | D25 · frozen CLI setup | Permit two setup steps before `cli-join-menu-verbatim` and the actor change from `worker` to `worker3` in both original CLI steps. | `vectors/cli-join.json`, `internal/contracttest/gates/frozen_fields_test.go` | A fresh base exercises first-use mapping without pinning its workspace hash. Both original response expectations stay frozen. |
 | D26 | Encode the real clone root's SHA-256 as unpadded base64url, with real cwd as the fallback. R2-7 uses the conversation and issuing intent to match the pending bearer for either displayed answer. R2-13 checks the effective grant before standing on replay, including after role removal. R2-14 derives the reference for new pinned attach polls. R2-15 preserves the reference on decline and resolves it again on acceptance. J2-1/R2-18 reject invalid exception dates in plan and publish. Cancelled joins return the cancelled intent and a fresh join command, and the CLI clears the matching pending bearer. | `surfaces.md` (The request pipeline, Governance and project operations, Join flow), `vectors/session-offer.json`, `vectors/governance-republish.json`, `internal/wake/supervisor_test.go` | Extends existing vectors and aligns the acknowledgement bearer text with D24. |
 | D27 | Carry the D7 catalogue wording into three slice-5 restore warning messages. | `rs-open-work-stalled` steps 21 and 27 and `rs-old-attempt` step 22, at `/expect/body/warnings/0/message` (zero-based steps). | Validation requires the literal to equal the merged catalogue message. |
+| D28 | Update slice-5 current store-format expectations from 1 to 2. | See the [slice-5 format audit](#slice-5-format-audit-d28) for every vector, step and path. | D10 sets the current store format. The unsupported snapshot control stays at 9999. |
 
 R1-1 covers the atomic test and count pins. R1-2 covers the exact warning
 substitution, R1-6 the unchanged v1 digest, R1-7 the peer lockout and R1-9 the
@@ -312,3 +313,92 @@ The four existing rehearsal vectors remain outside CI.
   from the shared embed package.
 - Allow CLI and contract imports of `docs/design/slice-1-contracts`, count it
   in the contract budget, and assert that the package imports only `embed`.
+
+### Slice-5 format audit (D28)
+
+Paths are relative to the zero-based step. For snapshot filenames whose
+values are bound or substituted, the runtime name comes from the snapshot.
+The missing-snapshot and store-busy controls use a deliberately synthetic
+filename.
+
+| File | Vector ID | Step | JSON path | Old | Result |
+| --- | --- | ---: | --- | ---: | --- |
+| `compact.json` | `cmp-ok` | 24 | `/expect/body/data/store/format` | 1 | 2 |
+| `compact.json` | `cmp-ok` | 24 | `/expect/body/data/store/binary_format` | 1 | 2 |
+| `compact.json` | `cmp-ok` | 33 | `/expect/body/data/store/format` | 1 | 2 |
+| `compact.json` | `cmp-ok` | 33 | `/expect/body/data/store/binary_format` | 1 | 2 |
+| `logs.json` | `log-rule-applied` | 2 | `/expect/body/data/store/format` | 1 | 2 |
+| `logs.json` | `log-rule-applied` | 2 | `/expect/body/data/store/binary_format` | 1 | 2 |
+| `migrate-report.json` | `mig-plan-current` | 2 | `/expect/body/data/store/format` | 1 | 2 |
+| `migrate-report.json` | `mig-plan-current` | 2 | `/expect/body/data/store/binary_format` | 1 | 2 |
+| `migrate-report.json` | `mig-plan-current` | 5 | `/expect/body/data/from_version` | 1 | 2 |
+| `migrate-report.json` | `mig-plan-current` | 5 | `/expect/body/data/to_version` | 1 | 2 |
+| `restore.json` | `rs-unsafe-mode` | 5 | `/expect/body/data/manifest/format_version` | 1 | 2 |
+| `restore.json` | `rs-manifest-missing` | 5 | `/expect/body/data/manifest/format_version` | 1 | 2 |
+| `restore.json` | `rs-manifest-invalid` | 5 | `/expect/body/data/manifest/format_version` | 1 | 2 |
+| `restore.json` | `rs-snapshot-hash` | 5 | `/expect/body/data/manifest/format_version` | 1 | 2 |
+| `restore.json` | `rs-manifest-generation` | 5 | `/expect/body/data/manifest/format_version` | 1 | 2 |
+| `restore.json` | `rs-manifest-generation` | 7 | `/harness/args/expect_manifest/format_version` | 1 | 2 |
+| `restore.json` | `rs-manifest-last-sequence` | 5 | `/expect/body/data/manifest/format_version` | 1 | 2 |
+| `restore.json` | `rs-manifest-hat` | 5 | `/expect/body/data/manifest/format_version` | 1 | 2 |
+| `restore.json` | `rs-manifest-origin` | 5 | `/expect/body/data/manifest/format_version` | 1 | 2 |
+| `restore.json` | `rs-manifest-format` | 5 | `/expect/body/data/manifest/format_version` | 1 | 2 |
+| `restore.json` | `rs-manifest-format` | 7 | `/harness/args/expect_manifest/format_version` | 1 | 2 |
+| `restore.json` | `rs-manifest-format` | 9 | `/harness/args/value` | 9999 | kept (intentional unsupported snapshot format) |
+| `restore.json` | `rs-manifest-format` | 12 | `/expect/body/data/from_version` | 9999 | kept (intentional unsupported snapshot format) |
+| `restore.json` | `rs-confirmation` | 5 | `/expect/body/data/manifest/format_version` | 1 | 2 |
+| `restore.json` | `rs-operator-after-restore` | 5 | `/expect/body/data/manifest/format_version` | 1 | 2 |
+| `restore.json` | `rs-old-bearers` | 6 | `/expect/body/data/manifest/format_version` | 1 | 2 |
+| `restore.json` | `rs-revocation-kept` | 5 | `/expect/body/data/manifest/format_version` | 1 | 2 |
+| `restore.json` | `rs-open-work-stalled` | 6 | `/expect/body/data/manifest/format_version` | 1 | 2 |
+| `restore.json` | `rs-old-attempt` | 8 | `/expect/body/data/manifest/format_version` | 1 | 2 |
+| `retention.json` | `ret-superseded-observation` | 23 | `/expect/body/data/store/format` | 1 | 2 |
+| `retention.json` | `ret-superseded-observation` | 23 | `/expect/body/data/store/binary_format` | 1 | 2 |
+| `retention.json` | `ret-replay-receipt` | 23 | `/expect/body/data/store/format` | 1 | 2 |
+| `retention.json` | `ret-replay-receipt` | 23 | `/expect/body/data/store/binary_format` | 1 | 2 |
+| `retention.json` | `ret-settled-reservation` | 16 | `/expect/body/data/store/format` | 1 | 2 |
+| `retention.json` | `ret-settled-reservation` | 16 | `/expect/body/data/store/binary_format` | 1 | 2 |
+| `retention.json` | `ret-idle` | 7 | `/store/records/0/body/format_version` | 1 | 2 |
+| `retention.json` | `ret-idle` | 11 | `/store/records/0/body/format_version` | 1 | 2 |
+| `retention.json` | `ret-idle` | 13 | `/expect/body/data/store/format` | 1 | 2 |
+| `retention.json` | `ret-idle` | 13 | `/expect/body/data/store/binary_format` | 1 | 2 |
+| `snapshot.json` | `snap-ok` | 3 | `/expect/body/data/store/format` | 1 | 2 |
+| `snapshot.json` | `snap-ok` | 3 | `/expect/body/data/store/binary_format` | 1 | 2 |
+| `snapshot.json` | `snap-ok` | 4 | `/expect/body/data/manifest/format_version` | 1 | 2 |
+| `snapshot.json` | `snap-ok` | 5 | `/harness/args/expect_manifest/format_version` | 1 | 2 |
+| `snapshot.json` | `snap-ok` | 6 | `/expect/body/data/store/format` | 1 | 2 |
+| `snapshot.json` | `snap-ok` | 6 | `/expect/body/data/store/binary_format` | 1 | 2 |
+| `snapshot.json` | `snap-repeat` | 3 | `/expect/body/data/manifest/format_version` | 1 | 2 |
+| `snapshot.json` | `snap-repeat` | 4 | `/expect/body/data/manifest/format_version` | 1 | 2 |
+| `status.json` | `stat-ok` | 0 | `/expect/body/data/store/format` | 1 | 2 |
+| `status.json` | `stat-ok` | 0 | `/expect/body/data/store/binary_format` | 1 | 2 |
+| `status.json` | `stat-cli-ok` | 0 | `/expect/body/data/store/format` | 1 | 2 |
+| `status.json` | `stat-cli-ok` | 0 | `/expect/body/data/store/binary_format` | 1 | 2 |
+| `status.json` | `stat-messages-page-two` | 2 | `/expect/body/data/store/format` | 1 | 2 |
+| `status.json` | `stat-messages-page-two` | 2 | `/expect/body/data/store/binary_format` | 1 | 2 |
+| `status.json` | `stat-messages-page-two` | 3 | `/expect/body/data/store/format` | 1 | 2 |
+| `status.json` | `stat-messages-page-two` | 3 | `/expect/body/data/store/binary_format` | 1 | 2 |
+| `status.json` | `stat-index-refused` | 1 | `/expect/body/data/store/format` | 1 | 2 |
+| `status.json` | `stat-index-refused` | 1 | `/expect/body/data/store/binary_format` | 1 | 2 |
+| `status.json` | `stat-retry-family-refused` | 1 | `/expect/body/data/store/format` | 1 | 2 |
+| `status.json` | `stat-retry-family-refused` | 1 | `/expect/body/data/store/binary_format` | 1 | 2 |
+| `status.json` | `stat-heartbeat-unknown` | 2 | `/expect/body/data/store/format` | 1 | 2 |
+| `status.json` | `stat-heartbeat-unknown` | 2 | `/expect/body/data/store/binary_format` | 1 | 2 |
+| `status.json` | `stat-heartbeat-stale` | 3 | `/expect/body/data/store/format` | 1 | 2 |
+| `status.json` | `stat-heartbeat-stale` | 3 | `/expect/body/data/store/binary_format` | 1 | 2 |
+| `status.json` | `stat-heartbeat-failing` | 2 | `/expect/body/data/store/format` | 1 | 2 |
+| `status.json` | `stat-heartbeat-failing` | 2 | `/expect/body/data/store/binary_format` | 1 | 2 |
+| `status.json` | `stat-pending-old` | 5 | `/expect/body/data/store/format` | 1 | 2 |
+| `status.json` | `stat-pending-old` | 5 | `/expect/body/data/store/binary_format` | 1 | 2 |
+| `status.json` | `stat-pending-young` | 5 | `/expect/body/data/store/format` | 1 | 2 |
+| `status.json` | `stat-pending-young` | 5 | `/expect/body/data/store/binary_format` | 1 | 2 |
+| `status.json` | `stat-counters` | 0 | `/expect/body/data/store/format` | 1 | 2 |
+| `status.json` | `stat-counters` | 0 | `/expect/body/data/store/binary_format` | 1 | 2 |
+| `status.json` | `stat-counters` | 6 | `/expect/body/data/store/format` | 1 | 2 |
+| `status.json` | `stat-counters` | 6 | `/expect/body/data/store/binary_format` | 1 | 2 |
+| `status.json` | `stat-counter-carry` | 9 | `/expect/body/data/store/format` | 1 | 2 |
+| `status.json` | `stat-counter-carry` | 9 | `/expect/body/data/store/binary_format` | 1 | 2 |
+| `status.json` | `stat-counter-carry` | 12 | `/expect/body/data/store/format` | 1 | 2 |
+| `status.json` | `stat-counter-carry` | 12 | `/expect/body/data/store/binary_format` | 1 | 2 |
+| `status.json` | `stat-cli-invalid-response` | 0 | `/harness/args/response/body/data/store/format` | 1 | 2 |
+| `status.json` | `stat-cli-invalid-response` | 0 | `/harness/args/response/body/data/store/binary_format` | 1 | 2 |

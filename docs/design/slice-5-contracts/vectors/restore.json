@@ -176,7 +176,7 @@
               "data": {
                 "snapshot": "store-f1-g1-000000000000.db",
                 "manifest": {
-                  "format_version": 1,
+                  "format_version": 2,
                   "generation": 1,
                   "last_sequence": 0,
                   "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
@@ -268,7 +268,7 @@
               "data": {
                 "snapshot": "store-f1-g1-000000000000.db",
                 "manifest": {
-                  "format_version": 1,
+                  "format_version": 2,
                   "generation": 1,
                   "last_sequence": 0,
                   "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
@@ -360,7 +360,7 @@
               "data": {
                 "snapshot": "store-f1-g1-000000000000.db",
                 "manifest": {
-                  "format_version": 1,
+                  "format_version": 2,
                   "generation": 1,
                   "last_sequence": 0,
                   "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
@@ -455,7 +455,7 @@
               "data": {
                 "snapshot": "store-f1-g1-000000000000.db",
                 "manifest": {
-                  "format_version": 1,
+                  "format_version": 2,
                   "generation": 1,
                   "last_sequence": 0,
                   "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
@@ -547,7 +547,7 @@
               "data": {
                 "snapshot": "store-f1-g1-000000000000.db",
                 "manifest": {
-                  "format_version": 1,
+                  "format_version": 2,
                   "generation": 1,
                   "last_sequence": 0,
                   "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
@@ -577,7 +577,7 @@
             "args": {
               "snapshot": "snapshot",
               "expect_manifest": {
-                "format_version": 1,
+                "format_version": 2,
                 "generation": 1,
                 "last_sequence": 0,
                 "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
@@ -691,7 +691,7 @@
               "data": {
                 "snapshot": "store-f1-g1-000000000000.db",
                 "manifest": {
-                  "format_version": 1,
+                  "format_version": 2,
                   "generation": 1,
                   "last_sequence": 0,
                   "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
@@ -786,7 +786,7 @@
               "data": {
                 "snapshot": "store-f1-g1-000000000000.db",
                 "manifest": {
-                  "format_version": 1,
+                  "format_version": 2,
                   "generation": 1,
                   "last_sequence": 0,
                   "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
@@ -881,7 +881,7 @@
               "data": {
                 "snapshot": "store-f1-g1-000000000000.db",
                 "manifest": {
-                  "format_version": 1,
+                  "format_version": 2,
                   "generation": 1,
                   "last_sequence": 0,
                   "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
@@ -981,7 +981,7 @@
               "data": {
                 "snapshot": "store-f1-g1-000000000000.db",
                 "manifest": {
-                  "format_version": 1,
+                  "format_version": 2,
                   "generation": 1,
                   "last_sequence": 0,
                   "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
@@ -1011,7 +1011,7 @@
             "args": {
               "snapshot": "snapshot",
               "expect_manifest": {
-                "format_version": 1,
+                "format_version": 2,
                 "generation": 1,
                 "last_sequence": 0,
                 "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
@@ -1125,7 +1125,7 @@
               "data": {
                 "snapshot": "store-f1-g1-000000000000.db",
                 "manifest": {
-                  "format_version": 1,
+                  "format_version": 2,
                   "generation": 1,
                   "last_sequence": 0,
                   "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
@@ -1259,7 +1259,7 @@
               "data": {
                 "snapshot": "store-f1-g1-000000000000.db",
                 "manifest": {
-                  "format_version": 1,
+                  "format_version": 2,
                   "generation": 1,
                   "last_sequence": 0,
                   "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
@@ -1529,7 +1529,7 @@
               "data": {
                 "snapshot": "store-f1-g1-000000000000.db",
                 "manifest": {
-                  "format_version": 1,
+                  "format_version": 2,
                   "generation": 1,
                   "last_sequence": 0,
                   "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
@@ -1769,7 +1769,7 @@
               "data": {
                 "snapshot": "store-f1-g1-000000000000.db",
                 "manifest": {
-                  "format_version": 1,
+                  "format_version": 2,
                   "generation": 1,
                   "last_sequence": 0,
                   "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
@@ -2070,7 +2070,7 @@
               "data": {
                 "snapshot": "store-f1-g1-000000000000.db",
                 "manifest": {
-                  "format_version": 1,
+                  "format_version": 2,
                   "generation": 1,
                   "last_sequence": 0,
                   "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
@@ -3062,7 +3062,7 @@
               "data": {
                 "snapshot": "store-f1-g1-000000000000.db",
                 "manifest": {
-                  "format_version": 1,
+                  "format_version": 2,
                   "generation": 1,
                   "last_sequence": 0,
                   "sha256": "0000000000000000000000000000000000000000000000000000000000000000",

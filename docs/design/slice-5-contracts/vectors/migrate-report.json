@@ -37,7 +37,7 @@
               "message": "The operation completed.",
               "data": {
                 "server": {"version": "0.0.0-dev", "started_at": "2000-01-01T00:00:00.000Z", "ready": true},
-                "store": {"format": 1, "binary_format": 1, "generation": 1, "file_bytes": 1, "last_reopen_ms": 0},
+                "store": {"format": 2, "binary_format": 2, "generation": 1, "file_bytes": 1, "last_reopen_ms": 0},
                 "components": [
                   {"component": "api", "at": null, "interval_ms": 30000, "state": "unknown", "code": null},
                   {"component": "sweeper", "at": null, "interval_ms": 250, "state": "unknown", "code": null},
@@ -119,7 +119,7 @@
               "status": "ok",
               "code": "unchanged",
               "message": "Already in the requested state; nothing changed.",
-              "data": {"root": "/example/root", "from_version": 1, "to_version": 1, "pending": []},
+              "data": {"root": "/example/root", "from_version": 2, "to_version": 2, "pending": []},
               "next_step": null,
               "warnings": [],
               "exclusions": []
