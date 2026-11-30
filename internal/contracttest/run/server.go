@@ -92,6 +92,24 @@ func (s *serverProcess) start() error {
 	return nil
 }
 
+func gracefulStop(send func() error, kill func(), done <-chan struct{}, grace time.Duration) {
+	select {
+	case <-done:
+		return
+	default:
+	}
+	if send() == nil {
+		timer := time.NewTimer(grace)
+		defer timer.Stop()
+		select {
+		case <-done:
+			return
+		case <-timer.C:
+		}
+	}
+	kill()
+}
+
 func (s *serverProcess) killChild() {
 	select {
 	case <-s.done:

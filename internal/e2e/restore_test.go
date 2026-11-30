@@ -103,7 +103,7 @@ func configureRehearsal(t *testing.T, bin, busHat string) *rehearsal {
 	t.Helper()
 	r := &rehearsal{
 		operator: actor{bin, t.TempDir()},
-		root:     filepath.Join(t.TempDir(), "bus"), listen: freeLoopbackAddress(t), hat: busHat,
+		root:     filepath.Join(physicalTempDir(t), "bus"), listen: freeLoopbackAddress(t), hat: busHat,
 	}
 	r.trust, r.bearer = filepath.Join(r.root, "trust-root.crt"), filepath.Join(r.root, "operator.bearer")
 	runOK(t, r.operator, "configure controller", "controller", "configure", "--root", r.root,
