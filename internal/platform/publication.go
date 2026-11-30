@@ -93,3 +93,11 @@ func (d *PublicationDir) Publish(write func(io.Writer) error, name func() (strin
 	}
 	return d.Sync()
 }
+
+// RemoveDurably removes a published name before another file can be published.
+func (d *PublicationDir) RemoveDurably(name string) error {
+	if err := d.unpublish(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return d.Sync()
+}

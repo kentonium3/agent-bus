@@ -14,7 +14,7 @@ func TestContractPathRoundTrip(t *testing.T) {
 		{"POSIX backslash", "/a/b\\c", "/a/b\\c", "/a/b\\c", false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			wire := toContractPath(tt.input, tt.windows)
+			wire := ContractPathFor(tt.input, tt.windows)
 			if wire != tt.wire {
 				t.Errorf("encoded %q, want %q", wire, tt.wire)
 			}

@@ -20,6 +20,26 @@ type statusClock struct{ at time.Time }
 
 func (c *statusClock) Now() time.Time { return c.at }
 
+func TestIdleRetentionPreservesSnapshotBytes(t *testing.T) {
+	f := newStatusFixture(t, messaging.Families()...)
+	s := New(f.store.Owner("status"), &statusClock{testTime}, Deps{
+		Ended: func(*storage.Tx) ([]string, error) { return nil, nil },
+	})
+	snapshot := func() []byte {
+		var out bytes.Buffer
+		requireNoStatusError(t, f.store.WithSnapshot(func(_ storage.Meta, _ uint64, write func(io.Writer) error) error {
+			return write(&out)
+		}))
+		return out.Bytes()
+	}
+	before := snapshot()
+	generation := storeGeneration(t, f.store)
+	requireNoStatusError(t, s.runRetention(f.store))
+	if storeGeneration(t, f.store) != generation || !bytes.Equal(before, snapshot()) {
+		t.Fatal("idle retention changed snapshot bytes or generation")
+	}
+}
+
 func TestMaintainTimingAndIdleGeneration(t *testing.T) {
 	f := newStatusFixture(t, messaging.Families()...)
 	synctest.Test(t, func(t *testing.T) {

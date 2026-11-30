@@ -700,3 +700,67 @@ func assertFailedRestorePreservesAuthority(t *testing.T, live *restoreHTTP, inpu
 	candidateHTTP := newRestoreHTTP(t, candidate, live.clock, root, live.operator)
 	candidateHTTP.send("GET", "/v1/controller/status", live.operator, "", nil, contract.CodeOK, nil)
 }
+
+func TestRestoreRefusesPreResetJoinCandidates(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", physicalTempDir(t))
+	root := filepath.Join(physicalTempDir(t), "controller")
+	_, err := install.ControllerConfigure(Families())(t.Context(), map[string]string{
+		"root": root, "hat": "example", "origin": testOrigin, "listen": strings.TrimPrefix(testOrigin, "https://") + ":8443",
+	}, nil)
+	requireStageB(t, err)
+	bearerFile := filepath.Join(root, "operator.bearer")
+	raw, err := os.ReadFile(bearerFile)
+	requireStageB(t, err)
+	clock := &adjustableClock{at: time.Now()}
+	store := openRestoreStore(t, root)
+	live := newRestoreHTTP(t, store, clock, root, strings.TrimSpace(string(raw)))
+	const project = "example-project"
+	digests := live.publish(project)
+	registration, err := cli.GenerateSecret()
+	requireStageB(t, err)
+	base, err := cli.GenerateSecret()
+	requireStageB(t, err)
+	live.post("identity/issue", live.operator, restoreIssue(registration), nil)
+	live.post("identity/register", registration, restoreRegister(base), nil)
+	before, err := cli.GenerateSecret()
+	requireStageB(t, err)
+	live.post("session/join", base, restoreJoinBody(project, "worker", "example-before", before), nil)
+	manifest, err := migrate.SnapshotStore(store, filepath.Join(root, "snapshots"))
+	requireStageB(t, err)
+	name, _ := migrate.SnapshotFiles(manifest)
+
+	late, err := cli.GenerateSecret()
+	requireStageB(t, err)
+	var joined struct{ Intent struct{ ID string } }
+	live.post("session/join", base, restoreJoinBody(project, "worker", "example-late", late), &joined)
+	live.post("governance/acknowledge", base, restoreFields{"intent": joined.Intent.ID, "digest": digests["worker"]}, nil)
+	requireStageB(t, store.Close())
+
+	restore := install.ControllerRestore(Families(), Reset)
+	opts := map[string]string{"root": root, "snapshot": name}
+	_, err = restore(t.Context(), opts, nil)
+	refusal, ok := errors.AsType[*contract.Refusal](err)
+	if !ok || refusal.Code != contract.CodeConfirmationRequired {
+		t.Fatal("restore did not ask for confirmation")
+	}
+	opts["confirm"] = refusal.Data.(map[string]string)["expected_digest"]
+	_, err = restore(t.Context(), opts, nil)
+	requireStageB(t, err)
+
+	raw, err = os.ReadFile(bearerFile)
+	requireStageB(t, err)
+	restored := newRestoreHTTP(t, openRestoreStore(t, root), clock, root, strings.TrimSpace(string(raw)))
+	newRegistration, err := cli.GenerateSecret()
+	requireStageB(t, err)
+	newBase, err := cli.GenerateSecret()
+	requireStageB(t, err)
+	restored.post("identity/issue", restored.operator, restoreIssue(newRegistration), nil)
+	restored.post("identity/register", newRegistration, restoreRegister(newBase), nil)
+	for _, tc := range []struct{ ref, bearer string }{{"example-before", before}, {"example-late", late}} {
+		t.Run(tc.ref, func(t *testing.T) {
+			restored.t = t
+			restored.send("POST", "/v1/session/join", newBase, "example-probe-"+tc.ref,
+				restoreJoinBody(project, "worker", tc.ref, tc.bearer), contract.CodeStateConflict, nil)
+		})
+	}
+}

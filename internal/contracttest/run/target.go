@@ -23,6 +23,7 @@ func (x *executor) setupTarget(opts Options) (func(), error) {
 	}
 	seeds := make(map[string]match.Value)
 	put := func(key, value string) { seeds[key] = match.Value{V: value} }
+	x.pathVars = make(map[string]bool)
 	for name, file := range map[string]string{
 		"root": "root", "missing.root": "missing", "loose.root": "loose",
 		"workspace.dir":  "workspace",
@@ -30,6 +31,7 @@ func (x *executor) setupTarget(opts Options) (func(), error) {
 		"worker4.regfile": "worker4-registration",
 	} {
 		put(name, filepath.Join(x.tmp, file))
+		x.pathVars[name] = true
 	}
 	put("provider.program", x.providerPath())
 	if err := x.workspace.Mkdir("workspace", 0700); err != nil {

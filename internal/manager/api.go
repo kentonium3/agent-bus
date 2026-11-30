@@ -58,6 +58,7 @@ func (s *Service) Families() []storage.Family { return Families() }
 
 // RestoreStalled makes the current episode eligible for delivery to the next lead.
 func (s *Service) RestoreStalled(tx *storage.Tx, ref core.DeliveryRef, at time.Time) error {
+	const restore = "restore"
 	state, err := s.deps.Publisher.DeliveryState(tx, ref.ID)
 	if err != nil {
 		return err
@@ -68,7 +69,7 @@ func (s *Service) RestoreStalled(tx *storage.Tx, ref core.DeliveryRef, at time.T
 		return err
 	}
 	if !exists {
-		return s.Stalled(tx, ref, core.RuleDeliveryStalled, at)
+		return s.stall(tx, ref, core.RuleDeliveryStalled, restore, at)
 	}
 	var alert alertRecord
 	if err := json.Unmarshal(raw, &alert); err != nil {
@@ -79,7 +80,7 @@ func (s *Service) RestoreStalled(tx *storage.Tx, ref core.DeliveryRef, at time.T
 	}
 	alert.Message = nil
 	alert.RaisedAt = contract.FormatTime(at)
-	return s.putAlert(tx, alert)
+	return s.putAlert(tx, alert, restore)
 }
 
 const SweepInterval = 250 * time.Millisecond

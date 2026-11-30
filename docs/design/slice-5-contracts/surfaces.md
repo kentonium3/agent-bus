@@ -283,11 +283,14 @@ retired, all open work is stalled (alerts kept for the next lead), and a fresh o
 4. Re-provision the operator: `agent-bus install configure` with the new `R/operator.bearer`.
 5. Issue registration keys; each agent registers and joins again (pre-restore bearers answer
    `unauthenticated`).
-6. The lead reads its alerts and, per stalled delivery, reconciles, cancels or re-assigns it. Nothing is
-   offered again by itself.
+6. The lead reads its alerts and reconciles, cancels or reassigns stalled deliveries. For work with an
+   external effect, reconcile or cancel it. Reassign it only if the destination is idempotent, because
+   reassignment creates a new effect key. Nothing is offered again by itself.
 7. Each agent discards its pre-restore attempts (`--discard`); a replayed one creates no work.
 
 Restore discards the operator's retained `identity.issue` attempts on the machine where it runs, for the same OS user. On any other operator machine, or if restore ran as a different OS user, delete the retained issuance attempts by hand before using the CLI there.
+
+If the restore reported the live store unreadable, delete retained session candidates (pending joins) and issuance attempts by hand on every operator and agent machine, and in any other CLI state directory, before rejoining.
 
 Accepted loss (charter item 15): everything written after the snapshot, all live membership and mail
 addressed to pre-restore sessions. Never lost: a revocation (every credential is revoked anyway) and open work

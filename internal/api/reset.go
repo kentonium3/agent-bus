@@ -8,6 +8,7 @@ import (
 type ResetInput = struct {
 	Origin, Hat string
 	Clock       platform.Clock
+	Previous    *storage.Store
 }
 type ResetResult = struct {
 	Credentials, RegistrationKeys, Sessions, StalledWork, Alerts int
@@ -38,6 +39,9 @@ func Reset(store *storage.Store, in ResetInput) (ResetResult, error) {
 		// Each newly stalled claim raises one delivery_stalled alert for its epoch.
 		out.Alerts = out.StalledWork
 		if out.Sessions, err = app.Membership.RetireAll(tx, now); err != nil {
+			return err
+		}
+		if err := app.Membership.CancelRestoreIntents(tx, in.Previous); err != nil {
 			return err
 		}
 		out.OperatorID, out.OperatorSecret, err = app.Identity.MintOperator(tx)

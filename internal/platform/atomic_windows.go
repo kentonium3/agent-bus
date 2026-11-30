@@ -153,3 +153,12 @@ func (d *PublicationDir) publishNew(from, to string) error {
 }
 
 func (d *PublicationDir) Sync() error { return d.Verify() }
+
+func (d *PublicationDir) unpublish(name string) error {
+	temp := ".agent-bus-removed-" + rand.Text()
+	if err := d.publishNew(name, temp); err != nil {
+		return err
+	}
+	_ = d.Remove(temp)
+	return nil
+}

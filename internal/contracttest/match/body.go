@@ -34,6 +34,9 @@ type Options struct {
 	ValidateSchema func(schema string, document []byte) error
 	// NotMinted exempts named bindings of echoed inputs from OI-44.
 	NotMinted func(variable string) bool
+	// VarPath supplies an alternate spelling for path variables in vars rules.
+	// It returns native for all other variables.
+	VarPath func(variable, native string) string
 }
 
 // Result contains the bindings the runner may publish after a successful step.
@@ -152,6 +155,11 @@ func applyRule(rule bodyRule, ptr, arg string, actual any, env stepVariables, op
 		}
 		equal, diff := Equal(value.V, actual)
 		if rule == vars {
+			if !equal && opt.VarPath != nil {
+				native, nativeOK := value.V.(string)
+				got, gotOK := actual.(string)
+				equal = nativeOK && gotOK && got == opt.VarPath(arg, native)
+			}
 			if !equal {
 				diff.Pointer = ptr + diff.Pointer
 				return diff

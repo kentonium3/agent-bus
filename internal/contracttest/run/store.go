@@ -16,6 +16,7 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/contracttest/match"
 	"github.com/kentonium3/agent-bus/internal/contracttest/model"
+	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage/keylayout"
 )
 
@@ -74,7 +75,7 @@ func handleStore(ctx context.Context, x *executor, step model.Step, _ []byte, _ 
 	}
 
 	id := storeSchema(s.Bucket, s.Family)
-	opts := match.Options{ValidateSchema: x.schemas, NotMinted: notMinted}
+	opts := x.matchOptions(platform.ToContractPath)
 	for i, record := range matched {
 		if err := x.schemas(id, record.raw); err != nil {
 			return err

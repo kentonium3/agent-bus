@@ -23,6 +23,7 @@
         "transport_error",
         "request_panic",
         "shutdown",
+        "damaged_join_intent_skipped",
         "unregistered"
       ]
     },

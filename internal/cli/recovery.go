@@ -142,6 +142,18 @@ func verifiedRotation(old sessionEntry, reply Reply) Reply {
 func (run *writeRun) matchesMembership() bool {
 	scope := run.attempt.Scope
 	p := run.store.pending(run.attempt.Ref)
+	if run.cmd.bearer == joinBearer && p == nil {
+		// A crash after promotion can leave the attempt journal behind.
+		var body map[string]json.RawMessage
+		_ = json.Unmarshal(run.attempt.Intent.Body, &body)
+		if scope.Conversation == nil {
+			return false
+		}
+		current, found := run.store.sessionFor(*scope.Conversation)
+		if !found || sha256Hex([]byte(current.Bearer)) != fieldString(body, "bearer_sha256") {
+			return false
+		}
+	}
 	// A cleared stale join may replay with the base bearer only while there is no replacement membership.
 	return scope.Session == nil || run.session.Session == *scope.Session && run.session.Project == *scope.Project ||
 		run.cmd.bearer == joinBearer && run.session.Session == "" && p != nil && p.ReplacesSession == nil

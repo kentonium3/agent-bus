@@ -155,3 +155,57 @@ func TestStalledCommittingRefusalAndRollback(t *testing.T) {
 		}
 	}
 }
+
+func TestRestoreStalledAlertAttribution(t *testing.T) {
+	for _, name := range []string{"raise", "rearm"} {
+		t.Run(name, func(t *testing.T) {
+			store, service := managerStore(t, &fakePublisher{
+				DeliveryStateFunc: func(*storage.Tx, string) (core.DeliveryState, error) {
+					return core.DeliveryState{Episode: 1}, nil
+				},
+			}, &fakeLeads{LiveLeadAtFunc: func(*storage.Tx, string, time.Time) (string, bool, error) {
+				return "", false, nil
+			}})
+			ref := core.DeliveryRef{ID: delivery}
+			key := []any{core.RuleDeliveryStalled, delivery, uint64(1)}
+			err := store.Update(func(tx *storage.Tx) error {
+				tx.SetNow(testTime.Add(time.Minute))
+				bucket := service.owned.In(tx)
+				if name == "rearm" {
+					tx.Change(storage.Change{By: "rule", Name: core.RuleDeliveryStalled})
+					id := message
+					seed := alertRecord{ID: core.RuleDeliveryStalled + "/" + delivery + "/1",
+						Rule: core.RuleDeliveryStalled, Subject: delivery, Episode: 1,
+						RaisedAt: contract.FormatTime(testTime), Message: &id}
+					if err := bucket.PutRecord(alertsFamily, key, seed); err != nil {
+						return err
+					}
+				}
+				restore := storage.Change{By: "rule", Name: "restore"}
+				tx.Change(restore)
+				if err := service.RestoreStalled(tx, ref, testTime.Add(time.Minute)); err != nil {
+					return err
+				}
+				raw, _, err := bucket.Get(alertsFamily, key)
+				if err != nil {
+					return err
+				}
+				var alert struct {
+					LastChange storage.Change `json:"last_change"`
+					Rule       string         `json:"rule"`
+					Message    *string        `json:"message"`
+				}
+				if err := json.Unmarshal(raw, &alert); err != nil {
+					return err
+				}
+				if alert.Rule != core.RuleDeliveryStalled || alert.LastChange != restore || alert.Message != nil {
+					t.Errorf("alert rule = %q, last change = %+v, pending = %t", alert.Rule, alert.LastChange, alert.Message == nil)
+				}
+				return nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}

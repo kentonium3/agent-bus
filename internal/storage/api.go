@@ -78,6 +78,7 @@ type Tx struct {
 	onCommitted     []func()
 
 	preserveLastChange bool
+	skipEmptyCommit    bool
 	migration          bool
 	rules              []string
 }
