@@ -277,12 +277,12 @@
     {
       "criterion_id": "FR-021a",
       "description": "Verify FR-021a is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "proof_type": "go-test",
+      "evidence": "TestFormat2SnapshotRestoresToFormat1 (internal/storage/migrate/step2_test.go) (lane-j 6d8d45f, code identical to cff3684; go test ./... green, 685 top-level PASS)",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:acceptance",
+      "verified_at": "2026-11-30T05:51:39.093231+00:00",
+      "notes": "Restore proved by test only, per the final migration split ruling (slice 5 owns controller restore)."
     },
     {
       "criterion_id": "FR-021b",
