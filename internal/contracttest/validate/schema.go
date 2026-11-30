@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/kentonium3/agent-bus/internal/contracttest/match"
 	"github.com/kentonium3/agent-bus/internal/contracttest/model"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 	"github.com/santhosh-tekuri/jsonschema/v6/kind"
@@ -219,12 +220,14 @@ func (v *validation) checkInstances() []model.Finding {
 				check(group.file, pointer, step.RequestSchema, raw)
 			}
 			if step.Expect != nil && step.Expect.Schema != "" && step.Expect.Body != nil {
-				check(group.file, step.Pointer+"/expect/body", step.Expect.Schema, step.Expect.Body)
+				findings = append(findings, v.checkExpectedInstance(group.file, step.Pointer+"/expect/body",
+					step.Expect.Schema, step.Expect.Body, step.Expect.Vars)...)
 			}
 			if step.Store != nil {
 				for i, record := range step.Store.Records {
 					if record.Body != nil {
-						check(group.file, fmt.Sprintf("%s/store/records/%d/body", step.Pointer, i), record.Schema, record.Body)
+						pointer := fmt.Sprintf("%s/store/records/%d/body", step.Pointer, i)
+						findings = append(findings, v.checkExpectedInstance(group.file, pointer, record.Schema, record.Body, record.Vars)...)
 					}
 				}
 			}
@@ -234,6 +237,24 @@ func (v *validation) checkInstances() []model.Finding {
 		}
 	}
 	return findings
+}
+
+func (v *validation) checkExpectedInstance(file, pointer, id string, raw json.RawMessage, vars map[string]string) []model.Finding {
+	for _, name := range vars {
+		if name != match.CurrentFormat {
+			continue
+		}
+		if v.formatErr != nil {
+			return []model.Finding{finding(file, pointer, "4", "cannot materialize current_format: "+v.formatErr.Error())}
+		}
+		var err error
+		raw, err = match.MaterializeCurrentFormat(raw, vars, v.format)
+		if err != nil {
+			return []model.Finding{finding(file, pointer, "4", "cannot materialize current_format: "+err.Error())}
+		}
+		break
+	}
+	return v.checkInstance(file, pointer, "4", id, raw)
 }
 
 func storeSchema(write *model.StoreWriteStep) string {

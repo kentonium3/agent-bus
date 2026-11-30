@@ -150,8 +150,9 @@ func runRegistryVectors(t *testing.T, ctx context.Context, reg *registry, vector
 	t.Setenv("TMPDIR", tmp)
 	t.Setenv("TMP", tmp)
 	t.Setenv("TEMP", tmp)
-	pkg := &model.Package{Suites: []*model.Suite{{Vectors: vectors}}}
-	opts := Options{CLI: filepath.Join(tmp, "unused"), ListenHost: "127.0.0.1"}
+	pkg := selfTestPackage(t)
+	pkg.Suites = []*model.Suite{{Vectors: vectors}}
+	opts := Options{CLI: fakeCLI, ListenHost: "127.0.0.1"}
 	return runWithRegistry(ctx, pkg, opts, reg)
 }
 

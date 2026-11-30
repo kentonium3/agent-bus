@@ -25,6 +25,8 @@ import (
 	"strconv"
 	"syscall"
 	"time"
+
+	"github.com/kentonium3/agent-bus/internal/contracttest/run/testdata/formatstore"
 )
 
 const origin = "https://bus.example.test:8443"
@@ -35,6 +37,10 @@ func main() {
 	case "controller":
 		root := option(args, "--root")
 		if args[1] == "configure" {
+			if option(args, "--hat") == "format-probe" {
+				countProbe(root)
+			}
+			check(formatstore.Write(root, 2))
 			configure(root, option(args, "--listen"))
 		} else {
 			serve(root)
@@ -89,9 +95,23 @@ func main() {
 		data, err := io.ReadAll(os.Stdin)
 		check(err)
 		reply(map[string]string{"input": string(data)})
+	case "echo-arg":
+		reply(map[string]string{"value": args[1]})
 	default:
 		os.Exit(98)
 	}
+}
+
+func countProbe(root string) {
+	path := filepath.Join(filepath.Dir(filepath.Dir(root)), "format-probe-count")
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0600)
+	if os.IsNotExist(err) {
+		return
+	}
+	check(err)
+	_, err = file.WriteString("probe\n")
+	check(err)
+	check(file.Close())
 }
 
 func check(err error) {

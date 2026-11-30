@@ -11,6 +11,8 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+
+	"github.com/kentonium3/agent-bus/internal/contracttest/run/testdata/formatstore"
 )
 
 const (
@@ -41,6 +43,11 @@ func run(args []string) int {
 	}
 	conversation := option(args, "--conversation")
 	switch args[0] {
+	case "controller":
+		if len(args) < 2 || args[1] != "configure" {
+			return 2
+		}
+		check(formatstore.Write(option(args, "--root"), 2))
 	case "install":
 		if len(args) < 2 || args[1] != "configure" {
 			return 2

@@ -10,9 +10,11 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
+	"github.com/kentonium3/agent-bus/internal/contracttest/load"
 	"github.com/kentonium3/agent-bus/internal/contracttest/match"
 	"github.com/kentonium3/agent-bus/internal/contracttest/model"
 	"github.com/kentonium3/agent-bus/internal/platform"
@@ -37,9 +39,7 @@ func runWithRegistry(ctx context.Context, pkg *model.Package, opts Options, reg 
 		mode = External
 	}
 	var schemas schemaCheck
-	if mode != NoTarget {
-		schemas = newSchemaCheck(pkg)
-	}
+	var format json.Number
 	suites := slices.Clone(pkg.Suites)
 	slices.SortStableFunc(suites, func(a, b *model.Suite) int { return strings.Compare(a.File, b.File) })
 	report := Report{Results: []VectorResult{}}
@@ -49,7 +49,19 @@ func runWithRegistry(ctx context.Context, pkg *model.Package, opts Options, reg 
 			if len(opts.Only) != 0 && !slices.Contains(opts.Only, v.ID) {
 				continue
 			}
-			outcome, reason := runVector(ctx, pkg, suite, v, i, opts, mode, schemas, reg)
+			chain, outcome, reason := preflightVector(pkg, suite, v, i, mode, reg)
+			if outcome == "" {
+				// Preflight-only selections need neither the anchor nor a CLI.
+				if format == "" {
+					var err error
+					format, err = setupRun(ctx, pkg, &opts, mode)
+					if err != nil {
+						return Report{SetupError: err.Error(), Results: []VectorResult{}}
+					}
+					schemas = newSchemaCheck(pkg)
+				}
+				outcome, reason = runVector(ctx, pkg, v, i, chain, opts, format, schemas, reg)
+			}
 			switch outcome {
 			case "pending":
 				report.Pending++
@@ -65,9 +77,9 @@ func runWithRegistry(ctx context.Context, pkg *model.Package, opts Options, reg 
 	return report
 }
 
-func runVector(ctx context.Context, pkg *model.Package, suite *model.Suite, v *model.Vector, index int, opts Options, mode Mode, schemas schemaCheck, reg *registry) (outcome, reason string) {
+func preflightVector(pkg *model.Package, suite *model.Suite, v *model.Vector, index int, mode Mode, reg *registry) ([]*model.Fixture, string, string) {
 	if mode == NoTarget {
-		return "pending", "no-target"
+		return nil, "pending", "no-target"
 	}
 	setup := suite.Setup
 	if v.Setup != nil {
@@ -75,19 +87,49 @@ func runVector(ctx context.Context, pkg *model.Package, suite *model.Suite, v *m
 	}
 	chain, ok := fixtureChain(pkg, setup)
 	if !ok {
-		return "failed", "fixture chain unresolved"
+		return nil, "failed", "fixture chain unresolved"
 	}
 	if reason, pending := preflightWith(reg, chain, v, mode, runtime.GOOS); pending {
-		return "pending", reason
-	}
-
-	pointer := v.Pointer
-	if pointer == "" {
-		pointer = fmt.Sprintf("/vectors/%d", index)
+		return nil, "pending", reason
 	}
 	if len(v.Steps) == 0 {
-		return "failed", pointer + ": vector has no steps"
+		return nil, "failed", vectorPointer(v, index) + ": vector has no steps"
 	}
+	return chain, "", ""
+}
+
+func setupRun(ctx context.Context, pkg *model.Package, opts *Options, mode Mode) (json.Number, error) {
+	anchor, err := load.CurrentFormat(pkg)
+	if err != nil {
+		return "", err
+	}
+	if _, exists := opts.Preset[match.CurrentFormat]; exists {
+		return "", errReservedFormat
+	}
+	if mode == Managed {
+		opts.CLI, err = filepath.Abs(opts.CLI)
+		if err != nil {
+			return "", errors.New("cannot resolve CLI path")
+		}
+		observed, err := probeCurrentFormat(ctx, opts.CLI)
+		if err != nil {
+			return "", fmt.Errorf("current_format probe: %w", err)
+		}
+		if observed != anchor {
+			return "", fmt.Errorf("current_format probe: storage/meta format_version differs from contract anchor %d", anchor)
+		}
+	}
+	return json.Number(strconv.FormatInt(anchor, 10)), nil
+}
+
+func vectorPointer(v *model.Vector, index int) string {
+	if v.Pointer != "" {
+		return v.Pointer
+	}
+	return fmt.Sprintf("/vectors/%d", index)
+}
+
+func runVector(ctx context.Context, pkg *model.Package, v *model.Vector, index int, chain []*model.Fixture, opts Options, format json.Number, schemas schemaCheck, reg *registry) (outcome, reason string) {
 	if ctx.Err() != nil {
 		return "failed", "execution canceled"
 	}
@@ -115,6 +157,7 @@ func runVector(ctx context.Context, pkg *model.Package, suite *model.Suite, v *m
 		groups: make(map[string]*backgroundGroup), heartbeats: make(map[string]heartbeat),
 	}
 	x.vars.done = ctx.Done()
+	x.vars.currentFormat = format
 	var relay func()
 	// Finish background work and part teardown while the workspace is still open.
 	defer func() {
@@ -150,12 +193,6 @@ func runVector(ctx context.Context, pkg *model.Package, suite *model.Suite, v *m
 		reason = x.vars.redact(reason)
 	}()
 
-	if x.cli != "" {
-		x.cli, err = filepath.Abs(x.cli)
-		if err != nil {
-			return "failed", "cannot resolve CLI path"
-		}
-	}
 	relay, err = x.setupTarget(opts)
 	if err != nil {
 		return "failed", err.Error()
@@ -168,7 +205,7 @@ func runVector(ctx context.Context, pkg *model.Package, suite *model.Suite, v *m
 		}
 	}
 	if err == nil {
-		err = x.runSteps(ctx, v.Steps, nil, pointer)
+		err = x.runSteps(ctx, v.Steps, nil, vectorPointer(v, index))
 	}
 	if err != nil {
 		return "failed", err.Error()
@@ -260,8 +297,8 @@ func (x *executor) takeCleanups() []func() error {
 	return cleanups
 }
 
-func (x *executor) bindSecret(name string, value any) {
-	x.vars.bindSecret(name, value)
+func (x *executor) bindSecret(name string, value any) error {
+	return x.vars.bindSecret(name, value)
 }
 
 func (x *executor) runSteps(ctx context.Context, steps, originals []model.Step, base string) error {
@@ -316,6 +353,16 @@ func (x *executor) runStep(ctx context.Context, step model.Step, original []byte
 	if json.Unmarshal(wire, &exp) != nil {
 		return errors.New("invalid expectation")
 	}
+	if err := checkFormatBind(exp.Expect.Bind); err != nil {
+		return err
+	}
+	if step.Store != nil {
+		for _, record := range step.Store.Records {
+			if err := checkFormatBind(record.Bind); err != nil {
+				return err
+			}
+		}
+	}
 	opts := x.matchOptions(platform.ToContractPath)
 	var result match.Result
 	switch {
@@ -330,7 +377,7 @@ func (x *executor) runStep(ctx context.Context, step model.Step, original []byte
 		}
 		result, err = match.MatchHTTP(exp.Expect, response, bindings, opts)
 		if err == nil {
-			x.vars.commitSession(result.Bound, response.Body)
+			return x.vars.commitSession(result.Bound, response.Body)
 		}
 		return bindings.matcherError(err)
 	case step.CLI != nil:
@@ -340,7 +387,7 @@ func (x *executor) runStep(ctx context.Context, step model.Step, original []byte
 		}
 		result, err = match.MatchCLI(exp.Expect, response, bindings, opts)
 		if err == nil {
-			x.vars.commitSession(result.Bound, response.Stdout)
+			return x.vars.commitSession(result.Bound, response.Stdout)
 		}
 		return bindings.matcherError(err)
 	case step.Harness != nil:
@@ -351,6 +398,15 @@ func (x *executor) runStep(ctx context.Context, step model.Step, original []byte
 		}
 	}
 	return errors.New("unsupported step")
+}
+
+func checkFormatBind(bindings map[string]string) error {
+	for _, name := range bindings {
+		if name == match.CurrentFormat {
+			return errReservedFormat
+		}
+	}
+	return nil
 }
 
 func (x *executor) matchOptions(toContractPath func(string) string) match.Options {

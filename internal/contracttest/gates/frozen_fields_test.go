@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/kentonium3/agent-bus/internal/contracttest/load"
+	"github.com/kentonium3/agent-bus/internal/contracttest/match"
 )
 
 const (
@@ -213,72 +214,164 @@ var sliceFiveWakeSteps = []frozenVectorStep{
 
 const sliceFiveWakeMessagePath = "/expect/body/warnings/0/message"
 
-// D28 enumerates the current store-format fields that move from 1 to 2.
-var sliceFiveFormatPaths = func() map[frozenVectorStep][]string {
+const (
+	expectVarsPath = "/expect/vars"
+	recordVarsPath = "/store/records/0/vars"
+	stepSubstPath  = "/subst"
+)
+
+type frozenFormatBinding struct {
+	form     string
+	pointers []string
+}
+
+// D32 binds current-format fields at these exact vector steps and pointers.
+var frozenCurrentFormatSites = func() map[frozenVectorStep]frozenFormatBinding {
+	status := frozenFormatBinding{expectVarsPath, []string{"/data/store/format", "/data/store/binary_format"}}
+	meta := frozenFormatBinding{recordVarsPath, []string{"/format_version"}}
+	return map[frozenVectorStep]frozenFormatBinding{
+		{"cl-migrate-current", 1}:          {expectVarsPath, []string{"/data/from_version", "/data/to_version"}},
+		{"log-rule-applied", 2}:            status,
+		{"ret-superseded-observation", 23}: status,
+		{"ret-replay-receipt", 23}:         status,
+		{"ret-settled-reservation", 16}:    status,
+		{"ret-idle", 7}:                    meta,
+		{"ret-idle", 11}:                   meta,
+		{"ret-idle", 13}:                   status,
+		{"stat-ok", 0}:                     status,
+		{"stat-cli-ok", 0}:                 status,
+		{"stat-messages-page-two", 2}:      status,
+		{"stat-messages-page-two", 3}:      status,
+		{"stat-index-refused", 1}:          status,
+		{"stat-retry-family-refused", 1}:   status,
+		{"stat-heartbeat-unknown", 2}:      status,
+		{"stat-heartbeat-stale", 3}:        status,
+		{"stat-heartbeat-failing", 2}:      status,
+		{"stat-pending-old", 5}:            status,
+		{"stat-pending-young", 5}:          status,
+		{"stat-counters", 0}:               status,
+		{"stat-counters", 6}:               status,
+		{"stat-counter-carry", 9}:          status,
+		{"stat-counter-carry", 12}:         status,
+		{"stat-cli-invalid-response", 0}: {stepSubstPath, []string{
+			"/harness/args/response/body/data/store/format",
+			"/harness/args/response/body/data/store/binary_format",
+		}},
+	}
+}()
+
+func applyFrozenCurrentFormat(id string, vector map[string]any) {
+	for site, binding := range frozenCurrentFormatSites {
+		if site.id != id {
+			continue
+		}
+		owner, member := frozenStepField(vector, site.index, binding.form)
+		if owner == nil {
+			continue
+		}
+		for _, pointer := range binding.pointers {
+			path := pointer
+			if binding.form != stepSubstPath {
+				path = strings.TrimSuffix(binding.form, "/vars") + "/body" + pointer
+			}
+			body, key := frozenStepField(vector, site.index, path)
+			literal, _ := body[key].(json.Number)
+			if literal != "1" && literal != "2" {
+				continue
+			}
+			rules := frozenObject(owner[member])
+			if rules == nil {
+				rules = make(map[string]any)
+				owner[member] = rules
+			}
+			if _, exists := rules[pointer]; !exists {
+				// Pin the serialized example and add the exact variable read
+				// or substitution. The diff still compares the whole step.
+				body[key] = json.Number("2")
+				rules[pointer] = match.CurrentFormat
+			}
+		}
+	}
+}
+
+// The remaining D28 changes only updated examples. These fields are ignored,
+// captured, or already use a different variable, so leave their rules intact.
+var historicalFormatExamples = func() map[frozenVectorStep][]string {
 	statusStore := []string{"/expect/body/data/store/format", "/expect/body/data/store/binary_format"}
-	stubStatusStore := []string{"/harness/args/response/body/data/store/format", "/harness/args/response/body/data/store/binary_format"}
 	migrationVersions := []string{"/expect/body/data/from_version", "/expect/body/data/to_version"}
 	snapshotManifest := []string{"/expect/body/data/manifest/format_version"}
 	inspectManifest := []string{"/harness/args/expect_manifest/format_version"}
-	recordFormat := []string{"/store/records/0/body/format_version"}
 	return map[frozenVectorStep][]string{
-		{"cmp-ok", 24}:                     statusStore,
-		{"cmp-ok", 33}:                     statusStore,
-		{"log-rule-applied", 2}:            statusStore,
-		{"mig-plan-current", 2}:            statusStore,
-		{"mig-plan-current", 5}:            migrationVersions,
-		{"rs-unsafe-mode", 5}:              snapshotManifest,
-		{"rs-manifest-missing", 5}:         snapshotManifest,
-		{"rs-manifest-invalid", 5}:         snapshotManifest,
-		{"rs-snapshot-hash", 5}:            snapshotManifest,
-		{"rs-manifest-generation", 5}:      snapshotManifest,
-		{"rs-manifest-generation", 7}:      inspectManifest,
-		{"rs-manifest-last-sequence", 5}:   snapshotManifest,
-		{"rs-manifest-hat", 5}:             snapshotManifest,
-		{"rs-manifest-origin", 5}:          snapshotManifest,
-		{"rs-manifest-format", 5}:          snapshotManifest,
-		{"rs-manifest-format", 7}:          inspectManifest,
-		{"rs-confirmation", 5}:             snapshotManifest,
-		{"rs-operator-after-restore", 5}:   snapshotManifest,
-		{"rs-old-bearers", 6}:              snapshotManifest,
-		{"rs-revocation-kept", 5}:          snapshotManifest,
-		{"rs-open-work-stalled", 6}:        snapshotManifest,
-		{"rs-old-attempt", 8}:              snapshotManifest,
-		{"ret-superseded-observation", 23}: statusStore,
-		{"ret-replay-receipt", 23}:         statusStore,
-		{"ret-settled-reservation", 16}:    statusStore,
-		{"ret-idle", 7}:                    recordFormat,
-		{"ret-idle", 11}:                   recordFormat,
-		{"ret-idle", 13}:                   statusStore,
-		{"snap-ok", 3}:                     statusStore,
-		{"snap-ok", 4}:                     snapshotManifest,
-		{"snap-ok", 5}:                     inspectManifest,
-		{"snap-ok", 6}:                     statusStore,
-		{"snap-repeat", 3}:                 snapshotManifest,
-		{"snap-repeat", 4}:                 snapshotManifest,
-		{"stat-ok", 0}:                     statusStore,
-		{"stat-cli-ok", 0}:                 statusStore,
-		{"stat-messages-page-two", 2}:      statusStore,
-		{"stat-messages-page-two", 3}:      statusStore,
-		{"stat-index-refused", 1}:          statusStore,
-		{"stat-retry-family-refused", 1}:   statusStore,
-		{"stat-heartbeat-unknown", 2}:      statusStore,
-		{"stat-heartbeat-stale", 3}:        statusStore,
-		{"stat-heartbeat-failing", 2}:      statusStore,
-		{"stat-pending-old", 5}:            statusStore,
-		{"stat-pending-young", 5}:          statusStore,
-		{"stat-counters", 0}:               statusStore,
-		{"stat-counters", 6}:               statusStore,
-		{"stat-counter-carry", 9}:          statusStore,
-		{"stat-counter-carry", 12}:         statusStore,
-		{"stat-cli-invalid-response", 0}:   stubStatusStore,
+		{"cmp-ok", 24}:                   statusStore,
+		{"cmp-ok", 33}:                   statusStore,
+		{"mig-plan-current", 2}:          statusStore,
+		{"mig-plan-current", 5}:          migrationVersions,
+		{"rs-unsafe-mode", 5}:            snapshotManifest,
+		{"rs-manifest-missing", 5}:       snapshotManifest,
+		{"rs-manifest-invalid", 5}:       snapshotManifest,
+		{"rs-snapshot-hash", 5}:          snapshotManifest,
+		{"rs-manifest-generation", 5}:    snapshotManifest,
+		{"rs-manifest-generation", 7}:    inspectManifest,
+		{"rs-manifest-last-sequence", 5}: snapshotManifest,
+		{"rs-manifest-hat", 5}:           snapshotManifest,
+		{"rs-manifest-origin", 5}:        snapshotManifest,
+		{"rs-manifest-format", 5}:        snapshotManifest,
+		{"rs-manifest-format", 7}:        inspectManifest,
+		{"rs-confirmation", 5}:           snapshotManifest,
+		{"rs-operator-after-restore", 5}: snapshotManifest,
+		{"rs-old-bearers", 6}:            snapshotManifest,
+		{"rs-revocation-kept", 5}:        snapshotManifest,
+		{"rs-open-work-stalled", 6}:      snapshotManifest,
+		{"rs-old-attempt", 8}:            snapshotManifest,
+		{"snap-ok", 3}:                   statusStore,
+		{"snap-ok", 4}:                   snapshotManifest,
+		{"snap-ok", 5}:                   inspectManifest,
+		{"snap-ok", 6}:                   statusStore,
+		{"snap-repeat", 3}:               snapshotManifest,
+		{"snap-repeat", 4}:               snapshotManifest,
 	}
 }()
 
 func TestFrozenSliceFiveFormatRejectsOtherChanges(t *testing.T) {
-	one, two := json.Number("1"), json.Number("2")
-	checkFrozenSliceFiveSibling(t, frozenVectorStep{"stat-ok", 0}, "/expect/body/schema_version", one, two)
-	checkFrozenSliceFiveSibling(t, frozenVectorStep{"rs-manifest-format", 12}, "/expect/body/data/from_version", json.Number("9999"), two)
+	t.Run("wrong source variable", func(t *testing.T) {
+		site := frozenVectorStep{"stat-cli-invalid-response", 0}
+		const pointer = "/harness/args/response/body/data/store/format"
+		checkFrozenSliceFiveMutation(t, site, func(vector map[string]any) {
+			step, member := frozenStepField(vector, site.index, stepSubstPath)
+			frozenObject(step[member])[pointer] = "example.format"
+		}, "/subst/"+jsonPointerSegment(pointer)+": value changed")
+	})
+	t.Run("adjacent record index", func(t *testing.T) {
+		site := frozenVectorStep{"ret-idle", 11}
+		checkFrozenSliceFiveMutation(t, site, func(vector map[string]any) {
+			store, member := frozenStepField(vector, site.index, "/store/records")
+			records := frozenArray(store[member])
+			vars := frozenObject(frozenObject(records[0])["vars"])
+			moved := map[string]any{"vars": map[string]any{"/format_version": vars["/format_version"]}}
+			delete(vars, "/format_version")
+			store[member] = append(records, moved)
+		}, "/store/records: value changed")
+	})
+	t.Run("altered filename suffix", func(t *testing.T) {
+		checkFrozenSliceFiveSibling(t, frozenVectorStep{"snap-ok", 4}, "/expect/body/data/snapshot",
+			"store-f1-g1-000000000000.db", "store-f1-g1-000000000000.bak")
+	})
+	t.Run("removed capture", func(t *testing.T) {
+		site := frozenVectorStep{"snap-ok", 4}
+		const pointer = "/data/manifest/format_version"
+		checkFrozenSliceFiveMutation(t, site, func(vector map[string]any) {
+			expect, member := frozenStepField(vector, site.index, "/expect/bind")
+			delete(frozenObject(expect[member]), pointer)
+		}, "/expect/bind/"+jsonPointerSegment(pointer)+": field removed")
+	})
+	t.Run("refusal version", func(t *testing.T) {
+		checkFrozenSliceFiveSibling(t, frozenVectorStep{"rs-manifest-format", 12}, "/expect/body/data/from_version",
+			json.Number("9999"), json.Number("2"))
+	})
+	t.Run("unrelated sibling", func(t *testing.T) {
+		checkFrozenSliceFiveSibling(t, frozenVectorStep{"stat-ok", 0}, "/expect/body/schema_version",
+			json.Number("1"), json.Number("2"))
+	})
 }
 
 // D29 inserts exactly the two merged registry entries at these status body
@@ -457,7 +550,7 @@ func compareFrozenSliceFiveVector(id string, old, current map[string]any, failur
 			replaceFrozenField(old, site.index, sliceFiveWakeMessagePath, oldWakeWarning, newWakeWarning)
 		}
 	}
-	for site, paths := range sliceFiveFormatPaths {
+	for site, paths := range historicalFormatExamples {
 		if site.id == id {
 			for _, path := range paths {
 				replaceFrozenField(old, site.index, path, json.Number("1"), json.Number("2"))
@@ -517,6 +610,13 @@ func TestFrozenSliceFiveWakeRejectsOtherChanges(t *testing.T) {
 
 func checkFrozenSliceFiveSibling(t *testing.T, site frozenVectorStep, path string, from, to any) {
 	t.Helper()
+	checkFrozenSliceFiveMutation(t, site, func(vector map[string]any) {
+		replaceFrozenField(vector, site.index, path, from, to)
+	}, path+": value changed")
+}
+
+func checkFrozenSliceFiveMutation(t *testing.T, site frozenVectorStep, mutate func(map[string]any), message string) {
+	t.Helper()
 	root, err := load.FindModuleRoot(".")
 	if err != nil {
 		t.Fatal(err)
@@ -527,9 +627,9 @@ func checkFrozenSliceFiveSibling(t *testing.T, site frozenVectorStep, path strin
 	if len(failures) != 0 {
 		t.Fatal(failures)
 	}
-	replaceFrozenField(after[site.id], site.index, path, from, to)
+	mutate(after[site.id])
 	compareFrozenSliceFiveVector(site.id, before[site.id], after[site.id], &failures)
-	want := []string{fmt.Sprintf("frozen vector %s step %d %s: value changed", site.id, site.index, path)}
+	want := []string{fmt.Sprintf("frozen vector %s step %d %s", site.id, site.index, message)}
 	if !slices.Equal(failures, want) {
 		t.Fatalf("failures = %q, want %q", failures, want)
 	}
@@ -649,6 +749,9 @@ func checkFreshCLIJoinSetup(attach, current map[string]any, failures *[]string) 
 }
 
 func compareFrozenDocument(label string, old, current map[string]any, readiness, warning, workspace bool, failures *[]string) {
+	if id, ok := strings.CutPrefix(label, "frozen vector "); ok {
+		applyFrozenCurrentFormat(id, old)
+	}
 	oldSteps := frozenArray(old["steps"])
 	currentSteps := frozenArray(current["steps"])
 	if len(oldSteps) != len(currentSteps) {
@@ -675,16 +778,6 @@ func compareFrozenDocument(label string, old, current map[string]any, readiness,
 		}
 		if label == rosterAvailableLabel && (index == 2 || index == 12) {
 			addFrozenRosterSelection(step)
-		}
-		if label == migrateCurrentLabel && index == 1 {
-			// D19 permits only the transition from 1 to 2 at these two paths.
-			body := frozenObject(frozenObject(step["expect"])["body"])
-			data := frozenObject(body["data"])
-			for _, field := range []string{"from_version", "to_version"} {
-				if data[field] == json.Number("1") {
-					data[field] = json.Number("2")
-				}
-			}
 		}
 		diffFrozenJSON(fmt.Sprintf("%s step %d", label, index), "", value, currentSteps[index], failures)
 	}

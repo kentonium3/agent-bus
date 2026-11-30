@@ -1,11 +1,12 @@
 package run
 
 type Report struct {
-	Passed  int            `json:"passed"`
-	Failed  int            `json:"failed"`
-	Pending int            `json:"pending"`
-	Total   int            `json:"total"`
-	Results []VectorResult `json:"results"`
+	SetupError string         `json:"setup_error,omitempty"`
+	Passed     int            `json:"passed"`
+	Failed     int            `json:"failed"`
+	Pending    int            `json:"pending"`
+	Total      int            `json:"total"`
+	Results    []VectorResult `json:"results"`
 }
 
 type VectorResult struct {
