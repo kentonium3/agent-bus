@@ -38,12 +38,15 @@ No violation.
 
 1. **Route class** is a pure function of `op.Op.Bearers`: `registration` if the mask is exactly `Registration`; `operator` if exactly `Operator`; `shared` if it has `Operator` and `Base` or `Session`; `agent` otherwise (only `Base` and/or `Session`). Implemented in `identity` (room) as `LockoutKey(peer string, bearers op.BearerKind) string` returning hex sha256 of `peer + "/" + class`; `api` calls it once in `authorize` and uses the result wherever it used `input.peer`.
 2. **Lock check stays before lookup** (C-002), now on the class key.
-3. **Known hashes**: `Issuer.Lookup` returns the existing `revokedRefusal` type (renamed in meaning to "known credential": `ErrKnownCredential`, keeping `ErrRevokedCredential` as an alias only if a caller needs it) for: a revoked credential; an expired credential; an index hit whose credential's current `Hash` differs from the presented hash (retired); a credential hash presented on the registration route; a registration key that is revoked, consumed, otherwise non-active, or expired. The answer body is the same `unauthenticated` (NFR-002). The `api` exemption test already keys on `errors.Is(err, identity.ErrRevokedCredential)`; it switches to the new name.
-4. **Renewal** (`identity/renew.go`) no longer deletes the previous `credential_by_hash` entry; it adds the new one. `HashTaken` already treats any indexed hash as taken, so a retired hash can't be re-issued (FR-004).
-5. **Persisted clear** (FR-006): in `api/pipeline.go` all lockout writes (record failure, clear) go through the deferred `lockoutWrite` (today used only by read routes), applied after the main transaction whenever it is set and the outcome is nil or any `*contract.Refusal`. The clear is scheduled only when the principal's kind is accepted by the route (`p.Kind&operation.Bearers != 0`) and the class has stored failures (`HasAuthFailures`, now checked on every route, which removes the per-write clear transaction). `lockoutWrite` is reset at the start of every attempt (writable retries included). The failure-record path keeps returning the refusal; `Committing()` remains only if something else in that transaction needs it (to be confirmed in implementation; if not, drop it).
-6. **R1-18**: `cli/renew.go matchesRenewal` decodes `data` as `map[string]json.RawMessage`, then `credential` likewise, and compares exact `id` and `kind` strings.
-7. **R1-19**: `renewalReplyExposesSecret` adds the sha256 hex of `run.bearer` and `run.renewalBearer` to the secret list, uses `decoder.UseNumber()`, and checks `json.Number` tokens as text as well as strings (keys and values).
-8. **J-10**: `api/renew.go renewRead` returns an internal error when the gate lacks `RenewRead`; no fallback to `Renew`.
+3. **Known hashes** (post-plan B2, B4): `Issuer.Lookup` returns the existing wrapped refusal (`revokedRefusal`, exported sentinel renamed `ErrKnownCredential`; the 401 body and `WWW-Authenticate` stay byte-identical) for: any `credential_by_hash` hit that does not resolve to a usable credential (revoked; expired by `expires_at`; target missing, which includes the retired marker; malformed session subject; a credential hash presented on the registration route); and a registration-key record that exists and is revoked or past expiry. A hash with no index entry and no registration-key record (`findRegistrationKey` returns a zero record, `ID == ""`) is unknown and counts. A spent registration key stays `active` and authenticates as today (receipt replay).
+4. **Renewal** (`identity/renew.go`, B4): instead of deleting the previous `credential_by_hash` entry, overwrite its target with the fixed marker `c-retired` (fits the schema's `^c-` pattern; no schema change); add the new entry. The previous binary resolves `c-retired` to no credential and answers `unauthenticated`, so a binary rollback cannot reactivate a predecessor. `HashTaken` keeps reserving it. Prospective only. Required proofs (lead 17:19Z), one each: strict reopen, the store integrity check, slice-5 restore, compact, all with a dangling-target entry present; if any treats it as corrupt, stop and tell the lead before changing that check.
+5. **Durable clear** (B1, B3; FR-006): the clear is scheduled only after the effective kind check at `pipeline.go:209` passes (so a non-gone session on `session.join` clears nothing) and only when the class has stored failures (`HasAuthFailures`, read in the request transaction on every route).
+   - Writable routes: failures are recorded in the request transaction as today (serialized by the writer lock, `refusal.Committing()`), and the clear runs in the request transaction as today. If the request transaction then ends in a non-committing refusal, `snapshot` returns `storage.RollbackThen` whose fresh transaction (same writer lock, no gap) runs `beforeWrite`, sets now and the change, applies the conditional `ClearAuthFailures` and returns the refusal as committing. An existing handler `RollbackThen` keeps priority (its replacement already holds the clear because authorization ran in the request transaction only; the fallback path re-applies the clear explicitly). Plain errors clear nothing.
+   - Read routes (`CounterView`): unchanged deferred `lockoutWrite`, now also applied after an accepted-but-refused outcome; only the final attempt's accounting is kept. The pre-existing check-then-write window on reads is a documented known limit (lead 17:19Z).
+   - `Outside` calls: the boundary is the successful authorizing read; the clear is applied with the normal write hooks; `snapshot_test.go:72` (manifest includes the clear) stays green.
+6. **R1-18** (B6): `cli/renew.go matchesRenewal` decodes `data` and `credential` as `map[string]json.RawMessage` and compares the exact `id` (base) and `kind` (both) strings; a session reply stays bound by the bearer (no trusted session credential id; the contract wording is R1-26 in #34). Tests use ordered replies with the conflicting case variant after the canonical member, base `id` and session `kind`, accept and reject.
+7. **R1-19** (B7): `renewalReplyExposesSecret` builds the secret list from every nonempty bearer in the CLI's store (operator, base, sessions, pending) plus `run.bearer`/`run.renewalBearer`, their sha256 hex, the submitted hash and the retry key; it checks the raw reply bytes and every decoded token (strings, keys, and numbers via `UseNumber`). An exposing reply after transmission falls through to `outcome_unknown` with the attempt and pending bearer kept (today's path, `attempts.go:458-466`). Tests: one echo each, text and JSON modes.
+8. **J-10**: `api/renew.go renewRead` returns an internal error when the gate lacks `RenewRead`. Tests: a gate lacking `RenewRead` with `Renew` call count zero; read and long-poll fakes get an explicit `RenewRead`.
 
 ```mermaid
 sequenceDiagram
@@ -104,17 +107,17 @@ internal/contracttest/gates/testdata/frozen-vector-ids.txt
 
 | WP | Scope | Depends on | Lane |
 |---|---|---|---|
-| WP01 | Server lockout: class key, known-hash refusals, retired index on renewal, deferred persisted clear; Go tests in identity and api (including the restated classification test, the kind-accepted clear, multiple index entries through strict reopen) | none | a |
-| WP02 | Contract and vectors: surfaces paragraph, limits row, store row, known-limit sentence, freeze row, contract-tests rows, data-model row, frozen ids; vectors per FR-012 incl. the lead's shared-route vector; updated keys in `identity-lockout-expiry`, `st-lockout-record`, `snap-busy-lockout` checked; slice-5 restore vector with a renewed credential | WP01 | a |
-| WP03 | Renewal hardening: R1-18, R1-19 (cli tests), J-10 (api test) | none | b |
+| WP01 | Server lockout: class key, known-hash refusals, retired marker on renewal, durable clear with the effective-kind rule and the RollbackThen replacement; Go tests in identity and api. Existing pins to restate: the all-route test, the bare-peer-key assertion (`api/lockout_test.go:97`), the classification test (`:125`, expectation per FR-006), the expired-count test (`identity/lockout_test.go:192`), the one-index renewal assertion (`identity/renew_test.go:169`). New: opacity byte comparison per unusable state; previous-lookup-rule test against a post-renewal store; dangling-target proofs for strict reopen and the integrity check; join-state test with a pre-seeded counter (`pipeline_test.go:309`). | none | a |
+| WP02 | Contract and vectors: slice-1 surfaces paragraph (per class, known hashes, durable clear, both known limits), the expired-counts sentence, limits row, store row, renewal sentence; slice-5 runbook line on revoked agents; freeze row; contract-tests rows; data-model row; new ids pinned in `frozen-vector-ids.txt` first. Vectors per FR-012, including the restore vector (real renewal before snapshot) and the dangling-target proofs for restore and compact; both `identity-lockout-expiry` peer constants updated. | WP01 | a |
+| WP03 | Renewal hardening: R1-18, R1-19 (cli tests), J-10 (api test, fakes updated) | none | b |
 
-Per-WP gate: `go test ./...`, vet 3 OS, gofmt, hygiene, size gate; WP02 also both offline validations and both managed vectorgates with zero gaps. Codex (gpt-6.2-sol, medium) implements; review by Claude (different model) per WP; Codex astra reviews post-merge.
+Per-WP gate: `go test ./...`, vet 3 OS, gofmt, hygiene, size gate; WP02 also both offline validations and both managed vectorgates with zero gaps after the ids are pinned. Codex (gpt-6.2-sol, medium) implements; a different model reviews each WP; Codex astra reviews post-merge.
 
 ## Size budget
 
 | Component | Now | Gate | Expected delta |
 |---|---|---|---|
-| api | 1,644 | 1,650 | about 0 to +4 (key call +1, condition +1, removal of the immediate-write branch and of the writable-only HasAuthFailures guard −4, J-10 −1); report if over |
+| api | 1,644 | 1,650 | about +4 to +8 (key call +1, RollbackThen replacement +5, kind-gated scheduling +1, J-10 −1); measured after WP01+WP03; any overage reported to the lead with the number |
 | identity | 920 | 1,700 | +25 |
 | cli | 3,944 | 4,000 | +10 |
 | contract | 1,099 | 1,100 | 0 |
@@ -161,3 +164,19 @@ Per-WP gate: `go test ./...`, vet 3 OS, gofmt, hygiene, size gate; WP02 also bot
 - api has 6 lines of room; if the net exceeds it, the number goes to the lead (NFR-004).
 - Vectors that pinned the old lockout key (`identity-lockout-expiry`, `st-lockout-record`) change their key constants: recorded in the freeze row as expectation changes, ids unchanged.
 - Worker B's R2-4 PR touches the same three slice-1 docs; second to merge resolves.
+
+## Post-plan review disposition
+
+### Round 1 (Codex gpt-6.2-astra, max effort, read-only, 2026-11-30): NOT READY, 8 blockers
+Report: `~/agent-bus-work/da71c6be/p1fix/32-postplan-codex.md` (worker notes, not in repo). Dispositions sent to the lead and approved 17:19Z:
+- B1 deferred writes race: fixed (writable routes keep in-transaction accounting; the durable clear uses a RollbackThen replacement). The pre-existing read-route window is a documented known limit (lead: don't serialize GETs; note in #32, one line in surfaces.md).
+- B2 registration miss vs spent key: fixed (known = record exists and is revoked or expired); spent-key clear documented.
+- B3 `session.join` effective kind: fixed (clear scheduled after the effective kind check).
+- B4 binary rollback reactivation: fixed with the `c-retired` marker (lead approved); dangling-target proofs per path required.
+- B5 budget wording: NFR-001 and SC-003 restated.
+- B6 R1-18 session id: exact-key tests; session binding stays the bearer; contract wording left to #34 (R1-26).
+- B7 R1-19 scope and outcome: broadened scan; outcome stays `outcome_unknown` (spec corrected).
+- B8 vector non-vacuity: all observations adopted in FR-003..FR-006, FR-012.
+- Notes: all adopted.
+
+### Round 2: the last round (lead); non-blocker classes become notes.
