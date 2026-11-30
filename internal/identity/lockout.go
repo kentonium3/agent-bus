@@ -4,9 +4,27 @@ import (
 	"errors"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
+
+// LockoutKey scopes a peer's authentication failures to the route's bearer class.
+func LockoutKey(peer string, bearers op.BearerKind) string {
+	if peer == "" {
+		return ""
+	}
+	class := "agent"
+	switch {
+	case bearers == op.Registration:
+		class = "registration"
+	case bearers == op.Operator:
+		class = "operator"
+	case bearers&op.Operator != 0 && bearers&(op.Base|op.Session) != 0:
+		class = "shared"
+	}
+	return bearerHash(peer + "/" + class)
+}
 
 const (
 	lockoutThreshold = 5
@@ -43,7 +61,7 @@ func (record lockoutRecord) remaining(now time.Time) (time.Duration, error) {
 	return until.Sub(now), nil
 }
 
-// CheckLockout runs before Issuer.Lookup and uses the peer key from the accepted connection.
+// CheckLockout runs before Issuer.Lookup and uses the key for the peer and route class.
 // After lookup, record countable failures and clear failures on successful authentication.
 func (s *Service) CheckLockout(tx *storage.Tx, peer string) error {
 	record, err := loadLockout(s.owned.In(tx), peer)
@@ -65,7 +83,7 @@ func (s *Service) HasAuthFailures(tx *storage.Tx, peer string) (bool, error) {
 	return record.Failures != 0, err
 }
 
-// RecordAuthFailure counts unauthenticated outcomes except revoked credentials.
+// RecordAuthFailure counts unauthenticated outcomes for unknown presentations.
 // The caller must commit the counter even when returning a refusal.
 func (s *Service) RecordAuthFailure(tx *storage.Tx, peer string) error {
 	bucket := s.owned.In(tx)

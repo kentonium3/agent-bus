@@ -47,17 +47,40 @@ func (h *handler) snapshot(ctx context.Context, operation op.Op, input requestIn
 	if !writable {
 		run = status.CounterView(h.store)
 	}
-	err := run(func(tx *storage.Tx) error {
-		var afterRead *func(*storage.Tx) error
+	err := run(func(tx *storage.Tx) (err error) {
+		lockoutWrite = nil
 		if writable {
 			if err := h.app.beforeWrite(tx); err != nil {
 				return err
 			}
-		} else {
-			// CounterView can retry the read. Keep only the final attempt's write.
-			lockoutWrite = nil
-			afterRead = &lockoutWrite
 		}
+		defer func() {
+			refusal, refused := errors.AsType[*contract.Refusal](err)
+			if !writable {
+				// A stale read returns a plain error, even when CounterView ends with busy.
+				if err != nil && !refused {
+					lockoutWrite = nil
+				}
+				return
+			}
+			fallback, replace := err.(storage.RollbackThen)
+			if !replace && lockoutWrite != nil && refused && !refusal.Commit {
+				fallback = func(*storage.Tx) error { return refusal.Committing() }
+			}
+			if fallback != nil {
+				err = storage.RollbackThen(func(fresh *storage.Tx) error {
+					if err := h.app.beforeWrite(fresh); err != nil {
+						return err
+					}
+					if lockoutWrite != nil {
+						if err := lockoutWrite(fresh); err != nil {
+							return err
+						}
+					}
+					return fallback(fresh)
+				})
+			}
+		}()
 		tx.SetNow(h.clock.Now())
 		if err := ctx.Err(); err != nil {
 			return err
@@ -65,7 +88,7 @@ func (h *handler) snapshot(ctx context.Context, operation op.Op, input requestIn
 		started := time.Now()
 		call := &op.Call{Tx: tx, Now: tx.Now(), Body: input.body}
 		if operation.Bearers != 0 {
-			if err := h.authorize(operation, call, input, get && !scanning, afterRead); err != nil {
+			if err := h.authorize(operation, call, input, get && !scanning, writable, &lockoutWrite); err != nil {
 				return err
 			}
 		}
@@ -90,14 +113,6 @@ func (h *handler) snapshot(ctx context.Context, operation op.Op, input requestIn
 			wait = operation.Wait(call)
 		}
 		result, status, err := h.invoke(operation, call, input.retryKeys)
-		if fallback, ok := err.(storage.RollbackThen); ok {
-			return storage.RollbackThen(func(fresh *storage.Tx) error {
-				if err := h.app.beforeWrite(fresh); err != nil {
-					return err
-				}
-				return fallback(fresh)
-			})
-		}
 		if err != nil {
 			return err
 		}
@@ -117,8 +132,13 @@ func (h *handler) snapshot(ctx context.Context, operation op.Op, input requestIn
 		finish(result, status)
 		return nil
 	})
-	if refusal, _ := errors.AsType[*contract.Refusal](err); lockoutWrite != nil && (err == nil || refusal != nil && refusal.Commit) {
-		if writeErr := h.store.Update(lockoutWrite); writeErr != nil {
+	if !writable && lockoutWrite != nil {
+		if writeErr := h.store.Update(func(tx *storage.Tx) error {
+			if err := h.app.beforeWrite(tx); err != nil {
+				return err
+			}
+			return lockoutWrite(tx)
+		}); writeErr != nil {
 			return reply{}, writeErr
 		}
 	}
@@ -140,22 +160,25 @@ var noRetry = op.Policy{Header: op.HeaderForbidden, Key: op.KeyNone, Renew: op.R
 
 var bearerSyntax = regexp.MustCompile(`^[A-Za-z0-9._~+/-]+=*$`)
 
-func (h *handler) authorize(operation op.Op, call *op.Call, input requestInput, renewRead bool, afterRead *func(*storage.Tx) error) error {
+func (h *handler) authorize(operation op.Op, call *op.Call, input requestInput, renewRead, writable bool, lockoutWrite *func(*storage.Tx) error) error {
 	service := h.app.Identity
+	key := identity.LockoutKey(input.peer, operation.Bearers)
 	updateLockout := func(update func(*storage.Tx, string) error) error {
-		if afterRead == nil {
-			return update(call.Tx, input.peer)
+		if writable {
+			if err := update(call.Tx, key); err != nil {
+				return err
+			}
 		}
 		change := call.Tx.CurrentChange()
-		*afterRead = func(tx *storage.Tx) error {
+		*lockoutWrite = func(tx *storage.Tx) error {
 			tx.SetNow(h.clock.Now())
 			tx.Change(change)
-			return update(tx, input.peer)
+			return update(tx, key)
 		}
 		return nil
 	}
 	if service != nil {
-		if err := service.CheckLockout(call.Tx, input.peer); err != nil {
+		if err := service.CheckLockout(call.Tx, key); err != nil {
 			return err
 		}
 	}
@@ -173,8 +196,14 @@ func (h *handler) authorize(operation op.Op, call *op.Call, input requestInput, 
 	}
 	if err != nil {
 		if refusal, ok := errors.AsType[*contract.Refusal](err); service != nil && ok &&
-			refusal.Code == contract.CodeUnauthenticated && !errors.Is(err, identity.ErrRevokedCredential) {
+			refusal.Code == contract.CodeUnauthenticated && !errors.Is(err, identity.ErrKnownCredential) {
 			call.Tx.Change(commandChange(operation.Name, op.Principal{}))
+			if writable {
+				if err := service.RecordAuthFailure(call.Tx, key); err != nil {
+					return err
+				}
+				return refusal.Committing()
+			}
 			if err := updateLockout(service.RecordAuthFailure); err != nil {
 				return err
 			}
@@ -184,19 +213,18 @@ func (h *handler) authorize(operation op.Op, call *op.Call, input requestInput, 
 	}
 	change := commandChange(operation.Name, p)
 	call.Tx.Change(change)
-	if service != nil {
-		hasFailures := true
-		if afterRead != nil {
-			hasFailures, err = service.HasAuthFailures(call.Tx, input.peer)
-			if err != nil {
-				return err
-			}
+	clearFailures := func() error {
+		if service == nil {
+			return nil
+		}
+		hasFailures, err := service.HasAuthFailures(call.Tx, key)
+		if err != nil {
+			return err
 		}
 		if hasFailures {
-			if err := updateLockout(service.ClearAuthFailures); err != nil {
-				return err
-			}
+			return updateLockout(service.ClearAuthFailures)
 		}
+		return nil
 	}
 	if p.Kind == op.Session && operation.Bearers&op.Session != 0 {
 		state, _, err := h.app.SessionGate.State(call.Tx, p.SessionID)
@@ -217,6 +245,11 @@ func (h *handler) authorize(operation op.Op, call *op.Call, input requestInput, 
 		}
 	}
 	call.Principal = p
+	if !join || p.Kind != op.Session {
+		if err := clearFailures(); err != nil {
+			return err
+		}
+	}
 	if p.Kind != op.Session {
 		return nil
 	}
@@ -226,10 +259,13 @@ func (h *handler) authorize(operation op.Op, call *op.Call, input requestInput, 
 		if refusal, ok := errors.AsType[*contract.Refusal](err); ok {
 			switch refusal.Code {
 			case contract.CodeSessionExpired:
-				return nil
+				return clearFailures()
 			case contract.CodeNotMember:
 				return forbidden("base").Committing()
 			}
+		}
+		if err == nil {
+			return clearFailures()
 		}
 		return err
 	}
