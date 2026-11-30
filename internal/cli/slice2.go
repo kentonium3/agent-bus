@@ -1,0 +1,14 @@
+package cli
+
+var slice2Commands = []command{
+	define("session.offer", post, sessionOrOperatorBearer, 200, true, "[conversation:C] selection:HANDLE project:P role:R", ""),
+	define("session.cancel", post, baseBearer, 200, true, "intent:J", ""),
+	define("governance.inspect", get, sessionOrOperatorBearer, 200, false, "[conversation:C] [project:P] [role:R] [scope:SCOPE]", ""),
+	define("governance.status", get, sessionOrOperatorBearer, 200, false, "[conversation:C] [project:P]", ""),
+}
+
+func init() {
+	for _, cmd := range slice2Commands {
+		resultShapes[cmd.operation] = resultDefs.forms(readResultSchema("cli", cmd.operation), false)
+	}
+}

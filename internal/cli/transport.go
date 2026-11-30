@@ -60,8 +60,10 @@ func dialTLS(ctx context.Context, destination target) (net.Conn, error) {
 	return secured, nil
 }
 
+var readDial = dialTLS
+
 func send(ctx context.Context, destination target, req request) transportReply {
-	return sendWithDial(ctx, destination, req, dialTLS)
+	return sendWithDial(ctx, destination, req, readDial)
 }
 
 func sendWithDial(ctx context.Context, destination target, req request, dial dialFunc) transportReply {

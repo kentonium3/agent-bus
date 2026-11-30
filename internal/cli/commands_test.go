@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -20,7 +21,7 @@ func TestCommandTable(t *testing.T) {
 		"governance.plan export-file",
 		"governance.publish export-file digest expected-revision",
 		"project.configure project create approve-intent",
-		"session.join conversation project role from-intent launch-id",
+		"session.join conversation project role from-intent launch-id workspace",
 		"governance.acknowledge conversation intent digest channel-nonce",
 		"session.refresh conversation presence",
 		"session.leave conversation",
@@ -39,6 +40,10 @@ func TestCommandTable(t *testing.T) {
 		"work.cancel conversation request force",
 		"work.read conversation view",
 		"project.roster conversation role machine provider capability",
+		"session.offer conversation selection project role",
+		"session.cancel intent",
+		"governance.inspect conversation project role scope",
+		"governance.status conversation project",
 	}
 	if len(rows) != len(commands) {
 		t.Fatalf("got %d commands, want %d", len(commands), len(rows))
@@ -62,8 +67,8 @@ func TestCommandTable(t *testing.T) {
 			t.Errorf("%s options = %v, want %v", c.operation, names, expect)
 		}
 	}
-	if len(resultShapes) != 28 {
-		t.Errorf("got %d result shape rows, want 28", len(resultShapes))
+	if len(resultShapes) != 32 {
+		t.Errorf("got %d result shape rows, want 32", len(resultShapes))
 	}
 }
 
@@ -86,5 +91,43 @@ func TestRequestMembers(t *testing.T) {
 	if req.Conversation != "c" || strings.Contains(string(req.Body), "conversation") ||
 		body.Body != "body" || body.Kind != "question" || body.Subject != "" || !slices.Equal(body.To, []string{"a", "b"}) {
 		t.Fatalf("unexpected mapped request: %s", req.Body)
+	}
+
+	for _, tc := range slice2Cases() {
+		t.Run(tc.operation, func(t *testing.T) {
+			inv, refusal := parseArgs(strings.Fields(tc.args))
+			if refusal != nil {
+				t.Fatal(refusal)
+			}
+			req, err := inv.request(nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if req.Operation != tc.operation || inv.method != tc.method ||
+				inv.route != tc.path || inv.bearer != tc.bearer || inv.keyed != (tc.method == post) {
+				t.Fatalf("unexpected command descriptor: %+v", inv.command)
+			}
+			query := make(url.Values)
+			for name, value := range req.Query {
+				query.Set(name, value)
+			}
+			if req.Conversation != tc.conversation || string(req.Body) != tc.body || query.Encode() != tc.query {
+				t.Fatalf("unexpected request: conversation %q, body %s, query %v", req.Conversation, req.Body, req.Query)
+			}
+		})
+	}
+
+	for _, tc := range []struct{ options, want string }{
+		{"", `{"conversation_ref":"c","schema_version":1}`},
+		{" --workspace clone_A-1", `{"conversation_ref":"c","schema_version":1,"workspace_ref":"clone_A-1"}`},
+	} {
+		inv, refusal := parseArgs(strings.Fields("session join --conversation c" + tc.options))
+		if refusal != nil {
+			t.Fatal(refusal)
+		}
+		req, err := inv.request(nil)
+		if err != nil || string(req.Body) != tc.want {
+			t.Fatalf("join body = %s, error = %v, want %s", req.Body, err, tc.want)
+		}
 	}
 }
