@@ -17,12 +17,12 @@
     {
       "criterion_id": "FR-002",
       "description": "Verify FR-002 is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "proof_type": "vector+go-test",
+      "evidence": "vectors join-workspace-reuse/-different/-omitted/-first-use-different/-first-use-omitted (passed, vg-final1+2); TestWorkspaceChoice, TestUseApprovedClone (lane-j 6d8d45f, code identical to cff3684; go test ./... green, 685 top-level PASS)",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:acceptance",
+      "verified_at": "2026-11-30T05:50:40.368161+00:00",
+      "notes": "join-workspace-reuse step 2 expects choosing_workspace with the three choices (map clone/operator, use approved clone, cancel); the step is skipped once mapped (step 4 goes straight to awaiting_acknowledgement)."
     },
     {
       "criterion_id": "FR-003",
