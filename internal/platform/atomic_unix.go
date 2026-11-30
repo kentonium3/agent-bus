@@ -42,3 +42,5 @@ func (d *PublicationDir) OpenOwnerFile(name string) (*os.File, error) {
 }
 
 func (d *PublicationDir) Sync() error { return d.handle.Sync() }
+
+func (d *PublicationDir) unpublish(name string) error { return d.Remove(name) }

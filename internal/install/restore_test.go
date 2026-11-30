@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -909,4 +910,136 @@ func TestRestoreResetPanicNotSwallowed(t *testing.T) {
 	}()
 	_, _ = handler(t.Context(), f.opts(expectedConfirmation(f, live)), nil)
 	t.Fatal("handler returned despite the reset panic")
+}
+
+func issuanceRestoreFixture(t *testing.T, state string) (restoreFixture, string) {
+	t.Helper()
+	f := newRestoreFixture(t)
+	attempts := filepath.Join(state, "agent-bus", "attempts")
+	maintenanceOK(t, platform.CreateOwnerOnlyDir(filepath.Dir(attempts)))
+	maintenanceOK(t, platform.CreateOwnerOnlyDir(attempts))
+	path := filepath.Join(attempts, "issuance.json")
+	raw := fmt.Appendf(nil, `{"attempt":"issuance","operation":"identity.issue","scope":{"origin":%q}}`, f.manifest.Origin)
+	maintenanceOK(t, platform.WriteAtomic(path, raw, 0600))
+	return f, path
+}
+
+func TestRestoreIssuanceCleanupPrecedesPublication(t *testing.T) {
+	state := t.TempDir()
+	t.Setenv("XDG_STATE_HOME", state)
+	f, path := issuanceRestoreFixture(t, state)
+	before := snapshot(t, f.live())
+	interruption := errors.New("interrupted after live replacement")
+	restoreCheckpoint = func(step int) error {
+		if step == 7 {
+			return interruption
+		}
+		return nil
+	}
+	t.Cleanup(func() { restoreCheckpoint = func(int) error { return nil } })
+	_, err := ControllerRestore(migrate.Families(), resetFixtureOperator)(t.Context(), f.opts(expectedConfirmation(f, before.data)), nil)
+	if !errors.Is(err, interruption) {
+		t.Fatal("restore did not reach the publication checkpoint")
+	}
+	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("issuance attempt survived a database publication interruption")
+	}
+}
+
+func TestRestoreIssuanceCleanupLocksAttempt(t *testing.T) {
+	state := t.TempDir()
+	t.Setenv("XDG_STATE_HOME", state)
+	f, path := issuanceRestoreFixture(t, state)
+	lock := filepath.Join(state, "agent-bus", "attempt-locks", "issuance.lock")
+	maintenanceOK(t, platform.CreateOwnerOnlyDir(filepath.Dir(lock)))
+
+	orig := removeIssuanceAttempt
+	removeIssuanceAttempt = func(dir *platform.PublicationDir, name string) error {
+		unlock, err := platform.LockWithin(lock, false, 0)
+		if err == nil {
+			maintenanceOK(t, unlock())
+			t.Error("the CLI could acquire the attempt lock while restore was removing the attempt")
+		} else if !errors.Is(err, platform.ErrLockTimeout) {
+			t.Fatal("could not test the attempt lock")
+		}
+		return orig(dir, name)
+	}
+	t.Cleanup(func() { removeIssuanceAttempt = orig })
+	before := snapshot(t, f.live())
+	_, err := ControllerRestore(migrate.Families(), resetFixtureOperator)(t.Context(), f.opts(expectedConfirmation(f, before.data)), nil)
+	maintenanceOK(t, err)
+	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("issuance attempt survived restore")
+	}
+}
+
+func TestRestoreIssuanceCleanupRemovalFailure(t *testing.T) {
+	state := t.TempDir()
+	t.Setenv("XDG_STATE_HOME", state)
+	f, _ := issuanceRestoreFixture(t, state)
+	before := snapshot(t, f.live())
+	bearer := filepath.Join(f.root, operatorBearer)
+	priorBearer := snapshot(t, bearer)
+	orig := removeIssuanceAttempt
+	removeIssuanceAttempt = func(*platform.PublicationDir, string) error { return os.ErrPermission }
+	t.Cleanup(func() { removeIssuanceAttempt = orig })
+	result, err := ControllerRestore(migrate.Families(), resetFixtureOperator)(t.Context(), f.opts(expectedConfirmation(f, before.data)), nil)
+	if err == nil || result.Code == contract.CodeOK {
+		t.Fatal("restore reported success despite failing to remove a matching issuance attempt")
+	}
+	requireUnchanged(t, f.live(), before)
+	requireUnchanged(t, bearer, priorBearer)
+}
+
+func TestRestoreIssuanceCleanupUsesCLIHome(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", t.TempDir())
+	t.Setenv("XDG_STATE_HOME", "")
+	state := filepath.Join(home, ".local", "state")
+	maintenanceOK(t, os.MkdirAll(state, 0700))
+	f, path := issuanceRestoreFixture(t, state)
+	before := snapshot(t, f.live())
+	_, err := ControllerRestore(migrate.Families(), resetFixtureOperator)(t.Context(), f.opts(expectedConfirmation(f, before.data)), nil)
+	maintenanceOK(t, err)
+	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("restore did not clean the CLI's HOME-based state directory")
+	}
+}
+
+func TestRestoreIssuanceCleanupRequiresResolvableState(t *testing.T) {
+	t.Setenv("HOME", "")
+	t.Setenv("USERPROFILE", "")
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_STATE_HOME", "")
+	f := newRestoreFixture(t)
+	before := snapshot(t, f.live())
+	result, err := ControllerRestore(migrate.Families(), resetFixtureOperator)(t.Context(), f.opts(expectedConfirmation(f, before.data)), nil)
+	if err == nil || result.Code == contract.CodeOK {
+		t.Fatal("restore reported success even though the CLI state directory could not be resolved")
+	}
+	requireUnchanged(t, f.live(), before)
+}
+
+func TestMaintenanceBackupMidCopyInterruption(t *testing.T) {
+	f := newRestoreFixture(t)
+	state, err := inspectMaintenanceDB(f.live(), migrate.Families(), false)
+	maintenanceOK(t, err)
+	orig := copyMaintenanceBytes
+	interruption := errors.New("interrupted during backup copy")
+	copyMaintenanceBytes = func(dst io.Writer, src io.Reader) (int64, error) {
+		n, err := io.CopyN(dst, src, 128)
+		maintenanceOK(t, err)
+		matches, err := filepath.Glob(filepath.Join(f.root, maintenanceDB+".replaced-*"))
+		maintenanceOK(t, err)
+		if len(matches) != 0 {
+			t.Error("a partial rollback backup is visible under its final name")
+		}
+		return n, interruption
+	}
+	t.Cleanup(func() { copyMaintenanceBytes = orig })
+	_, err = backupMaintenanceDB(f.root, state, time.Now())
+	if !errors.Is(err, interruption) {
+		t.Fatal("backup did not stop on the injected interruption")
+	}
 }

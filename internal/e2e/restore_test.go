@@ -297,7 +297,7 @@ type restoreResult struct {
 	Alerts           int
 }
 
-func (r *rehearsal) activate(t *testing.T, snap rehearsalSnapshot, digest string) restoreResult {
+func (r *rehearsal) activate(t *testing.T, snap rehearsalSnapshot, digest string, wantWork, wantAlerts int) restoreResult {
 	t.Helper()
 	old := readRehearsalFile(t, r.bearer)
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
@@ -319,17 +319,18 @@ func (r *rehearsal) activate(t *testing.T, snap rehearsalSnapshot, digest string
 		t.Fatal("restore failed to rotate the operator secret or exposed it in command output")
 	}
 	if result.Snapshot != snap.Snapshot || result.BearerFile != "operator.bearer" ||
-		result.Credentials == 0 || result.Keys == 0 || result.Sessions != 2 || result.Work != 1 || result.Alerts != 1 {
-		t.Fatal("restore reported an incomplete identity reset")
+		result.Credentials == 0 || result.Keys == 0 || result.Sessions != 2 ||
+		result.Work != wantWork || result.Alerts != wantAlerts {
+		t.Fatalf("restore reported an incomplete identity reset %+v", result)
 	}
 	requireRehearsalOwnerFile(t, r.backupPath(t, result.Backup))
 	return result
 }
 
-func (r *rehearsal) restore(t *testing.T, snap rehearsalSnapshot) {
+func (r *rehearsal) restore(t *testing.T, snap rehearsalSnapshot, wantWork, wantAlerts int) {
 	t.Helper()
 	stopRehearsal(t, r.server)
-	r.activate(t, snap, r.confirmation(t, snap))
+	r.activate(t, snap, r.confirmation(t, snap), wantWork, wantAlerts)
 	r.restart(t)
 }
 
@@ -474,7 +475,7 @@ func rehearsalUntouched(t *testing.T, r *rehearsal, work rehearsalAssignment) {
 	if before.Consumption != "pending" {
 		t.Fatal("assignment was not untouched at the snapshot")
 	}
-	r.restore(t, r.snapshot(t))
+	r.restore(t, r.snapshot(t), 1, 1)
 	r.rejoin(t)
 	after := r.delivery(t, work)
 	if after.EffectKey != before.EffectKey || after.Consumption != "stalled" {
@@ -543,7 +544,7 @@ func rehearsalCounting(t *testing.T, r *rehearsal, work rehearsalAssignment) {
 	apply(delivery.EffectKey)
 	runOK(t, r.worker.actor, "finish snapshotted work", "work", "finish", "--conversation", r.worker.ref,
 		"--request", work.Message.ID, "--outcome", "completed", "--body-file", writeFile(t, "result.txt", []byte(noteBody)))
-	r.restore(t, snap)
+	r.restore(t, snap, 1, 1)
 	r.rejoin(t)
 	stalled := r.delivery(t, work)
 	if stalled.Consumption != "stalled" || stalled.EffectKey != delivery.EffectKey || effects[stalled.EffectKey] != 1 {
@@ -561,7 +562,7 @@ func rehearsalRevocation(t *testing.T, r *rehearsal, _ rehearsalAssignment) {
 	snap := r.snapshot(t)
 	worker := r.worker.credentials(t)
 	runOK(t, r.operator, "revoke worker after snapshot", "identity", "revoke", "--agent", worker.Base.Agent)
-	r.restore(t, snap)
+	r.restore(t, snap, 1, 1)
 	code := contract.CodeUnauthenticated
 	r.worker.run(t, "reject revoked worker", contract.ExitCode(code), code,
 		"message", "read", "--conversation", r.worker.ref)
@@ -573,7 +574,7 @@ func rehearsalRevocation(t *testing.T, r *rehearsal, _ rehearsalAssignment) {
 }
 
 func rehearsalOperator(t *testing.T, r *rehearsal, _ rehearsalAssignment) {
-	r.restore(t, r.snapshot(t))
+	r.restore(t, r.snapshot(t), 1, 1)
 	code := contract.CodeUnauthenticated
 	r.operator.run(t, "reject old operator", contract.ExitCode(code), code, "controller", "status")
 	r.reprovision(t)
@@ -637,7 +638,7 @@ func rehearsalReplay(t *testing.T, r *rehearsal, _ rehearsalAssignment) {
 	ref := r.interruptedAssignment(t)
 	oldPath := attemptPath(r.lead.actor, ref)
 	attempt := readRehearsalFile(t, oldPath)
-	r.restore(t, r.snapshot(t))
+	r.restore(t, r.snapshot(t), 1, 1)
 	r.rejoin(t)
 	path := attemptPath(r.lead.actor, ref)
 	if err := platform.WriteAtomic(path, attempt, 0600); err != nil {
@@ -698,7 +699,7 @@ func rehearsalRerun(t *testing.T, r *rehearsal, _ rehearsalAssignment) {
 	stopRehearsal(t, r.server)
 	before := r.storeHash(t)
 	firstDigest := r.confirmation(t, snap)
-	first := r.activate(t, snap, firstDigest)
+	first := r.activate(t, snap, firstDigest, 1, 1)
 	afterFirst := r.storeHash(t)
 	// The binary exposes no interruption hook. Treat the first publication
 	// as completed and retry with its now-stale confirmation.
@@ -706,7 +707,7 @@ func rehearsalRerun(t *testing.T, r *rehearsal, _ rehearsalAssignment) {
 	if secondDigest == firstDigest {
 		t.Fatal("retry did not require confirmation for the newly published store")
 	}
-	second := r.activate(t, snap, secondDigest)
+	second := r.activate(t, snap, secondDigest, 1, 1)
 	backups, err := filepath.Glob(filepath.Join(r.root, "store.db.replaced-*"))
 	if err != nil || len(backups) != 2 || first.Backup == second.Backup ||
 		sha256.Sum256(readRehearsalFile(t, r.backupPath(t, first.Backup))) != before ||
@@ -719,4 +720,111 @@ func rehearsalRerun(t *testing.T, r *rehearsal, _ rehearsalAssignment) {
 	}
 	r.restart(t)
 	r.rejoin(t)
+}
+
+func TestRestoreRejectsPendingBearerFromLostAcknowledgement(t *testing.T) {
+	bin, moduleRoot := buildBinarySuffixed(t)
+	r := setupRehearsal(t, bin, moduleRoot, 2, 2)
+	snap := r.snapshot(t)
+	s := rehearsalSession{actor: actor{bin, t.TempDir()}, ref: newRef(t)}
+	r.install(t, s.actor, "example-returning", r.listen, "")
+	runOK(t, s.actor, "register returning worker", registrationArgs(r.issue(t, 1))...)
+	joinArgs := []string{"session", "join", "--project", project, "--role", "worker", "--conversation", s.ref}
+	var joined struct{ Intent struct{ ID string } }
+	decodeData(t, runOK(t, s.actor, "join after snapshot", joinArgs...), &joined)
+
+	var saved struct {
+		Pending []struct{ Kind, Bearer string }
+	}
+	path := filepath.Join(s.home, "config", "agent-bus", "bearers.json")
+	if json.Unmarshal(readRehearsalFile(t, path), &saved) != nil || len(saved.Pending) != 1 ||
+		saved.Pending[0].Kind != "session" || saved.Pending[0].Bearer == "" {
+		t.Fatal("CLI failed to retain the session candidate")
+	}
+	client := r.httpClient(t)
+	ack := []string{"governance", "acknowledge", "--conversation", s.ref, "--intent", joined.Intent.ID, "--digest", r.roleDigests["worker"]}
+	r.dropAcknowledgementReply(t, s, client, ack)
+
+	r.restore(t, snap, 0, 0)
+	r.reprovision(t)
+	r.install(t, s.actor, "example-returning", r.listen, "")
+	runOK(t, s.actor, "re-register returning worker in the same home", registrationArgs(r.issue(t, 1))...)
+
+	// Send the retained digest with the replacement base, proving that the
+	// server enforces the reset even if the client still offers that candidate.
+	body := marshal(t, map[string]any{
+		"schema_version": 1, "conversation_ref": s.ref, "project": project, "role": "worker",
+		"bearer_sha256": fmt.Sprintf("%x", sha256.Sum256([]byte(saved.Pending[0].Bearer))),
+	})
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "https://"+r.listen+"/v1/session/join", bytes.NewReader(body))
+	if err != nil {
+		t.Fatal("could not construct the retained-candidate request")
+	}
+	req.Host = strings.TrimPrefix(origin, "https://")
+	req.Header.Set("Authorization", "Bearer "+s.credentials(t).Base.Bearer)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Idempotency-Key", newRef(t))
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatal("retained-candidate request failed")
+	}
+	var reply envelope
+	err = json.NewDecoder(resp.Body).Decode(&reply)
+	resp.Body.Close()
+	if err != nil || resp.StatusCode != http.StatusConflict || reply.Code != contract.CodeStateConflict {
+		t.Fatalf("server did not reject the pre-reset candidate: HTTP %d, code %s", resp.StatusCode, reply.Code)
+	}
+
+	decodeData(t, runOK(t, s.actor, "join again with a fresh candidate", joinArgs...), &joined)
+	ack[5] = joined.Intent.ID
+	runOK(t, s.actor, "acknowledge the replacement session", ack...)
+	stopRehearsal(t, r.server)
+}
+
+// Forward the actual CLI request and let the real server commit before
+// closing the CLI connection without sending a reply.
+func (r *rehearsal) dropAcknowledgementReply(t *testing.T, s rehearsalSession, client *http.Client, args []string) {
+	t.Helper()
+	pair, err := tls.LoadX509KeyPair(filepath.Join(r.root, "tls-server.crt"), filepath.Join(r.root, "tls-server.private"))
+	if err != nil {
+		t.Fatal("could not load TLS for the interrupted acknowledgement")
+	}
+	listener, err := tls.Listen("tcp", freeLoopbackAddress(t), &tls.Config{
+		Certificates: []tls.Certificate{pair}, MinVersion: tls.VersionTLS12,
+	})
+	if err != nil {
+		t.Fatal("could not start the loopback acknowledgement endpoint")
+	}
+	defer listener.Close()
+	committed := make(chan bool, 1)
+	go func() {
+		conn, err := listener.Accept()
+		if err != nil {
+			committed <- false
+			return
+		}
+		defer conn.Close()
+		_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
+		req, err := http.ReadRequest(bufio.NewReader(conn))
+		if err != nil {
+			committed <- false
+			return
+		}
+		req.RequestURI = ""
+		req.URL.Scheme, req.URL.Host = "https", r.listen
+		resp, err := client.Do(req)
+		if err != nil {
+			committed <- false
+			return
+		}
+		_, err = io.Copy(io.Discard, resp.Body)
+		resp.Body.Close()
+		committed <- err == nil && resp.StatusCode == http.StatusOK
+	}()
+	r.install(t, s.actor, "example-returning", listener.Addr().String(), "")
+	code := contract.CodeOutcomeUnknown
+	s.run(t, "lose committed acknowledgement reply", contract.ExitCode(code), code, args...)
+	if !<-committed {
+		t.Fatal("controller did not commit the interrupted acknowledgement")
+	}
 }

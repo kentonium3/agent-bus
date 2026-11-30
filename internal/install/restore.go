@@ -5,11 +5,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -25,6 +23,7 @@ import (
 type ResetInput = struct {
 	Origin, Hat string
 	Clock       platform.Clock
+	Previous    *storage.Store
 }
 
 type ResetResult = struct {
@@ -40,6 +39,7 @@ const (
 )
 
 var restoreCheckpoint = func(step int) error { return nil }
+var copyMaintenanceBytes = io.Copy
 
 var errLiveInspectionPanic = errors.New("live database inspection panicked")
 
@@ -156,8 +156,8 @@ func restore(root, name, confirm string, families []storage.Family, reset func(*
 		}
 		before = maintenanceState{hash: rawHash}
 	}
-	input, _ := json.Marshal([2]string{hash, before.hash})
-	expected := fmt.Sprintf("%x", sha256.Sum256(input))
+	confirmation, _ := json.Marshal([2]string{hash, before.hash})
+	expected := fmt.Sprintf("%x", sha256.Sum256(confirmation))
 	if confirm != expected {
 		return contract.Result{}, contract.Refuse(contract.CodeConfirmationRequired).
 			WithData(map[string]string{"expected_digest": expected})
@@ -170,7 +170,19 @@ func restore(root, name, confirm string, families []storage.Family, reset func(*
 		return contract.Result{}, err
 	}
 
-	resetResult, resetErr := reset(st, ResetInput{Origin: ep.Origin, Hat: ep.Hat, Clock: clock})
+	input := ResetInput{Origin: ep.Origin, Hat: ep.Hat, Clock: clock}
+	if before.readable {
+		previous, hash, err := openMaintenanceDB(filepath.Join(root, backup), families, storage.Options{ReadOnly: true})
+		if err != nil || hash != before.hash {
+			if previous != nil {
+				_ = previous.Close()
+			}
+			return contract.Result{}, contract.Refuse(contract.CodeInternalError)
+		}
+		defer previous.Close()
+		input.Previous = previous
+	}
+	resetResult, resetErr := reset(st, input)
 	closeErr := st.Close()
 	st = nil
 	if resetErr != nil || closeErr != nil || resetResult.OperatorSecret == "" {
@@ -191,74 +203,18 @@ func restore(root, name, confirm string, families []storage.Family, reset func(*
 	if err := restoreCheckpoint(5); err != nil {
 		return contract.Result{}, err
 	}
+	if err := discardIssuanceAttempts(ep.Origin); err != nil {
+		return contract.Result{}, err
+	}
 	if err := publishRestore(live, candidate, resetHash, next, resetResult.OperatorSecret); err != nil {
 		return contract.Result{}, err
 	}
-	discardIssuanceAttempts(ep.Origin)
 	return contract.Result{Code: contract.CodeOK, Data: map[string]any{
 		"root": platform.ToContractPath(root), "snapshot": name, "backup": backup,
 		"credentials_revoked": resetResult.Credentials, "registration_keys_revoked": resetResult.RegistrationKeys,
 		"sessions_retired": resetResult.Sessions, "work_stalled": resetResult.StalledWork,
 		"alerts": resetResult.Alerts, "operator_bearer_file": operatorBearer,
 	}}, nil
-}
-
-var issuanceAttemptRef = pattern(`^[a-z0-9]{6,16}$`).Pattern
-
-// CLI attempts are stored per user. Match the endpoint origin recorded by the
-// CLI so restoring one bus leaves other buses' attempts alone.
-func discardIssuanceAttempts(origin string) {
-	state := os.Getenv("XDG_STATE_HOME")
-	if state == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return
-		}
-		state = filepath.Join(home, ".local", "state")
-	}
-	state = filepath.Join(state, "agent-bus")
-	if platform.CheckOwnerOnly(state) != nil {
-		return
-	}
-	path := filepath.Join(state, "attempts")
-	if _, err := os.Lstat(path); err != nil {
-		return
-	}
-	dir, err := platform.OpenPublicationDir(path)
-	if err != nil {
-		return
-	}
-	defer dir.Close()
-	entries, err := fs.ReadDir(dir.FS(), ".")
-	if err != nil {
-		return
-	}
-	for _, entry := range entries {
-		name := entry.Name()
-		ref, ok := strings.CutSuffix(name, ".json")
-		if !ok || !issuanceAttemptRef.MatchString(ref) || !entry.Type().IsRegular() {
-			continue
-		}
-		file, err := dir.OpenOwnerFile(name)
-		if err != nil {
-			continue
-		}
-		raw, err := io.ReadAll(file)
-		file.Close()
-		var attempt struct {
-			Ref       string `json:"attempt"`
-			Operation string `json:"operation"`
-			Scope     struct {
-				Origin string `json:"origin"`
-			} `json:"scope"`
-		}
-		// Cleanup is best effort once both live files have been published.
-		if err == nil && jsonv2.Unmarshal(raw, &attempt) == nil && attempt.Ref == ref &&
-			attempt.Operation == "identity.issue" && attempt.Scope.Origin == origin {
-			_ = dir.Remove(attempt.Ref + ".json")
-		}
-	}
-	_ = dir.Sync()
 }
 
 func verifySnapshot(st *storage.Store, m migrate.Manifest) error {
@@ -379,6 +335,7 @@ type maintenanceState struct {
 	generation uint64
 	hash       string
 	digest     string
+	readable   bool
 }
 
 func inspectLiveMaintenanceDB(path string, families []storage.Family) (state maintenanceState, err error) {
@@ -419,6 +376,7 @@ func inspectLiveMaintenanceDB(path string, families []storage.Family) (state mai
 	}
 	state.hash = hash
 	err = state.read(st, false)
+	state.readable = err == nil
 	return state, err
 }
 
@@ -490,19 +448,23 @@ func backupMaintenanceDB(root string, live maintenanceState, stamp time.Time) (s
 	for ; ; stamp = stamp.Add(time.Millisecond) {
 		name := fmt.Sprintf("%s.replaced-%d-%s", maintenanceDB, live.generation,
 			strings.ReplaceAll(contract.FormatTime(stamp), ":", "-"))
-		path := filepath.Join(root, name)
-		hash, err := copyMaintenanceFile(source, path)
+		err := dir.Publish(func(dst io.Writer) error {
+			if _, err := source.Seek(0, io.SeekStart); err != nil {
+				return err
+			}
+			hash := sha256.New()
+			if _, err := copyMaintenanceBytes(io.MultiWriter(dst, hash), source); err != nil {
+				return err
+			}
+			if hex.EncodeToString(hash.Sum(nil)) != live.hash {
+				return contract.Refuse(contract.CodeInternalError)
+			}
+			return nil
+		}, func() (string, error) { return name, nil })
 		if errors.Is(err, os.ErrExist) {
 			continue
 		}
-		if err != nil {
-			return "", err
-		}
-		if hash != live.hash {
-			os.Remove(path)
-			return "", contract.Refuse(contract.CodeInternalError)
-		}
-		return name, dir.Sync()
+		return name, err
 	}
 }
 

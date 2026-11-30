@@ -2,6 +2,7 @@ package membership
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -65,17 +66,26 @@ func (s *Service) saveIntent(tx *storage.Tx, r *intentRecord) error {
 
 func (s *Service) conversationIntents(tx *storage.Tx, agent, conversation string) ([]intentRecord, error) {
 	var intents []intentRecord
-	err := s.owned.In(tx).Scan("join_intents", nil, func(_ []any, raw []byte) error {
-		var r intentRecord
-		if err := json.Unmarshal(raw, &r); err != nil {
-			return err
-		}
+	err := scanIntents(s.owned.In(tx), func(r intentRecord) error {
 		if r.inConversation(agent, conversation) {
 			intents = append(intents, r)
 		}
 		return nil
 	})
 	return intents, err
+}
+
+func scanIntents(bucket *storage.Bucket, visit func(intentRecord) error) error {
+	return bucket.Scan("join_intents", nil, func(key []any, raw []byte) error {
+		var r intentRecord
+		if err := json.Unmarshal(raw, &r); err != nil {
+			return err
+		}
+		if key[0] != r.ID {
+			return errors.New("join intent key does not match record ID")
+		}
+		return visit(r)
+	})
 }
 
 func newestIntent(intents []intentRecord) intentRecord {

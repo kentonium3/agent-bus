@@ -1,6 +1,7 @@
 package membership
 
 import (
+	"errors"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/storage"
@@ -21,4 +22,50 @@ func (s *Service) RetireAll(tx *storage.Tx, now time.Time) (int, error) {
 		}
 	}
 	return len(records), nil
+}
+
+// CancelRestoreIntents invalidates candidates stored in the snapshot and
+// carries cancellation records for intents created after that snapshot.
+func (s *Service) CancelRestoreIntents(tx *storage.Tx, previous *storage.Store) error {
+	defer ruleChange(tx, ruleRestore)()
+	var snapshot []intentRecord
+	if err := scanIntents(s.owned.In(tx), func(r intentRecord) error {
+		if r.State != intentJoined {
+			snapshot = append(snapshot, r)
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	for _, r := range snapshot {
+		if r.pending() {
+			if err := s.closeIntent(tx, &r, "cancelled"); err != nil {
+				return err
+			}
+		} else if r.LastChange.Name != ruleRestore {
+			r.State = "cancelled"
+			if err := s.saveIntent(tx, &r); err != nil {
+				return err
+			}
+		}
+	}
+	if previous == nil {
+		return nil
+	}
+	return previous.View(func(prior *storage.Tx) error {
+		return scanIntents(previous.Owner("membership").In(prior), func(r intentRecord) error {
+			saved, exists, err := s.loadIntent(tx, r.ID)
+			if err != nil {
+				return err
+			}
+			if exists {
+				if saved.BearerSHA256 != r.BearerSHA256 {
+					return errors.New("restore join intent bearer changed")
+				}
+				return nil
+			}
+			r.State, r.Session, r.Approval = "cancelled", nil, nil
+			return s.saveIntent(tx, &r)
+		})
+	})
 }
