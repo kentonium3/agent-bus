@@ -178,7 +178,7 @@ func TestManagedRun(t *testing.T) {
 		Preset: map[string]match.Value{"marker": {V: marker}},
 	})
 	assertResults(t, report, map[string]string{"managed-probe": "passed", "right-exit": "passed", "wrong-exit": "failed"})
-	if report.Results[2].Reason != "/vectors/2/steps/0: CLI exit code differs" {
+	if report.Results[2].Reason != "/vectors/2/steps/0: CLI exit code differs (expected 3, actual 2; code=<redacted>)" {
 		t.Errorf("wrong exit failed for an unexpected reason: %s", report.Results[2].Reason)
 	}
 	data, err := os.ReadFile(marker)

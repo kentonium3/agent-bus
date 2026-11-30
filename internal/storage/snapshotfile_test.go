@@ -50,8 +50,9 @@ func TestOpenPinned(t *testing.T) {
 		if digest, _ := digestAndGeneration(t, pinned); digest != wantDigest {
 			t.Errorf("pinned content digest = %s, want %s", digest, wantDigest)
 		}
-		if pinned.ReopenTime() <= 0 {
-			t.Errorf("pinned reopen time = %v, want positive", pinned.ReopenTime())
+		if !pinned.reopenRecorded || pinned.ReopenTime() < 0 {
+			t.Errorf("pinned reopen time = %v, recorded = %t; want a recorded, non-negative duration",
+				pinned.ReopenTime(), pinned.reopenRecorded)
 		}
 		if opened != nil {
 			offset, err := opened.Seek(0, io.SeekCurrent)

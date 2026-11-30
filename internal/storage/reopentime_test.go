@@ -2,6 +2,7 @@ package storage
 
 import (
 	"errors"
+	"runtime"
 	"testing"
 )
 
@@ -20,15 +21,15 @@ func TestReopenTime(t *testing.T) {
 	root := t.TempDir()
 	s, err := Create(root, exampleMeta(), nil, nil)
 	mustOK(t, err)
-	if s.ReopenTime() != 0 {
-		t.Errorf("Create reopen time = %v, want zero", s.ReopenTime())
+	if s.reopenRecorded || s.ReopenTime() != 0 {
+		t.Errorf("Create reopen time = %v, recorded = %t; want no reopen measurement", s.ReopenTime(), s.reopenRecorded)
 	}
 	mustOK(t, s.Close())
 
 	s, err = Open(root, nil, Options{})
 	mustOK(t, err)
-	if s.ReopenTime() <= 0 {
-		t.Errorf("Open reopen time = %v, want positive", s.ReopenTime())
+	if !s.reopenRecorded || s.ReopenTime() < 0 || (runtime.GOOS == "linux" && s.ReopenTime() == 0) {
+		t.Errorf("Open reopen time = %v, recorded = %t; want a recorded duration", s.ReopenTime(), s.reopenRecorded)
 	}
 	mustOK(t, setTestStoreFormat(s, CurrentFormat+1))
 	mustOK(t, s.Close())

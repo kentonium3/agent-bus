@@ -800,7 +800,11 @@ func runStubBearer(t *testing.T, mode, id, wantOutcome, wantReason, failedRead s
 			t.Errorf("%s control did not observe overlapping rejoins followed by fresh reads: %v", mode, err)
 		}
 	}
-	if outcome != wantOutcome || reason != wantReason {
+	matchesReason := reason == wantReason
+	if failedRead != "" {
+		matchesReason = strings.HasPrefix(reason, wantReason+" (expected 0, actual ")
+	}
+	if outcome != wantOutcome || !matchesReason {
 		t.Fatalf("%s graded %s (%s); want %s (%s)", id, outcome, reason, wantOutcome, wantReason)
 	}
 	if wantOutcome == "failed" {

@@ -104,11 +104,17 @@ func Open(root string, families []Family, opts Options) (*Store, error) {
 		s.Close()
 		return nil, err
 	}
-	s.reopenTime = time.Since(start)
+	s.recordReopen(start)
 	return s, nil
 }
 
-// ReopenTime reports the duration of the strict open, or zero for a created store.
+func (s *Store) recordReopen(start time.Time) {
+	s.reopenTime = time.Since(start)
+	s.reopenRecorded = true
+}
+
+// ReopenTime reports the measured duration of the strict open. A created store
+// reports zero, as can a reopen that completes within one clock tick.
 func (s *Store) ReopenTime() time.Duration { return s.reopenTime }
 
 func (s *Store) validate(ordered []Family, format int) error {

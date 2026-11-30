@@ -242,6 +242,9 @@ func runPopulationWrites(t *testing.T, parent context.Context, count int, write 
 }
 
 func TestOI56StrictReopen(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("OI-56 specifies the full-population reopen and status timing rehearsal on Linux CI")
+	}
 	bin, moduleRoot := buildBinarySuffixed(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Minute)
 	defer cancel()

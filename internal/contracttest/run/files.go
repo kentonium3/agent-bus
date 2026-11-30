@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contracttest/match"
+	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
 const (
@@ -301,16 +302,51 @@ func (x *executor) writeCLIState(raw []byte) error {
 	if err != nil {
 		return err
 	}
-	dir := filepath.Join(dirs.config, "agent-bus")
-	if x.workspaceMkdir(dir, 0700) != nil {
+	dir, err := x.workspacePath(filepath.Join(dirs.config, "agent-bus"))
+	if err != nil || x.makeCLIStateDir(dir) != nil {
 		return errors.New("cannot create CLI config directory")
 	}
 	for _, doc := range docs {
-		if x.workspaceWrite(filepath.Join(dir, doc.file), doc.data, 0600, true) != nil {
+		if x.publishCLIStateFile(filepath.Join(dir, doc.file), doc.data) != nil {
 			return errors.New("cannot write CLI state")
 		}
 	}
 	return nil
+}
+
+func (x *executor) makeCLIStateDir(dir string) error {
+	info, err := x.workspace.Lstat(dir)
+	if err == nil {
+		if !info.IsDir() {
+			return errors.New("expected a CLI config directory")
+		}
+		return nil
+	}
+	if !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	// Create with owner-only permissions in the workspace top level, then use
+	// a rooted rename to keep publication confined to the workspace.
+	name := ".cli-state-" + rand.Text()
+	if err := platform.CreateOwnerOnlyDir(filepath.Join(x.tmp, name)); err != nil {
+		return err
+	}
+	defer x.workspace.Remove(name)
+	return x.workspace.Rename(name, dir)
+}
+
+func (x *executor) publishCLIStateFile(path string, data []byte) error {
+	name := ".cli-state-" + rand.Text()
+	file, err := platform.CreateOwnerOnly(filepath.Join(x.tmp, name))
+	if err != nil {
+		return err
+	}
+	defer x.workspace.Remove(name)
+	_, err = file.Write(data)
+	if err := errors.Join(err, file.Close()); err != nil {
+		return err
+	}
+	return x.workspace.Rename(name, path)
 }
 
 func (x *executor) buildCLIState(args cliStateArgs) (map[string]any, map[string]any, error) {

@@ -2,8 +2,12 @@ package match
 
 import (
 	"bytes"
+	"encoding/json"
+	"fmt"
 	"strconv"
 	"time"
+
+	"github.com/kentonium3/agent-bus/internal/contract"
 )
 
 // CLIResult holds process status, output, elapsed time, and the runner's
@@ -39,7 +43,7 @@ func MatchCLI(exp Expectation, res CLIResult, env Env, opt Options) (Result, err
 		return Result{}, Mismatch{"/exit", "expected CLI exit code missing"}
 	}
 	if res.Exit != *exp.Exit {
-		return Result{}, Mismatch{"/exit", "CLI exit code differs"}
+		return Result{}, Mismatch{"/exit", cliExitMismatch(*exp.Exit, res.Exit, res.Stdout)}
 	}
 	if err := StderrNotContains(res.Stderr, exp.StderrNotContains); err != nil {
 		return Result{}, err
@@ -49,6 +53,37 @@ func MatchCLI(exp Expectation, res CLIResult, env Env, opt Options) (Result, err
 		return Result{}, Mismatch{"/stdout", "expected one JSON document followed by one newline"}
 	}
 	return MatchBody(exp, doc, env, opt)
+}
+
+func cliExitMismatch(expected, actual int, stdout []byte) string {
+	reason := fmt.Sprintf("CLI exit code differs (expected %d, actual %d", expected, actual)
+	var reply struct {
+		Code     contract.Code   `json:"code"`
+		NextStep json.RawMessage `json:"next_step"`
+	}
+	if json.Unmarshal(stdout, &reply) != nil || reply.Code == "" {
+		return reason + ")"
+	}
+	// Only emit values from the built-in catalogue. A target can put arbitrary
+	// data into any envelope field, including next_step.command.
+	text, known := contract.LookupNextStepText(reply.Code)
+	if known {
+		reason += "; code=" + string(reply.Code)
+	} else {
+		reason += "; code=<redacted>"
+	}
+	if len(reply.NextStep) != 0 {
+		var step struct{ Text string }
+		switch {
+		case bytes.Equal(reply.NextStep, []byte("null")):
+			reason += "; next_step=null"
+		case known && text != "" && json.Unmarshal(reply.NextStep, &step) == nil && step.Text == text:
+			reason += "; next_step=" + strconv.Quote(text)
+		default:
+			reason += "; next_step=<redacted>"
+		}
+	}
+	return reason + ")"
 }
 
 // StderrNotContains implements stderr_not_contains and stderr_assert.

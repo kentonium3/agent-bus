@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -32,6 +33,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/status"
 	"github.com/kentonium3/agent-bus/internal/storage"
 	"github.com/kentonium3/agent-bus/internal/storage/migrate"
+	"go.etcd.io/bbolt"
 )
 
 func maintenanceOK(t testing.TB, err error) {
@@ -918,10 +920,36 @@ func TestRestorePublishesStalledWorkAndPendingAlert(t *testing.T) {
 	}))
 }
 
-// inspectionPanics reports whether the unrecovered read-only inspection panics.
-func inspectionPanics(path string) (panicked bool) {
-	defer func() { panicked = recover() != nil }()
-	_, _ = inspectMaintenanceDB(path, migrate.Families(), false)
+const inspectionPanicExit = 42
+
+func TestRestoreInspectionPanicChild(t *testing.T) {
+	if len(os.Args) < 3 || os.Args[len(os.Args)-2] != "--" {
+		return
+	}
+	defer func() {
+		if recover() != nil {
+			os.Exit(inspectionPanicExit)
+		}
+	}()
+	_, _ = inspectMaintenanceDB(os.Args[len(os.Args)-1], migrate.Families(), false)
+}
+
+// A raw inspection that panics during OpenPinned cannot close the mapping.
+// Run it in a child so the probe releases its mapping before restore and cleanup.
+func inspectionPanics(t *testing.T, path string) bool {
+	t.Helper()
+	binary, err := os.Executable()
+	maintenanceOK(t, err)
+	cmd := exec.CommandContext(t.Context(), binary, "-test.run=^TestRestoreInspectionPanicChild$", "--", path)
+	err = cmd.Run()
+	if err == nil {
+		return false
+	}
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.ExitCode() == inspectionPanicExit {
+		return true
+	}
+	t.Fatalf("raw inspection child failed: %v", err)
 	return false
 }
 
@@ -932,18 +960,43 @@ func damageTreePage(t *testing.T, f restoreFixture) []byte {
 	t.Helper()
 	good, err := os.ReadFile(f.live())
 	maintenanceOK(t, err)
-	size := os.Getpagesize()
-	dir := filepath.Join(t.TempDir(), "probe")
-	maintenanceOK(t, os.Mkdir(dir, 0o700))
+	// bbolt writes native-endian structs. Its 16-byte page header starts with
+	// an 8-byte page ID then uint16 flags. Meta starts with magic, version,
+	// and page size (three uint32 fields). This copy starts with a valid meta.
+	const (
+		sizeOffset  = 16 + 8
+		flagsOffset = 8
+		branchPage  = 0x01
+		leafPage    = 0x02
+	)
+	if len(good) < sizeOffset+4 {
+		t.Fatal("bbolt fixture is missing its first meta page")
+	}
+	size := int(binary.NativeEndian.Uint32(good[sizeOffset : sizeOffset+4]))
+	if size < sizeOffset+4 || size > len(good)/3 {
+		t.Fatalf("invalid bbolt fixture page size: %d", size)
+	}
+	parent, err := filepath.EvalSymlinks(t.TempDir())
+	maintenanceOK(t, err)
+	dir := filepath.Join(parent, "probe")
+	maintenanceOK(t, platform.CreateOwnerOnlyDir(dir))
 	scratch := filepath.Join(dir, maintenanceDB)
-	// An unknown page type makes the storage library panic with a Go panic
-	// ("invalid page type") deterministically, unlike wild offsets, which can
-	// fault the process. Pages 0 and 1 are the meta pages, so the file still opens.
+	// Check that inspection can get past the path and permissions checks.
+	maintenanceOK(t, platform.WriteAtomic(scratch, good, 0600))
+	_, err = inspectMaintenanceDB(scratch, migrate.Families(), false)
+	maintenanceOK(t, err)
+	// bbolt rejects unknown tree page types with a Go panic. Preserve the first
+	// two meta pages and look only for plausible tree page headers.
 	for page := 2; (page+1)*size <= len(good); page++ {
+		offset := page * size
+		flags := binary.NativeEndian.Uint16(good[offset+flagsOffset:])
+		if binary.NativeEndian.Uint64(good[offset:]) != uint64(page) || (flags != branchPage && flags != leafPage) {
+			continue
+		}
 		damaged := bytes.Clone(good)
-		damaged[page*size+8], damaged[page*size+9] = 0xff, 0xff // page flags
-		maintenanceOK(t, os.WriteFile(scratch, damaged, 0o600))
-		if inspectionPanics(scratch) {
+		binary.NativeEndian.PutUint16(damaged[offset+flagsOffset:], 0xffff)
+		maintenanceOK(t, platform.WriteAtomic(scratch, damaged, 0600))
+		if inspectionPanics(t, scratch) {
 			return damaged
 		}
 	}
@@ -951,13 +1004,35 @@ func damageTreePage(t *testing.T, f restoreFixture) []byte {
 	return nil
 }
 
+func repackRestoreLive(t *testing.T, path string, pageSize int) {
+	t.Helper()
+	repacked := filepath.Join(t.TempDir(), "repacked.db")
+	src, err := bbolt.Open(path, 0600, &bbolt.Options{ReadOnly: true})
+	maintenanceOK(t, err)
+	dst, err := bbolt.Open(repacked, 0600, &bbolt.Options{PageSize: pageSize})
+	if err != nil {
+		t.Fatal(errors.Join(err, src.Close()))
+	}
+	maintenanceOK(t, errors.Join(bbolt.Compact(dst, src, 0), dst.Close(), src.Close()))
+	raw, err := os.ReadFile(repacked)
+	maintenanceOK(t, err)
+	maintenanceOK(t, platform.WriteAtomic(path, raw, 0600))
+}
+
 func TestRestoreLiveInspectionPanic(t *testing.T) {
 	f := newRestoreFixture(t)
+	// Exercise a store created with a different page size even on hosts that
+	// already default to 16 KiB.
+	pageSize := 16 * 1024
+	if pageSize == os.Getpagesize() {
+		pageSize *= 2
+	}
+	repackRestoreLive(t, f.live(), pageSize)
 	damaged := damageTreePage(t, f)
 	maintenanceOK(t, platform.WriteAtomic(f.live(), damaged, 0600))
 
 	t.Run("unrecovered inspection panics", func(t *testing.T) {
-		if !inspectionPanics(f.live()) {
+		if !inspectionPanics(t, f.live()) {
 			t.Fatal("fixture does not panic without the recover")
 		}
 	})

@@ -55,7 +55,8 @@ type Store struct {
 	writerMu sync.Mutex // keeps post-commit callbacks in writer order
 	clock    platform.Clock
 
-	reopenTime time.Duration
+	reopenTime     time.Duration
+	reopenRecorded bool
 }
 type Owned struct {
 	store *Store

@@ -44,7 +44,7 @@ func OpenPinned(path string, families []Family, opts Options) (*Store, string, e
 		s.Close()
 		return nil, "", err
 	}
-	s.reopenTime = time.Since(start)
+	s.recordReopen(start)
 	return s, hex.EncodeToString(hash.Sum(nil)), nil
 }
 
