@@ -39,8 +39,10 @@ func TestScopedJoinUsesPendingMenuReference(t *testing.T) {
 	for _, tc := range []struct {
 		name, recorded, presented, wantState, wantReference string
 		menuAnswer, otherBase                               bool
+		lateReference                                       string
 	}{
 		{name: "verbatim menu", recorded: "recorded", wantState: intentAck, wantReference: "recorded", menuAnswer: true},
+		{name: "verbatim menu after unscoped retry", lateReference: "recorded", wantState: intentAck, wantReference: "recorded", menuAnswer: true},
 		{name: "scope only", recorded: "recorded", wantState: intentAck, wantReference: "recorded"},
 		{name: "explicit override", recorded: "recorded", presented: "explicit", wantState: intentAck, wantReference: "explicit", menuAnswer: true},
 		{name: "no stored reference", wantState: intentWorkspace, menuAnswer: true},
@@ -55,6 +57,13 @@ func TestScopedJoinUsesPendingMenuReference(t *testing.T) {
 				menuBody["workspace_ref"] = tc.recorded
 			}
 			menu, _ := mustJoin(t, s, store, principal, 1, menuBody)
+			if tc.lateReference != "" {
+				menuBody["workspace_ref"] = tc.lateReference
+				reused, _ := mustJoin(t, s, store, principal, 2, menuBody)
+				if reused.Intent.ID != menu.Intent.ID || reused.Intent.State != intentAvailable {
+					t.Fatalf("unscoped retry did not reuse the available intent: %+v", reused.Intent)
+				}
+			}
 			body := joinRequest("worker")
 			delete(body, "workspace_ref")
 			if tc.presented != "" {
@@ -69,7 +78,7 @@ func TestScopedJoinUsesPendingMenuReference(t *testing.T) {
 			if tc.menuAnswer {
 				body["from_intent"] = menu.Intent.ID
 			}
-			scoped, _ := mustJoin(t, s, store, principal, 2, body)
+			scoped, _ := mustJoin(t, s, store, principal, 3, body)
 			if scoped.Intent.State != tc.wantState {
 				t.Fatalf("scoped join state = %s, want %s", scoped.Intent.State, tc.wantState)
 			}

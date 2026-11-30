@@ -140,6 +140,12 @@ func (s *Service) join(c *op.Call) (contract.Result, error) {
 				if r.Workspace != nil && r.Workspace.Reference != body.WorkspaceRef {
 					return contract.Result{}, choiceConflict(r)
 				}
+				if r.State == intentAvailable && r.Scope == nil && r.Workspace == nil {
+					r.Workspace = &intentWorkspaceRecord{Reference: body.WorkspaceRef}
+					if err := s.saveIntent(c.Tx, &r); err != nil {
+						return contract.Result{}, err
+					}
+				}
 			}
 			return s.pendingJoinResult(c, r)
 		}
