@@ -59,8 +59,6 @@ func define(operation, method string, bearer bearerKind, status int, keyed bool,
 			if operation == "session.join" {
 				o.member = "conversation_ref"
 			}
-		case "workspace":
-			o.member = "workspace_ref"
 		case "capability":
 			if operation == "identity.register" {
 				o.member = "capabilities_declared"
@@ -141,7 +139,7 @@ var commands = slices.Concat([]command{
 		joinBearer,
 		200,
 		true,
-		"conversation:C [project:P] [role:R] [from-intent:J] [launch-id:L] [workspace:REF]",
+		"conversation:C [project:P] [role:R] [from-intent:J] [launch-id:L] [workspace-ref:REF]",
 		"",
 	),
 	define(

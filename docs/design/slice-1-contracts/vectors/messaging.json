@@ -9453,6 +9453,101 @@
             "auth": {
               "bearer": "worker3.base_bearer"
             },
+            "idempotency_key": "example-workspace-first",
+            "body": {
+              "schema_version": 1,
+              "conversation_ref": "example-conv-worker3-first",
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "project": "example-project",
+              "role": "operator",
+              "workspace_ref": "example-workspace"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker3.session_bearer2"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000022",
+                  "state": "awaiting_acknowledgement",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "operator"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Acknowledge the presented instructions",
+                    "command": "agent-bus governance acknowledge --intent j-example --digest example",
+                    "approver": "agent"
+                  }
+                ],
+                "policy": {
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000010",
+                  "policy": {
+                    "schema_version": 1,
+                    "project": "example-project",
+                    "role": {
+                      "role": "operator",
+                      "limit": 1,
+                      "capacity": 0,
+                      "needs_approval": false,
+                      "instructions": "Example reviewer instructions.",
+                      "grants": []
+                    },
+                    "expiry": {
+                      "session_lease_seconds": 6,
+                      "heartbeat_seconds": 2,
+                      "retirement_seconds": 12,
+                      "observation_interval_seconds": 2,
+                      "handover_lease_seconds": 4,
+                      "join_intent_seconds": 120,
+                      "launch_join_seconds": 4,
+                      "stall_not_begun_seconds": 8
+                    }
+                  }
+                },
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "bind": {
+              "/data/intent/id": "worker3.first.intent"
+            },
+            "vars": {
+              "/data/policy/digest": "operator-role.digest.operator"
+            },
+            "templates": {
+              "/data/choices/0/command": "agent-bus governance acknowledge --conversation example-conv-worker3-first --intent {worker3.first.intent} --digest {operator-role.digest.operator}"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker3",
+            "method": "POST",
+            "path": "/v1/session/join",
+            "auth": {
+              "bearer": "worker3.base_bearer"
+            },
             "idempotency_key": "example-operator-role-workspace",
             "body": {
               "schema_version": 1,
@@ -9460,7 +9555,7 @@
               "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
               "project": "example-project",
               "role": "operator",
-              "workspace_ref": "example-workspace"
+              "workspace_ref": "example-workspace-other"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.join.request:1",

@@ -322,13 +322,13 @@
                   {
                     "number": 1,
                     "label": "Accept the offer",
-                    "command": "agent-bus session join --conversation example-conv-worker3 --from-intent j-example0000000000000000022 --choice accept_offer",
+                    "command": "agent-bus session join --conversation example-conv-worker33 --from-intent j-example0000000000000000022 --choice accept_offer",
                     "approver": "agent"
                   },
                   {
                     "number": 2,
                     "label": "Decline the offer",
-                    "command": "agent-bus session join --conversation example-conv-worker3 --from-intent j-example0000000000000000022 --choice decline_offer",
+                    "command": "agent-bus session join --conversation example-conv-worker33 --from-intent j-example0000000000000000022 --choice decline_offer",
                     "approver": "agent"
                   }
                 ]
@@ -344,8 +344,8 @@
               "/data/intent/deadline"
             ],
             "templates": {
-              "/data/choices/0/command": "agent-bus session join --conversation example-conv-worker3 --from-intent {worker3.intent} --choice accept_offer",
-              "/data/choices/1/command": "agent-bus session join --conversation example-conv-worker3 --from-intent {worker3.intent} --choice decline_offer"
+              "/data/choices/0/command": "agent-bus session join --conversation example-conv-worker33 --from-intent {worker3.intent} --choice accept_offer",
+              "/data/choices/1/command": "agent-bus session join --conversation example-conv-worker33 --from-intent {worker3.intent} --choice decline_offer"
             }
           }
         },
@@ -714,13 +714,13 @@
                   {
                     "number": 1,
                     "label": "Accept the offer",
-                    "command": "agent-bus session join --conversation example-conv-worker3 --from-intent j-example0000000000000000022 --choice accept_offer",
+                    "command": "agent-bus session join --conversation example-conv-worker33 --from-intent j-example0000000000000000022 --choice accept_offer",
                     "approver": "agent"
                   },
                   {
                     "number": 2,
                     "label": "Decline the offer",
-                    "command": "agent-bus session join --conversation example-conv-worker3 --from-intent j-example0000000000000000022 --choice decline_offer",
+                    "command": "agent-bus session join --conversation example-conv-worker33 --from-intent j-example0000000000000000022 --choice decline_offer",
                     "approver": "agent"
                   }
                 ]
@@ -736,8 +736,8 @@
               "/data/intent/deadline"
             ],
             "templates": {
-              "/data/choices/0/command": "agent-bus session join --conversation example-conv-worker3 --from-intent {worker3.intent} --choice accept_offer",
-              "/data/choices/1/command": "agent-bus session join --conversation example-conv-worker3 --from-intent {worker3.intent} --choice decline_offer"
+              "/data/choices/0/command": "agent-bus session join --conversation example-conv-worker33 --from-intent {worker3.intent} --choice accept_offer",
+              "/data/choices/1/command": "agent-bus session join --conversation example-conv-worker33 --from-intent {worker3.intent} --choice decline_offer"
             }
           }
         },
@@ -1279,13 +1279,13 @@
                   {
                     "number": 1,
                     "label": "Accept the offer",
-                    "command": "agent-bus session join --conversation example-conv-worker3 --from-intent j-example0000000000000000022 --choice accept_offer",
+                    "command": "agent-bus session join --conversation example-conv-worker33 --from-intent j-example0000000000000000022 --choice accept_offer",
                     "approver": "agent"
                   },
                   {
                     "number": 2,
                     "label": "Decline the offer",
-                    "command": "agent-bus session join --conversation example-conv-worker3 --from-intent j-example0000000000000000022 --choice decline_offer",
+                    "command": "agent-bus session join --conversation example-conv-worker33 --from-intent j-example0000000000000000022 --choice decline_offer",
                     "approver": "agent"
                   }
                 ]
@@ -1301,8 +1301,8 @@
               "/data/intent/deadline"
             ],
             "templates": {
-              "/data/choices/0/command": "agent-bus session join --conversation example-conv-worker3 --from-intent {worker3.intent} --choice accept_offer",
-              "/data/choices/1/command": "agent-bus session join --conversation example-conv-worker3 --from-intent {worker3.intent} --choice decline_offer"
+              "/data/choices/0/command": "agent-bus session join --conversation example-conv-worker33 --from-intent {worker3.intent} --choice accept_offer",
+              "/data/choices/1/command": "agent-bus session join --conversation example-conv-worker33 --from-intent {worker3.intent} --choice decline_offer"
             }
           }
         },
@@ -1375,19 +1375,19 @@
             "auth": {
               "bearer": "worker.base_bearer"
             },
-            "idempotency_key": "example-workspace-first",
+            "idempotency_key": "example-workspace-other",
             "body": {
               "schema_version": 1,
-              "conversation_ref": "example-conv-worker",
+              "conversation_ref": "example-conv-worker-next",
               "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
               "project": "example-project",
               "role": "worker",
-              "workspace_ref": "example-workspace"
+              "workspace_ref": "example-workspace-other"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
           "subst": {
-            "/http/body/bearer_sha256": "sha256:worker.session_bearer"
+            "/http/body/bearer_sha256": "sha256:worker.session_bearer2"
           },
           "expect": {
             "status": 200,
@@ -1419,7 +1419,7 @@
                   {
                     "number": 2,
                     "label": "Use the approved clone",
-                    "command": "agent-bus session join --conversation example-conv-worker --project example-project --role worker",
+                    "command": "agent-bus session join --conversation example-conv-worker-next --project example-project --role worker",
                     "approver": "agent"
                   },
                   {
@@ -1500,8 +1500,7 @@
           }
         }
       ],
-      "ci": true,
-      "setup": "project"
+      "ci": true
     },
     {
       "id": "session-offer-guards",
@@ -1816,13 +1815,13 @@
                   {
                     "number": 1,
                     "label": "Accept the offer",
-                    "command": "agent-bus session join --conversation example-conv-worker3 --from-intent j-example0000000000000000022 --choice accept_offer",
+                    "command": "agent-bus session join --conversation example-conv-worker33 --from-intent j-example0000000000000000022 --choice accept_offer",
                     "approver": "agent"
                   },
                   {
                     "number": 2,
                     "label": "Decline the offer",
-                    "command": "agent-bus session join --conversation example-conv-worker3 --from-intent j-example0000000000000000022 --choice decline_offer",
+                    "command": "agent-bus session join --conversation example-conv-worker33 --from-intent j-example0000000000000000022 --choice decline_offer",
                     "approver": "agent"
                   }
                 ]
@@ -1838,8 +1837,8 @@
               "/data/intent/deadline"
             ],
             "templates": {
-              "/data/choices/0/command": "agent-bus session join --conversation example-conv-worker3 --from-intent {worker3.intent} --choice accept_offer",
-              "/data/choices/1/command": "agent-bus session join --conversation example-conv-worker3 --from-intent {worker3.intent} --choice decline_offer"
+              "/data/choices/0/command": "agent-bus session join --conversation example-conv-worker33 --from-intent {worker3.intent} --choice accept_offer",
+              "/data/choices/1/command": "agent-bus session join --conversation example-conv-worker33 --from-intent {worker3.intent} --choice decline_offer"
             }
           }
         },

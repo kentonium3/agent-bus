@@ -59,6 +59,7 @@ var frozenFirstUseWorkspaceIDs = strings.Fields(`
 var retiredFrozenIDs = []string{"gov-publish-key-reuse", "gov-publish-second", "st-newer-format"}
 
 const migrateCurrentLabel = "frozen vector cl-migrate-current"
+const rosterAvailableLabel = "frozen vector roster-available"
 
 func TestFrozenFields(t *testing.T) {
 	checkRealTree(t, checkFrozenFields)
@@ -100,6 +101,28 @@ func TestFrozenMigrateCurrentRejectsOtherChanges(t *testing.T) {
 	frozenObject(body["data"])["root"] = "/example/other"
 	compareFrozenDocument(migrateCurrentLabel, old, current, false, false, false, &failures)
 	want := []string{migrateCurrentLabel + " step 1 /expect/body/data/root: value changed"}
+	if !slices.Equal(failures, want) {
+		t.Fatalf("failures = %q, want %q", failures, want)
+	}
+}
+
+func TestFrozenRosterAvailableRejectsOtherChanges(t *testing.T) {
+	root, err := load.FindModuleRoot(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var failures []string
+	before, _ := frozenDocuments(filepath.Join(root, "internal", "contracttest", "gates", "testdata", "pre-slice-2"), true, &failures)
+	after, _ := frozenDocuments(filepath.Join(root, sliceOne), false, &failures)
+	if len(failures) != 0 {
+		t.Fatal(failures)
+	}
+	old, current := before["roster-available"], after["roster-available"]
+	step := frozenObject(frozenArray(current["steps"])[2])
+	body := frozenObject(frozenObject(step["expect"])["body"])
+	frozenObject(body["data"])["role"] = "reviewer"
+	compareFrozenDocument(rosterAvailableLabel, old, current, false, true, true, &failures)
+	want := []string{rosterAvailableLabel + " step 2 /expect/body/data/role: value changed"}
 	if !slices.Equal(failures, want) {
 		t.Fatalf("failures = %q, want %q", failures, want)
 	}
@@ -192,6 +215,9 @@ func compareFrozenDocument(label string, old, current map[string]any, readiness,
 		if workspace {
 			removeWorkspaceReference(step, updated)
 		}
+		if label == rosterAvailableLabel && (index == 2 || index == 12) {
+			addFrozenRosterSelection(step)
+		}
 		if label == migrateCurrentLabel && index == 1 {
 			// D19 permits only the transition from 1 to 2 at these two paths.
 			body := frozenObject(frozenObject(step["expect"])["body"])
@@ -207,6 +233,20 @@ func compareFrozenDocument(label string, old, current map[string]any, readiness,
 	delete(old, "steps")
 	delete(current, "steps")
 	diffFrozenJSON(label, "", old, current, failures)
+}
+
+// D17 binds the selection at this path on the initial and return-to-available reads.
+func addFrozenRosterSelection(step map[string]any) {
+	expect := frozenObject(step["expect"])
+	data := frozenObject(frozenObject(expect["body"])["data"])
+	available := frozenArray(data["available"])
+	frozenObject(available[0])["selection"] = "example-selection"
+	bind := frozenObject(expect["bind"])
+	if bind == nil {
+		bind = make(map[string]any)
+		expect["bind"] = bind
+	}
+	bind["/data/available/0/selection"] = "worker3.selection"
 }
 
 func removeOwnReadiness(old, current map[string]any) {

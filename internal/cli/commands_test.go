@@ -21,7 +21,7 @@ func TestCommandTable(t *testing.T) {
 		"governance.plan export-file",
 		"governance.publish export-file digest expected-revision",
 		"project.configure project create approve-intent",
-		"session.join conversation project role from-intent launch-id workspace",
+		"session.join conversation project role from-intent launch-id workspace-ref",
 		"governance.acknowledge conversation intent digest channel-nonce",
 		"session.refresh conversation presence",
 		"session.leave conversation",
@@ -123,7 +123,7 @@ func TestRequestMembers(t *testing.T) {
 
 	for _, tc := range []struct{ options, want string }{
 		{"", `{"conversation_ref":"c","schema_version":1}`},
-		{" --workspace clone_A-1", `{"conversation_ref":"c","schema_version":1,"workspace_ref":"clone_A-1"}`},
+		{" --workspace-ref clone_A-1", `{"conversation_ref":"c","schema_version":1,"workspace_ref":"clone_A-1"}`},
 	} {
 		inv, refusal := parseArgs(strings.Fields("session join --conversation c" + tc.options))
 		if refusal != nil {

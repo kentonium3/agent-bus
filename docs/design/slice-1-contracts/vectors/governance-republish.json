@@ -4253,7 +4253,7 @@
               "data": {
                 "agent": {
                   "id": "a-example0000000000000000043",
-                  "machine": "example-machine-worker3",
+                  "machine": "example-machine-worker",
                   "provider": "claude_code",
                   "model": "example-model",
                   "capabilities_declared": [],
