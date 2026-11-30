@@ -478,6 +478,9 @@ func (run *writeRun) finish(reply Reply, sent, replay bool) (Reply, error) {
 			reply = localReply(a.Operation, contract.Refuse(contract.CodeOutcomeUnknown))
 		}
 	}
+	if err := run.dropCancelledJoin(reply); err != nil {
+		return Reply{}, err
+	}
 	if replay && reply.Status != "ok" || sent && reply.Status == "uncertain" {
 		state := "unknown"
 		if replay {

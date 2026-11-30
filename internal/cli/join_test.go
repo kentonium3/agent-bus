@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/json"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -361,5 +362,142 @@ func TestJoinWorkspaceReferenceOnWire(t *testing.T) {
 	exit, raw, _ := wpMain(t, "", "session", "join", "--conversation", wpConversation, "--workspace-ref", "clone_A-1")
 	if exit != 0 || requests != 3 {
 		t.Fatalf("explicit workspace: exit %d, %d requests, reply %s", exit, requests, raw)
+	}
+}
+
+func TestReadOfferAndRunDisplayedAnswer(t *testing.T) {
+	for _, choice := range []string{"accept_offer", "decline_offer", "different_intent", "same_intent_conflict"} {
+		t.Run(choice, func(t *testing.T) {
+			const operation = "session.join"
+			command := "agent-bus session join --conversation " + wpConversation + " --from-intent " + wpIntent + " --choice "
+			scope := &JoinScope{Project: "project", Role: "worker"}
+			offer := wpJoinResult("offered", scope, nil, nil)
+			offer["choices"] = []map[string]any{
+				{"number": 1, "label": "Accept", "command": command + "accept_offer", "approver": "agent"},
+				{"number": 2, "label": "Decline", "command": command + "decline_offer", "approver": "agent"},
+			}
+			var hash string
+			requests := 0
+			f := wpFake(t, func(r *http.Request) (int, []byte) {
+				requests++
+				body := wpBody(t, r)
+				requestHash := fieldString(body, "bearer_sha256")
+				if requests == 1 {
+					hash = requestHash
+					return 200, wpOK(operation, offer)
+				}
+				if choice == "different_intent" {
+					if requestHash == hash {
+						t.Error("an unrelated intent reused the pending bearer")
+					}
+					return 409, wpRefused(operation, contract.CodeStateConflict)
+				}
+				wantChoice := choice
+				if choice == "same_intent_conflict" {
+					wantChoice = "accept_offer"
+				}
+				if requestHash != hash || fieldString(body, "choice") != wantChoice || fieldString(body, "from_intent") != wpIntent {
+					return 409, wpRefused(operation, contract.CodeStateConflict)
+				}
+				switch choice {
+				case "decline_offer":
+					return 200, wpOK(operation, wpJoinResult("available", nil, nil, nil))
+				case "same_intent_conflict":
+					return 409, wpRefused(operation, contract.CodeStateConflict)
+				}
+				return 200, wpOK(operation, wpJoinResult("awaiting_acknowledgement", scope, nil, nil))
+			})
+			wpSetBase(t, f.local, false)
+			exit, raw, _ := wpMain(t, "", "session", "join", "--conversation", wpConversation)
+			var displayed struct {
+				Data struct{ Choices []struct{ Command string } }
+			}
+			if exit != 0 || json.Unmarshal(raw, &displayed) != nil || len(displayed.Data.Choices) != 2 {
+				t.Fatalf("reading offer: exit %d, %s", exit, raw)
+			}
+			args, wantExit := displayed.Data.Choices[0].Command, 0
+			switch choice {
+			case "decline_offer":
+				args = displayed.Data.Choices[1].Command
+			case "different_intent":
+				args = strings.Replace(args, wpIntent, "j-"+strings.Repeat("7", 26), 1)
+				wantExit = 2
+			case "same_intent_conflict":
+				wantExit = 2
+			}
+			exit, raw, _ = wpMain(t, "", strings.Fields(args)[1:]...)
+			if exit != wantExit || requests != 2 {
+				t.Fatalf("answer: exit %d, requests %d, %s", exit, requests, raw)
+			}
+			if wantExit == 2 {
+				pending, err := f.local.ReadConversation(wpConversation)
+				if err != nil || pending.Intent != wpIntent || pending.Project != scope.Project || pending.Role != scope.Role {
+					t.Fatalf("offer conflict changed the pending intent: %+v, %v", pending, err)
+				}
+			}
+		})
+	}
+}
+
+func TestJoinConflictKeepsOrDropsPendingBearer(t *testing.T) {
+	for _, form := range []string{"join", "acknowledge"} {
+		for _, state := range []string{"cancelled", "awaiting_acknowledgement", "other_cancelled_intent"} {
+			t.Run(form+"/"+state, func(t *testing.T) {
+				const join = "session.join"
+				requests := 0
+				var hash string
+				f := wpFake(t, func(r *http.Request) (int, []byte) {
+					requests++
+					body := wpBody(t, r)
+					switch requests {
+					case 1:
+						hash = fieldString(body, "bearer_sha256")
+						return 200, wpOK(join, wpJoinResult("available", nil, nil, nil))
+					case 2:
+						operation := join
+						if form == "acknowledge" {
+							operation = "governance.acknowledge"
+						} else if fieldString(body, "bearer_sha256") != hash {
+							t.Error("conflicted join did not use the pending bearer")
+						}
+						intent := core.IntentView{ID: wpIntent, State: state}
+						if state == "other_cancelled_intent" {
+							intent.ID, intent.State = "j-"+strings.Repeat("8", 26), "cancelled"
+						}
+						return 409, contract.RefusalEnvelope(operation, contract.Refuse(contract.CodeStateConflict).
+							WithData(map[string]any{"intent": intent}))
+					default:
+						if reused := fieldString(body, "bearer_sha256") == hash; reused != (state != "cancelled") {
+							t.Errorf("restarted attach reused pending bearer: %t", reused)
+						}
+						return 200, wpOK(join, wpJoinResult("available", nil, nil, nil))
+					}
+				})
+				wpSetBase(t, f.local, false)
+				client := NewClient(f.local, nil)
+				if reply, err := client.AttachJoin(t.Context(), wpConversation, nil); err != nil || reply.Code != contract.CodeOK {
+					t.Fatalf("initial attach: %s, %v", reply.Code, err)
+				}
+				args := []string{"session", "join", "--conversation", wpConversation}
+				if form == "acknowledge" {
+					args = []string{"governance", "acknowledge", "--conversation", wpConversation, "--intent", wpIntent,
+						"--digest", strings.Repeat("a", 64)}
+				}
+				exit, _, stderr := wpMain(t, "", args...)
+				wantGuidance := state == "cancelled"
+				if exit != 2 || strings.Contains(stderr, "cancelled") != wantGuidance ||
+					strings.Contains(stderr, "start a new join") != wantGuidance {
+					t.Fatalf("conflict: exit %d, stderr %q", exit, stderr)
+				}
+				pending, err := f.local.ReadConversation(wpConversation)
+				if err != nil || pending.Pending == wantGuidance {
+					t.Fatalf("pending after conflict = %t, error = %v", pending.Pending, err)
+				}
+				client = NewClient(f.local, nil)
+				if reply, err := client.AttachJoin(t.Context(), wpConversation, nil); err != nil || reply.Code != contract.CodeOK || requests != 3 {
+					t.Fatalf("restarted attach: %s, %v, requests=%d", reply.Code, err, requests)
+				}
+			})
+		}
 	}
 }

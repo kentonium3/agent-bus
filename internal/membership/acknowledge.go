@@ -74,6 +74,9 @@ func (s *Service) acknowledge(c *op.Call) (contract.Result, error) {
 	if err != nil {
 		return contract.Result{}, err
 	}
+	if r.State == "cancelled" {
+		return contract.Result{}, cancelledJoin(r)
+	}
 	if r.State == intentApproval {
 		return contract.Result{}, choiceRequired(r, r.Choices)
 	}
@@ -142,7 +145,10 @@ func (s *Service) resetToMenu(tx *storage.Tx, r *intentRecord) error {
 		return err
 	}
 	r.State, r.Scope, r.PresentedDigest, r.Choices = intentAvailable, nil, nil, choices
-	r.Offer, r.Workspace = nil, nil
+	r.Offer = nil
+	if r.Workspace != nil {
+		r.Workspace.MappingID = nil
+	}
 	return s.saveIntent(tx, r)
 }
 

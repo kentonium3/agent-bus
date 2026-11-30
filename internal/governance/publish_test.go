@@ -251,3 +251,42 @@ func TestRepublishRestoredBaseDenyDoesNotNotify(t *testing.T) {
 	publication.ExpectedRevision = 1
 	invoke(t, store, "governance.publish", service.publish, publication, contract.CodeOK, true)
 }
+
+func TestPlanAndPublishRejectInvalidExceptionExpiry(t *testing.T) {
+	store := tempStore(t, Families(), nil)
+	service := New(store.Owner("governance"), nil, Deps{Source: SpecKittyExport{}})
+	policy := invalidExpiryExport(t)
+	projectDigest, _, err := policyDigests(policy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	invoke(t, store, "project.configure", service.configure, map[string]any{"action": "create", "project": policy.Project}, contract.CodeOK, true)
+	request := publicationRequest{Export: marshal(t, policy), ApprovedDigest: projectDigest}
+	for _, tc := range []struct {
+		name   string
+		handle func(*op.Call) (contract.Result, error)
+	}{
+		{"governance.publish", service.publish},
+		{"governance.plan", service.plan},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := invoke(t, store, tc.name, tc.handle, request, contract.CodeRequestInvalid, false).Data.(map[string]any)
+			if got["pointer"] != "/export/exceptions/1/valid_until" || got["reason"] != "format" {
+				t.Fatalf("refusal data = %v", got)
+			}
+		})
+	}
+	if err := store.View(func(tx *storage.Tx) error {
+		for _, family := range []string{"policy_current", "policies", "roles"} {
+			if err := service.owned.In(tx).Scan(family, nil, func(_ []any, _ []byte) error {
+				t.Errorf("invalid publication wrote to %s", family)
+				return nil
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}

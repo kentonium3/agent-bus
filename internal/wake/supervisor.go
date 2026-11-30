@@ -119,7 +119,7 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 	if state.Project == "" {
 		pollIntent = state.Intent
 	}
-	for ctx.Err() == nil {
+	for first := true; ctx.Err() == nil; first = false {
 		var scope *cli.JoinScope
 		if state.Project != "" && state.Role != "" {
 			scope = &cli.JoinScope{Project: state.Project, Role: state.Role}
@@ -138,6 +138,16 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 				current, err := s.local.ReadConversation(s.conversation)
 				if err == nil && current.Session != "" {
 					return sessionView{ID: current.Session}, cli.Reply{}, policy, ""
+				}
+				var conflict joinResult
+				if json.Unmarshal(reply.Data, &conflict) == nil && conflict.Intent.State == "cancelled" &&
+					conflict.Intent.ID == state.Intent {
+					if first && state.Pending && err == nil && !current.Pending {
+						s.log.write("the previous join was cancelled. Starting a new join.")
+						state, pollIntent = current, ""
+						continue
+					}
+					s.log.write("the join was cancelled. Run session join to start a new join.")
 				}
 			}
 			return sessionView{}, reply, nil, ""
@@ -226,11 +236,11 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 
 func (s *supervisor) pollJoin(ctx context.Context, intent string) (cli.Reply, error) {
 	// An unpinned join can create a new intent after the waiting one is cancelled.
-	body, err := json.Marshal(map[string]any{"schema_version": 1, "conversation_ref": s.conversation, "from_intent": intent})
+	req, err := cli.AttachPollRequest(s.conversation, intent)
 	if err != nil {
 		return cli.Reply{}, err
 	}
-	return s.client.Call(ctx, cli.Request{Operation: "session.join", Conversation: s.conversation, Body: body})
+	return s.client.Call(ctx, req)
 }
 
 func matchesScope(state cli.Conversation, scope *cli.JoinScope) bool {

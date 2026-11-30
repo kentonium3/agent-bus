@@ -1,12 +1,16 @@
 package wake
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"sync/atomic"
@@ -18,6 +22,67 @@ import (
 )
 
 const choiceCommand = "agent-bus session join --conversation " + conversation + " --project example --role worker --from-intent " + intentID
+
+func TestRestartedAttachPollUsesCurrentClone(t *testing.T) {
+	local, _, _ := startLocal(t)
+	clone := func() string {
+		t.Helper()
+		dir, err := filepath.EvalSymlinks(t.TempDir())
+		must(t, err)
+		must(t, os.Mkdir(filepath.Join(dir, ".git"), 0700))
+		t.Chdir(dir)
+		hash := sha256.Sum256([]byte(dir))
+		return base64.RawURLEncoding.EncodeToString(hash[:])
+	}
+	originalRef, currentRef := clone(), clone()
+	called := false
+	s := supervisor{local: local, conversation: conversation, second: time.Millisecond,
+		log: &diagnostic{out: io.Discard}, client: wakeTestClient{
+			call: func(_ context.Context, req cli.Request) (cli.Reply, error) {
+				called = true
+				var body map[string]any
+				must(t, json.Unmarshal(req.Body, &body))
+				if req.Operation != "session.join" || body["conversation_ref"] != conversation || body["from_intent"] != intentID {
+					t.Fatalf("restart did not poll the pending unscoped intent: %s", req.Operation)
+				}
+				if body["workspace_ref"] == originalRef || body["workspace_ref"] != currentRef {
+					t.Errorf("restart poll did not carry the current clone's workspace_ref")
+				}
+				return cli.Reply{Code: contract.CodeStateConflict}, nil
+			},
+		}}
+	_, reply, _, _ := s.join(t.Context(), cli.Conversation{Intent: intentID, Pending: true})
+	if !called || reply.Code != contract.CodeStateConflict {
+		t.Fatalf("restart poll = %s, called=%t", reply.Code, called)
+	}
+}
+
+func TestRestartedAttachRecoversCancelledJoin(t *testing.T) {
+	local, _, _ := startLocal(t)
+	var stderr bytes.Buffer
+	polls, joins := 0, 0
+	s := supervisor{local: local, conversation: conversation, second: time.Millisecond,
+		log: &diagnostic{out: &stderr}, client: wakeTestClient{
+			call: func(context.Context, cli.Request) (cli.Reply, error) {
+				polls++
+				// The CLI has already removed the refused pending bearer.
+				raw, err := json.Marshal(object{"intent": intentFixture(intentID, "cancelled", nil)})
+				return cli.Reply{Code: contract.CodeStateConflict, Data: raw}, err
+			},
+			join: func(ref string, scope *cli.JoinScope) (cli.Reply, error) {
+				joins++
+				if ref != conversation || scope != nil {
+					t.Fatal("restart did not start a fresh unscoped join")
+				}
+				raw, err := json.Marshal(joinFixture(scopedIntent, "joined", nil, nil, nil, sessionFixture()))
+				return cli.Reply{Code: contract.CodeOK, Data: raw}, err
+			},
+		}}
+	_, reply, _, _ := s.join(t.Context(), cli.Conversation{Intent: intentID, Pending: true})
+	if reply.Code != contract.CodeOK || polls != 1 || joins != 1 || !strings.Contains(stderr.String(), "cancelled") {
+		t.Fatalf("restart reply %s, polls=%d, fresh joins=%d, stderr=%q", reply.Code, polls, joins, &stderr)
+	}
+}
 
 func TestAttachPollsOffer(t *testing.T) {
 	const answer = "agent-bus session join --conversation " + conversation + " --from-intent " + intentID + " --choice "

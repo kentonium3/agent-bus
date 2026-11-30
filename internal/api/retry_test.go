@@ -287,6 +287,7 @@ func TestSavedSendReplayAfterAllowExceptionExpires(t *testing.T) {
 	f.ok(send("saved-send"), http.StatusCreated, nil)
 
 	f.h.clock = fixedClock(expires)
+	assertRefusal(t, send("saved-send"), "message.send", forbidden("send"))
 	var policy struct{ Digest string }
 	f.ok(respond(f.h, request("GET", "/v1/governance/inspect", "", bearer)), http.StatusOK, &policy)
 	f.ok(f.post("governance/acknowledge", bearer, "ack-expired", map[string]any{"digest": policy.Digest}), http.StatusOK, nil)

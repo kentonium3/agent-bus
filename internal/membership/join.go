@@ -92,7 +92,7 @@ func (s *Service) join(c *op.Call) (contract.Result, error) {
 	for _, r := range intents {
 		if r.State == "cancelled" && r.BearerSHA256 == body.BearerSHA256 &&
 			(c.Principal.Kind == op.Session || r.Principal.Base == c.Principal.CredentialID) {
-			return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
+			return contract.Result{}, cancelledJoin(r)
 		}
 	}
 	var answer intentRecord
@@ -160,6 +160,11 @@ func (s *Service) join(c *op.Call) (contract.Result, error) {
 		}
 	}
 	return s.newJoin(c, body, intents)
+}
+
+func cancelledJoin(r intentRecord) *contract.Refusal {
+	return contract.Refuse(contract.CodeStateConflict).WithData(map[string]any{"intent": r.view()}).
+		WithCommand("agent-bus session join --conversation " + r.ConversationRef)
 }
 
 func checkMenuAnswer(intents []intentRecord, body joinBody) error {

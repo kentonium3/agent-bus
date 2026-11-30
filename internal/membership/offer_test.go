@@ -124,6 +124,32 @@ func TestOfferAcceptUsesWaitingWorkspace(t *testing.T) {
 	}
 }
 
+func TestOfferDeclinePreservesWaitingWorkspace(t *testing.T) {
+	s, store, p := joinStore(t)
+	wait := joinRequest("")
+	wait["workspace_ref"] = "example-workspace"
+	menu, _ := mustJoin(t, s, store, p, 1, wait)
+	offer := func(second int) {
+		t.Helper()
+		if _, err := callMembership(t, store, op.Principal{Kind: op.Operator}, exampleTime.Add(time.Duration(second)*time.Second), s.offer, map[string]any{
+			"selection": selectionHandle(exampleProject, menu.Intent.ID), "project": exampleProject, "role": "worker",
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	offer(2)
+	answer := joinRequest("")
+	delete(answer, "workspace_ref")
+	answer["from_intent"], answer["choice"] = menu.Intent.ID, "decline_offer"
+	mustJoin(t, s, store, p, 3, answer)
+	offer(4)
+	answer["choice"] = "accept_offer"
+	got, _ := mustJoin(t, s, store, p, 5, answer)
+	if got.Intent.ID != menu.Intent.ID || got.Intent.State != intentAck {
+		t.Fatalf("accept after decline = %+v, want %s", got.Intent, intentAck)
+	}
+}
+
 func TestOfferRefusesUnavailableRole(t *testing.T) {
 	for _, tc := range []struct {
 		role string

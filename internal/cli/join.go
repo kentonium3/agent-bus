@@ -24,14 +24,19 @@ func (c *Client) Join(ctx context.Context, conversation string, scope *JoinScope
 }
 
 func (c *Client) join(ctx context.Context, conversation string, scope *JoinScope, mode attachJoinMode) (Reply, error) {
-	req, err := joinRequest(conversation, scope)
+	req, err := joinRequest(conversation, scope, "")
 	if err != nil {
 		return Reply{}, err
 	}
 	return c.executeWriteMode(ctx, writeCommand{Request: req}, mode)
 }
 
-func joinRequest(conversation string, scope *JoinScope) (Request, error) {
+// AttachPollRequest builds a fresh join pinned to the waiting intent.
+func AttachPollRequest(conversation, intent string) (Request, error) {
+	return joinRequest(conversation, nil, intent)
+}
+
+func joinRequest(conversation string, scope *JoinScope, fromIntent string) (Request, error) {
 	ref, err := workspaceReference()
 	if err != nil {
 		return Request{}, err
@@ -39,6 +44,9 @@ func joinRequest(conversation string, scope *JoinScope) (Request, error) {
 	body := map[string]any{"schema_version": 1, "conversation_ref": conversation, "workspace_ref": ref}
 	if scope != nil {
 		body["project"], body["role"] = scope.Project, scope.Role
+	}
+	if fromIntent != "" {
+		body["from_intent"] = fromIntent
 	}
 	return Request{Operation: "session.join", Conversation: conversation, Body: jsonValue(body)}, nil
 }

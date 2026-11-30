@@ -57,6 +57,11 @@ func (SpecKittyExport) Compile(raw json.RawMessage) (Compiled, error) {
 		}
 		seen[role.Role] = true
 	}
+	for i, exception := range policy.Exceptions {
+		if _, err := contract.ParseTime(exception.ValidUntil); err != nil {
+			return Compiled{}, invalid(fmt.Sprintf("/export/exceptions/%d/valid_until", i), "format")
+		}
+	}
 	slices.SortFunc(policy.Roles, func(a, b core.RoleEntry) int { return strings.Compare(a.Role, b.Role) })
 	projectDigest, roleDigests, err := policyDigests(policy)
 	if err != nil {

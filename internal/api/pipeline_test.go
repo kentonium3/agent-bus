@@ -75,7 +75,15 @@ func TestCancelledWorkspaceIntentCannotReuseHash(t *testing.T) {
 		"conversation_ref": bearer, "project": wiringProject, "role": "worker",
 		"workspace_ref": "example-clone-c", "bearer_sha256": wiringHash(bearer),
 	}
-	assertRefusal(t, f.post("session/join", wiringBase, "cancelled-hash", body), "session.join", contract.Refuse(contract.CodeStateConflict))
+	cancelled := intent
+	cancelled.State = "cancelled"
+	assertRefusal(t, f.post("session/join", wiringBase, "cancelled-hash", body), "session.join",
+		contract.Refuse(contract.CodeStateConflict).WithData(map[string]any{"intent": cancelled}).
+			WithCommand("agent-bus session join --conversation "+bearer))
+	assertRefusal(t, f.post("governance/acknowledge", wiringBase, "cancelled-ack", map[string]any{
+		"intent": intent.ID, "digest": f.digest,
+	}), "governance.acknowledge", contract.Refuse(contract.CodeStateConflict).
+		WithData(map[string]any{"intent": cancelled}).WithCommand("agent-bus session join --conversation "+bearer))
 	if generation(t, f.store) != before {
 		t.Fatal("cancelled hash changed the store")
 	}
@@ -161,8 +169,7 @@ func TestPipelineRepublicationRemovesRoles(t *testing.T) {
 	check(worker, workerBearer, "stale", 1)
 	check(reviewer, reviewerBearer, "current", 0)
 
-	stale := contract.Refuse(contract.CodeAcknowledgementRequired)
-	assertRefusal(t, send(workerBearer, worker, reviewer, "before-removal"), "message.send", stale)
+	assertRefusal(t, send(workerBearer, worker, reviewer, "before-removal"), "message.send", forbidden("send"))
 	f.ok(send(reviewerBearer, reviewer, worker, "after-removal"), 201, nil)
 	// Fresh writes check effective grants before acknowledgement, and the removed role has no grants.
 	assertRefusal(t, send(workerBearer, worker, reviewer, "after-removal"), "message.send",
@@ -497,7 +504,7 @@ func TestPipelineAuthorizesEffectiveBaseGrants(t *testing.T) {
 			}
 			if effect == "allow" {
 				assertRefusal(t, send(bearer, session, peer, "expired"), "message.send", forbidden("send"))
-				assertRefusal(t, send(bearer, session, peer, "active"), "message.send", contract.Refuse(contract.CodeAcknowledgementRequired))
+				assertRefusal(t, send(bearer, session, peer, "active"), "message.send", forbidden("send"))
 			} else {
 				assertRefusal(t, send(bearer, session, peer, "expired"), "message.send", contract.Refuse(contract.CodeAcknowledgementRequired))
 			}
