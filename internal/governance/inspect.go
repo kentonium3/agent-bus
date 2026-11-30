@@ -1,0 +1,94 @@
+package governance
+
+import (
+	"errors"
+	"slices"
+	"strings"
+
+	"github.com/kentonium3/agent-bus/internal/api/op"
+	"github.com/kentonium3/agent-bus/internal/contract"
+)
+
+func (s *Service) readScope(c *op.Call) (project, role, base string, err error) {
+	project, role = c.Query["project"], c.Query["role"]
+	if c.Principal.Kind == op.Operator {
+		if project == "" {
+			err = invalid("/project", "missing")
+		}
+		return project, role, "", err
+	}
+	if s.deps.Sessions == nil {
+		return "", "", "", errors.New("governance session owner is not wired")
+	}
+	ownProject, ownRole, base, exists, err := s.deps.Sessions.SessionScope(c.Tx, c.Principal.SessionID)
+	if err != nil {
+		return "", "", "", err
+	}
+	if !exists || project != "" && project != ownProject || role != "" && role != ownRole {
+		return "", "", "", contract.Refuse(contract.CodeNotMember)
+	}
+	return ownProject, ownRole, base, nil
+}
+
+func (s *Service) inspect(c *op.Call) (contract.Result, error) {
+	project, role, base, err := s.readScope(c)
+	if err != nil {
+		return contract.Result{}, err
+	}
+	if role == "" {
+		return contract.Result{}, invalid("/role", "missing")
+	}
+	view, exists, err := s.EffectivePolicy(c.Tx, project, role, base, c.Now)
+	if err != nil {
+		return contract.Result{}, err
+	}
+	if !exists {
+		return contract.Result{}, contract.Refuse(contract.CodeNotFound)
+	}
+	scope, digest, directives := "project", view.Digest, []string{view.Role.Instructions}
+	if programID, selected := strings.CutPrefix(c.Query["scope"], "program:"); selected {
+		program, exists, err := s.Program(c.Tx, programID)
+		if err != nil {
+			return contract.Result{}, err
+		}
+		if !exists {
+			return contract.Result{}, contract.Refuse(contract.CodeNotFound)
+		}
+		if !slices.Contains(program.Projects, project) {
+			return contract.Result{}, contract.Refuse(contract.CodeNotMember)
+		}
+		scope, digest, directives = c.Query["scope"], program.Digest, program.Directives
+	}
+	return contract.Result{Code: contract.CodeOK, Scope: &contract.Scope{Project: project, Session: c.Principal.SessionID}, Data: map[string]any{
+		"project": project, "role": role, "scope": scope, "digest": digest,
+		"directives": directives, "grants": append([]string{}, view.Role.Grants...),
+	}}, nil
+}
+
+func (s *Service) status(c *op.Call) (contract.Result, error) {
+	project, _, _, err := s.readScope(c)
+	if err != nil {
+		return contract.Result{}, err
+	}
+	revision, err := s.currentRevision(c.Tx, project)
+	if err != nil {
+		return contract.Result{}, err
+	}
+	if revision == 0 {
+		return contract.Result{}, contract.Refuse(contract.CodeNotFound)
+	}
+	record, _, _, err := s.currentPolicy(c.Tx, project)
+	if err != nil {
+		return contract.Result{}, err
+	}
+	if s.deps.Sessions == nil {
+		return contract.Result{}, errors.New("governance session owner is not wired")
+	}
+	standing, err := s.deps.Sessions.Standing(c.Tx, project)
+	if err != nil {
+		return contract.Result{}, err
+	}
+	return contract.Result{Code: contract.CodeOK, Scope: &contract.Scope{Project: project}, Data: map[string]any{
+		"project": project, "revision": revision, "project_digest": record.ProjectDigest, "sessions": append([]SessionStanding{}, standing...),
+	}}, nil
+}

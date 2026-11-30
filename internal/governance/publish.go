@@ -37,6 +37,8 @@ func (s *Service) governanceOps() []op.Op {
 		{Name: "governance.publish", Method: http.MethodPost, Bearers: op.Operator, Policy: keyed, Owner: "governance", OK: http.StatusOK, Shape: publishShape, Handle: s.publish},
 		{Name: "project.configure", Method: http.MethodPost, Bearers: op.Operator, Policy: keyed, Owner: "governance", OK: http.StatusOK, Shape: configureShape, Handle: s.configure},
 		{Name: "program.configure", Method: http.MethodPost, Bearers: op.Operator, Policy: keyed, Owner: "governance", OK: http.StatusOK, Shape: programConfigureShape, Handle: s.configureProgram},
+		{Name: "governance.inspect", Method: http.MethodGet, Bearers: op.Operator | op.Session, Policy: unkeyed, Owner: "governance", OK: http.StatusOK, Shape: inspectShape, Handle: s.inspect},
+		{Name: "governance.status", Method: http.MethodGet, Bearers: op.Operator | op.Session, Policy: unkeyed, Owner: "governance", OK: http.StatusOK, Shape: statusShape, Handle: s.status},
 	}
 }
 
@@ -139,7 +141,25 @@ func (s *Service) notifyRepublication(c *op.Call, compiled Compiled, digests map
 		return err
 	}
 	for _, session := range sessions {
-		if _, err := s.deps.Notifier.PublishInstructionChanged(c.Tx, compiled.Project, session, scope, compiled.ProjectDigest); err != nil {
+		if s.deps.Sessions == nil {
+			return errors.New("governance session owner is not wired")
+		}
+		project, role, base, exists, err := s.deps.Sessions.SessionScope(c.Tx, session)
+		if err != nil {
+			return err
+		}
+		if !exists || project != compiled.Project {
+			return errors.New("affected session is outside the published project")
+		}
+		view, hasRole, err := s.EffectivePolicy(c.Tx, project, role, base, c.Now)
+		if err != nil {
+			return err
+		}
+		digest := compiled.ProjectDigest
+		if hasRole {
+			digest = view.Digest
+		}
+		if _, err := s.deps.Notifier.PublishInstructionChanged(c.Tx, project, session, scope, digest); err != nil {
 			return err
 		}
 	}

@@ -17,6 +17,30 @@ type Intents interface {
 	ApproveIntent(tx *storage.Tx, project, intentID, approvalID string) (core.IntentView, error)
 }
 
+// WorkspaceIntents is implemented by the intent owner. It reads the base and
+// reference captured on the intent and advances it in the approval transaction.
+type WorkspaceIntents interface {
+	WorkspaceIntent(tx *storage.Tx, project, intentID string) (WorkspaceIntent, bool, error)
+	ApproveWorkspace(tx *storage.Tx, project, intentID, mappingID string) (core.IntentView, error)
+}
+
+type WorkspaceIntent struct {
+	Intent          core.IntentView
+	Base, Reference string
+}
+
+// Sessions resolves an authenticated session to its policy scope and reports
+// the acknowledgement standing computed by the session owner.
+type Sessions interface {
+	SessionScope(tx *storage.Tx, id string) (project, role, base string, exists bool, err error)
+	Standing(tx *storage.Tx, project string) ([]SessionStanding, error)
+}
+
+type SessionStanding struct {
+	Session  string `json:"session"`
+	Standing string `json:"standing"`
+}
+
 // Acknowledgements updates standing in the caller's transaction. For the
 // project scope, digests are keyed by role. For a program, the digest is
 // keyed by scope; an empty map means the project was removed from the program.
@@ -31,6 +55,8 @@ type Notifier interface {
 
 type Deps struct {
 	Intents          Intents
+	WorkspaceIntents WorkspaceIntents
+	Sessions         Sessions
 	Source           Source
 	Acknowledgements Acknowledgements
 	Notifier         Notifier
@@ -85,5 +111,7 @@ var _ Source = SpecKittyExport{}
 // SetIntents completes wiring before use.
 func (s *Service) SetIntents(intents Intents) { s.deps.Intents = intents }
 
-func (s *Service) SetAcknowledgements(acks Acknowledgements) { s.deps.Acknowledgements = acks }
-func (s *Service) SetNotifier(notifier Notifier)             { s.deps.Notifier = notifier }
+func (s *Service) SetWorkspaceIntents(intents WorkspaceIntents) { s.deps.WorkspaceIntents = intents }
+func (s *Service) SetSessions(sessions Sessions)                { s.deps.Sessions = sessions }
+func (s *Service) SetAcknowledgements(acks Acknowledgements)    { s.deps.Acknowledgements = acks }
+func (s *Service) SetNotifier(notifier Notifier)                { s.deps.Notifier = notifier }

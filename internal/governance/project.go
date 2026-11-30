@@ -5,6 +5,7 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
@@ -15,6 +16,9 @@ type approvalRecord struct {
 	ApprovedBy string `json:"approved_by"`
 	ApprovedAt string `json:"approved_at"`
 	State      string `json:"state"`
+	Base       string `json:"base,omitempty"`
+	Project    string `json:"project,omitempty"`
+	Reference  string `json:"workspace_ref,omitempty"`
 }
 
 func (s *Service) configure(c *op.Call) (contract.Result, error) {
@@ -22,8 +26,11 @@ func (s *Service) configure(c *op.Call) (contract.Result, error) {
 	if err := json.Unmarshal(c.Body, &req); err != nil {
 		return contract.Result{}, err
 	}
-	if req.Action == "approve_intent" {
+	switch req.Action {
+	case "approve_intent":
 		return s.approve(c, req.Project, req.Intent)
+	case "approve_workspace":
+		return s.approveWorkspace(c, req.Project, req.Intent)
 	}
 
 	bucket := s.owned.In(c.Tx)
@@ -82,10 +89,14 @@ func (s *Service) approve(c *op.Call, project, id string) (contract.Result, erro
 	default:
 		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
 	}
+	return approvalResult(code, approval, intent), nil
+}
+
+func approvalResult(code contract.Code, approval approvalRecord, intent core.IntentView) contract.Result {
 	return contract.Result{Code: code, Data: map[string]any{
 		"approval": map[string]any{"id": approval.ID, "intent": approval.BoundTo, "state": approval.State},
 		"intent":   intent,
-	}}, nil
+	}}
 }
 
 func (s *Service) approvalFor(tx *storage.Tx, id string) (approvalRecord, bool, error) {
@@ -95,7 +106,7 @@ func (s *Service) approvalFor(tx *storage.Tx, id string) (approvalRecord, bool, 
 		if err := json.Unmarshal(raw, &approval); err != nil {
 			return err
 		}
-		if approval.BoundTo == id {
+		if approval.Kind == "intent" && approval.BoundTo == id {
 			found = approval
 		}
 		return nil

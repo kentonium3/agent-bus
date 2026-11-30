@@ -116,7 +116,7 @@ func TestPlanAndPublish(t *testing.T) {
 
 func TestRepublishRetryAndRollback(t *testing.T) {
 	store := tempStore(t, Families(), nil)
-	service := New(store.Owner("governance"), nil, Deps{Source: SpecKittyExport{}})
+	service := New(store.Owner("governance"), nil, Deps{Source: SpecKittyExport{}, Sessions: fakeSessions{}})
 	markCalls, notifyCalls := 0, 0
 	var markedTx *storage.Tx
 	var failNotify bool
@@ -128,13 +128,13 @@ func TestRepublishRetryAndRollback(t *testing.T) {
 		if err != nil || revision < 2 || scope != "project" || digests["worker"] == "" || at != sampleTime {
 			t.Fatalf("unexpected stale marking at revision %d, scope %q: %v", revision, scope, err)
 		}
-		return []string{"example-session"}, nil
+		return []string{readSessionID}, nil
 	}))
 	service.SetNotifier(fakeNotifier(func(tx *storage.Tx, project, session, scope, digest string) (string, error) {
 		notifyCalls++
-		record, _, _, err := service.currentPolicy(tx, project)
-		if tx != markedTx || session != "example-session" || scope != "project" || err != nil || digest != record.ProjectDigest {
-			t.Fatal("unexpected instruction change notification")
+		view, exists, err := service.EffectivePolicy(tx, project, "worker", "c-00000000000000000000000001", sampleTime)
+		if tx != markedTx || session != readSessionID || scope != "project" || err != nil || !exists || digest != view.Digest {
+			t.Fatalf("instruction change digest = %s, want session digest %s", digest, view.Digest)
 		}
 		if failNotify {
 			return "", ownerFailure
