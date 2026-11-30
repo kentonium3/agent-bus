@@ -87,6 +87,76 @@ func TestInvalidApprovalFirstContact(t *testing.T) {
 	}
 }
 
+func TestApprovalRequirementAdded(t *testing.T) {
+	for _, entry := range []string{"join read", "old-digest acknowledgement"} {
+		t.Run(entry, func(t *testing.T) {
+			s, store, p := joinStore(t)
+			body := joinRequest("worker")
+			initial, _ := mustJoin(t, s, store, p, 1, body)
+			if initial.Intent.State != intentAck || initial.Policy == nil {
+				t.Fatalf("initial join = %+v", initial)
+			}
+			changeJoinDigest(s)
+			setWorkerApprovalRequirement(s, true)
+
+			id := initial.Intent.ID
+			if entry == "join read" {
+				got, _ := mustJoin(t, s, store, p, 3, body)
+				assertApprovalWait(t, s, store, id, got.Choices)
+				if got.Intent.ID != id || got.Intent.State != intentApproval || got.Policy != nil || got.Session != nil {
+					t.Fatalf("join read after approval became required = %+v", got)
+				}
+				return
+			}
+			refusal := refuseMembership(t, store, p, s.acknowledge, ackRequest(id), contract.CodeChoiceRequired, "", true)
+			data := refusal.Data.(map[string]any)
+			assertApprovalWait(t, s, store, id, data["choices"].([]intentChoice))
+			if intent := data["intent"].(core.IntentView); intent.ID != id || intent.State != intentApproval {
+				t.Fatalf("acknowledgement after approval became required = %+v", data)
+			}
+		})
+	}
+}
+
+func TestApprovalRequirementRemoved(t *testing.T) {
+	s, store, p := joinStore(t)
+	body := joinRequest("worker")
+	setWorkerApprovalRequirement(s, true)
+	initial, _ := mustJoin(t, s, store, p, 1, body)
+	id := initial.Intent.ID
+	assertApprovalWait(t, s, store, id, initial.Choices)
+	changeJoinDigest(s)
+	setWorkerApprovalRequirement(s, false)
+
+	got, _ := mustJoin(t, s, store, p, 3, body)
+	if got.Intent.ID != id || got.Intent.State != intentAck || got.Policy == nil || got.Session != nil {
+		t.Fatalf("join read after approval was dropped = %+v", got)
+	}
+	policy := got.Policy.(map[string]any)
+	if *policy["digest"].(*string) != exampleOtherHash || policy["policy"].(map[string]any)["role"].(core.RoleEntry).NeedsApproval {
+		t.Fatalf("presented policy = %+v, want current optional-role policy", policy)
+	}
+	mustView(t, store, func(tx *storage.Tx) error {
+		r := readIntent(t, s, tx, id)
+		if r.State != intentAck || r.PresentedDigest == nil || *r.PresentedDigest != exampleOtherHash {
+			t.Fatalf("stored intent after approval was dropped = %+v", r)
+		}
+		return nil
+	})
+}
+
+func setWorkerApprovalRequirement(s *Service, needsApproval bool) {
+	policies := s.deps.Policies.(*fakePolicies)
+	role := policies.RoleFunc
+	policies.RoleFunc = func(tx *storage.Tx, project, name string) (core.RoleEntry, bool, error) {
+		entry, ok, err := role(tx, project, name)
+		if project == exampleProject && name == "worker" {
+			entry.NeedsApproval = needsApproval
+		}
+		return entry, ok, err
+	}
+}
+
 func TestRefreshStoredApprovalChoices(t *testing.T) {
 	for _, entry := range []string{"pending read", "premature acknowledgement", "stale menu"} {
 		t.Run(entry, func(t *testing.T) {

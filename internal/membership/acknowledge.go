@@ -96,9 +96,7 @@ func (s *Service) acknowledge(c *op.Call) (contract.Result, error) {
 		return contract.Result{}, choiceRequired(r, r.Choices).Committing()
 	}
 	var approvalID string
-	// A referenced grant is rechecked even when the presented policy changed.
-	// The mint guard also covers an absent grant once the current digest is accepted.
-	if r.Approval != nil || policy.Digest == *r.PresentedDigest {
+	if r.Session == nil {
 		id, needsApproval, err := s.requiredApproval(c.Tx, r, policy)
 		if err != nil {
 			return contract.Result{}, err

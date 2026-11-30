@@ -287,18 +287,20 @@ func (s *Service) joinRoleOpen(tx *storage.Tx, body joinBody) (bool, error) {
 }
 
 func (s *Service) pendingJoinResult(c *op.Call, r intentRecord) (contract.Result, error) {
-	if r.State == intentApproval {
-		r.Choices = approvalChoices(r)
-	}
-	if r.State != intentAck {
+	if r.State != intentApproval && r.State != intentAck {
 		return joinResult(c, r, nil, nil), nil
 	}
 	policy, err := s.intentPolicy(c.Tx, r)
 	if err != nil {
 		return contract.Result{}, err
 	}
-	// Recovery also applies when an existing grant stopped matching and the digest is unchanged.
-	if r.Approval != nil && r.workspaceMapped() {
+	if r.State == intentApproval {
+		if policy.Role.NeedsApproval || r.Session != nil || !r.workspaceMapped() {
+			r.Choices = approvalChoices(r)
+			return joinResult(c, r, nil, nil), nil
+		}
+	} else if r.workspaceMapped() {
+		// Recheck the grant even when the digest is unchanged.
 		_, needsApproval, err := s.requiredApproval(c.Tx, r, policy)
 		if err != nil {
 			return contract.Result{}, err
@@ -311,7 +313,7 @@ func (s *Service) pendingJoinResult(c *op.Call, r intentRecord) (contract.Result
 			return joinResult(c, r, nil, nil), nil
 		}
 	}
-	if r.PresentedDigest == nil || policy.Digest != *r.PresentedDigest {
+	if r.State == intentApproval || r.PresentedDigest == nil || policy.Digest != *r.PresentedDigest {
 		if err := r.present(policy); err != nil {
 			return contract.Result{}, err
 		}
