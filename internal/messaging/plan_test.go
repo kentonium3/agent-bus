@@ -14,7 +14,6 @@ func TestPlanShape(t *testing.T) {
 func TestMessagePlan(t *testing.T) {
 	f := newMessagingTest(t)
 	for _, tc := range []struct{ intent, kind, command, capability string }{
-		{"assign_work", "request", "agent-bus work assign", "lead"},
 		{"finish_work", "reply", "agent-bus work finish", "work"},
 		{"ask", "question", "agent-bus message send", "send"},
 		{"report_progress", "progress", "agent-bus message send", "send"},
@@ -24,9 +23,6 @@ func TestMessagePlan(t *testing.T) {
 		t.Run(tc.intent, func(t *testing.T) {
 			query := map[string]string{"intent": tc.intent}
 			allowed, denied := principal(workerID, tc.capability), principal(workerID)
-			if tc.capability == "lead" {
-				allowed, denied = principal(leadID), principal(workerID, "assign")
-			}
 			f.refused("message.plan", denied, nil, query, contract.CodeForbidden, data{"capability": tc.capability}, "")
 			result := f.ok("message.plan", allowed, nil, query)
 			want := data{"intent": tc.intent, "kind": tc.kind, "command": tc.command, "scope_kind": "project"}
@@ -39,4 +35,31 @@ func TestMessagePlan(t *testing.T) {
 		"pointer": "/intent", "reason": "unknown_intent",
 		"valid_intents": []string{"assign_work", "finish_work", "ask", "report_progress", "report_blocker", "reply_discussion"},
 	}, "")
+}
+
+func TestMessagePlanAssign(t *testing.T) {
+	f := newMessagingTest(t)
+	query := map[string]string{"intent": "assign_work"}
+	for _, tc := range []struct {
+		name, session, missing string
+		grants                 []string
+	}{
+		{name: "worker without assign", session: workerID, missing: "lead"},
+		{name: "worker with assign", session: workerID, missing: "lead", grants: []string{"assign"}},
+		{name: "lead without assign", session: leadID, missing: "assign"},
+		{name: "lead with assign", session: leadID, grants: []string{"assign"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			caller := principal(tc.session, tc.grants...)
+			if tc.missing != "" {
+				f.refused("message.plan", caller, nil, query, contract.CodeForbidden, data{"capability": tc.missing}, "")
+				return
+			}
+			result := f.ok("message.plan", caller, nil, query)
+			want := data{"intent": "assign_work", "kind": "request", "command": "agent-bus work assign", "scope_kind": "project"}
+			if !reflect.DeepEqual(result.Data, want) || *result.Scope != (contract.Scope{Project: exampleProject, Session: leadID}) {
+				t.Fatalf("plan = %+v, want %v", result, want)
+			}
+		})
+	}
 }

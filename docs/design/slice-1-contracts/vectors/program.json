@@ -672,6 +672,998 @@
         }
       ],
       "ci": true
+    },
+    {
+      "id": "program-standing-gone",
+      "title": "Changing program directives makes a gone worker stale while its project acknowledgement stays current",
+      "cites": [
+        "FR-003",
+        "J2-2"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/program/configure",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-program-1",
+            "body": {
+              "schema_version": 1,
+              "program": "project",
+              "projects": [
+                "example-project"
+              ],
+              "directives": [
+                "Example program instruction."
+              ]
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.program.configure.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.program.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "program.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "program": {
+                  "id": "project",
+                  "projects": [
+                    "example-project"
+                  ],
+                  "directives": [
+                    "Example program instruction."
+                  ],
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "revision": 1
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/program/digest": "program.v1"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/governance/acknowledge",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-ack-program-project",
+            "body": {
+              "schema_version": 1,
+              "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+              "scope": "program:project"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.acknowledge.request:1",
+          "subst": {
+            "/http/body/digest": "program.v1"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.acknowledge.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.acknowledge",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "scope": "program:project",
+                "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                "state": "current",
+                "acknowledged_at": "2000-01-01T00:00:00.000Z"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/acknowledged_at"
+            ],
+            "vars": {
+              "/data/digest": "program.v1"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/program/status",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "program": "project"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.program.status.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.program.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "program.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "program": {
+                  "id": "project",
+                  "projects": [
+                    "example-project"
+                  ],
+                  "directives": [
+                    "Example program instruction."
+                  ],
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "revision": 1
+                },
+                "sessions": [
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "none"
+                  },
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "none"
+                  },
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "current"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443"
+              }
+            },
+            "vars": {
+              "/data/sessions/0/session": "lead.session",
+              "/data/sessions/1/session": "reviewer.session",
+              "/data/sessions/2/session": "worker.session",
+              "/data/program/digest": "program.v1"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "worker"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "wait",
+            "args": {
+              "seconds": 8
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "GET",
+            "path": "/v1/session/status",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "project": "example-project",
+              "session": "s-example0000000000000000023"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.status.request:1",
+          "subst": {
+            "/http/query/session": "worker.session"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "sessions": [
+                  {
+                    "id": "s-example0000000000000000023",
+                    "agent": "a-example0000000000000000008",
+                    "conversation_ref": "example-conv-worker",
+                    "project": "example-project",
+                    "role": "worker",
+                    "state": "gone",
+                    "presence": "idle",
+                    "lease_deadline": "2000-01-01T00:00:00.000Z",
+                    "retire_deadline": "2000-01-01T00:00:00.000Z",
+                    "incarnation": 1,
+                    "seat": null,
+                    "last_notified_at": null
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
+              }
+            },
+            "ignore": [
+              "/data/sessions/0/lease_deadline",
+              "/data/sessions/0/retire_deadline"
+            ],
+            "vars": {
+              "/data/sessions/0/id": "worker.session",
+              "/data/sessions/0/agent": "worker.agent"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/program/configure",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-program-2",
+            "body": {
+              "schema_version": 1,
+              "program": "project",
+              "projects": [
+                "example-project"
+              ],
+              "directives": [
+                "Updated program instruction."
+              ]
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.program.configure.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.program.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "program.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "program": {
+                  "id": "project",
+                  "projects": [
+                    "example-project"
+                  ],
+                  "directives": [
+                    "Updated program instruction."
+                  ],
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "revision": 2
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/program/digest": "program.v2"
+            },
+            "differs": {
+              "/data/program/digest": "program.v1"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/program/status",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "program": "project"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.program.status.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.program.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "program.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "program": {
+                  "id": "project",
+                  "projects": [
+                    "example-project"
+                  ],
+                  "directives": [
+                    "Updated program instruction."
+                  ],
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "revision": 2
+                },
+                "sessions": [
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "none"
+                  },
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "none"
+                  },
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "stale"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443"
+              }
+            },
+            "vars": {
+              "/data/sessions/0/session": "lead.session",
+              "/data/sessions/1/session": "reviewer.session",
+              "/data/sessions/2/session": "worker.session",
+              "/data/program/digest": "program.v2"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/governance/status",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "project": "example-project"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.status.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-project",
+                "revision": 1,
+                "project_digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                "sessions": [
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "current"
+                  },
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "current"
+                  },
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "current"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
+              }
+            },
+            "vars": {
+              "/data/sessions/0/session": "lead.session",
+              "/data/sessions/1/session": "reviewer.session",
+              "/data/sessions/2/session": "worker.session",
+              "/data/project_digest": "project_digest"
+            }
+          }
+        }
+      ],
+      "ci": true
+    },
+    {
+      "id": "program-standing-readd",
+      "title": "A removed and re-added project's sessions follow the program digest, including when the original digest returns",
+      "cites": [
+        "FR-005",
+        "J-8"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/project/configure",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-wp07-2",
+            "body": {
+              "schema_version": 1,
+              "action": "create",
+              "project": "example-other"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.project.configure.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.project.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "project.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": {
+                  "id": "example-other",
+                  "enabled": true
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/program/configure",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-program-readd-1",
+            "body": {
+              "schema_version": 1,
+              "program": "project",
+              "projects": [
+                "example-other",
+                "example-project"
+              ],
+              "directives": [
+                "Example program instruction."
+              ]
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.program.configure.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.program.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "program.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "program": {
+                  "id": "project",
+                  "projects": [
+                    "example-other",
+                    "example-project"
+                  ],
+                  "directives": [
+                    "Example program instruction."
+                  ],
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "revision": 1
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/program/digest": "program.v1"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/governance/acknowledge",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-ack-program-project",
+            "body": {
+              "schema_version": 1,
+              "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+              "scope": "program:project"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.acknowledge.request:1",
+          "subst": {
+            "/http/body/digest": "program.v1"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.acknowledge.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.acknowledge",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "scope": "program:project",
+                "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                "state": "current",
+                "acknowledged_at": "2000-01-01T00:00:00.000Z"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/acknowledged_at"
+            ],
+            "vars": {
+              "/data/digest": "program.v1"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/program/status",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "program": "project"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.program.status.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.program.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "program.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "program": {
+                  "id": "project",
+                  "projects": [
+                    "example-other",
+                    "example-project"
+                  ],
+                  "directives": [
+                    "Example program instruction."
+                  ],
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "revision": 1
+                },
+                "sessions": [
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "none"
+                  },
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "none"
+                  },
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "current"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443"
+              }
+            },
+            "vars": {
+              "/data/sessions/0/session": "lead.session",
+              "/data/sessions/1/session": "reviewer.session",
+              "/data/sessions/2/session": "worker.session",
+              "/data/program/digest": "program.v1"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/program/configure",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-program-readd-2",
+            "body": {
+              "schema_version": 1,
+              "program": "project",
+              "projects": [
+                "example-other"
+              ],
+              "directives": [
+                "Example program instruction."
+              ]
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.program.configure.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.program.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "program.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "program": {
+                  "id": "project",
+                  "projects": [
+                    "example-other"
+                  ],
+                  "directives": [
+                    "Example program instruction."
+                  ],
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "revision": 2
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/program/digest": "program.v2"
+            },
+            "differs": {
+              "/data/program/digest": "program.v1"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/program/status",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "program": "project"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.program.status.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.program.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "program.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "program": {
+                  "id": "project",
+                  "projects": [
+                    "example-other"
+                  ],
+                  "directives": [
+                    "Example program instruction."
+                  ],
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "revision": 2
+                },
+                "sessions": []
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443"
+              }
+            },
+            "vars": {
+              "/data/program/digest": "program.v2"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/program/configure",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-program-readd-3",
+            "body": {
+              "schema_version": 1,
+              "program": "project",
+              "projects": [
+                "example-other",
+                "example-project"
+              ],
+              "directives": [
+                "Updated program instruction."
+              ]
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.program.configure.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.program.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "program.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "program": {
+                  "id": "project",
+                  "projects": [
+                    "example-other",
+                    "example-project"
+                  ],
+                  "directives": [
+                    "Updated program instruction."
+                  ],
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "revision": 3
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/program/digest": "program.v3"
+            },
+            "differs": {
+              "/data/program/digest": "program.v1"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/program/status",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "program": "project"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.program.status.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.program.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "program.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "program": {
+                  "id": "project",
+                  "projects": [
+                    "example-other",
+                    "example-project"
+                  ],
+                  "directives": [
+                    "Updated program instruction."
+                  ],
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "revision": 3
+                },
+                "sessions": [
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "none"
+                  },
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "none"
+                  },
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "stale"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443"
+              }
+            },
+            "vars": {
+              "/data/sessions/0/session": "lead.session",
+              "/data/sessions/1/session": "reviewer.session",
+              "/data/sessions/2/session": "worker.session",
+              "/data/program/digest": "program.v3"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/program/configure",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-program-readd-4",
+            "body": {
+              "schema_version": 1,
+              "program": "project",
+              "projects": [
+                "example-other",
+                "example-project"
+              ],
+              "directives": [
+                "Example program instruction."
+              ]
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.program.configure.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.program.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "program.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "program": {
+                  "id": "project",
+                  "projects": [
+                    "example-other",
+                    "example-project"
+                  ],
+                  "directives": [
+                    "Example program instruction."
+                  ],
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "revision": 4
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/program/digest": "program.v1"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/program/status",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "program": "project"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.program.status.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.program.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "program.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "program": {
+                  "id": "project",
+                  "projects": [
+                    "example-other",
+                    "example-project"
+                  ],
+                  "directives": [
+                    "Example program instruction."
+                  ],
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "revision": 4
+                },
+                "sessions": [
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "none"
+                  },
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "none"
+                  },
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "current"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443"
+              }
+            },
+            "vars": {
+              "/data/sessions/0/session": "lead.session",
+              "/data/sessions/1/session": "reviewer.session",
+              "/data/sessions/2/session": "worker.session",
+              "/data/program/digest": "program.v1"
+            }
+          }
+        }
+      ],
+      "ci": true
     }
   ]
 }

@@ -98,6 +98,13 @@ func (s *Service) offerCaller(c *op.Call, project string) (string, error) {
 	if !deadline.After(c.Now) {
 		return "", contract.Refuse(contract.CodeForbidden)
 	}
+	_, published, err := s.deps.Policies.Role(c.Tx, project, "lead")
+	if err != nil {
+		return "", err
+	}
+	if !published {
+		return "", contract.Refuse(contract.CodeForbidden).WithData(map[string]string{"capability": "lead"})
+	}
 	return r.ID, nil
 }
 

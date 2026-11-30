@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "mission_slug": "governance-staleness-01M8PZBP",
+  "mission_id": "01M8PZBPGAN1W750PX4G4EYFZC",
+  "mission_branch": "kitty/mission-governance-staleness-01M8PZBP",
+  "target_branch": "fix/governance-staleness",
+  "lanes": [
+    {
+      "lane_id": "lane-planning",
+      "wp_ids": [
+        "WP01",
+        "WP02"
+      ],
+      "write_scope": [
+        "docs/design/slice-1-contracts/contract-tests.md",
+        "docs/design/slice-1-contracts/surfaces.md",
+        "docs/design/slice-1-contracts/vectors/join.json",
+        "docs/design/slice-1-contracts/vectors/messaging.json",
+        "docs/design/slice-1-contracts/vectors/program.json",
+        "docs/design/slice-1-contracts/vectors/session-offer.json",
+        "internal/contracttest/gates/testdata/frozen-vector-ids.txt",
+        "internal/governance/programs.go",
+        "internal/governance/programs_test.go",
+        "internal/membership/join.go",
+        "internal/membership/join_test.go",
+        "internal/membership/offer.go",
+        "internal/membership/offer_test.go",
+        "internal/membership/standing.go",
+        "internal/membership/standing_test.go",
+        "internal/messaging/plan.go",
+        "internal/messaging/plan_test.go"
+      ],
+      "predicted_surfaces": [],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    }
+  ],
+  "computed_at": "2026-11-30T19:46:21.098489+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [],
+  "planning_commit_sha": "d4d8d8713ce1ae04f071fb36c6283db13951a636"
+}
