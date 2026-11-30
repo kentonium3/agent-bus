@@ -11,7 +11,7 @@ Brief-intake mode: the lead's request is the brief, together with issue #25's ow
 
 - **Primary actor:** a contract author or maintainer who bumps the store format (next: slice 5b, from 2 to 3).
 - **Trigger:** a vector needs to say "the store format this binary writes", in a request body, an expected response, CLI argv or a snapshot file name.
-- **Outcome:** the vector uses a harness-supplied binding whose value comes from the binary under test. A format bump changes zero vectors and needs no frozen-field allowance.
+- **Outcome:** the vector uses a harness-supplied binding. A format bump changes zero current-format sites and needs no frozen-field allowance. *(Corrected 2026-11-30 after the post-merge review, per research R-5 and the lead's 18:13Z condition: the value comes from the contract anchor, the store-meta schema's `format_version` const, never from the binary. The binary is only checked against the anchor by a run-level probe.)*
 - **Invariant:** literal numbers keep their meaning. Deliberately older or newer formats (0, 9999, the historical 1-to-2 migration) stay explicit literals.
 - **Boundary:** no product code, no store format change, no gate change.
 
@@ -84,4 +84,4 @@ Brief-intake mode: the lead's request is the brief, together with issue #25's ow
 
 ## Assumptions
 
-- `controller migrate --plan` on any existing store root reports `to_version` = the binary's current format, offline, with no product change. The probe runs it against a copy of an existing fixture store.
+- *(Superseded 2026-11-30, research R-5.)* The original assumption was to probe `controller migrate --plan` against a fixture store. As built, the probe runs the binary's own `controller configure` on a temporary root once per run and reads `storage/meta` read-only. It only checks the binary against the anchor; it never supplies the value.

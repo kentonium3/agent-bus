@@ -85,15 +85,40 @@ func TestCurrentFormatProbeNative(t *testing.T) {
 	t.Logf("native probe confirmed format %s in %s", format, time.Since(start))
 }
 
+func TestCurrentFormatProbeCleanupError(t *testing.T) {
+	for _, tc := range []struct {
+		name, binary, want string
+	}{
+		{"failed probe", filepath.Join(t.TempDir(), "missing"), "cannot start CLI\ncannot remove probe workspace"},
+		{"successful probe", fakeCLI, "cannot remove probe workspace"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := probeCurrentFormat(t.Context(), tc.binary, func(path string) error {
+				// Let the test clean up normally while simulating a path-bearing failure.
+				if err := os.RemoveAll(path); err != nil {
+					t.Fatal(err)
+				}
+				return &os.PathError{Op: "remove", Path: filepath.Join(path, "example-credential"), Err: os.ErrPermission}
+			})
+			if err == nil || err.Error() != tc.want {
+				t.Fatalf("probe error = %v, want %q", err, tc.want)
+			}
+		})
+	}
+}
+
 func TestCurrentFormatProbeOnceForTwoVectors(t *testing.T) {
 	requireLoopback(t)
 	dir := t.TempDir()
-	for _, name := range []string{"TMPDIR", "TMP", "TEMP"} {
-		t.Setenv(name, dir)
+	binary := filepath.Join(dir, "agent-bus")
+	if runtime.GOOS == "windows" {
+		binary += ".exe"
 	}
-	count := filepath.Join(dir, "format-probe-count")
-	if err := os.WriteFile(count, nil, 0600); err != nil {
-		t.Fatal(err)
+	const counter = "format-probe-count"
+	build := exec.CommandContext(t.Context(), "go", "build", "-o", binary,
+		"-ldflags=-X main.probeCountFile="+counter, "./testdata/fakecli")
+	if output, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build counting CLI: %v\n%s", err, output)
 	}
 	pkg := selfTestPackage(t)
 	const step = `{"cli":{"actor":"operator","argv":["agent-bus","echo-arg","format"]},
@@ -101,9 +126,9 @@ func TestCurrentFormatProbeOnceForTwoVectors(t *testing.T) {
 	pkg.Suites = []*model.Suite{{Vectors: []model.Vector{
 		registryVector(t, "one", step), registryVector(t, "two", step),
 	}}}
-	report := Run(t.Context(), pkg, Options{CLI: fakeCLI})
+	report := Run(t.Context(), pkg, Options{CLI: binary})
 	assertResults(t, report, map[string]string{"one": "passed", "two": "passed"})
-	if data, err := os.ReadFile(count); err != nil || string(data) != "probe\n" {
+	if data, err := os.ReadFile(filepath.Join(dir, counter)); err != nil || string(data) != "probe\n" {
 		t.Fatalf("expected one native configure invocation, got %q, %v", data, err)
 	}
 }

@@ -2,9 +2,11 @@ package validate
 
 import (
 	"encoding/json"
+	"path/filepath"
 	"slices"
 	"testing"
 
+	"github.com/kentonium3/agent-bus/internal/contracttest/load"
 	"github.com/kentonium3/agent-bus/internal/contracttest/model"
 )
 
@@ -75,6 +77,47 @@ func TestCurrentFormatAdvisories(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestCurrentFormatAdvisoryAncestorSubstitution(t *testing.T) {
+	const status = `{"http":{},"expect":{"body":{"operation":"controller.status","code":"ok","data":{"store":{"format":2}}}}}`
+	parent := formatTestStep(t, `"harness":{"action":"schedule","args":{"steps":[
+		{"harness":{"action":"background","args":{"name":"example","steps":[`+status+`,`+status+`]}}}
+	]}},
+	"subst":{"/harness/args/steps/0/harness/args/steps/0/expect/body/data/store/format":"current_format"}`, "")
+	steps, problems := flatten(suiteFile, []model.Step{parent}, "/vectors/0", nil)
+	if len(problems) != 0 {
+		t.Fatal(problems)
+	}
+	v := validation{format: "2", groups: []vectorSteps{{file: suiteFile, steps: steps}}}
+	const unbound = "/vectors/0/steps/0/harness/args/steps/0/harness/args/steps/1/expect/body/data/store/format"
+	if got := v.checkFormatLiterals(nil); len(got) != 1 || got[0].Pointer != unbound {
+		t.Fatalf("advisories = %+v, want one at %s", got, unbound)
+	}
+}
+
+func TestCurrentFormatAdvisoryRawMigrationRefusal(t *testing.T) {
+	pkg, findings := load.Load(filepath.Join("..", "..", "..", "docs", "design", "slice-1-contracts"))
+	if len(findings) != 0 {
+		t.Fatal(findings)
+	}
+	for _, suite := range pkg.Suites {
+		for _, vector := range suite.Vectors {
+			if vector.ID != "st-newer-format-3" {
+				continue
+			}
+			steps, problems := flatten(suite.File, vector.Steps, vector.Pointer, nil)
+			if len(problems) != 0 {
+				t.Fatal(problems)
+			}
+			v := validation{format: "3", groups: []vectorSteps{{file: suite.File, id: vector.ID, steps: steps}}}
+			if got := v.checkFormatLiterals(nil); len(got) != 0 {
+				t.Fatalf("advisories with anchor 3 = %+v, want none", got)
+			}
+			return
+		}
+	}
+	t.Fatal("st-newer-format-3 vector is missing")
 }
 
 func TestCurrentFormatAdvisoriesScope(t *testing.T) {

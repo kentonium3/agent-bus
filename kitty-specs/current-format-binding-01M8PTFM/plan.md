@@ -4,6 +4,8 @@
 
 ## Summary
 
+> **Corrected 2026-11-30 (post-merge review):** this summary describes the first design. As built (research R-5, IC map below, `docs/design/contract-standard.md`): the value comes from the contract anchor (the store-meta `format_version` const); a run-level probe (`controller configure` on a temporary root, then a read-only `storage/meta` read) only checks the binary; there is no external preset.
+
 The contract harness gains a `current_format` variable, seeded beside `root` before every vector. Its value comes from the binary under test: one offline probe per run (`controller migrate --plan --json` against a copy of an existing fixture store root, reading `data.to_version`). Against an external server, the value comes from a preset. Vectors use it through the existing mechanisms:
 - `vars` to assert a response field equals it;
 - `subst` to send it in a body or argv;

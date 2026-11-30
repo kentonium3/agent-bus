@@ -66,6 +66,37 @@ func TestCurrentFormatExpectedInstances(t *testing.T) {
 	}
 }
 
+func TestCurrentFormatMissingAnchor(t *testing.T) {
+	for _, tc := range []struct {
+		name, step, pointer string
+	}{
+		{"argv template only", `"cli":{"argv":["agent-bus","example","2"]},"subst":{"/cli/argv/2":"template:{current_format}"}`,
+			"/subst/~1cli~1argv~12"},
+		{"number substitution", `"http":{"body":{"format_version":2}},"subst":{"/http/body/format_version":"current_format"}`,
+			"/subst/~1http~1body~1format_version"},
+		{"number comparison", `"http":{},"expect":{"schema":"` + testMetaSchema + `","body":{"format_version":2},
+			"vars":{"/format_version":"current_format"}}`, "/expect/vars/~1format_version"},
+		{"filename template", `"cli":{},"expect":{"templates":{"/filename":"store-f{current_format}-example.db"}}`,
+			"/expect/templates/~1filename"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pkg := formatTestPackage(t, "2")
+			delete(object(object(object(pkg.Schemas[testMetaSchema].Doc)["properties"])["format_version"]), "const")
+			pkg.Suites[0].Vectors[0].Steps = []model.Step{formatTestStep(t, tc.step, "")}
+			want := []model.Finding{{
+				File: suiteFile, Pointer: "/vectors/0/steps/0" + tc.pointer, Check: "8",
+				Message: "cannot resolve current_format: store-meta schema requires an integer format_version const",
+			}}
+			if got := Run(pkg, Options{Files: []string{suiteFile}}).Errors; !slices.Equal(got, want) {
+				t.Fatalf("errors = %+v, want %+v", got, want)
+			}
+			if got := Run(pkg, Options{Files: []string{"catalogue.json"}}).Errors; len(got) != 0 {
+				t.Fatalf("out-of-scope errors: %+v", got)
+			}
+		})
+	}
+}
+
 func TestCurrentFormatVariables(t *testing.T) {
 	const first = `"http":{"body":{"format_version":2}},"subst":{"/http/body/format_version":"current_format"},
 		"expect":{"vars":{"/format_version":"current_format"},"templates":{"/filename":"store-f{current_format}-example.db"}}`

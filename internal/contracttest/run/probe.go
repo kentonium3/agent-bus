@@ -12,14 +12,14 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contracttest/model"
 )
 
-func probeCurrentFormat(ctx context.Context, cli string) (format int64, err error) {
+func probeCurrentFormat(ctx context.Context, cli string, removeWorkspace func(string) error) (format int64, err error) {
 	tmp, err := makeWorkspace()
 	if err != nil {
 		return 0, errors.New("cannot create probe workspace")
 	}
 	defer func() {
-		if os.RemoveAll(tmp) != nil && err == nil {
-			err = errors.New("cannot remove probe workspace")
+		if removeWorkspace(tmp) != nil {
+			err = errors.Join(err, errors.New("cannot remove probe workspace"))
 		}
 	}()
 	workspace, err := os.OpenRoot(tmp)

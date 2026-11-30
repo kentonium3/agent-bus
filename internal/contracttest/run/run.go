@@ -111,7 +111,7 @@ func setupRun(ctx context.Context, pkg *model.Package, opts *Options, mode Mode)
 		if err != nil {
 			return "", errors.New("cannot resolve CLI path")
 		}
-		observed, err := probeCurrentFormat(ctx, opts.CLI)
+		observed, err := probeCurrentFormat(ctx, opts.CLI, os.RemoveAll)
 		if err != nil {
 			return "", fmt.Errorf("current_format probe: %w", err)
 		}

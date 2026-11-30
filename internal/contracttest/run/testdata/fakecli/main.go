@@ -31,14 +31,17 @@ import (
 
 const origin = "https://bus.example.test:8443"
 
+// The counting test sets this filename when building its private fake CLI.
+var probeCountFile string
+
 func main() {
 	args := os.Args[1:]
 	switch args[0] {
 	case "controller":
 		root := option(args, "--root")
 		if args[1] == "configure" {
-			if option(args, "--hat") == "format-probe" {
-				countProbe(root)
+			if probeCountFile != "" && option(args, "--hat") == "format-probe" {
+				countProbe()
 			}
 			check(formatstore.Write(root, 2))
 			configure(root, option(args, "--listen"))
@@ -102,12 +105,11 @@ func main() {
 	}
 }
 
-func countProbe(root string) {
-	path := filepath.Join(filepath.Dir(filepath.Dir(root)), "format-probe-count")
-	file, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0600)
-	if os.IsNotExist(err) {
-		return
-	}
+func countProbe() {
+	binary, err := os.Executable()
+	check(err)
+	path := filepath.Join(filepath.Dir(binary), probeCountFile)
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
 	check(err)
 	_, err = file.WriteString("probe\n")
 	check(err)

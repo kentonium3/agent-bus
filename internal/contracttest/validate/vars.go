@@ -41,7 +41,7 @@ func (v *validation) checkVariables() []model.Finding {
 		if fixture.Extends != nil {
 			maps.Copy(defined, visit(*fixture.Extends))
 		}
-		findings = append(findings, checkStepVariables(fixtureGroups[fixture.File], defined)...)
+		findings = append(findings, v.checkStepVariables(fixtureGroups[fixture.File], defined)...)
 		fixtureVars[name] = defined
 		return defined
 	}
@@ -59,12 +59,12 @@ func (v *validation) checkVariables() []model.Finding {
 		}
 		defined := make(map[string]bool, len(parent))
 		maps.Copy(defined, parent)
-		findings = append(findings, checkStepVariables(group, defined)...)
+		findings = append(findings, v.checkStepVariables(group, defined)...)
 	}
 	return findings
 }
 
-func checkStepVariables(group vectorSteps, defined map[string]bool) []model.Finding {
+func (v *validation) checkStepVariables(group vectorSteps, defined map[string]bool) []model.Finding {
 	for _, name := range []string{
 		"root", "server.listen", "other.listen", "relay.connect", "missing.root", "loose.root", "closed.addr",
 		"workspace.dir", "provider.program", "worker.keyfile", "worker.keyfile2", "worker4.regfile", match.CurrentFormat,
@@ -74,6 +74,10 @@ func checkStepVariables(group vectorSteps, defined map[string]bool) []model.Find
 	var findings []model.Finding
 	for _, step := range group.steps {
 		use := func(pointer, name string) {
+			if name == match.CurrentFormat && v.formatErr != nil {
+				findings = append(findings, finding(group.file, step.Pointer+pointer, "8", "cannot resolve current_format: "+v.formatErr.Error()))
+				return
+			}
 			if !defined[name] && !strings.HasPrefix(name, "o.") && !secretName.MatchString(name) {
 				findings = append(findings, finding(group.file, step.Pointer+pointer, "8", "variable used before it is defined"))
 			}

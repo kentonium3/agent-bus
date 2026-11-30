@@ -20,15 +20,20 @@ func (v *validation) checkFormatLiterals(files []string) []model.Finding {
 		if len(files) != 0 && !slices.Contains(files, group.file) {
 			continue
 		}
-		for _, step := range group.steps {
-			checkStepFormatLiterals(step, func(doc any, field, path, role string) {
-				if coversFormatField(path, nil, step.Subst) {
+		substitutions := make(map[string]string)
+		for i, step := range group.steps {
+			for pointer, source := range step.Subst {
+				substitutions[step.Pointer+pointer] = source
+			}
+			checkStepFormatLiterals(step, group.steps[i+1:], func(doc any, field, path, role string) {
+				pointer := step.Pointer + path
+				if coversFormatField(pointer, nil, substitutions) {
 					return
 				}
 				value, err := match.Get(doc, field)
 				if equal, _ := match.Equal(value, v.format); err == nil && equal {
 					message := fmt.Sprintf("%s hardcodes %s as %s. Use %s.", group.subject(), role, v.format, match.CurrentFormat)
-					findings = append(findings, finding(group.file, step.Pointer+path, formatAdvisory, message))
+					findings = append(findings, finding(group.file, pointer, formatAdvisory, message))
 				}
 			})
 		}
@@ -36,7 +41,7 @@ func (v *validation) checkFormatLiterals(files []string) []model.Finding {
 	return findings
 }
 
-func checkStepFormatLiterals(step model.Step, check func(doc any, field, path, role string)) {
+func checkStepFormatLiterals(step model.Step, following []model.Step, check func(doc any, field, path, role string)) {
 	if expect := step.Expect; expect != nil && (step.HTTP != nil || step.CLI != nil) {
 		body := expectedBody(step)
 		checkEnvelopeFormatLiterals(body, func(field, role string) {
@@ -74,15 +79,41 @@ func checkStepFormatLiterals(step model.Step, check func(doc any, field, path, r
 			}
 		}
 	}
-	if write := step.StoreWrite; write != nil && write.Bucket == "storage" && write.Family == "meta" {
+	if write := step.StoreWrite; isMetaWrite(write) {
 		raw, path := write.Record, "/store_write/record/format_version"
 		if write.RawText != nil {
 			raw, path = []byte(*write.RawText), "/store_write/raw_text"
 		}
 		if body, err := match.Decode(raw); err == nil {
+			if write.RawText != nil && expectsMigrationRefusal(following, object(body)["format_version"]) {
+				return
+			}
 			check(body, "/format_version", path, "storage/meta write format_version")
 		}
 	}
+}
+
+func isMetaWrite(write *model.StoreWriteStep) bool {
+	return write != nil && write.Bucket == "storage" && write.Family == "meta"
+}
+
+func expectsMigrationRefusal(steps []model.Step, version any) bool {
+	if version == nil {
+		return false
+	}
+	for _, step := range steps {
+		if isMetaWrite(step.StoreWrite) {
+			return false
+		}
+		body := expectedBody(step)
+		operation := body["operation"]
+		if body["code"] == "migration_required" && (operation == "controller.run" || operation == "controller.migrate") {
+			if equal, _ := match.Equal(object(body["data"])["from_version"], version); equal {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 var statusFormatFields = [...]string{"/data/store/format", "/data/store/binary_format"}

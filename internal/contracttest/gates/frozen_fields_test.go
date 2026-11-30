@@ -294,17 +294,30 @@ func applyFrozenCurrentFormat(id string, vector map[string]any) {
 	}
 }
 
-// The remaining D28 changes only updated examples. These fields are ignored,
-// captured, or already use a different variable, so leave their rules intact.
-var historicalFormatExamples = func() map[frozenVectorStep][]string {
-	statusStore := []string{"/expect/body/data/store/format", "/expect/body/data/store/binary_format"}
-	migrationVersions := []string{"/expect/body/data/from_version", "/expect/body/data/to_version"}
-	snapshotManifest := []string{"/expect/body/data/manifest/format_version"}
-	inspectManifest := []string{"/harness/args/expect_manifest/format_version"}
-	return map[frozenVectorStep][]string{
+type historicalFormatExample struct {
+	field, rule, selector, source string
+}
+
+// D28 updated the examples at these sites. Their covering rules stay frozen.
+var historicalFormatExamples = func() map[frozenVectorStep][]historicalFormatExample {
+	expect := func(rule, selector, source string) historicalFormatExample {
+		return historicalFormatExample{"/expect/body" + selector, "/expect/" + rule, selector, source}
+	}
+	const storeFormat = "/data/store/format"
+	const manifestFormat = "/data/manifest/format_version"
+	const inspectionFormat = "/harness/args/expect_manifest/format_version"
+	binaryFormat := expect("ignore", "/data/store/binary_format", "")
+	statusStore := []historicalFormatExample{expect("ignore", storeFormat, ""), binaryFormat}
+	migrationVersions := []historicalFormatExample{
+		expect("vars", "/data/from_version", "live.format"),
+		expect("vars", "/data/to_version", "live.format"),
+	}
+	snapshotManifest := []historicalFormatExample{expect("bind", manifestFormat, "snapshot.format_version")}
+	inspectManifest := []historicalFormatExample{{inspectionFormat, stepSubstPath, inspectionFormat, "snapshot.format_version"}}
+	return map[frozenVectorStep][]historicalFormatExample{
 		{"cmp-ok", 24}:                   statusStore,
 		{"cmp-ok", 33}:                   statusStore,
-		{"mig-plan-current", 2}:          statusStore,
+		{"mig-plan-current", 2}:          {expect("bind", storeFormat, "live.format"), binaryFormat},
 		{"mig-plan-current", 5}:          migrationVersions,
 		{"rs-unsafe-mode", 5}:            snapshotManifest,
 		{"rs-manifest-missing", 5}:       snapshotManifest,
@@ -328,9 +341,36 @@ var historicalFormatExamples = func() map[frozenVectorStep][]string {
 		{"snap-ok", 5}:                   inspectManifest,
 		{"snap-ok", 6}:                   statusStore,
 		{"snap-repeat", 3}:               snapshotManifest,
-		{"snap-repeat", 4}:               snapshotManifest,
+		{"snap-repeat", 4}:               {expect("vars", manifestFormat, "snapshot.format_version")},
 	}
 }()
+
+func TestHistoricalFormatExamplesHaveCoveringRules(t *testing.T) {
+	root, err := load.FindModuleRoot(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var failures []string
+	vectors, _ := frozenDocuments(filepath.Join(root, sliceFive), false, &failures)
+	if len(failures) != 0 {
+		t.Fatal(failures)
+	}
+	for site, examples := range historicalFormatExamples {
+		t.Run(fmt.Sprintf("%s/%d", site.id, site.index), func(t *testing.T) {
+			for _, example := range examples {
+				owner, member := frozenStepField(vectors[site.id], site.index, example.rule)
+				rule := owner[member]
+				if example.rule == "/expect/ignore" {
+					if !slices.Contains(frozenArray(rule), any(example.selector)) {
+						t.Errorf("%s: %s is missing %q", example.field, example.rule, example.selector)
+					}
+				} else if got := frozenObject(rule)[example.selector]; got != example.source {
+					t.Errorf("%s: %s[%q] = %v, want %q", example.field, example.rule, example.selector, got, example.source)
+				}
+			}
+		})
+	}
+}
 
 func TestFrozenSliceFiveFormatRejectsOtherChanges(t *testing.T) {
 	t.Run("wrong source variable", func(t *testing.T) {
@@ -353,8 +393,18 @@ func TestFrozenSliceFiveFormatRejectsOtherChanges(t *testing.T) {
 		}, "/store/records: value changed")
 	})
 	t.Run("altered filename suffix", func(t *testing.T) {
-		checkFrozenSliceFiveSibling(t, frozenVectorStep{"snap-ok", 4}, "/expect/body/data/snapshot",
-			"store-f1-g1-000000000000.db", "store-f1-g1-000000000000.bak")
+		site := frozenVectorStep{"rs-manifest-generation", 10}
+		const selector = "/harness/args/to"
+		checkFrozenSliceFiveMutation(t, site, func(vector map[string]any) {
+			step, member := frozenStepField(vector, site.index, stepSubstPath)
+			rules := frozenObject(step[member])
+			template, _ := rules[selector].(string)
+			stem, ok := strings.CutSuffix(template, ".db")
+			if !ok {
+				t.Fatalf("expected a .db filename substitution at %s", selector)
+			}
+			rules[selector] = stem + ".bak"
+		}, "/subst/~1harness~1args~1to: value changed")
 	})
 	t.Run("removed capture", func(t *testing.T) {
 		site := frozenVectorStep{"snap-ok", 4}
@@ -550,10 +600,10 @@ func compareFrozenSliceFiveVector(id string, old, current map[string]any, failur
 			replaceFrozenField(old, site.index, sliceFiveWakeMessagePath, oldWakeWarning, newWakeWarning)
 		}
 	}
-	for site, paths := range historicalFormatExamples {
+	for site, examples := range historicalFormatExamples {
 		if site.id == id {
-			for _, path := range paths {
-				replaceFrozenField(old, site.index, path, json.Number("1"), json.Number("2"))
+			for _, example := range examples {
+				replaceFrozenField(old, site.index, example.field, json.Number("1"), json.Number("2"))
 			}
 		}
 	}

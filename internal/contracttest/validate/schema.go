@@ -245,7 +245,7 @@ func (v *validation) checkExpectedInstance(file, pointer, id string, raw json.Ra
 			continue
 		}
 		if v.formatErr != nil {
-			return []model.Finding{finding(file, pointer, "4", "cannot materialize current_format: "+v.formatErr.Error())}
+			return nil // Variable validation reports the anchor error at each use.
 		}
 		var err error
 		raw, err = match.MaterializeCurrentFormat(raw, vars, v.format)
