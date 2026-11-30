@@ -121,6 +121,79 @@ func TestLockoutPersistsAndHidesBearerValidity(t *testing.T) {
 	})
 }
 
+func TestLockoutCountsOnlyNonRevokedPresentations(t *testing.T) {
+	const peer = "example-peer"
+	store := tempStore(t, Families(), nil)
+	s := New(store.Owner("identity"), nil, Deps{})
+	write(t, store, "identity.register", func(tx *storage.Tx) error {
+		agent := "a-" + strings.Repeat("1", 26)
+		now := contract.FormatTime(tx.Now())
+		for _, fixture := range []struct {
+			idDigit, bearer      string
+			revokedAt, expiresAt *string
+		}{
+			{"1", "example-revoked-base", &now, nil},
+			{"2", "example-expired-base", nil, &now},
+		} {
+			entry, err := newCredential(tx, "c-"+strings.Repeat(fixture.idDigit, 26), "base", agent, bearerHash(fixture.bearer), "")
+			if err != nil {
+				return err
+			}
+			entry.RevokedAt, entry.ExpiresAt = fixture.revokedAt, fixture.expiresAt
+			if err := s.putNewCredential(tx, entry); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+
+	now := sampleTime
+	for _, scenario := range []struct {
+		name, peer, bearer string
+		attempts           int
+		revoked            bool
+	}{
+		{"revoked", peer, "example-revoked-base", 6, true},
+		{"unknown", peer, "example-unknown", 5, false},
+		{"expired", "example-second-peer", "example-expired-base", 1, false},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			for attempt := 1; attempt <= scenario.attempts; attempt++ {
+				now = now.Add(time.Minute)
+				write(t, store, "identity.renew", func(tx *storage.Tx) error {
+					tx.SetNow(now)
+					if err := s.CheckLockout(tx, scenario.peer); err != nil {
+						return err
+					}
+					_, err := s.Issuer().Lookup(tx, op.Base, scenario.bearer)
+					requireRefusal(t, err, contract.CodeUnauthenticated)
+					if !errors.Is(err, ErrRevokedCredential) {
+						if err := s.RecordAuthFailure(tx, scenario.peer); err != nil {
+							return err
+						}
+					}
+					record, exists, err := getRecord[lockoutRecord](s.owned.In(tx), "lockouts", scenario.peer)
+					if err != nil {
+						return err
+					}
+					if scenario.revoked {
+						if exists {
+							t.Fatalf("revoked presentation %d wrote a failure counter", attempt)
+						}
+					} else if !exists || record.Failures != attempt {
+						t.Fatalf("presentation %d: counter exists = %t, failures = %d", attempt, exists, record.Failures)
+					}
+					if !scenario.revoked && attempt == 5 {
+						requireRefusal(t, s.CheckLockout(tx, scenario.peer), contract.CodeBusy)
+						return nil
+					}
+					return s.CheckLockout(tx, scenario.peer)
+				})
+			}
+		})
+	}
+}
+
 func TestClearAuthFailuresIsPeerLocal(t *testing.T) {
 	const first, second, bearer = "example-peer", "example-peer-other", "example-operator"
 	store := tempStore(t, Families(), nil)

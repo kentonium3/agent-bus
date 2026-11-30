@@ -44,7 +44,7 @@ func (record lockoutRecord) remaining(now time.Time) (time.Duration, error) {
 }
 
 // CheckLockout runs before Issuer.Lookup and uses the peer key from the accepted connection.
-// After lookup, record unauthenticated outcomes and clear failures on successful authentication.
+// After lookup, record countable failures and clear failures on successful authentication.
 func (s *Service) CheckLockout(tx *storage.Tx, peer string) error {
 	record, err := loadLockout(s.owned.In(tx), peer)
 	if err != nil {
@@ -59,8 +59,9 @@ func (s *Service) CheckLockout(tx *storage.Tx, peer string) error {
 	return refusal
 }
 
-// RecordAuthFailure counts only unauthenticated outcomes. The caller must commit
-// the counter with the unauthenticated refusal using Refusal.Committing.
+// RecordAuthFailure counts unauthenticated outcomes. The api (WP09) skips this
+// call when errors.Is(err, ErrRevokedCredential). The caller must commit the
+// counter with the unauthenticated refusal using Refusal.Committing.
 func (s *Service) RecordAuthFailure(tx *storage.Tx, peer string) error {
 	bucket := s.owned.In(tx)
 	record, err := loadLockout(bucket, peer)
