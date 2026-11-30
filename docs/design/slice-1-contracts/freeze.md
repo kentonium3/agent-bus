@@ -223,3 +223,9 @@ held. `migrate.Step`, `Register`, `Steps`, `Validate`, `ReadFormat`,
 match the planned signatures and types. The snapshot basename is
 `store-f<format>-g<generation>-<sha256[:12]>.db` with a matching
 `<name>.manifest.json`. `storage.CurrentFormat` is 1.
+
+### Slice-5 vector notes
+
+- controller.snapshot `busy`: covered only by the ci:false snapshot-rehearsal placeholder (snap-busy-rehearsal), whose fault the harness cannot run. The real CI vector snap-busy-lockout (peer lockout, then controller.snapshot, then busy) is added at the slice-2/slice-5 integration, which drops this placeholder in the same change. See kentonium3/agent-bus#26.
+- cmp-ok step s33: the generation is ignored at that step because the post-compaction reopen timing is fixture-dependent; TestCompactRehearsal asserts the reopened generation is unchanged.
+- design recalibration: cli 4,000, api 1,650 (Kent, 2026-11-30), re-measured at integration and each later slice

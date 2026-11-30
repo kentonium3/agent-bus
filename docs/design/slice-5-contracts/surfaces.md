@@ -273,6 +273,7 @@ excludes the stored snapshot path. The status result uses the same projection.
 A restore is an identity epoch reset: every bearer and registration key is invalidated, every session is
 retired, all open work is stalled (alerts kept for the next lead), and a fresh operator credential is minted.
 
+0. Before re-registering, stop every old agent on each machine: old agents retrying with revoked credentials count toward their machine's lockout.
 1. Stop the server.
 2. `agent-bus controller restore --root R --snapshot <name>`: the refusal `confirmation_required` returns the
    `expected_digest`; re-run with `--confirm <digest>`. Any refusal leaves `store.db` unchanged. If the command
@@ -285,6 +286,8 @@ retired, all open work is stalled (alerts kept for the next lead), and a fresh o
 6. The lead reads its alerts and, per stalled delivery, reconciles, cancels or re-assigns it. Nothing is
    offered again by itself.
 7. Each agent discards its pre-restore attempts (`--discard`); a replayed one creates no work.
+
+Restore discards the operator's retained `identity.issue` attempts on the machine where it runs, for the same OS user. On any other operator machine, or if restore ran as a different OS user, delete the retained issuance attempts by hand before using the CLI there.
 
 Accepted loss (charter item 15): everything written after the snapshot, all live membership and mail
 addressed to pre-restore sessions. Never lost: a revocation (every credential is revoked anyway) and open work
