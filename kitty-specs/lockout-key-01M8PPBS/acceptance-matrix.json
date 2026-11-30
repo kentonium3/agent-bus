@@ -57,11 +57,11 @@
     {
       "criterion_id": "FR-006",
       "description": "Verify FR-006 is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "proof_type": "vector+go-test",
+      "evidence": "TestLockoutClearSurvivesInvalidQuery, TestWritableLockoutClearOnHandlerError, TestSnapshotRefusalClearsAuthFailures, join-state and due-retirement tests with seeded counters; vectors identity-lockout-durable-clear, -wrong-kind; go test -count=1 ./... green on lane-b ba9b64a (WP01+WP02) and lane-c 2380380 (WP03), run by orchestrator 2026-11-30; vectorgates slice-1 and slice-5 all-ci 0 gaps 0 failures on lane-b (WP02 report, lane-s1.txt/lane-s5.txt)",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:acceptance",
+      "verified_at": "2026-11-30T18:46:10.554080+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     },
     {
