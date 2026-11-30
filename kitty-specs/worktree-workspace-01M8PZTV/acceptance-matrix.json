@@ -67,11 +67,11 @@
     {
       "criterion_id": "FR-006a",
       "description": "Verify FR-006a is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "proof_type": "go-test",
+      "evidence": "TestAttachPolicyWait expiry and startup_replay (exact command printed and run via cli.Main; session/base/session bearers, fresh final key, same candidate hash, original session bound; fails on base supervisor.go); go test -count=1 ./... green on 2da81e3, run by the orchestrator 2026-11-30; vet 3 OS, hygiene, validate 0 errors, both vectorgates 0 gaps 0 failures (WP02 report)",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:acceptance",
+      "verified_at": "2026-11-30T20:49:25.353428+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     },
     {
