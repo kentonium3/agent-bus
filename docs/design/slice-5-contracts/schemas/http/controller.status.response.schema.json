@@ -8,12 +8,11 @@
       "properties": {
         "operation": {"const": "controller.status"},
         "code": {
-          "enum": ["ok", "not_found", "request_invalid", "request_too_large", "method_not_allowed", "unauthenticated", "forbidden", "internal_error"]
+          "enum": ["ok", "not_found", "request_invalid", "request_too_large", "method_not_allowed", "unauthenticated", "forbidden", "internal_error", "busy"]
         },
         "attempt": false,
         "checks": false,
-        "replayed": false,
-        "retry_after_seconds": false
+        "replayed": false
       }
     },
     {
@@ -59,7 +58,7 @@
     },
     {
       "if": {
-        "properties": {"code": {"enum": ["not_found", "method_not_allowed", "unauthenticated", "internal_error"]}}
+        "properties": {"code": {"enum": ["not_found", "method_not_allowed", "unauthenticated", "internal_error", "busy"]}}
       },
       "then": {"properties": {"data": {"type": "null"}}}
     }

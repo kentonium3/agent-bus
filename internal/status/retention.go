@@ -114,14 +114,16 @@ func (s *Service) retainObservations(tx *storage.Tx, ended map[string]bool, cuto
 		if err != nil {
 			return 0, err
 		}
+		if !committed[hash] {
+			continue
+		}
 		if err := bucket.Delete(observationsFamily, []any{key.source, key.subject}); err != nil {
 			return 0, err
 		}
-		if committed[hash] {
-			if err := tx.DropReceipt(hash); err != nil {
-				return 0, err
-			}
+		if err := tx.DropReceipt(hash); err != nil {
+			return 0, err
 		}
+		delete(committed, hash)
 		count++
 	}
 	return count, nil

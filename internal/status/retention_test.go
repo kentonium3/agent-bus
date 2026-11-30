@@ -68,7 +68,7 @@ func TestRetentionStrictAgeAndAtomicAccounting(t *testing.T) {
 			s := New(f.store.Owner("status"), clock, Deps{
 				Ended: func(*storage.Tx) ([]string, error) { return []string{testSession}, nil },
 				Logger: platform.NewLogger(&logs, clock, platform.Registry{
-					Events: []string{"retention_run"}, Components: []string{ComponentMaintenance}, Rules: []string{rule.Name},
+					Events: []string{"retention_run", "rule_applied"}, Components: []string{ComponentMaintenance}, Rules: []string{rule.Name},
 				}),
 			})
 			seedTime := clock.Now()
@@ -162,9 +162,17 @@ func TestRetentionStrictAgeAndAtomicAccounting(t *testing.T) {
 				Count       int
 				Generation  uint64
 			}
-			requireNoStatusError(t, json.Unmarshal(logs.Bytes(), &line))
+			lines := bytes.Split(bytes.TrimSpace(logs.Bytes()), []byte("\n"))
+			if len(lines) != 2 {
+				t.Fatalf("got %d log lines, want retention_run and rule_applied", len(lines))
+			}
+			requireNoStatusError(t, json.Unmarshal(lines[0], &line))
 			if line.Event != "retention_run" || line.Rule != rule.Name || line.Count != 1 || line.Generation != generation+1 {
 				t.Fatalf("unexpected retention log = %+v", line)
+			}
+			requireNoStatusError(t, json.Unmarshal(lines[1], &line))
+			if line.Event != "rule_applied" || line.Rule != rule.Name {
+				t.Fatalf("unexpected rule log = %+v", line)
 			}
 			if s.retention[rule.Name].Deleted != 1 || storeGeneration(t, f.store) != generation+1 {
 				t.Fatal("commit did not account for one deletion in one generation")
@@ -233,6 +241,55 @@ func TestRetentionPreservesProtectedObservationsAndReceipts(t *testing.T) {
 		}
 		return err
 	}))
+}
+
+func TestSupersededObservationRequiresCommittedPair(t *testing.T) {
+	for _, state := range []string{"missing", "in_progress", "other_operation"} {
+		t.Run(state, func(t *testing.T) {
+			f := newStatusFixture(t)
+			clock := &statusClock{testTime.Add(8 * 24 * time.Hour)}
+			deps := Deps{Ended: func(*storage.Tx) ([]string, error) { return []string{testSession}, nil }}
+			s := New(f.store.Owner("status"), clock, deps)
+			id := observationFixtureID(1)
+			requireNoStatusError(t, f.store.Update(func(tx *storage.Tx) error {
+				if err := seedWake(s, tx, testSession, wakeReadiness, id, testTime); err != nil {
+					return err
+				}
+				switch state {
+				case "in_progress":
+					return seedReceipt(tx, observationReport, testSession, id, testTime)
+				case "other_operation":
+					return seedReceipt(tx, sessionRefresh, testSession, id, testTime)
+				}
+				return nil
+			}))
+			if state == "in_progress" {
+				seedInProgress(t, f, testSession, id)
+				s = New(f.store.Owner("status"), clock, deps)
+			}
+			generation := storeGeneration(t, f.store)
+			requireNoStatusError(t, f.store.Update(func(tx *storage.Tx) error {
+				tx.SetNow(clock.Now())
+				count, err := s.RetainRule(tx, supersededObservation, clock.Now())
+				if count != 0 {
+					t.Errorf("reported %d deletions without a committed pair", count)
+				}
+				return err
+			}))
+			requireNoStatusError(t, f.store.View(func(tx *storage.Tx) error {
+				checkReceipt(t, tx, testSession, id, state != "missing")
+				record, err := s.readObservation(tx, testSession, wakeReadiness)
+				if record == nil {
+					t.Error("observation disappeared without a committed pair")
+				}
+				return err
+			}))
+			checkCounter(t, f.store, s, "retention."+supersededObservation, 0)
+			if s.retention[supersededObservation].Deleted != 0 || storeGeneration(t, f.store) != generation {
+				t.Error("ineligible pair changed retention accounting")
+			}
+		})
+	}
 }
 
 func seedInProgress(t *testing.T, f *statusFixture, session, id string) {

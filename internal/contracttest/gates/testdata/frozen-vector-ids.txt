@@ -50,6 +50,8 @@ cli-two-stdin
 cli-unknown-command
 cli-unknown-option
 cli-unusable-reply
+controller-cli-credential-missing
+controller-cli-unreachable
 dep-leave
 dep-revoke
 gov-duplicate-role
@@ -262,6 +264,7 @@ snap-request-too-large
 snap-unauthenticated
 snap-unsafe-directory
 snap-unsupported-version
+stat-busy-rehearsal
 stat-cli-internal-error
 stat-cli-invalid-response
 stat-cli-ok

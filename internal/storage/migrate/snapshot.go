@@ -108,7 +108,7 @@ func snapshot(store interface {
 		return json.NewEncoder(w).Encode(manifest)
 	}, func() (string, error) { return name + ".manifest.json", nil })
 	if errors.Is(err, fs.ErrExist) {
-		manifest, err = existingManifest(dir, name+".manifest.json", manifest)
+		manifest, err = existingManifest(dir, name, manifest)
 		if err == nil {
 			err = dir.Sync()
 		}
@@ -139,17 +139,17 @@ func checkSnapshotBytes(dir *platform.PublicationDir, name, want string) error {
 }
 
 func existingManifest(dir *platform.PublicationDir, name string, want Manifest) (Manifest, error) {
-	var existing Manifest
-	f, err := dir.OpenOwnerFile(name)
+	f, err := dir.OpenOwnerFile(name + ".manifest.json")
+	if err != nil {
+		return Manifest{}, err
+	}
+	defer f.Close()
+	existing, err := decodeManifest(f, name)
 	if err != nil {
 		return existing, err
 	}
-	defer f.Close()
-	if err := json.NewDecoder(f).Decode(&existing); err != nil {
-		return existing, err
-	}
 	want.TakenAt = existing.TakenAt
-	if existing != want || existing.TakenAt == "" {
+	if existing != want {
 		return existing, fmt.Errorf("snapshot manifest differs: %w", fs.ErrExist)
 	}
 	return existing, nil

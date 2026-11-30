@@ -39,6 +39,16 @@ Owner WP is WP02.
 | `stat-cli-invalid-response` | A malformed status response from the relay is refused by the CLI. | `response_invalid` | CS-HTTP |
 | `stat-cli-internal-error` | The CLI renders the server's internal-error envelope and exits with the catalogue's uncertain exit code (`ci: false`). | `internal_error` | CS-HTTP, FR-007 |
 
+## Controller refusals
+
+File `vectors/operator-refusals.json`, surface `cli`, setup `team`.
+
+| Vector | What the test asserts | Codes asserted | Cites |
+|---|---|---|---|
+| `stat-busy-rehearsal` | Three counter flushes overtake a status read and exhaust its retries. The HTTP response includes `Retry-After` and `retry_after_seconds` (`ci: false`). | `busy` | [WP13 round 3](../../../kitty-specs/slice-5-status-operations-01M8MM1N/tasks/WP13-api-routes-observe-reset/review-cycle-2.md) |
+| `controller-cli-unreachable` | Status and snapshot return exit 3 when the controller is stopped. | `bus_unreachable` | [Slice-1 CLI envelope](../slice-1-contracts/schemas/envelope.schema.json) |
+| `controller-cli-credential-missing` | Status and snapshot return exit 2 when the operator is unprovisioned. | `credential_missing` | [Slice-1 CLI envelope](../slice-1-contracts/schemas/envelope.schema.json) |
+
 ## Structured logs
 
 File `vectors/logs.json`, surface `rehearsal`, setup `team`.

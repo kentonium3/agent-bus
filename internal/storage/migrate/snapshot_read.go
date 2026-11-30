@@ -56,7 +56,10 @@ func ReadManifest(dir, name string) (Manifest, error) {
 		return Manifest{}, err
 	}
 	defer file.Close()
+	return decodeManifest(file, name)
+}
 
+func decodeManifest(file io.Reader, name string) (Manifest, error) {
 	raw, err := io.ReadAll(file)
 	if err != nil {
 		return Manifest{}, ErrManifestInvalid

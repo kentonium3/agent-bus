@@ -8,7 +8,7 @@ func (tx *Tx) OnCommitting(fn func(*Tx) error) {
 	tx.onCommitting = append(tx.onCommitting, fn)
 }
 
-// OnCommitted runs fn after durable commit and before the next writer starts.
+// OnCommitted runs fn after a durable commit or successful no-op, before the next writer starts.
 // Callbacks cannot access the transaction or reenter the store.
 func (tx *Tx) OnCommitted(fn func()) {
 	if !tx.writable {
@@ -22,6 +22,9 @@ type migrationCommit struct {
 	engineCommit func(func() error) error
 }
 
+// SkipEmptyCommit lets a successful no-op leave the on-disk snapshot unchanged.
+func (tx *Tx) SkipEmptyCommit() { tx.skipEmptyCommit = true }
+
 func (tx *Tx) commit() error { return tx.commitWith(nil) }
 
 func (tx *Tx) commitWith(migration *migrationCommit) error {
@@ -34,6 +37,10 @@ func (tx *Tx) commitWith(migration *migrationCommit) error {
 		}
 	}
 	commit := tx.engine.Commit
+	if tx.skipEmptyCommit && !tx.wrote && migration == nil {
+		// Close empty updates without changing the database's snapshot bytes.
+		commit = tx.engine.Rollback
+	}
 	if migration != nil {
 		if err := migration.validate(tx); err != nil {
 			return err
