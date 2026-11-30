@@ -18,6 +18,7 @@ const (
 	registrationBearer
 	joinBearer
 	baseOrSessionBearer
+	acknowledgeBearer
 )
 
 type command struct {
@@ -69,7 +70,7 @@ func define(operation, method string, bearer bearerKind, status int, keyed bool,
 			}
 		case "create":
 			o.member = ""
-		case "approve-intent":
+		case "approve-intent", "approve-workspace":
 			o.member = "intent"
 		case "delivery":
 			if repeat {
@@ -130,8 +131,8 @@ var commands = slices.Concat([]command{
 		operatorBearer,
 		200,
 		true,
-		"project:P [create] [approve-intent:J]",
-		"create approve-intent",
+		"project:P [create] [approve-intent:J] [approve-workspace:J]",
+		"create approve-intent approve-workspace",
 	),
 	define(
 		"session.join",
@@ -139,16 +140,16 @@ var commands = slices.Concat([]command{
 		joinBearer,
 		200,
 		true,
-		"conversation:C [project:P] [role:R] [from-intent:J] [launch-id:L] [workspace-ref:REF]",
+		"conversation:C [project:P] [role:R] [from-intent:J] [choice:accept_offer|decline_offer] [launch-id:L] [workspace-ref:REF]",
 		"",
 	),
 	define(
 		"governance.acknowledge",
 		post,
-		baseBearer,
+		acknowledgeBearer,
 		200,
 		true,
-		"conversation:C intent:J digest:D [channel-nonce:NONCE]",
+		"conversation:C [intent:J] digest:D [scope:SCOPE] [channel-nonce:NONCE]",
 		"",
 	),
 	define("session.refresh", post, sessionBearer, 200, true, "conversation:C [presence:idle|working]", ""),

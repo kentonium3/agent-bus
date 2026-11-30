@@ -74,6 +74,9 @@ func parseArgs(args []string) (invocation, *contract.Refusal) {
 				return inv, usage(inv.command)
 			}
 		}
+		if name == "choice" && !slices.Contains(strings.Split(o.kind, "|"), value) {
+			return inv, usage(inv.command)
+		}
 		if o.kind == "F|-" && value == "-" {
 			if stdin {
 				return inv, usage(inv.command)
@@ -144,6 +147,16 @@ func (inv invocation) request(stdin io.Reader) (Request, error) {
 		body["action"] = "approve_intent"
 		if inv.values["create"] != nil {
 			body["action"] = "create"
+		} else if inv.values["approve-workspace"] != nil {
+			body["action"] = "approve_workspace"
+		}
+	case "session.join":
+		if inv.values["workspace-ref"] == nil {
+			ref, err := workspaceReference()
+			if err != nil {
+				return Request{}, err
+			}
+			body["workspace_ref"] = ref
 		}
 	}
 	for _, o := range inv.options {

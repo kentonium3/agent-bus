@@ -197,3 +197,152 @@ func TestSlice2MessageSendAcknowledgementRequired(t *testing.T) {
 		t.Fatalf("exit %d, requests %d, reply %s, stderr %s", exit, requests, raw, stderr)
 	}
 }
+
+func TestDisplayedMembershipCommands(t *testing.T) {
+	for _, tc := range []struct {
+		args, operation, bearer, member, value string
+	}{
+		{"agent-bus session join --conversation " + wpConversation + " --from-intent " + wpIntent + " --choice accept_offer",
+			"session.join", "example-base", "choice", "accept_offer"},
+		{"agent-bus session join --conversation " + wpConversation + " --from-intent " + wpIntent + " --choice decline_offer",
+			"session.join", "example-base", "choice", "decline_offer"},
+		{"agent-bus project configure --project project --approve-workspace " + wpIntent,
+			"project.configure", "example-operator", "action", "approve_workspace"},
+	} {
+		t.Run(tc.value, func(t *testing.T) {
+			var requests int
+			f := wpFake(t, func(r *http.Request) (int, []byte) {
+				requests++
+				body := wpBody(t, r)
+				if r.Method != post || r.URL.Path != "/v1/"+strings.ReplaceAll(tc.operation, ".", "/") ||
+					r.Header.Get("Authorization") != "Bearer "+tc.bearer || fieldString(body, tc.member) != tc.value {
+					t.Error("displayed command sent the wrong request")
+				}
+				if tc.operation == "session.join" {
+					if fieldString(body, "from_intent") != wpIntent || fieldString(body, "conversation_ref") != wpConversation ||
+						fieldString(body, "workspace_ref") == "" {
+						t.Error("offer answer lost its intent, conversation or workspace")
+					}
+				} else if fieldString(body, "intent") != wpIntent || fieldString(body, "project") != "project" {
+					t.Error("workspace approval lost its intent or project")
+				}
+				return 409, wpRefused(tc.operation, contract.CodeStateConflict)
+			})
+			wpSetBase(t, f.local, false)
+			exit, raw, _ := wpMain(t, "", strings.Fields(tc.args)[1:]...)
+			if exit != 2 || requests != 1 || !bytes.Contains(raw, []byte(`"code":"state_conflict"`)) {
+				t.Fatalf("exit %d, requests %d, reply %s", exit, requests, raw)
+			}
+		})
+	}
+}
+
+func TestLiveSessionAcknowledgesRepublishedGovernance(t *testing.T) {
+	for _, scope := range []string{"project", "program:example"} {
+		t.Run(scope, func(t *testing.T) {
+			digest := strings.Repeat("a", 64)
+			program := scope != "project"
+			standing := "stale"
+			var ackKey string
+			f := wpFake(t, func(r *http.Request) (int, []byte) {
+				if r.Header.Get("Authorization") != "Bearer example-session" {
+					t.Error("live operation used the wrong bearer")
+				}
+				switch r.URL.Path {
+				case "/v1/governance/inspect":
+					if r.URL.Query().Get("scope") != scope {
+						t.Error("inspect selected the wrong scope")
+					}
+					return 200, wpOK("governance.inspect", map[string]any{"project": "project", "role": "worker",
+						"scope": scope, "digest": digest, "directives": []string{"Republished instructions."}, "grants": []string{}})
+				case "/v1/governance/acknowledge":
+					body := wpBody(t, r)
+					if body["intent"] != nil || fieldString(body, "digest") != digest ||
+						program && fieldString(body, "scope") != scope || !program && body["scope"] != nil {
+						t.Error("unexpected live acknowledgement body")
+					}
+					key := r.Header.Get("Idempotency-Key")
+					if key == "" || ackKey != "" && ackKey != key {
+						t.Error("acknowledgement lost its retry key")
+					}
+					standing = "current"
+					if program && ackKey == "" {
+						ackKey = key
+						return 0, nil
+					}
+					return 200, wpOK("governance.acknowledge", map[string]string{"scope": scope, "digest": digest,
+						"state": standing, "acknowledged_at": "2026-11-30T00:00:00.000Z"})
+				case "/v1/message/send":
+					if standing == "stale" {
+						return 409, wpRefused("message.send", contract.CodeAcknowledgementRequired)
+					}
+					return 201, wpOK("message.send", map[string]any{
+						"message": map[string]any{"id": "m-" + strings.Repeat("0", 26), "sequence": 1,
+							"conversation": wpConversation, "kind": "question", "to": []string{wpSession},
+							"sender":  map[string]string{"kind": "session", "agent": wpAgent, "session": wpSession, "role": "worker"},
+							"subject": nil, "body": "example message", "reply_to": nil, "outcome": nil, "work_ref": nil, "alert": nil,
+							"created_at": "2026-11-30T00:00:00.000Z"},
+						"deliveries": []any{},
+					})
+				}
+				t.Error("unexpected operation")
+				return 500, nil
+			})
+			previousReadDial := readDial
+			readDial = writeDial
+			t.Cleanup(func() { readDial = previousReadDial })
+			if program {
+				wpSetBase(t, f.local, true)
+				if err := f.local.updateBearers(func(st *bearerStore) error {
+					st.Pending = []pendingEntry{{Attempt: "unusedjoin", Kind: "session", Intent: &wpIntent,
+						ConversationRef: optionalString(wpConversation), Bearer: "example-pending"}}
+					return nil
+				}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			before, err := f.local.loadBearers()
+			if err != nil {
+				t.Fatal(err)
+			}
+			send := []string{"message", "send", "--conversation", wpConversation, "--kind", "question", "--to", wpSession, "--body-file", "-"}
+			if exit, raw, _ := wpMain(t, "example message", send...); exit != 2 ||
+				!bytes.Contains(raw, []byte(`"code":"acknowledgement_required"`)) {
+				t.Fatalf("stale send: exit %d, reply %s", exit, raw)
+			}
+			exit, raw, _ := wpMain(t, "", "governance", "inspect", "--conversation", wpConversation, "--scope", scope)
+			var inspected struct{ Data struct{ Digest string } }
+			if exit != 0 || json.Unmarshal(raw, &inspected) != nil || inspected.Data.Digest != digest {
+				t.Fatalf("inspect: exit %d, reply %s", exit, raw)
+			}
+			args := []string{"governance", "acknowledge", "--conversation", wpConversation, "--digest", inspected.Data.Digest}
+			if program {
+				args = append(args, "--scope", scope, "--channel-nonce", strings.Repeat("N", 43))
+			}
+			exit, raw, _ = wpMain(t, "", args...)
+			if program {
+				if exit != 3 || !bytes.Contains(raw, []byte(`"code":"outcome_unknown"`)) {
+					t.Fatalf("lost acknowledgement: exit %d, reply %s", exit, raw)
+				}
+				attempt := wpAttempt(t, f.local, raw)
+				if attempt.Scope.Session == nil || *attempt.Scope.Session != before.Sessions[0].Session {
+					t.Fatal("live attempt did not retain the session binding")
+				}
+				exit, raw, _ = wpMain(t, "", "governance", "acknowledge", "--attempt", attempt.Ref)
+			}
+			if exit != 0 || !bytes.Contains(raw, []byte(`"state":"current"`)) {
+				t.Fatalf("acknowledge: exit %d, reply %s", exit, raw)
+			}
+			if exit, raw, _ := wpMain(t, "example message", send...); exit != 0 {
+				t.Fatalf("send with current standing: exit %d, reply %s", exit, raw)
+			}
+			after, err := f.local.loadBearers()
+			if err != nil || !bytes.Equal(jsonValue(before), jsonValue(after)) {
+				t.Fatal("live acknowledgement changed stored bearers")
+			}
+			if _, found, err := f.local.TakeNonce(wpConversation); found || err != nil {
+				t.Fatalf("live acknowledgement published a join nonce: found %v, error %v", found, err)
+			}
+		})
+	}
+}

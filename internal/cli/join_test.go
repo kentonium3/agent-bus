@@ -3,7 +3,11 @@ package cli
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -258,5 +262,104 @@ func TestJoinLaunchIDIsPassedWithoutProof(t *testing.T) {
 	exit, raw, stderr := wpMain(t, "", "session", "join", "--conversation", wpConversation, "--launch-id", "l-"+strings.Repeat("0", 26))
 	if exit != 2 || requests != 1 || stderr != "" || !bytes.Equal(bytes.TrimSpace(raw), wpRefused("session.join", contract.CodeUnsupported)) {
 		t.Fatal("launch refusal was changed")
+	}
+}
+
+func TestJoinWorkspaceReference(t *testing.T) {
+	parent, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	clone, other := filepath.Join(parent, "clone"), filepath.Join(parent, "other")
+	subdir, link := filepath.Join(clone, "nested"), filepath.Join(parent, "linked")
+	for _, dir := range []string{subdir, other} {
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Mkdir(filepath.Join(clone, ".git"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(other, ".git"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct{ name, cwd, root string }{
+		{"root", clone, clone},
+		{"subdirectory", subdir, clone},
+		{"worktree with a git file", other, other},
+		{"symlink to a subdirectory", link, clone},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.cwd == link {
+				if err := os.Symlink(subdir, link); err != nil {
+					t.Skipf("cannot create symlink: %v", err)
+				}
+			}
+			t.Chdir(tc.cwd)
+			hash := sha256.Sum256([]byte(tc.root))
+			want := base64.RawURLEncoding.EncodeToString(hash[:])
+			client := NewClient(wpFake(t, func(r *http.Request) (int, []byte) {
+				if got := fieldString(wpBody(t, r), "workspace_ref"); got != want {
+					t.Errorf("workspace_ref = %q, want %q", got, want)
+				}
+				return 200, wpOK("session.join", wpJoinResult("awaiting_acknowledgement", nil, nil, nil))
+			}).local, nil)
+			wpSetBase(t, client.local, false)
+			if reply, err := client.Join(t.Context(), wpConversation, nil); err != nil || reply.Code != contract.CodeOK {
+				t.Fatalf("join: %s, %v", reply.Code, err)
+			}
+		})
+	}
+}
+
+func TestFindWorkspaceRootFallsBackToCWD(t *testing.T) {
+	cwd := t.TempDir()
+	// A test's temp directory may itself sit inside a checkout.
+	stat := func(string) (os.FileInfo, error) { return nil, os.ErrNotExist }
+	if root, err := findWorkspaceRoot(cwd, stat); err != nil || root != cwd {
+		t.Fatalf("workspace root = %q, error = %v, want cwd %q", root, err, cwd)
+	}
+}
+
+func TestJoinWorkspaceReferenceOnWire(t *testing.T) {
+	var requests int
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(dir, ".git"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+	hash := sha256.Sum256([]byte(dir))
+	derived := base64.RawURLEncoding.EncodeToString(hash[:])
+	f := wpFake(t, func(r *http.Request) (int, []byte) {
+		requests++
+		want := derived
+		if requests == 3 {
+			want = "clone_A-1"
+		}
+		if got := fieldString(wpBody(t, r), "workspace_ref"); got != want {
+			t.Errorf("request %d workspace_ref = %q, want %q", requests, got, want)
+		}
+		if requests == 1 {
+			session := wpSessionView("s-"+strings.Repeat("0", 26), "idle")
+			return 200, wpOK("session.join", wpJoinResult("joined", nil, &session, nil))
+		}
+		return 200, wpOK("session.join", wpJoinResult("awaiting_acknowledgement", nil, nil, nil))
+	})
+	client := NewClient(f.local, nil)
+	wpSetBase(t, f.local, true)
+	if reply, err := client.AttachRejoin(t.Context(), wpConversation); err != nil || reply.Code != contract.CodeOK {
+		t.Fatalf("attach rejoin: %s, %v", reply.Code, err)
+	}
+	wpSetBase(t, f.local, false)
+	if reply, err := client.AttachJoin(t.Context(), wpConversation, nil); err != nil || reply.Code != contract.CodeOK {
+		t.Fatalf("attach join: %s, %v", reply.Code, err)
+	}
+	exit, raw, _ := wpMain(t, "", "session", "join", "--conversation", wpConversation, "--workspace-ref", "clone_A-1")
+	if exit != 0 || requests != 3 {
+		t.Fatalf("explicit workspace: exit %d, %d requests, reply %s", exit, requests, raw)
 	}
 }
