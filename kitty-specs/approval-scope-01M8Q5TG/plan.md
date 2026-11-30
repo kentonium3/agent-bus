@@ -39,21 +39,18 @@ No violation.
    - `internal/governance/shapes.go` `approvalShape`: same rules (half-scoped → `invalid`); `approvalRecord` gains `Project`, `Role` (omitempty).
    - `internal/core/types.go` `ApprovalView`: `Project`, `Role`; the governance projection (`policies.go` ~93) fills them.
    - `internal/buildgate/gates_test.go`: contract row 1,100 → 1,150 with the lead's reason.
-2. **Approval decisions** (governance `project.go`):
-   - `approve`: writes a scoped record (the intent's current project and role at approval time, from the membership intent view the handler already reads — this is recording the operator's decision, not inferring a legacy scope). A fresh approval for an intent that already has one deletes the old record and writes the new one in the same transaction (one record per intent).
-   - `approvalFor` returns the single approval for the intent (with one-record-per-intent, key order no longer matters; if more than one exists — only possible in a pre-mission store — treat as legacy/insufficient and replace on the next approve).
-   - `unchanged` only when the existing approval is scoped and matches id, intent, state approved, project and role of the intent's current scope; otherwise `awaiting_acknowledgement` + legacy or mismatched → the intent returns to `awaiting_approval` (see 4) and the approve proceeds as fresh.
-3. **Mint guard** (membership `acknowledge.go` ~111): a fresh mint for an approval-required role requires a scoped approval matching the intent's current project and role; legacy or mismatched → no mint; the intent returns to `awaiting_approval` (see 4). The mint consumes only that matching approval.
-4. **Re-evaluation** (membership; separate fresh-mint and continuity transitions, post-plan answer 3):
-   - Fresh-mint decision function `needsApproval(intent, policy, approval)`: true when the effective policy's role needs approval and there is no matching scoped approval.
-   - Entry points that re-present a policy for a fresh mint — the pending join read (`join.go` ~289), the old-digest acknowledgement (`acknowledge.go` ~98), automatic workspace resolution, offer acceptance, operator workspace approval (`intents.go` ~273) — call it; when true: clear `presented_digest`, persist `awaiting_approval`, return the operator/wait choices (the acknowledgement refusal's hard-coded read-policy choice becomes the operator/wait choices in this case).
-   - Join read of an intent `awaiting_approval` whose role no longer needs approval: move to `awaiting_acknowledgement` with the current policy (FR-008).
-   - Continuity (`join.go` ~498): unchanged; approval was consumed at the original mint.
-5. **Contract text and frozen vectors** (WP01 for approval scope and legacy; WP02 for re-evaluation):
-   - slice-1 `surfaces.md`: approval scope and replacement (around ~517 "if it already has an approval and is `awaiting_acknowledgement` the result is `unchanged`" → full-match rule); legacy rule; the re-evaluation transitions (~646, ~652 sentence that unconditionally promises `awaiting_acknowledgement`, ~682).
-   - `freeze.md`: one row (next free D-number at integration) recording the schema widening, the two-form rule, the format decision (ii) with "a pre-S2 binary fails strict reopen once a scoped approval exists; the rollback is restore from snapshot", and "slice 5b's 2→3 step must accept both intent approval forms".
-   - `join.json` `join-approval-kept-on-slot-failure` steps 8 and 9 (approved and consumed store rows ~3854, ~3902) gain `project` and `role`; narrow frozen-field exceptions for exactly those paths; the slot-race vector (~3303) extended (project-only change, role-only change, same-scope retry after the slot reopens).
-   - New vectors: cross-scope offer (role-only, project-only) requires fresh approval; approve Y after X leaves one row; declined Y keeps X; legacy store (seeded unscoped approval, intent awaiting acknowledgement) → `awaiting_approval` → re-approve → mint; half-scoped store row refused at strict reopen; re-evaluation at the join read and at the acknowledgement (fresh retry keys, separate vectors); approval no longer needed → `awaiting_acknowledgement`. New ids pinned in `frozen-vector-ids.txt` first; contract-tests rows.
+2. **Approve names the role (B1, ruling (a))**: the `project.configure` approve request gains a required expected `role` for intent approval (HTTP and CLI request schemas, the CLI command, the displayed approve choice templates in `internal/membership/choices.go`). The handler, inside its transaction, refuses with `state_conflict` before replacing anything when the intent's current role (or project) differs from the request. A role-less request (legacy client) is refused for granting (it may still trigger legacy recovery, item 4). Tests: a stale approve for X after the intent moved to Y in the same project leaves X's approval and Y's waiting state intact.
+3. **Full match and atomic replacement (B2)**: membership owns the full-match decision (it holds the intent's approval reference; `IntentView` does not expose it) via a membership method called by governance in the same transaction, or governance gets private access to the reference — the implementer picks the one that keeps ownership clean and reports it. Replacement: collect every `kind=intent` approval row bound to the intent, delete them, write the scoped row, move the intent's approval pointer, all in one transaction; workspace-mapping rows sharing `bound_to` are preserved; a failed replacement leaves X and its pointer intact. `unchanged` requires the pointer's id, intent, state approved, project and role to match the request. `ApproveIntent`'s early return for any non-nil reference is removed for the mismatch and legacy cases. The mint consumes only the verified id.
+4. **Legacy recovery (B3)**: for a mapped fresh intent awaiting acknowledgement whose approval is legacy (unscoped) or mismatched, the first contact — a valid acknowledgement, a scoped join read (including with an unchanged digest), or approve — commits `awaiting_approval`, clears `presented_digest`, and returns the operator/wait recovery choices. Approve answers `choice_required` with those choices (HTTP and CLI `project.configure` response schemas gain it). A subsequent explicit scoped approve replaces the row. Stored role-less choices on upgraded waiting intents are refreshed on read. An `awaiting_approval` legacy intent accepts a fresh scoped approval despite the old row; an `offered` intent keeps its offer and old row until acceptance or decline; an unmapped legacy intent resolves its workspace first. When `needs_approval` drops (item 6), a legacy reference is ignored (not consumed) and the intent advances; the next acknowledgement does not demote it.
+5. **Mint guard (B4)**: a fresh mint for an approval-required role requires the full match; otherwise no session, no consumption, and the recovery state of item 4. Proven independently with a seeded mismatched grant (not only through offer routing). An optional-role scope mints on policy alone and leaves an unrelated approval unconsumed.
+6. **Re-evaluation (R1-22)**: the fresh-mint decision `needsApproval` runs at every entry point that re-presents a policy for a fresh mint: `prepareScopedIntent` (initial scoped join, automatic mapping resolution, explicit workspace selection, accepted offers — WP01 covers the scope check there for the cross-scope vectors), `afterWorkspace` (operator workspace approval — WP01), the pending join read and the changed-digest acknowledgement (WP02, guarded on fresh-mint status). When true: clear `presented_digest`, persist `awaiting_approval`, return the operator/wait choices. A join read of an `awaiting_approval` intent whose role no longer needs approval moves it to `awaiting_acknowledgement` with the current policy (WP02). Continuity is unchanged (it copies the previous reference and reaches the digest branch before `acknowledgeContinuity`); the existing wrong-state refusal for an ordinary optional-role intent stays.
+7. **Store and runtime shape** (WP01): as before — `role` optional, two intent forms, half-scoped refused; `approvalRecord` gains Project/Role; `ApprovalView` gains them; contract gate row 1,150.
+8. **Contract text, freeze row, frozen vectors** (WP01 for scope/legacy/approve-role; WP02 for re-evaluation):
+   - slice-1 surfaces.md: the approve request's role; the refusal-write rule, the pending-read promise, the mint guard and the unconditional digest-mismatch sentence (~308, ~633, ~659, ~681; S1 already rewrote the acknowledgement sentence — integrate with it); the legacy rule; the re-evaluation transitions.
+   - freeze.md: one row in the Phase-5 changes table (next free number at integration; D35 is expected to go to #29, so likely D36) recording the schema widening and two-form rule, the approve-role wire change and its frozen footprint, store format 2 unchanged (ruling (ii)), "a pre-S2 binary fails strict reopen once a scoped approval exists; the rollback is restore from a snapshot taken before the first scoped write (a current-format migrate takes no automatic snapshot)", and "slice 5b's 2→3 step must accept both intent approval forms".
+   - Frozen footprint (narrow frozen-field exceptions per path): approve requests gain `role` at join.json `join-approval-gate` steps 2,3, `join-approval-kept-on-slot-failure` steps 1,3, `project.json` `prj-approve-unknown` step 0 and `prj-approve-wrong-state` step 1, `messaging.json` `msg-delivery-other-project`, `msg-recipient-project-scope`, `msg-send-membership-switch` step 6 each, `work.json` `work-successor-lead` step 8, `fixtures/team.json` step 1, slice-5 `restore.json` `rs-open-work-stalled` step 25 and `rs-old-attempt` step 20; the matching displayed approve choice templates at the choice steps listed in the review (join-stale-choice 1,2; join-approval-gate 0,1; join-approval-kept-on-slot-failure 0,2; the three messaging vectors step 5; work-successor-lead 7; team.json 0; restore 24 and 19); `join-approval-kept-on-slot-failure` steps 8 and 9 store rows gain exactly `project = example-project` and `role = lead` (step count unchanged). The baseline mutation is applied in memory with a neighbouring-field mutation test kept. New race branches get new vector ids, pinned first with contract-tests rows.
+   - New vectors (non-vacuous per the review table): role-only and project-only re-offers using a genuinely open target slot and the losing intent id with an approval-required Y; approve Y after X counted by kind=intent and bound_to with Y's scope and id asserted, X removed, Y consumed on mint; stale-command refusal; legacy first contact at acknowledgement, join read and approve (separate vectors); strict reopen with legacy and scoped rows together (approved and consumed forms, each half-form refused, workspace mapping unchanged); R1-22 added (read and acknowledgement, fresh keys, asserting stored state, null digest and choices) and removed.
+   - Existing Go tests that pin today's behaviour and change: a different approval id being ignored (`intents_test.go` ~165), an unscoped approval minting after workspace resolution (`acknowledge_test.go` ~348), the nil-scope governance fake returning `unchanged` (`project_test.go` ~17); ordinary digest-change and continuity controls kept with scoped fixtures.
 
 ## Work package design
 
@@ -66,7 +63,16 @@ Per-WP gate as in Technical Context. Codex gpt-6.2-sol implements; a Claude mode
 
 ## Size budget
 
-Estimates are given after the post-plan review is folded (lead rule), not now. Measured per WP; overages reported.
+After the post-plan review (lead rule), with ruling (a), on S1's base:
+
+| Component | After S1 | Estimate | Projected / gate |
+|---|---|---|---|
+| contract | 1,099 | +5 to +15 | 1,104-1,114 / 1,150 (row carried in WP01) |
+| governance | 1,185 | +35 to +70 | 1,220-1,255 / 1,600 |
+| membership | 3,097 | +45 to +85 | 3,142-3,182 / 3,200 (tight; overage reported, not squeezed) |
+| cli | 4,149 after #29 | +3 to +10 | / 4,200 |
+
+Measured per WP.
 
 ## Implementation Concern Map
 
@@ -88,3 +94,15 @@ Estimates are given after the post-plan review is folded (lead rule), not now. M
 
 - #55 (S1) changes membership; line references are re-checked after the merge.
 - The approve handler records the intent's current scope at approval time; if the intent's scope can change between the operator reading it and approving, the approve must bind to the scope it validated in the same transaction.
+
+## Post-plan review disposition
+
+### Round 1 (Codex gpt-6.2-astra, max, read-only, 2026-11-30): NOT READY
+Report: `~/agent-bus-work/da71c6be/p1fix/s2/postplan-r1.md`.
+- B1 (approve could grant an unreviewed role in the same project): lead ruling (a) — approve carries the expected role; alignment 2.
+- B2 (full match not implementable through IntentView; non-atomic replacement): alignment 3.
+- B3 (legacy recovery not observable; response schema): alignment 4, FR-011.
+- B4 (mint guard proven only through routing): alignment 5.
+- Notes: entry points and WP ownership (afterWorkspace in WP01), state boundaries, vector non-vacuity table, frozen footprint, prose and Go tests, S1 integration: alignment 6 and 8.
+
+### Round 2: the last.
