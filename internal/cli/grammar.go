@@ -189,7 +189,11 @@ func (inv invocation) request(stdin io.Reader) (Request, error) {
 				if !json.Valid(data) {
 					return Request{}, usage(inv.command)
 				}
-				body[o.member] = json.RawMessage(data)
+				if inv.operation == "program.configure" {
+					req.Body = data
+				} else {
+					body[o.member] = json.RawMessage(data)
+				}
 			case "evidence.note":
 				evidence["note"] = string(data)
 			default:
@@ -206,7 +210,7 @@ func (inv invocation) request(stdin io.Reader) (Request, error) {
 	if len(evidence) > 0 {
 		body["evidence"] = evidence
 	}
-	if inv.method == post {
+	if inv.method == post && req.Body == nil {
 		var err error
 		req.Body, err = json.Marshal(body)
 		if err != nil {

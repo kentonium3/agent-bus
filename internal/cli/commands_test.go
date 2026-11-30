@@ -44,6 +44,9 @@ func TestCommandTable(t *testing.T) {
 		"session.cancel intent",
 		"governance.inspect conversation project role scope",
 		"governance.status conversation project",
+		"program.configure export-file",
+		"program.status conversation program",
+		"identity.list",
 	}
 	if len(rows) != len(commands) {
 		t.Fatalf("got %d commands, want %d", len(commands), len(rows))
@@ -67,8 +70,8 @@ func TestCommandTable(t *testing.T) {
 			t.Errorf("%s options = %v, want %v", c.operation, names, expect)
 		}
 	}
-	if len(resultShapes) != 32 {
-		t.Errorf("got %d result shape rows, want 32", len(resultShapes))
+	if len(resultShapes) != 35 {
+		t.Errorf("got %d result shape rows, want 35", len(resultShapes))
 	}
 }
 
@@ -95,7 +98,7 @@ func TestRequestMembers(t *testing.T) {
 
 	for _, tc := range slice2Cases() {
 		t.Run(tc.operation, func(t *testing.T) {
-			inv, refusal := parseArgs(strings.Fields(tc.args))
+			inv, refusal := parseArgs(tc.arguments(t))
 			if refusal != nil {
 				t.Fatal(refusal)
 			}

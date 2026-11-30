@@ -5,6 +5,9 @@ var slice2Commands = []command{
 	define("session.cancel", post, baseBearer, 200, true, "intent:J", ""),
 	define("governance.inspect", get, sessionOrOperatorBearer, 200, false, "[conversation:C] [project:P] [role:R] [scope:SCOPE]", ""),
 	define("governance.status", get, sessionOrOperatorBearer, 200, false, "[conversation:C] [project:P]", ""),
+	define("program.configure", post, operatorBearer, 200, true, "export-file:F", ""),
+	define("program.status", get, sessionOrOperatorBearer, 200, false, "[conversation:C] program:P", ""),
+	define("identity.list", get, operatorBearer, 200, false, "", ""),
 }
 
 func init() {

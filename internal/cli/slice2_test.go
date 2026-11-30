@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -18,11 +20,27 @@ type slice2Case struct {
 	bearer                        bearerKind
 	authorization, helpOption     string
 	result                        string
+	export                        string
+}
+
+func (tc slice2Case) arguments(t *testing.T) []string {
+	t.Helper()
+	args := strings.Fields(tc.args)
+	if tc.export != "" {
+		path := filepath.Join(t.TempDir(), "program export.json")
+		if err := os.WriteFile(path, []byte(tc.export), 0600); err != nil {
+			t.Fatal(err)
+		}
+		args = append(args, "--export-file", path)
+	}
+	return args
 }
 
 func slice2Cases() []slice2Case {
 	intent := `{"id":"` + wpIntent + `","scope":null,"deadline":"2026-11-30T00:00:00.000Z","launch_id":null,`
 	digest := strings.Repeat("0", 64)
+	program := `{"id":"example","projects":["project"],"directives":["Example instruction."],"digest":"` + digest + `","revision":1}`
+	export := `{"directives":["Example instruction."],"program":"example","projects":["project"],"schema_version":1}`
 	return []slice2Case{
 		{
 			operation: "session.offer", method: post, path: "/v1/session/offer",
@@ -55,6 +73,26 @@ func slice2Cases() []slice2Case {
 			helpOption: "--project P",
 			result:     `{"project":"project","revision":1,"project_digest":"` + digest + `","sessions":[]}`,
 		},
+		{
+			operation: "program.configure", method: post, path: "/v1/program/configure",
+			args: "program configure", export: export, body: export,
+			bearer: operatorBearer, authorization: "Bearer example-operator",
+			helpOption: "--export-file F (required)",
+			result:     `{"program":` + program + `}`,
+		},
+		{
+			operation: "program.status", method: get, path: "/v1/program/status",
+			args: "program status --conversation " + wpConversation + " --program example", query: "program=example",
+			bearer: sessionOrOperatorBearer, authorization: "Bearer example-session", conversation: wpConversation,
+			helpOption: "--program P (required)",
+			result:     `{"program":` + program + `,"sessions":[]}`,
+		},
+		{
+			operation: "identity.list", method: get, path: "/v1/identity/list",
+			args: "identity list", bearer: operatorBearer, authorization: "Bearer example-operator",
+			helpOption: "--root P",
+			result:     `{"credentials":[]}`,
+		},
 	}
 }
 
@@ -64,7 +102,10 @@ func TestSlice2Commands(t *testing.T) {
 			var requests int
 			result := contract.Result{Code: contract.CodeOK, Data: json.RawMessage(tc.result)}
 			if tc.method == get {
-				result.Scope = &contract.Scope{Project: "project"}
+				result.Scope = &contract.Scope{Origin: configFixture().Origin}
+				if strings.HasPrefix(tc.operation, "governance.") {
+					result.Scope.Project = "project"
+				}
 			}
 			success := contract.Envelope(tc.operation, result)
 			const key = "example-key-for-retry"
@@ -111,16 +152,18 @@ func TestSlice2Commands(t *testing.T) {
 				!strings.Contains(help.String(), tc.helpOption) {
 				t.Fatalf("help exit %d, output %q", exit, help.String())
 			}
-			args := strings.Fields(tc.args)
+			args := tc.arguments(t)
 			wantRequests := 1
 			var exit int
 			var raw []byte
-			if tc.method == post {
+			if tc.method == post || tc.operation == "program.status" {
 				missingOption := slices.Clone(args[:len(args)-2])
 				if exit, raw, _ := wpMain(t, "", missingOption...); exit != 2 ||
 					!bytes.Contains(raw, []byte(`"code":"usage_invalid"`)) || requests != 0 {
 					t.Fatalf("missing required option: exit %d, requests %d, reply %s", exit, requests, raw)
 				}
+			}
+			if tc.method == post {
 				exit, raw, _ = wpMain(t, key+"\n", append(args, "--retry-key-file", "-")...)
 				if exit != 3 || !bytes.Contains(raw, []byte(`"code":"outcome_unknown"`)) || requests != 1 {
 					t.Fatalf("lost reply: exit %d, requests %d, reply %s", exit, requests, raw)
