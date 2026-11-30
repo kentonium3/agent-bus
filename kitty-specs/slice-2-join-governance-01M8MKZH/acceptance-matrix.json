@@ -247,12 +247,12 @@
     {
       "criterion_id": "FR-019",
       "description": "Verify FR-019 is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "proof_type": "vector+go-test+review",
+      "evidence": "vector ses-status-own-readiness; TestStatusDisclosesOnlyOwnReadiness; surfaces.md ~628-702 (project.roster readiness authority, intent-only states); catalogue.json wake_not_observed + envelope.schema.json const; D7 literals via TestFrozenFields (lane-j 6d8d45f, code identical to cff3684; go test ./... green, 685 top-level PASS)",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:acceptance",
+      "verified_at": "2026-11-30T05:51:31.994416+00:00",
+      "notes": "Own readiness only; peer readiness roster-only (N2-6 ruling)."
     },
     {
       "criterion_id": "FR-020",
