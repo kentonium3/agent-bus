@@ -2,6 +2,7 @@ package membership
 
 import (
 	"fmt"
+	"maps"
 	"testing"
 	"time"
 
@@ -109,7 +110,11 @@ func TestOfferRequiresPublishedLead(t *testing.T) {
 		}
 		return role(tx, project, name)
 	}
-	refuseMembership(t, store, principal, s.offer, body, contract.CodeForbidden, "", false)
+	wantData := map[string]string{"capability": "lead"}
+	fresh := refuseMembership(t, store, principal, s.offer, body, contract.CodeForbidden, "", false)
+	if data, _ := fresh.Data.(map[string]string); !maps.Equal(data, wantData) {
+		t.Fatalf("fresh offer refusal data = %#v, want %#v", fresh.Data, wantData)
+	}
 
 	leadPublished = true
 	if _, err := callMembership(t, store, principal, exampleTime.Add(2*time.Second), s.offer, body); err != nil {
@@ -120,7 +125,17 @@ func TestOfferRequiresPublishedLead(t *testing.T) {
 		_, err := s.offerRetryScope(c)
 		return contract.Result{}, err
 	}
-	refuseMembership(t, store, principal, retryScope, body, contract.CodeForbidden, "", false)
+	replay := refuseMembership(t, store, principal, retryScope, body, contract.CodeForbidden, "", false)
+	if data, _ := replay.Data.(map[string]string); !maps.Equal(data, wantData) {
+		t.Fatalf("offer retry refusal data = %#v, want %#v", replay.Data, wantData)
+	}
+
+	accept := joinRequest("worker")
+	accept["from_intent"], accept["choice"] = menu.Intent.ID, "accept_offer"
+	accepted, _ := mustJoin(t, s, store, base, 11, accept)
+	if accepted.Intent.ID != menu.Intent.ID || accepted.Intent.State != intentAck || accepted.Policy == nil || accepted.Session != nil {
+		t.Fatalf("accept after issuer role removal = %#v", accepted)
+	}
 }
 
 func TestOfferAcceptUsesWaitingWorkspace(t *testing.T) {

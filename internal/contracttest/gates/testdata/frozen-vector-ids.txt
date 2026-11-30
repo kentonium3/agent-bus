@@ -228,6 +228,7 @@ session-cancel-guards
 session-cancel-offered
 session-cancel-workspace
 session-offer-guards
+session-offer-issuer-removed-accept
 session-offer-lead
 session-offer-operator
 session-offer-removed-lead

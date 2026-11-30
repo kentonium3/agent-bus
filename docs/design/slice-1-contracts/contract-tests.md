@@ -506,6 +506,7 @@ File `vectors/session-offer.json`, surface `http`, default setup `team`.
 | `session-cancel-workspace` | Cancel a choosing_workspace intent | `ok` | FR-005 |
 | `session-offer-guards` | Unknown selection is refused and an offered intent cannot be offered again | `not_found`, `ok`, `state_conflict` | FR-004 |
 | `session-cancel-guards` | Unknown and terminal intents cannot be cancelled | `ok`, `not_found`, `state_conflict` | FR-005 |
+| `session-offer-issuer-removed-accept` | The recipient can accept an outstanding offer after the issuer's lead role is removed while the target role has an open slot | `ok` | FR-004, FR-007, R2-5 |
 | `session-offer-removed-lead` | A former lead is forbidden from making a fresh offer after the published role is removed | `ok`, `forbidden` | FR-007, R2-5 |
 | `session-offer-removed-lead-replay` | Removing the published lead role prevents release of a successful offer receipt | `ok`, `forbidden` | FR-007, R2-5 |
 | `session-offer-stale-lead` | A lead with stale project standing can offer while the lead role remains published | `ok` | FR-007, R2-5 |

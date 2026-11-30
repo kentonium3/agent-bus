@@ -103,7 +103,7 @@ func (s *Service) offerCaller(c *op.Call, project string) (string, error) {
 		return "", err
 	}
 	if !published {
-		return "", contract.Refuse(contract.CodeForbidden)
+		return "", contract.Refuse(contract.CodeForbidden).WithData(map[string]string{"capability": "lead"})
 	}
 	return r.ID, nil
 }

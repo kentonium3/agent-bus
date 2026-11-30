@@ -14,7 +14,7 @@ The post-plan review showed the full set was bigger than a small mission. This m
 Brief-intake mode: the items in #31 and #45, the read-only survey of 0709ebb8 (every defect confirmed in code), and the lead's rulings are the brief. The operator is not asked in session, by standing rule.
 
 - **Primary actors:** an agent joining a project; a lead offering roles; the operator publishing policy and program directives.
-- **Outcome:** joins are neither stranded nor approved for the wrong scope; staleness follows the digests, never stale stored flags; a lead's authority is the published lead role with current standing; the planner never offers a command the caller's grants forbid.
+- **Outcome:** joins are neither stranded nor approved for the wrong scope; staleness follows the digests, never stale stored flags; a lead's authority is a `lead` role in the current published policy (no standing gate, lead ruling 19:39Z; corrected 2026-11-30 after the post-merge review); the planner never offers a command the caller's grants forbid.
 - **Invariant:** a session's standing is derived from its acknowledged digest and its current effective digest, for both the project and the program scope.
 
 ## User Scenarios & Testing *(mandatory)*
@@ -26,7 +26,7 @@ Brief-intake mode: the items in #31 and #45, the read-only survey of 0709ebb8 (e
 2. **Given** a project policy that went A, then B, then A while a worker was gone (its acknowledgement is A), **When** it rejoins, **Then** no new acknowledgement is demanded.
 3. **Given** a project removed from a program and later re-added with changed directives, **When** its sessions are inspected, **Then** their program standing follows the digests. The stored program MarkStale write is removed.
 
-### User Story 4 - Lead authority is the published lead role with current standing (Priority: P2)
+### User Story 4 - Lead authority is the lead role in the current published policy (Priority: P2)
 
 **Acceptance Scenarios** (R2-5, #45):
 1. **Given** the operator removed the `lead` role, **When** the former lead's session offers a role or releases its receipt, **Then** it is refused.
