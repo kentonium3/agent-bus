@@ -64,6 +64,7 @@ func (s *Service) runRetention(store *storage.Store) error {
 	var passErr error
 	for _, rule := range RetentionRules {
 		err := store.Update(func(tx *storage.Tx) error {
+			tx.SkipEmptyCommit()
 			return s.runRetentionRule(tx, rule.Name, now)
 		})
 		if err != nil {
@@ -85,6 +86,7 @@ func (s *Service) runRetentionRule(tx *storage.Tx, rule string, now time.Time) e
 	fields := platform.Fields{Rule: rule, Count: int64(count), Generation: int64(tx.Generation())}
 	tx.OnCommitted(func() {
 		s.deps.Logger.Log("info", ComponentMaintenance, "retention_run", fields)
+		s.deps.Logger.Log("info", ComponentMaintenance, "rule_applied", platform.Fields{Rule: rule})
 	})
 	return nil
 }

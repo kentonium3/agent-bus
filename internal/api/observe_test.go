@@ -18,6 +18,7 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/status"
 	"github.com/kentonium3/agent-bus/internal/storage"
@@ -104,6 +105,43 @@ func TestObserveRequestsAndTransportErrors(t *testing.T) {
 		return err
 	}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestSweepLogsRepeatedRuleAtEachCommit(t *testing.T) {
+	var logs bytes.Buffer
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	clock := &adjustableClock{at: now}
+	root := physicalTempDir(t)
+	store, err := storage.Create(root, storage.Meta{Hat: "example", BusOrigin: testOrigin}, Families(), func(store *storage.Store, tx *storage.Tx) error {
+		owner := store.Owner("membership")
+		for i, deadline := range []time.Time{now.Add(-time.Second), now.Add(-time.Second), now} {
+			seedGateSession(t, tx, owner, deadline, "a-"+id26(i+1), "example-conversation", "idle", core.RuleSessionLease)
+		}
+		return nil
+	})
+	requireStageB(t, err)
+	requireStageB(t, store.Close())
+	store = openRestoreStore(t, root)
+	app := wire(store, clock, testOrigin, "example", serverLogger(&logs, clock), root)
+	count := func() int { return strings.Count(logs.String(), `"event":"rule_applied"`) }
+	beforeWrite := app.Sweeper.BeforeWrite
+	writes := 0
+	app.Sweeper.BeforeWrite = func(tx *storage.Tx) error {
+		if got := count(); got != writes {
+			t.Errorf("rule log count before update %d = %d, want %d", writes+1, got, writes)
+		}
+		writes++
+		return beforeWrite(tx)
+	}
+	if err := app.Sweeper.Sweep(now); err != nil {
+		t.Fatal(err)
+	}
+	if got := count(); writes != 2 || got != 2 {
+		t.Fatalf("sweep ran %d updates and logged %d rule applications, want two of each", writes, got)
+	}
+	if got := strings.Count(logs.String(), `"rule":"session_lease"`); got != 2 {
+		t.Fatalf("logged session_lease %d times, want twice", got)
 	}
 }
 

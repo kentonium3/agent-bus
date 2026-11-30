@@ -17,14 +17,16 @@
             "unauthenticated",
             "forbidden",
             "internal_error",
+            "busy",
+            "bus_unreachable",
+            "credential_missing",
             "usage_invalid",
             "response_invalid"
           ]
         },
         "attempt": false,
         "checks": false,
-        "replayed": false,
-        "retry_after_seconds": false
+        "replayed": false
       }
     },
     {
@@ -74,7 +76,7 @@
       "if": {
         "properties": {
           "code": {
-            "enum": ["not_found", "method_not_allowed", "unauthenticated", "internal_error", "usage_invalid", "response_invalid"]
+            "enum": ["not_found", "method_not_allowed", "unauthenticated", "internal_error", "busy", "bus_unreachable", "credential_missing", "usage_invalid", "response_invalid"]
           }
         }
       },

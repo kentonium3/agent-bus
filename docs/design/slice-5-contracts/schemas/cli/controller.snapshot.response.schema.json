@@ -8,13 +8,13 @@
       "properties": {
         "operation": {"const": "controller.snapshot"},
         "code": {
-          "enum": ["ok", "state_conflict", "unauthenticated", "forbidden", "request_invalid", "request_too_large", "version_unsupported", "method_not_allowed", "internal_error", "usage_invalid", "response_invalid"]
+          "enum": ["ok", "busy", "state_conflict", "unauthenticated", "forbidden", "request_invalid", "request_too_large", "version_unsupported", "method_not_allowed", "internal_error", "bus_unreachable", "credential_missing", "usage_invalid", "response_invalid"]
         }
       }
     },
     {
       "if": {
-        "properties": {"code": {"enum": ["usage_invalid", "response_invalid"]}},
+        "properties": {"code": {"enum": ["bus_unreachable", "credential_missing", "usage_invalid", "response_invalid"]}},
         "required": ["code"]
       },
       "then": {"properties": {"data": {"type": "null"}}},

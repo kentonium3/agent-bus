@@ -91,14 +91,16 @@ func wire(store *storage.Store, clock platform.Clock, origin, hat string, logger
 	messageService.SetEligibility(rosterService)
 	messageService.SetStallHook(managerService)
 	sweeper := manager.NewSweeper(store, managerService, memberService, messageService, manager.Ticker{}, notifier)
-	sweeper.BeforeWrite = statusService.FlushCounters
-	sweeper.Observe = func(at time.Time, rules []string, err error) {
+	sweeper.BeforeWrite = func(tx *storage.Tx) error {
+		tx.OnCommitted(func() { logRules(logger, status.ComponentSweeper, tx.Rules()) })
+		return statusService.FlushCounters(tx)
+	}
+	sweeper.Observe = func(at time.Time, _ []string, err error) {
 		beat := status.Beat{Component: status.ComponentSweeper, At: at, Interval: manager.SweepInterval, OK: err == nil}
 		if err != nil {
 			beat.Code = string(contract.CodeInternalError)
 		}
 		statusService.Beat(beat)
-		logRules(logger, status.ComponentSweeper, rules)
 	}
 	return &components{
 		Identity: identityService, Membership: memberService,
