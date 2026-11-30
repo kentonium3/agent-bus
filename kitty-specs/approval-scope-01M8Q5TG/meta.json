@@ -33,6 +33,7 @@
   "purpose_context": "An operator approval is bound only to a join intent, so after a lost slot race and a different offer it can authorize a project or role the operator never approved (R2-1, security). And when a republished policy newly requires approval for an intent already awaiting acknowledgement, the join is stranded or skips approval (R1-22). This mission scopes approvals to project and role with legacy compatibility, replaces them atomically, and re-evaluates approval on re-presentation (agent-bus #31).",
   "purpose_tldr": "Make an operator's join approval hold only for the project and role it was granted for, and re-check approval when a changed policy newly requires it.",
   "slug": "approval-scope-01M8Q5TG",
+  "status_phase": "1",
   "target_branch": "fix/approval-scope",
   "topology": "single_branch",
   "topology_decision": {
