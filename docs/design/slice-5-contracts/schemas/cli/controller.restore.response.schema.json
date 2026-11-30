@@ -1,0 +1,167 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:cli.controller.restore.response:1",
+  "title": "controller.restore cli result",
+  "allOf": [
+    {"$ref": "urn:agent-bus:contract:envelope:1"},
+    {
+      "properties": {
+        "operation": {"const": "controller.restore"},
+        "code": {
+          "enum": ["ok", "busy", "not_found", "unsafe_location", "record_corrupt", "state_conflict", "migration_required", "confirmation_required", "usage_invalid"]
+        }
+      }
+    },
+    {
+      "if": {"properties": {"status": {"const": "ok"}}, "required": ["status"]},
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "root": {"type": "string"},
+              "snapshot": {"$ref": "urn:agent-bus:contract:op.controller.snapshot.response:1#/$defs/snapshot"},
+              "credentials_revoked": {"type": "integer", "minimum": 0},
+              "registration_keys_revoked": {"type": "integer", "minimum": 0},
+              "sessions_retired": {"type": "integer", "minimum": 0},
+              "work_stalled": {"type": "integer", "minimum": 0},
+              "alerts": {"type": "integer", "minimum": 0},
+              "operator_bearer_file": {"const": "operator.bearer"},
+              "backup": {
+                "type": "string",
+                "pattern": "^store\\.db\\.replaced-[0-9]+-[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}[:._-]?[0-9]{2}[:._-]?[0-9]{2}\\.[0-9]{3}Z$"
+              }
+            },
+            "required": [
+              "root",
+              "snapshot",
+              "credentials_revoked",
+              "registration_keys_revoked",
+              "sessions_retired",
+              "work_stalled",
+              "alerts",
+              "operator_bearer_file",
+              "backup"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {"$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"},
+              {"$ref": "#/$defs/unsafe_snapshot"},
+              {
+                "oneOf": [{"$ref": "#/$defs/missing_manifest"}, {"$ref": "#/$defs/mismatched_snapshot"}]
+              },
+              {"$ref": "#/$defs/endpoint_conflict"},
+              {
+                "type": "object",
+                "properties": {"from_version": {"type": "integer", "minimum": 0}},
+                "required": ["from_version"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {"expected_digest": {"$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"}},
+                "required": ["expected_digest"],
+                "additionalProperties": false,
+                "description": "Lowercase hexadecimal SHA-256 of the UTF-8 JSON array of the manifest SHA-256 and the live database SHA-256, with no spaces. Compute under the root lock."
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {"properties": {"code": {"const": "busy"}}, "required": ["code"]},
+      "then": {"required": ["retry_after_seconds"], "properties": {"retry_after_seconds": {"const": 1}}}
+    },
+    {
+      "if": {"properties": {"code": {"const": "busy"}}, "required": ["code"]},
+      "then": {"properties": {"data": {"type": "null"}}}
+    },
+    {
+      "if": {"properties": {"code": {"const": "not_found"}}, "required": ["code"]},
+      "then": {"properties": {"data": {"type": "null"}}}
+    },
+    {
+      "if": {"properties": {"code": {"const": "unsafe_location"}}, "required": ["code"]},
+      "then": {"properties": {"data": {"$ref": "#/$defs/unsafe_snapshot"}}}
+    },
+    {
+      "if": {"properties": {"code": {"const": "record_corrupt"}}, "required": ["code"]},
+      "then": {
+        "properties": {
+          "data": {"oneOf": [{"$ref": "#/$defs/missing_manifest"}, {"$ref": "#/$defs/mismatched_snapshot"}]}
+        }
+      }
+    },
+    {
+      "if": {"properties": {"code": {"const": "state_conflict"}}, "required": ["code"]},
+      "then": {"properties": {"data": {"$ref": "#/$defs/endpoint_conflict"}}}
+    },
+    {
+      "if": {"properties": {"code": {"const": "migration_required"}}, "required": ["code"]},
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {"from_version": {"type": "integer", "minimum": 0}},
+            "required": ["from_version"],
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": {"properties": {"code": {"const": "confirmation_required"}}, "required": ["code"]},
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {"expected_digest": {"$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"}},
+            "required": ["expected_digest"],
+            "additionalProperties": false,
+            "description": "Lowercase hexadecimal SHA-256 of the UTF-8 JSON array of the manifest SHA-256 and the live database SHA-256, with no spaces. Compute under the root lock."
+          }
+        }
+      }
+    },
+    {
+      "if": {"properties": {"code": {"const": "usage_invalid"}}, "required": ["code"]},
+      "then": {"properties": {"data": {"type": "null"}}}
+    }
+  ],
+  "$defs": {
+    "missing_manifest": {
+      "type": "object",
+      "properties": {"role": {"enum": ["snapshot_manifest"]}},
+      "required": ["role"],
+      "additionalProperties": false
+    },
+    "unsafe_snapshot": {
+      "type": "object",
+      "properties": {"role": {"enum": ["snapshot"]}},
+      "required": ["role"],
+      "additionalProperties": false
+    },
+    "mismatched_snapshot": {
+      "type": "object",
+      "properties": {
+        "role": {"const": "snapshot"},
+        "member": {"enum": ["sha256", "format_version", "generation", "last_sequence", "hat", "origin"]}
+      },
+      "required": ["role", "member"],
+      "additionalProperties": false
+    },
+    "endpoint_conflict": {
+      "type": "object",
+      "properties": {"member": {"enum": ["hat", "origin"]}},
+      "required": ["member"],
+      "additionalProperties": false
+    }
+  }
+}

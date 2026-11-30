@@ -1,0 +1,501 @@
+{
+  "schema_version": 1,
+  "suite": "snapshot",
+  "title": "Online snapshot publication and authorization",
+  "surface": "http",
+  "setup": "team",
+  "vectors": [
+    {
+      "id": "snap-ok",
+      "title": "The operator gets a valid manifest for the published copy, with unchanged store generation.",
+      "cites": ["FR-008"],
+      "steps": [
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "lead"}}},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "worker"}}},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "reviewer"}}},
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/controller/status",
+            "auth": {"bearer": "operator.bearer"},
+            "idempotency_key": null
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "server": {},
+                "store": {"format": 1, "binary_format": 1, "generation": 1, "file_bytes": 1, "last_reopen_ms": 0},
+                "components": [],
+                "counters": {},
+                "families": [],
+                "retention": [],
+                "migrations": [],
+                "sessions": {},
+                "stalled_pending": []
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {"origin": "https://bus.example.test:8443"}
+            },
+            "ignore": [
+              "/data/server",
+              "/data/components",
+              "/data/counters",
+              "/data/families",
+              "/data/retention",
+              "/data/migrations",
+              "/data/sessions",
+              "/data/stalled_pending",
+              "/data/store/format",
+              "/data/store/binary_format",
+              "/data/store/file_bytes",
+              "/data/store/last_reopen_ms"
+            ],
+            "bind": {"/data/store/generation": "snapshot.generation"}
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/controller/snapshot",
+            "auth": {"bearer": "operator.bearer"},
+            "idempotency_key": null,
+            "body": {"schema_version": 1}
+          },
+          "request_schema": "urn:agent-bus:contract:op.controller.snapshot.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.controller.snapshot.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.snapshot",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "snapshot": "store-f1-g1-000000000000.db",
+                "manifest": {
+                  "format_version": 1,
+                  "generation": 1,
+                  "last_sequence": 0,
+                  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "taken_at": "2000-01-01T00:00:00.000Z",
+                  "hat": "example-hat",
+                  "origin": "https://bus.example.test:8443"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/snapshot": "snapshot",
+              "/data/manifest/format_version": "snapshot.format_version",
+              "/data/manifest/last_sequence": "snapshot.last_sequence",
+              "/data/manifest/sha256": "snapshot.sha256",
+              "/data/manifest/taken_at": "snapshot.taken_at",
+              "/data/manifest/hat": "snapshot.hat",
+              "/data/manifest/origin": "snapshot.origin"
+            },
+            "vars": {"/data/manifest/generation": "snapshot.generation"}
+          }
+        },
+        {
+          "harness": {
+            "action": "snapshot_inspect",
+            "args": {
+              "snapshot": "snapshot",
+              "expect_manifest": {
+                "format_version": 1,
+                "generation": 1,
+                "last_sequence": 0,
+                "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                "taken_at": "2000-01-01T00:00:00.000Z",
+                "hat": "example-hat",
+                "origin": "https://bus.example.test:8443"
+              },
+              "into": "inspected"
+            }
+          },
+          "subst": {
+            "/harness/args/expect_manifest/format_version": "snapshot.format_version",
+            "/harness/args/expect_manifest/generation": "snapshot.generation",
+            "/harness/args/expect_manifest/last_sequence": "snapshot.last_sequence",
+            "/harness/args/expect_manifest/sha256": "snapshot.sha256",
+            "/harness/args/expect_manifest/taken_at": "snapshot.taken_at",
+            "/harness/args/expect_manifest/hat": "snapshot.hat",
+            "/harness/args/expect_manifest/origin": "snapshot.origin"
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/controller/status",
+            "auth": {"bearer": "operator.bearer"},
+            "idempotency_key": null
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "server": {},
+                "store": {"format": 1, "binary_format": 1, "generation": 1, "file_bytes": 1, "last_reopen_ms": 0},
+                "components": [],
+                "counters": {},
+                "families": [],
+                "retention": [],
+                "migrations": [],
+                "sessions": {},
+                "stalled_pending": []
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {"origin": "https://bus.example.test:8443"}
+            },
+            "ignore": [
+              "/data/server",
+              "/data/components",
+              "/data/counters",
+              "/data/families",
+              "/data/retention",
+              "/data/migrations",
+              "/data/sessions",
+              "/data/stalled_pending",
+              "/data/store/format",
+              "/data/store/binary_format",
+              "/data/store/file_bytes",
+              "/data/store/last_reopen_ms"
+            ],
+            "vars": {"/data/store/generation": "snapshot.generation"}
+          }
+        }
+      ]
+    },
+    {
+      "id": "snap-repeat",
+      "title": "Repeating the snapshot on identical bytes returns the same manifest and advances the snapshot counter.",
+      "cites": ["FR-008", "CR-S5-6"],
+      "steps": [
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "lead"}}},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "worker"}}},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "reviewer"}}},
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/controller/snapshot",
+            "auth": {"bearer": "operator.bearer"},
+            "idempotency_key": null,
+            "body": {"schema_version": 1}
+          },
+          "request_schema": "urn:agent-bus:contract:op.controller.snapshot.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.controller.snapshot.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.snapshot",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "snapshot": "store-f1-g1-000000000000.db",
+                "manifest": {
+                  "format_version": 1,
+                  "generation": 1,
+                  "last_sequence": 0,
+                  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "taken_at": "2000-01-01T00:00:00.000Z",
+                  "hat": "example-hat",
+                  "origin": "https://bus.example.test:8443"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/snapshot": "snapshot",
+              "/data/manifest/format_version": "snapshot.format_version",
+              "/data/manifest/generation": "snapshot.generation",
+              "/data/manifest/last_sequence": "snapshot.last_sequence",
+              "/data/manifest/sha256": "snapshot.sha256",
+              "/data/manifest/taken_at": "snapshot.taken_at",
+              "/data/manifest/hat": "snapshot.hat",
+              "/data/manifest/origin": "snapshot.origin"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/controller/snapshot",
+            "auth": {"bearer": "operator.bearer"},
+            "idempotency_key": null,
+            "body": {"schema_version": 1}
+          },
+          "request_schema": "urn:agent-bus:contract:op.controller.snapshot.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.controller.snapshot.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.snapshot",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "snapshot": "store-f1-g1-000000000000.db",
+                "manifest": {
+                  "format_version": 1,
+                  "generation": 1,
+                  "last_sequence": 0,
+                  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "taken_at": "2000-01-01T00:00:00.000Z",
+                  "hat": "example-hat",
+                  "origin": "https://bus.example.test:8443"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/snapshot": "snapshot",
+              "/data/manifest/format_version": "snapshot.format_version",
+              "/data/manifest/generation": "snapshot.generation",
+              "/data/manifest/last_sequence": "snapshot.last_sequence",
+              "/data/manifest/sha256": "snapshot.sha256",
+              "/data/manifest/taken_at": "snapshot.taken_at",
+              "/data/manifest/hat": "snapshot.hat",
+              "/data/manifest/origin": "snapshot.origin"
+            }
+          }
+        },
+        {"harness": {"action": "counter_wait", "args": {"counter": "snapshots.taken", "at_least": 2}}}
+      ]
+    },
+    {
+      "id": "snap-unsafe-directory",
+      "title": "A non-owner-only snapshots directory is refused with role `snapshot_directory`. POSIX mode assertions use `os:windows`.",
+      "cites": ["FR-008"],
+      "note": "The POSIX mode check is pending os:windows.",
+      "steps": [
+        {
+          "harness": {"action": "make_dir", "args": {"path": "/example/root/snapshots", "mode": "0770"}},
+          "subst": {"/harness/args/path": "template:{root}/snapshots"}
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/controller/snapshot",
+            "auth": {"bearer": "operator.bearer"},
+            "idempotency_key": null,
+            "body": {"schema_version": 1}
+          },
+          "request_schema": "urn:agent-bus:contract:op.controller.snapshot.request:1",
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.controller.snapshot.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.snapshot",
+              "status": "refused",
+              "code": "state_conflict",
+              "message": "The object's current state does not allow this change.",
+              "data": {"role": "snapshot_directory"},
+              "next_step": {"text": "Read the current state, decide, and send a new request.", "command": null},
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "snap-unauthenticated",
+      "title": "A missing or invalid operator bearer receives opaque 401.",
+      "cites": ["FR-008"],
+      "steps": [
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/controller/snapshot",
+            "auth": null,
+            "idempotency_key": null,
+            "body": {"schema_version": 1}
+          },
+          "request_schema": "urn:agent-bus:contract:op.controller.snapshot.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.controller.snapshot.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.snapshot",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {"text": "Ask the operator for a current credential.", "command": null},
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {"WWW-Authenticate": "*"}
+          }
+        }
+      ]
+    },
+    {
+      "id": "snap-forbidden",
+      "title": "A valid session bearer is refused with capability `operator`.",
+      "cites": ["FR-008"],
+      "steps": [
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/controller/snapshot",
+            "auth": {"bearer": "worker.session_bearer"},
+            "idempotency_key": null,
+            "body": {"schema_version": 1}
+          },
+          "request_schema": "urn:agent-bus:contract:op.controller.snapshot.request:1",
+          "expect": {
+            "status": 403,
+            "schema": "urn:agent-bus:contract:op.controller.snapshot.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.snapshot",
+              "status": "refused",
+              "code": "forbidden",
+              "message": "The credential does not allow this action on this resource.",
+              "data": {"capability": "operator"},
+              "next_step": {"text": "Ask the operator or lead for the capability in data.capability.", "command": null},
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "snap-extra-member",
+      "title": "An extra request body member is refused.",
+      "cites": ["CS-DEC"],
+      "steps": [
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/controller/snapshot",
+            "auth": {"bearer": "operator.bearer"},
+            "idempotency_key": null,
+            "body": {"schema_version": 1, "example_extra": true}
+          },
+          "expect": {
+            "status": 400,
+            "schema": "urn:agent-bus:contract:op.controller.snapshot.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.snapshot",
+              "status": "refused",
+              "code": "request_invalid",
+              "message": "The request does not match its schema.",
+              "data": {"pointer": "", "reason": "unknown_member"},
+              "next_step": {"text": "Correct the member named by data.pointer, then send again.", "command": null},
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "snap-request-too-large",
+      "title": "A body over the request limit is refused.",
+      "cites": ["CS-DEC"],
+      "steps": [
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/controller/snapshot",
+            "auth": {"bearer": "operator.bearer"},
+            "idempotency_key": null,
+            "body": {"schema_version": 1},
+            "pad_to_bytes": 262145
+          },
+          "request_schema": "urn:agent-bus:contract:op.controller.snapshot.request:1",
+          "expect": {
+            "status": 413,
+            "schema": "urn:agent-bus:contract:op.controller.snapshot.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.snapshot",
+              "status": "refused",
+              "code": "request_too_large",
+              "message": "The request exceeds the size limit.",
+              "data": {"limit_bytes": 262144},
+              "next_step": {"text": "Reduce the request below data.limit_bytes.", "command": null},
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "snap-unsupported-version",
+      "title": "An unsupported integer schema version is refused.",
+      "cites": ["CS-VER"],
+      "steps": [
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/controller/snapshot",
+            "auth": {"bearer": "operator.bearer"},
+            "idempotency_key": null,
+            "body": {"schema_version": 2}
+          },
+          "expect": {
+            "status": 400,
+            "schema": "urn:agent-bus:contract:op.controller.snapshot.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.snapshot",
+              "status": "refused",
+              "code": "version_unsupported",
+              "message": "The contract or record version is not supported here.",
+              "data": null,
+              "next_step": {"text": "Update the older of client and server to the same release.", "command": null},
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
