@@ -1,5 +1,17 @@
 {
   "rows": {
+    "#29": {
+      "evidence_ref": "separate mission (cli size), not in S2 scope",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
+      "wp": "WP01"
+    },
     "#31": {
       "evidence_ref": "WP01 commits 722b7a2..cbc3b81",
       "fr": null,
