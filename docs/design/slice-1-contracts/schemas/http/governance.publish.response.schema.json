@@ -16,7 +16,6 @@
             "ok",
             "approval_stale",
             "state_conflict",
-            "unsupported",
             "not_found",
             "forbidden",
             "request_invalid",
@@ -25,7 +24,8 @@
             "method_not_allowed",
             "unauthenticated",
             "internal_error",
-            "retry_key_reused"
+            "retry_key_reused",
+            "busy"
           ]
         }
       }

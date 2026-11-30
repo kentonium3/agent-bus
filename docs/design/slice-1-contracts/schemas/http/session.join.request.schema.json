@@ -31,6 +31,16 @@
         "from_intent": {
           "$ref": "urn:agent-bus:contract:common:1#/$defs/intent_id",
           "description": "The intent whose menu choice this request answers (WP17 D6-L-01)."
+        },
+        "workspace_ref": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/workspace_reference"
+        },
+        "choice": {
+          "enum": [
+            "accept_offer",
+            "decline_offer",
+            "use_approved_clone"
+          ]
         }
       },
       "required": [
@@ -62,6 +72,13 @@
             "project"
           ]
         }
+      }
+    },
+    {
+      "dependentRequired": {
+        "choice": [
+          "from_intent"
+        ]
       }
     }
   ]
