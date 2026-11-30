@@ -20,6 +20,7 @@ import (
 )
 
 type components struct {
+	Governance    *governance.Service
 	Identity      *identity.Service
 	Membership    *membership.Service
 	Messaging     *messaging.Service
@@ -110,7 +111,7 @@ func wire(store *storage.Store, clock platform.Clock, origin, hat string, logger
 		statusService.Beat(beat)
 	}
 	return &components{
-		Identity: identityService, Membership: memberService,
+		Governance: governanceService, Identity: identityService, Membership: memberService,
 		Messaging: messageService, Manager: managerService, Status: statusService, Logger: logger,
 		Authenticator: identityService.Issuer(), SessionGate: memberService, Notifier: notifier, Sweeper: sweeper,
 		Ops: slices.Concat(identityService.Ops(), governanceService.Ops(), memberService.Ops(),

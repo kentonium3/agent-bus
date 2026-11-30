@@ -685,10 +685,14 @@ func assertFailedRestorePreservesAuthority(t *testing.T, live *restoreHTTP, inpu
 	requireStageB(t, candidate.Close())
 	candidate = openRestoreStore(t, root)
 	before, liveBefore := generation(t, candidate), generation(t, live.store)
+	markerBefore, liveMarkerBefore := restoreMarker(t, candidate), restoreMarker(t, live.store)
 	result, err := Reset(candidate, input)
 	if err == nil || !strings.Contains(err.Error(), wantError) || result != (ResetResult{}) ||
 		generation(t, candidate) != before || generation(t, live.store) != liveBefore {
 		t.Fatalf("expected reset error containing %q and unchanged generations, got %v", wantError, err)
+	}
+	if restoreMarker(t, candidate) != markerBefore || restoreMarker(t, live.store) != liveMarkerBefore {
+		t.Fatal("failed reset changed last_restore_generation")
 	}
 	raw, err := os.ReadFile(bearerPath)
 	requireStageB(t, err)

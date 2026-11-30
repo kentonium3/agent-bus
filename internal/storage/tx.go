@@ -69,6 +69,14 @@ func (tx *Tx) CurrentChange() Change { return tx.change }
 func (tx *Tx) Generation() uint64    { return tx.generation }
 func (tx *Tx) Wrote() bool           { return tx.committed && tx.wrote }
 
+// WriteGeneration is the generation a write in this transaction will have.
+func (tx *Tx) WriteGeneration() uint64 {
+	if tx.wrote {
+		return tx.generation
+	}
+	return tx.generation + 1
+}
+
 func (tx *Tx) Meta() (Meta, error) {
 	var meta Meta
 	raw, err := tx.engine.Get("storage", "meta", []byte("meta"))
@@ -106,7 +114,7 @@ func (tx *Tx) SetLastRestoreGeneration(generation uint64) error {
 	}
 	meta.LastRestoreGeneration = generation
 	if !tx.wrote {
-		meta.RecordMeta = tx.stamp(meta.RecordMeta, tx.generation+1)
+		meta.RecordMeta = tx.stamp(meta.RecordMeta, tx.WriteGeneration())
 	}
 	if err := tx.writeMeta(meta); err != nil {
 		return err
@@ -140,7 +148,7 @@ func (tx *Tx) write(mutate func() error) error {
 	if err != nil {
 		return err
 	}
-	meta.RecordMeta = tx.stamp(meta.RecordMeta, tx.generation+1)
+	meta.RecordMeta = tx.stamp(meta.RecordMeta, tx.WriteGeneration())
 	if err := mutate(); err != nil {
 		return err
 	}

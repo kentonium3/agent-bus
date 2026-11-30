@@ -128,12 +128,8 @@ func (b *Bucket) putRecord(family string, key []any, rec any, keepLastChange boo
 	if !ok {
 		return errors.New("storage record must be an object")
 	}
-	generation := b.tx.generation
-	if !b.tx.wrote {
-		generation++
-	}
 	priorChange := meta.LastChange
-	meta = b.tx.stamp(meta, generation)
+	meta = b.tx.stamp(meta, b.tx.WriteGeneration())
 	if keepLastChange && previous != nil {
 		meta.LastChange = priorChange
 	}

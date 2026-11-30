@@ -44,6 +44,7 @@ func Reset(store *storage.Store, in ResetInput) (ResetResult, error) {
 		if err := app.Membership.CancelRestoreIntents(tx, in.Previous); err != nil {
 			return err
 		}
+		tx.OnCommitting(app.Governance.ResetWorkspaces)
 		out.OperatorID, out.OperatorSecret, err = app.Identity.MintOperator(tx)
 		return err
 	})
