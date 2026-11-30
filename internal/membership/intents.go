@@ -209,11 +209,18 @@ func (s *Service) requiredApproval(tx *storage.Tx, r intentRecord, policy core.P
 	if r.Approval == nil {
 		return "", true, nil
 	}
-	approval, ok, err := s.deps.Policies.Approval(tx, r.ID)
+	policies, ok := s.deps.Policies.(interface {
+		ReferencedApproval(*storage.Tx, core.IntentView) (core.ApprovalView, bool, error)
+	})
+	if !ok {
+		return "", false, fmt.Errorf("membership approval lookup is not wired")
+	}
+	intent := r.approvalView()
+	approval, ok, err := policies.ReferencedApproval(tx, intent)
 	if err != nil {
 		return "", false, err
 	}
-	if ok && r.approvalView().MatchesApproval(approval) {
+	if ok && intent.MatchesApproval(approval) {
 		return approval.ID, false, nil
 	}
 	return "", true, nil

@@ -72,6 +72,10 @@ func define(operation, method string, bearer bearerKind, status int, keyed bool,
 			o.member = ""
 		case "approve-intent", "approve-workspace":
 			o.member = "intent"
+		case "role":
+			if operation == "project.configure" {
+				o.kind += " (required with --approve-intent)"
+			}
 		case "delivery":
 			if repeat {
 				o.member = "deliveries"
