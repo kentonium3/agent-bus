@@ -38,6 +38,7 @@ var layouts = map[string]map[string][]PartKind{
 		"credentials":        {PartString},
 		"credential_by_hash": {PartString},
 		"registration_keys":  {PartString},
+		"lockouts":           {PartString},
 	},
 	"governance": {
 		"projects":       {PartString},
@@ -45,6 +46,8 @@ var layouts = map[string]map[string][]PartKind{
 		"policies":       {PartString, PartUint64},
 		"policy_current": {PartString},
 		"approvals":      {PartString},
+		"programs":       {PartString},
+		"exceptions":     {PartString, PartString},
 	},
 	"membership": {
 		"agents":                  {PartString},

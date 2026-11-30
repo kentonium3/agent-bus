@@ -1,0 +1,24 @@
+Format-1 migration fixture
+
+Build agent-bus from commit 860db905 in a detached scratch checkout with
+go build ./cmd/agent-bus. Use a disposable root with hat example-hat,
+origin https://bus.example.test:8443 and a loopback listener, matching
+the placeholder identity in root.json.
+
+Start the server. Configure example-project and publish a version-1 policy
+with lead and worker roles. Register two test agents, join them as lead and
+worker, and complete their approvals and policy acknowledgements. Have the
+worker report readiness, then assign work from the lead to the worker.
+The assignment writes a request message, its pending delivery and an open
+obligation. Leave the delivery unconsumed and the obligation open.
+
+Stop the server cleanly, then start it with the same slice-1 binary to
+verify strict reopen. Use the lead's work read with view=requested to check
+the request, assignee, delivery and both states. Stop the server cleanly
+again and copy the root's store.db as store-slice1.db. Capture the generated
+IDs and checksum for that copy, since they vary across runs.
+
+sha256=9ee4101802e31d038d9c2ad9c231ce0185419c193a765d9a99e7b60c53838ba3
+delivery_id=d-4ujum3g4hw6ytkl9evsy1tz177
+obligation_request_id=m-otmpcffgpqzkeutc92mktxf684
+obligation_assignee_id=s-so2wy260jt4pbcu5e44dsrgnsi

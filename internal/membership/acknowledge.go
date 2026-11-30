@@ -9,8 +9,6 @@ import (
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
-var acknowledgeShape = versioned(required("intent", intentIDShape), required("digest", shaShape))
-
 type acknowledgeBody struct {
 	Intent string `json:"intent"`
 	Digest string `json:"digest"`

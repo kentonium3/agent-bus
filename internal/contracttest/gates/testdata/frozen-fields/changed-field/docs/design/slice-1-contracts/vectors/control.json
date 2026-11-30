@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "suite": "control",
+  "vectors": [
+    {
+      "id": "control-id",
+      "steps": [
+        {
+          "harness": {
+            "action": "server_start",
+            "args": {}
+          },
+          "expect": {
+            "body": {
+              "status": "refused"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -833,7 +833,8 @@
               "conversation_ref": "example-conv-worker",
               "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000073",
               "project": "example-project",
-              "role": "worker"
+              "role": "worker",
+              "workspace_ref": "example-workspace-worker"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.join.request:1",

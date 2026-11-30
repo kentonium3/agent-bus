@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:op.governance.status.request:1",
+  "title": "governance.status request query, version 1",
+  "description": "Read the published revision and acknowledgement standing for a project.",
+  "type": "object",
+  "properties": {
+    "project": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+    }
+  },
+  "required": [],
+  "additionalProperties": false
+}

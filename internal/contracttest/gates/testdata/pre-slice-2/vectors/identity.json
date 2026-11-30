@@ -1,0 +1,1102 @@
+{
+  "schema_version": 1,
+  "suite": "identity",
+  "title": "Registration keys and bare-agent registration",
+  "surface": "http",
+  "setup": "project",
+  "vectors": [
+    {
+      "id": "id-issue-forbidden",
+      "title": "A non-operator cannot issue a registration key",
+      "cites": [
+        "TD-identity"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/identity/issue",
+            "auth": {
+              "bearer": "lead.base_bearer"
+            },
+            "idempotency_key": "example-key-auto-0031",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000028",
+              "max_registrations": 1,
+              "expires_in_seconds": 600
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.issue.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:reg2.bearer"
+          },
+          "expect": {
+            "status": 403,
+            "schema": "urn:agent-bus:contract:op.identity.issue.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.issue",
+              "status": "refused",
+              "code": "forbidden",
+              "message": "The credential does not allow this action on this resource.",
+              "data": {
+                "capability": "operator"
+              },
+              "next_step": {
+                "text": "Ask the operator or lead for the capability in data.capability.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "id-register-replay",
+      "title": "Register replay returns the original agent; changed intent is retry_key_reused",
+      "cites": [
+        "CS-RK",
+        "R4"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/identity/issue",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-auto-0032",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000028",
+              "max_registrations": 1,
+              "expires_in_seconds": 600
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.issue.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:reg2.bearer"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.identity.issue.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.issue",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "registration": {
+                  "id": "r-example0000000000000000041",
+                  "max_registrations": 1,
+                  "uses": 0,
+                  "expires_at": "2000-01-01T00:00:00.000Z",
+                  "status": "active"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/registration/expires_at"
+            ],
+            "bind": {
+              "/data/registration/id": "reg2.id"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker3",
+            "method": "POST",
+            "path": "/v1/identity/register",
+            "auth": {
+              "bearer": "reg2.bearer"
+            },
+            "idempotency_key": "example-key-reg-w3",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "000000000000000000000000000000000000000000000000000000000000002a",
+              "machine": "example-machine-worker3",
+              "provider": "claude_code",
+              "model": "example-model",
+              "capabilities_declared": []
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.register.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker3.base_bearer"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.identity.register.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.register",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "agent": {
+                  "id": "a-example0000000000000000043",
+                  "machine": "example-machine-worker3",
+                  "provider": "claude_code",
+                  "model": "example-model",
+                  "capabilities_declared": [],
+                  "registered_at": "2000-01-01T00:00:00.000Z"
+                },
+                "base": {
+                  "id": "c-example0000000000000000044",
+                  "audience": {
+                    "origin": "https://bus.example.test:8443",
+                    "hat": "example-hat"
+                  }
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/agent/registered_at"
+            ],
+            "bind": {
+              "/data/agent/id": "worker3.agent",
+              "/data/base/id": "worker3.base"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker3",
+            "method": "POST",
+            "path": "/v1/identity/register",
+            "auth": {
+              "bearer": "reg2.bearer"
+            },
+            "idempotency_key": "example-key-reg-w3",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "000000000000000000000000000000000000000000000000000000000000002a",
+              "machine": "example-machine-worker3",
+              "provider": "claude_code",
+              "model": "example-model",
+              "capabilities_declared": []
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.register.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker3.base_bearer"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.identity.register.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.register",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "agent": {
+                  "id": "a-example0000000000000000043",
+                  "machine": "example-machine-worker3",
+                  "provider": "claude_code",
+                  "model": "example-model",
+                  "capabilities_declared": [],
+                  "registered_at": "2000-01-01T00:00:00.000Z"
+                },
+                "base": {
+                  "id": "c-example0000000000000000044",
+                  "audience": {
+                    "origin": "https://bus.example.test:8443",
+                    "hat": "example-hat"
+                  }
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "replayed": true
+            },
+            "ignore": [
+              "/data/agent/registered_at"
+            ],
+            "vars": {
+              "/data/agent/id": "worker3.agent",
+              "/data/base/id": "worker3.base"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker3",
+            "method": "POST",
+            "path": "/v1/identity/register",
+            "auth": {
+              "bearer": "reg2.bearer"
+            },
+            "idempotency_key": "example-key-reg-w3",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "000000000000000000000000000000000000000000000000000000000000002a",
+              "machine": "example-machine-worker3",
+              "provider": "codex",
+              "model": "example-model",
+              "capabilities_declared": []
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.register.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker3.base_bearer"
+          },
+          "expect": {
+            "status": 422,
+            "schema": "urn:agent-bus:contract:op.identity.register.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.register",
+              "status": "refused",
+              "code": "retry_key_reused",
+              "message": "This retry key was already used for a different request.",
+              "data": null,
+              "next_step": {
+                "text": "Send the new request with a new retry key.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker4",
+            "method": "POST",
+            "path": "/v1/identity/register",
+            "auth": {
+              "bearer": "reg2.bearer"
+            },
+            "idempotency_key": "example-key-auto-0033",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "000000000000000000000000000000000000000000000000000000000000002d",
+              "machine": "example-machine-worker4",
+              "provider": "claude_code",
+              "model": "example-model",
+              "capabilities_declared": []
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.register.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker4.base_bearer"
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.register.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.register",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          },
+          "note": "The key's single registration is used; the refusal is the same opaque 401."
+        }
+      ]
+    },
+    {
+      "id": "id-wrong-secret",
+      "title": "Wrong registration secret is 401 unauthenticated, never forbidden (required vector 7)",
+      "cites": [
+        "CS-RV7",
+        "rule-d"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "worker4",
+            "method": "POST",
+            "path": "/v1/identity/register",
+            "auth": {
+              "literal": "example-wrong-registration-secret-01"
+            },
+            "idempotency_key": "example-key-auto-0034",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "000000000000000000000000000000000000000000000000000000000000002d",
+              "machine": "example-machine-worker4",
+              "provider": "claude_code",
+              "model": "example-model",
+              "capabilities_declared": []
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.register.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker4.base_bearer"
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.register.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.register",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "id-register-other-bearer",
+      "title": "A valid operator or base bearer receives the same opaque registration refusal as a wrong secret",
+      "cites": [
+        "CS-RV7",
+        "rule-d",
+        "CS-HTTP"
+      ],
+      "setup": "project",
+      "steps": [
+        {
+          "http": {
+            "actor": "worker4",
+            "method": "POST",
+            "path": "/v1/identity/register",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-register-other-01",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "000000000000000000000000000000000000000000000000000000000000002d",
+              "machine": "example-machine-worker4",
+              "provider": "claude_code",
+              "model": "example-model",
+              "capabilities_declared": []
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.register.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.register.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.register",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker4",
+            "method": "POST",
+            "path": "/v1/identity/register",
+            "auth": {
+              "bearer": "worker.base_bearer"
+            },
+            "idempotency_key": "example-key-register-other-02",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "000000000000000000000000000000000000000000000000000000000000002d",
+              "machine": "example-machine-worker4",
+              "provider": "claude_code",
+              "model": "example-model",
+              "capabilities_declared": []
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.register.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.register.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.register",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "store": {
+            "bucket": "identity",
+            "family": "registration_keys",
+            "where": {
+              "/id": "r-example0000000000000000001",
+              "/uses": 3
+            },
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.identity.registration_keys:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "r-example0000000000000000001",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "identity.register",
+                    "actor": null
+                  },
+                  "hash": "0000000000000000000000000000000000000000000000000000000000000002",
+                  "status": "active",
+                  "expires_at": "2000-01-01T01:00:00.000Z",
+                  "max_registrations": 10,
+                  "uses": 3
+                },
+                "ignore": [
+                  "/revision",
+                  "/generation",
+                  "/created_at",
+                  "/updated_at",
+                  "/last_change",
+                  "/hash",
+                  "/expires_at"
+                ],
+                "vars": {
+                  "/id": "reg.id"
+                }
+              }
+            ]
+          },
+          "subst": {
+            "/store/where/~1id": "reg.id"
+          }
+        }
+      ]
+    },
+    {
+      "id": "id-revoke-registration-key",
+      "title": "A registration key is revoked by id: later registrations and receipt replays with it are refused",
+      "cites": [
+        "TD-identity",
+        "XV-04"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/identity/issue",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-wp17-xv04-01",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000028",
+              "max_registrations": 5,
+              "expires_in_seconds": 600
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.issue.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:reg3.bearer"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.identity.issue.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.issue",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "registration": {
+                  "id": "r-example0000000000000000041",
+                  "max_registrations": 5,
+                  "uses": 0,
+                  "expires_at": "2000-01-01T00:00:00.000Z",
+                  "status": "active"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/registration/expires_at"
+            ],
+            "bind": {
+              "/data/registration/id": "reg3.id"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker3",
+            "method": "POST",
+            "path": "/v1/identity/register",
+            "auth": {
+              "bearer": "reg3.bearer"
+            },
+            "idempotency_key": "example-key-wp17-xv04-02",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "000000000000000000000000000000000000000000000000000000000000002a",
+              "machine": "example-machine-worker3",
+              "provider": "claude_code",
+              "model": "example-model",
+              "capabilities_declared": []
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.register.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker3.base_bearer"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.identity.register.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.register",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "agent": {
+                  "id": "a-example0000000000000000043",
+                  "machine": "example-machine-worker3",
+                  "provider": "claude_code",
+                  "model": "example-model",
+                  "capabilities_declared": [],
+                  "registered_at": "2000-01-01T00:00:00.000Z"
+                },
+                "base": {
+                  "id": "c-example0000000000000000044",
+                  "audience": {
+                    "origin": "https://bus.example.test:8443",
+                    "hat": "example-hat"
+                  }
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/agent/registered_at"
+            ],
+            "bind": {
+              "/data/agent/id": "worker3.agent",
+              "/data/base/id": "worker3.base"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/identity/revoke",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-wp17-xv04-03",
+            "body": {
+              "schema_version": 1,
+              "registration_key": "r-example0000000000000000041"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.revoke.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.identity.revoke.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.revoke",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "registration": {
+                  "id": "r-example0000000000000000041",
+                  "max_registrations": 5,
+                  "uses": 1,
+                  "expires_at": "2000-01-01T00:00:00.000Z",
+                  "status": "revoked"
+                },
+                "effects": [
+                  {
+                    "kind": "registration_key",
+                    "target": "r-example0000000000000000041",
+                    "result": "applied"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/registration/expires_at"
+            ],
+            "vars": {
+              "/data/registration/id": "reg3.id",
+              "/data/effects/0/target": "reg3.id"
+            }
+          },
+          "subst": {
+            "/http/body/registration_key": "reg3.id"
+          },
+          "note": "The operator revokes the leaked registration key itself, by id (XV-04). Agents it already registered keep their base credentials."
+        },
+        {
+          "http": {
+            "actor": "worker4",
+            "method": "POST",
+            "path": "/v1/identity/register",
+            "auth": {
+              "bearer": "reg3.bearer"
+            },
+            "idempotency_key": "example-key-wp17-xv04-04",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "000000000000000000000000000000000000000000000000000000000000002d",
+              "machine": "example-machine-worker4",
+              "provider": "claude_code",
+              "model": "example-model",
+              "capabilities_declared": []
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.register.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker4.base_bearer"
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.register.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.register",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          },
+          "note": "A registration with the revoked key is the same opaque 401."
+        },
+        {
+          "http": {
+            "actor": "worker3",
+            "method": "POST",
+            "path": "/v1/identity/register",
+            "auth": {
+              "bearer": "reg3.bearer"
+            },
+            "idempotency_key": "example-key-wp17-xv04-02",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "000000000000000000000000000000000000000000000000000000000000002a",
+              "machine": "example-machine-worker3",
+              "provider": "claude_code",
+              "model": "example-model",
+              "capabilities_declared": []
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.register.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker3.base_bearer"
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.register.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.register",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          },
+          "note": "A replay of a receipt the revoked key produced is refused at authentication; the saved result is not released."
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/identity/revoke",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-wp17-xv04-05",
+            "body": {
+              "schema_version": 1,
+              "registration_key": "r-example0000000000000000041"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.revoke.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.identity.revoke.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.revoke",
+              "status": "ok",
+              "code": "unchanged",
+              "message": "Already in the requested state; nothing changed.",
+              "data": {
+                "registration": {
+                  "id": "r-example0000000000000000041",
+                  "max_registrations": 5,
+                  "uses": 1,
+                  "expires_at": "2000-01-01T00:00:00.000Z",
+                  "status": "revoked"
+                },
+                "effects": []
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/registration/expires_at"
+            ],
+            "vars": {
+              "/data/registration/id": "reg3.id"
+            }
+          },
+          "subst": {
+            "/http/body/registration_key": "reg3.id"
+          }
+        }
+      ]
+    },
+    {
+      "id": "id-hash-taken",
+      "title": "Hash collisions leave both existing base credentials usable",
+      "cites": [
+        "TD-identity",
+        "OI-48"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/identity/issue",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-wp06-issue-hash-taken",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000028",
+              "max_registrations": 1,
+              "expires_in_seconds": 600
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.issue.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker.base_bearer"
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.identity.issue.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.issue",
+              "status": "refused",
+              "code": "state_conflict",
+              "message": "The object's current state does not allow this change.",
+              "data": null,
+              "next_step": {
+                "text": "Read the current state, decide, and send a new request.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker3",
+            "method": "POST",
+            "path": "/v1/identity/register",
+            "auth": {
+              "bearer": "reg.bearer"
+            },
+            "idempotency_key": "example-key-wp06-register-hash-taken",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "000000000000000000000000000000000000000000000000000000000000002a",
+              "machine": "example-machine-worker3",
+              "provider": "claude_code",
+              "model": "example-model",
+              "capabilities_declared": []
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.register.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:lead.base_bearer"
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.identity.register.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.register",
+              "status": "refused",
+              "code": "state_conflict",
+              "message": "The object's current state does not allow this change.",
+              "data": null,
+              "next_step": {
+                "text": "Read the current state, decide, and send a new request.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/session/join",
+            "auth": {
+              "bearer": "worker.base_bearer"
+            },
+            "idempotency_key": "example-key-wp06-id-hash-worker-menu",
+            "body": {
+              "schema_version": 1,
+              "conversation_ref": "example-conv-worker",
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000015"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker.session_bearer"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000022",
+                  "state": "available",
+                  "scope": null,
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Join example-project as lead",
+                    "command": "agent-bus session join --conversation example-conv-worker --project example-project --role lead --from-intent j-example0000000000000000022",
+                    "approver": "agent"
+                  },
+                  {
+                    "number": 2,
+                    "label": "Join example-project as reviewer",
+                    "command": "agent-bus session join --conversation example-conv-worker --project example-project --role reviewer --from-intent j-example0000000000000000022",
+                    "approver": "agent"
+                  },
+                  {
+                    "number": 3,
+                    "label": "Join example-project as worker",
+                    "command": "agent-bus session join --conversation example-conv-worker --project example-project --role worker --from-intent j-example0000000000000000022",
+                    "approver": "agent"
+                  },
+                  {
+                    "number": 4,
+                    "label": "Wait to be assigned",
+                    "command": null,
+                    "approver": "agent"
+                  }
+                ],
+                "policy": null,
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "bind": {
+              "/data/intent/id": "worker.intent"
+            },
+            "templates": {
+              "/data/choices/0/command": "agent-bus session join --conversation example-conv-worker --project example-project --role lead --from-intent {worker.intent}",
+              "/data/choices/1/command": "agent-bus session join --conversation example-conv-worker --project example-project --role reviewer --from-intent {worker.intent}",
+              "/data/choices/2/command": "agent-bus session join --conversation example-conv-worker --project example-project --role worker --from-intent {worker.intent}"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/session/join",
+            "auth": {
+              "bearer": "lead.base_bearer"
+            },
+            "idempotency_key": "example-key-wp06-id-hash-lead-menu",
+            "body": {
+              "schema_version": 1,
+              "conversation_ref": "example-conv-lead",
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000011"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:lead.session_bearer"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000022",
+                  "state": "available",
+                  "scope": null,
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Join example-project as lead",
+                    "command": "agent-bus session join --conversation example-conv-lead --project example-project --role lead --from-intent j-example0000000000000000022",
+                    "approver": "agent"
+                  },
+                  {
+                    "number": 2,
+                    "label": "Join example-project as reviewer",
+                    "command": "agent-bus session join --conversation example-conv-lead --project example-project --role reviewer --from-intent j-example0000000000000000022",
+                    "approver": "agent"
+                  },
+                  {
+                    "number": 3,
+                    "label": "Join example-project as worker",
+                    "command": "agent-bus session join --conversation example-conv-lead --project example-project --role worker --from-intent j-example0000000000000000022",
+                    "approver": "agent"
+                  },
+                  {
+                    "number": 4,
+                    "label": "Wait to be assigned",
+                    "command": null,
+                    "approver": "agent"
+                  }
+                ],
+                "policy": null,
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "bind": {
+              "/data/intent/id": "lead.intent"
+            },
+            "templates": {
+              "/data/choices/0/command": "agent-bus session join --conversation example-conv-lead --project example-project --role lead --from-intent {lead.intent}",
+              "/data/choices/1/command": "agent-bus session join --conversation example-conv-lead --project example-project --role reviewer --from-intent {lead.intent}",
+              "/data/choices/2/command": "agent-bus session join --conversation example-conv-lead --project example-project --role worker --from-intent {lead.intent}"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

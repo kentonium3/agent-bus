@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:store.identity.lockouts:1",
+  "title": "Stored record identity/lockouts, format version 1",
+  "description": "Keyed by a bounded, server-observed peer key stable across connections, independent of the presented credential.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "failures": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 5
+    },
+    "window_start": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+    },
+    "until": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+        }
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "failures",
+    "window_start",
+    "until"
+  ],
+  "additionalProperties": false
+}
