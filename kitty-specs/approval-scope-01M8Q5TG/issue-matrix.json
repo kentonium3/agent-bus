@@ -13,7 +13,7 @@
       "wp": "WP01"
     },
     "#31": {
-      "evidence_ref": "WP01 commits 722b7a2..cbc3b81",
+      "evidence_ref": "WP01 722b7a2..cbc3b81; WP02 8565377..22e1cf1 (contract text, D36, vectors)",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -22,7 +22,7 @@
       "source_file": "spec.md",
       "title": "<fill at WP-implementation time>",
       "verdict": "in-mission",
-      "wp": "WP01"
+      "wp": "WP02"
     },
     "#48": {
       "evidence_ref": "context-only citation (merged #48, current-format binding); no work owed",
