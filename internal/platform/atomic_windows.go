@@ -25,6 +25,8 @@ func atomicTemp(dir string) (*os.File, error) {
 
 func atomicMode(*os.File, os.FileMode) error { return nil }
 
+var flushReplacement = windows.FlushFileBuffers
+
 func replaceFile(from, to, dir string) error {
 	src, err := windows.UTF16PtrFromString(from)
 	if err != nil {
@@ -43,22 +45,55 @@ func replaceFile(from, to, dir string) error {
 		if err != windows.ERROR_ACCESS_DENIED && err != windows.ERROR_SHARING_VIOLATION {
 			break
 		}
-		if replaceOpenFile(from, to, dir) == nil {
-			return nil
+		if renamed, flushErr := replaceOpenFile(from, to, dir); renamed {
+			if flushErr == nil {
+				return nil
+			}
+			err = flushErr
+			break
 		}
 	}
 	return &os.LinkError{Op: "replace", Old: from, New: to, Err: err}
 }
 
-func replaceOpenFile(from, to, dir string) error {
+func replaceOpenFile(from, to, dir string) (bool, error) {
 	// Root.Rename uses POSIX rename semantics on Windows, so it can replace
 	// an open destination while existing readers retain the original file.
 	root, err := os.OpenRoot(dir)
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer root.Close()
-	return root.Rename(filepath.Base(from), filepath.Base(to))
+	name := filepath.Base(to)
+	if err := root.Rename(filepath.Base(from), name); err != nil {
+		return false, err
+	}
+	file, err := root.OpenFile(name, os.O_WRONLY, 0)
+	if err != nil {
+		return true, err
+	}
+	err = flushReplacement(windows.Handle(file.Fd()))
+	file.Close()
+	if err != nil {
+		return true, err
+	}
+	return true, flushReplacementDir(dir)
+}
+
+func flushReplacementDir(dir string) error {
+	file, err := openWindowsFile(extendedReadPath(dir), windows.GENERIC_WRITE, shareReplace,
+		windows.OPEN_EXISTING, windows.FILE_FLAG_BACKUP_SEMANTICS, nil)
+	if err == nil {
+		defer file.Close()
+		err = windows.FlushFileBuffers(windows.Handle(file.Fd()))
+	}
+	// A directory flush is optional where the filesystem or directory ACL disallows it.
+	switch {
+	case errors.Is(err, windows.ERROR_ACCESS_DENIED), errors.Is(err, windows.ERROR_INVALID_HANDLE),
+		errors.Is(err, windows.ERROR_INVALID_FUNCTION), errors.Is(err, windows.ERROR_NOT_SUPPORTED):
+		return nil
+	}
+	return err
 }
 
 func createPublicationDir(path string) error {
