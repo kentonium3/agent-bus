@@ -64,6 +64,9 @@ func (s *Service) assign(c *op.Call) (contract.Result, error) {
 	if !found || caller.Role != "lead" || !liveSession(caller) {
 		return contract.Result{}, contract.Refuse(contract.CodeForbidden).WithData(data{"capability": "lead"})
 	}
+	if err := s.requireStanding(c); err != nil {
+		return contract.Result{}, err
+	}
 	if request.Assignee == caller.ID {
 		return contract.Result{}, contract.Refuse(contract.CodeRequestInvalid).WithData(data{"pointer": "/assignee", "reason": "self_address"})
 	}
@@ -143,6 +146,9 @@ type beginRequest struct {
 func (s *Service) begin(c *op.Call) (contract.Result, error) {
 	var request beginRequest
 	if err := json.Unmarshal(c.Body, &request); err != nil {
+		return contract.Result{}, err
+	}
+	if err := s.requireStanding(c); err != nil {
 		return contract.Result{}, err
 	}
 	d, found, err := s.loadDelivery(c.Tx, request.Delivery)
@@ -294,6 +300,9 @@ func (s *Service) finish(c *op.Call) (contract.Result, error) {
 		Evidence               json.RawMessage
 	}
 	if err := json.Unmarshal(c.Body, &request); err != nil {
+		return contract.Result{}, err
+	}
+	if err := s.requireStanding(c); err != nil {
 		return contract.Result{}, err
 	}
 	id := c.Principal.SessionID
