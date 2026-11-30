@@ -1,0 +1,51 @@
+{
+  "accept_commit": "5be04350b885dc216714b899bc5acc6f783de2b3",
+  "acceptance_history": [
+    {
+      "accept_commit": "5be04350b885dc216714b899bc5acc6f783de2b3",
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-11-30T20:39:40.605941+00:00",
+      "accepted_by": "kgale",
+      "accepted_from_commit": "e287499b536835f701493547f81d9682ceda15b8",
+      "path_conventions_waived": {
+        "reason": "Go repo layout: no src/ or tests/ (spec-kitty/spec-kitty#2330), as for slice 5"
+      }
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-11-30T20:39:40.605941+00:00",
+  "accepted_by": "kgale",
+  "accepted_from_commit": "e287499b536835f701493547f81d9682ceda15b8",
+  "baseline_merge_commit": "0709ebb8a51e1e9f6bff17ba2c4e717153d67de2",
+  "contracts": "none",
+  "contracts_rationale": "No new interface: the fixes change existing behaviour, with surfaces.md text, vectors and possibly one record widening in docs/design/slice-1-contracts.",
+  "create_return_branch": "fix/governance-staleness",
+  "created_at": "2026-11-30T19:36:56.608405+00:00",
+  "flattened": false,
+  "friendly_name": "Governance and program staleness fixes (#31 rest, #45)",
+  "merged_at": "2026-11-30T20:39:51.130691+00:00",
+  "merged_commit": "e6485b6766449d6591026f80996e3085c481a67a",
+  "mid8": "01M8PZBP",
+  "mission_base_sha": "0709ebb8a51e1e9f6bff17ba2c4e717153d67de2",
+  "mission_id": "01M8PZBPGAN1W750PX4G4EYFZC",
+  "mission_number": 5,
+  "mission_slug": "governance-staleness-01M8PZBP",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "Seven follow-ups from the slice-2 post-merge reviews (R1-22, R1-23, J-8, R2-1, R2-5, R2-9, J2-2) plus #45: joins stranded or approved for the wrong scope, staleness that misses sessions or trusts stored flags, a removed lead keeping authority, and a planner suggesting a forbidden assignment. Each is fixed per the lead's rulings with vectors through the real surfaces.",
+  "purpose_tldr": "Fix the remaining governance and program staleness defects from the slice-2 reviews, and stop the planner offering an assignment a lead cannot make.",
+  "slug": "governance-staleness-01M8PZBP",
+  "status_phase": "1",
+  "target_branch": "fix/governance-staleness",
+  "topology": "single_branch",
+  "topology_decision": {
+    "code_lane_count": 2,
+    "from": "single_branch",
+    "rule": "wp_count_le_2",
+    "target_protected": false,
+    "to": "single_branch",
+    "wp_count": 2
+  },
+  "topology_settled": true,
+  "topology_source": "default"
+}

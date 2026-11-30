@@ -1,0 +1,84 @@
+work_packages:
+- id: WP01
+  title: 'Harness core: anchor, reserved current_format, run-level probe check, expected-instance materialization'
+  dependencies: []
+  owned_files:
+  - internal/contracttest/run/**
+  - internal/contracttest/match/**
+  - internal/contracttest/load/**
+  - internal/buildgate/vectorgate/**
+  - cmd/contract-test/run.go
+  requirement_refs:
+  - FR-001
+  - FR-002
+  - NFR-001
+  - NFR-004
+  - C-001
+  - C-002
+  plan_concern_refs:
+  - IC-01
+  subtasks:
+  - T001
+  - T002
+  - T003
+  - T004
+  - T005
+  prompt_file: tasks/WP01-harness-core.md
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol
+- id: WP02
+  title: 'Validate: the built-in current_format and current-format advisories'
+  dependencies:
+  - WP01
+  owned_files:
+  - internal/contracttest/validate/**
+  - cmd/contract-test/validate.go
+  requirement_refs:
+  - FR-005
+  - NFR-001
+  plan_concern_refs:
+  - IC-02
+  subtasks:
+  - T006
+  - T007
+  - T008
+  prompt_file: tasks/WP02-validate-advisory.md
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol
+- id: WP03
+  title: 'Move the 46 current-format sites; one frozen-field rule; freeze row and docs'
+  dependencies:
+  - WP02
+  owned_files:
+  - docs/design/slice-5-contracts/vectors/status.json
+  - docs/design/slice-5-contracts/vectors/retention.json
+  - docs/design/slice-5-contracts/vectors/logs.json
+  - docs/design/slice-1-contracts/vectors/cli-local.json
+  - internal/contracttest/gates/frozen_fields_test.go
+  - docs/design/slice-1-contracts/freeze.md
+  - docs/design/contract-standard.md
+  requirement_refs:
+  - FR-003
+  - FR-004
+  - FR-006
+  - NFR-002
+  - NFR-003
+  - C-003
+  - SC-001
+  - SC-002
+  plan_concern_refs:
+  - IC-03
+  subtasks:
+  - T009
+  - T010
+  - T011
+  - T012
+  prompt_file: tasks/WP03-sites-and-gate.md
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol

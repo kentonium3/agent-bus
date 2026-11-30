@@ -183,8 +183,10 @@ func TestLoadStoreFixture(t *testing.T) {
 		vector := registryVector(t, "fixture-mismatch",
 			`{"harness":{"action":"make_dir","args":{"path":"root"}}}`,
 			storeFixtureStep("tiny.db", wrongStoreSHA256))
-		pkg := &model.Package{Root: pkgRoot, Suites: []*model.Suite{{Vectors: []model.Vector{vector}}}}
-		opts := Options{CLI: filepath.Join(t.TempDir(), "unused"), ListenHost: "127.0.0.1"}
+		pkg := selfTestPackage(t)
+		pkg.Root = pkgRoot
+		pkg.Suites = []*model.Suite{{Vectors: []model.Vector{vector}}}
+		opts := Options{CLI: fakeCLI, ListenHost: "127.0.0.1"}
 		report := runWithRegistry(t.Context(), pkg, opts, builtinRegistry())
 		if report.Failed != 1 || !strings.Contains(report.Results[0].Reason, "SHA-256 mismatch") {
 			t.Fatalf("expected vector checksum failure, got %+v", report)

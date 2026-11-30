@@ -90,7 +90,9 @@ func handleStore(ctx context.Context, x *executor, step model.Step, _ []byte, _ 
 		if err != nil {
 			return bindings.matcherError(err)
 		}
-		x.vars.commit(result.Bound)
+		if err := x.vars.commit(result.Bound); err != nil {
+			return err
+		}
 	}
 	return nil
 }

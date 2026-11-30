@@ -16,7 +16,7 @@ import (
 
 const suiteFile = "vectors/a.json"
 
-func validateDir(dir string, opts Options) model.ValidateReport {
+func validateDir(dir string, opts Options) Report {
 	pkg, findings := load.Load(dir)
 	opts.LoadFindings = findings
 	return Run(pkg, opts)
@@ -252,7 +252,7 @@ func writeTestFile(t *testing.T, dir, file, contents string) {
 	}
 }
 
-func requireFinding(t *testing.T, report model.ValidateReport, check, pointer, message string) {
+func requireFinding(t *testing.T, report Report, check, pointer, message string) {
 	t.Helper()
 	for _, finding := range report.Errors {
 		if finding.Check == check && finding.Pointer == pointer && strings.Contains(finding.Message, message) {

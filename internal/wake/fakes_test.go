@@ -3,6 +3,7 @@ package wake
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -53,6 +54,8 @@ const (
 	instructionsText   = "Read the policy.\nKeep its formatting."
 )
 
+const defaultBusResponseTimeoutSeconds = 2
+
 func startLocal(t *testing.T) (*cli.Local, string, string) {
 	t.Helper()
 	t.Setenv("HOME", t.TempDir())
@@ -83,8 +86,13 @@ type busRequest struct {
 }
 
 func startBus(t *testing.T, withSession bool) *fakeBus {
-	loopbackAvailable(t)
 	t.Helper()
+	return startBusWithResponseTimeout(t, withSession, defaultBusResponseTimeoutSeconds)
+}
+
+func startBusWithResponseTimeout(t *testing.T, withSession bool, responseTimeoutSeconds int) *fakeBus {
+	t.Helper()
+	loopbackAvailable(t)
 	local, configDir, state := startLocal(t)
 	f := &fakeBus{local: local, state: state, t: t, changed: make(chan struct{}, 1), schemas: replySchemas(t)}
 	server := httptest.NewUnstartedServer(http.HandlerFunc(f.serve))
@@ -97,7 +105,7 @@ func startBus(t *testing.T, withSession bool) *fakeBus {
 	_, port, err := net.SplitHostPort(address)
 	must(t, err)
 	cfg := cli.Config{SchemaVersion: 1, Origin: "https://bus.example.test:" + port, Hat: "example", Machine: "example",
-		Connect: &address, TrustRootFile: filepath.Join(t.TempDir(), "test-ca.pem"), ProviderProgram: "claude", ResponseTimeoutSeconds: 2}
+		Connect: &address, TrustRootFile: filepath.Join(t.TempDir(), "test-ca.pem"), ProviderProgram: "claude", ResponseTimeoutSeconds: responseTimeoutSeconds}
 	must(t, os.WriteFile(cfg.TrustRootFile, root, 0600))
 	must(t, local.WriteConfig(cfg, root))
 	sessions := []object{}
@@ -432,6 +440,13 @@ func (p *testPeer) send(line string) {
 
 func (p *testPeer) next() peerMessage {
 	p.t.Helper()
+	ctx, cancel := context.WithTimeout(p.t.Context(), 3*time.Second)
+	defer cancel()
+	return p.nextWithContext(ctx)
+}
+
+func (p *testPeer) nextWithContext(ctx context.Context) peerMessage {
+	p.t.Helper()
 	select {
 	case msg, ok := <-p.messages:
 		if !ok {
@@ -441,7 +456,7 @@ func (p *testPeer) next() peerMessage {
 			p.nonces = append(p.nonces, nonce)
 		}
 		return msg
-	case <-time.After(3 * time.Second):
+	case <-ctx.Done():
 		p.t.Fatal("timed out waiting for MCP output")
 	}
 	return peerMessage{}

@@ -10,6 +10,9 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contracttest/model"
 )
 
+// CurrentFormat is the reserved name of the contract's store-format anchor.
+const CurrentFormat = "current_format"
+
 // Expectation holds the vector schema's body, HTTP, and CLI expectation
 // fields. The vector schema is responsible for checking allowed combinations.
 type Expectation struct {
@@ -33,8 +36,8 @@ type Expectation struct {
 type Options struct {
 	// Catalogue identifies the codes and next-step text safe to report.
 	Catalogue *model.Catalogue
-	// ValidateSchema checks the original expected and actual documents, in
-	// that order. The executor must supply it to enforce expect.schema.
+	// ValidateSchema checks the expected document with the format anchor
+	// materialized, then the original actual document.
 	ValidateSchema func(schema string, document []byte) error
 	// NotMinted exempts named bindings of echoed inputs from OI-44.
 	NotMinted func(variable string) bool
@@ -125,8 +128,27 @@ func matchBody(exp Expectation, actual []byte, want, got any, env Env, opt Optio
 		return Result{}, diff
 	}
 	if exp.Schema != "" && opt.ValidateSchema != nil {
+		expected := bytes.Clone(exp.Body)
+		for _, name := range exp.Vars {
+			if name != CurrentFormat {
+				continue
+			}
+			value, err := lookup(env, CurrentFormat)
+			if err != nil {
+				return Result{}, err
+			}
+			format, ok := value.V.(json.Number)
+			if !ok {
+				return Result{}, Mismatch{Reason: "current_format must be a JSON number"}
+			}
+			expected, err = MaterializeCurrentFormat(expected, exp.Vars, format)
+			if err != nil {
+				return Result{}, err
+			}
+			break
+		}
 		// Validators can report instance values in their errors.
-		if err := opt.ValidateSchema(exp.Schema, bytes.Clone(exp.Body)); err != nil {
+		if err := opt.ValidateSchema(exp.Schema, expected); err != nil {
 			return Result{}, Mismatch{Reason: "expected body failed schema validation"}
 		}
 		if err := opt.ValidateSchema(exp.Schema, bytes.Clone(actual)); err != nil {
@@ -134,6 +156,32 @@ func matchBody(exp Expectation, actual []byte, want, got any, env Env, opt Optio
 		}
 	}
 	return Result{Bound: bound}, nil
+}
+
+// MaterializeCurrentFormat replaces vars fields that use the anchor in an
+// expected instance. The other match rules leave the schema instance intact.
+func MaterializeCurrentFormat(body []byte, vars map[string]string, format json.Number) ([]byte, error) {
+	var pointers []string
+	for pointer, name := range vars {
+		if name == CurrentFormat {
+			pointers = append(pointers, pointer)
+		}
+	}
+	if len(pointers) == 0 {
+		return body, nil
+	}
+	doc, err := decodeSide("expected", body)
+	if err != nil {
+		return nil, err
+	}
+	slices.Sort(pointers)
+	for _, pointer := range pointers {
+		doc, err = Set(doc, pointer, format)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return json.Marshal(doc)
 }
 
 type stepVariables struct {
