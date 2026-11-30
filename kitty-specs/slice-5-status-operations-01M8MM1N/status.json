@@ -423,7 +423,8 @@
       "notes": [
         "Stages A-C; astra-4 open, escalated to the lead (needs a CLI binding outside WP13)",
         "Round 2: R1-1, R1-2, R1-3 fixed; astra-4 evidence test added",
-        "Round 3: R2-1, R2-2, R2-3 sweep"
+        "Round 3: R2-1, R2-2, R2-3 sweep",
+        "Review passed (Claude Opus 5.5, 2026-11-29, round 3 narrow, Opus read at the cap): R2-1 visitHeldClaims aborts on inbox key vs delivery ID mismatch, test proves rollback and target delivery bytes unchanged; R2-2 CounterView bounded to 3 attempts then busy RetryAfter=1, test forces 3 overtakes; R2-3 sweep verified transitively over Reset (FlushCounters, ResetAll, StallOpenWork incl. RestoreStalled/Stalled/publishQueued commit hook/PublishAlert, RetireAll/depart/StallHeldBy, MintOperator): no reset-reachable load-by-key/write-by-decoded-id site remains; manager/publish.go tuple check + test confirmed. All three new tests fail against pre-fix code. vet 0, race tests 0, TestSizeGate/ImportGraph/LinkedModules 0 (api 1500/1500), windows+darwin build 0, gofmt clean, hygiene pattern-11 module path only."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
