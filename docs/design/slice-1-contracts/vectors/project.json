@@ -71,6 +71,7 @@
               "schema_version": 1,
               "action": "approve_intent",
               "project": "example-project",
+              "role": "worker",
               "intent": "j-example0000000000000000099"
             }
           },
@@ -218,6 +219,7 @@
               "schema_version": 1,
               "action": "approve_intent",
               "project": "example-project",
+              "role": "worker",
               "intent": "j-example0000000000000000022"
             }
           },
