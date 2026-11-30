@@ -318,7 +318,7 @@ File `vectors/cli-local.json`, surface `cli`, setup `root`.
 | `cl-configure` | controller configure: unchanged, conflict, unsafe root | `unchanged`, `ok`, `state_conflict`, `unsafe_location`, `usage_invalid` | CS-STATUS3 |
 | `cl-run` | controller run: second opener, missing root, clean stop | `busy`, `root_not_found`, `usage_invalid`, `ok` | TD-store-1, reopen |
 | `cl-migrate-busy` | controller migrate while the server holds the store | `busy` (exit 2) | TD-store-1, reopen |
-| `cl-migrate-current` | controller migrate after server stop on a format-1 store | `unchanged` (exit 0), empty steps, null snapshot | TD-store-1, reopen |
+| `cl-migrate-current` | controller migrate after server stop on a format-2 store | `unchanged` (exit 0), empty steps, null snapshot | TD-store-1, reopen |
 | `cl-install` | install configure: unchanged and unsafe configuration directory | `unchanged`, `unsafe_location`, `usage_invalid` | CS-STATUS3 |
 | `cl-provider-floor` | below, at and above the provider floor | `prerequisite_missing`, `ok` | FR-007, OI-63, K-19 |
 | `cl-install-conversation` | per-conversation wake configuration: minted reference, reused on repeat, distinct per destination | `ok`, `unchanged` | FR-017, F4, OI-32 |
@@ -400,7 +400,7 @@ File `vectors/cli-recovery.json`, surface `cli`, default setup `team_cli`.
 
 | Vector | What the test asserts | Codes asserted | Cites |
 |---|---|---|---|
-| `rec-non-join-keeps-entry` | A non-join read after a lost rotation returns unauthenticated and the stored entry still permits join replay | `outcome_unknown`, `unauthenticated`, `ok` | agent-bus#12, FR-018 |
+| `rec-non-join-keeps-entry` | A read without a matching pending rotation returns `unauthenticated` and another conversation can still replay its join | `outcome_unknown`, `unauthenticated`, `ok` | agent-bus#12, FR-018 |
 
 ### The command line: grammar, streams, attempts, transport and pass-through
 
@@ -462,9 +462,12 @@ File `vectors/join-workspace.json`, surface `http`, default setup `project`.
 | `join-workspace-reuse` | Approved mapping is reused by the same base, project and reference | `ok` | D15, R1-10 |
 | `join-workspace-different` | Same base with a different reference must choose again | `ok` | D15, R1-10 |
 | `join-workspace-omitted` | Omitted reference never matches an approved mapping | `ok` | D15, R1-10 |
-| `join-workspace-other-base` | A second base with the same machine label must choose its own mapping | `ok` | D15, R1-10 |
+| `join-workspace-other-base` | A second base with the same machine label records its own first-use mapping | `ok` | D15, D21, R1-10 |
 | `join-workspace-mint-digest-recheck` | A changed digest blocks mint while keeping the approved mapping | `ok`, `choice_required` | FR-009a, R1-12 |
 | `join-workspace-rejoin-digest-recheck` | Continuity rejoin presents the replacement digest before minting | `ok` | FR-009a, R1-12 |
+| `join-workspace-first-use` | A first reference records an approval in the join transaction | `ok` | D15, D21, R1-10 |
+| `join-workspace-first-use-different` | A second reference after first use requires a workspace choice | `ok` | D15, D21, R1-10 |
+| `join-workspace-first-use-omitted` | A join without a reference requires a workspace choice even on first use | `ok` | D15, D21, R1-10 |
 
 ### Send, read, acknowledge, reply and kinds
 
@@ -522,7 +525,6 @@ File `vectors/store.json`, surface `store`, default setup `team`.
 | Vector | What the test asserts | Codes asserted | Cites |
 |---|---|---|---|
 | `st-program-record` | A governance/programs record survives strict reopen | none | D8, R1-1 |
-| `st-exception-record` | A governance/exceptions record survives strict reopen | none | D8, R1-1 |
 | `st-lockout-record` | A identity/lockouts record survives strict reopen | none | D8, R1-1 |
 
 ### Offline migration of the slice-1 store

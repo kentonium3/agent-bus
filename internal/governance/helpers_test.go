@@ -61,10 +61,10 @@ func (f *fakeSource) Compile(export json.RawMessage) (Compiled, error) {
 	return f.Source.Compile(export)
 }
 
-type fakeAcknowledgements func(*storage.Tx, string, string, map[string]string, time.Time) ([]string, error)
+type fakeAcknowledgements func(*storage.Tx, string, string, func(session, role string) (string, error), time.Time) ([]string, error)
 
-func (f fakeAcknowledgements) MarkStale(tx *storage.Tx, project, scope string, digests map[string]string, at time.Time) ([]string, error) {
-	return f(tx, project, scope, digests, at)
+func (f fakeAcknowledgements) MarkStale(tx *storage.Tx, project, scope string, digestFor func(session, role string) (string, error), at time.Time) ([]string, error) {
+	return f(tx, project, scope, digestFor, at)
 }
 
 type fakeNotifier func(*storage.Tx, string, string, string, string) (string, error)

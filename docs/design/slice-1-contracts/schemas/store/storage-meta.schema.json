@@ -62,6 +62,10 @@
     },
     "bus_origin": {
       "$ref": "urn:agent-bus:contract:common:1#/$defs/origin"
+    },
+    "last_restore_generation": {
+      "type": "integer",
+      "minimum": 1
     }
   },
   "required": [

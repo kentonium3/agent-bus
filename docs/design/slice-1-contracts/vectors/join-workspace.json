@@ -21,6 +21,108 @@
             "auth": {
               "bearer": "worker.base_bearer"
             },
+            "idempotency_key": "example-workspace-seed",
+            "body": {
+              "schema_version": 1,
+              "conversation_ref": "example-conv-worker-seed",
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "project": "example-project",
+              "role": "worker",
+              "workspace_ref": "example-workspace-first"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker4.session_bearer"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000022",
+                  "state": "awaiting_acknowledgement",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "worker"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Acknowledge the presented instructions",
+                    "command": "agent-bus governance acknowledge --intent j-example --digest example",
+                    "approver": "agent"
+                  }
+                ],
+                "policy": {
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000010",
+                  "policy": {
+                    "schema_version": 1,
+                    "project": "example-project",
+                    "role": {
+                      "role": "worker",
+                      "limit": 3,
+                      "capacity": 2,
+                      "needs_approval": false,
+                      "instructions": "Example worker instructions.",
+                      "grants": [
+                        "send",
+                        "respond",
+                        "work",
+                        "observe",
+                        "wake",
+                        "reconcile"
+                      ]
+                    },
+                    "expiry": {
+                      "session_lease_seconds": 6,
+                      "heartbeat_seconds": 2,
+                      "retirement_seconds": 12,
+                      "observation_interval_seconds": 2,
+                      "handover_lease_seconds": 4,
+                      "join_intent_seconds": 120,
+                      "launch_join_seconds": 4,
+                      "stall_not_begun_seconds": 8
+                    }
+                  }
+                },
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "bind": {
+              "/data/intent/id": "worker.first.intent"
+            },
+            "vars": {
+              "/data/policy/digest": "worker.digest"
+            },
+            "templates": {
+              "/data/choices/0/command": "agent-bus governance acknowledge --conversation example-conv-worker-seed --intent {worker.first.intent} --digest {worker.digest}"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/session/join",
+            "auth": {
+              "bearer": "worker.base_bearer"
+            },
             "idempotency_key": "example-workspace-first",
             "body": {
               "schema_version": 1,
@@ -278,6 +380,119 @@
           },
           "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
           "subst": {
+            "/http/body/bearer_sha256": "sha256:worker3.session_bearer"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000022",
+                  "state": "awaiting_acknowledgement",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "worker"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Acknowledge the presented instructions",
+                    "command": "agent-bus governance acknowledge --intent j-example --digest example",
+                    "approver": "agent"
+                  }
+                ],
+                "policy": {
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000010",
+                  "policy": {
+                    "schema_version": 1,
+                    "project": "example-project",
+                    "role": {
+                      "role": "worker",
+                      "limit": 3,
+                      "capacity": 2,
+                      "needs_approval": false,
+                      "instructions": "Example worker instructions.",
+                      "grants": [
+                        "send",
+                        "respond",
+                        "work",
+                        "observe",
+                        "wake",
+                        "reconcile"
+                      ]
+                    },
+                    "expiry": {
+                      "session_lease_seconds": 6,
+                      "heartbeat_seconds": 2,
+                      "retirement_seconds": 12,
+                      "observation_interval_seconds": 2,
+                      "handover_lease_seconds": 4,
+                      "join_intent_seconds": 120,
+                      "launch_join_seconds": 4,
+                      "stall_not_begun_seconds": 8
+                    }
+                  }
+                },
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "bind": {
+              "/data/intent/id": "worker.reused.intent"
+            },
+            "vars": {
+              "/data/policy/digest": "worker.digest"
+            },
+            "templates": {
+              "/data/choices/0/command": "agent-bus governance acknowledge --conversation example-conv-worker-next --intent {worker.reused.intent} --digest {worker.digest}"
+            }
+          }
+        }
+      ],
+      "ci": true
+    },
+    {
+      "id": "join-workspace-different",
+      "title": "Same base with a different reference must choose again",
+      "cites": [
+        "D15",
+        "R1-10"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/session/join",
+            "auth": {
+              "bearer": "worker.base_bearer"
+            },
+            "idempotency_key": "example-workspace-seed",
+            "body": {
+              "schema_version": 1,
+              "conversation_ref": "example-conv-worker-seed",
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "project": "example-project",
+              "role": "worker",
+              "workspace_ref": "example-workspace-first"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+          "subst": {
             "/http/body/bearer_sha256": "sha256:worker4.session_bearer"
           },
           "expect": {
@@ -350,27 +565,16 @@
               "/data/intent/deadline"
             ],
             "bind": {
-              "/data/intent/id": "worker.workspace.intent"
+              "/data/intent/id": "worker.first.intent"
             },
             "vars": {
               "/data/policy/digest": "worker.digest"
             },
             "templates": {
-              "/data/choices/0/command": "agent-bus governance acknowledge --conversation example-conv-worker-next --intent {worker.workspace.intent} --digest {worker.digest}"
+              "/data/choices/0/command": "agent-bus governance acknowledge --conversation example-conv-worker-seed --intent {worker.first.intent} --digest {worker.digest}"
             }
           }
-        }
-      ],
-      "ci": true
-    },
-    {
-      "id": "join-workspace-different",
-      "title": "Same base with a different reference must choose again",
-      "cites": [
-        "D15",
-        "R1-10"
-      ],
-      "steps": [
+        },
         {
           "http": {
             "actor": "worker",
@@ -534,7 +738,7 @@
           },
           "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
           "subst": {
-            "/http/body/bearer_sha256": "sha256:worker4.session_bearer"
+            "/http/body/bearer_sha256": "sha256:worker3.session_bearer"
           },
           "expect": {
             "status": 200,
@@ -587,11 +791,11 @@
               "/data/intent/deadline"
             ],
             "bind": {
-              "/data/intent/id": "worker.workspace.intent"
+              "/data/intent/id": "worker.next.intent"
             },
             "templates": {
-              "/data/choices/0/command": "agent-bus project configure --project example-project --approve-workspace {worker.workspace.intent}",
-              "/data/choices/2/command": "agent-bus session cancel --intent {worker.workspace.intent}"
+              "/data/choices/0/command": "agent-bus project configure --project example-project --approve-workspace {worker.next.intent}",
+              "/data/choices/2/command": "agent-bus session cancel --intent {worker.next.intent}"
             }
           }
         }
@@ -606,6 +810,108 @@
         "R1-10"
       ],
       "steps": [
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/session/join",
+            "auth": {
+              "bearer": "worker.base_bearer"
+            },
+            "idempotency_key": "example-workspace-seed",
+            "body": {
+              "schema_version": 1,
+              "conversation_ref": "example-conv-worker-seed",
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "project": "example-project",
+              "role": "worker",
+              "workspace_ref": "example-workspace-first"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker4.session_bearer"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000022",
+                  "state": "awaiting_acknowledgement",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "worker"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Acknowledge the presented instructions",
+                    "command": "agent-bus governance acknowledge --intent j-example --digest example",
+                    "approver": "agent"
+                  }
+                ],
+                "policy": {
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000010",
+                  "policy": {
+                    "schema_version": 1,
+                    "project": "example-project",
+                    "role": {
+                      "role": "worker",
+                      "limit": 3,
+                      "capacity": 2,
+                      "needs_approval": false,
+                      "instructions": "Example worker instructions.",
+                      "grants": [
+                        "send",
+                        "respond",
+                        "work",
+                        "observe",
+                        "wake",
+                        "reconcile"
+                      ]
+                    },
+                    "expiry": {
+                      "session_lease_seconds": 6,
+                      "heartbeat_seconds": 2,
+                      "retirement_seconds": 12,
+                      "observation_interval_seconds": 2,
+                      "handover_lease_seconds": 4,
+                      "join_intent_seconds": 120,
+                      "launch_join_seconds": 4,
+                      "stall_not_begun_seconds": 8
+                    }
+                  }
+                },
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "bind": {
+              "/data/intent/id": "worker.first.intent"
+            },
+            "vars": {
+              "/data/policy/digest": "worker.digest"
+            },
+            "templates": {
+              "/data/choices/0/command": "agent-bus governance acknowledge --conversation example-conv-worker-seed --intent {worker.first.intent} --digest {worker.digest}"
+            }
+          }
+        },
         {
           "http": {
             "actor": "worker",
@@ -768,7 +1074,7 @@
           },
           "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
           "subst": {
-            "/http/body/bearer_sha256": "sha256:worker4.session_bearer"
+            "/http/body/bearer_sha256": "sha256:worker3.session_bearer"
           },
           "expect": {
             "status": 200,
@@ -821,11 +1127,11 @@
               "/data/intent/deadline"
             ],
             "bind": {
-              "/data/intent/id": "worker.workspace.intent"
+              "/data/intent/id": "worker.next.intent"
             },
             "templates": {
-              "/data/choices/0/command": "agent-bus project configure --project example-project --approve-workspace {worker.workspace.intent}",
-              "/data/choices/2/command": "agent-bus session cancel --intent {worker.workspace.intent}"
+              "/data/choices/0/command": "agent-bus project configure --project example-project --approve-workspace {worker.next.intent}",
+              "/data/choices/2/command": "agent-bus session cancel --intent {worker.next.intent}"
             }
           }
         }
@@ -834,10 +1140,11 @@
     },
     {
       "id": "join-workspace-other-base",
-      "title": "A second base with the same machine label must choose its own mapping",
+      "title": "A second base with the same machine label records its own first-use mapping",
       "cites": [
         "D15",
-        "R1-10"
+        "R1-10",
+        "D21"
       ],
       "steps": [
         {
@@ -874,7 +1181,7 @@
               "data": {
                 "intent": {
                   "id": "j-example0000000000000000022",
-                  "state": "choosing_workspace",
+                  "state": "awaiting_acknowledgement",
                   "scope": {
                     "project": "example-project",
                     "role": "worker"
@@ -885,24 +1192,43 @@
                 "choices": [
                   {
                     "number": 1,
-                    "label": "Map this clone",
-                    "command": "agent-bus project configure --project example-project --approve-workspace j-example0000000000000000022",
-                    "approver": "operator"
-                  },
-                  {
-                    "number": 2,
-                    "label": "Use the approved clone",
-                    "command": "agent-bus session join --conversation example-conv-worker --project example-project --role worker",
-                    "approver": "agent"
-                  },
-                  {
-                    "number": 3,
-                    "label": "Cancel",
-                    "command": "agent-bus session cancel --intent j-example0000000000000000022",
+                    "label": "Acknowledge the presented instructions",
+                    "command": "agent-bus governance acknowledge --intent j-example --digest example",
                     "approver": "agent"
                   }
                 ],
-                "policy": null,
+                "policy": {
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000010",
+                  "policy": {
+                    "schema_version": 1,
+                    "project": "example-project",
+                    "role": {
+                      "role": "worker",
+                      "limit": 3,
+                      "capacity": 2,
+                      "needs_approval": false,
+                      "instructions": "Example worker instructions.",
+                      "grants": [
+                        "send",
+                        "respond",
+                        "work",
+                        "observe",
+                        "wake",
+                        "reconcile"
+                      ]
+                    },
+                    "expiry": {
+                      "session_lease_seconds": 6,
+                      "heartbeat_seconds": 2,
+                      "retirement_seconds": 12,
+                      "observation_interval_seconds": 2,
+                      "handover_lease_seconds": 4,
+                      "join_intent_seconds": 120,
+                      "launch_join_seconds": 4,
+                      "stall_not_begun_seconds": 8
+                    }
+                  }
+                },
                 "session": null
               },
               "next_step": null,
@@ -913,73 +1239,13 @@
               "/data/intent/deadline"
             ],
             "bind": {
-              "/data/intent/id": "worker.workspace.intent"
-            },
-            "templates": {
-              "/data/choices/0/command": "agent-bus project configure --project example-project --approve-workspace {worker.workspace.intent}",
-              "/data/choices/2/command": "agent-bus session cancel --intent {worker.workspace.intent}"
-            }
-          }
-        },
-        {
-          "http": {
-            "actor": "operator",
-            "method": "POST",
-            "path": "/v1/project/configure",
-            "auth": {
-              "bearer": "operator.bearer"
-            },
-            "idempotency_key": "example-approve-workspace",
-            "body": {
-              "schema_version": 1,
-              "action": "approve_workspace",
-              "project": "example-project",
-              "intent": "j-example0000000000000000018"
-            }
-          },
-          "request_schema": "urn:agent-bus:contract:op.project.configure.request:1",
-          "subst": {
-            "/http/body/intent": "worker.workspace.intent"
-          },
-          "expect": {
-            "status": 200,
-            "schema": "urn:agent-bus:contract:op.project.configure.response:1",
-            "body": {
-              "schema_version": 1,
-              "operation": "project.configure",
-              "status": "ok",
-              "code": "ok",
-              "message": "The operation completed.",
-              "data": {
-                "approval": {
-                  "id": "p-example0000000000000000019",
-                  "intent": "j-example0000000000000000018",
-                  "state": "approved"
-                },
-                "intent": {
-                  "id": "j-example0000000000000000018",
-                  "state": "awaiting_acknowledgement",
-                  "scope": {
-                    "project": "example-project",
-                    "role": "worker"
-                  },
-                  "deadline": "2000-01-01T00:00:00.000Z",
-                  "launch_id": null
-                }
-              },
-              "next_step": null,
-              "warnings": [],
-              "exclusions": []
-            },
-            "ignore": [
-              "/data/intent/deadline"
-            ],
-            "bind": {
-              "/data/approval/id": "worker.workspace.approval"
+              "/data/intent/id": "worker.first.intent"
             },
             "vars": {
-              "/data/approval/intent": "worker.workspace.intent",
-              "/data/intent/id": "worker.workspace.intent"
+              "/data/policy/digest": "worker.digest"
+            },
+            "templates": {
+              "/data/choices/0/command": "agent-bus governance acknowledge --conversation example-conv-worker --intent {worker.first.intent} --digest {worker.digest}"
             }
           }
         },
@@ -1017,7 +1283,7 @@
               "data": {
                 "agent": {
                   "id": "a-example0000000000000000043",
-                  "machine": "example-machine-worker3",
+                  "machine": "example-machine-worker",
                   "provider": "claude_code",
                   "model": "example-model",
                   "capabilities_declared": [],
@@ -1078,7 +1344,7 @@
               "data": {
                 "intent": {
                   "id": "j-example0000000000000000022",
-                  "state": "choosing_workspace",
+                  "state": "awaiting_acknowledgement",
                   "scope": {
                     "project": "example-project",
                     "role": "worker"
@@ -1089,24 +1355,43 @@
                 "choices": [
                   {
                     "number": 1,
-                    "label": "Map this clone",
-                    "command": "agent-bus project configure --project example-project --approve-workspace j-example0000000000000000022",
-                    "approver": "operator"
-                  },
-                  {
-                    "number": 2,
-                    "label": "Use the approved clone",
-                    "command": "agent-bus session join --conversation example-conv-worker3 --project example-project --role worker",
-                    "approver": "agent"
-                  },
-                  {
-                    "number": 3,
-                    "label": "Cancel",
-                    "command": "agent-bus session cancel --intent j-example0000000000000000022",
+                    "label": "Acknowledge the presented instructions",
+                    "command": "agent-bus governance acknowledge --intent j-example --digest example",
                     "approver": "agent"
                   }
                 ],
-                "policy": null,
+                "policy": {
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000010",
+                  "policy": {
+                    "schema_version": 1,
+                    "project": "example-project",
+                    "role": {
+                      "role": "worker",
+                      "limit": 3,
+                      "capacity": 2,
+                      "needs_approval": false,
+                      "instructions": "Example worker instructions.",
+                      "grants": [
+                        "send",
+                        "respond",
+                        "work",
+                        "observe",
+                        "wake",
+                        "reconcile"
+                      ]
+                    },
+                    "expiry": {
+                      "session_lease_seconds": 6,
+                      "heartbeat_seconds": 2,
+                      "retirement_seconds": 12,
+                      "observation_interval_seconds": 2,
+                      "handover_lease_seconds": 4,
+                      "join_intent_seconds": 120,
+                      "launch_join_seconds": 4,
+                      "stall_not_begun_seconds": 8
+                    }
+                  }
+                },
                 "session": null
               },
               "next_step": null,
@@ -1119,10 +1404,134 @@
             "bind": {
               "/data/intent/id": "worker3.workspace.intent"
             },
+            "vars": {
+              "/data/policy/digest": "worker.digest"
+            },
             "templates": {
-              "/data/choices/0/command": "agent-bus project configure --project example-project --approve-workspace {worker3.workspace.intent}",
-              "/data/choices/2/command": "agent-bus session cancel --intent {worker3.workspace.intent}"
+              "/data/choices/0/command": "agent-bus governance acknowledge --conversation example-conv-worker3 --intent {worker3.workspace.intent} --digest {worker.digest}"
             }
+          }
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "store": {
+            "bucket": "governance",
+            "family": "approvals",
+            "where": {
+              "/kind": "workspace_mapping",
+              "/approved_by": "first_use",
+              "/state": "approved",
+              "/base": "c-example0000000000000000001",
+              "/project": "example-project",
+              "/workspace_ref": "example-workspace",
+              "/bound_to": "j-example0000000000000000022"
+            },
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.governance.approvals:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "p-example0000000000000000087",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "session.join",
+                    "actor": "c-example0000000000000000001"
+                  },
+                  "kind": "workspace_mapping",
+                  "bound_to": "j-example0000000000000000022",
+                  "approved_by": "first_use",
+                  "approved_at": "2000-01-01T00:00:00.000Z",
+                  "state": "approved",
+                  "project": "example-project",
+                  "base": "c-example0000000000000000001",
+                  "workspace_ref": "example-workspace"
+                },
+                "ignore": [
+                  "/generation",
+                  "/created_at",
+                  "/updated_at",
+                  "/approved_at",
+                  "/id"
+                ],
+                "vars": {
+                  "/bound_to": "worker.first.intent",
+                  "/base": "worker.base",
+                  "/last_change/actor": "worker.base"
+                }
+              }
+            ]
+          },
+          "subst": {
+            "/store/where/~1base": "worker.base",
+            "/store/where/~1bound_to": "worker.first.intent"
+          }
+        },
+        {
+          "store": {
+            "bucket": "governance",
+            "family": "approvals",
+            "where": {
+              "/kind": "workspace_mapping",
+              "/approved_by": "first_use",
+              "/state": "approved",
+              "/base": "c-example0000000000000000001",
+              "/project": "example-project",
+              "/workspace_ref": "example-workspace",
+              "/bound_to": "j-example0000000000000000022"
+            },
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.governance.approvals:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "p-example0000000000000000087",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "session.join",
+                    "actor": "c-example0000000000000000001"
+                  },
+                  "kind": "workspace_mapping",
+                  "bound_to": "j-example0000000000000000022",
+                  "approved_by": "first_use",
+                  "approved_at": "2000-01-01T00:00:00.000Z",
+                  "state": "approved",
+                  "project": "example-project",
+                  "base": "c-example0000000000000000001",
+                  "workspace_ref": "example-workspace"
+                },
+                "ignore": [
+                  "/generation",
+                  "/created_at",
+                  "/updated_at",
+                  "/approved_at",
+                  "/id"
+                ],
+                "vars": {
+                  "/bound_to": "worker3.workspace.intent",
+                  "/base": "worker3.base",
+                  "/last_change/actor": "worker3.base"
+                }
+              }
+            ]
+          },
+          "subst": {
+            "/store/where/~1base": "worker3.base",
+            "/store/where/~1bound_to": "worker3.workspace.intent"
           }
         }
       ],
@@ -1136,6 +1545,108 @@
         "R1-12"
       ],
       "steps": [
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/session/join",
+            "auth": {
+              "bearer": "worker.base_bearer"
+            },
+            "idempotency_key": "example-workspace-seed",
+            "body": {
+              "schema_version": 1,
+              "conversation_ref": "example-conv-worker-seed",
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "project": "example-project",
+              "role": "worker",
+              "workspace_ref": "example-workspace-first"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker4.session_bearer"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000022",
+                  "state": "awaiting_acknowledgement",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "worker"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Acknowledge the presented instructions",
+                    "command": "agent-bus governance acknowledge --intent j-example --digest example",
+                    "approver": "agent"
+                  }
+                ],
+                "policy": {
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000010",
+                  "policy": {
+                    "schema_version": 1,
+                    "project": "example-project",
+                    "role": {
+                      "role": "worker",
+                      "limit": 3,
+                      "capacity": 2,
+                      "needs_approval": false,
+                      "instructions": "Example worker instructions.",
+                      "grants": [
+                        "send",
+                        "respond",
+                        "work",
+                        "observe",
+                        "wake",
+                        "reconcile"
+                      ]
+                    },
+                    "expiry": {
+                      "session_lease_seconds": 6,
+                      "heartbeat_seconds": 2,
+                      "retirement_seconds": 12,
+                      "observation_interval_seconds": 2,
+                      "handover_lease_seconds": 4,
+                      "join_intent_seconds": 120,
+                      "launch_join_seconds": 4,
+                      "stall_not_begun_seconds": 8
+                    }
+                  }
+                },
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "bind": {
+              "/data/intent/id": "worker.first.intent"
+            },
+            "vars": {
+              "/data/policy/digest": "worker.digest"
+            },
+            "templates": {
+              "/data/choices/0/command": "agent-bus governance acknowledge --conversation example-conv-worker-seed --intent {worker.first.intent} --digest {worker.digest}"
+            }
+          }
+        },
         {
           "http": {
             "actor": "worker",
@@ -2127,6 +2638,564 @@
       ],
       "ci": true,
       "setup": "team"
+    },
+    {
+      "id": "join-workspace-first-use",
+      "title": "A first reference approves its workspace in the join transaction",
+      "cites": [
+        "D15",
+        "D21",
+        "R1-10"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/session/join",
+            "auth": {
+              "bearer": "worker.base_bearer"
+            },
+            "idempotency_key": "example-workspace-first",
+            "body": {
+              "schema_version": 1,
+              "conversation_ref": "example-conv-worker",
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "project": "example-project",
+              "role": "worker",
+              "workspace_ref": "example-workspace"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker.session_bearer"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000022",
+                  "state": "awaiting_acknowledgement",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "worker"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Acknowledge the presented instructions",
+                    "command": "agent-bus governance acknowledge --intent j-example --digest example",
+                    "approver": "agent"
+                  }
+                ],
+                "policy": {
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000010",
+                  "policy": {
+                    "schema_version": 1,
+                    "project": "example-project",
+                    "role": {
+                      "role": "worker",
+                      "limit": 3,
+                      "capacity": 2,
+                      "needs_approval": false,
+                      "instructions": "Example worker instructions.",
+                      "grants": [
+                        "send",
+                        "respond",
+                        "work",
+                        "observe",
+                        "wake",
+                        "reconcile"
+                      ]
+                    },
+                    "expiry": {
+                      "session_lease_seconds": 6,
+                      "heartbeat_seconds": 2,
+                      "retirement_seconds": 12,
+                      "observation_interval_seconds": 2,
+                      "handover_lease_seconds": 4,
+                      "join_intent_seconds": 120,
+                      "launch_join_seconds": 4,
+                      "stall_not_begun_seconds": 8
+                    }
+                  }
+                },
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "bind": {
+              "/data/intent/id": "worker.first.intent"
+            },
+            "vars": {
+              "/data/policy/digest": "worker.digest"
+            },
+            "templates": {
+              "/data/choices/0/command": "agent-bus governance acknowledge --conversation example-conv-worker --intent {worker.first.intent} --digest {worker.digest}"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "store": {
+            "bucket": "governance",
+            "family": "approvals",
+            "where": {
+              "/kind": "workspace_mapping",
+              "/approved_by": "first_use",
+              "/state": "approved",
+              "/base": "c-example0000000000000000001",
+              "/project": "example-project",
+              "/workspace_ref": "example-workspace",
+              "/bound_to": "j-example0000000000000000022"
+            },
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.governance.approvals:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "p-example0000000000000000087",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "session.join",
+                    "actor": "c-example0000000000000000001"
+                  },
+                  "kind": "workspace_mapping",
+                  "bound_to": "j-example0000000000000000022",
+                  "approved_by": "first_use",
+                  "approved_at": "2000-01-01T00:00:00.000Z",
+                  "state": "approved",
+                  "project": "example-project",
+                  "base": "c-example0000000000000000001",
+                  "workspace_ref": "example-workspace"
+                },
+                "ignore": [
+                  "/generation",
+                  "/created_at",
+                  "/updated_at",
+                  "/approved_at",
+                  "/id"
+                ],
+                "vars": {
+                  "/bound_to": "worker.first.intent",
+                  "/base": "worker.base",
+                  "/last_change/actor": "worker.base"
+                }
+              }
+            ]
+          },
+          "subst": {
+            "/store/where/~1base": "worker.base",
+            "/store/where/~1bound_to": "worker.first.intent"
+          }
+        }
+      ],
+      "ci": true
+    },
+    {
+      "id": "join-workspace-first-use-different",
+      "title": "A second reference after first use requires a workspace choice",
+      "cites": [
+        "D15",
+        "D21",
+        "R1-10"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/session/join",
+            "auth": {
+              "bearer": "worker.base_bearer"
+            },
+            "idempotency_key": "example-workspace-first",
+            "body": {
+              "schema_version": 1,
+              "conversation_ref": "example-conv-worker",
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "project": "example-project",
+              "role": "worker",
+              "workspace_ref": "example-workspace"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker.session_bearer"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000022",
+                  "state": "awaiting_acknowledgement",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "worker"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Acknowledge the presented instructions",
+                    "command": "agent-bus governance acknowledge --intent j-example --digest example",
+                    "approver": "agent"
+                  }
+                ],
+                "policy": {
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000010",
+                  "policy": {
+                    "schema_version": 1,
+                    "project": "example-project",
+                    "role": {
+                      "role": "worker",
+                      "limit": 3,
+                      "capacity": 2,
+                      "needs_approval": false,
+                      "instructions": "Example worker instructions.",
+                      "grants": [
+                        "send",
+                        "respond",
+                        "work",
+                        "observe",
+                        "wake",
+                        "reconcile"
+                      ]
+                    },
+                    "expiry": {
+                      "session_lease_seconds": 6,
+                      "heartbeat_seconds": 2,
+                      "retirement_seconds": 12,
+                      "observation_interval_seconds": 2,
+                      "handover_lease_seconds": 4,
+                      "join_intent_seconds": 120,
+                      "launch_join_seconds": 4,
+                      "stall_not_begun_seconds": 8
+                    }
+                  }
+                },
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "bind": {
+              "/data/intent/id": "worker.first.intent"
+            },
+            "vars": {
+              "/data/policy/digest": "worker.digest"
+            },
+            "templates": {
+              "/data/choices/0/command": "agent-bus governance acknowledge --conversation example-conv-worker --intent {worker.first.intent} --digest {worker.digest}"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/session/join",
+            "auth": {
+              "bearer": "worker.base_bearer"
+            },
+            "idempotency_key": "example-workspace-other",
+            "body": {
+              "schema_version": 1,
+              "conversation_ref": "example-conv-worker-next",
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "project": "example-project",
+              "role": "worker",
+              "workspace_ref": "example-workspace-other"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker4.session_bearer"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000022",
+                  "state": "choosing_workspace",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "worker"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Map this clone",
+                    "command": "agent-bus project configure --project example-project --approve-workspace j-example0000000000000000022",
+                    "approver": "operator"
+                  },
+                  {
+                    "number": 2,
+                    "label": "Use the approved clone",
+                    "command": "agent-bus session join --conversation example-conv-worker-next --project example-project --role worker",
+                    "approver": "agent"
+                  },
+                  {
+                    "number": 3,
+                    "label": "Cancel",
+                    "command": "agent-bus session cancel --intent j-example0000000000000000022",
+                    "approver": "agent"
+                  }
+                ],
+                "policy": null,
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "bind": {
+              "/data/intent/id": "worker.next.intent"
+            },
+            "templates": {
+              "/data/choices/0/command": "agent-bus project configure --project example-project --approve-workspace {worker.next.intent}",
+              "/data/choices/2/command": "agent-bus session cancel --intent {worker.next.intent}"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "store": {
+            "bucket": "governance",
+            "family": "approvals",
+            "where": {
+              "/kind": "workspace_mapping",
+              "/approved_by": "first_use",
+              "/state": "approved",
+              "/base": "c-example0000000000000000001",
+              "/project": "example-project",
+              "/workspace_ref": "example-workspace",
+              "/bound_to": "j-example0000000000000000022"
+            },
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.governance.approvals:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "p-example0000000000000000087",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "session.join",
+                    "actor": "c-example0000000000000000001"
+                  },
+                  "kind": "workspace_mapping",
+                  "bound_to": "j-example0000000000000000022",
+                  "approved_by": "first_use",
+                  "approved_at": "2000-01-01T00:00:00.000Z",
+                  "state": "approved",
+                  "project": "example-project",
+                  "base": "c-example0000000000000000001",
+                  "workspace_ref": "example-workspace"
+                },
+                "ignore": [
+                  "/generation",
+                  "/created_at",
+                  "/updated_at",
+                  "/approved_at",
+                  "/id"
+                ],
+                "vars": {
+                  "/bound_to": "worker.first.intent",
+                  "/base": "worker.base",
+                  "/last_change/actor": "worker.base"
+                }
+              }
+            ]
+          },
+          "subst": {
+            "/store/where/~1base": "worker.base",
+            "/store/where/~1bound_to": "worker.first.intent"
+          }
+        },
+        {
+          "store": {
+            "bucket": "governance",
+            "family": "approvals",
+            "where": {
+              "/kind": "workspace_mapping",
+              "/workspace_ref": "example-workspace-other"
+            },
+            "count": 0,
+            "records": []
+          }
+        }
+      ],
+      "ci": true
+    },
+    {
+      "id": "join-workspace-first-use-omitted",
+      "title": "A join without a reference must choose a workspace even on first use",
+      "cites": [
+        "D15",
+        "D21",
+        "R1-10"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/session/join",
+            "auth": {
+              "bearer": "worker.base_bearer"
+            },
+            "idempotency_key": "example-workspace-omitted-first",
+            "body": {
+              "schema_version": 1,
+              "conversation_ref": "example-conv-worker",
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "project": "example-project",
+              "role": "worker"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker.session_bearer"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000022",
+                  "state": "choosing_workspace",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "worker"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Map this clone",
+                    "command": "agent-bus project configure --project example-project --approve-workspace j-example0000000000000000022",
+                    "approver": "operator"
+                  },
+                  {
+                    "number": 2,
+                    "label": "Use the approved clone",
+                    "command": "agent-bus session join --conversation example-conv-worker --project example-project --role worker",
+                    "approver": "agent"
+                  },
+                  {
+                    "number": 3,
+                    "label": "Cancel",
+                    "command": "agent-bus session cancel --intent j-example0000000000000000022",
+                    "approver": "agent"
+                  }
+                ],
+                "policy": null,
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "bind": {
+              "/data/intent/id": "worker.workspace.intent"
+            },
+            "templates": {
+              "/data/choices/0/command": "agent-bus project configure --project example-project --approve-workspace {worker.workspace.intent}",
+              "/data/choices/2/command": "agent-bus session cancel --intent {worker.workspace.intent}"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "store": {
+            "bucket": "governance",
+            "family": "approvals",
+            "where": {
+              "/kind": "workspace_mapping"
+            },
+            "count": 0,
+            "records": []
+          }
+        }
+      ],
+      "ci": true
     }
   ]
 }

@@ -139,11 +139,10 @@ func expectedConformance(t *testing.T, pkg *model.Package, goos string) map[stri
 }
 
 var stubConformancePasses = map[string]struct{}{
-	"cl-install-tuple":    {},
-	"cl-run":              {},
-	"st-exception-record": {},
-	"st-lockout-record":   {},
-	"st-program-record":   {},
+	"cl-install-tuple":  {},
+	"cl-run":            {},
+	"st-lockout-record": {},
+	"st-program-record": {},
 }
 
 func gradeConformance(report Report, expected map[string]conformanceExpectation, goos string) []string {

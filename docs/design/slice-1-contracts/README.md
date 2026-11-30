@@ -42,12 +42,12 @@ requires reading them.
 | `schemas/cli/<operation>.response.schema.json` | What the CLI writes to stdout under `--json` for each CLI command: the server operation's envelope plus the client-side codes and the local `--discard` result; and the local operations `controller.configure`, `controller.run`, `controller.migrate`, `install.configure`, `cli.unresolved`. Operations with no CLI command have no CLI schema. |
 | `schemas/events/alert.schema.json` | The alert event, carried as the `alert` member of a message of kind `alert`. |
 | `schemas/inputs/governance-export.schema.json`, `schemas/inputs/governance-export-v2.schema.json` | Versions 1 and 2 of the source export accepted by `governance plan` and `governance publish`. |
-| `schemas/store/<bucket>-<family>.schema.json` | Every stored record family through slice 2 (31 families). |
+| `schemas/store/<bucket>-<family>.schema.json` | Every stored record family through slice 2 (30 families). |
 | `schemas/local/*.schema.json` | Machine files: client configuration, bearer store, attempt record, the bus root's endpoint file, the per-conversation wake configuration. |
 | `schemas/vector.schema.json` | The format of every file under `vectors/`. |
 | `vectors/fixtures/*.json` | Four setups the vectors start from. |
 | `vectors/fixtures/store-slice1.db`, `vectors/fixtures/store-slice1.README` | Format-1 store fixture and its generation recipe, checksum and record IDs. |
-| `vectors/*.json` | 27 suites and 259 vectors. |
+| `vectors/*.json` | 27 suites and 261 vectors (257 in CI). |
 | `../slice-4-contracts/` | The deferred headless-launch package (seats, handover, terminal backend), moved out of slice 1 |
 
 ## What a test runs against

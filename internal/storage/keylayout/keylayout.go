@@ -47,7 +47,6 @@ var layouts = map[string]map[string][]PartKind{
 		"policy_current": {PartString},
 		"approvals":      {PartString},
 		"programs":       {PartString},
-		"exceptions":     {PartString, PartString},
 	},
 	"membership": {
 		"agents":                  {PartString},

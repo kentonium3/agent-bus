@@ -86,6 +86,35 @@ func (tx *Tx) writeMeta(meta Meta) error {
 	return tx.engine.Put("storage", "meta", []byte("meta"), raw)
 }
 
+// LastRestoreGeneration returns zero if the store has never been restored.
+func (tx *Tx) LastRestoreGeneration() (uint64, error) {
+	meta, err := tx.Meta()
+	return meta.LastRestoreGeneration, err
+}
+
+// SetLastRestoreGeneration records a restore within the caller's write transaction.
+func (tx *Tx) SetLastRestoreGeneration(generation uint64) error {
+	if err := tx.checkStamp(); err != nil {
+		return err
+	}
+	if generation == 0 {
+		return errors.New("restore generation must be positive")
+	}
+	meta, err := tx.Meta()
+	if err != nil {
+		return err
+	}
+	meta.LastRestoreGeneration = generation
+	if !tx.wrote {
+		meta.RecordMeta = tx.stamp(meta.RecordMeta, tx.generation+1)
+	}
+	if err := tx.writeMeta(meta); err != nil {
+		return err
+	}
+	tx.wrote, tx.generation = true, meta.Generation
+	return nil
+}
+
 func (tx *Tx) checkStamp() error {
 	if !tx.writable {
 		return errReadOnly

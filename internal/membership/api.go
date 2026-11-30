@@ -20,8 +20,7 @@ type Credentials interface {
 	RevokeSession(tx *storage.Tx, credID string) error
 }
 
-// Policies.Current returns the project's published policy and per-role
-// digests. Join pairs the selected role's digest with its Role entry.
+// Policies.Current returns the project's published policy and per-role digests.
 // Policies.Project distinguishes unknown projects from known projects the caller cannot access.
 type Policies interface {
 	Current(tx *storage.Tx, project string) (core.PolicyView, bool, error)
@@ -50,7 +49,7 @@ type Notifications interface {
 }
 
 type Workspaces interface {
-	MappedWorkspace(tx *storage.Tx, base, project, reference string) (mappingID string, ok bool, err error)
+	ResolveWorkspace(tx *storage.Tx, intent, base, project, reference string) (mappingID string, ok bool, err error)
 }
 
 type Programs interface {

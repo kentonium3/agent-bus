@@ -195,7 +195,7 @@ func (s *Service) ApproveIntent(tx *storage.Tx, project, intentID, approvalID st
 	if r.State != intentApproval {
 		return core.IntentView{}, contract.Refuse(contract.CodeStateConflict)
 	}
-	policy, _, err := s.deps.Policies.Current(tx, project)
+	policy, err := s.intentPolicy(tx, r)
 	if err != nil {
 		return core.IntentView{}, err
 	}
@@ -210,13 +210,24 @@ func (s *Service) ApproveIntent(tx *storage.Tx, project, intentID, approvalID st
 }
 
 func (r *intentRecord) present(policy core.PolicyView) error {
-	digest := policy.RoleDigests[r.Scope.Role]
+	digest := policy.Digest
 	if digest == "" {
-		return fmt.Errorf("published role %q lacks a digest", r.Scope.Role)
+		return fmt.Errorf("role %q lacks an effective digest", r.Scope.Role)
 	}
 	r.State, r.PresentedDigest = intentAck, &digest
 	r.Choices = acknowledgementChoices(*r)
 	return nil
+}
+
+func (s *Service) intentPolicy(tx *storage.Tx, r intentRecord) (core.PolicyView, error) {
+	if s.deps.Effective == nil {
+		return core.PolicyView{}, fmt.Errorf("membership effective policy is not wired")
+	}
+	policy, ok, err := s.deps.Effective.EffectivePolicy(tx, r.Scope.Project, r.Scope.Role, r.Principal.Base, tx.Now())
+	if err == nil && !ok {
+		err = contract.Refuse(contract.CodeStateConflict)
+	}
+	return policy, err
 }
 
 // WorkspaceIntent gives governance the authenticated mapping key for a workspace choice.
@@ -242,19 +253,12 @@ func (s *Service) ApproveWorkspace(tx *storage.Tx, intentID, mappingID string, _
 	if r.State != intentWorkspace || r.Workspace == nil || mappingID == "" {
 		return core.IntentView{}, contract.Refuse(contract.CodeStateConflict)
 	}
-	role, ok, err := s.deps.Policies.Role(tx, r.Scope.Project, r.Scope.Role)
-	if err != nil {
-		return core.IntentView{}, err
-	}
-	if !ok {
-		return core.IntentView{}, contract.Refuse(contract.CodeStateConflict)
-	}
-	policy, _, err := s.deps.Policies.Current(tx, r.Scope.Project)
+	policy, err := s.intentPolicy(tx, r)
 	if err != nil {
 		return core.IntentView{}, err
 	}
 	r.Workspace.MappingID = &mappingID
-	if err := r.afterWorkspace(role, policy); err != nil {
+	if err := r.afterWorkspace(policy); err != nil {
 		return core.IntentView{}, err
 	}
 	if err := s.saveIntent(tx, &r); err != nil {

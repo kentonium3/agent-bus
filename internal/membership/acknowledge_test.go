@@ -202,6 +202,41 @@ func TestAcknowledgeMint(t *testing.T) {
 	}
 }
 
+func TestMintAcknowledgesEffectivePolicy(t *testing.T) {
+	s, store, base := joinStore(t)
+	enableMint(s)
+	s.SetEffective(fakeEffective(func(_ *storage.Tx, project, role, baseID string, _ time.Time) (core.PolicyView, bool, error) {
+		if project != exampleProject || role != "worker" || baseID != base.CredentialID {
+			t.Fatalf("effective scope = %s/%s/%s", project, role, baseID)
+		}
+		return core.PolicyView{Digest: exampleOtherHash, Role: core.RoleEntry{
+			Role: role, Limit: 1, Instructions: "Example instructions", Grants: []string{"observe"},
+		}}, true, nil
+	}))
+	intent, _ := mustJoin(t, s, store, base, 1, joinRequest("worker"))
+	policy := intent.Policy.(map[string]any)
+	role := policy["policy"].(map[string]any)["role"].(core.RoleEntry)
+	if *policy["digest"].(*string) != exampleOtherHash || !slices.Equal(role.Grants, []string{"observe"}) {
+		t.Fatalf("presented policy = %+v", policy)
+	}
+	body := ackRequest(intent.Intent.ID)
+	refuseMembership(t, store, base, s.acknowledge, body, contract.CodeStateConflict, "", false)
+	body["digest"] = exampleOtherHash
+	result, err := callMembership(t, store, base, exampleTime.Add(2*time.Second), s.acknowledge, body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	session := result.Data.(map[string]any)["session"].(core.SessionView)
+	mustView(t, store, func(tx *storage.Tx) error {
+		tx.SetNow(exampleTime)
+		current, grants, err := s.EffectiveStanding(tx, session.ID)
+		if err == nil && (!current || !slices.Equal(grants, []string{"observe"})) {
+			t.Fatalf("minted standing current=%v, grants=%v", current, grants)
+		}
+		return err
+	})
+}
+
 func TestJoinRejoinContinuity(t *testing.T) {
 	s, store, p := joinStore(t)
 	intent, _ := mustJoin(t, s, store, p, 1, joinRequest("lead"))

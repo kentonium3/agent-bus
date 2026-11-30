@@ -311,7 +311,9 @@ absolute server times.
 | `intent_deadline` | a non-terminal join intent's deadline passes | the intent becomes `expired` |
 | Authentication lockout | 5 authentication failures in 15 minutes per server-observed subject hash | lock that peer for 15 minutes; successful authentication resets its failure counter |
 
-A presentation that matches a revoked credential's hash does not count toward the peer's failures; it is refused with the same unauthenticated response. An expired or unknown credential counts.
+A presentation that matches a revoked credential's or registration key's hash
+does not count toward the peer's failures and is refused with the same
+unauthenticated response. An expired or unknown credential counts.
 
 - **Application.** The server applies each rule within 1 s after its deadline.
   Rules due at the same instant apply in the order `session_lease`,
@@ -445,9 +447,13 @@ of the RFC 8785 form of `{"schema_version": 1, "project": <id>, "roles":
 <role entries sorted by role>, "expiry": <expiry>}`. Roles are listed by role
 name everywhere. Both export versions are accepted. Version 2 adds scoped
 exceptions and program directives. The unchanged v1 canonical form keeps its
-digest. An exception names its scope (project, role or authenticated base),
-rule and `valid_until`. Effective grants and digest are computed at
-authorization time so expiry takes effect without a publish.
+digest. Exceptions are stored only in the published policy. An exception
+names its scope (project, role or authenticated base), rule and `valid_until`.
+Effective grants and digest are computed at authorization time so expiry
+takes effect without a publish. A base-scoped exception applies only if its
+policy was published after the most recent restore, if any.
+A session is stale when its acknowledged digest differs from its own effective
+digest, which governs acknowledgement, notification and the authorization gate.
 
 **`governance.plan`** (operator; not keyed; no effect). After decoding: two
 role entries with the same `role` are `request_invalid`, pointer
@@ -487,7 +493,8 @@ project, and the session when the caller is a session.
 
 **`governance.status`** (project member or operator read). Returns the
 published revision, the project digest and each session's project
-acknowledgement standing. `scope` names the origin and project.
+acknowledgement standing. Sessions are ordered by role, then session id.
+`scope` names the origin and project.
 
 **`program.configure`** (keyed, operator). Creates or replaces a program
 with its member projects and directives. The digest covers the program id,
@@ -634,11 +641,24 @@ rechecks the effective digest. On mismatch the intent keeps its approvals
 and returns to `awaiting_acknowledgement` with the current policy.
 
 **Workspace choices.** A scoped join may include an opaque `workspace_ref`.
-A matching approved mapping lets it proceed. An omitted or unmatched
-reference enters `choosing_workspace` and cannot mint a session, including
-for an intent carried over from a format-1 store. The choices are map this
-clone (operator approval), use the approved clone (agent), and cancel.
-Choice commands fit the 400-character bound.
+A matching approved mapping lets the join proceed. When the authenticated
+base has no approved mapping for the project, the first supplied reference
+records an approved mapping with `approved_by: "first_use"` in the join
+transaction and the join proceeds. This rule also applies when a waiting
+intent supplies a reference. Anyone holding a base bearer can bind that
+base's first workspace in the project without operator review. The machine
+label is never the binding.
+
+When no reference is supplied, a scoped join continuing a pending unscoped
+intent from the same authenticated base reuses that intent's recorded reference.
+
+If an approved mapping already exists for the base and project, an
+unmatched reference enters `choosing_workspace`. An omitted reference
+always enters `choosing_workspace`, including for an unmapped intent
+carried over from a format-1 store. Such an intent cannot mint a session.
+The choices are map this clone (operator approval), use the approved clone
+(agent), and cancel. Choice commands fit the 400-character bound. Workspace
+mappings are cleared on restore, so the first join after a restore is first use again.
 
 **`session.offer`** (keyed, operator or live lead of the target project).
 The caller selects a waiting intent using the opaque `selection` from the
@@ -1565,7 +1585,6 @@ assert the exact key part with `unix_ms:` (OI-5).
 | `governance/policy_current` | project | (index: `target` revision) |
 | `governance/approvals` | approval id | same |
 | `governance/programs` | program id | same |
-| `governance/exceptions` | scope, exception name | scoped rule with `valid_until` |
 | `membership/agents` | agent id | same |
 | `membership/join_intents` | intent id | same |
 | `membership/sessions` | session id | same |

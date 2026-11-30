@@ -194,11 +194,10 @@ func id26(n int) string { return fmt.Sprintf("%026d", n) }
 func TestSavedReceiptReplayCannotBypassAcknowledgementGate(t *testing.T) {
 	f := newWiringFixture(t)
 	const senderBearer = "example-wiring-sender"
-	intent := f.join(senderBearer)
-	f.approveWorkspace(intent)
+	intent := f.join(senderBearer, "example-workspace")
 	sender := f.mint(intent, senderBearer)
 	const recipientBearer = "example-wiring-recipient"
-	recipient := f.mint(f.join(recipientBearer), recipientBearer)
+	recipient := f.mint(f.join(recipientBearer, "example-workspace"), recipientBearer)
 
 	const key = "saved-message"
 	body := map[string]any{"kind": "question", "body": "Original question", "to": []string{recipient},

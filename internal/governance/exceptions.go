@@ -12,26 +12,29 @@ import (
 // EffectivePolicy reads grants and the project-scope acknowledgement digest
 // for one role and authenticated base at the caller's authorization time.
 func (s *Service) EffectivePolicy(tx *storage.Tx, project, role, base string, now time.Time) (core.PolicyView, bool, error) {
-	// The embedded export in governance/policies is the sole authority for
-	// exceptions. The governance/exceptions family is never written here.
-	_, policy, exists, err := s.currentPolicy(tx, project)
+	record, policy, exists, err := s.currentPolicy(tx, project)
 	if err != nil || !exists {
 		return core.PolicyView{}, false, err
 	}
 	for _, entry := range policy.Roles {
 		if entry.Role == role {
-			view, err := effective(policy, entry, base, now)
+			restoreGeneration, err := tx.LastRestoreGeneration()
+			if err != nil {
+				return core.PolicyView{}, false, err
+			}
+			view, err := effective(policy, entry, base, now, record.Generation, restoreGeneration)
 			return view, err == nil, err
 		}
 	}
 	return core.PolicyView{}, false, nil
 }
 
-func effective(policy policyExport, role core.RoleEntry, base string, now time.Time) (core.PolicyView, error) {
+func effective(policy policyExport, role core.RoleEntry, base string, now time.Time, policyGeneration, restoreGeneration uint64) (core.PolicyView, error) {
 	var live []policyException
 	role.Grants = slices.Clone(role.Grants)
 	for _, exception := range policy.Exceptions {
-		if exception.Scope != "project" && exception.Scope != "role:"+role.Role && exception.Scope != "base:"+base {
+		appliesToBase := exception.Scope == "base:"+base && policyGeneration > restoreGeneration
+		if exception.Scope != "project" && exception.Scope != "role:"+role.Role && !appliesToBase {
 			continue
 		}
 		until, err := contract.ParseTime(exception.ValidUntil)
@@ -51,8 +54,13 @@ func effective(policy policyExport, role core.RoleEntry, base string, now time.T
 			role.Grants = slices.Delete(role.Grants, index, index+1)
 		}
 	}
-	// The effective digest includes only the live exceptions for this scope.
+	// Project standing covers the role policy and its live exceptions. Program
+	// directives have separate standing, and an unmodified role keeps its v1 digest.
 	policy.Exceptions = live
+	policy.Programs = nil
+	if len(live) == 0 {
+		policy.Version = 1
+	}
 	fields := digestFields(policy)
 	fields["role"] = role
 	digest, err := digestOf(fields)

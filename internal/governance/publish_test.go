@@ -121,12 +121,15 @@ func TestRepublishRetryAndRollback(t *testing.T) {
 	var markedTx *storage.Tx
 	var failNotify bool
 	ownerFailure := errors.New("example notification failed")
-	service.SetAcknowledgements(fakeAcknowledgements(func(tx *storage.Tx, project, scope string, digests map[string]string, at time.Time) ([]string, error) {
+	service.SetAcknowledgements(fakeAcknowledgements(func(tx *storage.Tx, project, scope string, digestFor func(session, role string) (string, error), at time.Time) ([]string, error) {
 		markCalls++
 		markedTx = tx
 		revision, err := service.currentRevision(tx, project)
-		if err != nil || revision < 2 || scope != "project" || digests["worker"] == "" || at != sampleTime {
+		if err != nil || revision < 2 || scope != "project" || at != sampleTime {
 			t.Fatalf("unexpected stale marking at revision %d, scope %q: %v", revision, scope, err)
+		}
+		if digest, err := digestFor(readSessionID, "worker"); err != nil || digest == "" {
+			t.Fatalf("effective digest = %q, %v", digest, err)
 		}
 		return []string{readSessionID}, nil
 	}))

@@ -71,7 +71,7 @@ func slice1PendingFixture(t *testing.T) string {
 func slice1Families() []storage.Family {
 	return slices.DeleteFunc(Families(), func(family storage.Family) bool {
 		switch family.Name {
-		case "identity/lockouts", "governance/programs", "governance/exceptions":
+		case "identity/lockouts", "governance/programs":
 			return true
 		default:
 			return false

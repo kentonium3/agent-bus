@@ -11,7 +11,7 @@ import (
 )
 
 // Intents.Intent supports the unchanged response without moving the intent.
-// ApproveIntent also sets presented_digest to the selected role's published digest.
+// ApproveIntent also sets presented_digest to the intent's effective digest.
 type Intents interface {
 	Intent(tx *storage.Tx, project, intentID string) (core.IntentView, bool, error)
 	ApproveIntent(tx *storage.Tx, project, intentID, approvalID string) (core.IntentView, error)
@@ -41,11 +41,10 @@ type SessionStanding struct {
 	Standing string `json:"standing"`
 }
 
-// Acknowledgements updates standing in the caller's transaction. For the
-// project scope, digests are keyed by role. For a program, the digest is
-// keyed by scope; an empty map means the project was removed from the program.
+// Acknowledgements updates standing in the caller's transaction. The lookup
+// returns the digest for a live session in the project, or empty to skip it.
 type Acknowledgements interface {
-	MarkStale(tx *storage.Tx, project, scope string, digests map[string]string, at time.Time) ([]string, error)
+	MarkStale(tx *storage.Tx, project, scope string, digestFor func(session, role string) (string, error), at time.Time) ([]string, error)
 }
 
 // Notifier commits the message in the same transaction as the policy and standing.

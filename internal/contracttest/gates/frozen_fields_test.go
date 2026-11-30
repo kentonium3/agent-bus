@@ -1,6 +1,7 @@
 package gates
 
 import (
+	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"reflect"
@@ -38,6 +39,7 @@ var frozenWorkspaceIDs = strings.Fields(`
 	attach-restart-expired attach-wake-hint attach-wrong-nonce
 	cli-join-launch-id-unsupported cli-join-lost-first-reply cli-join-menu-verbatim
 	cli-lost-begin cli-replay-not-ok dep-revoke hc-bearer-kind hc-bearer-kind-left
+	join-approval-gate join-approval-kept-on-slot-failure join-stale-choice
 	lx-rejoin msg-delivery-nonparty-evidence msg-delivery-other-project
 	msg-recipient-project-scope msg-send-membership-switch rec-ack-nonce-lost
 	rec-attach-rotation-lost rec-register-lost rec-rejoin-rotation-lost
@@ -47,7 +49,17 @@ var frozenWorkspaceIDs = strings.Fields(`
 	work-stalled-resume work-successor-lead
 `)
 
+// D21 also adds references to these frozen requests. Expectations stay frozen.
+var frozenFirstUseWorkspaceIDs = strings.Fields(`
+	join-conversation-per-agent join-live-conflict join-one-live-session
+	join-pending-hash-conflict join-replay join-slot-full join-stale-awaiting-ack
+	join-superseded prj-approve-wrong-state
+`)
+
 var retiredFrozenIDs = []string{"gov-publish-key-reuse", "gov-publish-second", "st-newer-format"}
+
+const migrateCurrentLabel = "frozen vector cl-migrate-current"
+const rosterAvailableLabel = "frozen vector roster-available"
 
 func TestFrozenFields(t *testing.T) {
 	checkRealTree(t, checkFrozenFields)
@@ -69,6 +81,50 @@ func TestFrozenFields(t *testing.T) {
 				return got
 			}, filepath.Join("frozen-fields", control.name), control.want...)
 		})
+	}
+}
+
+func TestFrozenMigrateCurrentRejectsOtherChanges(t *testing.T) {
+	root, err := load.FindModuleRoot(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var failures []string
+	before, _ := frozenDocuments(filepath.Join(root, "internal", "contracttest", "gates", "testdata", "pre-slice-2"), true, &failures)
+	after, _ := frozenDocuments(filepath.Join(root, sliceOne), false, &failures)
+	if len(failures) != 0 {
+		t.Fatal(failures)
+	}
+	old, current := before["cl-migrate-current"], after["cl-migrate-current"]
+	step := frozenObject(frozenArray(current["steps"])[1])
+	body := frozenObject(frozenObject(step["expect"])["body"])
+	frozenObject(body["data"])["root"] = "/example/other"
+	compareFrozenDocument(migrateCurrentLabel, old, current, false, false, false, &failures)
+	want := []string{migrateCurrentLabel + " step 1 /expect/body/data/root: value changed"}
+	if !slices.Equal(failures, want) {
+		t.Fatalf("failures = %q, want %q", failures, want)
+	}
+}
+
+func TestFrozenRosterAvailableRejectsOtherChanges(t *testing.T) {
+	root, err := load.FindModuleRoot(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var failures []string
+	before, _ := frozenDocuments(filepath.Join(root, "internal", "contracttest", "gates", "testdata", "pre-slice-2"), true, &failures)
+	after, _ := frozenDocuments(filepath.Join(root, sliceOne), false, &failures)
+	if len(failures) != 0 {
+		t.Fatal(failures)
+	}
+	old, current := before["roster-available"], after["roster-available"]
+	step := frozenObject(frozenArray(current["steps"])[2])
+	body := frozenObject(frozenObject(step["expect"])["body"])
+	frozenObject(body["data"])["role"] = "reviewer"
+	compareFrozenDocument(rosterAvailableLabel, old, current, false, true, true, &failures)
+	want := []string{rosterAvailableLabel + " step 2 /expect/body/data/role: value changed"}
+	if !slices.Equal(failures, want) {
+		t.Fatalf("failures = %q, want %q", failures, want)
 	}
 }
 
@@ -122,8 +178,9 @@ func compareFrozenPackages(before, after string, afterIsSnapshot bool) []string 
 		case current == nil:
 			failures = append(failures, label+": missing")
 		default:
+			workspace := slices.Contains(frozenWorkspaceIDs, id) || slices.Contains(frozenFirstUseWorkspaceIDs, id)
 			compareFrozenDocument(label, old, current, slices.Contains(frozenReadinessIDs, id),
-				slices.Contains(frozenWarningIDs, id), slices.Contains(frozenWorkspaceIDs, id), &failures)
+				slices.Contains(frozenWarningIDs, id), workspace, &failures)
 		}
 	}
 	for name, old := range oldFixtures {
@@ -158,11 +215,38 @@ func compareFrozenDocument(label string, old, current map[string]any, readiness,
 		if workspace {
 			removeWorkspaceReference(step, updated)
 		}
+		if label == rosterAvailableLabel && (index == 2 || index == 12) {
+			addFrozenRosterSelection(step)
+		}
+		if label == migrateCurrentLabel && index == 1 {
+			// D19 permits only the transition from 1 to 2 at these two paths.
+			body := frozenObject(frozenObject(step["expect"])["body"])
+			data := frozenObject(body["data"])
+			for _, field := range []string{"from_version", "to_version"} {
+				if data[field] == json.Number("1") {
+					data[field] = json.Number("2")
+				}
+			}
+		}
 		diffFrozenJSON(fmt.Sprintf("%s step %d", label, index), "", value, currentSteps[index], failures)
 	}
 	delete(old, "steps")
 	delete(current, "steps")
 	diffFrozenJSON(label, "", old, current, failures)
+}
+
+// D17 binds the selection at this path on the initial and return-to-available reads.
+func addFrozenRosterSelection(step map[string]any) {
+	expect := frozenObject(step["expect"])
+	data := frozenObject(frozenObject(expect["body"])["data"])
+	available := frozenArray(data["available"])
+	frozenObject(available[0])["selection"] = "example-selection"
+	bind := frozenObject(expect["bind"])
+	if bind == nil {
+		bind = make(map[string]any)
+		expect["bind"] = bind
+	}
+	bind["/data/available/0/selection"] = "worker3.selection"
 }
 
 func removeOwnReadiness(old, current map[string]any) {

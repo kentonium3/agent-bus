@@ -60,17 +60,13 @@ func (s *Service) Standing(tx *storage.Tx, sessionID, scope string) (state, dige
 	return ack.State, ack.Digest, ok, err
 }
 
-func (s *Service) MarkStale(tx *storage.Tx, project, scope string, digests map[string]string, at time.Time) ([]string, error) {
+func (s *Service) MarkStale(tx *storage.Tx, project, scope string, digestFor func(session, role string) (string, error), at time.Time) ([]string, error) {
 	sessions, err := s.sessions(tx, func(r sessionRecord) bool { return r.Project == project && r.live() })
 	if err != nil {
 		return nil, err
 	}
 	changed := []string{}
 	for _, r := range sessions {
-		digest, affected := digests[r.Role]
-		if !affected {
-			continue
-		}
 		deadline, err := contract.ParseTime(r.LeaseDeadline)
 		if err != nil {
 			return nil, err
@@ -82,12 +78,21 @@ func (s *Service) MarkStale(tx *storage.Tx, project, scope string, digests map[s
 		if err != nil {
 			return nil, err
 		}
-		if !ok || ack.State == "stale" || ack.Digest == digest {
+		if !ok {
 			continue
 		}
-		ack.State = "stale"
-		if err := s.saveAcknowledgement(tx, &ack); err != nil {
+		digest, err := digestFor(r.ID, r.Role)
+		if err != nil {
 			return nil, err
+		}
+		if digest == "" || ack.Digest == digest {
+			continue
+		}
+		if ack.State != "stale" {
+			ack.State = "stale"
+			if err := s.saveAcknowledgement(tx, &ack); err != nil {
+				return nil, err
+			}
 		}
 		changed = append(changed, r.ID)
 	}
@@ -134,11 +139,11 @@ func (s *Service) acknowledgeSession(c *op.Call, body acknowledgeBody) (contract
 	}
 	var digest string
 	if body.Scope == projectScope {
-		policy, _, err := s.deps.Policies.Current(c.Tx, r.Project)
+		policy, _, err := s.sessionPolicy(c.Tx, r.ID)
 		if err != nil {
 			return contract.Result{}, err
 		}
-		digest = policy.RoleDigests[r.Role]
+		digest = policy.Digest
 	} else {
 		program, err := s.programForProject(c.Tx, strings.TrimPrefix(body.Scope, "program:"), r.Project)
 		if err != nil {

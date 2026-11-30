@@ -129,6 +129,9 @@ join-superseded
 join-unknown-from-intent
 join-unknown-launch
 join-workspace-different
+join-workspace-first-use
+join-workspace-first-use-different
+join-workspace-first-use-omitted
 join-workspace-mint-digest-recheck
 join-workspace-omitted
 join-workspace-other-base
@@ -226,7 +229,6 @@ st-c1
 st-corrupt
 st-d
 st-e
-st-exception-record
 st-f
 st-format-2-unknown-member
 st-g

@@ -64,7 +64,14 @@
       "$ref": "urn:agent-bus:contract:common:1#/$defs/intent_id"
     },
     "approved_by": {
-      "$ref": "urn:agent-bus:contract:common:1#/$defs/bearer_id"
+      "oneOf": [
+        {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/bearer_id"
+        },
+        {
+          "const": "first_use"
+        }
+      ]
     },
     "approved_at": {
       "$ref": "urn:agent-bus:contract:common:1#/$defs/time"

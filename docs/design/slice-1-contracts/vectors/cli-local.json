@@ -514,8 +514,8 @@
               "message": "Already in the requested state; nothing changed.",
               "data": {
                 "root": "/example/path",
-                "from_version": 1,
-                "to_version": 1,
+                "from_version": 2,
+                "to_version": 2,
                 "steps": [],
                 "snapshot": null
               },

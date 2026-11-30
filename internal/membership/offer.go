@@ -162,22 +162,22 @@ func (s *Service) answerOffer(c *op.Call, r intentRecord, body joinBody) (contra
 		}
 		return joinResult(c, r, nil, nil), nil
 	}
-	role, open, err := s.joinRole(c.Tx, body)
+	open, err := s.joinRoleOpen(c.Tx, body)
 	if err != nil {
 		return contract.Result{}, err
 	}
 	if !open {
 		return contract.Result{}, s.returnToMenu(c.Tx, &r)
 	}
-	policy, _, err := s.deps.Policies.Current(c.Tx, r.Scope.Project)
+	policy, err := s.intentPolicy(c.Tx, r)
 	if err != nil {
 		return contract.Result{}, err
 	}
-	if err := s.prepareScopedIntent(c.Tx, &r, role, policy, body.WorkspaceRef); err != nil {
+	if err := s.prepareScopedIntent(c.Tx, &r, policy, body.WorkspaceRef); err != nil {
 		return contract.Result{}, err
 	}
 	if err := s.saveIntent(c.Tx, &r); err != nil {
 		return contract.Result{}, err
 	}
-	return joinResult(c, r, presentedPolicy(r, role, policy), nil), nil
+	return joinResult(c, r, presentedPolicy(r, policy), nil), nil
 }
