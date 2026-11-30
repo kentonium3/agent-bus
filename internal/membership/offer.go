@@ -142,8 +142,23 @@ func (s *Service) offer(c *op.Call) (contract.Result, error) {
 	if target.State != intentAvailable {
 		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
 	}
+	role, found, err := s.deps.Policies.Role(c.Tx, body.Project, body.Role)
+	if err != nil {
+		return contract.Result{}, err
+	}
+	if !found {
+		return contract.Result{}, contract.Refuse(contract.CodeNotFound)
+	}
+	scope := core.IntentScope{Project: body.Project, Role: body.Role}
+	occupied, err := s.occupiedSlots(c.Tx)
+	if err != nil {
+		return contract.Result{}, err
+	}
+	if occupied[scope] >= role.Limit {
+		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
+	}
 	target.State = intentOffered
-	target.Scope = &core.IntentScope{Project: body.Project, Role: body.Role}
+	target.Scope = &scope
 	target.Offer = &intentOffer{By: by, Project: body.Project, Role: body.Role}
 	target.Choices = offerChoices(target)
 	if err := s.saveIntent(c.Tx, &target); err != nil {
@@ -173,7 +188,11 @@ func (s *Service) answerOffer(c *op.Call, r intentRecord, body joinBody) (contra
 	if err != nil {
 		return contract.Result{}, err
 	}
-	if err := s.prepareScopedIntent(c.Tx, &r, policy, body.WorkspaceRef); err != nil {
+	reference := body.WorkspaceRef
+	if reference == "" && r.Workspace != nil {
+		reference = r.Workspace.Reference
+	}
+	if err := s.prepareScopedIntent(c.Tx, &r, policy, reference); err != nil {
 		return contract.Result{}, err
 	}
 	if err := s.saveIntent(c.Tx, &r); err != nil {

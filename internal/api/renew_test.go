@@ -22,6 +22,7 @@ import (
 
 func TestReadRenewalPreservesSessionLastChange(t *testing.T) {
 	id := "s-example0000000000000000020"
+	agent := "a-example0000000000000000005"
 	sentAt := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	deadline := sentAt.Add(90 * time.Second)
 	send := storage.Change{By: "command", Name: "message.send", Actor: &id}
@@ -31,8 +32,11 @@ func TestReadRenewalPreservesSessionLastChange(t *testing.T) {
 	if err := store.Update(func(tx *storage.Tx) error {
 		tx.SetNow(sentAt)
 		tx.Change(send)
+		if err := seedGateAgent(tx, bucket, agent); err != nil {
+			return err
+		}
 		err := bucket.In(tx).PutRecord("sessions", key, map[string]any{
-			"id": id, "agent": "a-example0000000000000000005", "conversation_ref": "example-conversation",
+			"id": id, "agent": agent, "conversation_ref": "example-conversation",
 			"project": "example-project", "role": "lead", "state": "idle", "presence": "idle",
 			"restriction": "none", "lease_deadline": contract.FormatTime(deadline),
 			"retire_deadline": nil, "incarnation": 1, "seat": nil,
@@ -45,8 +49,10 @@ func TestReadRenewalPreservesSessionLastChange(t *testing.T) {
 		t.Fatal(err)
 	}
 	clock := fixedClock(sentAt.Add(10 * time.Second))
+	gov := governance.New(store.Owner("governance"), clock, governance.Deps{})
 	members := membership.New(bucket, clock, membership.Deps{
-		Policies:      governance.New(store.Owner("governance"), clock, governance.Deps{}),
+		Policies:      gov,
+		Effective:     gov,
 		Notifications: status.New(store.Owner("status"), clock, status.Deps{}),
 	})
 	read := testOp("session.status", http.MethodGet, op.Session)
@@ -181,6 +187,13 @@ type adjustableClock struct{ at time.Time }
 
 func (c *adjustableClock) Now() time.Time { return c.at }
 
+func seedGateAgent(tx *storage.Tx, owner *storage.Owned, id string) error {
+	return owner.In(tx).PutRecord("agents", []any{id}, map[string]any{
+		"id": id, "base": "c-" + id26(1), "machine": "example-machine",
+		"provider": "codex", "model": "example-model", "capabilities_declared": []string{},
+	})
+}
+
 func seedGateSession(t *testing.T, tx *storage.Tx, owner *storage.Owned, at time.Time, agent, conversation, state, rule string) string {
 	t.Helper()
 	id, err := contract.NewID('s')
@@ -221,9 +234,12 @@ func seededGate(t *testing.T, clock *adjustableClock, at time.Time, state, rule 
 	store := tempStore(t, Families(), func(store *storage.Store, tx *storage.Tx) error {
 		owner := store.Owner("membership")
 		p.SessionID = seedGateSession(t, tx, owner, at, agent, "own-conversation", state, rule)
+		if err := seedGateAgent(tx, owner, agent); err != nil {
+			return err
+		}
 		gov := governance.New(store.Owner("governance"), clock, governance.Deps{})
 		members := membership.New(owner, clock, membership.Deps{
-			Origin: testOrigin, Hat: "example", Policies: gov,
+			Origin: testOrigin, Hat: "example", Policies: gov, Effective: gov,
 			Notifications: status.New(store.Owner("status"), clock, status.Deps{}),
 		})
 		messages := messaging.New(store.Owner("messaging"), clock, messaging.Deps{Members: members, Policy: gov})

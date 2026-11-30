@@ -77,7 +77,7 @@ func TestEffectiveExceptionsAfterRestore(t *testing.T) {
 	until := contract.FormatTime(sampleTime.Add(time.Hour))
 	policy.Exceptions = []policyException{
 		{Name: "example-base", Scope: "base:" + base, Rule: exceptionRuleData{Grant: "assign", Effect: "allow"}, ValidUntil: until},
-		{Name: "example-role", Scope: "role:worker", Rule: exceptionRuleData{Grant: "send", Effect: "deny"}, ValidUntil: until},
+		{Name: "example-deny", Scope: "base:" + base, Rule: exceptionRuleData{Grant: "send", Effect: "deny"}, ValidUntil: until},
 		{Name: "example-project", Scope: "project", Rule: exceptionRuleData{Grant: "roster", Effect: "allow"}, ValidUntil: until},
 	}
 	raw := marshal(t, policy)

@@ -90,8 +90,11 @@ func (h *handler) replay(operation op.Op, call *op.Call, retry retryIntent, save
 		if err != nil {
 			return result, 0, err
 		}
-		if !current || !slices.Contains(grants, operation.Grant) {
+		if !current {
 			return result, 0, contract.Refuse(contract.CodeAcknowledgementRequired)
+		}
+		if !slices.Contains(grants, operation.Grant) {
+			return result, 0, forbidden(operation.Grant)
 		}
 	}
 	if err := checkGrant(operation, call.Principal); err != nil {

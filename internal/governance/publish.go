@@ -127,7 +127,7 @@ func (s *Service) publish(c *op.Call) (contract.Result, error) {
 	}
 	changed := previous.ProjectDigest != compiled.ProjectDigest
 	if !changed && slices.ContainsFunc(previousPolicy.Exceptions, func(exception policyException) bool {
-		return strings.HasPrefix(exception.Scope, "base:")
+		return exception.Rule.Effect == "allow" && strings.HasPrefix(exception.Scope, "base:")
 	}) {
 		restoreGeneration, err := c.Tx.LastRestoreGeneration()
 		if err != nil {

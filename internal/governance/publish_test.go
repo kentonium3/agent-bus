@@ -213,3 +213,41 @@ func TestRepublishRetryAndRollback(t *testing.T) {
 	run("example-rollback-key", 4, true, ownerFailure)
 	check(4, 4)
 }
+
+func TestRepublishRestoredBaseDenyDoesNotNotify(t *testing.T) {
+	var policy policyExport
+	if err := json.Unmarshal(fixtureExport(t), &policy); err != nil {
+		t.Fatal(err)
+	}
+	policy.Version = 2
+	policy.Exceptions = []policyException{{
+		Name: "example-deny", Scope: "base:c-" + strings.Repeat("1", 26),
+		Rule: exceptionRuleData{Grant: "send", Effect: "deny"}, ValidUntil: contract.FormatTime(sampleTime.Add(time.Hour)),
+	}}
+	raw := marshal(t, policy)
+	compiled := compile(t, raw)
+	store := tempStore(t, Families(), nil)
+	service := New(store.Owner("governance"), nil, Deps{Source: SpecKittyExport{}})
+	service.SetAcknowledgements(fakeAcknowledgements(func(*storage.Tx, string, string, func(string, string) (string, error), time.Time) ([]string, error) {
+		return nil, errors.New("unchanged base deny should not trigger acknowledgement invalidation")
+	}))
+	service.SetNotifier(fakeNotifier(func(*storage.Tx, string, string, string, string) (string, error) {
+		return "", errors.New("unchanged base deny should not trigger a notification")
+	}))
+	invoke(t, store, "project.configure", service.configure, map[string]any{"action": "create", "project": policy.Project}, contract.CodeOK, true)
+	publication := publicationRequest{Export: raw, ApprovedDigest: compiled.ProjectDigest}
+	invoke(t, store, "governance.publish", service.publish, publication, contract.CodeOK, true)
+	if err := store.Update(func(tx *storage.Tx) error {
+		tx.SetNow(sampleTime)
+		tx.Change(storage.Change{By: "command", Name: "example.restore"})
+		record, _, _, err := service.currentPolicy(tx, policy.Project)
+		if err != nil {
+			return err
+		}
+		return tx.SetLastRestoreGeneration(record.Generation)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	publication.ExpectedRevision = 1
+	invoke(t, store, "governance.publish", service.publish, publication, contract.CodeOK, true)
+}

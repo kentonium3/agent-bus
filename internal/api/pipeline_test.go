@@ -247,3 +247,116 @@ func TestCommitAndBroadcast(t *testing.T) {
 		})
 	}
 }
+
+func TestPipelineAuthorizesEffectiveBaseGrants(t *testing.T) {
+	for _, effect := range []string{"allow", "deny"} {
+		t.Run(effect, func(t *testing.T) {
+			f := newWiringFixture(t)
+			const registration = "example-peer-registration"
+			const peerBase = "example-peer-base"
+			f.ok(f.post("identity/issue", wiringOperator, "issue-peer", map[string]any{
+				"bearer_sha256": wiringHash(registration), "max_registrations": 1, "expires_in_seconds": 600,
+			}), 201, nil)
+			f.ok(f.post("identity/register", registration, "register-peer", map[string]any{
+				"bearer_sha256": wiringHash(peerBase), "machine": "example-peer",
+				"provider": "codex", "model": "example-model", "capabilities_declared": []string{},
+			}), 201, nil)
+
+			var base op.Principal
+			if err := f.store.View(func(tx *storage.Tx) error {
+				var err error
+				base, err = f.h.app.Authenticator.Lookup(tx, op.Base, wiringBase)
+				return err
+			}); err != nil {
+				t.Fatal(err)
+			}
+			expires := f.h.clock.Now().Add(10 * time.Second)
+			publication, _ := f.publication(1)
+			export := publication["export"].(map[string]any)
+			export["schema_version"] = 2
+			if effect == "allow" {
+				export["roles"].([]core.RoleEntry)[0].Grants = []string{}
+			}
+			export["exceptions"] = []map[string]any{{
+				"name": "example-send", "scope": "base:" + base.CredentialID,
+				"rule": map[string]string{"grant": "send", "effect": effect}, "valid_until": contract.FormatTime(expires),
+			}}
+			var plan struct {
+				ProjectDigest string `json:"project_digest"`
+			}
+			f.ok(f.post("governance/plan", wiringOperator, "", map[string]any{"export": export}), 200, &plan)
+			publication["approved_digest"] = plan.ProjectDigest
+			f.ok(f.post("governance/publish", wiringOperator, "publish-exception", publication), 200, nil)
+
+			mint := func(base, bearer string) string {
+				t.Helper()
+				var join struct {
+					Intent core.IntentView
+					Policy struct{ Digest string }
+				}
+				f.ok(f.post("session/join", base, bearer, map[string]any{
+					"conversation_ref": bearer, "project": wiringProject, "role": "worker",
+					"workspace_ref": "example-workspace", "bearer_sha256": wiringHash(bearer),
+				}), 200, &join)
+				var minted struct{ Session core.SessionView }
+				f.ok(f.post("governance/acknowledge", base, "mint-"+bearer, map[string]any{
+					"intent": join.Intent.ID, "digest": join.Policy.Digest,
+				}), 200, &minted)
+				return minted.Session.ID
+			}
+			const bearer = "example-sender"
+			const peerBearer = "example-peer"
+			session, peer := mint(wiringBase, bearer), mint(peerBase, peerBearer)
+			send := func(actor, sender, recipient, key string) *httptest.ResponseRecorder {
+				return f.post("message/send", actor, key, map[string]any{
+					"kind": "question", "body": "Example question", "session": sender,
+					"project": wiringProject, "to": []string{recipient},
+				})
+			}
+			checkReplay := func(actor, sender, recipient string) {
+				t.Helper()
+				f.ok(send(actor, sender, recipient, "active"), 201, nil)
+				saved := send(actor, sender, recipient, "active")
+				f.ok(saved, 201, nil)
+				if !bytes.Contains(saved.Body.Bytes(), []byte(`"replayed":true`)) {
+					t.Fatalf("saved receipt was not replayed: %s", saved.Body)
+				}
+			}
+			if effect == "allow" {
+				checkReplay(bearer, session, peer)
+				assertRefusal(t, send(peerBearer, peer, session, "active"), "message.send", forbidden("send"))
+			} else {
+				assertRefusal(t, send(bearer, session, peer, "active"), "message.send", forbidden("send"))
+				checkReplay(peerBearer, peer, session)
+			}
+
+			f.h.clock = fixedClock(expires)
+			var status struct {
+				Revision int
+				Sessions []struct{ Session, Standing string }
+			}
+			f.ok(respond(f.h, request("GET", "/v1/governance/status?project="+wiringProject, "", wiringOperator)), 200, &status)
+			standing := map[string]string{}
+			for _, row := range status.Sessions {
+				standing[row.Session] = row.Standing
+			}
+			if status.Revision != 2 || standing[session] != "stale" || standing[peer] != "current" {
+				t.Errorf("standing after expiry without publication = %+v", status)
+			}
+			if effect == "allow" {
+				assertRefusal(t, send(bearer, session, peer, "expired"), "message.send", forbidden("send"))
+				assertRefusal(t, send(bearer, session, peer, "active"), "message.send", contract.Refuse(contract.CodeAcknowledgementRequired))
+			} else {
+				assertRefusal(t, send(bearer, session, peer, "expired"), "message.send", contract.Refuse(contract.CodeAcknowledgementRequired))
+			}
+			var inspected struct{ Digest string }
+			f.ok(respond(f.h, request("GET", "/v1/governance/inspect", "", bearer)), 200, &inspected)
+			f.ok(f.post("governance/acknowledge", bearer, "ack-expired", map[string]any{"digest": inspected.Digest}), 200, nil)
+			if effect == "allow" {
+				assertRefusal(t, send(bearer, session, peer, "expired"), "message.send", forbidden("send"))
+			} else {
+				f.ok(send(bearer, session, peer, "expired"), 201, nil)
+			}
+		})
+	}
+}

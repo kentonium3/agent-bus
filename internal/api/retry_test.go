@@ -245,3 +245,51 @@ func TestSavedReceiptReplayCannotBypassAcknowledgementGate(t *testing.T) {
 		t.Fatalf("re-acknowledged request did not replay the original receipt: %s", replayed.Body)
 	}
 }
+
+func TestSavedSendReplayAfterAllowExceptionExpires(t *testing.T) {
+	f := newWiringFixture(t)
+	expires := f.h.clock.Now().Add(10 * time.Second)
+	publication, _ := f.publication(1)
+	export := publication["export"].(map[string]any)
+	export["schema_version"] = 2
+	export["roles"].([]core.RoleEntry)[0].Grants = []string{}
+	export["exceptions"] = []map[string]any{{
+		"name": "example-send", "scope": "project", "valid_until": contract.FormatTime(expires),
+		"rule": map[string]string{"grant": "send", "effect": "allow"},
+	}}
+	var plan struct {
+		ProjectDigest string `json:"project_digest"`
+	}
+	f.ok(f.post("governance/plan", wiringOperator, "", map[string]any{"export": export}), 200, &plan)
+	publication["approved_digest"] = plan.ProjectDigest
+	f.ok(f.post("governance/publish", wiringOperator, "publish-allow", publication), 200, nil)
+
+	const bearer = "example-wiring-sender"
+	var join struct {
+		Intent core.IntentView
+		Policy struct{ Digest string }
+	}
+	f.ok(f.post("session/join", wiringBase, bearer, map[string]any{
+		"conversation_ref": bearer, "project": wiringProject, "role": "worker",
+		"workspace_ref": "example-workspace", "bearer_sha256": wiringHash(bearer),
+	}), 200, &join)
+	f.digest = join.Policy.Digest
+	sender := f.mint(join.Intent, bearer)
+	const peerBearer = "example-wiring-peer"
+	peer := f.mint(f.join(peerBearer, "example-workspace"), peerBearer)
+
+	send := func(key string) *httptest.ResponseRecorder {
+		return f.post("message/send", bearer, key, map[string]any{
+			"kind": "question", "body": "Example question", "session": sender,
+			"project": wiringProject, "to": []string{peer},
+		})
+	}
+	f.ok(send("saved-send"), http.StatusCreated, nil)
+
+	f.h.clock = fixedClock(expires)
+	var policy struct{ Digest string }
+	f.ok(respond(f.h, request("GET", "/v1/governance/inspect", "", bearer)), http.StatusOK, &policy)
+	f.ok(f.post("governance/acknowledge", bearer, "ack-expired", map[string]any{"digest": policy.Digest}), http.StatusOK, nil)
+	assertRefusal(t, send("fresh-send"), "message.send", forbidden("send"))
+	assertRefusal(t, send("saved-send"), "message.send", forbidden("send"))
+}
