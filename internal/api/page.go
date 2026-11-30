@@ -19,7 +19,7 @@ var statusQuery = &contract.Shape{Kind: contract.ObjectKind, Members: []contract
 	{Name: "limit", Shape: &contract.Shape{Kind: contract.Integer, Min: 1, Max: 100, HasMin: true, HasMax: true}},
 }, Check: func(obj *contract.Object) *contract.Refusal {
 	if !obj.Has("family") && (obj.Has("after") || obj.Has("limit")) {
-		return invalid("pointer", "/family", "not_allowed")
+		return invalid("pointer", "/family", "missing")
 	}
 	return nil
 }}

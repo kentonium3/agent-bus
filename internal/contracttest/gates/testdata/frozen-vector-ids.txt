@@ -253,6 +253,7 @@ rs-snapshot-hash
 rs-snapshot-missing
 rs-unsafe-mode
 rs-usage
+snap-busy-rehearsal
 snap-extra-member
 snap-forbidden
 snap-ok

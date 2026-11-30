@@ -195,9 +195,7 @@
               "/data/manifest/generation": "snapshot.generation",
               "/data/manifest/last_sequence": "snapshot.last_sequence",
               "/data/manifest/sha256": "snapshot.sha256",
-              "/data/manifest/taken_at": "snapshot.taken_at",
-              "/data/manifest/hat": "snapshot.hat",
-              "/data/manifest/origin": "snapshot.origin"
+              "/data/manifest/taken_at": "snapshot.taken_at"
             }
           }
         },
@@ -289,9 +287,7 @@
               "/data/manifest/generation": "snapshot.generation",
               "/data/manifest/last_sequence": "snapshot.last_sequence",
               "/data/manifest/sha256": "snapshot.sha256",
-              "/data/manifest/taken_at": "snapshot.taken_at",
-              "/data/manifest/hat": "snapshot.hat",
-              "/data/manifest/origin": "snapshot.origin"
+              "/data/manifest/taken_at": "snapshot.taken_at"
             }
           }
         },
@@ -383,9 +379,7 @@
               "/data/manifest/generation": "snapshot.generation",
               "/data/manifest/last_sequence": "snapshot.last_sequence",
               "/data/manifest/sha256": "snapshot.sha256",
-              "/data/manifest/taken_at": "snapshot.taken_at",
-              "/data/manifest/hat": "snapshot.hat",
-              "/data/manifest/origin": "snapshot.origin"
+              "/data/manifest/taken_at": "snapshot.taken_at"
             }
           }
         },
@@ -480,9 +474,7 @@
               "/data/manifest/generation": "snapshot.generation",
               "/data/manifest/last_sequence": "snapshot.last_sequence",
               "/data/manifest/sha256": "snapshot.sha256",
-              "/data/manifest/taken_at": "snapshot.taken_at",
-              "/data/manifest/hat": "snapshot.hat",
-              "/data/manifest/origin": "snapshot.origin"
+              "/data/manifest/taken_at": "snapshot.taken_at"
             }
           }
         },
@@ -574,9 +566,7 @@
               "/data/manifest/generation": "snapshot.generation",
               "/data/manifest/last_sequence": "snapshot.last_sequence",
               "/data/manifest/sha256": "snapshot.sha256",
-              "/data/manifest/taken_at": "snapshot.taken_at",
-              "/data/manifest/hat": "snapshot.hat",
-              "/data/manifest/origin": "snapshot.origin"
+              "/data/manifest/taken_at": "snapshot.taken_at"
             }
           }
         },
@@ -603,9 +593,7 @@
             "/harness/args/expect_manifest/generation": "snapshot.generation",
             "/harness/args/expect_manifest/last_sequence": "snapshot.last_sequence",
             "/harness/args/expect_manifest/sha256": "snapshot.sha256",
-            "/harness/args/expect_manifest/taken_at": "snapshot.taken_at",
-            "/harness/args/expect_manifest/hat": "snapshot.hat",
-            "/harness/args/expect_manifest/origin": "snapshot.origin"
+            "/harness/args/expect_manifest/taken_at": "snapshot.taken_at"
           }
         },
         {"harness": {"action": "file_inspect", "args": {"path_var": "store.path", "expect": {"sha256_var": "live.sha256"}}}},
@@ -722,9 +710,7 @@
               "/data/manifest/generation": "snapshot.generation",
               "/data/manifest/last_sequence": "snapshot.last_sequence",
               "/data/manifest/sha256": "snapshot.sha256",
-              "/data/manifest/taken_at": "snapshot.taken_at",
-              "/data/manifest/hat": "snapshot.hat",
-              "/data/manifest/origin": "snapshot.origin"
+              "/data/manifest/taken_at": "snapshot.taken_at"
             }
           }
         },
@@ -819,9 +805,7 @@
               "/data/manifest/generation": "snapshot.generation",
               "/data/manifest/last_sequence": "snapshot.last_sequence",
               "/data/manifest/sha256": "snapshot.sha256",
-              "/data/manifest/taken_at": "snapshot.taken_at",
-              "/data/manifest/hat": "snapshot.hat",
-              "/data/manifest/origin": "snapshot.origin"
+              "/data/manifest/taken_at": "snapshot.taken_at"
             }
           }
         },
@@ -916,9 +900,7 @@
               "/data/manifest/generation": "snapshot.generation",
               "/data/manifest/last_sequence": "snapshot.last_sequence",
               "/data/manifest/sha256": "snapshot.sha256",
-              "/data/manifest/taken_at": "snapshot.taken_at",
-              "/data/manifest/hat": "snapshot.hat",
-              "/data/manifest/origin": "snapshot.origin"
+              "/data/manifest/taken_at": "snapshot.taken_at"
             }
           }
         },
@@ -1018,9 +1000,7 @@
               "/data/manifest/generation": "snapshot.generation",
               "/data/manifest/last_sequence": "snapshot.last_sequence",
               "/data/manifest/sha256": "snapshot.sha256",
-              "/data/manifest/taken_at": "snapshot.taken_at",
-              "/data/manifest/hat": "snapshot.hat",
-              "/data/manifest/origin": "snapshot.origin"
+              "/data/manifest/taken_at": "snapshot.taken_at"
             }
           }
         },
@@ -1047,9 +1027,7 @@
             "/harness/args/expect_manifest/generation": "snapshot.generation",
             "/harness/args/expect_manifest/last_sequence": "snapshot.last_sequence",
             "/harness/args/expect_manifest/sha256": "snapshot.sha256",
-            "/harness/args/expect_manifest/taken_at": "snapshot.taken_at",
-            "/harness/args/expect_manifest/hat": "snapshot.hat",
-            "/harness/args/expect_manifest/origin": "snapshot.origin"
+            "/harness/args/expect_manifest/taken_at": "snapshot.taken_at"
           }
         },
         {"harness": {"action": "file_inspect", "args": {"path_var": "store.path", "expect": {"sha256_var": "live.sha256"}}}},
@@ -1166,9 +1144,7 @@
               "/data/manifest/generation": "snapshot.generation",
               "/data/manifest/last_sequence": "snapshot.last_sequence",
               "/data/manifest/sha256": "snapshot.sha256",
-              "/data/manifest/taken_at": "snapshot.taken_at",
-              "/data/manifest/hat": "snapshot.hat",
-              "/data/manifest/origin": "snapshot.origin"
+              "/data/manifest/taken_at": "snapshot.taken_at"
             }
           }
         },
@@ -1302,9 +1278,7 @@
               "/data/manifest/generation": "snapshot.generation",
               "/data/manifest/last_sequence": "snapshot.last_sequence",
               "/data/manifest/sha256": "snapshot.sha256",
-              "/data/manifest/taken_at": "snapshot.taken_at",
-              "/data/manifest/hat": "snapshot.hat",
-              "/data/manifest/origin": "snapshot.origin"
+              "/data/manifest/taken_at": "snapshot.taken_at"
             }
           }
         },
@@ -1437,7 +1411,7 @@
             "method": "POST",
             "path": "/v1/identity/issue",
             "auth": {"bearer": "restored.operator.bearer"},
-            "idempotency_key": "example-wp03-new.reg-issue",
+            "idempotency_key": "example-wp03-new-reg-issue",
             "body": {
               "schema_version": 1,
               "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
@@ -1497,7 +1471,7 @@
             "method": "POST",
             "path": "/v1/identity/issue",
             "auth": {"bearer": "operator.bearer"},
-            "idempotency_key": "example-wp03-unused.reg-issue",
+            "idempotency_key": "example-wp03-unused-reg-issue",
             "body": {
               "schema_version": 1,
               "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
@@ -1574,9 +1548,7 @@
               "/data/manifest/generation": "snapshot.generation",
               "/data/manifest/last_sequence": "snapshot.last_sequence",
               "/data/manifest/sha256": "snapshot.sha256",
-              "/data/manifest/taken_at": "snapshot.taken_at",
-              "/data/manifest/hat": "snapshot.hat",
-              "/data/manifest/origin": "snapshot.origin"
+              "/data/manifest/taken_at": "snapshot.taken_at"
             }
           }
         },
@@ -1728,7 +1700,7 @@
             "method": "POST",
             "path": "/v1/identity/register",
             "auth": {"bearer": "unused.reg.bearer"},
-            "idempotency_key": "example-wp03-unused.worker-register",
+            "idempotency_key": "example-wp03-unused-worker-register",
             "body": {
               "schema_version": 1,
               "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000007",
@@ -1816,9 +1788,7 @@
               "/data/manifest/generation": "snapshot.generation",
               "/data/manifest/last_sequence": "snapshot.last_sequence",
               "/data/manifest/sha256": "snapshot.sha256",
-              "/data/manifest/taken_at": "snapshot.taken_at",
-              "/data/manifest/hat": "snapshot.hat",
-              "/data/manifest/origin": "snapshot.origin"
+              "/data/manifest/taken_at": "snapshot.taken_at"
             }
           }
         },
@@ -2119,9 +2089,7 @@
               "/data/manifest/generation": "snapshot.generation",
               "/data/manifest/last_sequence": "snapshot.last_sequence",
               "/data/manifest/sha256": "snapshot.sha256",
-              "/data/manifest/taken_at": "snapshot.taken_at",
-              "/data/manifest/hat": "snapshot.hat",
-              "/data/manifest/origin": "snapshot.origin"
+              "/data/manifest/taken_at": "snapshot.taken_at"
             }
           }
         },
@@ -2299,15 +2267,15 @@
                   "consumption": "stalled",
                   "handover": "not_handed",
                   "effect_key": "0000000000000000000000000000000000000000000000000000000000000000",
-                  "claim": null,
-                  "claim_epoch": 0,
+                  "claim": {"holder": "s-example0000000000000000023", "claim_epoch": 1},
+                  "claim_epoch": 1,
                   "handover_lease": null,
                   "handover_epoch": 0,
                   "evidence": [],
                   "external_effect": null
                 },
                 "ignore": ["/revision", "/generation", "/created_at", "/updated_at", "/message/sequence"],
-                "vars": {"/id": "work.delivery", "/message/id": "work.request", "/recipient": "worker.session", "/effect_key": "work.effect"}
+                "vars": {"/id": "work.delivery", "/message/id": "work.request", "/recipient": "worker.session", "/effect_key": "work.effect", "/claim/holder": "worker.session"}
               }
             ]
           },
@@ -2362,7 +2330,7 @@
             "method": "POST",
             "path": "/v1/identity/issue",
             "auth": {"bearer": "restored.operator.bearer"},
-            "idempotency_key": "example-wp03-new.reg-issue",
+            "idempotency_key": "example-wp03-new-reg-issue",
             "body": {
               "schema_version": 1,
               "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
@@ -2404,7 +2372,7 @@
             "method": "POST",
             "path": "/v1/identity/register",
             "auth": {"bearer": "new.reg.bearer"},
-            "idempotency_key": "example-wp03-new.worker-register",
+            "idempotency_key": "example-wp03-new-worker-register",
             "body": {
               "schema_version": 1,
               "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000007",
@@ -2634,7 +2602,7 @@
             "method": "POST",
             "path": "/v1/identity/register",
             "auth": {"bearer": "new.reg.bearer"},
-            "idempotency_key": "example-wp03-new.lead-register",
+            "idempotency_key": "example-wp03-new-lead-register",
             "body": {
               "schema_version": 1,
               "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000004",
@@ -3113,9 +3081,7 @@
               "/data/manifest/generation": "snapshot.generation",
               "/data/manifest/last_sequence": "snapshot.last_sequence",
               "/data/manifest/sha256": "snapshot.sha256",
-              "/data/manifest/taken_at": "snapshot.taken_at",
-              "/data/manifest/hat": "snapshot.hat",
-              "/data/manifest/origin": "snapshot.origin"
+              "/data/manifest/taken_at": "snapshot.taken_at"
             }
           }
         },
@@ -3203,7 +3169,7 @@
             "method": "POST",
             "path": "/v1/identity/issue",
             "auth": {"bearer": "restored.operator.bearer"},
-            "idempotency_key": "example-wp03-new.reg-issue",
+            "idempotency_key": "example-wp03-new-reg-issue",
             "body": {
               "schema_version": 1,
               "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
@@ -3245,7 +3211,7 @@
             "method": "POST",
             "path": "/v1/identity/register",
             "auth": {"bearer": "new.reg.bearer"},
-            "idempotency_key": "example-wp03-new.lead-register",
+            "idempotency_key": "example-wp03-new-lead-register",
             "body": {
               "schema_version": 1,
               "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000004",

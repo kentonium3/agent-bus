@@ -80,7 +80,8 @@
               },
               "next_step": null,
               "warnings": [],
-              "exclusions": []
+              "exclusions": [],
+              "scope": {"origin": "https://bus.example.test:8443"}
             },
             "ignore": [
               "/data/server/version", "/data/server/started_at", "/data/store/generation",
@@ -173,7 +174,8 @@
               },
               "next_step": null,
               "warnings": [],
-              "exclusions": []
+              "exclusions": [],
+              "scope": {"origin": "https://bus.example.test:8443"}
             },
             "ignore": [
               "/data/server/version", "/data/server/started_at", "/data/store/generation",
@@ -445,7 +447,8 @@
               },
               "next_step": null,
               "warnings": [],
-              "exclusions": []
+              "exclusions": [],
+              "scope": {"origin": "https://bus.example.test:8443"}
             },
             "ignore": [
               "/data/server/version", "/data/server/started_at", "/data/store/generation",
@@ -555,7 +558,8 @@
               },
               "next_step": null,
               "warnings": [],
-              "exclusions": []
+              "exclusions": [],
+              "scope": {"origin": "https://bus.example.test:8443"}
             },
             "ignore": [
               "/data/server/version", "/data/server/started_at", "/data/store/generation",
@@ -733,7 +737,8 @@
               },
               "next_step": null,
               "warnings": [],
-              "exclusions": []
+              "exclusions": [],
+              "scope": {"origin": "https://bus.example.test:8443"}
             },
             "ignore": [
               "/data/server/version", "/data/server/started_at", "/data/store/generation",
@@ -944,7 +949,8 @@
               },
               "next_step": null,
               "warnings": [],
-              "exclusions": []
+              "exclusions": [],
+              "scope": {"origin": "https://bus.example.test:8443"}
             },
             "ignore": [
               "/data/server/version", "/data/server/started_at", "/data/store/generation",
@@ -1076,7 +1082,7 @@
               "status": "refused",
               "code": "request_invalid",
               "message": "The request does not match its schema.",
-              "data": null,
+              "data": {"pointer": "/limit", "reason": "format"},
               "next_step": {
                 "text": "Correct the member named by data.pointer, then send again.",
                 "command": null
@@ -1116,7 +1122,7 @@
               "status": "refused",
               "code": "request_invalid",
               "message": "The request does not match its schema.",
-              "data": null,
+              "data": {"pointer": "/limit", "reason": "format"},
               "next_step": {
                 "text": "Correct the member named by data.pointer, then send again.",
                 "command": null
@@ -1155,7 +1161,7 @@
               "status": "refused",
               "code": "request_invalid",
               "message": "The request does not match its schema.",
-              "data": null,
+              "data": {"pointer": "/family", "reason": "missing"},
               "next_step": {
                 "text": "Correct the member named by data.pointer, then send again.",
                 "command": null
@@ -1187,7 +1193,7 @@
               "status": "refused",
               "code": "request_invalid",
               "message": "The request does not match its schema.",
-              "data": null,
+              "data": {"pointer": "/family", "reason": "missing"},
               "next_step": {
                 "text": "Correct the member named by data.pointer, then send again.",
                 "command": null
@@ -1613,7 +1619,8 @@
               },
               "next_step": null,
               "warnings": [],
-              "exclusions": []
+              "exclusions": [],
+              "scope": {"origin": "https://bus.example.test:8443"}
             },
             "ignore": [
               "/data/server/version", "/data/server/started_at", "/data/store/generation",
@@ -1712,7 +1719,8 @@
               },
               "next_step": null,
               "warnings": [],
-              "exclusions": []
+              "exclusions": [],
+              "scope": {"origin": "https://bus.example.test:8443"}
             },
             "ignore": [
               "/data/server/version", "/data/server/started_at", "/data/store/generation",
@@ -1808,7 +1816,8 @@
               },
               "next_step": null,
               "warnings": [],
-              "exclusions": []
+              "exclusions": [],
+              "scope": {"origin": "https://bus.example.test:8443"}
             },
             "ignore": [
               "/data/server/version", "/data/server/started_at", "/data/store/generation",
@@ -2084,7 +2093,8 @@
               },
               "next_step": null,
               "warnings": [],
-              "exclusions": []
+              "exclusions": [],
+              "scope": {"origin": "https://bus.example.test:8443"}
             },
             "ignore": [
               "/data/server/version", "/data/server/started_at", "/data/store/generation",
@@ -2356,7 +2366,8 @@
               },
               "next_step": null,
               "warnings": [],
-              "exclusions": []
+              "exclusions": [],
+              "scope": {"origin": "https://bus.example.test:8443"}
             },
             "ignore": [
               "/data/server/version", "/data/server/started_at", "/data/store/generation",
@@ -2449,7 +2460,8 @@
               },
               "next_step": null,
               "warnings": [],
-              "exclusions": []
+              "exclusions": [],
+              "scope": {"origin": "https://bus.example.test:8443"}
             },
             "ignore": [
               "/data/server/version", "/data/server/started_at", "/data/store/generation",
@@ -2583,7 +2595,8 @@
               },
               "next_step": null,
               "warnings": [],
-              "exclusions": []
+              "exclusions": [],
+              "scope": {"origin": "https://bus.example.test:8443"}
             },
             "ignore": [
               "/data/server/version", "/data/server/started_at", "/data/store/generation",
@@ -2815,7 +2828,8 @@
               },
               "next_step": null,
               "warnings": [],
-              "exclusions": []
+              "exclusions": [],
+              "scope": {"origin": "https://bus.example.test:8443"}
             },
             "ignore": [
               "/data/server/version", "/data/server/started_at", "/data/store/generation",
@@ -2989,7 +3003,8 @@
               },
               "next_step": null,
               "warnings": [],
-              "exclusions": []
+              "exclusions": [],
+              "scope": {"origin": "https://bus.example.test:8443"}
             },
             "ignore": [
               "/data/server/version", "/data/server/started_at", "/data/store/generation",
@@ -3030,7 +3045,7 @@
               "data": null,
               "next_step": {
                 "text": "agent-bus <command> --help for a resolved command path; agent-bus --help when the command is unresolved.",
-                "command": null
+                "command": "agent-bus controller status --help"
               },
               "warnings": [],
               "exclusions": []

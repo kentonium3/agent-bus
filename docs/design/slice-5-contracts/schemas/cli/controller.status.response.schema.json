@@ -22,7 +22,6 @@
           ]
         },
         "attempt": false,
-        "scope": false,
         "checks": false,
         "replayed": false,
         "retry_after_seconds": false
@@ -31,8 +30,13 @@
     {
       "if": {"properties": {"code": {"const": "ok"}}},
       "then": {
-        "properties": {"data": {"$ref": "urn:agent-bus:contract:op.controller.status.response:1#/$defs/status_data"}}
-      }
+        "properties": {
+          "data": {"$ref": "urn:agent-bus:contract:op.controller.status.response:1#/$defs/status_data"},
+          "scope": {"required": ["origin"], "propertyNames": {"const": "origin"}}
+        },
+        "required": ["scope"]
+      },
+      "else": {"properties": {"scope": false}}
     },
     {
       "if": {"properties": {"code": {"const": "request_invalid"}}},

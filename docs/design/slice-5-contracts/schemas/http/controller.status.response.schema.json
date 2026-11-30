@@ -11,7 +11,6 @@
           "enum": ["ok", "not_found", "request_invalid", "request_too_large", "method_not_allowed", "unauthenticated", "forbidden", "internal_error"]
         },
         "attempt": false,
-        "scope": false,
         "checks": false,
         "replayed": false,
         "retry_after_seconds": false
@@ -19,7 +18,14 @@
     },
     {
       "if": {"properties": {"code": {"const": "ok"}}},
-      "then": {"properties": {"data": {"$ref": "#/$defs/status_data"}}}
+      "then": {
+        "properties": {
+          "data": {"$ref": "#/$defs/status_data"},
+          "scope": {"required": ["origin"], "propertyNames": {"const": "origin"}}
+        },
+        "required": ["scope"]
+      },
+      "else": {"properties": {"scope": false}}
     },
     {
       "if": {"properties": {"code": {"const": "request_invalid"}}},
@@ -503,7 +509,7 @@
                   "enum": ["", "/family", "/after", "/limit"]
                 },
                 "reason": {
-                  "enum": ["type", "format", "unknown_member", "duplicate_member", "case_folded", "not_allowed"]
+                  "enum": ["missing", "type", "format", "unknown_member", "duplicate_member", "case_folded", "not_allowed"]
                 }
               },
               "required": ["pointer", "reason"],
