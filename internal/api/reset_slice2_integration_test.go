@@ -234,7 +234,7 @@ func TestRestoreSlice2ClearsIntentWorkspaceApproval(t *testing.T) {
 	lead := slice2JoinWorkspace(live, slice2Base, "lead", "example-lead", "example-mapped").Intent
 	var roleApproval struct{ Approval restoreApproval }
 	live.post("project/configure", live.operator, restoreFields{
-		"action": "approve_intent", "project": slice2Project, "intent": lead.ID,
+		"action": "approve_intent", "project": slice2Project, "intent": lead.ID, "role": "lead",
 	}, &roleApproval)
 
 	restored := resetSlice2HTTP(live)

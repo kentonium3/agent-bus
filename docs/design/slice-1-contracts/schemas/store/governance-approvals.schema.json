@@ -88,6 +88,9 @@
     "project": {
       "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
     },
+    "role": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+    },
     "workspace_ref": {
       "$ref": "urn:agent-bus:contract:common:1#/$defs/workspace_reference"
     }
@@ -128,28 +131,18 @@
         "properties": {
           "state": {
             "const": "approved"
-          }
+          },
+          "role": false
         }
       },
       "else": {
-        "not": {
-          "anyOf": [
-            {
-              "required": [
-                "base"
-              ]
-            },
-            {
-              "required": [
-                "project"
-              ]
-            },
-            {
-              "required": [
-                "workspace_ref"
-              ]
-            }
-          ]
+        "properties": {
+          "base": false,
+          "workspace_ref": false
+        },
+        "dependentRequired": {
+          "project": ["role"],
+          "role": ["project"]
         }
       }
     }

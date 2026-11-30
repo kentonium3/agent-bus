@@ -18,17 +18,18 @@ type approvalRecord struct {
 	State      string `json:"state"`
 	Base       string `json:"base,omitempty"`
 	Project    string `json:"project,omitempty"`
+	Role       string `json:"role,omitempty"`
 	Reference  string `json:"workspace_ref,omitempty"`
 }
 
 func (s *Service) configure(c *op.Call) (contract.Result, error) {
-	var req struct{ Action, Project, Intent string }
+	var req struct{ Action, Project, Intent, Role string }
 	if err := json.Unmarshal(c.Body, &req); err != nil {
 		return contract.Result{}, err
 	}
 	switch req.Action {
 	case "approve_intent":
-		return s.approve(c, req.Project, req.Intent)
+		return s.approve(c, req.Project, req.Intent, req.Role)
 	case "approve_workspace":
 		return s.approveWorkspace(c, req.Project, req.Intent)
 	}
@@ -55,13 +56,16 @@ func (s *Service) configure(c *op.Call) (contract.Result, error) {
 	return contract.Result{Code: code, Data: map[string]any{"project": view}}, nil
 }
 
-func (s *Service) approve(c *op.Call, project, id string) (contract.Result, error) {
+func (s *Service) approve(c *op.Call, project, id, role string) (contract.Result, error) {
 	intent, exists, err := s.deps.Intents.Intent(c.Tx, project, id)
 	if err != nil {
 		return contract.Result{}, err
 	}
 	if !exists {
 		return contract.Result{}, contract.Refuse(contract.CodeNotFound)
+	}
+	if intent.Scope == nil || intent.Scope.Role != role {
+		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
 	}
 
 	approval, exists, err := s.approvalFor(c.Tx, id)

@@ -135,7 +135,7 @@ var commands = slices.Concat([]command{
 		operatorBearer,
 		200,
 		true,
-		"project:P [create] [approve-intent:J] [approve-workspace:J]",
+		"project:P [create] [approve-intent:J] [approve-workspace:J] [role:R]",
 		"create approve-intent approve-workspace",
 	),
 	define(

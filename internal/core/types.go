@@ -69,6 +69,7 @@ type Expiry struct {
 }
 type ApprovalView struct {
 	ID, Kind, BoundTo, ApprovedBy, ApprovedAt, State string
+	Project, Role                                    string
 }
 type DeliveryRef struct {
 	ID, MessageID string

@@ -96,7 +96,7 @@ func (s *Service) Approval(tx *storage.Tx, id string) (core.ApprovalView, bool, 
 		return core.ApprovalView{}, false, err
 	}
 	return core.ApprovalView{ID: record.ID, Kind: record.Kind, BoundTo: record.BoundTo, ApprovedBy: record.ApprovedBy,
-		ApprovedAt: record.ApprovedAt, State: record.State}, true, nil
+		ApprovedAt: record.ApprovedAt, State: record.State, Project: record.Project, Role: record.Role}, true, nil
 }
 
 func (s *Service) ConsumeApproval(tx *storage.Tx, id string) error {
