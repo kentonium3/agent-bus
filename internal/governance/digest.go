@@ -8,7 +8,15 @@ import (
 )
 
 func policyDigests(policy policyExport) (string, []RoleDigest, error) {
-	fields := map[string]any{"schema_version": 1, "project": policy.Project, "expiry": policy.Expiry}
+	fields := map[string]any{"schema_version": policy.Version, "project": policy.Project, "expiry": policy.Expiry}
+	if policy.Version == 2 {
+		if len(policy.Exceptions) != 0 {
+			fields["exceptions"] = policy.Exceptions
+		}
+		if len(policy.Programs) != 0 {
+			fields["programs"] = policy.Programs
+		}
+	}
 	roles := make([]RoleDigest, 0, len(policy.Roles))
 	for _, role := range policy.Roles {
 		fields["role"] = role

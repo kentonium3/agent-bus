@@ -1,12 +1,14 @@
 package governance
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"reflect"
 	"testing"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
 func fixtureExport(t *testing.T) json.RawMessage {
@@ -65,4 +67,52 @@ func compile(t *testing.T, raw json.RawMessage) Compiled {
 		t.Fatal(err)
 	}
 	return compiled
+}
+
+func TestExportV2RoundTrip(t *testing.T) {
+	raw := fixtureExport(t)
+	v1 := compile(t, raw)
+	var export map[string]any
+	if err := json.Unmarshal(raw, &export); err != nil {
+		t.Fatal(err)
+	}
+	export["schema_version"] = 2
+	emptyV2 := compile(t, marshal(t, export))
+	if emptyV2.ProjectDigest == v1.ProjectDigest {
+		t.Fatal("schema version did not affect the digest")
+	}
+	exceptions := []any{map[string]any{
+		"name": "example-exception", "scope": "role:worker", "valid_until": "2000-01-01T00:01:00.000Z",
+		"rule": map[string]any{"effect": "allow", "grant": "assign"},
+	}}
+	export["exceptions"] = exceptions
+	export["programs"] = []any{map[string]any{"program": "example-program", "directives": []string{"Example directive."}}}
+	raw = marshal(t, export)
+	compiled := compile(t, raw)
+	if compiled.ProjectDigest == emptyV2.ProjectDigest {
+		t.Fatal("exceptions and program directives did not affect the digest")
+	}
+
+	store := tempStore(t, Families(), nil)
+	service := New(store.Owner("governance"), nil, Deps{Source: SpecKittyExport{}})
+	invoke(t, store, "project.configure", service.configure, map[string]any{"action": "create", "project": compiled.Project}, contract.CodeOK, true)
+	invoke(t, store, "governance.publish", service.publish, publicationRequest{Export: raw, ApprovedDigest: compiled.ProjectDigest}, contract.CodeOK, true)
+	if err := store.View(func(tx *storage.Tx) error {
+		record, _, exists, err := service.currentPolicy(tx, compiled.Project)
+		if err != nil || !exists || record.ProjectDigest != compiled.ProjectDigest || !bytes.Equal(record.Policy, compiled.Policy) {
+			t.Fatalf("stored policy = %+v, exists=%v, err=%v", record, exists, err)
+		}
+		var stored map[string]any
+		if err := json.Unmarshal(record.Policy, &stored); err != nil {
+			return err
+		}
+		for _, field := range []string{"schema_version", "exceptions", "programs"} {
+			if !bytes.Equal(marshal(t, stored[field]), marshal(t, export[field])) {
+				t.Errorf("stored %s = %v, want %v", field, stored[field], export[field])
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 }
