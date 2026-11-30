@@ -42,7 +42,7 @@ var frozenWorkspaceIDs = strings.Fields(`
 	join-approval-gate join-approval-kept-on-slot-failure join-stale-choice
 	lx-rejoin msg-delivery-nonparty-evidence msg-delivery-other-project
 	msg-recipient-project-scope msg-send-membership-switch rec-ack-nonce-lost
-	rec-attach-rotation-lost rec-register-lost rec-rejoin-rotation-lost
+	rec-attach-rotation-lost rec-non-join-keeps-entry rec-register-lost rec-rejoin-rotation-lost
 	roster-available st-a2 work-assign-lead-only work-destination-no-dedup
 	work-force-cancel work-lead-rejoin-alert work-reconcile
 	work-reconcile-destination work-remove-holder work-stalled-finish

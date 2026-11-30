@@ -1669,7 +1669,9 @@
               "example-project",
               "--role",
               "worker",
-              "--json"
+              "--json",
+              "--workspace-ref",
+              "example-workspace-worker"
             ]
           },
           "expect": {
@@ -1748,7 +1750,9 @@
               "example-project",
               "--role",
               "worker",
-              "--json"
+              "--json",
+              "--workspace-ref",
+              "example-workspace-worker"
             ]
           },
           "expect": {
