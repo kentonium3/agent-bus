@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -144,13 +145,93 @@ func checkFrozenSliceFive(root string) []string {
 	for id, old := range before {
 		label := "frozen vector " + id
 		if current := after[id]; current != nil {
-			compareFrozenDocument(label, old, current, false, false, false, &failures)
+			compareFrozenSliceFiveVector(id, old, current, &failures)
 		} else {
 			failures = append(failures, label+": missing")
 		}
 	}
 	slices.Sort(failures)
 	return failures
+}
+
+type frozenVectorStep struct {
+	id    string
+	index int
+}
+
+// D27 carries D7's wording into these three warning messages.
+var sliceFiveWakeSteps = []frozenVectorStep{
+	{"rs-open-work-stalled", 21},
+	{"rs-open-work-stalled", 27},
+	{"rs-old-attempt", 22},
+}
+
+const sliceFiveWakeMessagePath = "/expect/body/warnings/0/message"
+
+func compareFrozenSliceFiveVector(id string, old, current map[string]any, failures *[]string) {
+	for _, site := range sliceFiveWakeSteps {
+		if site.id == id {
+			replaceFrozenField(old, site.index, sliceFiveWakeMessagePath, oldWakeWarning, newWakeWarning)
+		}
+	}
+	compareFrozenDocument("frozen vector "+id, old, current, false, false, false, failures)
+}
+
+// Apply the approved transition to the baseline so the normal comparison still
+// checks every field, including the new value at the allowed path.
+func replaceFrozenField(vector map[string]any, index int, path string, old, new any) {
+	steps := frozenArray(vector["steps"])
+	if index >= len(steps) {
+		return
+	}
+	var node any = steps[index]
+	parent, key, _ := strings.Cut(strings.TrimPrefix(path, "/"), "/")
+	for key != "" {
+		switch value := node.(type) {
+		case map[string]any:
+			node = value[parent]
+		case []any:
+			i, err := strconv.Atoi(parent)
+			if err != nil || i < 0 || i >= len(value) {
+				return
+			}
+			node = value[i]
+		default:
+			return
+		}
+		parent, key, _ = strings.Cut(key, "/")
+	}
+	if object := frozenObject(node); reflect.DeepEqual(object[parent], old) && object != nil {
+		object[parent] = new
+	}
+}
+
+func TestFrozenSliceFiveWakeRejectsOtherChanges(t *testing.T) {
+	for _, site := range sliceFiveWakeSteps {
+		t.Run(fmt.Sprintf("%s/%d", site.id, site.index), func(t *testing.T) {
+			checkFrozenSliceFiveSibling(t, site, "/expect/body/warnings/0/code", "wake_not_observed", "unexpected")
+		})
+	}
+}
+
+func checkFrozenSliceFiveSibling(t *testing.T, site frozenVectorStep, path string, from, to any) {
+	t.Helper()
+	root, err := load.FindModuleRoot(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var failures []string
+	before, _ := frozenDocuments(filepath.Join(root, "internal", "contracttest", "gates", "testdata", "pre-slice-5-integration"), true, &failures)
+	after, _ := frozenDocuments(filepath.Join(root, sliceFive), false, &failures)
+	if len(failures) != 0 {
+		t.Fatal(failures)
+	}
+	replaceFrozenField(after[site.id], site.index, path, from, to)
+	compareFrozenSliceFiveVector(site.id, before[site.id], after[site.id], &failures)
+	want := []string{fmt.Sprintf("frozen vector %s step %d %s: value changed", site.id, site.index, path)}
+	if !slices.Equal(failures, want) {
+		t.Fatalf("failures = %q, want %q", failures, want)
+	}
 }
 
 func checkFrozenAcknowledgeEnums(dir string) []string {

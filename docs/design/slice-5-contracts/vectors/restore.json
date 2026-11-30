@@ -2549,7 +2549,7 @@
               "warnings": [
                 {
                   "code": "wake_not_observed",
-                  "message": "No wake readiness has been observed for this session yet; it is not eligible for wake-dependent work until it is."
+                  "message": "No wake readiness has been observed for this session yet. Check project.roster for wake readiness before assigning wake-dependent work."
                 }
               ],
               "exclusions": []
@@ -2872,7 +2872,7 @@
               "warnings": [
                 {
                   "code": "wake_not_observed",
-                  "message": "No wake readiness has been observed for this session yet; it is not eligible for wake-dependent work until it is."
+                  "message": "No wake readiness has been observed for this session yet. Check project.roster for wake readiness before assigning wake-dependent work."
                 }
               ],
               "exclusions": []
@@ -3481,7 +3481,7 @@
               "warnings": [
                 {
                   "code": "wake_not_observed",
-                  "message": "No wake readiness has been observed for this session yet; it is not eligible for wake-dependent work until it is."
+                  "message": "No wake readiness has been observed for this session yet. Check project.roster for wake readiness before assigning wake-dependent work."
                 }
               ],
               "exclusions": []
