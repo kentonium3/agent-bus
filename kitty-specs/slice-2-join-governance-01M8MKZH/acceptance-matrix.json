@@ -197,12 +197,12 @@
     {
       "criterion_id": "FR-015",
       "description": "Verify FR-015 is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "proof_type": "vector+go-test",
+      "evidence": "vectors identity-renew-base, identity-renew-session (old bearer unauthenticated after renewal), identity-renew-hash-conflict (state_conflict), identity-renew-revoked; TestRenewAndReplay, TestRenewRefusesCollisionsAndRevokedCredential (lane-j 6d8d45f, code identical to cff3684; go test ./... green, 685 top-level PASS)",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:acceptance",
+      "verified_at": "2026-11-30T05:51:20.734866+00:00",
+      "notes": "Target derived from authentication; collision and revocation checked before the swap."
     },
     {
       "criterion_id": "FR-015a",
