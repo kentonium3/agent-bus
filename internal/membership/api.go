@@ -32,6 +32,10 @@ type Policies interface {
 	Project(tx *storage.Tx, project string) (bool, error)
 }
 
+type Effective interface {
+	EffectivePolicy(tx *storage.Tx, project, role, base string, now time.Time) (core.PolicyView, bool, error)
+}
+
 type Holds interface {
 	HeldClaims(tx *storage.Tx, sessionID string) ([]core.HeldClaim, error)
 	StallHeldBy(tx *storage.Tx, sessionID string, at time.Time) ([]contract.Effect, error)
@@ -63,6 +67,7 @@ type Deps struct {
 	Workspaces    Workspaces
 	Credentials   Credentials
 	Policies      Policies
+	Effective     Effective
 	Holds         Holds
 	LeadHook      LeadHook
 	Notifications Notifications
@@ -94,6 +99,7 @@ func (s *Service) SetLeadHook(hook LeadHook)              { s.deps.LeadHook = ho
 func (s *Service) SetWorkspaces(workspaces Workspaces) { s.deps.Workspaces = workspaces }
 func (s *Service) SetPrograms(programs Programs)       { s.deps.Programs = programs }
 func (s *Service) SetReadiness(readiness Readiness)    { s.deps.Readiness = readiness }
+func (s *Service) SetEffective(effective Effective)    { s.deps.Effective = effective }
 
 type intentWorkspaceRecord struct {
 	Reference string  `json:"reference"`

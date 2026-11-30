@@ -90,9 +90,15 @@ func probeSession(
 }
 
 func (run *writeRun) dispatch(ctx context.Context, replay bool) (Reply, bool) {
+	if run.cmd.operation == "identity.renew" {
+		if replay {
+			return run.replayRenewal(ctx)
+		}
+		return run.transmit(ctx, run.bearer)
+	}
 	reply, sent := run.transmit(ctx, run.bearer)
 	if run.continuity {
-		return verifiedRotation(run.session, reply), sent
+		return run.verifiedRotation(reply), sent
 	}
 	if run.session.Session == "" || run.bound && !replay {
 		return reply, sent

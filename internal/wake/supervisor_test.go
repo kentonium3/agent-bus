@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"io"
 	"net/http"
 	"reflect"
 	"strings"
@@ -17,6 +18,118 @@ import (
 )
 
 const choiceCommand = "agent-bus session join --conversation " + conversation + " --project example --role worker --from-intent " + intentID
+
+func TestAttachPollsOffer(t *testing.T) {
+	const answer = "agent-bus session join --conversation " + conversation + " --from-intent " + intentID + " --choice "
+	const accept, decline = answer + "accept_offer", answer + "decline_offer"
+	for _, outcome := range []string{"accepted", "declined", "cancelled", "context cancelled"} {
+		t.Run(outcome, func(t *testing.T) {
+			local, _, _ := startLocal(t)
+			ctx, cancel := context.WithCancel(t.Context())
+			menu := []object{{"command": choiceCommand}, {"command": nil}}
+			offer := []object{{"command": accept}, {"command": decline}}
+			policy := object{"digest": digest, "policy": object{"project": "example", "expiry": policyFixture(2, 4),
+				"role": object{"role": "worker", "instructions": instructionsText}}}
+			reply := func(code contract.Code, state string, scope any, choices []object, policy any) (cli.Reply, error) {
+				raw, err := json.Marshal(joinFixture(intentID, state, scope, choices, policy, nil))
+				return cli.Reply{Code: code, Data: raw}, err
+			}
+			polled := make(chan struct{})
+			polls := 0
+			s := supervisor{local: local, conversation: conversation, second: 5 * time.Millisecond,
+				peer: mcpPeer{out: make(chan outputLine)}, log: &diagnostic{out: io.Discard},
+				client: wakeTestClient{
+					join: func(ref string, scope *cli.JoinScope) (cli.Reply, error) {
+						if ref != conversation {
+							t.Error("join changed the conversation")
+						}
+						if scope == nil {
+							return reply(contract.CodeOK, "available", nil, menu, nil)
+						}
+						if outcome != "accepted" || scope.Project != "example" || scope.Role != "worker" {
+							t.Errorf("unexpected scoped join: %+v", scope)
+						}
+						return reply(contract.CodeOK, "awaiting_acknowledgement", scopeFixture, nil, policy)
+					},
+					call: func(ctx context.Context, req cli.Request) (cli.Reply, error) {
+						var body map[string]any
+						if req.Operation != "session.join" || req.Conversation != conversation ||
+							json.Unmarshal(req.Body, &body) != nil || body["from_intent"] != intentID || body["choice"] != nil {
+							t.Error("poll is not pinned to the waiting intent")
+						}
+						polls++
+						if polls <= 2 {
+							return reply(contract.CodeChoiceRequired, "offered", scopeFixture, offer, nil)
+						}
+						switch outcome {
+						case "accepted":
+							return reply(contract.CodeChoiceRequired, "awaiting_acknowledgement", scopeFixture, nil, nil)
+						case "declined":
+							if polls == 3 {
+								return reply(contract.CodeOK, "available", nil, menu, nil)
+							}
+						case "cancelled":
+							return reply(contract.CodeChoiceRequired, "cancelled", nil, nil, nil)
+						}
+						close(polled)
+						<-ctx.Done()
+						return cli.Reply{}, ctx.Err()
+					},
+				}}
+			done := make(chan struct{})
+			var code contract.Code
+			go func() {
+				defer close(done)
+				_, reply, _, _ := s.join(ctx, cli.Conversation{})
+				code = reply.Code
+			}()
+			t.Cleanup(func() {
+				cancel()
+				<-done
+			})
+			next := func() string {
+				t.Helper()
+				select {
+				case line := <-s.peer.out:
+					close(line.written)
+					return line.message.Params.(map[string]any)["content"].(string)
+				case <-time.After(time.Second):
+					t.Fatal("no attach notification")
+				}
+				return ""
+			}
+			if _, commands, _ := strings.Cut(next(), "\n"); commands != choiceCommand {
+				t.Fatal("waiting menu changed its command")
+			}
+			if _, commands, _ := strings.Cut(next(), "\n"); commands != accept+"\n"+decline {
+				t.Fatalf("offer changed its commands: %q", commands)
+			}
+			switch outcome {
+			case "accepted":
+				if !strings.Contains(next(), instructionsText) {
+					t.Fatal("accepting the offer did not show the policy")
+				}
+				cancel()
+			case "declined":
+				if _, commands, _ := strings.Cut(next(), "\n"); commands != choiceCommand {
+					t.Fatal("declining the offer did not restore the menu")
+				}
+				fallthrough
+			case "context cancelled":
+				awaitSignal(t, polled)
+				cancel()
+			}
+			select {
+			case <-done:
+				if code != "" {
+					t.Fatalf("attach exited with %s", code)
+				}
+			case <-time.After(time.Second):
+				t.Fatal("attach kept polling after cancellation")
+			}
+		})
+	}
+}
 
 func joinBus(t *testing.T) (*fakeBus, object) {
 	t.Helper()

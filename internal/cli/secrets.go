@@ -117,6 +117,10 @@ func (run *writeRun) prepareSecret(w writeCommand, cfg Config, body map[string]j
 		if slugShape.Pattern.MatchString(project) && slugShape.Pattern.MatchString(role) {
 			p.Scope = &JoinScope{Project: project, Role: role}
 		}
+	case "identity.renew":
+		// The attempt holds the conversation binding. Leaving it out of the
+		// pending entry keeps this secret separate from join candidates.
+		p.Kind = run.renewalKind()
 	case "governance.acknowledge":
 		if nonce, ok := w.Options["channel-nonce"]; ok {
 			if !retryKey.Pattern.MatchString(nonce) {
@@ -142,10 +146,10 @@ func (run *writeRun) prepareSecret(w writeCommand, cfg Config, body map[string]j
 			return false, err
 		}
 		st.Origin, st.Hat, st.TrustRootSHA256 = tuple.Origin, tuple.Hat, tuple.TrustRootSHA256
-		if p.Kind == "base" {
+		if a.Operation == "identity.register" {
 			run.store.Base = st.Base
 		}
-		if p.Kind == "session" {
+		if a.Operation == "session.join" {
 			for _, old := range st.Pending {
 				if old.Kind == p.Kind && old.ConversationRef != nil && *old.ConversationRef == *p.ConversationRef &&
 					sameScope(old.Scope, p.Scope) && sameString(old.ReplacesSession, p.ReplacesSession) {
@@ -169,6 +173,13 @@ func (run *writeRun) prepareSecret(w writeCommand, cfg Config, body map[string]j
 			if err := platform.WriteAtomic(l.predecessor(a.Ref), []byte(proof), 0600); err != nil {
 				return unsafeLocation("attempts")
 			}
+		}
+		if a.Operation == "identity.renew" {
+			proof := run.renewalPredecessor(run.store)
+			if err := platform.WriteAtomic(l.predecessor(a.Ref), []byte(proof), 0600); err != nil {
+				return unsafeLocation("attempts")
+			}
+			run.renewalBearer = p.Bearer
 		}
 		body["bearer_sha256"] = jsonValue(sha256Hex([]byte(p.Bearer)))
 		return run.recordIntent(body)
@@ -219,6 +230,8 @@ func (run *writeRun) promote(reply Reply) error {
 	hash := fieldString(body, "bearer_sha256")
 	matches := func(bearer string) bool { return sha256Hex([]byte(bearer)) == hash }
 	switch a.Operation {
+	case "identity.renew":
+		return run.promoteRenewal(matches)
 	case "identity.issue":
 		st, err := l.loadBearers()
 		if err != nil {
