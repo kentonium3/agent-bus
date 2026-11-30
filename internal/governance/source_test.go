@@ -116,3 +116,27 @@ func TestExportV2RoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func invalidExpiryExport(t *testing.T) policyExport {
+	t.Helper()
+	var policy policyExport
+	if err := json.Unmarshal(fixtureExport(t), &policy); err != nil {
+		t.Fatal(err)
+	}
+	policy.Version = 2
+	policy.Exceptions = []policyException{
+		{Name: "valid", Scope: "role:worker", Rule: exceptionRuleData{"send", "allow"}, ValidUntil: "2024-02-29T00:00:00.000Z"},
+		{Name: "invalid", Scope: "role:worker", Rule: exceptionRuleData{"send", "deny"}, ValidUntil: "2026-02-30T00:00:00.000Z"},
+	}
+	return policy
+}
+
+func TestCompileInvalidExceptionExpiry(t *testing.T) {
+	policy := invalidExpiryExport(t)
+	_, err := (SpecKittyExport{}).Compile(marshal(t, policy))
+	refusal, ok := err.(*contract.Refusal)
+	want := map[string]any{"pointer": "/export/exceptions/1/valid_until", "reason": "format"}
+	if !ok || refusal.Code != contract.CodeRequestInvalid || !reflect.DeepEqual(refusal.Data, want) {
+		t.Fatalf("expected %v, got %+v", want, err)
+	}
+}

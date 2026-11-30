@@ -94,7 +94,14 @@ func (f *fakeReadiness) Readiness(tx *storage.Tx, sessionID string, now time.Tim
 
 type fakeStanding func(tx *storage.Tx, sessionID string) (bool, error)
 
-func (f fakeStanding) Current(tx *storage.Tx, sessionID string) (bool, error) {
+func (f fakeStanding) EffectiveStanding(tx *storage.Tx, sessionID string) (bool, []string, error) {
+	current, err := f(tx, sessionID)
+	return current, []string{"work"}, err
+}
+
+type effectiveStandingFake func(*storage.Tx, string) (bool, []string, error)
+
+func (f effectiveStandingFake) EffectiveStanding(tx *storage.Tx, sessionID string) (bool, []string, error) {
 	return f(tx, sessionID)
 }
 

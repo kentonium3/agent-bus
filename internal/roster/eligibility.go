@@ -66,15 +66,15 @@ func (s *Service) evaluate(tx *storage.Tx, now time.Time, role core.RoleEntry, o
 	if view.CapacityAvailable == 0 {
 		reasons = append(reasons, "no_capacity")
 	}
-	if !slices.Contains(role.Grants, "work") ||
+	current, grants, err := s.deps.Standing.EffectiveStanding(tx, session.ID)
+	if err != nil {
+		return candidate{}, nil, err
+	}
+	if !slices.Contains(grants, "work") ||
 		opts.Machine != "" && opts.Machine != agent.Machine ||
 		opts.Provider != "" && opts.Provider != agent.Provider ||
 		opts.Capability != "" && !slices.Contains(agent.CapabilitiesDeclared, opts.Capability) {
 		reasons = append(reasons, "requirement_unmet")
-	}
-	current, err := s.deps.Standing.Current(tx, session.ID)
-	if err != nil {
-		return candidate{}, nil, err
 	}
 	if !current {
 		reasons = append(reasons, "acknowledgement_not_current")

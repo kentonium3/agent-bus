@@ -178,11 +178,12 @@ Every request passes these checks in order; the first failure answers.
      registrations are used up.
    - **3b. Bearer kind (OI-27).** A valid bearer of a kind the route does not
      accept is `forbidden` (403) with `data.capability` naming the kind needed:
-     `operator` (operator routes), `session` (session routes), `base`
-     (`session.join`, `governance.acknowledge`). A session bearer is of the
-     session kind whatever its session's state, so this check comes first.
-     On an operator route or on `governance.acknowledge`, a `gone`, `left` or
-     `retired` session's bearer is `forbidden` like any other session bearer.
+     `operator` (operator routes), `session` (session routes), or `base`
+     (base routes). A session bearer is of the session kind whatever its
+     session's state, so this check comes first.
+     `governance.acknowledge` accepts a base bearer for a join intent or a
+     live session bearer for its own scope. A session bearer on an
+     operator-only route is `forbidden` in every session state.
      `session.join` accepts a session bearer only as a `gone` session's proof
      of continuity ([Join flow](#join-flow)); the bearer of a live, `left`
      or `retired` session there is `forbidden`, with `data.capability` `base`.
@@ -190,7 +191,8 @@ Every request passes these checks in order; the first failure answers.
      is `forbidden`.
    - **3c. Session state, on session routes only.** A session route is one
      whose bearer kind in the Transport table includes `session` (`session
-     or operator` included). There, a session bearer of a `gone` session is
+     or operator` and live-session acknowledgement included). There, a
+     session bearer of a `gone` session is
      `session_expired` (401, `WWW-Authenticate: Bearer`, command
      `agent-bus session join`), and of a `left` or `retired` session is
      `not_member` (403).
@@ -449,26 +451,31 @@ name everywhere. Both export versions are accepted. Version 2 adds scoped
 exceptions and program directives. The unchanged v1 canonical form keeps its
 digest. Exceptions are stored only in the published policy. An exception
 names its scope (project, role or authenticated base), rule and `valid_until`.
-Effective grants and digest are computed at authorization time so expiry
-takes effect without a publish. A base-scoped exception applies only if its
-policy was published after the most recent restore, if any.
+Authorization and roster eligibility use effective grants after applying
+active allow and deny exceptions. The effective grants and digest change
+at expiry without a publish. A base-scoped allow becomes inert after a
+restore until republication. A base-scoped deny stays in force until expiry.
 A session is stale when its acknowledged digest differs from its own effective
 digest, which governs acknowledgement, notification and the authorization gate.
 
 **`governance.plan`** (operator; not keyed; no effect). After decoding: two
 role entries with the same `role` are `request_invalid`, pointer
-`/export/roles/<i>/role` of the second, reason `format`; the project must
-exist (`not_found`). Returns the project digest, each role's digest and
-`expected_revision`, the project's current revision (0 when none).
+`/export/roles/<i>/role` of the second, reason `format`. An invalid exception
+date is `request_invalid` at `/export/exceptions/<i>/valid_until`, reason
+`format`. The project must exist (`not_found`). Returns the project digest,
+each role's digest and `expected_revision`, the project's current revision
+(0 when none).
 
 **`governance.publish`** (operator). Checks, in order: the duplicate-role
-rule; project exists (`not_found`); the recompiled project digest equals
-`approved_digest`, else `approval_stale`; `expected_revision` equals the
+and exception-date rules from plan; project exists (`not_found`); the
+recompiled project digest equals `approved_digest`, else `approval_stale`;
+`expected_revision` equals the
 current revision, else `state_conflict`. Applies the next revision, updates
 the role records and current revision, marks affected acknowledgements
 `stale` and commits one `instruction_changed` system message for each
-affected live session, in the same transaction. The subject is `Instructions
-changed`. The body is `The instructions for <scope> changed (digest <digest>).
+affected live session, including members of removed roles, in the same
+transaction. The subject is `Instructions changed`. The body is
+`The instructions for <scope> changed (digest <digest>).
 Run "agent-bus governance inspect" to read them, then acknowledge with
 "agent-bus governance acknowledge".` Existing leases and deliveries are kept.
 
@@ -480,8 +487,9 @@ approve_intent`: the intent must exist in that project (`not_found`); if it is
 `awaiting_acknowledgement` the result is `unchanged` with the same approval;
 any other state is `state_conflict`. An approval stays `approved` until the mint
 that consumes it (OI-31). Workspace approval is bound to the named intent
-and records a separate `workspace_mapping` approval. A mapping matches only
-the authenticated base, project and client-supplied workspace reference.
+and records a separate `workspace_mapping` approval for the reference
+shown on that intent. A mapping matches only the authenticated base, project
+and client-supplied workspace reference.
 Machine labels are self-declared. Moving out of workspace choice proceeds
 to acknowledgement or to the separate per-intent approval, as the role
 requires.
@@ -508,16 +516,18 @@ session id. An absent acknowledgement reads `none`. `scope` carries the
 origin.
 
 **Session acknowledgements.** A session may acknowledge its own current
-digest, defaulting to `project` scope. Program standing is independently
-stored under `program:<id>`. A mismatched digest is `state_conflict`.
+digest without an intent, defaulting to `project` scope. Program standing
+is independently stored under `program:<id>`. A mismatched digest is
+`state_conflict`.
 An accepted session acknowledgement returns the scope, current digest,
 `current` standing and acknowledgement time.
 
 **Gated writes.** `message.send`, `message.reply`, `work.assign`, `work.begin`
-and `work.finish` require current acknowledgement and grants for the effective
-digest. The checks run inside the mutation transaction and again before
-releasing a saved receipt. A stale acknowledgement returns
-`acknowledgement_required` (HTTP 409, CLI exit 2) with this message and next step.
+and `work.finish` check the effective grant before acknowledgement standing,
+including before releasing a saved receipt. A missing grant returns
+`forbidden` with the grant named by `data.capability`. A held grant with
+stale standing returns `acknowledgement_required` (HTTP 409, CLI exit 2)
+with this message and next step.
 
 > The current instructions must be acknowledged before this write.
 >
@@ -608,8 +618,8 @@ left to the caller (WP17 D6-L-01).
 `session` is null except in case 4. The intent's `deadline` is now plus the
 join intent expiry (the project's, or the default when the scope is null).
 
-**`governance.acknowledge`** (base bearer of the intent's agent; another
-agent's or an unknown intent is `not_found`). The mint guards, in order:
+**`governance.acknowledge` with an intent** (base bearer of the intent's agent;
+another agent's or an unknown intent is `not_found`). The mint guards, in order:
 
 1. Intent state: `awaiting_approval` is `choice_required` with `data`
    `{"choices": <awaiting-approval choices>, "intent": <intent>}`; any state
@@ -638,7 +648,8 @@ rejoin without a project reuses the pending unscoped intent. A verified
 replacement join supersedes older pending intents for the same conversation
 according to the menu rules above. At mint and continuity rejoin the server
 rechecks the effective digest. On mismatch the intent keeps its approvals
-and returns to `awaiting_acknowledgement` with the current policy.
+and returns to `awaiting_acknowledgement`. The refusal directs the caller
+to read the replacement policy before acknowledging it.
 
 **Workspace choices.** A scoped join may include an opaque `workspace_ref`.
 A matching approved mapping lets the join proceed. When the authenticated
@@ -651,10 +662,18 @@ label is never the binding.
 
 When no reference is supplied, a scoped join continuing a pending unscoped
 intent from the same authenticated base reuses that intent's recorded reference.
+The CLI sends a `workspace_ref` on every join, including new pinned attach
+polls. The default is the unpadded base64url encoding of the SHA-256 of the
+clone root's real path. Resolve symlinks and use the nearest ancestor
+(including the current directory) containing `.git`, or the real current
+directory if none exists. A moved clone is a new workspace. Continuity
+rejoin resolves a supplied reference again, including at acknowledgement.
 
 If an approved mapping already exists for the base and project, an
-unmatched reference enters `choosing_workspace`. An omitted reference
-always enters `choosing_workspace`, including for an unmapped intent
+unmatched reference enters `choosing_workspace`. A different reference
+supersedes an intent already choosing for another reference and issues a
+new intent id. An omitted reference always enters `choosing_workspace`,
+including for an unmapped intent
 carried over from a format-1 store. Such an intent cannot mint a session.
 The choices are map this clone (operator approval), use the approved clone
 (agent), and cancel. Choice commands fit the 400-character bound. Workspace
@@ -663,15 +682,25 @@ mappings are cleared on restore, so the first join after a restore is first use 
 **`session.offer`** (keyed, operator or live lead of the target project).
 The caller selects a waiting intent using the opaque `selection` from the
 caller's own `project.roster` result. The intent becomes `offered` and the
-waiting agent's attach displays choice 1 accept and choice 2 decline with
-their commands. Acceptance continues the join. Declining returns the intent
-to `available`. A lead of another project or any non-lead session is
-`forbidden`.
+waiting agent's join displays choice 1 accept and choice 2 decline with
+their commands. The CLI uses the pending bearer for the specified
+conversation and intent when running either command. Acceptance continues
+the join and reuses the intent's recorded workspace reference when the
+request omits it. Declining returns the same intent to `available` and keeps
+the reference for resolution against the next offered project. A lead of
+another project or any non-lead session is `forbidden`.
 
 **`session.cancel`** (keyed, base bearer). The agent may cancel any own
 pending intent, including an offered one. The result is the intent in
 `cancelled` with no session minted or membership ended. An absent or
 unowned intent is `not_found`. A terminal intent is `state_conflict`.
+A join reusing the cancelled intent's pending bearer, or an acknowledgement
+of the cancelled intent, returns `state_conflict` with the cancelled
+`data.intent` and the command `agent-bus session join --conversation <C>`.
+The CLI drops the matching pending bearer and tells the agent to run the
+join again. The next join starts a fresh intent. If attach hits this
+conflict on its first join and drops the pending bearer, it starts a fresh
+join once.
 
 ## Sessions
 
@@ -1087,9 +1116,9 @@ any JSON, with or without `--json` (OI-47 retired, F12).
 | `agent-bus identity revoke` | `identity.revoke` | one of `--agent A`, `--registration-key K` |
 | `agent-bus governance plan` | `governance.plan` | `--export-file F` |
 | `agent-bus governance publish` | `governance.publish` | `--export-file F --digest D --expected-revision N` |
-| `agent-bus project configure` | `project.configure` | `--project P` and one of `--create`, `--approve-intent J` |
-| `agent-bus session join` | `session.join` | `--conversation C [--project P --role R [--from-intent J]] [--launch-id L]` |
-| `agent-bus governance acknowledge` | `governance.acknowledge` | `--conversation C --intent J --digest D [--channel-nonce N]` |
+| `agent-bus project configure` | `project.configure` | `--project P` and one of `--create`, `--approve-intent J`, `--approve-workspace J` |
+| `agent-bus session join` | `session.join` | `--conversation C [--project P --role R] [--from-intent J] [--choice accept_offer\|decline_offer] [--launch-id L] [--workspace-ref REF]` |
+| `agent-bus governance acknowledge` | `governance.acknowledge` | Join with `--conversation C --intent J --digest D [--channel-nonce N]`. Acknowledge as a session with `--conversation C --digest D [--scope SCOPE]`. |
 | `agent-bus session refresh` | `session.refresh` | `--conversation C [--presence idle\|working]` |
 | `agent-bus session leave` | `session.leave` | `--conversation C` |
 | `agent-bus session status` | `session.status` | `--project P [--conversation C] [--session S] [--include-departed]` |
@@ -1123,8 +1152,9 @@ keeps it in the attempt record (R-10).
 At most one option may read stdin: two `-` values are `usage_invalid`.
 
 **Which bearer.** A command with `--conversation C` uses the session bearer
-stored for C (a conversation has at most one live session), or, for
-`governance acknowledge`, the base bearer. **`session join`** uses the session
+stored for C (a conversation has at most one live session).
+`governance acknowledge --intent J` uses the base bearer.
+**`session join`** uses the session
 bearer stored for C when the store holds one (the gone session's own bearer is
 the conversation's proof of continuity, [Join flow](#join-flow)), else the
 base bearer. On `unauthenticated`, first apply the rotation recovery rule

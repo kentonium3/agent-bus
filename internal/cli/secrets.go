@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -122,6 +123,9 @@ func (run *writeRun) prepareSecret(w writeCommand, cfg Config, body map[string]j
 		// pending entry keeps this secret separate from join candidates.
 		p.Kind = run.renewalKind()
 	case "governance.acknowledge":
+		if body["intent"] == nil {
+			return false, nil
+		}
 		if nonce, ok := w.Options["channel-nonce"]; ok {
 			if !retryKey.Pattern.MatchString(nonce) {
 				return false, usage(run.cmd)
@@ -150,10 +154,18 @@ func (run *writeRun) prepareSecret(w writeCommand, cfg Config, body map[string]j
 			run.store.Base = st.Base
 		}
 		if a.Operation == "session.join" {
+			fromIntent := optionalString(fieldString(body, "from_intent"))
 			for _, old := range st.Pending {
-				if old.Kind == p.Kind && old.ConversationRef != nil && *old.ConversationRef == *p.ConversationRef &&
-					sameScope(old.Scope, p.Scope) && sameString(old.ReplacesSession, p.ReplacesSession) {
+				matchesJoin := sameScope(old.Scope, p.Scope)
+				if fromIntent != nil {
+					matchesJoin = sameString(old.Intent, fromIntent)
+				}
+				if old.Kind == p.Kind && sameString(old.ConversationRef, p.ConversationRef) &&
+					matchesJoin && sameString(old.ReplacesSession, p.ReplacesSession) {
 					p.Bearer, p.Intent = old.Bearer, old.Intent
+					if p.Scope == nil {
+						p.Scope = old.Scope
+					}
 					// An unresolved attempt still needs its own reference.
 					if _, err := os.Lstat(l.attemptFile(old.Attempt)); errors.Is(err, os.ErrNotExist) {
 						st.dropPending(old.Attempt)
@@ -195,6 +207,14 @@ func (run *writeRun) retainAcknowledgement() error {
 	a := run.attempt
 	var body map[string]json.RawMessage
 	_ = json.Unmarshal(a.Intent.Body, &body)
+	if run.bearer == "" {
+		if err := run.selectAcknowledgementBearer(body["intent"] != nil); err != nil {
+			return err
+		}
+	}
+	if body["intent"] == nil {
+		return nil
+	}
 	intent := fieldString(body, "intent")
 	return run.client.local.withBearersLocked(func(st *bearerStore) (bool, error) {
 		if st.pending(a.Ref) != nil {
@@ -220,6 +240,41 @@ var intentID = pattern(`^j-[0-9a-z]{26}$`)
 type membershipView struct {
 	Intent  core.IntentView
 	Session *core.SessionView
+}
+
+func (run *writeRun) dropCancelledJoin(reply Reply) error {
+	a := &run.attempt
+	if reply.Code != contract.CodeStateConflict || a.Scope.Conversation == nil ||
+		(a.Operation != "session.join" && (a.Operation != "governance.acknowledge" || a.Scope.Session != nil)) {
+		return nil
+	}
+	var result membershipView
+	if json.Unmarshal(reply.Data, &result) != nil || result.Intent.State != "cancelled" {
+		return nil
+	}
+	dropped := false
+	err := run.client.local.mutateBearers(func(st *bearerStore) (bool, error) {
+		p := st.pending(a.Ref)
+		if p == nil {
+			return false, nil
+		}
+		bearer := p.Bearer
+		sameCandidate := func(old pendingEntry) bool {
+			return old.Kind == "session" && old.Bearer == bearer && sameString(old.ConversationRef, a.Scope.Conversation)
+		}
+		dropped = slices.ContainsFunc(st.Pending, func(old pendingEntry) bool {
+			return sameCandidate(old) && sameString(old.Intent, &result.Intent.ID)
+		})
+		if dropped {
+			st.dropPending(a.Ref)
+			st.Pending = slices.DeleteFunc(st.Pending, sameCandidate)
+		}
+		return dropped, nil
+	})
+	if err == nil && dropped && run.stderr != nil {
+		_, _ = io.WriteString(run.stderr, "agent-bus: the join was cancelled. Run session join to start a new join.\n")
+	}
+	return err
 }
 
 func (run *writeRun) promote(reply Reply) error {
@@ -283,6 +338,9 @@ func (run *writeRun) promote(reply Reply) error {
 		}
 		return err
 	case "session.join", "governance.acknowledge":
+		if a.Operation == "governance.acknowledge" && body["intent"] == nil {
+			return nil
+		}
 		var result membershipView
 		if json.Unmarshal(reply.Data, &result) != nil || a.Scope.Conversation == nil ||
 			!intentID.Pattern.MatchString(result.Intent.ID) {

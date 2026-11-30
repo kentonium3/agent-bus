@@ -2,22 +2,85 @@ package cli
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 )
 
-func (c *Client) Join(ctx context.Context, conversation string, scope *JoinScope) (Reply, error) {
-	return c.Call(ctx, joinRequest(conversation, scope))
+func init() {
+	const operation = "governance.acknowledge"
+	// The HTTP schema includes live-session standing as well as join minting.
+	resultShapes[operation] = resultDefs.forms(readResultSchema("http", operation), false)
 }
 
-func joinRequest(conversation string, scope *JoinScope) Request {
-	body := map[string]any{"schema_version": 1, "conversation_ref": conversation}
+func (c *Client) Join(ctx context.Context, conversation string, scope *JoinScope) (Reply, error) {
+	return c.join(ctx, conversation, scope, ordinaryWrite)
+}
+
+func (c *Client) join(ctx context.Context, conversation string, scope *JoinScope, mode attachJoinMode) (Reply, error) {
+	req, err := joinRequest(conversation, scope, "")
+	if err != nil {
+		return Reply{}, err
+	}
+	return c.executeWriteMode(ctx, writeCommand{Request: req}, mode)
+}
+
+// AttachPollRequest builds a fresh join pinned to the waiting intent.
+func AttachPollRequest(conversation, intent string) (Request, error) {
+	return joinRequest(conversation, nil, intent)
+}
+
+func joinRequest(conversation string, scope *JoinScope, fromIntent string) (Request, error) {
+	ref, err := workspaceReference()
+	if err != nil {
+		return Request{}, err
+	}
+	body := map[string]any{"schema_version": 1, "conversation_ref": conversation, "workspace_ref": ref}
 	if scope != nil {
 		body["project"], body["role"] = scope.Project, scope.Role
 	}
-	return Request{Operation: "session.join", Conversation: conversation, Body: jsonValue(body)}
+	if fromIntent != "" {
+		body["from_intent"] = fromIntent
+	}
+	return Request{Operation: "session.join", Conversation: conversation, Body: jsonValue(body)}, nil
+}
+
+func workspaceReference() (string, error) {
+	cwd, err := os.Getwd()
+	if err != nil {
+		return "", err
+	}
+	cwd, err = filepath.EvalSymlinks(cwd)
+	if err != nil {
+		return "", err
+	}
+	root, err := findWorkspaceRoot(cwd, os.Stat)
+	if err != nil {
+		return "", err
+	}
+	hash := sha256.Sum256([]byte(root))
+	return base64.RawURLEncoding.EncodeToString(hash[:]), nil
+}
+
+func findWorkspaceRoot(cwd string, stat func(string) (os.FileInfo, error)) (string, error) {
+	for dir := cwd; ; dir = filepath.Dir(dir) {
+		marker, err := stat(filepath.Join(dir, ".git"))
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return "", err
+		}
+		if err == nil && (marker.IsDir() || marker.Mode().IsRegular()) {
+			return dir, nil
+		}
+		if dir == filepath.Dir(dir) {
+			return cwd, nil
+		}
+	}
 }
 
 type attachJoinMode uint8
@@ -30,7 +93,7 @@ const (
 
 // AttachJoin starts or resumes a join before a session has been minted.
 func (c *Client) AttachJoin(ctx context.Context, conversation string, scope *JoinScope) (Reply, error) {
-	return c.executeWriteMode(ctx, writeCommand{Request: joinRequest(conversation, scope)}, firstAttachJoin)
+	return c.join(ctx, conversation, scope, firstAttachJoin)
 }
 
 // AttachRecover replays a pending session rotation before attach reconnects.
@@ -51,7 +114,7 @@ func (c *Client) AttachRejoin(ctx context.Context, conversation string) (Reply, 
 	if reply, err := c.AttachRecover(ctx, conversation); err != nil || reply.Code != "" {
 		return reply, err
 	}
-	return c.executeWriteMode(ctx, writeCommand{Request: joinRequest(conversation, nil)}, continuityAttachJoin)
+	return c.join(ctx, conversation, nil, continuityAttachJoin)
 }
 
 func (c *Client) Acknowledge(

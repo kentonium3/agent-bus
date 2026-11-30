@@ -39,11 +39,11 @@ func (s *Service) EffectiveStanding(tx *storage.Tx, sessionID string) (current b
 	if err != nil || !ok {
 		return false, []string{}, err
 	}
-	state, digest, ack, err := s.Standing(tx, sessionID, projectScope)
+	_, digest, ack, err := s.Standing(tx, sessionID, projectScope)
 	if err != nil {
 		return false, []string{}, err
 	}
-	return ack && state == "current" && digest == policy.Digest, append([]string{}, policy.Role.Grants...), nil
+	return ack && digest == policy.Digest, append([]string{}, policy.Role.Grants...), nil
 }
 
 func (s *Service) sessionPolicy(tx *storage.Tx, sessionID string) (core.PolicyView, bool, error) {
@@ -69,9 +69,19 @@ func (s *Service) ProjectStanding(tx *storage.Tx, project string) ([]ProjectStan
 	})
 	standing := make([]ProjectStanding, 0, len(sessions))
 	for _, session := range sessions {
-		state, _, _, err := s.Standing(tx, session.ID, projectScope)
+		state, digest, ack, err := s.Standing(tx, session.ID, projectScope)
 		if err != nil {
 			return nil, err
+		}
+		if ack {
+			policy, found, err := s.sessionPolicy(tx, session.ID)
+			if err != nil {
+				return nil, err
+			}
+			state = "stale"
+			if found && digest == policy.Digest {
+				state = "current"
+			}
 		}
 		standing = append(standing, ProjectStanding{Session: session.ID, Standing: state})
 	}

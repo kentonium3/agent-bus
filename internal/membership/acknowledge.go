@@ -74,6 +74,9 @@ func (s *Service) acknowledge(c *op.Call) (contract.Result, error) {
 	if err != nil {
 		return contract.Result{}, err
 	}
+	if r.State == "cancelled" {
+		return contract.Result{}, cancelledJoin(r)
+	}
 	if r.State == intentApproval {
 		return contract.Result{}, choiceRequired(r, r.Choices)
 	}
@@ -84,6 +87,14 @@ func (s *Service) acknowledge(c *op.Call) (contract.Result, error) {
 	if err != nil {
 		return contract.Result{}, err
 	}
+	if r.Session == nil && (r.Workspace == nil || r.Workspace.MappingID == nil) {
+		r.State, r.PresentedDigest = intentWorkspace, nil
+		r.Choices = workspaceChoices(r)
+		if err := s.saveIntent(c.Tx, &r); err != nil {
+			return contract.Result{}, err
+		}
+		return contract.Result{}, choiceRequired(r, r.Choices).Committing()
+	}
 	if policy.Digest != *r.PresentedDigest {
 		if err := r.present(policy); err != nil {
 			return contract.Result{}, err
@@ -92,7 +103,7 @@ func (s *Service) acknowledge(c *op.Call) (contract.Result, error) {
 			return contract.Result{}, err
 		}
 		// The refusal schema carries choices only. A join read returns the replacement policy.
-		return contract.Result{}, choiceRequired(r, r.Choices).Committing()
+		return contract.Result{}, choiceRequired(r, []intentChoice{readPolicyChoice(r)}).Committing()
 	}
 	if r.Session != nil {
 		return s.acknowledgeContinuity(c, r, body.Digest)
@@ -107,11 +118,6 @@ func (s *Service) acknowledge(c *op.Call) (contract.Result, error) {
 		if !ok || approval.State != "approved" || approval.BoundTo != r.ID || r.Approval == nil || *r.Approval != approval.ID {
 			return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
 		}
-	}
-	// Upgraded intents without a workspace have no mapping. An approved,
-	// separate per-intent mint approval remains valid for its own intent.
-	if (r.Workspace == nil || r.Workspace.MappingID == nil) && approval.ID == "" {
-		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
 	}
 	if err := s.checkJoinHash(c.Tx, r.BearerSHA256); err != nil {
 		return contract.Result{}, err
@@ -139,7 +145,10 @@ func (s *Service) resetToMenu(tx *storage.Tx, r *intentRecord) error {
 		return err
 	}
 	r.State, r.Scope, r.PresentedDigest, r.Choices = intentAvailable, nil, nil, choices
-	r.Offer, r.Workspace = nil, nil
+	r.Offer = nil
+	if r.Workspace != nil {
+		r.Workspace.MappingID = nil
+	}
 	return s.saveIntent(tx, r)
 }
 
@@ -238,6 +247,14 @@ func (s *Service) acknowledgeContinuity(c *op.Call, intent intentRecord, digest 
 	}
 	if !deadline.After(c.Now) {
 		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
+	}
+	if intent.Workspace != nil && intent.Workspace.Reference != "" {
+		if intent.Principal.Base != c.Principal.CredentialID {
+			return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
+		}
+		if _, err := s.resolveContinuityWorkspace(c.Tx, intent, intent.Workspace.Reference); err != nil {
+			return contract.Result{}, err
+		}
 	}
 	ack, err := s.putAcknowledgement(c.Tx, session.ID, projectScope, digest, c.Now)
 	return contract.Result{Code: contract.CodeOK, Data: ack}, err

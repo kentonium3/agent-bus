@@ -117,15 +117,11 @@ func (s *Service) Renew(tx *storage.Tx, sessionID string, now time.Time) (core.S
 }
 
 func (s *Service) Grants(tx *storage.Tx, sessionID string) ([]string, error) {
-	r, ok, err := s.loadSession(tx, sessionID)
+	policy, ok, err := s.sessionPolicy(tx, sessionID)
 	if err != nil || !ok {
 		return []string{}, err
 	}
-	role, ok, err := s.deps.Policies.Role(tx, r.Project, r.Role)
-	if err != nil || !ok {
-		return []string{}, err
-	}
-	return role.Grants, nil
+	return append([]string{}, policy.Role.Grants...), nil
 }
 
 var (

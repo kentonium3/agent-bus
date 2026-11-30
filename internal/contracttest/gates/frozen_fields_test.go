@@ -60,6 +60,7 @@ var retiredFrozenIDs = []string{"gov-publish-key-reuse", "gov-publish-second", "
 
 const migrateCurrentLabel = "frozen vector cl-migrate-current"
 const rosterAvailableLabel = "frozen vector roster-available"
+const cliJoinMenuLabel = "frozen vector cli-join-menu-verbatim"
 
 func TestFrozenFields(t *testing.T) {
 	checkRealTree(t, checkFrozenFields)
@@ -129,7 +130,42 @@ func TestFrozenRosterAvailableRejectsOtherChanges(t *testing.T) {
 }
 
 func checkFrozenFields(root string) []string {
-	return compareFrozenPackages(filepath.Join(root, "internal", "contracttest", "gates", "testdata", "pre-slice-2"), filepath.Join(root, sliceOne), false)
+	current := filepath.Join(root, sliceOne)
+	failures := compareFrozenPackages(filepath.Join(root, "internal", "contracttest", "gates", "testdata", "pre-slice-2"), current, false)
+	return append(failures, checkFrozenAcknowledgeEnums(current)...)
+}
+
+func checkFrozenAcknowledgeEnums(dir string) []string {
+	// D24 adds exactly these two codes to /allOf/1/properties/code/enum in
+	// each acknowledgement response. Pin the preceding codes as well.
+	common := strings.Fields("ok choice_required state_conflict not_found request_invalid request_too_large " +
+		"version_unsupported method_not_allowed unauthenticated session_expired not_member internal_error retry_key_reused forbidden")
+	cliOnly := strings.Fields("usage_invalid confirmation_required interrupted credential_missing insecure_endpoint " +
+		"root_not_found unsafe_location outcome_unknown bus_unreachable response_invalid redirect_refused " +
+		"response_too_large could_not_check prerequisite_missing")
+	pkg, _ := load.Load(dir)
+	var failures []string
+	for _, surface := range []string{"op", "cli"} {
+		id := "urn:agent-bus:contract:" + surface + ".governance.acknowledge.response:1"
+		schema := pkg.Schemas[id]
+		want := slices.Clone(common)
+		if surface == "cli" {
+			want = append(want, cliOnly...)
+		}
+		want = append(want, "busy")
+		if schema != nil {
+			allOf := frozenArray(frozenObject(schema.Doc)["allOf"])
+			if len(allOf) > 1 {
+				properties := frozenObject(frozenObject(allOf[1])["properties"])
+				enum := frozenArray(frozenObject(properties["code"])["enum"])
+				if slices.EqualFunc(enum, want, func(value any, code string) bool { return value == code }) {
+					continue
+				}
+			}
+		}
+		failures = append(failures, id+" /allOf/1/properties/code/enum: changed from the D24 enumeration")
+	}
+	return failures
 }
 
 // Use the raw JSON loaded by Load so unmodeled members, nulls and array order
@@ -167,6 +203,7 @@ func compareFrozenPackages(before, after string, afterIsSnapshot bool) []string 
 	var failures []string
 	oldVectors, oldFixtures := frozenDocuments(before, true, &failures)
 	newVectors, newFixtures := frozenDocuments(after, afterIsSnapshot, &failures)
+	checkFreshCLIJoinSetup(oldVectors["attach-wake-hint"], newVectors["cli-join-menu-verbatim"], &failures)
 	for id, old := range oldVectors {
 		label := "frozen vector " + id
 		current := newVectors[id]
@@ -196,6 +233,21 @@ func compareFrozenPackages(before, after string, afterIsSnapshot bool) []string 
 	return failures
 }
 
+// D25 runs the original CLI menu assertions with a freshly registered base.
+func checkFreshCLIJoinSetup(attach, current map[string]any, failures *[]string) {
+	steps := frozenArray(current["steps"])
+	attachSteps := frozenArray(attach["steps"])
+	if len(steps) != 4 || len(attachSteps) < 1 {
+		return
+	}
+	diffFrozenJSON(cliJoinMenuLabel+" setup step 0", "", attachSteps[0], steps[0], failures)
+	want := map[string]any{"harness": map[string]any{"action": "write_cli_state", "args": map[string]any{
+		"actor": "worker3", "conversation": nil, "include": []any{"base"},
+	}}}
+	diffFrozenJSON(cliJoinMenuLabel+" setup step 1", "", want, steps[1], failures)
+	current["steps"] = steps[2:]
+}
+
 func compareFrozenDocument(label string, old, current map[string]any, readiness, warning, workspace bool, failures *[]string) {
 	oldSteps := frozenArray(old["steps"])
 	currentSteps := frozenArray(current["steps"])
@@ -206,6 +258,12 @@ func compareFrozenDocument(label string, old, current map[string]any, readiness,
 	for index, value := range oldSteps {
 		step := frozenObject(value)
 		updated := frozenObject(currentSteps[index])
+		if label == cliJoinMenuLabel {
+			cli := frozenObject(step["cli"])
+			if cli["actor"] == "worker" {
+				cli["actor"] = "worker3"
+			}
+		}
 		if readiness {
 			removeOwnReadiness(step, updated)
 		}

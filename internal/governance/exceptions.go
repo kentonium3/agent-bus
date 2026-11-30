@@ -33,7 +33,7 @@ func effective(policy policyExport, role core.RoleEntry, base string, now time.T
 	var live []policyException
 	role.Grants = slices.Clone(role.Grants)
 	for _, exception := range policy.Exceptions {
-		appliesToBase := exception.Scope == "base:"+base && policyGeneration > restoreGeneration
+		appliesToBase := exception.Scope == "base:"+base && (exception.Rule.Effect != "allow" || policyGeneration > restoreGeneration)
 		if exception.Scope != "project" && exception.Scope != "role:"+role.Role && !appliesToBase {
 			continue
 		}

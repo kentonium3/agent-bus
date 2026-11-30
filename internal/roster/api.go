@@ -27,9 +27,9 @@ type Readiness interface {
 	Readiness(tx *storage.Tx, sessionID string, now time.Time) (core.ReadinessView, error)
 }
 
-// Standing reads whether a session's acknowledgement is current now.
+// Standing reads a session's current acknowledgement standing and effective grants.
 type Standing interface {
-	Current(tx *storage.Tx, sessionID string) (bool, error)
+	EffectiveStanding(tx *storage.Tx, sessionID string) (current bool, grants []string, err error)
 }
 
 // Selections reads waiting agents and the opaque handles membership resolves in session.offer.

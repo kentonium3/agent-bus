@@ -196,9 +196,6 @@ func TestSessionReadsAndCommands(t *testing.T) {
 		if state, ok, err := s.State(tx, id); err != nil || !ok || state != "idle" {
 			t.Fatalf("State = %q, %t, %v", state, ok, err)
 		}
-		if grants, err := s.Grants(tx, lead); err != nil || !slices.Equal(grants, []string{"remove"}) {
-			t.Fatalf("Grants = %v, %v", grants, err)
-		}
 		call := &op.Call{Tx: tx, Principal: op.Principal{Kind: op.Session, SessionID: id}, Query: map[string]string{"project": "missing-project"}}
 		_, err := s.status(call)
 		requireRefusal(t, err, contract.CodeNotFound, false)

@@ -446,7 +446,7 @@ func TestUseApprovedClone(t *testing.T) {
 	refuseMembership(t, store, p, s.join, body, contract.CodeStateConflict, "", false)
 	body["role"] = "worker"
 	got, _ := mustJoin(t, s, store, p, 2, body)
-	if got.Intent.State != intentAck || got.Intent.ID != waiting.Intent.ID || got.Policy == nil {
+	if got.Intent.State != intentAck || got.Intent.ID == waiting.Intent.ID || got.Policy == nil {
 		t.Fatalf("approved clone = %#v", got)
 	}
 }

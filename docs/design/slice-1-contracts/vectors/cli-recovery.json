@@ -375,9 +375,7 @@
               "example-project",
               "--role",
               "worker",
-              "--json",
-              "--workspace-ref",
-              "example-workspace-worker3"
+              "--json"
             ]
           },
           "expect": {

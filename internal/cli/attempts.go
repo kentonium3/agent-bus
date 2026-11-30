@@ -275,6 +275,9 @@ func (c *Client) writeTarget(
 		run.store.Origin, run.store.Hat, run.store.TrustRootSHA256 = cfg.Origin, cfg.Hat, sha256Hex(certs)
 	} else if cmd.bearer != registrationBearer {
 		switch cmd.bearer {
+		case acknowledgeBearer:
+			// Replay needs the session for its scope check before selecting a bearer.
+			run.session, _ = run.store.sessionFor(conversation)
 		case baseBearer:
 			if run.store.Base != nil {
 				run.bearer = run.store.Base.Bearer
@@ -301,13 +304,28 @@ func (c *Client) writeTarget(
 				run.bearer = run.store.Base.Bearer
 			}
 		}
-		if run.bearer == "" {
+		if run.bearer == "" && cmd.bearer != acknowledgeBearer {
 			return run, cfg, contract.Refuse(contract.CodeCredentialMissing)
 		}
 	}
 	bound := run.store.tuple()
 	run.dst, err = connectTarget(cfg, endpoint, &bound)
 	return run, cfg, err
+}
+
+func (run *writeRun) selectAcknowledgementBearer(join bool) error {
+	if join {
+		run.session = sessionEntry{}
+		if run.store.Base != nil {
+			run.bearer = run.store.Base.Bearer
+		}
+	} else {
+		run.bearer = run.session.Bearer
+	}
+	if run.bearer == "" {
+		return contract.Refuse(contract.CodeCredentialMissing)
+	}
+	return nil
 }
 
 func (c *Client) executeWrite(ctx context.Context, w writeCommand) (Reply, error) {
@@ -345,6 +363,11 @@ func (c *Client) executeWriteMode(ctx context.Context, w writeCommand, mode atta
 	var body map[string]json.RawMessage
 	if json.Unmarshal(req.Body, &body) != nil || body == nil {
 		return Reply{}, contract.Refuse(contract.CodeRequestInvalid)
+	}
+	if cmd.bearer == acknowledgeBearer {
+		if err := run.selectAcknowledgementBearer(body["intent"] != nil); err != nil {
+			return Reply{}, err
+		}
 	}
 	if run.continuity {
 		body["project"], body["role"] = jsonValue(run.session.Project), jsonValue(run.session.Role)
@@ -455,6 +478,9 @@ func (run *writeRun) finish(reply Reply, sent, replay bool) (Reply, error) {
 			reply = localReply(a.Operation, contract.Refuse(contract.CodeOutcomeUnknown))
 		}
 	}
+	if err := run.dropCancelledJoin(reply); err != nil {
+		return Reply{}, err
+	}
 	if replay && reply.Status != "ok" || sent && reply.Status == "uncertain" {
 		state := "unknown"
 		if replay {
@@ -466,7 +492,7 @@ func (run *writeRun) finish(reply Reply, sent, replay bool) (Reply, error) {
 	}
 	if err := run.client.local.settle(
 		a.Ref,
-		reply.Status != "ok" || run.recoveredJoin || a.Operation == "governance.acknowledge",
+		reply.Status != "ok" || run.recoveredJoin || a.Operation == "governance.acknowledge" && a.Scope.Session == nil,
 		run.recoveredJoin,
 	); err != nil && reply.Status == "ok" {
 		return withAttempt(localReply(a.Operation, contract.Refuse(contract.CodeOutcomeUnknown)), run.cmd, a.Ref, false), nil
