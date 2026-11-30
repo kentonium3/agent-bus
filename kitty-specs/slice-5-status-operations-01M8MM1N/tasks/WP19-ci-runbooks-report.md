@@ -29,13 +29,16 @@ requirement_refs:
 - SC-006
 planning_base_branch: feat/slice-5-status-operations
 merge_target_branch: feat/slice-5-status-operations
-branch_strategy: Planning artifacts for this mission were generated on feat/slice-5-status-operations. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes
-  must merge back into feat/slice-5-status-operations unless the human explicitly redirects the landing branch.
+branch_strategy: Planning artifacts for this mission were generated on feat/slice-5-status-operations. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/slice-5-status-operations unless the human explicitly redirects the landing branch.
+base_branch: kitty/mission-slice-5-status-operations-01M8MM1N
+base_commit: b9ad0dc5862f40fff54ffd701acbad114eabfa58
+created_at: '2026-11-30T04:08:37.155704+00:00'
 subtasks:
 - T083
 - T084
 - T085
 - T086
+agent: codex
 history: []
 agent_profile: implementer-ivan
 authoritative_surface: scripts/
@@ -50,7 +53,6 @@ owned_files:
 role: implementer
 tags: []
 tracker_refs: []
-agent: codex
 ---
 
 # WP19: CI on three OSes, live-check runbook, vector report
