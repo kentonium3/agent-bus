@@ -155,3 +155,23 @@ func (f *fakeNotifications) LastNotified(tx *storage.Tx, sessionID string) (*tim
 	}
 	return f.Notifications.LastNotified(tx, sessionID)
 }
+
+type fakeWorkspaces map[[3]string]string
+
+func (f fakeWorkspaces) MappedWorkspace(_ *storage.Tx, base, project, reference string) (string, bool, error) {
+	id, ok := f[[3]string{base, project, reference}]
+	return id, ok, nil
+}
+
+type fakeReadiness func(*storage.Tx, string, time.Time) (core.ReadinessView, error)
+
+func (f fakeReadiness) Readiness(tx *storage.Tx, id string, at time.Time) (core.ReadinessView, error) {
+	return f(tx, id, at)
+}
+
+type fakePrograms map[string]ProgramView
+
+func (f fakePrograms) Program(_ *storage.Tx, id string) (ProgramView, bool, error) {
+	p, ok := f[id]
+	return p, ok, nil
+}

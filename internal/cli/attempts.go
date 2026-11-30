@@ -222,6 +222,7 @@ type writeRun struct {
 	continuity    bool
 	bound         bool
 	recoveredJoin bool
+	renewalBearer string
 }
 
 func (c *Client) writeTarget(
@@ -280,6 +281,17 @@ func (c *Client) writeTarget(
 			}
 		case operatorBearer:
 			if run.store.Operator != nil {
+				run.bearer = run.store.Operator.Bearer
+			}
+		case baseOrSessionBearer:
+			switch {
+			case conversation != "":
+				run.session, _ = run.store.sessionFor(conversation)
+				run.bearer = run.session.Bearer
+			case run.store.Base != nil:
+				run.bearer = run.store.Base.Bearer
+			case run.store.Operator != nil:
+				// Let the server report forbidden for an operator-only caller.
 				run.bearer = run.store.Operator.Bearer
 			}
 		default:
@@ -422,7 +434,9 @@ func (run *writeRun) transmit(ctx context.Context, bearer string) (Reply, bool) 
 		bearer: bearer, retryKey: a.Key, sent: func() error { return run.client.record(a, "sent") }}, writeDial)
 	if raw.outcome == completeReply {
 		if reply, err := acceptReply(run.cmd, raw); err == nil {
-			return reply, true
+			if a.Operation != "identity.renew" || !run.renewalReplyExposesSecret(reply) {
+				return reply, true
+			}
 		}
 	}
 	if raw.written != 0 {
@@ -433,6 +447,9 @@ func (run *writeRun) transmit(ctx context.Context, bearer string) (Reply, bool) 
 
 func (run *writeRun) finish(reply Reply, sent, replay bool) (Reply, error) {
 	a := &run.attempt
+	if a.Operation == "identity.renew" {
+		reply = run.verifiedRotation(reply)
+	}
 	if reply.Status == "ok" && !run.recoveredJoin {
 		if err := run.promote(reply); err != nil {
 			reply = localReply(a.Operation, contract.Refuse(contract.CodeOutcomeUnknown))

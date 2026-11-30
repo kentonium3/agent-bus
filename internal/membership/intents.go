@@ -13,6 +13,7 @@ import (
 
 const (
 	intentAvailable = "available"
+	intentWorkspace = "choosing_workspace"
 	intentApproval  = "awaiting_approval"
 	intentAck       = "awaiting_acknowledgement"
 	intentJoined    = "joined"
@@ -39,7 +40,7 @@ func (r intentRecord) view() core.IntentView {
 }
 
 func (r intentRecord) pending() bool {
-	return r.State == intentAvailable || r.State == intentApproval || r.State == intentAck
+	return r.State == intentAvailable || r.State == intentOffered || r.State == intentWorkspace || r.State == intentApproval || r.State == intentAck
 }
 
 func (r intentRecord) inConversation(agent, conversation string) bool {
@@ -216,4 +217,48 @@ func (r *intentRecord) present(policy core.PolicyView) error {
 	r.State, r.PresentedDigest = intentAck, &digest
 	r.Choices = acknowledgementChoices(*r)
 	return nil
+}
+
+// WorkspaceIntent gives governance the authenticated mapping key for a workspace choice.
+func (s *Service) WorkspaceIntent(tx *storage.Tx, project, intentID string) (base, reference string, ok bool, err error) {
+	r, ok, err := s.loadIntent(tx, intentID)
+	if err != nil || !ok || !r.inProject(project) {
+		return "", "", false, err
+	}
+	if r.State != intentWorkspace || r.Workspace == nil {
+		return "", "", false, contract.Refuse(contract.CodeStateConflict)
+	}
+	return r.Principal.Base, r.Workspace.Reference, true, nil
+}
+
+func (s *Service) ApproveWorkspace(tx *storage.Tx, intentID, mappingID string, _ time.Time) (core.IntentView, error) {
+	r, ok, err := s.loadIntent(tx, intentID)
+	if err != nil {
+		return core.IntentView{}, err
+	}
+	if !ok {
+		return core.IntentView{}, contract.Refuse(contract.CodeNotFound)
+	}
+	if r.State != intentWorkspace || r.Workspace == nil || mappingID == "" {
+		return core.IntentView{}, contract.Refuse(contract.CodeStateConflict)
+	}
+	role, ok, err := s.deps.Policies.Role(tx, r.Scope.Project, r.Scope.Role)
+	if err != nil {
+		return core.IntentView{}, err
+	}
+	if !ok {
+		return core.IntentView{}, contract.Refuse(contract.CodeStateConflict)
+	}
+	policy, _, err := s.deps.Policies.Current(tx, r.Scope.Project)
+	if err != nil {
+		return core.IntentView{}, err
+	}
+	r.Workspace.MappingID = &mappingID
+	if err := r.afterWorkspace(role, policy); err != nil {
+		return core.IntentView{}, err
+	}
+	if err := s.saveIntent(tx, &r); err != nil {
+		return core.IntentView{}, err
+	}
+	return r.view(), nil
 }

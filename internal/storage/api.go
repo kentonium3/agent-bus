@@ -75,8 +75,7 @@ type Tx struct {
 	onCommitting    []func(*Tx) error
 	onCommitted     []func()
 
-	preserveLastChange bool
-	migration          bool
+	migration bool
 }
 
 // Reservation describes a stored retry receipt. Reserve sets State to

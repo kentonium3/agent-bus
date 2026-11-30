@@ -54,6 +54,7 @@ func newMessagingTest(t *testing.T) *messagingTest {
 		roles: map[string][]string{"worker": {otherID, workerID}, "vacant": {leadID}},
 	}
 	f.service = New(f.store.Owner("messaging"), nil, Deps{
+		Standing: &fakeStanding{},
 		Members: &fakeMembers{
 			SessionFunc: func(_ *storage.Tx, id string) (core.SessionView, bool, error) {
 				session, ok := f.sessions[id]
@@ -205,7 +206,7 @@ func TestPublishAndReopen(t *testing.T) {
 			store.Close()
 		}
 	})
-	service := New(store.Owner("messaging"), nil, Deps{})
+	service := New(store.Owner("messaging"), nil, Deps{Standing: &fakeStanding{}})
 	workRef := "例 📨 {\"status\":\"opaque\"}\n\t e\u0301"
 	m := core.NewMessage{Project: exampleProject, Kind: "request", Body: "Example request.",
 		Sender: core.MessageSender{Kind: "session", Agent: exampleID('a', 1), Session: leadID, Role: "lead"},
@@ -226,7 +227,7 @@ func TestPublishAndReopen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	service = New(store.Owner("messaging"), nil, Deps{})
+	service = New(store.Owner("messaging"), nil, Deps{Standing: &fakeStanding{}})
 	if err := store.Update(func(tx *storage.Tx) error {
 		stamp(tx)
 		loaded, ok, err := service.loadMessageByID(tx, first.ID)

@@ -14,7 +14,9 @@ import (
 )
 
 func TestShapeConformance(t *testing.T) {
-	for name, shape := range map[string]*contract.Shape{"issue": issueShape, "register": registerShape, "revoke": revokeShape} {
+	for name, shape := range map[string]*contract.Shape{
+		"issue": issueShape, "register": registerShape, "revoke": revokeShape, "renew": renewShape, "list": listShape,
+	} {
 		t.Run(name, func(t *testing.T) {
 			shapetest.AssertMatches(t, shape, "urn:agent-bus:contract:op.identity."+name+".request:1")
 		})

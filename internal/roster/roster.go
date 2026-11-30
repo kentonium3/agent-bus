@@ -54,6 +54,12 @@ type exclusion struct {
 	Reasons []string `json:"reasons"`
 }
 
+type waitingEntry struct {
+	Agent        core.AgentView `json:"agent"`
+	WaitingSince string         `json:"waiting_since"`
+	Selection    string         `json:"selection"`
+}
+
 func (s *Service) roster(c *op.Call) (contract.Result, error) {
 	// Session GETs renew during authorization. The resulting projection
 	// identifies the caller's project in the same transaction as this read.
@@ -100,15 +106,24 @@ func (s *Service) roster(c *op.Call) (contract.Result, error) {
 	}
 	slices.SortFunc(eligible, compareCandidates)
 	slices.SortFunc(excluded, func(a, b exclusion) int { return cmp.Compare(a.Session, b.Session) })
-	waiting, err := s.deps.Sessions.Available(c.Tx, project)
+	if s.deps.Selections == nil {
+		return contract.Result{}, errors.New("selections not wired")
+	}
+	waiting, err := s.deps.Selections.Waiting(c.Tx, project)
 	if err != nil {
 		return contract.Result{}, err
+	}
+	available := make([]waitingEntry, 0, len(waiting))
+	for _, entry := range waiting {
+		available = append(available, waitingEntry{
+			Agent: entry.Agent, WaitingSince: entry.WaitingSince, Selection: entry.Handle,
+		})
 	}
 	result := contract.Result{
 		Code: contract.CodeOK, Scope: &contract.Scope{Project: project},
 		Data: map[string]any{
 			"role": roleName, "revision": c.Tx.Generation(), "observed_at": contract.FormatTime(c.Now),
-			"eligible": eligible, "excluded": excluded, "available": append([]core.AgentWaiting{}, waiting...),
+			"eligible": eligible, "excluded": excluded, "available": available,
 		},
 	}
 	if len(eligible) == 0 {

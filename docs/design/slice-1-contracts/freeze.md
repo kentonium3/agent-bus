@@ -222,6 +222,7 @@ The package now has 216 vectors, with 212 in CI.
 | D16 | Add `busy` to the 26 existing authenticated responses without it at `8df45d9f`: `governance.acknowledge`, `governance.plan`, `governance.publish`, `identity.issue`, `identity.register`, `identity.revoke`, `message.ack`, `message.delivery`, `message.plan`, `message.read`, `message.reconcile`, `message.reply`, `message.send`, `observation.report`, `project.configure`, `project.roster`, `session.join`, `session.leave`, `session.refresh`, `session.remove`, `session.status`, `work.assign`, `work.begin`, `work.cancel`, `work.finish`, `work.read`. Set `Retry-After` equal to `retry_after_seconds`. | HTTP response schemas and Transport | Lockout answers on every authenticated route and the enums are closed. |
 | D17 | Add a waiting-agent selection handle consumed by `session.offer`, and the typed roster exclusion `acknowledgement_not_current`. | Common schema, offer and roster | The lead must be able to name the intent from its own read. |
 | D18 | Document `load_store_fixture` and use it to load the format-1 store written by the `860db905` build. Record the generation recipe, SHA-256 and record IDs alongside the database. | README, `vectors/fixtures/store-slice1.README` and `vectors/store-migrate.json` | The managed runner needs the checksum-verified action to load a binary store. |
+| D19 | design recalibration: cli 4,000, api 1,650 (Kent, 2026-11-30), re-measured at integration and each later slice. | `internal/buildgate/gates_test.go` | Component size budgets. |
 
 R1-1 covers the atomic test and count pins. R1-2 covers the exact warning
 substitution, R1-6 the unchanged v1 digest, R1-7 the peer lockout and R1-9 the
@@ -257,3 +258,10 @@ and 259 vectors (255 in CI) across 27 suites. Of the 216 baseline vectors,
 165 are unchanged, 48 retain their IDs with recorded changes, and three are
 retired and replaced. The package adds 43 vectors beyond those replacements.
 The four existing rehearsal vectors remain outside CI.
+
+- Add `embed.go` beside the unchanged schemas and catalogue (option d) because
+  `go:embed` cannot reach `docs/` from `internal/`.
+- Delete `internal/contract/catalogue.json` and read the canonical catalogue
+  from the shared embed package.
+- Allow CLI and contract imports of `docs/design/slice-1-contracts`, count it
+  in the contract budget, and assert that the package imports only `embed`.

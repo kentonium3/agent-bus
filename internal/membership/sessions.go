@@ -147,16 +147,18 @@ func (s *Service) sessionOps() []op.Op {
 				return op.Policy{Header: op.HeaderRequired, Key: op.KeyFromHeader, Renew: op.RenewIfStillLive}
 			}, Handle: s.leave},
 		{Name: "session.status", Method: "GET", Bearers: op.Session | op.Operator, Owner: "membership", OK: 200, Shape: statusShape,
-			Policy: func(_ json.RawMessage, p op.Principal) op.Policy {
-				policy := op.Policy{Header: op.HeaderForbidden, Key: op.KeyNone, Renew: op.RenewNever}
-				if p.Kind == op.Session {
-					policy.Renew = op.RenewOnSuccess
-				}
-				return policy
-			}, Handle: s.status},
+			Policy: sessionReadPolicy, Handle: s.status},
 		{Name: "session.remove", Method: "POST", Bearers: op.Session | op.Operator, Owner: "membership", OK: 200,
 			Grant: "remove", Shape: removeShape, Policy: removalPolicy, Handle: s.remove},
 	}
+}
+
+func sessionReadPolicy(_ json.RawMessage, p op.Principal) op.Policy {
+	policy := op.Policy{Header: op.HeaderForbidden, Key: op.KeyNone, Renew: op.RenewNever}
+	if p.Kind == op.Session {
+		policy.Renew = op.RenewOnSuccess
+	}
+	return policy
 }
 
 func (s *Service) refresh(c *op.Call) (contract.Result, error) {
@@ -214,5 +216,9 @@ func (s *Service) status(c *op.Call) (contract.Result, error) {
 		return contract.Result{}, err
 	}
 	slices.SortStableFunc(views, func(a, b core.SessionView) int { return strings.Compare(a.Role, b.Role) })
-	return contract.Result{Code: contract.CodeOK, Data: map[string]any{"sessions": views}, Scope: &contract.Scope{Project: project}}, nil
+	items, err := s.statusItems(c, views)
+	if err != nil {
+		return contract.Result{}, err
+	}
+	return contract.Result{Code: contract.CodeOK, Data: map[string]any{"sessions": items}, Scope: &contract.Scope{Project: project}}, nil
 }

@@ -3,6 +3,7 @@ package cli
 import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"net/http"
+	"slices"
 	"strings"
 )
 
@@ -16,6 +17,7 @@ const (
 	baseBearer
 	registrationBearer
 	joinBearer
+	baseOrSessionBearer
 )
 
 type command struct {
@@ -57,6 +59,8 @@ func define(operation, method string, bearer bearerKind, status int, keyed bool,
 			if operation == "session.join" {
 				o.member = "conversation_ref"
 			}
+		case "workspace":
+			o.member = "workspace_ref"
 		case "capability":
 			if operation == "identity.register" {
 				o.member = "capabilities_declared"
@@ -95,7 +99,7 @@ func define(operation, method string, bearer bearerKind, status int, keyed bool,
 const get, post = http.MethodGet, http.MethodPost
 const evidence = " [evidence:K] [effect-key:E] [reference:R] [note-file:F]"
 
-var commands = []command{
+var commands = slices.Concat([]command{
 	define("controller.configure", "", noBearer, 0, false, "root:P hat:H origin:URL listen:HOST:PORT", ""),
 	define("controller.migrate", "", noBearer, 0, false, "root:P", ""),
 	define("controller.run", "", noBearer, 0, false, "root:P", ""),
@@ -137,7 +141,7 @@ var commands = []command{
 		joinBearer,
 		200,
 		true,
-		"conversation:C [project:P] [role:R] [from-intent:J] [launch-id:L]",
+		"conversation:C [project:P] [role:R] [from-intent:J] [launch-id:L] [workspace:REF]",
 		"",
 	),
 	define(
@@ -206,7 +210,7 @@ var commands = []command{
 		"conversation:C role:R [machine:M] [provider:P] [capability:C]",
 		"",
 	),
-}
+}, slice2Commands)
 
 func (c command) path() string { return strings.ReplaceAll(c.operation, ".", " ") }
 

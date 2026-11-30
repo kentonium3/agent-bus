@@ -11,6 +11,7 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/identity"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
@@ -37,7 +38,7 @@ func (h *handler) snapshot(ctx context.Context, operation op.Op, input requestIn
 		call := &op.Call{Tx: tx, Now: tx.Now(), Body: input.body}
 		get := operation.Method == http.MethodGet
 		if operation.Bearers != 0 {
-			if err := h.authorize(operation, call, input.authorization, get && !scanning); err != nil {
+			if err := h.authorize(operation, call, input, get && !scanning); err != nil {
 				return err
 			}
 		}
@@ -108,21 +109,42 @@ func (h *handler) snapshot(ctx context.Context, operation op.Op, input requestIn
 
 var bearerSyntax = regexp.MustCompile(`^[A-Za-z0-9._~+/-]+=*$`)
 
-func (h *handler) authorize(operation op.Op, call *op.Call, headers []string, renewRead bool) error {
-	if len(headers) != 1 {
-		return contract.Refuse(contract.CodeUnauthenticated)
+func (h *handler) authorize(operation op.Op, call *op.Call, input requestInput, renewRead bool) error {
+	service := h.app.Identity
+	if service != nil {
+		if err := service.CheckLockout(call.Tx, input.peer); err != nil {
+			return err
+		}
 	}
-	scheme, secret, _ := strings.Cut(headers[0], " ")
-	secret = strings.TrimLeft(secret, " ")
-	if !strings.EqualFold(scheme, "Bearer") || !bearerSyntax.MatchString(secret) {
-		return contract.Refuse(contract.CodeUnauthenticated)
+	var p op.Principal
+	err := error(contract.Refuse(contract.CodeUnauthenticated))
+	if len(input.authorization) == 1 {
+		scheme, secret, _ := strings.Cut(input.authorization[0], " ")
+		secret = strings.TrimLeft(secret, " ")
+		if strings.EqualFold(scheme, "Bearer") && bearerSyntax.MatchString(secret) {
+			p, err = h.app.Authenticator.Lookup(call.Tx, operation.Bearers, secret)
+		}
 	}
-	p, err := h.app.Authenticator.Lookup(call.Tx, operation.Bearers, secret)
+	if err == nil && operation.Bearers == op.Registration && p.Kind != op.Registration {
+		err = contract.Refuse(contract.CodeUnauthenticated)
+	}
 	if err != nil {
+		if refusal, ok := errors.AsType[*contract.Refusal](err); service != nil && ok &&
+			refusal.Code == contract.CodeUnauthenticated && !errors.Is(err, identity.ErrRevokedCredential) {
+			call.Tx.Change(commandChange(operation.Name, op.Principal{}))
+			if err := service.RecordAuthFailure(call.Tx, input.peer); err != nil {
+				return err
+			}
+			return refusal.Committing()
+		}
 		return err
 	}
-	if operation.Bearers == op.Registration && p.Kind != op.Registration {
-		return contract.Refuse(contract.CodeUnauthenticated)
+	change := commandChange(operation.Name, p)
+	call.Tx.Change(change)
+	if service != nil {
+		if err := service.ClearAuthFailures(call.Tx, input.peer); err != nil {
+			return err
+		}
 	}
 	if p.Kind == op.Session {
 		state, _, err := h.app.SessionGate.State(call.Tx, p.SessionID)
@@ -143,16 +165,13 @@ func (h *handler) authorize(operation op.Op, call *op.Call, headers []string, re
 		}
 	}
 	call.Principal = p
-	change := commandChange(operation.Name, p)
-	call.Tx.Change(change)
 	if p.Kind != op.Session {
 		return nil
 	}
 	view, err := h.app.SessionGate.Authorize(call.Tx, p.SessionID, call.Now)
 	if join {
 		// Only gone sessions reach this check. Authorization applies due retirement.
-		var refusal *contract.Refusal
-		if errors.As(err, &refusal) {
+		if refusal, ok := errors.AsType[*contract.Refusal](err); ok {
 			switch refusal.Code {
 			case contract.CodeSessionExpired:
 				return nil
@@ -223,7 +242,7 @@ func (h *handler) invoke(operation op.Op, call *op.Call, headers []string) (cont
 				return result, 0, err
 			}
 			if saved != nil {
-				return replay(operation, call, retry, saved)
+				return h.replay(operation, call, retry, saved)
 			}
 		}
 	}
