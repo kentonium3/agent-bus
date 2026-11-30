@@ -33,6 +33,7 @@ type Service struct {
 	carry           *carryBatch
 	retention       map[string]RetentionView
 	flushGeneration uint64
+	flushing        counterFlush
 	intervals       struct{ Beat, RetentionFirst, Retention time.Duration }
 }
 

@@ -33,6 +33,9 @@ func (s *Service) StallOpenWork(tx *storage.Tx, now time.Time) (int, error) {
 		if err != nil {
 			return 0, fmt.Errorf("restore delivery %s: %w", o.Delivery, err)
 		}
+		if d.ID != o.Delivery {
+			return 0, fmt.Errorf("restore delivery %s: record ID does not match storage key", o.Delivery)
+		}
 		alreadyStalled := d.Consumption == "stalled"
 		switch d.Consumption {
 		case "pending":

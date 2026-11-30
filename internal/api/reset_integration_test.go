@@ -184,10 +184,12 @@ func openRestoreStore(t *testing.T, root string) *storage.Store {
 func TestRestoreAcrossSnapshotAndRestart(t *testing.T) {
 	clock := &adjustableClock{at: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}
 	liveRoot := physicalTempDir(t)
+	var oldOperatorID string
 	store, err := storage.Create(liveRoot, storage.Meta{Hat: "example", BusOrigin: testOrigin}, Families(), func(store *storage.Store, tx *storage.Tx) error {
 		tx.SetNow(clock.Now())
 		tx.Change(storage.Change{By: "command", Name: "identity.issue"})
-		_, err := wire(store, clock, testOrigin, "example", nil, liveRoot).Identity.CreateOperator(tx, restoreHash(exampleOperator), "")
+		id, err := wire(store, clock, testOrigin, "example", nil, liveRoot).Identity.CreateOperator(tx, restoreHash(exampleOperator), "")
+		oldOperatorID = id
 		return err
 	})
 	requireStageB(t, err)
@@ -250,8 +252,22 @@ func TestRestoreAcrossSnapshotAndRestart(t *testing.T) {
 	snapshot := readSnapshot(t, respond(live.handler, request("POST", snapshotPath, snapshotBody, exampleOperator)))
 	snapshotBytes, err := os.ReadFile(filepath.Join(liveRoot, "snapshots", snapshot.Snapshot))
 	requireStageB(t, err)
-	const lateReg = "example-late-registration"
-	live.send("POST", "/v1/identity/issue", exampleOperator, "example-late-issue", restoreIssue(lateReg), contract.CodeOK, nil)
+	const lateReg, lateIssue = "example-late-registration", "example-late-issue"
+	clock.at = clock.at.Add(time.Millisecond)
+	lateBody := restoreIssue(lateReg)
+	type issueData struct{ Registration struct{ ID, Status string } }
+	var originalIssue issueData
+	live.send("POST", "/v1/identity/issue", exampleOperator, lateIssue, lateBody, contract.CodeOK, &originalIssue)
+	requireStageB(t, live.store.View(func(tx *storage.Tx) error {
+		saved, found, err := tx.Reservation([]any{"operator", oldOperatorID}, lateIssue)
+		if err == nil && (!found || saved.Operation != "identity.issue" || saved.State != "committed" || saved.Replays != 0) {
+			t.Fatal("post-snapshot identity.issue must have a retained, unsettled receipt")
+		}
+		return err
+	}))
+	if originalIssue.Registration.ID == "" || originalIssue.Registration.Status != "active" {
+		t.Fatal("post-snapshot issue did not activate the original registration")
+	}
 	destination := map[string]int{}
 	performEffect := func(key string) { destination[key]++ }
 	performEffect(begun.Delivery.EffectKey)
@@ -264,12 +280,17 @@ func TestRestoreAcrossSnapshotAndRestart(t *testing.T) {
 	requireStageB(t, os.WriteFile(filepath.Join(root, "store.db"), snapshotBytes, 0600))
 	candidate := openRestoreStore(t, root)
 	alerts := candidate.Owner("manager")
+	var stalledAlertKey []any
 	for _, tc := range []struct {
 		delivery  string
 		delivered bool
 	}{{stalled.Delivery.ID, true}, {undelivered.Delivery.ID, false}} {
-		if got := restoreAlertDelivered(t, candidate, alerts, tc.delivery); got != tc.delivered {
+		key, delivered := restoreAlert(t, candidate, alerts, tc.delivery)
+		if delivered != tc.delivered {
 			t.Fatal("snapshot did not preserve the original alerts' delivery state")
+		}
+		if tc.delivery == stalled.Delivery.ID {
+			stalledAlertKey = key
 		}
 	}
 	requireStageB(t, candidate.Close())
@@ -306,6 +327,23 @@ func TestRestoreAcrossSnapshotAndRestart(t *testing.T) {
 	for _, bearer := range []string{reg, lateReg} {
 		restored.send("POST", "/v1/identity/register", bearer, "example-old-registration-retry", restoreRegister("example-refused-base"), contract.CodeUnauthenticated, nil)
 	}
+	// ASTRA-4 evidence: retry the same retained request with the new operator.
+	var retriedIssue issueData
+	restored.send("POST", "/v1/identity/issue", result.OperatorSecret, lateIssue, lateBody, contract.CodeOK, &retriedIssue)
+	if retriedIssue.Registration.Status != "active" || retriedIssue.Registration.ID == "" ||
+		retriedIssue.Registration.ID == originalIssue.Registration.ID {
+		t.Fatal("post-snapshot issue retry must create a new active registration")
+	}
+	restored.send("POST", "/v1/identity/register", lateReg, "example-late-register", restoreRegister("example-late-base"), contract.CodeOK, nil)
+	requireStageB(t, candidate.View(func(tx *storage.Tx) error {
+		page, err := tx.InspectRecords("identity/registration_keys", "", 100)
+		for _, row := range page.Items {
+			if row.ID == originalIssue.Registration.ID {
+				t.Fatal("original post-snapshot registration must remain absent from the restored store")
+			}
+		}
+		return err
+	}))
 	restored.send("GET", "/v1/controller/status", result.OperatorSecret, "", nil, contract.CodeOK, nil)
 	const freshReg = "example-fresh-registration"
 	restored.post("identity/issue", result.OperatorSecret, restoreIssue(freshReg), nil)
@@ -332,7 +370,47 @@ func TestRestoreAcrossSnapshotAndRestart(t *testing.T) {
 		t.Fatal("fresh worker obtained an old claim or repeated its destination effect")
 	}
 
-	assertFailedRestorePreservesAuthority(t, live, input, bearerPath, snapshotBytes, worker)
+	for _, fixture := range []struct {
+		name, owner, family, member string
+		key                         []any
+		value                       any
+		wantError                   string
+	}{
+		{"invalid retirement deadline", "membership", "sessions", "lease_deadline", []any{worker},
+			"2026-99-01T00:00:00.000Z", "month out of range"},
+		{"R1-1 delivery", "messaging", "deliveries", "id", []any{pending.Delivery.ID},
+			terminal.Delivery.ID, "record ID does not match storage key"},
+		{"R1-1 session", "membership", "sessions", "id", []any{worker},
+			rotatedWorker, "session record ID does not match storage key"},
+		{"R1-2 alert rule", "manager", "alerts", "rule", stalledAlertKey,
+			core.RuleNotBegun, "alert tuple does not match storage key"},
+		{"R1-2 alert subject", "manager", "alerts", "subject", stalledAlertKey,
+			terminal.Delivery.ID, "alert tuple does not match storage key"},
+		{"R1-2 alert episode", "manager", "alerts", "episode", stalledAlertKey,
+			stalledAlertKey[2].(uint64) + 1, "alert tuple does not match storage key"},
+	} {
+		t.Run(fixture.name, func(t *testing.T) {
+			assertFailedRestorePreservesAuthority(t, live, input, bearerPath, snapshotBytes, fixture.wantError, func(candidate *storage.Store, tx *storage.Tx) error {
+				bucket := candidate.Owner(fixture.owner).In(tx)
+				raw, found, err := bucket.Get(fixture.family, fixture.key)
+				if err != nil {
+					return err
+				}
+				if !found {
+					t.Fatal("restore fixture row is missing")
+				}
+				var row map[string]json.RawMessage
+				if err := json.Unmarshal(raw, &row); err != nil {
+					return err
+				}
+				row[fixture.member], err = json.Marshal(fixture.value)
+				if err != nil {
+					return err
+				}
+				return bucket.PutRecord(fixture.family, fixture.key, row)
+			})
+		})
+	}
 }
 
 func assertRestoreAlerts(t *testing.T, alerts []core.AlertEvent, want ...restoreAssignment) {
@@ -354,13 +432,15 @@ func assertRestoreAlerts(t *testing.T, alerts []core.AlertEvent, want ...restore
 	}
 }
 
-func restoreAlertDelivered(t *testing.T, store *storage.Store, alerts *storage.Owned, delivery string) bool {
+func restoreAlert(t *testing.T, store *storage.Store, alerts *storage.Owned, delivery string) ([]any, bool) {
 	t.Helper()
 	var message *string
+	var key []any
 	requireStageB(t, store.View(func(tx *storage.Tx) error {
 		count := 0
-		err := alerts.In(tx).Scan("alerts", []any{core.RuleDeliveryStalled, delivery}, func(_ []any, raw []byte) error {
+		err := alerts.In(tx).Scan("alerts", []any{core.RuleDeliveryStalled, delivery}, func(parts []any, raw []byte) error {
 			count++
+			key = parts
 			var row struct{ Message *string }
 			err := json.Unmarshal(raw, &row)
 			message = row.Message
@@ -371,7 +451,7 @@ func restoreAlertDelivered(t *testing.T, store *storage.Store, alerts *storage.O
 		}
 		return err
 	}))
-	return message != nil
+	return key, message != nil
 }
 
 func assertRestoreRecords(t *testing.T, store *storage.Store, gen uint64, effect string, terminal, leased restoreAssignment, open []restoreAssignment, result ResetResult) {
@@ -455,34 +535,24 @@ func assertRestoreRecords(t *testing.T, store *storage.Store, gen uint64, effect
 	}))
 }
 
-func assertFailedRestorePreservesAuthority(t *testing.T, live *restoreHTTP, input ResetInput, bearerPath string, snapshot []byte, worker string) {
+func assertFailedRestorePreservesAuthority(t *testing.T, live *restoreHTTP, input ResetInput, bearerPath string, snapshot []byte,
+	wantError string, corruptRow func(*storage.Store, *storage.Tx) error) {
 	t.Helper()
 	root := physicalTempDir(t)
 	requireStageB(t, os.WriteFile(filepath.Join(root, "store.db"), snapshot, 0600))
 	candidate := openRestoreStore(t, root)
-	// Fail the retirement step after identity and messaging have already made candidate writes.
 	requireStageB(t, candidate.Update(func(tx *storage.Tx) error {
 		tx.SetNow(input.Clock.Now())
-		tx.Change(storage.Change{By: "command", Name: "session.join"})
-		bucket := candidate.Owner("membership").In(tx)
-		raw, _, err := bucket.Get("sessions", []any{worker})
-		if err != nil {
-			return err
-		}
-		var row map[string]json.RawMessage
-		if err := json.Unmarshal(raw, &row); err != nil {
-			return err
-		}
-		row["lease_deadline"] = json.RawMessage(`"2026-99-01T00:00:00.000Z"`)
-		return bucket.PutRecord("sessions", []any{worker}, row)
+		tx.Change(storage.Change{By: "rule", Name: "restore"})
+		return corruptRow(candidate, tx)
 	}))
 	requireStageB(t, candidate.Close())
 	candidate = openRestoreStore(t, root)
 	before, liveBefore := generation(t, candidate), generation(t, live.store)
 	result, err := Reset(candidate, input)
-	if err == nil || !strings.Contains(err.Error(), "month out of range") || result != (ResetResult{}) ||
+	if err == nil || !strings.Contains(err.Error(), wantError) || result != (ResetResult{}) ||
 		generation(t, candidate) != before || generation(t, live.store) != liveBefore {
-		t.Fatal("failed retirement committed part of the reset or altered live generation")
+		t.Fatalf("expected reset error containing %q and unchanged generations, got %v", wantError, err)
 	}
 	raw, err := os.ReadFile(bearerPath)
 	requireStageB(t, err)

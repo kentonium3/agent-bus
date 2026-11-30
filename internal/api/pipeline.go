@@ -12,6 +12,7 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/status"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
@@ -42,7 +43,7 @@ func (h *handler) snapshot(ctx context.Context, operation op.Op, input requestIn
 	writable := operation.Bearers != 0 && operation.Outside == nil && operation.Name != statusOperation
 	run := h.store.Update
 	if !writable {
-		run = h.store.View
+		run = status.CounterView(h.store)
 	}
 	err := run(func(tx *storage.Tx) error {
 		if writable {
@@ -73,7 +74,6 @@ func (h *handler) snapshot(ctx context.Context, operation op.Op, input requestIn
 		} else if _, refusal := contract.Decode(input.body, operation.Shape); refusal != nil {
 			return refusal
 		}
-
 		if operation.Outside != nil {
 			outside = call
 			return nil

@@ -3,6 +3,7 @@ package manager
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
@@ -72,6 +73,9 @@ func (s *Service) RestoreStalled(tx *storage.Tx, ref core.DeliveryRef, at time.T
 	var alert alertRecord
 	if err := json.Unmarshal(raw, &alert); err != nil {
 		return err
+	}
+	if alert.Rule != core.RuleDeliveryStalled || alert.Subject != ref.ID || alert.Episode != state.Episode {
+		return errors.New("alert tuple does not match storage key")
 	}
 	alert.Message = nil
 	alert.RaisedAt = contract.FormatTime(at)
