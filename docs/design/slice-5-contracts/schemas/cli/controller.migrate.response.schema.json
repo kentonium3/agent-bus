@@ -1,0 +1,196 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:cli.controller.migrate.response:2",
+  "title": "controller.migrate result with reporting modes",
+  "description": "Adds plan and journal result forms in slice 5. The run result and envelope schema_version remain unchanged.",
+  "allOf": [
+    {"$ref": "urn:agent-bus:contract:envelope:1"},
+    {
+      "properties": {
+        "operation": {"const": "controller.migrate"},
+        "code": {
+          "enum": [
+            "ok",
+            "unchanged",
+            "root_not_found",
+            "busy",
+            "migration_required",
+            "record_corrupt",
+            "state_conflict",
+            "usage_invalid",
+            "internal_error"
+          ]
+        }
+      }
+    },
+    {
+      "if": {"properties": {"status": {"const": "ok"}}, "required": ["status"]},
+      "then": {
+        "properties": {
+          "data": {
+            "oneOf": [{"$ref": "#/$defs/run"}, {"$ref": "#/$defs/plan"}, {"$ref": "#/$defs/journal"}]
+          }
+        }
+      },
+      "else": {
+        "if": {"properties": {"code": {"const": "state_conflict"}}, "required": ["code"]},
+        "then": {
+          "properties": {
+            "data": {
+              "type": "object",
+              "properties": {
+                "from_version": {"type": "integer", "minimum": 1},
+                "to_version": {"type": "integer", "minimum": 1},
+                "step": {"type": "string", "minLength": 1}
+              },
+              "required": ["from_version", "to_version", "step"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "else": {
+          "if": {"properties": {"code": {"const": "internal_error"}}, "required": ["code"]},
+          "then": {
+            "properties": {
+              "data": {
+                "oneOf": [
+                  {"$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"},
+                  {
+                    "type": "object",
+                    "properties": {"message": {"type": "string", "minLength": 1, "maxLength": 300}},
+                    "required": ["message"],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          },
+          "else": {"properties": {"data": {"$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"}}}
+        }
+      }
+    },
+    {
+      "if": {"properties": {"code": {"const": "unchanged"}}, "required": ["code"]},
+      "then": {
+        "properties": {
+          "data": {
+            "oneOf": [
+              {
+                "allOf": [
+                  {"$ref": "#/$defs/run"},
+                  {"properties": {"steps": {"maxItems": 0}, "snapshot": {"type": "null"}}}
+                ]
+              },
+              {"allOf": [{"$ref": "#/$defs/plan"}, {"properties": {"pending": {"maxItems": 0}}}]}
+            ]
+          }
+        }
+      },
+      "else": {
+        "if": {"properties": {"code": {"const": "ok"}}, "required": ["code"]},
+        "then": {
+          "properties": {
+            "data": {
+              "oneOf": [
+                {
+                  "allOf": [
+                    {"$ref": "#/$defs/run"},
+                    {"properties": {"steps": {"minItems": 1}, "snapshot": {"type": "string"}}}
+                  ]
+                },
+                {"allOf": [{"$ref": "#/$defs/plan"}, {"properties": {"pending": {"minItems": 1}}}]},
+                {"$ref": "#/$defs/journal"}
+              ]
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "run": {
+      "type": "object",
+      "properties": {
+        "root": {"type": "string"},
+        "from_version": {"type": "integer", "minimum": 1},
+        "to_version": {"type": "integer", "minimum": 1},
+        "steps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "from": {"type": "integer", "minimum": 1},
+              "to": {"type": "integer", "minimum": 1},
+              "name": {"type": "string", "minLength": 1},
+              "generation_before": {"type": "integer", "minimum": 1},
+              "generation_after": {"type": "integer", "minimum": 1}
+            },
+            "required": ["from", "to", "name", "generation_before", "generation_after"],
+            "additionalProperties": false
+          }
+        },
+        "snapshot": {"type": ["string", "null"]}
+      },
+      "required": ["root", "from_version", "to_version", "steps", "snapshot"],
+      "additionalProperties": false
+    },
+    "plan": {
+      "type": "object",
+      "properties": {
+        "root": {"type": "string"},
+        "from_version": {"type": "integer", "minimum": 1},
+        "to_version": {"type": "integer", "minimum": 1},
+        "pending": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "from": {"type": "integer", "minimum": 1},
+              "to": {"type": "integer", "minimum": 1},
+              "name": {"type": "string", "minLength": 1}
+            },
+            "required": ["from", "to", "name"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["root", "from_version", "to_version", "pending"],
+      "additionalProperties": false
+    },
+    "journal": {
+      "type": "object",
+      "properties": {
+        "root": {"type": "string"},
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "sequence": {"type": "integer", "minimum": 1},
+              "from_version": {"type": "integer", "minimum": 1},
+              "to_version": {"type": "integer", "minimum": 1},
+              "generation_before": {"type": "integer", "minimum": 1},
+              "generation_after": {"type": "integer", "minimum": 0},
+              "started_at": {"$ref": "urn:agent-bus:contract:common:1#/$defs/time"},
+              "finished_at": {"oneOf": [{"$ref": "urn:agent-bus:contract:common:1#/$defs/time"}, {"type": "null"}]},
+              "result": {"enum": ["applied", "failed"]}
+            },
+            "required": [
+              "sequence",
+              "from_version",
+              "to_version",
+              "generation_before",
+              "generation_after",
+              "started_at",
+              "finished_at",
+              "result"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["root", "rows"],
+      "additionalProperties": false
+    }
+  }
+}

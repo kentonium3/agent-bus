@@ -18,7 +18,7 @@ func TestRedactionAcrossParts(t *testing.T) {
 	failures := map[string]string{
 		"tp-redact-bearer":          "string differs",
 		"tp-redact-proof":           "kind differs",
-		"tp-redact-retry-key":       "HTTP status differs",
+		"tp-redact-retry-key":       "HTTP status differs (expected 201, actual 200; code=ok; next_step=null)",
 		"tp-redact-nonce-valid":     "notification_menu_choice not found",
 		"tp-redact-nonce-malformed": "instructions notification malformed",
 		"tp-redact-report-mask":     "unknown store family",

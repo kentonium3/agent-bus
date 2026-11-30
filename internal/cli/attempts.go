@@ -133,7 +133,7 @@ func (c *Client) writeRecord(a *attemptRecord, state string) error {
 }
 
 func (l *Local) newReference() (string, error) {
-	for _, dir := range []string{"attempts", "attempt-locks"} {
+	for _, dir := range []string{"attempts", platform.AttemptLocksDir} {
 		if _, err := l.stateFile(dir, "candidate", ".json", true); err != nil {
 			return "", err
 		}
@@ -149,7 +149,7 @@ func (l *Local) newReference() (string, error) {
 }
 
 func (l *Local) lockAttempt(ref string) (func(), error) {
-	path, err := l.stateFile("attempt-locks", ref, ".lock", true)
+	path, err := l.stateFile(platform.AttemptLocksDir, ref, platform.AttemptLockSuffix, true)
 	if err != nil {
 		return nil, err
 	}
@@ -167,7 +167,7 @@ func (l *Local) lockAttempt(ref string) (func(), error) {
 }
 
 func (l *Local) predecessor(ref string) string {
-	return filepath.Join(l.stateDir, "attempt-locks", ref+".base")
+	return filepath.Join(l.stateDir, platform.AttemptLocksDir, ref+".base")
 }
 
 func (l *Local) settle(ref string, dropPending, discard bool) error {

@@ -94,10 +94,18 @@ func (s *Service) joinOps() []op.Op {
 
 func (s *Service) checkJoinHash(tx *storage.Tx, hash string) error {
 	taken, err := s.deps.Credentials.HashTaken(tx, hash)
-	if err == nil && taken {
+	if err != nil {
+		return err
+	}
+	if taken {
 		return contract.Refuse(contract.CodeStateConflict)
 	}
-	return err
+	return scanIntents(s.owned.In(tx), func(r intentRecord) error {
+		if r.State == "cancelled" && r.LastChange.Name == ruleRestore && r.BearerSHA256 == hash {
+			return contract.Refuse(contract.CodeStateConflict)
+		}
+		return nil
+	})
 }
 
 func (s *Service) join(c *op.Call) (contract.Result, error) {

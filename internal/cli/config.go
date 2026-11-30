@@ -64,24 +64,15 @@ func NewLocal(configDir, stateDir string) *Local {
 }
 
 func DefaultLocal() (*Local, error) {
-	config, state := os.Getenv("XDG_CONFIG_HOME"), os.Getenv("XDG_STATE_HOME")
-	if config == "" || state == "" {
-		home := os.Getenv("HOME")
-		if home == "" {
-			var err error
-			home, err = os.UserHomeDir()
-			if err != nil {
-				return nil, unsafeLocation("config")
-			}
-		}
-		if config == "" {
-			config = filepath.Join(home, ".config")
-		}
-		if state == "" {
-			state = filepath.Join(home, ".local", "state")
-		}
+	config, err := platform.ClientConfigDir()
+	if err != nil {
+		return nil, unsafeLocation("config")
 	}
-	return NewLocal(filepath.Join(config, "agent-bus"), filepath.Join(state, "agent-bus")), nil
+	state, err := platform.ClientStateDir()
+	if err != nil {
+		return nil, unsafeLocation("config")
+	}
+	return NewLocal(config, state), nil
 }
 
 func unsafeLocation(role string) *contract.Refusal {

@@ -1,0 +1,344 @@
+{
+  "event_count": 182,
+  "last_event_id": "01M8NJFMS95A96W4DCVBFMT5PP",
+  "materialized_at": "2026-11-30T06:32:39.977744+00:00",
+  "mission_number": "",
+  "mission_slug": "slice-5-status-operations-01M8MM1N",
+  "mission_type": "",
+  "summary": {
+    "approved": 0,
+    "blocked": 0,
+    "canceled": 0,
+    "claimed": 0,
+    "done": 19,
+    "for_review": 0,
+    "in_progress": 0,
+    "in_review": 0,
+    "planned": 0
+  },
+  "work_packages": {
+    "WP01": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M8NJF7WMTERD844Q2EW8DHCA",
+      "last_transition_at": "2026-11-30T06:32:26.772989+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-5-status-operations-01M8MM1N-coord/kitty-specs/slice-5-status-operations-01M8MM1N/tasks/WP01-contract-foundation/review-cycle-1.md",
+        "reference": "review-cycle://slice-5-status-operations-01M8MM1N/WP01-contract-foundation/review-cycle-1.md",
+        "reviewer": "claude",
+        "verdict": "approved"
+      },
+      "shell_pid": 4135663,
+      "shell_pid_created_at": "1795990633.19"
+    },
+    "WP02": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M8NJF8SZ27HPWFKQH18AJWH9",
+      "last_transition_at": "2026-11-30T06:32:27.711639+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-5-status-operations-01M8MM1N-coord/kitty-specs/slice-5-status-operations-01M8MM1N/tasks/WP02-status-logs-contracts/review-cycle-1.md",
+        "reference": "review-cycle://slice-5-status-operations-01M8MM1N/WP02-status-logs-contracts/review-cycle-1.md",
+        "reviewer": "claude",
+        "verdict": "approved"
+      },
+      "shell_pid": 20186,
+      "shell_pid_created_at": "1795991452.11"
+    },
+    "WP03": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M8NJF9JGZJ2D36NPN4Y9VGME",
+      "last_transition_at": "2026-11-30T06:32:28.497007+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-5-status-operations-01M8MM1N-coord/kitty-specs/slice-5-status-operations-01M8MM1N/tasks/WP03-snapshot-restore-contracts/review-cycle-1.md",
+        "reference": "review-cycle://slice-5-status-operations-01M8MM1N/WP03-snapshot-restore-contracts/review-cycle-1.md",
+        "reviewer": "claude",
+        "verdict": "approved"
+      },
+      "shell_pid": 23628,
+      "shell_pid_created_at": "1795991481.58"
+    },
+    "WP04": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M8NJFA8QR2RBRRCXTAPR0EW7",
+      "last_transition_at": "2026-11-30T06:32:29.207532+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-5-status-operations-01M8MM1N-coord/kitty-specs/slice-5-status-operations-01M8MM1N/tasks/WP04-retention-and-gates/review-cycle-1.md",
+        "reference": "review-cycle://slice-5-status-operations-01M8MM1N/WP04-retention-and-gates/review-cycle-1.md",
+        "reviewer": "claude",
+        "verdict": "approved"
+      },
+      "shell_pid": 166651,
+      "shell_pid_created_at": "1795992913.69"
+    },
+    "WP05": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M8NJFAYWJKVSF92SJKMB0XX5",
+      "last_transition_at": "2026-11-30T06:32:29.916563+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-5-status-operations-01M8MM1N-coord/kitty-specs/slice-5-status-operations-01M8MM1N/tasks/WP05-platform-logger/review-cycle-1.md",
+        "reference": "review-cycle://slice-5-status-operations-01M8MM1N/WP05-platform-logger/review-cycle-1.md",
+        "reviewer": "claude",
+        "verdict": "approved"
+      },
+      "shell_pid": 338258,
+      "shell_pid_created_at": "1795993750.98"
+    },
+    "WP06": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M8NJFBMTEQVSD856YMZNECSF",
+      "last_transition_at": "2026-11-30T06:32:30.618865+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-5-status-operations-01M8MM1N-coord/kitty-specs/slice-5-status-operations-01M8MM1N/tasks/WP06-storage-reads/review-cycle-1.md",
+        "reference": "review-cycle://slice-5-status-operations-01M8MM1N/WP06-storage-reads/review-cycle-1.md",
+        "reviewer": "claude",
+        "verdict": "approved"
+      },
+      "shell_pid": 339352,
+      "shell_pid_created_at": "1795993763.68"
+    },
+    "WP07": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M8NJFEE1WTNGXK9CG4QD9V8D",
+      "last_transition_at": "2026-11-30T06:32:33.473706+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-5-status-operations-01M8MM1N-coord/kitty-specs/slice-5-status-operations-01M8MM1N/tasks/WP07-storage-digest-pinned-open/review-cycle-1.md",
+        "reference": "review-cycle://slice-5-status-operations-01M8MM1N/WP07-storage-digest-pinned-open/review-cycle-1.md",
+        "reviewer": "claude",
+        "verdict": "approved"
+      },
+      "shell_pid": 779989,
+      "shell_pid_created_at": "1795994233.33"
+    },
+    "WP08": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M8NJFF3HP9B9J72DYVTPE9B4",
+      "last_transition_at": "2026-11-30T06:32:34.161698+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-5-status-operations-01M8MM1N-coord/kitty-specs/slice-5-status-operations-01M8MM1N/tasks/WP08-status-declarations/review-cycle-1.md",
+        "reference": "review-cycle://slice-5-status-operations-01M8MM1N/WP08-status-declarations/review-cycle-1.md",
+        "reviewer": "claude",
+        "verdict": "approved"
+      },
+      "shell_pid": 780999,
+      "shell_pid_created_at": "1795994244.98"
+    },
+    "WP09": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M8NJFCB412N3K9RT08DPTD7F",
+      "last_transition_at": "2026-11-30T06:32:31.332840+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-5-status-operations-01M8MM1N-coord/kitty-specs/slice-5-status-operations-01M8MM1N/tasks/WP09-identity-membership-reset/review-cycle-1.md",
+        "reference": "review-cycle://slice-5-status-operations-01M8MM1N/WP09-identity-membership-reset/review-cycle-1.md",
+        "reviewer": "claude",
+        "verdict": "approved"
+      },
+      "shell_pid": 351370,
+      "shell_pid_created_at": "1795993802.55"
+    },
+    "WP10": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M8NJFD27TD0EHGM1XV2YCBRD",
+      "last_transition_at": "2026-11-30T06:32:32.071176+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-5-status-operations-01M8MM1N-coord/kitty-specs/slice-5-status-operations-01M8MM1N/tasks/WP10-messaging-pending-stall/review-cycle-1.md",
+        "reference": "review-cycle://slice-5-status-operations-01M8MM1N/WP10-messaging-pending-stall/review-cycle-1.md",
+        "reviewer": "claude",
+        "verdict": "approved"
+      },
+      "shell_pid": 374503,
+      "shell_pid_created_at": "1795993824.15"
+    },
+    "WP11": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M8NJFGHA05TNBTVAJ65RQBAD",
+      "last_transition_at": "2026-11-30T06:32:35.626942+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-5-status-operations-01M8MM1N-coord/kitty-specs/slice-5-status-operations-01M8MM1N/tasks/WP11-status-maintenance/review-cycle-1.md",
+        "reference": "review-cycle://slice-5-status-operations-01M8MM1N/WP11-status-maintenance/review-cycle-1.md",
+        "reviewer": "claude",
+        "verdict": "approved"
+      },
+      "shell_pid": 1078177,
+      "shell_pid_created_at": "1795994708.38"
+    },
+    "WP12": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
+      "force_count": 1,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M8NJFJ0W93HPYKBBC22Y04E5",
+      "last_transition_at": "2026-11-30T06:32:37.148782+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-5-status-operations-01M8MM1N-coord/kitty-specs/slice-5-status-operations-01M8MM1N/tasks/WP12-status-controller-page/review-cycle-2.md",
+        "reference": "review-cycle://slice-5-status-operations-01M8MM1N/WP12-status-controller-page/review-cycle-2.md",
+        "reviewer": "claude",
+        "verdict": "approved"
+      },
+      "shell_pid": 1493164,
+      "shell_pid_created_at": "1795996096.18"
+    },
+    "WP13": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
+      "force_count": 2,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M8NJFJQ6ME25N37EKFS6YG11",
+      "last_transition_at": "2026-11-30T06:32:37.862409+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-5-status-operations-01M8MM1N-coord/kitty-specs/slice-5-status-operations-01M8MM1N/tasks/WP13-api-routes-observe-reset/review-cycle-3.md",
+        "reference": "review-cycle://slice-5-status-operations-01M8MM1N/WP13-api-routes-observe-reset/review-cycle-3.md",
+        "reviewer": "claude",
+        "verdict": "approved"
+      },
+      "shell_pid": 2076203,
+      "shell_pid_created_at": "1795999587.5"
+    },
+    "WP14": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
+      "force_count": 2,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M8NJFHAKKASBBZ0DWM61H6YJ",
+      "last_transition_at": "2026-11-30T06:32:36.435631+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-5-status-operations-01M8MM1N-coord/kitty-specs/slice-5-status-operations-01M8MM1N/tasks/WP14-restore-compact/review-cycle-3.md",
+        "reference": "review-cycle://slice-5-status-operations-01M8MM1N/WP14-restore-compact/review-cycle-3.md",
+        "reviewer": "claude::reviewer-renata",
+        "verdict": "approved"
+      },
+      "shell_pid": 1530877,
+      "shell_pid_created_at": "1795996230.77"
+    },
+    "WP15": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M8NJFFSK9YJ3QZNC7BAJBKBE",
+      "last_transition_at": "2026-11-30T06:32:34.867188+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-5-status-operations-01M8MM1N-coord/kitty-specs/slice-5-status-operations-01M8MM1N/tasks/WP15-migrate-plan-journal/review-cycle-1.md",
+        "reference": "review-cycle://slice-5-status-operations-01M8MM1N/WP15-migrate-plan-journal/review-cycle-1.md",
+        "reviewer": "claude",
+        "verdict": "approved"
+      },
+      "shell_pid": 784669,
+      "shell_pid_created_at": "1795994256.14"
+    },
+    "WP16": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M8NJFKCT8SD0J9Q7J51PRDRX",
+      "last_transition_at": "2026-11-30T06:32:38.554094+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-5-status-operations-01M8MM1N-coord/kitty-specs/slice-5-status-operations-01M8MM1N/tasks/WP16-cli-wiring/review-cycle-1.md",
+        "reference": "review-cycle://slice-5-status-operations-01M8MM1N/WP16-cli-wiring/review-cycle-1.md",
+        "reviewer": "claude",
+        "verdict": "approved"
+      },
+      "shell_pid": 2296606,
+      "shell_pid_created_at": "1796000140.58"
+    },
+    "WP17": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
+      "force_count": 1,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M8NJFDRCYFZXPWG9Q1AAKMPD",
+      "last_transition_at": "2026-11-30T06:32:32.780392+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-5-status-operations-01M8MM1N-coord/kitty-specs/slice-5-status-operations-01M8MM1N/tasks/WP17-harness-actions/review-cycle-2.md",
+        "reference": "review-cycle://slice-5-status-operations-01M8MM1N/WP17-harness-actions/review-cycle-2.md",
+        "reviewer": "claude",
+        "verdict": "approved"
+      },
+      "shell_pid": 1109209,
+      "shell_pid_created_at": "1795994871.47"
+    },
+    "WP18": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M8NJFM3DD50Q9PVZADN9ZBH7",
+      "last_transition_at": "2026-11-30T06:32:39.277239+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-5-status-operations-01M8MM1N-coord/kitty-specs/slice-5-status-operations-01M8MM1N/tasks/WP18-rehearsals-oi56/review-cycle-1.md",
+        "reference": "review-cycle://slice-5-status-operations-01M8MM1N/WP18-rehearsals-oi56/review-cycle-1.md",
+        "reviewer": "claude",
+        "verdict": "approved"
+      },
+      "shell_pid": 2439116,
+      "shell_pid_created_at": "1796001605.62"
+    },
+    "WP19": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M8NJFMS95A96W4DCVBFMT5PP",
+      "last_transition_at": "2026-11-30T06:32:39.977744+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-5-status-operations-01M8MM1N-coord/kitty-specs/slice-5-status-operations-01M8MM1N/tasks/WP19-ci-runbooks-report/review-cycle-1.md",
+        "reference": "review-cycle://slice-5-status-operations-01M8MM1N/WP19-ci-runbooks-report/review-cycle-1.md",
+        "reviewer": "claude",
+        "verdict": "approved"
+      },
+      "shell_pid": 3398459,
+      "shell_pid_created_at": "1796011714.53"
+    }
+  }
+}

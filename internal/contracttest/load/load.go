@@ -18,6 +18,10 @@ import (
 
 // Load returns the readable parts of a package and all problems encountered.
 func Load(dir string) (*model.Package, []model.Finding) {
+	return loadPackage(dir, make(map[string]bool))
+}
+
+func loadLocal(dir string) (*model.Package, []model.Finding) {
 	pkg := &model.Package{
 		Root: dir, Schemas: make(map[string]*model.Schema),
 		Fixtures: make(map[string]*model.Fixture), Index: make(map[string][]model.IndexRow),
@@ -156,8 +160,6 @@ func Load(dir string) (*model.Package, []model.Finding) {
 			}
 		}
 	})
-	checkFixtures(pkg.Fixtures, problem)
-
 	const indexFile = "contract-tests.md"
 	if data := read(indexFile); data != nil {
 		pkg.Index = parseIndex(indexFile, string(data))

@@ -144,7 +144,7 @@ func TestHTTPStatusPair(t *testing.T) {
 	})
 	for _, row := range report.Results {
 		if row.ID == "http-wrong-status" {
-			logStubFailure(t, row, "HTTP status differs", false)
+			logStubFailure(t, row, "HTTP status differs (expected 201, actual 200; code=ok)", false)
 		}
 	}
 }

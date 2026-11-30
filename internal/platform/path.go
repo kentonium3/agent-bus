@@ -14,7 +14,7 @@ var (
 
 // ToContractPath encodes an absolute native path for a slash-rooted field.
 func ToContractPath(native string) string {
-	return toContractPath(native, runtime.GOOS == "windows")
+	return ContractPathFor(native, runtime.GOOS == "windows")
 }
 
 // FromContractPath decodes a contract path to native separators.
@@ -22,7 +22,8 @@ func FromContractPath(path string) (string, error) {
 	return fromContractPath(path, runtime.GOOS == "windows")
 }
 
-func toContractPath(native string, windows bool) string {
+// ContractPathFor encodes a native path using the specified platform convention.
+func ContractPathFor(native string, windows bool) string {
 	if !windows {
 		return native
 	}

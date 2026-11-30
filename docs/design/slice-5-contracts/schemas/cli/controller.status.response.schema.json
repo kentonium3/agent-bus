@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:cli.controller.status.response:1",
+  "title": "agent-bus CLI result for controller.status, version 1",
+  "allOf": [
+    {"$ref": "urn:agent-bus:contract:envelope:1"},
+    {
+      "properties": {
+        "operation": {"const": "controller.status"},
+        "code": {
+          "enum": [
+            "ok",
+            "not_found",
+            "request_invalid",
+            "request_too_large",
+            "method_not_allowed",
+            "unauthenticated",
+            "forbidden",
+            "internal_error",
+            "busy",
+            "bus_unreachable",
+            "credential_missing",
+            "usage_invalid",
+            "response_invalid"
+          ]
+        },
+        "attempt": false,
+        "checks": false,
+        "replayed": false
+      }
+    },
+    {
+      "if": {"properties": {"code": {"const": "ok"}}},
+      "then": {
+        "properties": {
+          "data": {"$ref": "urn:agent-bus:contract:op.controller.status.response:1#/$defs/status_data"},
+          "scope": {"required": ["origin"], "propertyNames": {"const": "origin"}}
+        },
+        "required": ["scope"]
+      },
+      "else": {"properties": {"scope": false}}
+    },
+    {
+      "if": {"properties": {"code": {"const": "request_invalid"}}},
+      "then": {
+        "properties": {"data": {"$ref": "urn:agent-bus:contract:op.controller.status.response:1#/$defs/query_refusal_data"}}
+      }
+    },
+    {
+      "if": {"properties": {"code": {"const": "request_too_large"}}},
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {"limit_bytes": {"type": "integer", "minimum": 1}},
+            "required": ["limit_bytes"],
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": {"properties": {"code": {"const": "forbidden"}}},
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {"capability": {"const": "operator"}},
+            "required": ["capability"],
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "enum": ["not_found", "method_not_allowed", "unauthenticated", "internal_error", "busy", "bus_unreachable", "credential_missing", "usage_invalid", "response_invalid"]
+          }
+        }
+      },
+      "then": {"properties": {"data": {"type": "null"}}}
+    }
+  ]
+}

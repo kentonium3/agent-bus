@@ -13,12 +13,16 @@ import (
 // The inbox key orders them by message sequence.
 func (s *Service) visitHeldClaims(tx *storage.Tx, sessionID string, visit func(deliveryRecord) error) error {
 	return s.owned.In(tx).Scan("inbox", []any{sessionID}, func(key []any, _ []byte) error {
-		d, ok, err := s.loadDelivery(tx, key[2].(string))
+		id := key[2].(string)
+		d, ok, err := s.loadDelivery(tx, id)
 		if err != nil {
 			return err
 		}
 		if !ok {
 			return errors.New("inbox delivery missing")
+		}
+		if d.ID != id {
+			return errors.New("inbox delivery record ID does not match storage key")
 		}
 		if (d.Consumption == "leased" || d.Consumption == "stalled") && d.Claim != nil && d.Claim.Holder == sessionID {
 			return visit(d)

@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"runtime"
@@ -45,26 +46,26 @@ func gate(args []string, stdout, stderr io.Writer) int {
 		}
 		return 1
 	}
-	expected, err := selectVectors(pkg, *selection)
+	expected, err := selectVectors(pkg, *selection, runtime.GOOS)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
-	ids := make([]string, 0, len(expected))
-	for id := range expected {
-		ids = append(ids, id)
-	}
-	slices.Sort(ids)
+	ids := selectedIDs(expected, runtime.GOOS)
 
-	cmd := exec.Command("go", "run", "./cmd/contract-test", "run", "--cli", *bin, "--json", "--only", strings.Join(ids, ","), dir)
-	cmd.Stderr = stderr
-	data, runErr := cmd.Output()
 	var report run.Report
-	if err := json.Unmarshal(data, &report); err != nil {
-		fmt.Fprintf(stderr, "invalid runner report: %v (runner: %v)\n", err, runErr)
-		return 1
+	var runErr error
+	if len(ids) > 0 {
+		cmd := exec.Command("go", "run", "./cmd/contract-test", "run", "--cli", *bin, "--json", "--only", strings.Join(ids, ","), dir)
+		cmd.Stderr = stderr
+		var data []byte
+		data, runErr = cmd.Output()
+		if err := json.Unmarshal(data, &report); err != nil {
+			fmt.Fprintf(stderr, "invalid runner report: %v (runner: %v)\n", err, runErr)
+			return 1
+		}
 	}
-	out, err := classify(report, expected)
+	out, err := classify(report, expected, runtime.GOOS)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
@@ -78,14 +79,38 @@ func gate(args []string, stdout, stderr io.Writer) int {
 			return 1
 		}
 	}
-	if len(out.failures) > 0 || (*zeroGaps && len(out.gaps) > 0) {
+	return out.exitCode(*zeroGaps)
+}
+
+func (out classification) exitCode(zeroGaps bool) int {
+	if len(out.failures) > 0 || (zeroGaps && len(out.gaps) > 0) {
 		return 1
 	}
 	return 0
 }
 
-func selectVectors(pkg *model.Package, selection string) (map[string]string, error) {
-	expected := map[string]string{}
+type expectation struct {
+	runnerReason string
+	gapReason    string
+}
+
+func selectedIDs(expected map[string]expectation, goos string) []string {
+	ids := make([]string, 0, len(expected))
+	for id, want := range expected {
+		if !want.declaredOSExclusion(goos) {
+			ids = append(ids, id)
+		}
+	}
+	slices.Sort(ids)
+	return ids
+}
+
+func (want expectation) declaredOSExclusion(goos string) bool {
+	return want.runnerReason == "os:"+goos && want.gapReason == ""
+}
+
+func selectVectors(pkg *model.Package, selection, goos string) (map[string]expectation, error) {
+	expected := map[string]expectation{}
 	for _, suite := range pkg.Suites {
 		for i := range suite.Vectors {
 			v := &suite.Vectors[i]
@@ -106,7 +131,17 @@ func selectVectors(pkg *model.Package, selection string) (map[string]string, err
 			if _, duplicate := expected[v.ID]; duplicate {
 				return nil, fmt.Errorf("duplicate selected id %s", v.ID)
 			}
-			expected[v.ID], _ = run.Preflight(chain, v, run.Managed, runtime.GOOS)
+			var want expectation
+			for reason := range run.PendingReasons(chain, v, run.Managed, goos) {
+				if want.runnerReason == "" {
+					want.runnerReason = reason
+				}
+				if reason != "os:"+goos {
+					want.gapReason = reason
+					break
+				}
+			}
+			expected[v.ID] = want
 		}
 	}
 	if len(expected) == 0 {
@@ -138,16 +173,16 @@ func fixtures(pkg *model.Package, name string) ([]*model.Fixture, error) {
 }
 
 type classification struct {
-	passes, gaps, failures []run.VectorResult
+	passes, gaps, failures, excluded []run.VectorResult
 }
 
-func classify(report run.Report, expected map[string]string) (classification, error) {
+func classify(report run.Report, expected map[string]expectation, goos string) (classification, error) {
 	var out classification
 	seen := map[string]bool{}
 	passed, failed, pending := 0, 0, 0
 	for _, v := range report.Results {
-		reason, ok := expected[v.ID]
-		if !ok || seen[v.ID] {
+		want, ok := expected[v.ID]
+		if !ok || seen[v.ID] || want.declaredOSExclusion(goos) {
 			return out, fmt.Errorf("unexpected or duplicate result id %q", v.ID)
 		}
 		seen[v.ID] = true
@@ -160,7 +195,8 @@ func classify(report run.Report, expected map[string]string) (classification, er
 			out.failures = append(out.failures, v)
 		case "pending":
 			pending++
-			if reason != "" && reason == v.Reason {
+			if want.gapReason != "" && want.runnerReason == v.Reason {
+				v.Reason = want.gapReason
 				out.gaps = append(out.gaps, v)
 			} else {
 				out.failures = append(out.failures, v)
@@ -169,8 +205,10 @@ func classify(report run.Report, expected map[string]string) (classification, er
 			return out, fmt.Errorf("%s: invalid outcome %q", v.ID, v.Outcome)
 		}
 	}
-	for id := range expected {
-		if !seen[id] {
+	for _, id := range slices.Sorted(maps.Keys(expected)) {
+		if want := expected[id]; want.declaredOSExclusion(goos) {
+			out.excluded = append(out.excluded, run.VectorResult{ID: id, Reason: want.runnerReason})
+		} else if !seen[id] {
 			return out, fmt.Errorf("missing result id %q", id)
 		}
 	}
@@ -186,10 +224,14 @@ func (out classification) print(w io.Writer) {
 		results []run.VectorResult
 	}{
 		{"passed", out.passes}, {"harness gaps", out.gaps}, {"product failures", out.failures},
+		{"declared OS exclusions", out.excluded},
 	} {
 		fmt.Fprintf(w, "%s (%d)\n", group.name, len(group.results))
 		for _, result := range group.results {
-			fmt.Fprintf(w, "  %s (%s)", result.ID, result.File)
+			fmt.Fprintf(w, "  %s", result.ID)
+			if result.File != "" {
+				fmt.Fprintf(w, " (%s)", result.File)
+			}
 			if result.Reason != "" {
 				fmt.Fprintf(w, " — %s", result.Reason)
 			}

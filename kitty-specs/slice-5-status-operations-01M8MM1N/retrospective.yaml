@@ -1,0 +1,252 @@
+schema_version: 1
+mission_id: 01M8MM1NJ5AM8V40Q9TXP3XNNF
+mission_slug: slice-5-status-operations-01M8MM1N
+mission_number: 3
+friendly_name: Slice 5 status and operations
+mission_type: software-dev
+target_branch: feat/slice-5-status-operations
+created_at: '2026-11-30T06:32:47.601813+00:00'
+created_by:
+  kind: runtime
+  id: spec-kitty-generator
+  display: Spec Kitty Generator
+provenance:
+  kind: runtime_post_completion
+  invoked_at: '2026-11-30T06:32:47.601813+00:00'
+  policy_resolved_from:
+    enabled: <default>
+    timing: <default>
+    failure_policy: <default>
+    write_record: <default>
+    generate_proposals: <default>
+    apply_proposals: <default>
+    permissions.write_record: <default>
+    permissions.inspect_mission_artifacts: <default>
+    permissions.propose_glossary_changes: <default>
+    permissions.propose_drg_changes: <default>
+    permissions.propose_doctrine_changes: <default>
+    permissions.apply_low_risk_changes: <default>
+    permissions.apply_structural_changes: <default>
+    precedence: <default>
+    generator: <default>
+policy_source:
+  enabled: <default>
+  timing: <default>
+  failure_policy: <default>
+  write_record: <default>
+  generate_proposals: <default>
+  apply_proposals: <default>
+  permissions.write_record: <default>
+  permissions.inspect_mission_artifacts: <default>
+  permissions.propose_glossary_changes: <default>
+  permissions.propose_drg_changes: <default>
+  permissions.propose_doctrine_changes: <default>
+  permissions.apply_low_risk_changes: <default>
+  permissions.apply_structural_changes: <default>
+  precedence: <default>
+  generator: <default>
+findings_status: has_findings
+helped:
+- id: h-001
+  category: implementation
+  summary: WP01 completed without rejection cycles
+  evidence_refs:
+  - e-024
+- id: h-002
+  category: implementation
+  summary: WP02 completed without rejection cycles
+  evidence_refs:
+  - e-024
+- id: h-003
+  category: implementation
+  summary: WP03 completed without rejection cycles
+  evidence_refs:
+  - e-024
+- id: h-004
+  category: implementation
+  summary: WP04 completed without rejection cycles
+  evidence_refs:
+  - e-024
+- id: h-005
+  category: implementation
+  summary: WP05 completed without rejection cycles
+  evidence_refs:
+  - e-024
+- id: h-006
+  category: implementation
+  summary: WP06 completed without rejection cycles
+  evidence_refs:
+  - e-024
+- id: h-007
+  category: implementation
+  summary: WP07 completed without rejection cycles
+  evidence_refs:
+  - e-024
+- id: h-008
+  category: implementation
+  summary: WP08 completed without rejection cycles
+  evidence_refs:
+  - e-024
+- id: h-009
+  category: implementation
+  summary: WP09 completed without rejection cycles
+  evidence_refs:
+  - e-024
+- id: h-010
+  category: implementation
+  summary: WP10 completed without rejection cycles
+  evidence_refs:
+  - e-024
+- id: h-011
+  category: implementation
+  summary: WP11 completed without rejection cycles
+  evidence_refs:
+  - e-024
+- id: h-012
+  category: implementation
+  summary: WP15 completed without rejection cycles
+  evidence_refs:
+  - e-024
+- id: h-013
+  category: implementation
+  summary: WP16 completed without rejection cycles
+  evidence_refs:
+  - e-024
+- id: h-014
+  category: implementation
+  summary: WP18 completed without rejection cycles
+  evidence_refs:
+  - e-024
+- id: h-015
+  category: implementation
+  summary: WP19 completed without rejection cycles
+  evidence_refs:
+  - e-024
+not_helpful:
+- id: n-005
+  category: doc
+  summary: analysis-report.md records 10 finding(s)
+  evidence_refs:
+  - e-029
+  details: The analysis-report.md artifact for this mission records 10 finding(s) in its structured frontmatter. Review
+    them to understand documented issues and decisions.
+- id: n-001
+  category: review_loop
+  summary: WP12 required 1 rejection cycle(s) before approval
+  evidence_refs:
+  - e-025
+  details: WP WP12 was sent back to an earlier lane with documented review feedback 1 time(s).
+- id: n-002
+  category: review_loop
+  summary: WP13 required 2 rejection cycle(s) before approval
+  evidence_refs:
+  - e-026
+  details: WP WP13 was sent back to an earlier lane with documented review feedback 2 time(s).
+- id: n-003
+  category: review_loop
+  summary: WP14 required 2 rejection cycle(s) before approval
+  evidence_refs:
+  - e-027
+  details: WP WP14 was sent back to an earlier lane with documented review feedback 2 time(s).
+- id: n-004
+  category: review_loop
+  summary: WP17 required 1 rejection cycle(s) before approval
+  evidence_refs:
+  - e-028
+  details: WP WP17 was sent back to an earlier lane with documented review feedback 1 time(s).
+gaps: []
+proposals: []
+evidence_refs:
+- id: e-001
+  kind: file
+  path: kitty-specs/slice-5-status-operations-01M8MM1N/meta.json
+- id: e-002
+  kind: file
+  path: kitty-specs/slice-5-status-operations-01M8MM1N/spec.md
+- id: e-003
+  kind: file
+  path: kitty-specs/slice-5-status-operations-01M8MM1N/plan.md
+- id: e-004
+  kind: file
+  path: kitty-specs/slice-5-status-operations-01M8MM1N/tasks.md
+- id: e-005
+  kind: file
+  path: kitty-specs/slice-5-status-operations-01M8MM1N/tasks/WP01-contract-foundation.md
+- id: e-006
+  kind: file
+  path: kitty-specs/slice-5-status-operations-01M8MM1N/tasks/WP02-status-logs-contracts.md
+- id: e-007
+  kind: file
+  path: kitty-specs/slice-5-status-operations-01M8MM1N/tasks/WP03-snapshot-restore-contracts.md
+- id: e-008
+  kind: file
+  path: kitty-specs/slice-5-status-operations-01M8MM1N/tasks/WP04-retention-and-gates.md
+- id: e-009
+  kind: file
+  path: kitty-specs/slice-5-status-operations-01M8MM1N/tasks/WP05-platform-logger.md
+- id: e-010
+  kind: file
+  path: kitty-specs/slice-5-status-operations-01M8MM1N/tasks/WP06-storage-reads.md
+- id: e-011
+  kind: file
+  path: kitty-specs/slice-5-status-operations-01M8MM1N/tasks/WP07-storage-digest-pinned-open.md
+- id: e-012
+  kind: file
+  path: kitty-specs/slice-5-status-operations-01M8MM1N/tasks/WP08-status-declarations.md
+- id: e-013
+  kind: file
+  path: kitty-specs/slice-5-status-operations-01M8MM1N/tasks/WP09-identity-membership-reset.md
+- id: e-014
+  kind: file
+  path: kitty-specs/slice-5-status-operations-01M8MM1N/tasks/WP10-messaging-pending-stall.md
+- id: e-015
+  kind: file
+  path: kitty-specs/slice-5-status-operations-01M8MM1N/tasks/WP11-status-maintenance.md
+- id: e-016
+  kind: file
+  path: kitty-specs/slice-5-status-operations-01M8MM1N/tasks/WP12-status-controller-page.md
+- id: e-017
+  kind: file
+  path: kitty-specs/slice-5-status-operations-01M8MM1N/tasks/WP13-api-routes-observe-reset.md
+- id: e-018
+  kind: file
+  path: kitty-specs/slice-5-status-operations-01M8MM1N/tasks/WP14-restore-compact.md
+- id: e-019
+  kind: file
+  path: kitty-specs/slice-5-status-operations-01M8MM1N/tasks/WP15-migrate-plan-journal.md
+- id: e-020
+  kind: file
+  path: kitty-specs/slice-5-status-operations-01M8MM1N/tasks/WP16-cli-wiring.md
+- id: e-021
+  kind: file
+  path: kitty-specs/slice-5-status-operations-01M8MM1N/tasks/WP17-harness-actions.md
+- id: e-022
+  kind: file
+  path: kitty-specs/slice-5-status-operations-01M8MM1N/tasks/WP18-rehearsals-oi56.md
+- id: e-023
+  kind: file
+  path: kitty-specs/slice-5-status-operations-01M8MM1N/tasks/WP19-ci-runbooks-report.md
+- id: e-024
+  kind: file
+  path: kitty-specs/slice-5-status-operations-01M8MM1N/status.events.jsonl
+- id: e-025
+  kind: event_range
+  path: kitty-specs/slice-5-status-operations-01M8MM1N/status.events.jsonl
+  range: 01M8MVA0E6RYJKE24DBK03EVM6
+- id: e-026
+  kind: event_range
+  path: kitty-specs/slice-5-status-operations-01M8MM1N/status.events.jsonl
+  range: 01M8MXSFAQTTH80HW9D3FGPE0Q..01M8MYNJ3H8X6S5R689KBK219T
+- id: e-027
+  kind: event_range
+  path: kitty-specs/slice-5-status-operations-01M8MM1N/status.events.jsonl
+  range: 01M8MV019GE8M4H3155RZWJ8E8..01M8MVEVQXW88AS5M58B4AMTXJ
+- id: e-028
+  kind: event_range
+  path: kitty-specs/slice-5-status-operations-01M8MM1N/status.events.jsonl
+  range: 01M8MT534T2FXM38P3RARN49ZA
+- id: e-029
+  kind: file
+  path: kitty-specs/slice-5-status-operations-01M8MM1N/analysis-report.md
+generator_version: '1.0'
+provenance_history: []

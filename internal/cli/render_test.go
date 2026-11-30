@@ -113,7 +113,8 @@ func TestControllerMigrateRendering(t *testing.T) {
 		{contract.CodeStateConflict, 2},
 	} {
 		t.Run(string(tc.code), func(t *testing.T) {
-			handlers := LocalHandlers(nil, nil, nil, func(_ context.Context, root string) (contract.Result, error) {
+			handlers := LocalHandlers(nil, nil, nil, func(_ context.Context, opts map[string]string, _ io.Reader) (contract.Result, error) {
+				root := opts["root"]
 				if root != "example" {
 					t.Errorf("migrate got root %q", root)
 				}
@@ -129,7 +130,7 @@ func TestControllerMigrateRendering(t *testing.T) {
 					r.WithData(map[string]any{"from_version": 1, "to_version": 2, "step": "example-step"})
 				}
 				return contract.Result{}, r
-			})
+			}, nil, nil)
 			var out bytes.Buffer
 			exit := MainWithHandlers(strings.Fields("controller migrate --root example --json"), nil, &out, io.Discard, handlers)
 			if exit != tc.exit || !strings.Contains(out.String(), `"operation":"controller.migrate"`) ||

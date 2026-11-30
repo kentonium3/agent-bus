@@ -79,6 +79,10 @@ var alertQueues sync.Map // weak.Pointer[storage.Tx] -> *alertQueue
 func clearQueue(key weak.Pointer[storage.Tx]) { alertQueues.Delete(key) }
 
 func (s *Service) Stalled(tx *storage.Tx, ref core.DeliveryRef, rule string, at time.Time) error {
+	return s.stall(tx, ref, rule, rule, at)
+}
+
+func (s *Service) stall(tx *storage.Tx, ref core.DeliveryRef, rule, change string, at time.Time) error {
 	if rule != core.RuleNotBegun && rule != core.RuleDeliveryStalled {
 		return errors.New("unsupported stall alert rule")
 	}
@@ -94,7 +98,7 @@ func (s *Service) Stalled(tx *storage.Tx, ref core.DeliveryRef, rule string, at 
 	if err != nil || exists {
 		return err
 	}
-	if err := s.putAlert(tx, record); err != nil {
+	if err := s.putAlert(tx, record, change); err != nil {
 		return err
 	}
 	key := weak.Make(tx)
@@ -111,10 +115,10 @@ func (s *Service) Stalled(tx *storage.Tx, ref core.DeliveryRef, rule string, at 
 	return nil
 }
 
-func (s *Service) putAlert(tx *storage.Tx, record alertRecord) error {
+func (s *Service) putAlert(tx *storage.Tx, record alertRecord, change string) error {
 	previous := tx.CurrentChange()
 	defer tx.Change(previous)
-	tx.Change(storage.Change{By: "rule", Name: record.Rule})
+	tx.Change(storage.Change{By: "rule", Name: change})
 	return s.owned.In(tx).PutRecord(alertsFamily, record.key(), record)
 }
 

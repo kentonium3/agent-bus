@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/kentonium3/agent-bus/internal/contracttest/load"
 	"github.com/kentonium3/agent-bus/internal/contracttest/model"
 )
 
@@ -38,11 +39,13 @@ func (v *validation) checkCoverage() []model.Finding {
 			}
 		}
 	}
-	if v.pkg.Catalogue != nil {
-		for _, entry := range v.pkg.Catalogue.Codes {
-			if !anyCode[entry.Code] {
-				findings = append(findings, finding("catalogue.json", "/codes", "7", fmt.Sprintf("catalogue code %q is not covered", entry.Code)))
-			}
+	entries, err := load.DeclaredCodes(v.pkg)
+	if err != nil {
+		findings = append(findings, finding("catalogue.json", "", "7", err.Error()))
+	}
+	for _, entry := range entries {
+		if !anyCode[entry.Code] {
+			findings = append(findings, finding("catalogue.json", "/codes", "7", fmt.Sprintf("catalogue code %q is not covered", entry.Code)))
 		}
 	}
 
@@ -51,6 +54,9 @@ func (v *validation) checkCoverage() []model.Finding {
 		"forbidden", "internal_error", "retry_key_reused", "session_expired", "not_member",
 	}
 	for id, schema := range v.pkg.Schemas {
+		if strings.HasPrefix(schema.File, "../") {
+			continue // The declaring package owns coverage for inherited schemas.
+		}
 		operation, codes := responseCodes(schema)
 		if operation == "" || len(codes) == 0 {
 			continue

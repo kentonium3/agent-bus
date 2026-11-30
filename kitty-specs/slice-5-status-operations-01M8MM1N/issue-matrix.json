@@ -1,0 +1,125 @@
+{
+  "rows": {
+    "#12": {
+      "evidence_ref": "Fixed in-mission: WP10 stalled-pending groups (FR-017), kentonium3/agent-bus#12 item 7",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "Stalled pending delivery (item 7)",
+      "verdict": "fixed",
+      "wp": "WP10"
+    },
+    "#17": {
+      "evidence_ref": "Follow-up: kentonium3/agent-bus#17 (N2, N3 stay deferred; slice 5 leaves them untouched)",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "Slice-1 follow-ups N2/N3",
+      "verdict": "deferred-with-followup",
+      "wp": null
+    },
+    "#19": {
+      "evidence_ref": "Follow-up: kentonium3/agent-bus#19",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "Deferred follow-up",
+      "verdict": "deferred-with-followup",
+      "wp": null
+    },
+    "#21": {
+      "evidence_ref": "Follow-up: kentonium3/agent-bus#21",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "Deferred follow-up",
+      "verdict": "deferred-with-followup",
+      "wp": null
+    },
+    "#22": {
+      "evidence_ref": "Follow-up: kentonium3/agent-bus#22",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "Deferred follow-up",
+      "verdict": "deferred-with-followup",
+      "wp": null
+    },
+    "#23": {
+      "evidence_ref": "Context only: the migrate seam of kentonium3/agent-bus#23 is used as merged and unchanged (C-002); no work owed in this mission",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "Migrate seam (merged)",
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#2330": {
+      "evidence_ref": "Context only: upstream spec-kitty issue; accepted with the path-convention waiver",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "Go-repo path conventions (spec-kitty/spec-kitty#2330)",
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#24": {
+      "evidence_ref": "Follow-up: kentonium3/agent-bus#24 (filed)",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "Filed follow-up",
+      "verdict": "deferred-with-followup",
+      "wp": null
+    },
+    "#26": {
+      "evidence_ref": "Follow-up: kentonium3/agent-bus#26 (filed)",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "Filed follow-up",
+      "verdict": "deferred-with-followup",
+      "wp": null
+    },
+    "#27": {
+      "evidence_ref": "Follow-up: kentonium3/agent-bus#27 (filed)",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "Filed follow-up",
+      "verdict": "deferred-with-followup",
+      "wp": null
+    }
+  },
+  "schema_version": 1
+}
