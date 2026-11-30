@@ -2,6 +2,7 @@ package governance
 
 import (
 	"encoding/json"
+	"time"
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/core"
@@ -16,9 +17,22 @@ type Intents interface {
 	ApproveIntent(tx *storage.Tx, project, intentID, approvalID string) (core.IntentView, error)
 }
 
+// Acknowledgements updates standing in the caller's transaction. For the
+// project scope, digests are keyed by role.
+type Acknowledgements interface {
+	MarkStale(tx *storage.Tx, project, scope string, digests map[string]string, at time.Time) ([]string, error)
+}
+
+// Notifier commits the message in the same transaction as the policy and standing.
+type Notifier interface {
+	PublishInstructionChanged(tx *storage.Tx, project, session, scope, digest string) (string, error)
+}
+
 type Deps struct {
-	Intents Intents
-	Source  Source
+	Intents          Intents
+	Source           Source
+	Acknowledgements Acknowledgements
+	Notifier         Notifier
 }
 
 type Service struct {
@@ -61,3 +75,6 @@ var _ Source = SpecKittyExport{}
 
 // SetIntents completes wiring before use.
 func (s *Service) SetIntents(intents Intents) { s.deps.Intents = intents }
+
+func (s *Service) SetAcknowledgements(acks Acknowledgements) { s.deps.Acknowledgements = acks }
+func (s *Service) SetNotifier(notifier Notifier)             { s.deps.Notifier = notifier }
