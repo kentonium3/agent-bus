@@ -21,6 +21,40 @@ func requireRefusal(t *testing.T, err error, code contract.Code) *contract.Refus
 	return refusal
 }
 
+func TestHasAuthFailuresReadsPeerCount(t *testing.T) {
+	store := tempStore(t, Families(), nil)
+	s := New(store.Owner("identity"), nil, Deps{})
+	const peer = "example-first-peer"
+	check := func(want bool) {
+		t.Helper()
+		if err := store.View(func(tx *storage.Tx) error {
+			got, err := s.HasAuthFailures(tx, peer)
+			if err != nil {
+				return err
+			}
+			if got != want {
+				t.Errorf("peer with failures = %t, want %t", got, want)
+			}
+			got, err = s.HasAuthFailures(tx, "example-other-peer")
+			if got {
+				t.Error("another peer's failures appeared on a clean peer")
+			}
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check(false)
+	write(t, store, "identity.renew", func(tx *storage.Tx) error {
+		return s.RecordAuthFailure(tx, peer)
+	})
+	check(true)
+	write(t, store, "identity.renew", func(tx *storage.Tx) error {
+		return s.ClearAuthFailures(tx, peer)
+	})
+	check(false)
+}
+
 func TestLockoutPersistsAndHidesBearerValidity(t *testing.T) {
 	const peer, bearer = "example-first-peer", "example-base"
 	root := t.TempDir()

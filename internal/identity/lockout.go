@@ -59,9 +59,14 @@ func (s *Service) CheckLockout(tx *storage.Tx, peer string) error {
 	return refusal
 }
 
-// RecordAuthFailure counts unauthenticated outcomes. The api (WP09) skips this
-// call when errors.Is(err, ErrRevokedCredential). The caller must commit the
-// counter with the unauthenticated refusal using Refusal.Committing.
+// HasAuthFailures reports whether the peer has a non-zero stored count.
+func (s *Service) HasAuthFailures(tx *storage.Tx, peer string) (bool, error) {
+	record, err := loadLockout(s.owned.In(tx), peer)
+	return record.Failures != 0, err
+}
+
+// RecordAuthFailure counts unauthenticated outcomes except revoked credentials.
+// The caller must commit the counter even when returning a refusal.
 func (s *Service) RecordAuthFailure(tx *storage.Tx, peer string) error {
 	bucket := s.owned.In(tx)
 	record, err := loadLockout(bucket, peer)

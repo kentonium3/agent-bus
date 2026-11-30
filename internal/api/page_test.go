@@ -1,7 +1,10 @@
 package api
 
 import (
+	"bytes"
 	"encoding/json"
+	"io"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -64,18 +67,54 @@ func TestControllerStatusAndPage(t *testing.T) {
 		return auth.Lookup(tx, kind, bearer)
 	}}
 	h := testHandler(store, app)
-	before := generation(t, store)
-	for _, path := range []string{"/", "/v1/controller/status"} {
-		for _, bearer := range []string{"", "example-invalid"} {
-			assertRefusal(t, respond(h, request("GET", path, "", bearer)), status.StatusOperation, contract.Refuse(contract.CodeUnauthenticated))
+	snapshotBytes := func() []byte {
+		t.Helper()
+		var out bytes.Buffer
+		if err := store.WithSnapshot(func(_ storage.Meta, _ uint64, write func(io.Writer) error) error {
+			return write(&out)
+		}); err != nil {
+			t.Fatal(err)
 		}
+		return out.Bytes()
+	}
+	for _, path := range []string{"/", "/v1/controller/status"} {
+		read := func(delta uint64) *httptest.ResponseRecorder {
+			t.Helper()
+			before := generation(t, store)
+			raw := snapshotBytes()
+			w := respond(h, request("GET", path, "", exampleOperator))
+			if w.Code != 200 || authTx.Wrote() {
+				t.Fatalf("%s: read failed or the authorizing transaction wrote: HTTP %d", path, w.Code)
+			}
+			if got := generation(t, store); got != before+delta {
+				t.Fatalf("%s: generation after success = %d, want %d", path, got, before+delta)
+			}
+			if delta == 0 && !bytes.Equal(raw, snapshotBytes()) {
+				t.Fatalf("%s: clean read changed snapshot bytes", path)
+			}
+			return w
+		}
+		fail := func(bearer string) {
+			t.Helper()
+			before := generation(t, store)
+			assertRefusal(t, respond(h, request("GET", path, "", bearer)), status.StatusOperation, contract.Refuse(contract.CodeUnauthenticated))
+			if got := generation(t, store); got != before+1 {
+				t.Fatalf("%s: generation after failure = %d, want %d", path, got, before+1)
+			}
+		}
+		read(0)
 		for _, bearer := range []string{"example-base", "example-session", "example-registration"} {
 			assertRefusal(t, respond(h, request("GET", path, "", bearer)), status.StatusOperation, forbidden("operator"))
 		}
-		w := respond(h, request("GET", path, "", exampleOperator))
-		if w.Code != 200 || authTx.Wrote() || generation(t, store) != before {
-			t.Fatalf("read failed or changed the store: HTTP %d", w.Code)
+		fail("")
+		fail("example-invalid")
+		read(1)
+		read(0)
+		for range 4 {
+			fail("example-invalid")
 		}
+		read(1)
+		w := read(0)
 		if path == "/" {
 			if w.Header().Get("Content-Type") != "text/html; charset=utf-8" {
 				t.Fatal("page lacks HTML content type")

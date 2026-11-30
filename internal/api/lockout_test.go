@@ -134,6 +134,36 @@ func TestLockoutFailureClassification(t *testing.T) {
 	assertRefusal(t, lockoutRequest(h, lockoutPath, addr, "Bearer "+lockoutOperator), "test.operator", busy)
 }
 
+func TestReadRouteFailuresLockPeer(t *testing.T) {
+	unauthenticated := contract.Refuse(contract.CodeUnauthenticated)
+	busy := contract.Refuse(contract.CodeBusy)
+	busy.RetryAfter = 900
+	for _, path := range []string{"/v1/controller/status", snapshotPath} {
+		t.Run(path, func(t *testing.T) {
+			store, h, _ := lockoutFixture(t)
+			name := h.routes[path].Name
+			addr := lockoutPeer + ":10000"
+			before := generation(t, store)
+			for range 6 {
+				assertRefusal(t, lockoutRequest(h, path, addr, "Bearer "+lockoutRevoked), name, unauthenticated)
+			}
+			if got := generation(t, store); got != before {
+				t.Fatalf("revoked bearer changed generation from %d to %d", before, got)
+			}
+			// Five failures on either read route lock the same peer on every bearer route.
+			for range 5 {
+				assertRefusal(t, lockoutRequest(h, path, addr, "Bearer "+lockoutUnknown), name, unauthenticated)
+			}
+			assertRefusal(t, lockoutRequest(h, lockoutPath, lockoutPeer+":11000", "Bearer "+lockoutOperator), "test.operator", busy)
+			for route, operation := range h.routes {
+				if operation.Bearers != 0 && route != lockoutPath {
+					assertRefusal(t, lockoutRequest(h, route, lockoutPeer+":11000", "Bearer "+lockoutOperator), operation.Name, busy)
+				}
+			}
+		})
+	}
+}
+
 func TestLockoutExpiry(t *testing.T) {
 	_, h, now := lockoutFixture(t)
 	addr := lockoutPeer + ":10000"

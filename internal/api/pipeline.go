@@ -27,6 +27,7 @@ type reply struct {
 func (h *handler) snapshot(ctx context.Context, operation op.Op, input requestInput, scanning bool) (reply, error) {
 	var out reply
 	var outside *op.Call
+	var lockoutWrite func(*storage.Tx) error
 	get := operation.Method == http.MethodGet
 	finish := func(result contract.Result, status int) {
 		if get && operation.Outside == nil {
@@ -47,10 +48,15 @@ func (h *handler) snapshot(ctx context.Context, operation op.Op, input requestIn
 		run = status.CounterView(h.store)
 	}
 	err := run(func(tx *storage.Tx) error {
+		var afterRead *func(*storage.Tx) error
 		if writable {
 			if err := h.app.beforeWrite(tx); err != nil {
 				return err
 			}
+		} else {
+			// CounterView can retry the read. Keep only the final attempt's write.
+			lockoutWrite = nil
+			afterRead = &lockoutWrite
 		}
 		tx.SetNow(h.clock.Now())
 		if err := ctx.Err(); err != nil {
@@ -59,7 +65,7 @@ func (h *handler) snapshot(ctx context.Context, operation op.Op, input requestIn
 		started := time.Now()
 		call := &op.Call{Tx: tx, Now: tx.Now(), Body: input.body}
 		if operation.Bearers != 0 {
-			if err := h.authorize(operation, call, input, get && !scanning); err != nil {
+			if err := h.authorize(operation, call, input, get && !scanning, afterRead); err != nil {
 				return err
 			}
 		}
@@ -111,6 +117,11 @@ func (h *handler) snapshot(ctx context.Context, operation op.Op, input requestIn
 		finish(result, status)
 		return nil
 	})
+	if refusal, _ := errors.AsType[*contract.Refusal](err); lockoutWrite != nil && (err == nil || refusal != nil && refusal.Commit) {
+		if writeErr := h.store.Update(lockoutWrite); writeErr != nil {
+			return reply{}, writeErr
+		}
+	}
 	if outside != nil && err == nil {
 		if err := ctx.Err(); err != nil {
 			return reply{}, err
@@ -129,8 +140,20 @@ var noRetry = op.Policy{Header: op.HeaderForbidden, Key: op.KeyNone, Renew: op.R
 
 var bearerSyntax = regexp.MustCompile(`^[A-Za-z0-9._~+/-]+=*$`)
 
-func (h *handler) authorize(operation op.Op, call *op.Call, input requestInput, renewRead bool) error {
+func (h *handler) authorize(operation op.Op, call *op.Call, input requestInput, renewRead bool, afterRead *func(*storage.Tx) error) error {
 	service := h.app.Identity
+	updateLockout := func(update func(*storage.Tx, string) error) error {
+		if afterRead == nil {
+			return update(call.Tx, input.peer)
+		}
+		change := call.Tx.CurrentChange()
+		*afterRead = func(tx *storage.Tx) error {
+			tx.SetNow(h.clock.Now())
+			tx.Change(change)
+			return update(tx, input.peer)
+		}
+		return nil
+	}
 	if service != nil {
 		if err := service.CheckLockout(call.Tx, input.peer); err != nil {
 			return err
@@ -152,7 +175,7 @@ func (h *handler) authorize(operation op.Op, call *op.Call, input requestInput, 
 		if refusal, ok := errors.AsType[*contract.Refusal](err); service != nil && ok &&
 			refusal.Code == contract.CodeUnauthenticated && !errors.Is(err, identity.ErrRevokedCredential) {
 			call.Tx.Change(commandChange(operation.Name, op.Principal{}))
-			if err := service.RecordAuthFailure(call.Tx, input.peer); err != nil {
+			if err := updateLockout(service.RecordAuthFailure); err != nil {
 				return err
 			}
 			return refusal.Committing()
@@ -162,8 +185,17 @@ func (h *handler) authorize(operation op.Op, call *op.Call, input requestInput, 
 	change := commandChange(operation.Name, p)
 	call.Tx.Change(change)
 	if service != nil {
-		if err := service.ClearAuthFailures(call.Tx, input.peer); err != nil {
-			return err
+		hasFailures := true
+		if afterRead != nil {
+			hasFailures, err = service.HasAuthFailures(call.Tx, input.peer)
+			if err != nil {
+				return err
+			}
+		}
+		if hasFailures {
+			if err := updateLockout(service.ClearAuthFailures); err != nil {
+				return err
+			}
 		}
 	}
 	if p.Kind == op.Session && operation.Bearers&op.Session != 0 {

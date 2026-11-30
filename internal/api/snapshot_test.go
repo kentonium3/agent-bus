@@ -58,6 +58,29 @@ func TestOnlineSnapshot(t *testing.T) {
 	}
 }
 
+func TestSnapshotSuccessClearsAuthFailures(t *testing.T) {
+	store, app, _ := statusRouteFixture(t, nil)
+	h := testHandler(store, app)
+	before := generation(t, store)
+	for i := range 4 {
+		w := respond(h, request("POST", snapshotPath, snapshotBody, lockoutUnknown))
+		assertRefusal(t, w, "controller.snapshot", contract.Refuse(contract.CodeUnauthenticated))
+		if got, want := generation(t, store), before+uint64(i)+1; got != want {
+			t.Fatalf("generation after failure = %d, want %d", got, want)
+		}
+	}
+	want := before + 5
+	for range 2 {
+		w := respond(h, request("POST", snapshotPath, snapshotBody, exampleOperator))
+		if got := readSnapshot(t, w).Manifest.Generation; got != want {
+			t.Fatalf("snapshot generation = %d, want %d", got, want)
+		}
+		if got := generation(t, store); got != want {
+			t.Fatalf("generation after snapshot = %d, want %d", got, want)
+		}
+	}
+}
+
 func TestOutsideClosesAuthorizingTransaction(t *testing.T) {
 	store, app, _ := statusRouteFixture(t, nil)
 	var authorizing *storage.Tx
