@@ -43,7 +43,7 @@ func MatchCLI(exp Expectation, res CLIResult, env Env, opt Options) (Result, err
 		return Result{}, Mismatch{"/exit", "expected CLI exit code missing"}
 	}
 	if res.Exit != *exp.Exit {
-		return Result{}, Mismatch{"/exit", cliExitMismatch(*exp.Exit, res.Exit, res.Stdout)}
+		return Result{}, Mismatch{"/exit", resultMismatch("CLI exit code differs", *exp.Exit, res.Exit, res.Stdout)}
 	}
 	if err := StderrNotContains(res.Stderr, exp.StderrNotContains); err != nil {
 		return Result{}, err
@@ -55,13 +55,13 @@ func MatchCLI(exp Expectation, res CLIResult, env Env, opt Options) (Result, err
 	return MatchBody(exp, doc, env, opt)
 }
 
-func cliExitMismatch(expected, actual int, stdout []byte) string {
-	reason := fmt.Sprintf("CLI exit code differs (expected %d, actual %d", expected, actual)
+func resultMismatch(prefix string, expected, actual int, body []byte) string {
+	reason := fmt.Sprintf("%s (expected %d, actual %d", prefix, expected, actual)
 	var reply struct {
 		Code     contract.Code   `json:"code"`
 		NextStep json.RawMessage `json:"next_step"`
 	}
-	if json.Unmarshal(stdout, &reply) != nil || reply.Code == "" {
+	if json.Unmarshal(body, &reply) != nil || reply.Code == "" {
 		return reason + ")"
 	}
 	// Only emit values from the built-in catalogue. A target can put arbitrary

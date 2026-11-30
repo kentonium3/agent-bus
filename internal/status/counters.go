@@ -96,7 +96,7 @@ func (s *Service) carryPath() string {
 func (s *Service) LoadCounters(tx *storage.Tx) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	raw, err := os.ReadFile(s.carryPath())
+	raw, err := platform.ReadFile(s.carryPath())
 	switch {
 	case errors.Is(err, os.ErrNotExist):
 	case err != nil:

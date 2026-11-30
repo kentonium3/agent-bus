@@ -3,6 +3,9 @@ package status
 import (
 	"encoding/json"
 	"errors"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"os"
 	"runtime"
 	"testing"
@@ -209,6 +212,35 @@ func TestCarryAcrossCommitAndRestart(t *testing.T) {
 	checkCounter(t, f.store, s, "carry."+batchID, 0)
 	checkCounter(t, f.store, s, "carry."+nextID, 1)
 	checkCounter(t, f.store, s, "requests.refused", 9)
+}
+
+func TestLoadCountersUsesDeleteSharingReader(t *testing.T) {
+	// The platform reader is equivalent to os.ReadFile on Linux. Check the
+	// call site here so Linux also guards the Windows sharing choice.
+	file, err := parser.ParseFile(token.NewFileSet(), "counters.go", nil, 0)
+	requireNoStatusError(t, err)
+	for _, decl := range file.Decls {
+		fn, ok := decl.(*ast.FuncDecl)
+		if !ok || fn.Name.Name != "LoadCounters" {
+			continue
+		}
+		var usesPlatformReader bool
+		ast.Inspect(fn.Body, func(node ast.Node) bool {
+			call, ok := node.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			if selector, ok := call.Fun.(*ast.SelectorExpr); ok && selector.Sel.Name == "ReadFile" {
+				pkg, _ := selector.X.(*ast.Ident)
+				usesPlatformReader = pkg != nil && pkg.Name == "platform"
+			}
+			return true
+		})
+		if usesPlatformReader {
+			return
+		}
+	}
+	t.Fatal("LoadCounters must read the carry file with platform.ReadFile")
 }
 
 func TestCarryRejectsInvalidContents(t *testing.T) {
