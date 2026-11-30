@@ -46,8 +46,8 @@ func TestEffectiveExceptionsDenyPrecedence(t *testing.T) {
 	for _, tc := range []struct {
 		name, denyScope, allowScope string
 		holdsSend, expired          bool
-		restoreGeneration          uint64
-		wantSend                   bool
+		restoreGeneration           uint64
+		wantSend                    bool
 	}{
 		{name: "base_and_project", denyScope: "base:" + base, allowScope: "project"},
 		{name: "project_and_role", denyScope: "project", allowScope: "role:worker"},
