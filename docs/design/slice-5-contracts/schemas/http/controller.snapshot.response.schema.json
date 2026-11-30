@@ -10,6 +10,7 @@
         "code": {
           "enum": [
             "ok",
+            "busy",
             "state_conflict",
             "unauthenticated",
             "forbidden",

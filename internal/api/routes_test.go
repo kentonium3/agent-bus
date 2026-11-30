@@ -9,15 +9,17 @@ import (
 
 func TestTransportTable(t *testing.T) {
 	store := tempStore(t, Families(), nil)
-	app := wire(store, platform.SystemClock{}, testOrigin, "example")
+	app := wire(store, platform.SystemClock{}, testOrigin, "example", nil, t.TempDir())
 	table := routes(append(healthOps(), app.Ops...))
-	if len(table) != 28 {
-		t.Errorf("registered %d routes, want 28", len(table))
+	if len(table) != 30 {
+		t.Errorf("registered %d routes, want 30", len(table))
 	}
 	for _, row := range []struct {
 		name, method, path string
 		ok                 int
 	}{
+		{"controller.status", "GET", "/v1/controller/status", 200},
+		{"controller.snapshot", "POST", "/v1/controller/snapshot", 200},
 		{"health.live", "GET", "/v1/health/live", 200},
 		{"health.ready", "GET", "/v1/health/ready", 200},
 		{"identity.issue", "POST", "/v1/identity/issue", 201},
@@ -71,6 +73,13 @@ func TestInvalidRouteDescriptors(t *testing.T) {
 		"method":    func(o *op.Op) { o.Method = "" },
 		"shape":     func(o *op.Op) { o.Shape = nil },
 		"handler":   func(o *op.Op) { o.Handle = nil },
+		"both":      func(o *op.Op) { o.Outside = o.Handle },
+		"outside bearer": func(o *op.Op) {
+			o.Outside, o.Handle, o.Bearers = o.Handle, nil, op.Base
+		},
+		"outside policy": func(o *op.Op) {
+			o.Outside, o.Handle, o.Policy = o.Handle, nil, keyedPolicy(op.RenewNever)
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			defer func() {

@@ -2,6 +2,7 @@ package manager
 
 import (
 	"encoding/json"
+	"errors"
 	"time"
 	"weak"
 
@@ -32,6 +33,9 @@ func (s *Service) publishQueued(tx *storage.Tx, queue *alertQueue, at *time.Time
 		var record alertRecord
 		if err := json.Unmarshal(raw, &record); err != nil {
 			return err
+		}
+		if record.Rule != item.record.Rule || record.Subject != item.record.Subject || record.Episode != item.record.Episode {
+			return errors.New("queued alert tuple does not match storage key")
 		}
 		if record.Message != nil {
 			continue

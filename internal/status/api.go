@@ -1,22 +1,52 @@
 package status
 
 import (
+	"sync"
+	"time"
+
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
 type Deps struct {
+	Sessions   func(*storage.Tx) (SessionCounts, error)
+	Ended      func(*storage.Tx) ([]string, error) // IDs of left or retired sessions.
+	Pending    func(tx *storage.Tx, before time.Time) ([]PendingGroup, error)
+	Migrations func(*storage.Tx) ([]storage.MigrationView, error)
+	Logger     *platform.Logger
+	Server     ServerInfo
+	Root       string // Counter carry file only.
+	Ready      func() error
+	FileBytes  func() (int64, error)
+	ReopenTime func() time.Duration
 }
 
 type Service struct {
 	owned *storage.Owned
 	clock platform.Clock
 	deps  Deps
+
+	mu              sync.Mutex
+	beats           map[string]Beat
+	pending         map[string]uint64
+	carry           *carryBatch
+	retention       map[string]RetentionView
+	flushGeneration uint64
+	flushing        counterFlush
+	intervals       struct{ Beat, RetentionFirst, Retention time.Duration }
 }
 
 func New(owned *storage.Owned, clock platform.Clock, deps Deps) *Service {
-	return &Service{owned: owned, clock: clock, deps: deps}
+	s := &Service{
+		owned: owned, clock: clock, deps: deps,
+		beats: make(map[string]Beat), pending: make(map[string]uint64),
+		retention: make(map[string]RetentionView),
+	}
+	s.intervals.Beat = MaintenanceInterval
+	s.intervals.RetentionFirst = 5 * time.Second
+	s.intervals.Retention = 600 * time.Second
+	return s
 }
 func (s *Service) Ops() []op.Op               { return s.observationOps() }
 func Families() []storage.Family              { return statusFamilies() }

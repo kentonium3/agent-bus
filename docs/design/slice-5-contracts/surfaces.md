@@ -33,8 +33,10 @@ unchanged. A concurrent writer can advance generation independently.
 status route. The GET has no body. The optional query fields are `family` (a
 registered `bucket/family` name), `after` (an exclusive record id cursor), and
 `limit` (a decimal integer 1 through 100). Both `after` and `limit` require
-`family`. Pages are ordered by record id, contain at most 100 items, and return
-a nullable continuation id in `next`. Reads write no records.
+`family`. Pages follow storage key order (sequence order for `messaging/messages`),
+with complete and stable traversal under the cursor. The default page size is 100
+when `limit` is absent. Pages contain at most 100 items, and return a nullable
+continuation id in `next`. Reads write no records.
 
 | Result section | Members and source |
 |---|---|
