@@ -12,7 +12,7 @@ var planShape = object(required("intent", boundedText(0, 64)))
 type messagePlan struct{ intent, kind, command, capability string }
 
 var messagePlans = [...]messagePlan{
-	{"assign_work", "request", "agent-bus work assign", "lead"},
+	{"assign_work", "request", "agent-bus work assign", "assign"},
 	{"finish_work", "reply", "agent-bus work finish", "work"},
 	{"ask", "question", "agent-bus message send", "send"},
 	{"report_progress", "progress", "agent-bus message send", "send"},
@@ -39,11 +39,10 @@ func (s *Service) plan(c *op.Call) (contract.Result, error) {
 	if err != nil {
 		return contract.Result{}, err
 	}
-	allowed := slices.Contains(c.Principal.Grants, plan.capability)
-	if plan.capability == "lead" {
-		allowed = caller.Role == "lead"
+	if intent == "assign_work" && caller.Role != "lead" {
+		return contract.Result{}, contract.Refuse(contract.CodeForbidden).WithData(data{"capability": "lead"})
 	}
-	if !allowed {
+	if !slices.Contains(c.Principal.Grants, plan.capability) {
 		return contract.Result{}, contract.Refuse(contract.CodeForbidden).WithData(data{"capability": plan.capability})
 	}
 	return contract.Result{Code: contract.CodeOK, Data: data{

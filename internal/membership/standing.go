@@ -198,9 +198,16 @@ func (s *Service) programStatus(c *op.Call) (contract.Result, error) {
 	})
 	standing := make([]programSession, 0, len(sessions))
 	for _, session := range sessions {
-		state, _, _, err := s.Standing(c.Tx, session.ID, programScope(program.ID))
+		_, digest, acknowledged, err := s.Standing(c.Tx, session.ID, programScope(program.ID))
 		if err != nil {
 			return contract.Result{}, err
+		}
+		state := "none"
+		if acknowledged {
+			state = "stale"
+			if digest == program.Digest {
+				state = "current"
+			}
 		}
 		standing = append(standing, programSession{Session: session.ID, Standing: state})
 	}

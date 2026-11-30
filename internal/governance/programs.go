@@ -2,7 +2,6 @@ package governance
 
 import (
 	"encoding/json"
-	"errors"
 	"slices"
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
@@ -54,36 +53,5 @@ func (s *Service) configureProgram(c *op.Call) (contract.Result, error) {
 	if err := s.owned.In(c.Tx).PutRecord("programs", []any{req.Program}, next); err != nil {
 		return contract.Result{}, err
 	}
-	if exists {
-		if err := s.markProgramStale(c, previous, next); err != nil {
-			return contract.Result{}, err
-		}
-	}
 	return contract.Result{Code: contract.CodeOK, Data: map[string]any{"program": next}}, nil
-}
-
-func (s *Service) markProgramStale(c *op.Call, previous, next ProgramView) error {
-	if s.deps.Acknowledgements == nil {
-		return errors.New("governance acknowledgement owner is not wired")
-	}
-	scope := "program:" + next.ID
-	projects := slices.Concat(previous.Projects, next.Projects)
-	slices.Sort(projects)
-	for _, project := range slices.Compact(projects) {
-		digests := map[string]string{}
-		if _, included := slices.BinarySearch(next.Projects, project); included {
-			policy, _, err := s.Current(c.Tx, project)
-			if err != nil {
-				return err
-			}
-			for role := range policy.RoleDigests {
-				digests[role] = next.Digest
-			}
-		}
-		digestFor := func(_ string, role string) (string, error) { return digests[role], nil }
-		if _, err := s.deps.Acknowledgements.MarkStale(c.Tx, project, scope, digestFor, c.Now); err != nil {
-			return err
-		}
-	}
-	return nil
 }

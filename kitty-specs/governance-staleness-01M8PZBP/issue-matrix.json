@@ -1,0 +1,41 @@
+{
+  "rows": {
+    "#31": {
+      "evidence_ref": "S1 fixed R2-9, J2-2, J-8, R2-5 (WP01, WP02); remaining items queued as S2 and S3; Follow-up: #31",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "Slice-2 follow-up: governance and program staleness edge cases",
+      "verdict": "deferred-with-followup",
+      "wp": "WP01"
+    },
+    "#32": {
+      "evidence_ref": "Cited for context only (disjoint from identity work)",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "Lockout key (worker A's mission)",
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#45": {
+      "evidence_ref": "WP02: plan.go role first then the assign grant; msg-plan-assign-denied vector; TestMessagePlanAssign",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "message.plan offers work assign to a lead whose assign grant is denied",
+      "verdict": "fixed",
+      "wp": "WP02"
+    }
+  },
+  "schema_version": 1
+}

@@ -94,6 +94,35 @@ func TestOfferAuthorityAndAcceptance(t *testing.T) {
 	}
 }
 
+func TestOfferRequiresPublishedLead(t *testing.T) {
+	s, store, base := joinStore(t)
+	menu, _ := mustJoin(t, s, store, base, 1, joinRequest(""))
+	lead := seedSession(t, s, store, 1, "idle", "lead", exampleTime.Add(time.Minute))
+	principal := op.Principal{Kind: op.Session, SessionID: lead}
+	body := map[string]any{"schema_version": 1, "selection": selectionHandle(exampleProject, menu.Intent.ID), "project": exampleProject, "role": "worker"}
+	policies := s.deps.Policies.(*fakePolicies)
+	role := policies.RoleFunc
+	leadPublished := false
+	policies.RoleFunc = func(tx *storage.Tx, project, name string) (core.RoleEntry, bool, error) {
+		if name == "lead" && !leadPublished {
+			return core.RoleEntry{}, false, nil
+		}
+		return role(tx, project, name)
+	}
+	refuseMembership(t, store, principal, s.offer, body, contract.CodeForbidden, "", false)
+
+	leadPublished = true
+	if _, err := callMembership(t, store, principal, exampleTime.Add(2*time.Second), s.offer, body); err != nil {
+		t.Fatal(err)
+	}
+	leadPublished = false
+	retryScope := func(c *op.Call) (contract.Result, error) {
+		_, err := s.offerRetryScope(c)
+		return contract.Result{}, err
+	}
+	refuseMembership(t, store, principal, retryScope, body, contract.CodeForbidden, "", false)
+}
+
 func TestOfferAcceptUsesWaitingWorkspace(t *testing.T) {
 	for _, tc := range []struct{ name, role, reference, want string }{
 		{"mapped", "worker", "", intentAck},

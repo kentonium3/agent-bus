@@ -180,7 +180,8 @@ func TestContinuityRechecksPresentedDigest(t *testing.T) {
 
 func TestProgramStatusStanding(t *testing.T) {
 	s, store, _ := joinStore(t)
-	worker := seedSession(t, s, store, 2, "idle", "worker", exampleTime.Add(time.Minute))
+	lease := exampleTime.Add(time.Minute)
+	worker := seedSession(t, s, store, 2, "idle", "worker", lease)
 	lead := seedSession(t, s, store, 1, "idle", "lead", exampleTime.Add(time.Minute))
 	seedSession(t, s, store, 3, "retired", "worker", exampleTime)
 	outsider := seedSession(t, s, store, 4, "idle", "worker", exampleTime.Add(time.Minute))
@@ -244,15 +245,12 @@ func TestProgramStatusStanding(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("current", exampleOtherHash)
+	mustUpdate(t, store, lease, func(tx *storage.Tx) error {
+		return s.Apply(tx, core.Due{Deadline: lease, Rule: core.RuleSessionLease, Subject: worker})
+	})
+	program.Directives = []string{"Updated example instructions."}
 	program.Digest, program.Revision = exampleJoinHash, 2
 	programs[program.ID] = program
-	mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error {
-		ids, err := s.MarkStale(tx, exampleProject, programScope(program.ID), digestsByRole(map[string]string{"worker": program.Digest}), exampleTime)
-		if !reflect.DeepEqual(ids, []string{worker}) {
-			t.Fatalf("stale sessions = %v", ids)
-		}
-		return err
-	})
 	check("stale", exampleJoinHash)
 	mustView(t, store, func(tx *storage.Tx) error {
 		call := &op.Call{Tx: tx, Now: exampleTime, Principal: op.Principal{Kind: op.Session, SessionID: outsider}, Query: map[string]string{"program": program.ID}}

@@ -124,6 +124,7 @@ join-live-conflict
 join-menu
 join-one-live-session
 join-pending-hash-conflict
+join-rejoin-restored-digest
 join-replay
 join-role-only
 join-slot-full
@@ -170,6 +171,7 @@ msg-not-member
 msg-operator-handoff
 msg-operator-role-handoff
 msg-plan
+msg-plan-assign-denied
 msg-read-pages
 msg-recipient-project-scope
 msg-recipient-unknown
@@ -196,6 +198,8 @@ prj-forbidden
 prj-key-reuse
 program-configure-unchanged
 program-standing
+program-standing-gone
+program-standing-readd
 program-unknown
 rec-ack-nonce-lost
 rec-attach-rotation-lost
@@ -226,6 +230,9 @@ session-cancel-workspace
 session-offer-guards
 session-offer-lead
 session-offer-operator
+session-offer-removed-lead
+session-offer-removed-lead-replay
+session-offer-stale-lead
 st-a1
 st-a2
 st-b

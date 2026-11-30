@@ -510,17 +510,18 @@ acknowledgement standing. Sessions are ordered by role, then session id.
 **`program.configure`** (keyed, operator). Creates or replaces a program
 with its member projects and directives. The digest covers the program id,
 the sorted project list and the directives. Identical input returns
-`unchanged`. A changed digest advances its revision and marks affected
-program acknowledgements stale in the same transaction.
+`unchanged`. A changed digest advances its revision and preserves existing
+acknowledgement records.
 
 **`program.status`** (program member or operator read). Returns the
 program and its member sessions' standing, ordered by project, role and
-session id. An absent acknowledgement reads `none`. `scope` carries the
-origin.
+session id. Standing is `none` without an acknowledgement, `current` when
+the acknowledged digest matches the current program digest, and `stale`
+when the digests differ. `scope` carries the origin.
 
 **Session acknowledgements.** A session may acknowledge its own current
-digest without an intent, defaulting to `project` scope. Program standing
-is independently stored under `program:<id>`. A mismatched digest is
+digest without an intent, defaulting to `project` scope. Program
+acknowledgements use the separate scope `program:<id>`. A mismatched digest is
 `state_conflict`.
 An accepted session acknowledgement returns the scope, current digest,
 `current` standing and acknowledgement time.
@@ -595,7 +596,10 @@ left to the caller (WP17 D6-L-01).
    continuity** is allowed only when the request is authenticated by that gone
    session's own bearer (every slice-1 session is native; sessions a later
    migration imports without credential hashes follow its own rule) (the conversation's proof that it is the same
-   conversation). Then the session returns to `idle` with `incarnation` + 1,
+   conversation). If the session's acknowledged project digest matches its
+   current effective project digest, it rejoins immediately. Otherwise the
+   join presents the current policy for acknowledgement. On rejoin the
+   session returns to `idle` with `incarnation` + 1,
    `retire_deadline` null and the new bearer hash; the old bearer stops
    working. In the lead role the same transaction publishes every undelivered
    open alert to it ([Stall alerts](#stall-alerts)). Result: an intent in state `joined`, `choices` `[]`, `policy` null,
@@ -872,12 +876,12 @@ are `{kind: "delivery", target: <delivery id>, result}` in request order.
 finish`; `ask` `question` `agent-bus message send`; `report_progress`
 `progress` `agent-bus message send`; `report_blocker` `blocker` `agent-bus
 message send`; `reply_discussion` `reply` `agent-bus message reply`.
-`data.scope_kind` is `project`. **The plan names only a command the caller
-may run:** `assign_work` from a session that is not the project's lead is
-`forbidden` with `data.capability` `lead`, and an intent whose command needs a
-grant the caller's role lacks (`work` for `finish_work`, `send` for the three
-send intents, `respond` for `reply_discussion`) is `forbidden` naming that
-grant. Any other intent is `request_invalid` with
+`data.scope_kind` is `project`. `assign_work` first requires the project's
+lead role. Any other role receives `forbidden` with `data.capability` `lead`.
+Each intent also requires an effective grant (`assign` for `assign_work`,
+`work` for `finish_work`, `send` for the three send intents, `respond` for
+`reply_discussion`). A missing grant returns `forbidden` naming that grant.
+Any other intent is `request_invalid` with
 `data` `{"pointer": "/intent", "reason": "unknown_intent", "valid_intents":
 [the six, in this order]}`. `scope`: origin, project, session.
 
