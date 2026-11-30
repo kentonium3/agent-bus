@@ -203,8 +203,7 @@
             ],
             "bind": {
               "/data/intent/id": "worker.workspace.intent",
-              "/data/choices/0/command": "workspace.map",
-              "/data/choices/1/command": "workspace.use"
+              "/data/choices/0/command": "menu.choice"
             },
             "templates": {
               "/data/choices/0/command": "agent-bus project configure --project example-project --approve-workspace {worker.workspace.intent}",
@@ -263,14 +262,22 @@
             "exit": 0
           },
           "subst": {
-            "/cli/argv/0": "argv:workspace.map"
+            "/cli/argv/0": "argv:menu.choice"
           }
         },
         {
           "cli": {
             "actor": "worker",
             "argv": [
-              "<choice>",
+              "agent-bus",
+              "session",
+              "join",
+              "--conversation",
+              "example-conv-worker",
+              "--project",
+              "example-project",
+              "--role",
+              "worker",
               "--json"
             ]
           },
@@ -352,9 +359,6 @@
               "/data/choices/0/command": "agent-bus governance acknowledge --conversation example-conv-worker --intent {worker.workspace.intent} --digest {worker.digest}"
             },
             "exit": 0
-          },
-          "subst": {
-            "/cli/argv/0": "argv:workspace.use"
           }
         },
         {
