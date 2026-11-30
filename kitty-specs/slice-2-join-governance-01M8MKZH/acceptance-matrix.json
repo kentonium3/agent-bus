@@ -207,12 +207,12 @@
     {
       "criterion_id": "FR-015a",
       "description": "Verify FR-015a is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "proof_type": "vector+go-test+ruling",
+      "evidence": "vectors identity-renew-base-lost-reply, identity-renew-session-lost-reply (drop reply, exit 3, separate CLI invocation replays the attempt, exit 0, 2 requests); TestRenewReplay, TestRenewRejectsMismatchedReply; ruling T046 (A) (lane-j 6d8d45f, code identical to cff3684; go test ./... green, 685 top-level PASS)",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:acceptance",
+      "verified_at": "2026-11-30T05:51:22.961355+00:00",
+      "notes": "Both bearer kinds; credential-id / reply-kind check before promotion."
     },
     {
       "criterion_id": "FR-016",
