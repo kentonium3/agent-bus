@@ -28,7 +28,7 @@ func (h *handler) snapshot(ctx context.Context, operation op.Op, input requestIn
 	var outside *op.Call
 	get := operation.Method == http.MethodGet
 	finish := func(result contract.Result, status int) {
-		if get && operation.Name != statusOperation && operation.Outside == nil {
+		if get && operation.Outside == nil {
 			var scope contract.Scope
 			if result.Scope != nil {
 				scope = *result.Scope

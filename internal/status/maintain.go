@@ -26,7 +26,7 @@ func (s *Service) maintain(ctx context.Context, store *storage.Store, tick func(
 	defer func() { stopRetention() }()
 	first := true
 
-	s.beatReadiness()
+	s.beatOutcome(ComponentAPI, s.deps.Ready())
 	for ctx.Err() == nil {
 		select {
 		case <-ctx.Done():

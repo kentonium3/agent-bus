@@ -62,12 +62,12 @@ func TestRetentionRules(t *testing.T) {
 
 func TestStatusDataContract(t *testing.T) {
 	compiler := jsonschema.NewCompiler()
-	const dir = "../../docs/design/slice-5-contracts/schemas"
+	const dir = "../../docs/design"
 	const responseID = "urn:agent-bus:contract:op.controller.status.response:1"
 	for _, resource := range []struct{ path, id string }{
-		{"common.schema.json", "urn:agent-bus:contract:common:1"},
-		{"envelope.schema.json", "urn:agent-bus:contract:envelope:1"},
-		{"http/controller.status.response.schema.json", responseID},
+		{"slice-1-contracts/schemas/common.schema.json", "urn:agent-bus:contract:common:1"},
+		{"slice-1-contracts/schemas/envelope.schema.json", "urn:agent-bus:contract:envelope:1"},
+		{"slice-5-contracts/schemas/http/controller.status.response.schema.json", responseID},
 	} {
 		raw, err := os.ReadFile(filepath.Join(dir, resource.path))
 		if err != nil {
@@ -112,7 +112,7 @@ func TestStatusDataContract(t *testing.T) {
 	for _, rule := range RetentionRules {
 		data.Retention = append(data.Retention, StatusRetention{rule.Name, int64(rule.Age / time.Second), &at, 1})
 	}
-	body := contract.Envelope("controller.status", contract.Result{Code: contract.CodeOK, Data: data})
+	body := contract.Envelope("controller.status", contract.Result{Code: contract.CodeOK, Data: data, Scope: &contract.Scope{Origin: "https://bus.example.test:8443"}})
 	value, err := jsonschema.UnmarshalJSON(bytes.NewReader(body))
 	if err != nil {
 		t.Fatal(err)

@@ -212,11 +212,11 @@ func statusDataSchema(t *testing.T) *jsonschema.Schema {
 	const responseID = "urn:agent-bus:contract:op.controller.status.response:1"
 	compiler := jsonschema.NewCompiler()
 	for _, resource := range []struct{ path, id string }{
-		{"common.schema.json", "urn:agent-bus:contract:common:1"},
-		{"envelope.schema.json", "urn:agent-bus:contract:envelope:1"},
-		{"http/controller.status.response.schema.json", responseID},
+		{"slice-1-contracts/schemas/common.schema.json", "urn:agent-bus:contract:common:1"},
+		{"slice-1-contracts/schemas/envelope.schema.json", "urn:agent-bus:contract:envelope:1"},
+		{"slice-5-contracts/schemas/http/controller.status.response.schema.json", responseID},
 	} {
-		raw, err := os.ReadFile(filepath.Join("../../docs/design/slice-5-contracts/schemas", resource.path))
+		raw, err := os.ReadFile(filepath.Join("../../docs/design", resource.path))
 		requireNoStatusError(t, err)
 		doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(raw))
 		requireNoStatusError(t, err)

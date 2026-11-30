@@ -117,7 +117,11 @@ func TestControllerStatusAndPage(t *testing.T) {
 func TestStatusQueryValidation(t *testing.T) {
 	store, app, _ := statusRouteFixture(t, nil)
 	h := testHandler(store, app)
-	for _, query := range []string{"family=status/counters&limit=0", "limit=1", "after=example", "family=", "family=status/counters&limit=101", "unknown=example"} {
+	for _, query := range []string{"limit=1", "after=example"} {
+		w := respond(h, request("GET", "/v1/controller/status?"+query, "", exampleOperator))
+		assertRefusal(t, w, statusOperation, invalid("pointer", "/family", "missing"))
+	}
+	for _, query := range []string{"family=status/counters&limit=0", "family=", "family=status/counters&limit=101", "unknown=example"} {
 		w := respond(h, request("GET", "/v1/controller/status?"+query, "", exampleOperator))
 		if w.Code != 400 || !strings.Contains(w.Body.String(), `"code":"request_invalid"`) {
 			t.Errorf("query %q returned HTTP %d: %s", query, w.Code, w.Body)

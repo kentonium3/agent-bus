@@ -73,7 +73,7 @@ func TestMaintainTimingAndIdleGeneration(t *testing.T) {
 			t.Fatal("unexpected startup calls or ticker intervals")
 		}
 		beats := s.Beats(clock.Now())
-		if beats[0].State != BeatFresh || beats[1].State != BeatUnknown || beats[2].State != BeatFresh {
+		if beats[0].State != BeatFresh || beats[1].State != BeatUnknown || beats[2].State != BeatUnknown {
 			t.Fatalf("startup states = %+v", beats)
 		}
 

@@ -40,10 +40,10 @@ func compileLogSchema(t *testing.T) *jsonschema.Schema {
 	compiler := jsonschema.NewCompiler()
 	const logSchemaID = "urn:agent-bus:contract:local.log-line:1"
 	for name, id := range map[string]string{
-		"common.schema.json":         "urn:agent-bus:contract:common:1",
-		"local/log-line.schema.json": logSchemaID,
+		"slice-1-contracts/schemas/common.schema.json":         "urn:agent-bus:contract:common:1",
+		"slice-5-contracts/schemas/local/log-line.schema.json": logSchemaID,
 	} {
-		raw, err := os.ReadFile(filepath.Join(dir, "docs/design/slice-5-contracts/schemas", name))
+		raw, err := os.ReadFile(filepath.Join(dir, "docs/design", name))
 		if err != nil {
 			t.Fatal(err)
 		}
