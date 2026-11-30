@@ -436,17 +436,17 @@ File `vectors/identity-lockout.json`, surface `http`, default setup `root`.
 
 | Vector | What the test asserts | Codes asserted | Cites |
 |---|---|---|---|
-| `identity-lockout-all-routes` | Five different invalid bearers across fresh connections lock every slice-1 operator-only route | `unauthenticated`, `busy` | FR-014, R1-7, N2-3, lockout-key-01M8PPBS#FR-002, D31 |
-| `identity-lockout-expiry` | A persisted operator-class lockout refuses the peer until it expires | `busy`, `ok` | FR-014, R1-7, lockout-key-01M8PPBS#FR-001, D31 |
-| `identity-lockout-class-operator` | Five operator-class failures lock operator routes. Agent, shared and registration routes still admit valid bearers from the peer. | `unauthenticated`, `busy`, `ok` | lockout-key-01M8PPBS#FR-001, FR-002, FR-007, FR-012, D31 |
-| `identity-lockout-class-agent` | Five agent-class failures lock agent routes. Operator, shared and registration routes still admit valid bearers from the peer. | `unauthenticated`, `busy`, `ok` | lockout-key-01M8PPBS#FR-001, FR-002, FR-007, FR-012, D31 |
-| `identity-lockout-class-shared` | Five agent requests with unknown bearers lock the shared class. A valid operator bearer from the same peer still reaches an operator-only route, and agent and registration routes stay open. | `unauthenticated`, `busy`, `ok` | lockout-key-01M8PPBS#FR-001, FR-002, FR-007, FR-012, D31 |
-| `identity-lockout-class-registration` | Five registration failures lock registration. Operator, agent and shared routes still admit valid bearers from the peer. | `unauthenticated`, `busy`, `ok` | lockout-key-01M8PPBS#FR-001, FR-002, FR-007, FR-012, D31 |
-| `identity-lockout-known-expired` | An expired bearer presented after four failures returns 401. The next unknown bearer still receives 401 and locks the class. | `unauthenticated`, `busy` | lockout-key-01M8PPBS#FR-003, FR-012, D31 |
-| `identity-lockout-known-renewed` | A renewed-away bearer presented after four failures returns 401. The next unknown bearer still receives 401 and locks the class. | `ok`, `unauthenticated`, `busy` | lockout-key-01M8PPBS#FR-003, FR-012, D31 |
-| `identity-lockout-retired-reissue` | After a real renewal, issuing a registration key with the predecessor hash is refused. | `ok`, `state_conflict` | lockout-key-01M8PPBS#FR-004, FR-012, D31 |
-| `identity-lockout-durable-clear` | An accepted operator bearer with an invalid query clears four failures. One more failure leaves the operator class open. | `unauthenticated`, `request_invalid`, `ok` | lockout-key-01M8PPBS#FR-006, FR-012, D31 |
-| `identity-lockout-wrong-kind` | A valid session bearer is forbidden on an operator route and leaves four failures intact. One more failure locks the operator class, and a shared route still admits the operator. | `unauthenticated`, `forbidden`, `busy`, `ok` | lockout-key-01M8PPBS#FR-001, FR-006, FR-012, D31 |
+| `identity-lockout-all-routes` | Five different invalid bearers across fresh connections lock every slice-1 operator-only route | `unauthenticated`, `busy` | FR-014, R1-7, N2-3, lockout-key-01M8PPBS#FR-002, D32 |
+| `identity-lockout-expiry` | A persisted operator-class lockout refuses the peer until it expires | `busy`, `ok` | FR-014, R1-7, lockout-key-01M8PPBS#FR-001, D32 |
+| `identity-lockout-class-operator` | Five operator-class failures lock operator routes. Agent, shared and registration routes still admit valid bearers from the peer. | `unauthenticated`, `busy`, `ok` | lockout-key-01M8PPBS#FR-001, FR-002, FR-007, FR-012, D32 |
+| `identity-lockout-class-agent` | Five agent-class failures lock agent routes. Operator, shared and registration routes still admit valid bearers from the peer. | `unauthenticated`, `busy`, `ok` | lockout-key-01M8PPBS#FR-001, FR-002, FR-007, FR-012, D32 |
+| `identity-lockout-class-shared` | Five agent requests with unknown bearers lock the shared class. A valid operator bearer from the same peer still reaches an operator-only route, and agent and registration routes stay open. | `unauthenticated`, `busy`, `ok` | lockout-key-01M8PPBS#FR-001, FR-002, FR-007, FR-012, D32 |
+| `identity-lockout-class-registration` | Five registration failures lock registration. Operator, agent and shared routes still admit valid bearers from the peer. | `unauthenticated`, `busy`, `ok` | lockout-key-01M8PPBS#FR-001, FR-002, FR-007, FR-012, D32 |
+| `identity-lockout-known-expired` | An expired bearer presented after four failures returns 401. The next unknown bearer still receives 401 and locks the class. | `unauthenticated`, `busy` | lockout-key-01M8PPBS#FR-003, FR-012, D32 |
+| `identity-lockout-known-renewed` | A renewed-away bearer presented after four failures returns 401. The next unknown bearer still receives 401 and locks the class. | `ok`, `unauthenticated`, `busy` | lockout-key-01M8PPBS#FR-003, FR-012, D32 |
+| `identity-lockout-retired-reissue` | After a real renewal, issuing a registration key with the predecessor hash is refused. | `ok`, `state_conflict` | lockout-key-01M8PPBS#FR-004, FR-012, D32 |
+| `identity-lockout-durable-clear` | An accepted operator bearer with an invalid query clears four failures. One more failure leaves the operator class open. | `unauthenticated`, `request_invalid`, `ok` | lockout-key-01M8PPBS#FR-006, FR-012, D32 |
+| `identity-lockout-wrong-kind` | A valid session bearer is forbidden on an operator route and leaves four failures intact. One more failure locks the operator class, and a shared route still admits the operator. | `unauthenticated`, `forbidden`, `busy`, `ok` | lockout-key-01M8PPBS#FR-001, FR-006, FR-012, D32 |
 
 ### Credential renewal and safe listing
 
