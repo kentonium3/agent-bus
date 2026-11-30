@@ -31,6 +31,13 @@ func NewLogger(w io.Writer, clock Clock, reg Registry) *Logger {
 	}
 }
 
+// SetOperations installs the operation names once server wiring has built its routes.
+func (l *Logger) SetOperations(names []string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.operations = logValueSet(names)
+}
+
 func logValueSet(values []string) map[string]bool {
 	set := make(map[string]bool, len(values))
 	for _, value := range values {

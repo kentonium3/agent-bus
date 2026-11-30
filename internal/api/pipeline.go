@@ -40,7 +40,7 @@ func (h *handler) snapshot(ctx context.Context, operation op.Op, input requestIn
 		}
 		out.status, out.result, out.body = status, result, contract.Envelope(operation.Name, result)
 	}
-	writable := operation.Bearers != 0 && operation.Outside == nil && operation.Name != statusOperation
+	writable := operation.Bearers != 0 && operation.Outside == nil && operation.Name != status.StatusOperation
 	run := h.store.Update
 	if !writable {
 		run = status.CounterView(h.store)

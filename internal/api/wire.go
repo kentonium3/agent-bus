@@ -55,6 +55,11 @@ func wire(store *storage.Store, clock platform.Clock, origin, hat string, logger
 			return pending, err
 		},
 		Migrations: (*storage.Tx).Migrations, Logger: logger, Root: root,
+		Snapshot: func(dest string) (status.Snapshot, error) {
+			manifest, err := migrate.SnapshotStore(store, dest)
+			return status.Snapshot{Manifest: manifest, FormatVersion: manifest.FormatVersion,
+				Generation: manifest.Generation, SHA256: manifest.SHA256}, err
+		},
 		Server:    status.ServerInfo{Version: "0.0.0-dev", StartedAt: clock.Now(), Ready: true},
 		FileBytes: store.FileBytes, ReopenTime: store.ReopenTime,
 		Ready: func() error {
@@ -101,7 +106,7 @@ func wire(store *storage.Store, clock platform.Clock, origin, hat string, logger
 		Authenticator: identityService.Issuer(), SessionGate: memberService, Notifier: notifier, Sweeper: sweeper,
 		Ops: slices.Concat(identityService.Ops(), governanceService.Ops(), memberService.Ops(),
 			messageService.Ops(), rosterService.Ops(), managerService.Ops(), statusService.Ops(),
-			[]op.Op{statusOp(statusService), snapshotOp(store, root, statusService, logger)}),
+			[]op.Op{statusService.StatusOp(), statusService.SnapshotOp()}),
 	}
 }
 

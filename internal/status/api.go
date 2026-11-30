@@ -16,7 +16,8 @@ type Deps struct {
 	Migrations func(*storage.Tx) ([]storage.MigrationView, error)
 	Logger     *platform.Logger
 	Server     ServerInfo
-	Root       string // Counter carry file only.
+	Root       string
+	Snapshot   func(dest string) (Snapshot, error)
 	Ready      func() error
 	FileBytes  func() (int64, error)
 	ReopenTime func() time.Duration

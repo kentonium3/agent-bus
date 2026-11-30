@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
@@ -45,13 +46,20 @@ func serverLogger(w io.Writer, clock platform.Clock) *platform.Logger {
 	return platform.NewLogger(w, clock, platform.Registry{
 		Components: strings.Fields("api sweeper maintenance storage status"),
 		Events:     strings.Fields("start ready request rule_applied retention_run snapshot beat_failed transport_error request_panic shutdown"),
-		Operations: strings.Fields(`controller.snapshot controller.status governance.acknowledge governance.plan governance.publish health.live health.ready http.unresolved
-identity.issue identity.register identity.revoke message.ack message.delivery message.plan message.read message.reconcile message.reply message.send
-observation.report project.configure project.roster session.join session.leave session.refresh session.remove session.status work.assign work.begin work.cancel work.finish work.read`),
 		Codes: strings.Fields(`ok unchanged usage_invalid request_invalid request_too_large version_unsupported method_not_allowed unsupported confirmation_required
 interrupted credential_missing insecure_endpoint unauthenticated session_expired forbidden not_member
 root_not_found not_found state_conflict retry_key_reused busy recipient_unknown role_vacant reply_target_invalid approval_stale
 prerequisite_missing unsafe_location record_corrupt migration_required choice_required outcome_unknown bus_unreachable response_invalid redirect_refused response_too_large could_not_check internal_error`),
 		Rules: strings.Fields(`session_lease retirement intent_deadline not_begun delivery_stalled session_lease_floor holder_gone restore superseded_observation replay_receipt settled_reservation`),
 	})
+}
+
+func logOperations(ops []op.Op) []string {
+	names := []string{"http.unresolved"}
+	for _, group := range [][]op.Op{ops, healthOps()} {
+		for _, operation := range group {
+			names = append(names, operation.Name)
+		}
+	}
+	return names
 }

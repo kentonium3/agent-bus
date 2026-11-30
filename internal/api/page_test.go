@@ -67,10 +67,10 @@ func TestControllerStatusAndPage(t *testing.T) {
 	before := generation(t, store)
 	for _, path := range []string{"/", "/v1/controller/status"} {
 		for _, bearer := range []string{"", "example-invalid"} {
-			assertRefusal(t, respond(h, request("GET", path, "", bearer)), statusOperation, contract.Refuse(contract.CodeUnauthenticated))
+			assertRefusal(t, respond(h, request("GET", path, "", bearer)), status.StatusOperation, contract.Refuse(contract.CodeUnauthenticated))
 		}
 		for _, bearer := range []string{"example-base", "example-session", "example-registration"} {
-			assertRefusal(t, respond(h, request("GET", path, "", bearer)), statusOperation, forbidden("operator"))
+			assertRefusal(t, respond(h, request("GET", path, "", bearer)), status.StatusOperation, forbidden("operator"))
 		}
 		w := respond(h, request("GET", path, "", exampleOperator))
 		if w.Code != 200 || authTx.Wrote() || generation(t, store) != before {
@@ -108,7 +108,7 @@ func TestControllerStatusAndPage(t *testing.T) {
 		}
 	}
 	w := respond(h, request("POST", "/", "", exampleOperator))
-	assertRefusal(t, w, statusOperation, contract.Refuse(contract.CodeMethodNotAllowed))
+	assertRefusal(t, w, status.StatusOperation, contract.Refuse(contract.CodeMethodNotAllowed))
 	if w.Header().Get("Allow") != "GET" {
 		t.Fatal("missing Allow header")
 	}
@@ -119,7 +119,7 @@ func TestStatusQueryValidation(t *testing.T) {
 	h := testHandler(store, app)
 	for _, query := range []string{"limit=1", "after=example"} {
 		w := respond(h, request("GET", "/v1/controller/status?"+query, "", exampleOperator))
-		assertRefusal(t, w, statusOperation, invalid("pointer", "/family", "missing"))
+		assertRefusal(t, w, status.StatusOperation, invalid("pointer", "/family", "missing"))
 	}
 	for _, query := range []string{"family=status/counters&limit=0", "family=", "family=status/counters&limit=101", "unknown=example"} {
 		w := respond(h, request("GET", "/v1/controller/status?"+query, "", exampleOperator))

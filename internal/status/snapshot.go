@@ -1,4 +1,4 @@
-package api
+package status
 
 import (
 	"errors"
@@ -10,17 +10,21 @@ import (
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
-	"github.com/kentonium3/agent-bus/internal/status"
-	"github.com/kentonium3/agent-bus/internal/storage"
-	"github.com/kentonium3/agent-bus/internal/storage/migrate"
 )
 
-func snapshotOp(store *storage.Store, root string, service *status.Service, logger *platform.Logger) op.Op {
-	dest := filepath.Join(root, "snapshots")
+type Snapshot struct {
+	Manifest      any
+	FormatVersion int
+	Generation    uint64
+	SHA256        string
+}
+
+func (s *Service) SnapshotOp() op.Op {
+	dest := filepath.Join(s.deps.Root, "snapshots")
 	return op.Op{Name: "controller.snapshot", Method: http.MethodPost, Bearers: op.Operator, OK: http.StatusOK,
 		Shape: &contract.Shape{Kind: contract.ObjectKind, Version: true},
 		Outside: func(*op.Call) (contract.Result, error) {
-			manifest, err := migrate.SnapshotStore(store, dest)
+			snapshot, err := s.deps.Snapshot(dest)
 			if err != nil {
 				if info, statErr := os.Lstat(dest); statErr == nil &&
 					(!info.IsDir() || errors.Is(platform.CheckOwnerOnly(dest), os.ErrPermission)) {
@@ -28,9 +32,9 @@ func snapshotOp(store *storage.Store, root string, service *status.Service, logg
 				}
 				return contract.Result{}, contract.Refuse(contract.CodeInternalError)
 			}
-			service.Count("snapshots.taken", 1)
-			logger.Log("info", "api", "snapshot", platform.Fields{Generation: int64(manifest.Generation)})
-			name := fmt.Sprintf("store-f%d-g%d-%.12s.db", manifest.FormatVersion, manifest.Generation, manifest.SHA256)
-			return contract.Result{Code: contract.CodeOK, Data: map[string]any{"snapshot": name, "manifest": manifest}}, nil
+			s.Count("snapshots.taken", 1)
+			s.deps.Logger.Log("info", "api", "snapshot", platform.Fields{Generation: int64(snapshot.Generation)})
+			name := fmt.Sprintf("store-f%d-g%d-%.12s.db", snapshot.FormatVersion, snapshot.Generation, snapshot.SHA256)
+			return contract.Result{Code: contract.CodeOK, Data: map[string]any{"snapshot": name, "manifest": snapshot.Manifest}}, nil
 		}}
 }
