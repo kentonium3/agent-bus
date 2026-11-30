@@ -1,0 +1,42 @@
+name: Issue queue administration
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Per-issue catchup or explicit symptom grouping
+        type: choice
+        options: [catchup, group]
+        default: catchup
+      issue:
+        description: Optional single issue number; zero uses the bounded queue batch
+        type: number
+        default: 0
+      apply_changes:
+        description: Apply verified changes after inspecting the preview
+        type: boolean
+        default: false
+      takeover:
+        description: Explicitly reconsider completed classification; holds remain absolute
+        type: boolean
+        default: false
+
+permissions: {}
+
+jobs:
+  queue:
+    permissions:
+      contents: read
+      issues: write
+      id-token: write
+    uses: kentonium3/kg-automation/.github/workflows/issue-queue-reusable.yml@17f4abf5fbc04eb66bfe3848a4b9b828322e4870
+    with:
+      mode: ${{ inputs.mode || 'catchup' }}
+      issue: ${{ fromJSON(inputs.issue || '0') }}
+      apply_changes: ${{ inputs.apply_changes || false }}
+      takeover: ${{ inputs.takeover || false }}
+      anthropic_organization_id: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+      anthropic_federation_rule_id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+      anthropic_service_account_id: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+      anthropic_workspace_id: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
+      anthropic_expected_scope: workspace:developer
