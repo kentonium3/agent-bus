@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:event.alert:1",
+  "title": "Alert event carried by a message of kind alert, version 1",
+  "type": "object",
+  "properties": {
+    "rule": {
+      "enum": [
+        "delivery_stalled",
+        "handover_uncertain",
+        "not_begun"
+      ],
+      "description": "handover_uncertain is reserved for the deferred handover facet and is never raised in slice 1."
+    },
+    "delivery": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/delivery_id"
+    },
+    "request": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/message_id"
+        }
+      ]
+    },
+    "episode": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "1 for the first episode of a rule and delivery; the next episode is the previous plus 1."
+    }
+  },
+  "required": [
+    "rule",
+    "delivery",
+    "request",
+    "episode"
+  ],
+  "additionalProperties": false
+}

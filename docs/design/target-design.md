@@ -1148,6 +1148,18 @@ The Directive 6 audit's proposals A1 (workflow and repository owners) and A2
 (platform and provider owners) against 9.1 go to the approval summary as
 written there; this design's catalogue does not depend on their outcome.
 
+### Slice-5 amendments
+
+| Change request | Change | Reason | State |
+|---|---|---|---|
+| CR-S5-1 | Storage requirement 1 allows the server or one offline maintenance command holding `LockRoot` to open the store. | Restore, compact, migrate and configure need exclusive stopped-store access. | Approved |
+| CR-S5-2 | Status heartbeats are process state. | Persisting beats would advance the store generation on every interval. | Approved |
+| CR-S5-3 | Credential journal. | The identity epoch reset supersedes the journal proposal. | Withdrawn |
+| CR-S5-4 | Restore retires every non-terminal session and stalls open work by rule `restore`. The command catalogue adds `controller compact`. | Preserve open work for reconciliation and revoke prior authority under the restore safety floor. | Approved |
+| CR-S5-5 | The `controller run` stderr stream carries structured log lines. | Operators and automation can inspect request outcomes and rule application without request content. | Approved |
+| CR-S5-6 | Snapshot basenames include a content-hash prefix. | Different bytes at a reused generation need distinct snapshot names. | Approved, in the migration seam |
+| CR-S5-7 | Add a stored identity epoch member to `storage/meta`. | A persisted epoch requires a format change. | Proposed for 5b |
+
 ## Third-party Go modules
 
 Principle 9.12 prefers the standard library and requires a justification for
@@ -1302,6 +1314,7 @@ requirement:
 1. **One writer process per bus root.** Only the server opens the store; a
    second opener is refused, and the CLI never opens it while the service runs
    (snapshot goes through the server).
+   CR-S5-1 allows one offline maintenance command holding `LockRoot` to open the store with the server stopped.
 2. **ACID transactions spanning owners.** The send transaction writes the
    message, its sequence, every delivery, any obligation and the retry-key
    record together; join writes a session, an acknowledgement and a session
