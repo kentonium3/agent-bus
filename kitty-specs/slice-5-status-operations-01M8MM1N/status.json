@@ -529,7 +529,14 @@
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 2296606,
-      "shell_pid_created_at": "1796000140.58"
+      "shell_pid_created_at": "1796000140.58",
+      "subtasks": {
+        "T070": "done",
+        "T071": "done",
+        "T072": "done",
+        "T073": "done",
+        "T074": "done"
+      }
     },
     "WP17": {
       "actor": "claude",
