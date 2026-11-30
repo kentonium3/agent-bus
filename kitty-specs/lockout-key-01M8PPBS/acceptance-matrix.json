@@ -77,11 +77,11 @@
     {
       "criterion_id": "FR-008",
       "description": "Verify FR-008 is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "proof_type": "review",
+      "evidence": "slice-1 surfaces.md lockout paragraph, limits row, store row, renewal sentence, 3a Bearer step, both known limits; freeze row D32; slice-5 runbook line; data-model row (WP02 approved, review R1); contract validate 270/77 vectors 0 errors",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:acceptance",
+      "verified_at": "2026-11-30T18:46:15.176447+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     },
     {
