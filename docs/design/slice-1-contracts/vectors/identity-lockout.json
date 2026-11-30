@@ -4606,6 +4606,105 @@
         {
           "http": {
             "actor": "operator",
+            "method": "GET",
+            "path": "/v1/identity/list",
+            "auth": {
+              "bearer": "unregistered.bearer6"
+            },
+            "idempotency_key": null
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.list.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.list",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/identity/list",
+            "auth": {
+              "bearer": "unregistered.bearer7"
+            },
+            "idempotency_key": null
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.list.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.list",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/identity/list",
+            "auth": {
+              "bearer": "unregistered.bearer8"
+            },
+            "idempotency_key": null
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.list.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.list",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
             "method": "POST",
             "path": "/v1/identity/issue",
             "auth": {

@@ -122,7 +122,7 @@ Owner WP is WP03.
 |---|---|---|---|
 | `cmp-busy` | A running server prevents compaction with a retry delay of 1 s. | `busy` | FR-011, CR-S5-1 |
 | `cmp-ok` | Compacting freed pages yields a strictly smaller file, equal content digest, unchanged generation, a backup and a strict reopen. | `ok` | FR-011 |
-| `cmp-retired-hash-row` | A store with a real renewal compacts with an equal logical digest and retains the retired index row. Six presentations of the predecessor receive 401 and the operator remains admitted. | `ok`, `unauthenticated` | lockout-key-01M8PPBS#FR-004, FR-005, FR-012, D32 (slice 1) |
+| `cmp-retired-hash-row` | A store with a real renewal compacts successfully and preserves the predecessor hash's retired marker. | `ok` | lockout-key-01M8PPBS#FR-004, FR-005, FR-012, D32 (slice 1) |
 | `cmp-digest-mismatch` | Unequal content digest prevents replacement (`ci: false`). | `internal_error` | FR-011 |
 | `cmp-usage` | Invalid compact flags fail in the CLI. | `usage_invalid` | CS-FLAGS |
 

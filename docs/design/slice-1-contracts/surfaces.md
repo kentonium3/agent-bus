@@ -147,8 +147,9 @@ comes from the accepted bearer kinds. The `operator` class accepts only
 operator bearers, `agent` accepts base and/or session bearers, `shared`
 accepts operator and at least one agent kind, and `registration` accepts
 only registration secrets.
-Five counted authentication failures in 15 minutes lock that peer out of
-that class for 15 minutes. Every credential presented to a locked class gets
+The 15-minute counting window starts at the first counted failure. Five
+counted authentication failures in that window lock the peer out of that
+class for 15 minutes. Every credential presented to a locked class gets
 the same opaque `busy` answer, with HTTP `Retry-After` equal to
 `retry_after_seconds`. Other classes, other peers and unauthenticated
 health reads are unaffected.
@@ -288,7 +289,7 @@ body>]` are equal, so a reordered recipient list is the same intent.
   reservation is written in the same transaction with that result, so an
   `unchanged` result replays as `unchanged`.
 - A reservation for another operation, or the same operation with another
-  intent: `retry_key_reused` (422); nothing changes.
+  intent: `retry_key_reused` (422). The retry operation makes no changes.
 - The same operation and intent, committed: the caller is authorized again
   under the current state (bearer, membership, grants). If that fails, the
   current refusal is returned and the saved result is not disclosed. Otherwise
@@ -300,6 +301,9 @@ body>]` are equal, so a reordered recipient list is the same intent.
   together with its committed result.
 - `observation.report` uses its `observation_id` as the key, in the same
   registry and the session scope, instead of the header.
+
+These write guarantees apply to the retry operation itself. Authentication
+may commit a lockout-counter clear, which advances the store generation.
 
 **What a refusal writes.** A refused or uncertain result writes no
 reservation and leaves its retry key free. An uncertain result makes no

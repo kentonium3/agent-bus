@@ -24,8 +24,10 @@ Follow the [slice-1 request pipeline](../slice-1-contracts/surfaces.md#the-reque
 in the same order. Status and the page read in a read transaction.
 `controller.snapshot` is an `Outside` operation. Authorize it in a short read
 transaction, close that transaction, then take the snapshot through the store
-snapshot seam outside any write transaction. The snapshot leaves generation
-unchanged. A concurrent writer can advance generation independently.
+snapshot seam outside any write transaction. Status reads and snapshots make
+no changes to the live store themselves. Authentication may commit a
+lockout-counter clear, which advances the store generation. A concurrent
+writer can advance generation independently.
 
 ## Controller status
 
@@ -36,7 +38,7 @@ registered `bucket/family` name), `after` (an exclusive record id cursor), and
 `family`. Pages follow storage key order (sequence order for `messaging/messages`),
 with complete and stable traversal under the cursor. The default page size is 100
 when `limit` is absent. Pages contain at most 100 items, and return a nullable
-continuation id in `next`. Reads write no records.
+continuation id in `next`.
 
 | Result section | Members and source |
 |---|---|
@@ -275,7 +277,9 @@ retired, all open work is stalled (alerts kept for the next lead), and a fresh o
 
 0. Before re-registering, stop every old agent on each machine, including agents a launcher or service
    manager restarts. Revoked, expired and renewed-away bearers are refused without counting toward
-   lockout. Unknown bearers count against the server-observed peer and the route's class. A locked
+   lockout when their hashes are present in the restored store. Renewals before this release deleted
+   their predecessor hashes, so presenting those predecessors still counts. Unknown bearers count
+   against the server-observed peer and the route's class. A locked
    class answers `busy` with a retry time until the lockout expires. Other classes stay open.
 1. Stop the server.
 2. Find the snapshot: snapshots live under `R/snapshots/` as `store-f<format>-g<generation>-<hash12>.db`,
