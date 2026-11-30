@@ -13,7 +13,7 @@
       "wp": null
     },
     "#44": {
-      "evidence_ref": "<link or commit>",
+      "evidence_ref": "Follow-up (id.secret) ruled not to build; mission documents the limit only; lead ruling 2026-11-30 17:42Z",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -21,7 +21,7 @@
       "scope": null,
       "source_file": "spec.md",
       "title": "<fill at WP-implementation time>",
-      "verdict": "unknown",
+      "verdict": "not-applicable",
       "wp": null
     }
   },
