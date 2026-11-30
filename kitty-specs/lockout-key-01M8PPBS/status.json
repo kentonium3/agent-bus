@@ -53,7 +53,8 @@
       "last_transition_at": "2026-11-30T17:43:30.034218+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Codex: exact-member matchesRenewal and complete secret scan; 8 case-conflict + 12 echo tests fail on old code; cli 3978/4000"
+        "Codex: exact-member matchesRenewal and complete secret scan; 8 case-conflict + 12 echo tests fail on old code; cli 3978/4000",
+        "Approved round 1. Exact-member matchesRenewal; secret scan covers all held bearers, their hashes, submitted hash, retry key over raw bytes, strings, keys, numbers. Revert-test on old renew.go: both rejection matcher cases and all 12 echo subtests fail; restored. Outcome stays outcome_unknown with attempt and pending bearer kept (asserted); attempts.go untouched. Redaction asserted on stdout and stderr. go test ./... green, vet linux/darwin/windows ok, gofmt and hygiene clean. cli 3978/4000."
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
