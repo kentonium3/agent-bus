@@ -10,7 +10,11 @@ import (
 
 const ruleRestore = "restore"
 
-// StallOpenWork stalls the deliveries of open obligations in the restore transaction.
+type restoreStallHook interface {
+	RestoreStalled(tx *storage.Tx, ref core.DeliveryRef, at time.Time) error
+}
+
+// StallOpenWork stalls the deliveries of open obligations and queues their restore alerts.
 func (s *Service) StallOpenWork(tx *storage.Tx, now time.Time) (int, error) {
 	var open []obligationRecord
 	if err := s.scanObligations(tx, nil, func(o obligationRecord) error {
@@ -21,7 +25,6 @@ func (s *Service) StallOpenWork(tx *storage.Tx, now time.Time) (int, error) {
 	}); err != nil {
 		return 0, err
 	}
-
 	defer tx.Change(tx.CurrentChange())
 	change := storage.Change{By: "rule", Name: ruleRestore}
 	count := 0
@@ -30,9 +33,8 @@ func (s *Service) StallOpenWork(tx *storage.Tx, now time.Time) (int, error) {
 		if err != nil {
 			return 0, fmt.Errorf("restore delivery %s: %w", o.Delivery, err)
 		}
+		alreadyStalled := d.Consumption == "stalled"
 		switch d.Consumption {
-		case "stalled":
-			continue
 		case "pending":
 			// D3 takes the claim for the recipient before D6 stalls it.
 			d.Consumption = "leased"
@@ -45,7 +47,7 @@ func (s *Service) StallOpenWork(tx *storage.Tx, now time.Time) (int, error) {
 			if err := s.deleteNotBegun(tx, d.ID); err != nil {
 				return 0, err
 			}
-		case "leased":
+		case "leased", "stalled":
 		default:
 			return 0, fmt.Errorf("restore delivery %s: open obligation has %s delivery", d.ID, d.Consumption)
 		}
@@ -58,7 +60,16 @@ func (s *Service) StallOpenWork(tx *storage.Tx, now time.Time) (int, error) {
 		if err != nil {
 			return 0, err
 		}
-		if err := s.deps.StallHook.Stalled(tx, ref, core.RuleDeliveryStalled, now); err != nil {
+		if alreadyStalled {
+			hook, ok := s.deps.StallHook.(restoreStallHook)
+			if !ok {
+				return 0, fmt.Errorf("restore stall hook unavailable")
+			}
+			err = hook.RestoreStalled(tx, ref, now)
+		} else {
+			err = s.deps.StallHook.Stalled(tx, ref, core.RuleDeliveryStalled, now)
+		}
+		if err != nil {
 			return 0, err
 		}
 		count++

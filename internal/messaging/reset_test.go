@@ -11,6 +11,10 @@ import (
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
+func (f *fakeStallHook) RestoreStalled(tx *storage.Tx, ref core.DeliveryRef, at time.Time) error {
+	return f.Stalled(tx, ref, core.RuleDeliveryStalled, at)
+}
+
 func mustLoadWP10Delivery(t *testing.T, f *workTest, tx *storage.Tx, id string) deliveryRecord {
 	t.Helper()
 	d, found, err := f.service.loadDelivery(tx, id)
@@ -38,7 +42,7 @@ func TestStallOpenWork(t *testing.T) {
 	}{
 		{pendingRequest.ID, pending, 2},
 		{leasedRequest.ID, leased, 1},
-		{stalledRequest.ID, stalled, 0},
+		{stalledRequest.ID, stalled, 1},
 		{closedRequest.ID, closed, 0},
 	}
 	beforeDeliveries := map[string]deliveryRecord{}
@@ -89,12 +93,11 @@ func TestStallOpenWork(t *testing.T) {
 			return nil
 		})
 	}
-	restore(2)
+	restore(3)
 	generation := f.generation()
-	restore(0)
-	if f.generation() != generation || len(alerts) != 2 ||
+	if len(alerts) != 3 || alerts[stalled] != beforeDeliveries[stalled].ClaimEpoch ||
 		alerts[pending] != beforeDeliveries[pending].ClaimEpoch+1 || alerts[leased] != beforeDeliveries[leased].ClaimEpoch {
-		t.Fatalf("unexpected generation or stall episodes after repeat restore: %v", alerts)
+		t.Fatalf("unexpected restore stall episodes: %v", alerts)
 	}
 
 	// The same session still has inbox history but cannot obtain either claim.

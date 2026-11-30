@@ -162,6 +162,67 @@ func TestResetAllAndMintOperator(t *testing.T) {
 	}
 }
 
+func TestResetAllRejectsMismatchedRecordID(t *testing.T) {
+	for family, prefix := range map[string]byte{"credentials": 'c', "registration_keys": 'r'} {
+		t.Run(family, func(t *testing.T) {
+			store := tempStore(t, Families(), nil)
+			s := New(store.Owner("identity"), nil, Deps{})
+			bearer := "example-operator"
+			keyBearer := "example-registration"
+			write(t, store, "identity.issue", func(tx *storage.Tx) error {
+				operator, err := s.CreateOperator(tx, bearerHash(bearer), "")
+				if err != nil {
+					return err
+				}
+				bucket := s.owned.In(tx)
+				key := operator
+				if family == "registration_keys" {
+					key, err = contract.NewID('r')
+					if err != nil {
+						return err
+					}
+					entry := registrationKey{registrationView: registrationView{
+						ID: key, ExpiresAt: contract.FormatTime(sampleTime.Add(time.Hour)),
+						MaxRegistrations: 1, Status: "active",
+					}, Hash: bearerHash(keyBearer)}
+					if err := bucket.PutRecord(family, []any{key}, entry); err != nil {
+						return err
+					}
+				}
+				raw, _, err := bucket.Get(family, []any{key})
+				if err != nil {
+					return err
+				}
+				var row map[string]json.RawMessage
+				if err := json.Unmarshal(raw, &row); err != nil {
+					return err
+				}
+				id, err := contract.NewID(prefix)
+				if err != nil {
+					return err
+				}
+				row["id"], _ = json.Marshal(id)
+				return bucket.PutRecord(family, []any{key}, row)
+			})
+			err := store.Update(func(tx *storage.Tx) error {
+				tx.SetNow(sampleTime)
+				_, err := s.ResetAll(tx)
+				return err
+			})
+			if err == nil || !strings.Contains(err.Error(), "does not match record ID") {
+				t.Fatalf("reset error = %v", err)
+			}
+			if err := store.View(func(tx *storage.Tx) error {
+				tx.SetNow(sampleTime)
+				_, err := s.Issuer().Lookup(tx, op.Operator, bearer)
+				return err
+			}); err != nil {
+				t.Fatal("failed reset revoked the operator")
+			}
+		})
+	}
+}
+
 func seedResetBearer(s *Service, tx *storage.Tx, route op.BearerKind, bearer, agent string, revoked bool) error {
 	hash := bearerHash(bearer)
 	switch route {
