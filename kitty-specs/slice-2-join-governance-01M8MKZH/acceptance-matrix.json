@@ -187,12 +187,12 @@
     {
       "criterion_id": "FR-014",
       "description": "Verify FR-014 is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "proof_type": "vector+go-test",
+      "evidence": "vectors identity-lockout-all-routes (5 invalid bearers, fresh connections, then busy on every authenticated route incl. the 8 new, Retry-After == retry_after_seconds), identity-lockout-expiry; TestLockoutAcrossConnectionsAndRoutes (byte-identical busy across 5 credentials, second peer admitted), TestLockoutPersistsAndHidesBearerValidity, TestLockoutCountsOnlyNonRevokedPresentations, TestClearAuthFailuresIsPeerLocal, TestLockoutExpiry (lane-j 6d8d45f, code identical to cff3684; go test ./... green, 685 top-level PASS)",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:acceptance",
+      "verified_at": "2026-11-30T05:51:18.572786+00:00",
+      "notes": "Second-peer admission is a Go test by ruling (R1-7 deviation, lead 00:00Z)."
     },
     {
       "criterion_id": "FR-015",
