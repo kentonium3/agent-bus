@@ -3,7 +3,9 @@ package api
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -11,9 +13,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/install"
+	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/migrate"
 )
 
 type restoreHTTP struct {
@@ -183,25 +189,22 @@ func openRestoreStore(t *testing.T, root string) *storage.Store {
 
 func TestRestoreAcrossSnapshotAndRestart(t *testing.T) {
 	clock := &adjustableClock{at: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}
-	liveRoot := physicalTempDir(t)
-	var oldOperatorID string
-	store, err := storage.Create(liveRoot, storage.Meta{Hat: "example", BusOrigin: testOrigin}, Families(), func(store *storage.Store, tx *storage.Tx) error {
-		tx.SetNow(clock.Now())
-		tx.Change(storage.Change{By: "command", Name: "identity.issue"})
-		id, err := wire(store, clock, testOrigin, "example", nil, liveRoot).Identity.CreateOperator(tx, restoreHash(exampleOperator), "")
-		oldOperatorID = id
-		return err
-	})
+	liveRoot := filepath.Join(physicalTempDir(t), "controller")
+	config, err := install.ControllerConfigure(Families())(t.Context(), map[string]string{
+		"root": liveRoot, "hat": "example", "origin": testOrigin, "listen": "192.0.2.1:8443",
+	}, nil)
 	requireStageB(t, err)
-	requireStageB(t, store.Close())
-	store = openRestoreStore(t, liveRoot)
-	live := newRestoreHTTP(t, store, clock, liveRoot, exampleOperator)
+	oldOperatorID := config.Data.(map[string]string)["operator_id"]
 	bearerPath := filepath.Join(liveRoot, "operator.bearer")
-	requireStageB(t, os.WriteFile(bearerPath, []byte(exampleOperator+"\n"), 0600))
+	oldBearer, err := os.ReadFile(bearerPath)
+	requireStageB(t, err)
+	oldOperator := strings.TrimSpace(string(oldBearer))
+	store := openRestoreStore(t, liveRoot)
+	live := newRestoreHTTP(t, store, clock, liveRoot, oldOperator)
 	const project, secondary = "example-project", "example-secondary"
 	const reg = "example-original-registration"
 	const issued = "example-original-issue"
-	live.send("POST", "/v1/identity/issue", exampleOperator, issued, restoreIssue(reg), contract.CodeOK, nil)
+	live.send("POST", "/v1/identity/issue", oldOperator, issued, restoreIssue(reg), contract.CodeOK, nil)
 	digests := live.publish(project)
 	secondaryDigests := live.publish(secondary)
 
@@ -249,7 +252,7 @@ func TestRestoreAcrossSnapshotAndRestart(t *testing.T) {
 	live.post("work/begin", "example-secondary-worker-session", restoreFields{"delivery": undelivered.Delivery.ID}, nil)
 	live.post("session/leave", "example-secondary-lead-session", restoreFields{}, nil)
 	live.post("session/leave", "example-secondary-worker-session", restoreFields{}, nil)
-	snapshot := readSnapshot(t, respond(live.handler, request("POST", snapshotPath, snapshotBody, exampleOperator)))
+	snapshot := readSnapshot(t, respond(live.handler, request("POST", snapshotPath, snapshotBody, oldOperator)))
 	snapshotBytes, err := os.ReadFile(filepath.Join(liveRoot, "snapshots", snapshot.Snapshot))
 	requireStageB(t, err)
 	const lateReg, lateIssue = "example-late-registration", "example-late-issue"
@@ -257,7 +260,7 @@ func TestRestoreAcrossSnapshotAndRestart(t *testing.T) {
 	lateBody := restoreIssue(lateReg)
 	type issueData struct{ Registration struct{ ID, Status string } }
 	var originalIssue issueData
-	live.send("POST", "/v1/identity/issue", exampleOperator, lateIssue, lateBody, contract.CodeOK, &originalIssue)
+	live.send("POST", "/v1/identity/issue", oldOperator, lateIssue, lateBody, contract.CodeOK, &originalIssue)
 	requireStageB(t, live.store.View(func(tx *storage.Tx) error {
 		saved, found, err := tx.Reservation([]any{"operator", oldOperatorID}, lateIssue)
 		if err == nil && (!found || saved.Operation != "identity.issue" || saved.State != "committed" || saved.Replays != 0) {
@@ -313,7 +316,7 @@ func TestRestoreAcrossSnapshotAndRestart(t *testing.T) {
 	requireStageB(t, candidate.Close())
 	candidate = openRestoreStore(t, root)
 	restored := newRestoreHTTP(t, candidate, clock, root, result.OperatorSecret)
-	for _, bearer := range []string{exampleOperator, reg, lateReg, "example-old-lead-base", "example-old-worker-base",
+	for _, bearer := range []string{oldOperator, reg, lateReg, "example-old-lead-base", "example-old-worker-base",
 		"example-stalled-base", "example-leaving-base", "example-secondary-lead-base", "example-secondary-worker-base",
 		oldLead, oldWorker, "example-stalled-session", "example-leaving-session", rotated,
 		"example-secondary-lead-session", "example-secondary-worker-session"} {
@@ -322,19 +325,11 @@ func TestRestoreAcrossSnapshotAndRestart(t *testing.T) {
 	restored.send("POST", "/v1/session/join", "example-leaving-session", rotationKey, rotation, contract.CodeUnauthenticated, nil)
 	restored.send("POST", "/v1/session/join", rotated, rotationKey, rotation, contract.CodeUnauthenticated, nil)
 	restored.send("POST", "/v1/work/finish", rotated, finishKey, finish, contract.CodeUnauthenticated, nil)
-	restored.send("POST", "/v1/identity/issue", exampleOperator, issued, restoreIssue(reg), contract.CodeUnauthenticated, nil)
+	restored.send("POST", "/v1/identity/issue", oldOperator, issued, restoreIssue(reg), contract.CodeUnauthenticated, nil)
 	restored.send("POST", "/v1/identity/issue", result.OperatorSecret, issued, restoreIssue(reg), contract.CodeStateConflict, nil)
 	for _, bearer := range []string{reg, lateReg} {
 		restored.send("POST", "/v1/identity/register", bearer, "example-old-registration-retry", restoreRegister("example-refused-base"), contract.CodeUnauthenticated, nil)
 	}
-	// ASTRA-4 evidence: retry the same retained request with the new operator.
-	var retriedIssue issueData
-	restored.send("POST", "/v1/identity/issue", result.OperatorSecret, lateIssue, lateBody, contract.CodeOK, &retriedIssue)
-	if retriedIssue.Registration.Status != "active" || retriedIssue.Registration.ID == "" ||
-		retriedIssue.Registration.ID == originalIssue.Registration.ID {
-		t.Fatal("post-snapshot issue retry must create a new active registration")
-	}
-	restored.send("POST", "/v1/identity/register", lateReg, "example-late-register", restoreRegister("example-late-base"), contract.CodeOK, nil)
 	requireStageB(t, candidate.View(func(tx *storage.Tx) error {
 		page, err := tx.InspectRecords("identity/registration_keys", "", 100)
 		for _, row := range page.Items {
@@ -411,6 +406,146 @@ func TestRestoreAcrossSnapshotAndRestart(t *testing.T) {
 			})
 		})
 	}
+
+	t.Run("publish and start", func(t *testing.T) {
+		requireStageB(t, live.store.Close())
+		restoreThroughInstall(t, liveRoot, snapshot, snapshotBytes, pending, worker, oldBearer, lateReg, lateIssue,
+			lateBody, project, digests["lead"])
+	})
+}
+
+func restoreThroughInstall(t *testing.T, root string, snapshot snapshotData, snapshotBytes []byte, pending restoreAssignment,
+	worker string, oldBearer []byte, lateReg, lateIssue string, lateBody restoreFields, project, leadDigest string) {
+	t.Helper()
+	state := physicalTempDir(t)
+	t.Setenv("XDG_STATE_HOME", state)
+	t.Setenv("XDG_CONFIG_HOME", physicalTempDir(t))
+	attempts := filepath.Join(state, "agent-bus", "attempts")
+	requireStageB(t, platform.CreateOwnerOnlyDir(filepath.Dir(attempts)))
+	requireStageB(t, platform.CreateOwnerOnlyDir(attempts))
+	const ref = "lateissuance"
+	intent, err := json.Marshal(lateBody)
+	requireStageB(t, err)
+	digest, err := contract.IntentSHA256("identity.issue", intent)
+	requireStageB(t, err)
+	now := contract.FormatTime(time.Now())
+	attempt := map[string]any{
+		"schema_version": 1, "attempt": ref, "operation": "identity.issue", "state": "unknown", "retry_key": lateIssue,
+		"scope":         map[string]any{"origin": testOrigin, "conversation_ref": nil, "project": nil, "session": nil},
+		"intent":        map[string]any{"method": "POST", "path": "/v1/identity/issue", "body": json.RawMessage(intent)},
+		"intent_sha256": digest, "created_at": now, "updated_at": now,
+		"local": map[string]any{"channel_nonce": nil, "secret_out": filepath.Join(state, "registration.bearer"),
+			"registration_secret_file": nil, "registration_secret_sha256": nil},
+	}
+	raw, err := json.Marshal(attempt)
+	requireStageB(t, err)
+	attemptPath := filepath.Join(attempts, ref+".json")
+	requireStageB(t, platform.WriteAtomic(attemptPath, raw, 0600))
+
+	// The corrupt snapshot is structurally valid and has its own matching
+	// manifest. Reset fails when it reaches the mismatched session identity.
+	brokenRoot := physicalTempDir(t)
+	requireStageB(t, os.WriteFile(filepath.Join(brokenRoot, "store.db"), snapshotBytes, 0600))
+	broken := openRestoreStore(t, brokenRoot)
+	requireStageB(t, broken.Update(func(tx *storage.Tx) error {
+		tx.SetNow(time.Now())
+		tx.Change(storage.Change{By: "rule", Name: "restore"})
+		bucket := broken.Owner("membership").In(tx)
+		key := []any{worker}
+		raw, found, err := bucket.Get("sessions", key)
+		if err != nil || !found {
+			t.Fatal("missing snapshot session")
+		}
+		var row map[string]json.RawMessage
+		requireStageB(t, json.Unmarshal(raw, &row))
+		id, err := contract.NewID('s')
+		requireStageB(t, err)
+		row["id"], err = json.Marshal(id)
+		requireStageB(t, err)
+		return bucket.PutRecord("sessions", key, row)
+	}))
+	badManifest, err := migrate.SnapshotStore(broken, filepath.Join(root, "snapshots"))
+	requireStageB(t, err)
+	requireStageB(t, broken.Close())
+	badName, _ := migrate.SnapshotFiles(badManifest)
+
+	handler := install.ControllerRestore(Families(), Reset)
+	restore := func(name string, want contract.Code) {
+		t.Helper()
+		opts := map[string]string{"root": root, "snapshot": name}
+		_, err := handler(t.Context(), opts, nil)
+		refusal, ok := errors.AsType[*contract.Refusal](err)
+		if !ok || refusal.Code != contract.CodeConfirmationRequired {
+			t.Fatalf("restore did not request confirmation: %v", err)
+		}
+		opts["confirm"] = refusal.Data.(map[string]string)["expected_digest"]
+		result, err := handler(t.Context(), opts, nil)
+		if want == contract.CodeOK {
+			requireStageB(t, err)
+			if result.Code != want {
+				t.Fatalf("restore returned %s, want %s", result.Code, want)
+			}
+		} else if failure, ok := errors.AsType[*contract.Refusal](err); !ok || failure.Code != want {
+			t.Fatalf("restore returned %v, want %s", err, want)
+		}
+	}
+	dbPath, bearerPath := filepath.Join(root, "store.db"), filepath.Join(root, "operator.bearer")
+	before, err := os.ReadFile(dbPath)
+	requireStageB(t, err)
+	restore(badName, contract.CodeInternalError)
+	for path, want := range map[string][]byte{dbPath: before, bearerPath: oldBearer, attemptPath: raw} {
+		got, err := os.ReadFile(path)
+		requireStageB(t, err)
+		if !bytes.Equal(got, want) {
+			t.Fatal("failed restore changed the database, bearer, or attempt")
+		}
+	}
+	clock := &adjustableClock{at: time.Now()}
+	liveStore := openRestoreStore(t, root)
+	oldOperator := strings.TrimSpace(string(oldBearer))
+	newRestoreHTTP(t, liveStore, clock, root, oldOperator).
+		send("GET", "/v1/controller/status", oldOperator, "", nil, contract.CodeOK, nil)
+	requireStageB(t, liveStore.Close())
+
+	restore(snapshot.Snapshot, contract.CodeOK)
+	if _, err := os.Lstat(attemptPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("late issuance attempt survived publication")
+	}
+	var output bytes.Buffer
+	exit := cli.Main([]string{"identity", "issue", "--attempt", ref, "--json"}, nil, &output, io.Discard)
+	var reply struct{ Code contract.Code }
+	requireStageB(t, json.Unmarshal(output.Bytes(), &reply))
+	if exit != 2 || reply.Code != contract.CodeUsageInvalid {
+		t.Fatal("CLI could still replay the late issuance attempt")
+	}
+	published, err := os.ReadFile(bearerPath)
+	requireStageB(t, err)
+	operator := strings.TrimSpace(string(published))
+	clock.at = time.Now()
+	restored := openRestoreStore(t, root)
+	server := newRestoreHTTP(t, restored, clock, root, operator)
+	// Run the same startup transaction as Run before serving the first join.
+	requireStageB(t, server.app.start(restored, clock))
+	server.send("GET", "/v1/controller/status", operator, "", nil, contract.CodeOK, nil)
+	server.send("GET", "/v1/controller/status", oldOperator, "", nil, contract.CodeUnauthenticated, nil)
+	server.send("POST", "/v1/identity/register", lateReg, "example-late-register",
+		restoreRegister("example-late-base"), contract.CodeUnauthenticated, nil)
+	const freshReg = "example-published-registration"
+	server.post("identity/issue", operator, restoreIssue(freshReg), nil)
+	server.join(freshReg, "example-published-lead", project, "lead", leadDigest)
+	alerts := server.alerts("example-published-lead-session")
+	matched := 0
+	for _, alert := range alerts {
+		if alert.Rule == core.RuleDeliveryStalled && alert.Delivery == pending.Delivery.ID {
+			matched++
+		}
+	}
+	if matched != 1 {
+		t.Fatal("first lead did not receive exactly one alert for restored pending work")
+	}
+	server.post("session/leave", "example-published-lead-session", restoreFields{}, nil)
+	server.join(freshReg, "example-successor-lead", project, "lead", leadDigest)
+	assertRestoreAlerts(t, server.alerts("example-successor-lead-session"))
 }
 
 func assertRestoreAlerts(t *testing.T, alerts []core.AlertEvent, want ...restoreAssignment) {
@@ -556,12 +691,12 @@ func assertFailedRestorePreservesAuthority(t *testing.T, live *restoreHTTP, inpu
 	}
 	raw, err := os.ReadFile(bearerPath)
 	requireStageB(t, err)
-	if !bytes.Equal(raw, []byte(exampleOperator+"\n")) {
+	if !bytes.Equal(raw, []byte(live.operator+"\n")) {
 		t.Fatal("failed reset changed the live bearer file")
 	}
 	live.send("GET", "/v1/controller/status", strings.TrimSpace(string(raw)), "", nil, contract.CodeOK, nil)
 	requireStageB(t, candidate.Close())
 	candidate = openRestoreStore(t, root)
-	candidateHTTP := newRestoreHTTP(t, candidate, live.clock, root, exampleOperator)
-	candidateHTTP.send("GET", "/v1/controller/status", exampleOperator, "", nil, contract.CodeOK, nil)
+	candidateHTTP := newRestoreHTTP(t, candidate, live.clock, root, live.operator)
+	candidateHTTP.send("GET", "/v1/controller/status", live.operator, "", nil, contract.CodeOK, nil)
 }
