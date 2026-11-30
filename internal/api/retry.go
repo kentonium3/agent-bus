@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
+	"slices"
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -14,16 +15,14 @@ var retryKeySyntax = regexp.MustCompile(`^[A-Za-z0-9_-]{16,128}$`)
 
 func checkRetryHeader(rule op.HeaderRule, values []string) (string, error) {
 	const name = "Idempotency-Key"
-	if rule == op.HeaderForbidden {
-		if len(values) != 0 {
-			return "", invalid("header", name, "not_allowed")
-		}
+	switch {
+	case rule == op.HeaderForbidden && len(values) == 0:
 		return "", nil
-	}
-	if len(values) == 0 {
+	case rule == op.HeaderForbidden:
+		return "", invalid("header", name, "not_allowed")
+	case len(values) == 0:
 		return "", invalid("header", name, "missing")
-	}
-	if len(values) != 1 || !retryKeySyntax.MatchString(values[0]) {
+	case len(values) != 1 || !retryKeySyntax.MatchString(values[0]):
 		return "", invalid("header", name, "format")
 	}
 	return values[0], nil
@@ -65,24 +64,32 @@ func findRetry(operation op.Op, call *op.Call, source op.KeySource, key string) 
 }
 
 func retryScope(operation op.Op, call *op.Call) ([]any, error) {
-	if operation.Scope != nil {
-		return operation.Scope(call)
-	}
 	p := call.Principal
 	switch {
+	case operation.Scope != nil:
+		return operation.Scope(call)
 	case p.Kind == op.Session && operation.Name != "session.join":
 		return []any{"session", p.SessionID}, nil
 	case p.Kind == op.Operator:
 		return []any{"operator", p.CredentialID}, nil
 	case p.Kind == op.Registration:
 		return []any{"registration", p.CredentialID}, nil
-	default:
-		return nil, errors.New("operation requires a retry scope")
 	}
+	return nil, errors.New("operation requires a retry scope")
 }
 
-func replay(operation op.Op, call *op.Call, retry retryIntent, saved *storage.Reservation) (contract.Result, int, error) {
+func (h *handler) replay(operation op.Op, call *op.Call, retry retryIntent, saved *storage.Reservation) (contract.Result, int, error) {
 	var result contract.Result
+	switch operation.Name {
+	case "message.send", "message.reply", "work.assign", "work.begin", "work.finish":
+		current, grants, err := h.app.Membership.EffectiveStanding(call.Tx, call.Principal.SessionID)
+		if err != nil {
+			return result, 0, err
+		}
+		if !current || !slices.Contains(grants, operation.Grant) {
+			return result, 0, contract.Refuse(contract.CodeAcknowledgementRequired)
+		}
+	}
 	if err := checkGrant(operation, call.Principal); err != nil {
 		return result, 0, err
 	}

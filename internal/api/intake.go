@@ -15,7 +15,7 @@ const (
 
 type requestInput struct {
 	body                     json.RawMessage
-	rawQuery                 string
+	rawQuery, peer           string
 	getBody                  bool
 	authorization, retryKeys []string
 }
@@ -23,6 +23,7 @@ type requestInput struct {
 func readInput(r *http.Request) (requestInput, error) {
 	input := requestInput{
 		rawQuery:      r.URL.RawQuery,
+		peer:          peerKey(r),
 		authorization: r.Header.Values("Authorization"),
 		retryKeys:     r.Header.Values("Idempotency-Key"),
 	}
