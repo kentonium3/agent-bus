@@ -207,8 +207,7 @@ func wireScopeApprovalTest(t *testing.T) (*Service, *storage.Store, *storage.Own
 	gov := governance.New(owner, nil, governance.Deps{Intents: s})
 	s.SetWorkspaces(gov)
 	policies := s.deps.Policies.(*fakePolicies)
-	policies.ApprovalFunc = gov.Approval
-	policies.ConsumeApprovalFunc = gov.ConsumeApproval
+	policies.Policies = gov
 	enableMint(s)
 	s.deps.LeadHook = &fakeLeadHook{LeadArrivedFunc: func(*storage.Tx, string, string, time.Time) error { return nil }}
 	for _, operation := range gov.Ops() {
@@ -220,13 +219,20 @@ func wireScopeApprovalTest(t *testing.T) (*Service, *storage.Store, *storage.Own
 	return nil, nil, nil, op.Principal{}, nil
 }
 
-func seedScopeGrant(tx *storage.Tx, owner *storage.Owned, grant core.ApprovalView) error {
+func (f *fakePolicies) ReferencedApproval(tx *storage.Tx, intent core.IntentView) (core.ApprovalView, bool, error) {
+	if gov, ok := f.Policies.(*governance.Service); ok {
+		return gov.ReferencedApproval(tx, intent)
+	}
+	return f.Approval(tx, intent.ID)
+}
+
+func seedScopeGrant(tx *storage.Tx, owner *storage.Owned, key string, grant core.ApprovalView) error {
 	body := map[string]any{"id": grant.ID, "bound_to": grant.BoundTo, "kind": grant.Kind, "state": grant.State,
 		"approved_by": exampleID('c', 2), "approved_at": contract.FormatTime(exampleTime)}
 	if grant.Project != "" {
 		body["project"], body["role"] = grant.Project, grant.Role
 	}
-	return owner.In(tx).PutRecord("approvals", []any{grant.ID}, body)
+	return owner.In(tx).PutRecord("approvals", []any{key}, body)
 }
 
 func checkScopeGrants(t *testing.T, owner *storage.Owned, tx *storage.Tx, intent, mapping string, ids ...string) error {
@@ -258,7 +264,8 @@ func checkScopeGrants(t *testing.T, owner *storage.Owned, tx *storage.Tx, intent
 }
 
 func TestConfigureScopedApprovalFullMatch(t *testing.T) {
-	for _, tc := range []string{"pointer ID", "bound intent", "state", "project", "role", "legacy", "already waiting legacy", "full match"} {
+	for _, tc := range []string{"pointer ID", "embedded ID", "bound intent", "state", "project", "role", "legacy",
+		"already waiting legacy", "full match", "stale duplicate"} {
 		t.Run(tc, func(t *testing.T) {
 			s, store, owner, base, configure := wireScopeApprovalTest(t)
 			operator := op.Principal{Kind: op.Operator, CredentialID: exampleID('c', 2)}
@@ -266,9 +273,13 @@ func TestConfigureScopedApprovalFullMatch(t *testing.T) {
 			id := joined.Intent.ID
 			grant := core.ApprovalView{ID: exampleID('p', 1), Kind: "intent", BoundTo: id, State: "approved", Project: exampleProject, Role: "lead"}
 			ref := grant.ID
+			key := grant.ID
+			duplicate := exampleID('p', 3)
 			switch tc {
 			case "pointer ID":
 				ref = exampleID('p', 2)
+			case "embedded ID":
+				grant.ID = exampleID('p', 2)
 			case "bound intent":
 				grant.BoundTo = exampleID('j', 2)
 			case "state":
@@ -298,18 +309,38 @@ func TestConfigureScopedApprovalFullMatch(t *testing.T) {
 				if err := s.saveIntent(tx, &r); err != nil {
 					return err
 				}
-				if err := seedScopeGrant(tx, owner, grant); err != nil {
+				if err := seedScopeGrant(tx, owner, key, grant); err != nil {
 					return err
 				}
-				if tc == "legacy" {
+				if tc == "legacy" || tc == "stale duplicate" {
 					extra := grant
-					extra.ID = exampleID('p', 3)
-					return seedScopeGrant(tx, owner, extra)
+					extra.ID, extra.Project, extra.Role = duplicate, "", ""
+					return seedScopeGrant(tx, owner, duplicate, extra)
 				}
 				return nil
 			})
 
 			request := map[string]any{"action": "approve_intent", "schema_version": 1, "project": exampleProject, "role": "lead", "intent": id}
+			if tc == "pointer ID" {
+				_, err := callMembership(t, store, base, exampleTime.Add(3*time.Second), s.acknowledge, ackRequest(id))
+				refusal := requireRefusal(t, err, contract.CodeChoiceRequired, true)
+				assertApprovalWait(t, s, store, id, refusal.Data.(map[string]any)["choices"].([]intentChoice))
+				mustView(t, store, func(tx *storage.Tx) error {
+					sessions, err := s.sessions(tx, func(sessionRecord) bool { return true })
+					if err != nil {
+						return err
+					}
+					stored, exists, err := owner.In(tx).Get("approvals", []any{key})
+					if err != nil {
+						return err
+					}
+					var row core.ApprovalView
+					if len(sessions) != 0 || !exists || json.Unmarshal(stored, &row) != nil || row.State != "approved" {
+						t.Fatalf("refused acknowledgement left %d sessions and grant %+v", len(sessions), row)
+					}
+					return nil
+				})
+			}
 			if tc == "legacy" {
 				// Force an error on the final approval write, after the pointer update and deletions.
 				badOperator := operator
@@ -322,12 +353,13 @@ func TestConfigureScopedApprovalFullMatch(t *testing.T) {
 					if r.Approval == nil || *r.Approval != ref || r.State != intentAck {
 						t.Fatalf("failed replacement changed intent: %+v", r)
 					}
-					return checkScopeGrants(t, owner, tx, id, mapping, grant.ID, exampleID('p', 3))
+					return checkScopeGrants(t, owner, tx, id, mapping, grant.ID, duplicate)
 				})
 			}
 
 			want := contract.CodeOK
-			if tc == "full match" {
+			unchanged := tc == "full match" || tc == "stale duplicate"
+			if unchanged {
 				want = contract.CodeUnchanged
 			}
 			got, err := callMembership(t, store, operator, exampleTime.Add(4*time.Second), configure, request)
@@ -335,7 +367,7 @@ func TestConfigureScopedApprovalFullMatch(t *testing.T) {
 				t.Fatalf("approve = %+v, %v, want %s", got, err, want)
 			}
 			approved := got.Data.(map[string]any)["approval"].(map[string]any)["id"].(string)
-			if (approved == grant.ID) != (tc == "full match") {
+			if (approved == grant.ID) != unchanged {
 				t.Fatalf("approve returned %s with old grant %s and expected code %s", approved, grant.ID, want)
 			}
 			before := generation(t, store)
@@ -349,7 +381,11 @@ func TestConfigureScopedApprovalFullMatch(t *testing.T) {
 				if r.State != intentAck || r.Approval == nil || *r.Approval != approved {
 					t.Fatalf("approval did not move intent pointer: %+v", r)
 				}
-				if err := checkScopeGrants(t, owner, tx, id, mapping, approved); err != nil {
+				grants := []string{approved}
+				if tc == "stale duplicate" {
+					grants = append(grants, duplicate)
+				}
+				if err := checkScopeGrants(t, owner, tx, id, mapping, grants...); err != nil {
 					return err
 				}
 				if tc == "bound intent" {
@@ -359,6 +395,12 @@ func TestConfigureScopedApprovalFullMatch(t *testing.T) {
 				}
 				return nil
 			})
+			if tc == "stale duplicate" {
+				pending, _ := mustJoin(t, s, store, base, 6, joinRequest("lead"))
+				if pending.Intent.ID != id || pending.Intent.State != intentAck || pending.Policy == nil {
+					t.Fatalf("join read after unchanged approval = %+v", pending)
+				}
+			}
 			mustAcknowledge(t, s, store, base, id)
 		})
 	}

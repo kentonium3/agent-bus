@@ -74,18 +74,12 @@ func (s *Service) approve(c *op.Call, project, id, role string) (contract.Result
 	bucket := s.owned.In(c.Tx)
 	ref := intent.ApprovalReference()
 	if intent.State == "awaiting_acknowledgement" && ref != "" {
-		raw, exists, err := bucket.Get("approvals", []any{ref})
+		approval, exists, err := s.approvalByID(c.Tx, ref)
 		if err != nil {
 			return contract.Result{}, err
 		}
-		if exists {
-			var approval approvalRecord
-			if err := json.Unmarshal(raw, &approval); err != nil {
-				return contract.Result{}, err
-			}
-			if intent.MatchesApproval(approval.view()) {
-				return approvalResult(contract.CodeUnchanged, approval, intent.WithApprovalReference("")), nil
-			}
+		if exists && intent.MatchesApproval(approval.view()) {
+			return approvalResult(contract.CodeUnchanged, approval, intent.WithApprovalReference("")), nil
 		}
 	}
 
@@ -125,6 +119,22 @@ func approvalResult(code contract.Code, approval approvalRecord, intent core.Int
 		"approval": map[string]any{"id": approval.ID, "intent": approval.BoundTo, "state": approval.State},
 		"intent":   intent,
 	}}
+}
+
+// ReferencedApproval reads the row at the membership-owned approval reference.
+func (s *Service) ReferencedApproval(tx *storage.Tx, intent core.IntentView) (core.ApprovalView, bool, error) {
+	record, exists, err := s.approvalByID(tx, intent.ApprovalReference())
+	return record.view(), exists, err
+}
+
+func (s *Service) approvalByID(tx *storage.Tx, id string) (approvalRecord, bool, error) {
+	var approval approvalRecord
+	raw, exists, err := s.owned.In(tx).Get("approvals", []any{id})
+	if err != nil || !exists {
+		return approval, false, err
+	}
+	err = json.Unmarshal(raw, &approval)
+	return approval, err == nil, err
 }
 
 func (s *Service) approvalFor(tx *storage.Tx, id string) (approvalRecord, bool, error) {

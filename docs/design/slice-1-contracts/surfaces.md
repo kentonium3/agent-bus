@@ -675,9 +675,12 @@ left to the caller (WP17 D6-L-01).
    and `policy: null`. If a mapped
    fresh intent is awaiting approval and the role no longer requires it,
    the read saves `awaiting_acknowledgement` and presents the current policy
-   and digest. Otherwise the read returns the intent with its applicable
-   choices and refreshes the policy presentation if the intent is awaiting
-   acknowledgement and its digest has changed. The pending read, a premature
+   and digest. If the role was removed from the published policy, a read of
+   an intent awaiting approval or acknowledgement returns `state_conflict`.
+   To recover, start a new `session join` for the same conversation with a
+   published role that has an open slot. In other cases the read returns the
+   intent with its applicable choices and refreshes the policy presentation if
+   it is awaiting acknowledgement and its digest has changed. The pending read, a premature
    acknowledgement and a stale menu answer all generate approval choices with
    the expected role when returning an intent awaiting approval.
 6. Otherwise a new intent is created, and any other non-terminal intent of the
