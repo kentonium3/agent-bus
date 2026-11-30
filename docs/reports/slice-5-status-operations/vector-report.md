@@ -19,19 +19,20 @@ All packages passed `go test -count=1 ./...`. The race checks passed for `api`,
 and `go vet ./...` passed, and `gofmt` was clean.
 
 The `vectors-slice5` and `test` CI jobs run on `ubuntu-latest`, `macos-latest`
-and `windows-latest`. CI run on the PR: `<to fill>`.
+and `windows-latest`. CI run on the PR: workflow `CI`, run 46374968149, at commit `04e65eb` (all jobs green).
 
 ## Counts
 
-The slice-5 package holds 72 vectors, including 7 marked `ci: false`.
+The slice-5 package holds 75 vectors, including 8 marked `ci: false` (rehearsals and the `snap-busy-rehearsal` placeholder).
 
 | Package | Run | Selected | Passed | Product failures | Harness gaps |
 |---|---|---:|---:|---:|---:|
-| Slice 5 | Local Linux | 65 | 65 | 0 | 0 |
-| Slice 5 | `ubuntu-latest` | to fill from the PR run | | | |
-| Slice 5 | `macos-latest` | to fill from the PR run | | | |
-| Slice 5 | `windows-latest` | to fill from the PR run | | | |
+| Slice 5 | Local Linux | 67 | 67 | 0 | 0 |
+| Slice 5 | `ubuntu-latest` | 67 | 67 | 0 | 0 |
+| Slice 5 | `macos-latest` | 67 | 67 | 0 | 0 |
+| Slice 5 | `windows-latest` | 65 (2 declared OS exclusions: `rs-unsafe-mode`, `snap-unsafe-directory`, POSIX-only) | 65 | 0 | 0 |
 | Slice 1 | Local Linux (Linux-only gate) | 212 | 212 | 0 | 0 |
+| Slice 1 | `ubuntu-latest` (Linux-only gate) | 212 | 212 | 0 | 0 |
 
 ## Harness gaps
 
@@ -66,7 +67,7 @@ OI-56 population sessions=50 messages=5000 obligations=500 observations=100 reop
 | Run | Strict reopen | Status | Verdict or evidence |
 |---|---:|---:|---|
 | Local Linux | 183 ms | 61 ms | Pass (local run) |
-| ubuntu-latest, `<vCPU to fill>` | | | From the CI job log of job `vectors-slice5`, line `OI-56 population ...` |
+| `ubuntu-latest`, 4 vCPU (x86-64) | 295 ms | 106 ms | Pass (CI job `vectors-slice5`, line `OI-56 population ... reopen_ms=295 status_ms=106 ready_ms=323 goos=linux goarch=amd64 cpus=4`) |
 
 An earlier local strict reopen took about 170 ms on the same class of workstation.
 
@@ -74,9 +75,9 @@ An earlier local strict reopen took about 170 ms on the same class of workstatio
 
 | Test | Linux (local) | macOS | Windows |
 |---|---|---|---|
-| `TestCompactRehearsal` | Pass | to fill from the PR run | to fill from the PR run |
-| `TestOI56StrictReopen` | Pass | to fill from the PR run | to fill from the PR run |
-| `TestRestoreRehearsals` | Pass | to fill from the PR run | to fill from the PR run |
+| `TestCompactRehearsal` | Pass | Pass | Pass |
+| `TestOI56StrictReopen` | Pass | Skipped (Linux-only criterion) | Skipped (Linux-only criterion) |
+| `TestRestoreRehearsals` | Pass | Pass | Pass |
 
 The restore subtests passed locally on Linux, including `untouched-assignment-survives-stalled`,
 `counting-destination-effect-once`, `post-snapshot-revocation-holds`,
@@ -84,8 +85,8 @@ The restore subtests passed locally on Linux, including `untouched-assignment-su
 `refusals-leave-store-unchanged` and `rerun-after-interrupt`.
 
 The Windows leg of the `test` job runs `TestReplaceFileFallbackFlush` (`internal/platform`)
-and `TestRestoreLiveInspectionPanic` (`internal/install`). So far both were only compiled
-with `GOOS=windows go vet`. Results for both are to fill from the PR run.
+and `TestRestoreLiveInspectionPanic` (`internal/install`). Both PASSED on `windows-latest` in the PR run
+(46374968149); the graceful Windows `server_stop` (CTRL_BREAK) also works there, since the carry and shutdown-log vectors pass.
 
 ## The D-C placeholder
 
