@@ -259,3 +259,14 @@ func TestJoinRejoinContinuity(t *testing.T) {
 		return err
 	})
 }
+
+func TestLegacyUnmappedIntentCannotMint(t *testing.T) {
+	s, store, p := joinStore(t)
+	intent, _ := mustJoin(t, s, store, p, 1, joinRequest("worker"))
+	mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error {
+		r := readIntent(t, s, tx, intent.Intent.ID)
+		r.Workspace = nil
+		return s.saveIntent(tx, &r)
+	})
+	refuseMembership(t, store, p, s.acknowledge, ackRequest(intent.Intent.ID), contract.CodeStateConflict, "", false)
+}

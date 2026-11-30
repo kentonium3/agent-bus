@@ -45,7 +45,22 @@ type Notifications interface {
 	LastNotified(tx *storage.Tx, sessionID string) (*time.Time, error)
 }
 
+type Workspaces interface {
+	MappedWorkspace(tx *storage.Tx, base, project, reference string) (mappingID string, ok bool, err error)
+}
+
+type Programs interface {
+	Program(tx *storage.Tx, id string) (ProgramView, bool, error)
+}
+
+type Readiness interface {
+	Readiness(tx *storage.Tx, sessionID string, now time.Time) (core.ReadinessView, error)
+}
+
 type Deps struct {
+	Readiness     Readiness
+	Programs      Programs
+	Workspaces    Workspaces
 	Credentials   Credentials
 	Policies      Policies
 	Holds         Holds
@@ -65,14 +80,25 @@ type Service struct {
 func New(owned *storage.Owned, clock platform.Clock, deps Deps) *Service {
 	return &Service{owned: owned, clock: clock, deps: deps}
 }
-func (s *Service) Ops() []op.Op               { return slices.Concat(s.joinOps(), s.sessionOps()) }
+func (s *Service) Ops() []op.Op {
+	return slices.Concat(s.joinOps(), s.sessionOps(), s.offerOps(), s.cancelOps(), s.programOps())
+}
 func Families() []storage.Family              { return membershipFamilies() }
 func (s *Service) Families() []storage.Family { return Families() }
 
-// SetCredentials, SetHolds and SetLeadHook complete wiring before use.
+// Setters complete wiring before use.
 func (s *Service) SetCredentials(credentials Credentials) { s.deps.Credentials = credentials }
 func (s *Service) SetHolds(holds Holds)                   { s.deps.Holds = holds }
 func (s *Service) SetLeadHook(hook LeadHook)              { s.deps.LeadHook = hook }
+
+func (s *Service) SetWorkspaces(workspaces Workspaces) { s.deps.Workspaces = workspaces }
+func (s *Service) SetPrograms(programs Programs)       { s.deps.Programs = programs }
+func (s *Service) SetReadiness(readiness Readiness)    { s.deps.Readiness = readiness }
+
+type intentWorkspaceRecord struct {
+	Reference string  `json:"reference"`
+	MappingID *string `json:"mapping_id"`
+}
 
 type agentRecord struct {
 	storage.RecordMeta
@@ -94,19 +120,21 @@ type intentChoice struct {
 }
 type intentRecord struct {
 	storage.RecordMeta
-	State           string            `json:"state"`
-	Principal       intentPrincipal   `json:"principal"`
-	ConversationRef string            `json:"conversation_ref"`
-	Hat             string            `json:"hat"`
-	Origin          string            `json:"origin"`
-	Scope           *core.IntentScope `json:"scope"`
-	PresentedDigest *string           `json:"presented_digest"`
-	Approval        *string           `json:"approval"`
-	Choices         []intentChoice    `json:"choices"`
-	Deadline        string            `json:"deadline"`
-	LaunchID        *string           `json:"launch_id"`
-	BearerSHA256    string            `json:"bearer_sha256"`
-	Session         *string           `json:"session"`
+	State           string                 `json:"state"`
+	Principal       intentPrincipal        `json:"principal"`
+	ConversationRef string                 `json:"conversation_ref"`
+	Hat             string                 `json:"hat"`
+	Origin          string                 `json:"origin"`
+	Scope           *core.IntentScope      `json:"scope"`
+	PresentedDigest *string                `json:"presented_digest"`
+	Approval        *string                `json:"approval"`
+	Choices         []intentChoice         `json:"choices"`
+	Deadline        string                 `json:"deadline"`
+	LaunchID        *string                `json:"launch_id"`
+	BearerSHA256    string                 `json:"bearer_sha256"`
+	Workspace       *intentWorkspaceRecord `json:"workspace,omitempty"`
+	Offer           *intentOffer           `json:"offer,omitempty"`
+	Session         *string                `json:"session"`
 }
 type sessionRecord struct {
 	storage.RecordMeta
