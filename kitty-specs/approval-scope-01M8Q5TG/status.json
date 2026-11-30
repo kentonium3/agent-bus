@@ -65,7 +65,8 @@
       "last_transition_at": "2026-11-30T23:21:56.279573+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Codex gpt-6.2-sol, 5 passes: frozen footprint (13 requests, 13 templates, 7 samples, 4 store fields) with exact frozen-field exceptions; 10 new vectors + 5 HTTP-only managed twins, pinned, indexed; surfaces text, D36 row, pending snapshot (approved extra file registry_test.go)"
+        "Codex gpt-6.2-sol, 5 passes: frozen footprint (13 requests, 13 templates, 7 samples, 4 store fields) with exact frozen-field exceptions; 10 new vectors + 5 HTTP-only managed twins, pinned, indexed; surfaces text, D36 row, pending snapshot (approved extra file registry_test.go)",
+        "Round 1 (one finding fixed: D36 row was split from the Phase-5 table by a blank line, fixed in 22e1cf1). Full go test -count=1 ./... green with loopback (contracttest/run 89s); vet linux/darwin/windows, gofmt, hygiene clean; both validates 0 errors; vectorgate all-ci --require-zero-gaps slices 1 and 5: 0 gaps, 0 product failures. Non-vacuity: 10 new vectors fail on c1c3f64 built with only the approve wire adapted (decisive steps), pass on head; 5 HTTP twins managed and absent from pending snapshot. Frozen exceptions exact per path/value, neighbour mutation test kept. Out-of-map edit: internal/contracttest/run/registry_test.go (lead-approved, pending snapshot 10 ids store, 33, 78)."
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
