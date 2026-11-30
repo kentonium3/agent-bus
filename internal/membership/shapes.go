@@ -120,3 +120,13 @@ func membershipFamilies() []storage.Family {
 		{Name: "membership/deadlines", Kind: storage.Index, Shape: versioned()},
 	}
 }
+
+var offerShape = versioned(
+	required("selection", &contract.Shape{Kind: contract.String, Pattern: regexp.MustCompile(`^[A-Za-z0-9_-]+$`), HasMaxLen: true, MaxLen: 128}),
+	required("project", slugShape),
+	required("role", slugShape),
+)
+
+var cancelShape = versioned(required("intent", intentIDShape))
+
+var programStatusShape = object(required("program", pattern(`^[a-z0-9][a-z0-9-]{0,63}$`)))

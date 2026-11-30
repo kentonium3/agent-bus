@@ -182,3 +182,43 @@ func TestApproveIntent(t *testing.T) {
 		t.Fatal("idempotent approval or intent lookup wrote to the store")
 	}
 }
+
+func TestIntentPendingTransitions(t *testing.T) {
+	for _, state := range []string{intentAvailable, intentOffered, intentWorkspace, intentApproval, intentAck, intentJoined, "cancelled", "expired", "superseded"} {
+		t.Run(state, func(t *testing.T) {
+			for _, transition := range []string{"expired", "superseded"} {
+				t.Run(transition, func(t *testing.T) {
+					s, store, p := joinStore(t)
+					intent, _ := mustJoin(t, s, store, p, 1, joinRequest(""))
+					due, err := contract.ParseTime(intent.Intent.Deadline)
+					if err != nil {
+						t.Fatal(err)
+					}
+					want := state
+					switch state {
+					case intentAvailable, intentOffered, intentWorkspace, intentApproval, intentAck:
+						want = transition
+					}
+					mustUpdate(t, store, due, func(tx *storage.Tx) error {
+						r := readIntent(t, s, tx, intent.Intent.ID)
+						r.State = state
+						if err := s.saveIntent(tx, &r); err != nil {
+							return err
+						}
+						if transition == "expired" {
+							return s.applyIntentDeadline(tx, core.Due{Deadline: due, Subject: r.ID})
+						}
+						return s.supersedeIntents(tx, []intentRecord{r})
+					})
+					mustView(t, store, func(tx *storage.Tx) error {
+						r := readIntent(t, s, tx, intent.Intent.ID)
+						if r.State != want {
+							t.Fatalf("%s produced %s, want %s", transition, r.State, want)
+						}
+						return checkDeadline(t, s, tx, core.RuleIntentDeadline, r.ID, r.Deadline, transition == "superseded" && want == state)
+					})
+				})
+			}
+		})
+	}
+}

@@ -1,10 +1,8 @@
 package membership
 
 import (
-	"cmp"
 	"encoding/json"
 	"fmt"
-	"slices"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -206,37 +204,13 @@ func (s *Service) Agent(tx *storage.Tx, agentID string) (core.AgentView, error) 
 }
 
 func (s *Service) Available(tx *storage.Tx, project string) ([]core.AgentWaiting, error) {
-	oldest := make(map[string]string)
-	err := s.owned.In(tx).Scan("join_intents", nil, func(_ []any, raw []byte) error {
-		var r intentRecord
-		if err := json.Unmarshal(raw, &r); err != nil {
-			return err
-		}
-		// An unscoped intent is available to choose a role in any project.
-		if r.State == "available" && (r.Scope == nil || r.Scope.Project == project) {
-			id := r.Principal.Agent
-			if previous, ok := oldest[id]; !ok || r.UpdatedAt < previous {
-				oldest[id] = r.UpdatedAt
-			}
-		}
-		return nil
-	})
+	entries, err := s.Waiting(tx, project)
 	if err != nil {
 		return nil, err
 	}
-	waiting := make([]core.AgentWaiting, 0, len(oldest))
-	for id, since := range oldest {
-		agent, err := s.Agent(tx, id)
-		if err != nil {
-			return nil, err
-		}
-		waiting = append(waiting, core.AgentWaiting{Agent: agent, WaitingSince: since})
+	waiting := make([]core.AgentWaiting, 0, len(entries))
+	for _, entry := range entries {
+		waiting = append(waiting, core.AgentWaiting{Agent: entry.Agent, WaitingSince: entry.WaitingSince})
 	}
-	slices.SortFunc(waiting, func(a, b core.AgentWaiting) int {
-		if order := cmp.Compare(a.WaitingSince, b.WaitingSince); order != 0 {
-			return order
-		}
-		return cmp.Compare(a.Agent.ID, b.Agent.ID)
-	})
 	return waiting, nil
 }

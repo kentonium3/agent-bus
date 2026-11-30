@@ -20,6 +20,9 @@ func TestShapeConformance(t *testing.T) {
 		"op.governance.plan.request:1":    planShape,
 		"op.governance.publish.request:1": publishShape,
 		"op.project.configure.request:1":  configureShape,
+		"op.program.configure.request:1":  programConfigureShape,
+		"op.governance.inspect.request:1": inspectShape,
+		"op.governance.status.request:1":  statusShape,
 	}
 	for name, shape := range shapes {
 		if name == "input.governance-export:1" {

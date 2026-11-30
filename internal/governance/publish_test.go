@@ -3,7 +3,6 @@ package governance
 import (
 	"encoding/json"
 	"errors"
-	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -87,11 +86,8 @@ func TestPlanAndPublish(t *testing.T) {
 	invoke(t, store, "governance.publish", service.publish, request, contract.CodeOK, true)
 	invoke(t, store, "governance.publish", service.publish, request, contract.CodeStateConflict, false)
 	request["expected_revision"] = 1
-	got := invoke(t, store, "governance.publish", service.publish, request, contract.CodeUnsupported, false)
-	if !reflect.DeepEqual(got.Data, map[string]any{"supported": []string{"first_publication"}}) {
-		t.Fatalf("unsupported data = %#v", got.Data)
-	}
-	if got := invoke(t, store, "governance.plan", service.plan, plan, contract.CodeOK, false).Data.(map[string]any)["expected_revision"]; got != uint64(1) {
+	invoke(t, store, "governance.publish", service.publish, request, contract.CodeOK, true)
+	if got := invoke(t, store, "governance.plan", service.plan, plan, contract.CodeOK, false).Data.(map[string]any)["expected_revision"]; got != uint64(2) {
 		t.Fatalf("published expected revision = %v", got)
 	}
 	if err := store.View(func(tx *storage.Tx) error {
@@ -100,10 +96,10 @@ func TestPlanAndPublish(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if string(raw) != `{"schema_version":1,"target":1}` {
+		if string(raw) != `{"schema_version":1,"target":2}` {
 			t.Errorf("index = %s", raw)
 		}
-		for family, want := range map[string]int{"projects": 1, "policy_current": 1, "policies": 1, "roles": len(compiled.Roles)} {
+		for family, want := range map[string]int{"projects": 1, "policy_current": 1, "policies": 2, "roles": len(compiled.Roles)} {
 			count := 0
 			if err := bucket.Scan(family, nil, func(_ []any, _ []byte) error { count++; return nil }); err != nil {
 				return err
@@ -116,4 +112,101 @@ func TestPlanAndPublish(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestRepublishRetryAndRollback(t *testing.T) {
+	store := tempStore(t, Families(), nil)
+	service := New(store.Owner("governance"), nil, Deps{Source: SpecKittyExport{}, Sessions: fakeSessions{}})
+	markCalls, notifyCalls := 0, 0
+	var markedTx *storage.Tx
+	var failNotify bool
+	ownerFailure := errors.New("example notification failed")
+	service.SetAcknowledgements(fakeAcknowledgements(func(tx *storage.Tx, project, scope string, digests map[string]string, at time.Time) ([]string, error) {
+		markCalls++
+		markedTx = tx
+		revision, err := service.currentRevision(tx, project)
+		if err != nil || revision < 2 || scope != "project" || digests["worker"] == "" || at != sampleTime {
+			t.Fatalf("unexpected stale marking at revision %d, scope %q: %v", revision, scope, err)
+		}
+		return []string{readSessionID}, nil
+	}))
+	service.SetNotifier(fakeNotifier(func(tx *storage.Tx, project, session, scope, digest string) (string, error) {
+		notifyCalls++
+		view, exists, err := service.EffectivePolicy(tx, project, "worker", "c-00000000000000000000000001", sampleTime)
+		if tx != markedTx || session != readSessionID || scope != "project" || err != nil || !exists || digest != view.Digest {
+			t.Fatalf("instruction change digest = %s, want session digest %s", digest, view.Digest)
+		}
+		if failNotify {
+			return "", ownerFailure
+		}
+		return "example-message", nil
+	}))
+
+	var policy policyExport
+	if err := json.Unmarshal(fixtureExport(t), &policy); err != nil {
+		t.Fatal(err)
+	}
+	invoke(t, store, "project.configure", service.configure, map[string]any{"action": "create", "project": policy.Project}, contract.CodeOK, true)
+	var publish op.Op
+	for _, operation := range service.Ops() {
+		if operation.Name == "governance.publish" {
+			publish = operation
+		}
+	}
+	run := func(key string, expected uint64, approved bool, want error) {
+		t.Helper()
+		raw := marshal(t, policy)
+		digest := strings.Repeat("f", 64)
+		if approved {
+			digest = compile(t, raw).ProjectDigest
+		}
+		body := marshal(t, map[string]any{"schema_version": 1, "export": raw, "approved_digest": digest, "expected_revision": expected})
+		err := store.Update(func(tx *storage.Tx) error {
+			tx.SetNow(sampleTime)
+			tx.Change(storage.Change{By: "command", Name: publish.Name})
+			return runKeyedTestOp(t, publish, tx, key, body)
+		})
+		if refusal, ok := want.(*contract.Refusal); ok {
+			var got *contract.Refusal
+			if !errors.As(err, &got) || got.Code != refusal.Code {
+				t.Fatalf("publish: got %v, want %s", err, refusal.Code)
+			}
+		} else if !errors.Is(err, want) {
+			t.Fatalf("publish: got %v, want %v", err, want)
+		}
+	}
+	check := func(wantRevision uint64, wantCalls int) {
+		t.Helper()
+		if err := store.View(func(tx *storage.Tx) error {
+			got, err := service.currentRevision(tx, policy.Project)
+			if got != wantRevision || markCalls != wantCalls || notifyCalls != wantCalls {
+				t.Fatalf("revision = %d, mark calls = %d, notify calls = %d", got, markCalls, notifyCalls)
+			}
+			if _, exists, err := service.owned.In(tx).Get("policies", []any{policy.Project, wantRevision + 1}); exists || err != nil {
+				t.Fatalf("unexpected next revision: exists=%v, error=%v", exists, err)
+			}
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run("example-first-key", 0, true, nil)
+	policy.Roles[0].Instructions = "Example instructions A."
+	run("example-second-key", 1, true, nil)
+	check(2, 1)
+	policy.Roles[0].Instructions = "Example instructions B."
+	run("example-second-key", 2, true, contract.Refuse(contract.CodeRetryKeyReused))
+	check(2, 1)
+	run("example-third-key", 2, true, nil)
+	check(3, 2)
+	policy.Roles[0].Instructions = "Example instructions C."
+	run("example-conflict-key", 2, true, contract.Refuse(contract.CodeStateConflict))
+	run("example-refused-key", 3, false, contract.Refuse(contract.CodeApprovalStale))
+	check(3, 2)
+	run("example-refused-key", 3, true, nil)
+	check(4, 3)
+	policy.Roles[0].Instructions = "Example instructions D."
+	failNotify = true
+	run("example-rollback-key", 4, true, ownerFailure)
+	check(4, 4)
 }

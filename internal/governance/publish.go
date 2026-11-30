@@ -2,6 +2,8 @@ package governance
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
@@ -34,6 +36,9 @@ func (s *Service) governanceOps() []op.Op {
 		{Name: "governance.plan", Method: http.MethodPost, Bearers: op.Operator, Policy: unkeyed, Owner: "governance", OK: http.StatusOK, Shape: planShape, Handle: s.plan},
 		{Name: "governance.publish", Method: http.MethodPost, Bearers: op.Operator, Policy: keyed, Owner: "governance", OK: http.StatusOK, Shape: publishShape, Handle: s.publish},
 		{Name: "project.configure", Method: http.MethodPost, Bearers: op.Operator, Policy: keyed, Owner: "governance", OK: http.StatusOK, Shape: configureShape, Handle: s.configure},
+		{Name: "program.configure", Method: http.MethodPost, Bearers: op.Operator, Policy: keyed, Owner: "governance", OK: http.StatusOK, Shape: programConfigureShape, Handle: s.configureProgram},
+		{Name: "governance.inspect", Method: http.MethodGet, Bearers: op.Operator | op.Session, Policy: unkeyed, Owner: "governance", OK: http.StatusOK, Shape: inspectShape, Handle: s.inspect},
+		{Name: "governance.status", Method: http.MethodGet, Bearers: op.Operator | op.Session, Policy: unkeyed, Owner: "governance", OK: http.StatusOK, Shape: statusShape, Handle: s.status},
 	}
 }
 
@@ -86,15 +91,27 @@ func (s *Service) publish(c *op.Call) (contract.Result, error) {
 	if revision != req.ExpectedRevision {
 		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
 	}
-	if revision != 0 {
-		return contract.Result{}, contract.Refuse(contract.CodeUnsupported).WithData(map[string]any{"supported": []string{"first_publication"}})
+	previous, _, _, err := s.currentPolicy(c.Tx, project)
+	if err != nil {
+		return contract.Result{}, err
 	}
 
-	const firstRevision uint64 = 1
+	nextRevision := revision + 1
 	bucket := s.owned.In(c.Tx)
-	record := policyRecord{ID: project + "/1", Project: project, ProjectDigest: compiled.ProjectDigest, Roles: compiled.RoleDigests, Policy: compiled.Policy}
-	if err := bucket.PutRecord("policies", []any{project, firstRevision}, record); err != nil {
+	record := policyRecord{ID: fmt.Sprintf("%s/%d", project, nextRevision), Project: project, ProjectDigest: compiled.ProjectDigest, Roles: compiled.RoleDigests, Policy: compiled.Policy}
+	if err := bucket.PutRecord("policies", []any{project, nextRevision}, record); err != nil {
 		return contract.Result{}, err
+	}
+	digests := make(map[string]string, len(compiled.RoleDigests))
+	for _, role := range compiled.RoleDigests {
+		digests[role.Role] = role.Digest
+	}
+	for _, role := range previous.Roles {
+		if _, present := digests[role.Role]; !present {
+			if err := bucket.Delete("roles", []any{project, role.Role}); err != nil {
+				return contract.Result{}, err
+			}
+		}
 	}
 	for _, role := range compiled.Roles {
 		record := map[string]any{"id": project + "/" + role.Role, "project": project, "role": role}
@@ -102,9 +119,49 @@ func (s *Service) publish(c *op.Call) (contract.Result, error) {
 			return contract.Result{}, err
 		}
 	}
-	if err := bucket.PutIndex("policy_current", []any{project}, firstRevision); err != nil {
+	if err := bucket.PutIndex("policy_current", []any{project}, nextRevision); err != nil {
 		return contract.Result{}, err
 	}
-	return contract.Result{Code: contract.CodeOK, Data: map[string]any{"project": project, "revision": firstRevision,
+	if revision != 0 && previous.ProjectDigest != compiled.ProjectDigest {
+		if err := s.notifyRepublication(c, compiled, digests); err != nil {
+			return contract.Result{}, err
+		}
+	}
+	return contract.Result{Code: contract.CodeOK, Data: map[string]any{"project": project, "revision": nextRevision,
 		"project_digest": compiled.ProjectDigest, "roles": compiled.RoleDigests}}, nil
+}
+
+func (s *Service) notifyRepublication(c *op.Call, compiled Compiled, digests map[string]string) error {
+	if s.deps.Acknowledgements == nil || s.deps.Notifier == nil {
+		return errors.New("governance republication owners are not wired")
+	}
+	const scope = "project"
+	sessions, err := s.deps.Acknowledgements.MarkStale(c.Tx, compiled.Project, scope, digests, c.Now)
+	if err != nil {
+		return err
+	}
+	for _, session := range sessions {
+		if s.deps.Sessions == nil {
+			return errors.New("governance session owner is not wired")
+		}
+		project, role, base, exists, err := s.deps.Sessions.SessionScope(c.Tx, session)
+		if err != nil {
+			return err
+		}
+		if !exists || project != compiled.Project {
+			return errors.New("affected session is outside the published project")
+		}
+		view, hasRole, err := s.EffectivePolicy(c.Tx, project, role, base, c.Now)
+		if err != nil {
+			return err
+		}
+		digest := compiled.ProjectDigest
+		if hasRole {
+			digest = view.Digest
+		}
+		if _, err := s.deps.Notifier.PublishInstructionChanged(c.Tx, project, session, scope, digest); err != nil {
+			return err
+		}
+	}
+	return nil
 }

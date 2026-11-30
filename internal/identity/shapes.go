@@ -43,6 +43,8 @@ var (
 	registerShape = object(true, required("bearer_sha256", hashShape), required("machine", slug),
 		required("provider", enumeration("claude_code", "codex")), required("model", pattern(`^[A-Za-z0-9._-]{1,64}$`)),
 		required("capabilities_declared", &contract.Shape{Kind: contract.Array, Items: slug, Unique: true, HasMaxLen: true, MaxLen: 16}))
+	renewShape  = object(true, required("bearer_sha256", hashShape))
+	listShape   = object(false)
 	revokeShape = &contract.Shape{Kind: contract.ObjectKind, Version: true, Members: []contract.Member{
 		{Name: "agent", Shape: pattern(`^a-[0-9a-z]{26}$`)}, {Name: "registration_key", Shape: pattern(`^r-[0-9a-z]{26}$`)},
 	}, Check: func(obj *contract.Object) *contract.Refusal {
