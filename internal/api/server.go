@@ -5,7 +5,6 @@ import (
 	"errors"
 	"log"
 	"net/http"
-	"os"
 	"strconv"
 	"time"
 
@@ -29,6 +28,10 @@ func newHandler(store *storage.Store, origin string, clock platform.Clock, app *
 }
 
 func newServer(h http.Handler, certificate tls.Certificate) *http.Server {
+	var logger *platform.Logger
+	if handler, ok := h.(*handler); ok {
+		logger = handler.app.Logger
+	}
 	return &http.Server{
 		Handler: h,
 		TLSConfig: &tls.Config{
@@ -39,63 +42,74 @@ func newServer(h http.Handler, certificate tls.Certificate) *http.Server {
 		ReadHeaderTimeout:            30 * time.Second,
 		ReadTimeout:                  30 * time.Second,
 		TLSNextProto:                 make(map[string]func(*http.Server, *tls.Conn, http.Handler)),
-		ErrorLog:                     log.New(transportLog{}, "", 0),
+		ErrorLog:                     log.New(transportLog{logger}, "", 0),
 		DisableGeneralOptionsHandler: true,
 	}
 }
 
-type transportLog struct{}
+type transportLog struct{ logger *platform.Logger }
 
-func (transportLog) Write(p []byte) (int, error) {
-	log.New(os.Stderr, "", 0).Println("HTTP transport error")
+func (l transportLog) Write(p []byte) (int, error) {
+	l.logger.Log("error", "api", "transport_error", platform.Fields{})
 	return len(p), nil
 }
 
 func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	name := "http.unresolved"
+	name, code, started := "http.unresolved", contract.CodeInternalError, time.Now()
+	defer func() { h.observe(name, code, started) }()
 	defer func() {
 		if recover() != nil {
-			log.New(os.Stderr, "", 0).Println("HTTP request panic")
-			writeRefusal(w, name, contract.Refuse(contract.CodeInternalError))
+			h.app.Logger.Log("error", "api", "request_panic", platform.Fields{Operation: name})
+			code = writeRefusal(w, name, contract.Refuse(contract.CodeInternalError))
 		}
 	}()
-	operation, found := h.routes[r.URL.Path]
+	path := r.URL.Path
+	if path == "/" {
+		path = "/v1/controller/status"
+	}
+	operation, found := h.routes[path]
 	if !found || r.URL.EscapedPath() != r.URL.Path {
-		writeRefusal(w, name, contract.Refuse(contract.CodeNotFound))
+		code = writeRefusal(w, name, contract.Refuse(contract.CodeNotFound))
 		return
 	}
 	name = operation.Name
 	if refusal := checkTransport(r, operation); refusal != nil {
-		writeRefusal(w, name, refusal)
+		code = writeRefusal(w, name, refusal)
 		return
 	}
 	input, err := readInput(r)
+	var reply reply
+	if err == nil {
+		reply, err = h.execute(r.Context(), operation, input)
+	}
 	if err != nil {
 		if r.Context().Err() == nil {
-			writeError(w, name, err)
+			code = writeError(w, name, err)
 		}
 		return
 	}
-	reply, err := h.execute(r.Context(), operation, input)
+	code = reply.result.Code
 	if r.Context().Err() != nil {
 		return
 	}
-	if err != nil {
-		writeError(w, name, err)
+	if r.URL.Path == "/" {
+		if err := writePage(w, reply.result.Data); err != nil {
+			code = writeError(w, name, err)
+		}
 		return
 	}
 	writeJSON(w, reply.status, reply.body)
 }
 
-func writeError(w http.ResponseWriter, name string, err error) {
+func writeError(w http.ResponseWriter, name string, err error) contract.Code {
 	var refusal *contract.Refusal
 	if !errors.As(err, &refusal) {
 		refusal = contract.Refuse(contract.CodeInternalError)
 	}
-	writeRefusal(w, name, refusal)
+	return writeRefusal(w, name, refusal)
 }
 
-func writeRefusal(w http.ResponseWriter, name string, refusal *contract.Refusal) {
+func writeRefusal(w http.ResponseWriter, name string, refusal *contract.Refusal) contract.Code {
 	body := contract.RefusalEnvelope(name, refusal)
 	status := contract.HTTPStatus(refusal.Code, 0)
 	for header, values := range refusal.Header {
@@ -110,6 +124,7 @@ func writeRefusal(w http.ResponseWriter, name string, refusal *contract.Refusal)
 		w.Header().Set("Retry-After", strconv.Itoa(refusal.RetryAfter))
 	}
 	writeJSON(w, status, body)
+	return refusal.Code
 }
 
 func writeJSON(w http.ResponseWriter, status int, body []byte) {

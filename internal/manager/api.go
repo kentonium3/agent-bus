@@ -65,6 +65,8 @@ type Sweeper struct {
 	membership, messaging RuleSource
 	scheduler             Scheduler
 	broadcaster           Broadcaster
+	BeforeWrite           func(*storage.Tx) error                       // Called before each sweep update when set.
+	Observe               func(at time.Time, rules []string, err error) // Called after each Sweep when set.
 }
 
 func NewSweeper(store *storage.Store, manager *Service, membership, messaging RuleSource, scheduler Scheduler, broadcaster Broadcaster) *Sweeper {

@@ -2,6 +2,7 @@ package api
 
 import (
 	"slices"
+	"time"
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/governance"
@@ -24,6 +25,7 @@ type components struct {
 	Roster        *roster.Service
 	Manager       *manager.Service
 	Status        *status.Service
+	Logger        *platform.Logger
 	Authenticator Authenticator
 	SessionGate   SessionGate
 	Notifier      requestNotifier
@@ -34,15 +36,34 @@ type components struct {
 // Families supplies the complete product registration set for the controller.
 func Families() []storage.Family { return migrate.Families() }
 
-func wire(store *storage.Store, clock platform.Clock, origin, hat string) *components {
+func wire(store *storage.Store, clock platform.Clock, origin, hat string, logger *platform.Logger, root string) *components {
 	governanceService := governance.New(store.Owner("governance"), clock, governance.Deps{Source: governance.SpecKittyExport{}})
-	statusService := status.New(store.Owner("status"), clock, status.Deps{})
-	memberService := membership.New(store.Owner("membership"), clock, membership.Deps{
+	var memberService *membership.Service
+	var messageService *messaging.Service
+	statusService := status.New(store.Owner("status"), clock, status.Deps{
+		Sessions: func(tx *storage.Tx) (status.SessionCounts, error) {
+			summary, err := memberService.Summary(tx)
+			return status.SessionCounts(summary), err
+		},
+		Ended: func(tx *storage.Tx) ([]string, error) { return memberService.EndedSessions(tx) },
+		Pending: func(tx *storage.Tx, before time.Time) ([]status.PendingGroup, error) {
+			groups, err := messageService.PendingBefore(tx, before)
+			pending := make([]status.PendingGroup, len(groups))
+			for i, group := range groups {
+				pending[i] = status.PendingGroup(group)
+			}
+			return pending, err
+		},
+		Migrations: (*storage.Tx).Migrations, Logger: logger, Root: root,
+		Server:    status.ServerInfo{Version: "0.0.0-dev", StartedAt: clock.Now(), Ready: true},
+		FileBytes: store.FileBytes, ReopenTime: store.ReopenTime,
+	})
+	memberService = membership.New(store.Owner("membership"), clock, membership.Deps{
 		Policies: governanceService, Notifications: statusService, Origin: origin, Hat: hat,
 	})
 	identityService := wireIdentity(store, clock, memberService)
 	notifier := &messaging.Notifier{}
-	messageService := messaging.New(store.Owner("messaging"), clock, messaging.Deps{
+	messageService = messaging.New(store.Owner("messaging"), clock, messaging.Deps{
 		Members: memberService, Policy: governanceService, Notifier: notifier,
 	})
 	// Roster derives its state from other owners and has no store bucket.
@@ -59,12 +80,14 @@ func wire(store *storage.Store, clock platform.Clock, origin, hat string) *compo
 	messageService.SetEligibility(rosterService)
 	messageService.SetStallHook(managerService)
 	sweeper := manager.NewSweeper(store, managerService, memberService, messageService, manager.Ticker{}, notifier)
+	sweeper.BeforeWrite = statusService.FlushCounters
 	return &components{
 		Identity: identityService, Governance: governanceService, Membership: memberService,
-		Messaging: messageService, Roster: rosterService, Manager: managerService, Status: statusService,
+		Messaging: messageService, Roster: rosterService, Manager: managerService, Status: statusService, Logger: logger,
 		Authenticator: identityService.Issuer(), SessionGate: memberService, Notifier: notifier, Sweeper: sweeper,
 		Ops: slices.Concat(identityService.Ops(), governanceService.Ops(), memberService.Ops(),
-			messageService.Ops(), rosterService.Ops(), managerService.Ops(), statusService.Ops()),
+			messageService.Ops(), rosterService.Ops(), managerService.Ops(), statusService.Ops(),
+			[]op.Op{statusOp(statusService), snapshotOp(store, root, statusService, logger)}),
 	}
 }
 
