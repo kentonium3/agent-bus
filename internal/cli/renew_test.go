@@ -2,6 +2,8 @@ package cli
 
 import (
 	"bytes"
+	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -199,6 +201,41 @@ func TestRenewRejectsMismatchedReply(t *testing.T) {
 	}
 }
 
+func TestRenewMatchesExactMembers(t *testing.T) {
+	other := "c-" + strings.Repeat("5", 26)
+	base := &baseEntry{ID: wpBase}
+	for _, tc := range []struct {
+		name, data string
+		session    bool
+		want       bool
+	}{
+		{"base ID accepts", fmt.Sprintf(`{"credential":{"kind":"base","id":%q,"ID":%q}}`, wpBase, other), false, true},
+		{"base ID rejects", fmt.Sprintf(`{"credential":{"kind":"base","id":%q,"ID":%q}}`, other, wpBase), false, false},
+		{"session Kind accepts", `{"credential":{"kind":"session","Kind":"base"}}`, true, true},
+		{"session Kind rejects", `{"credential":{"kind":"base","Kind":"session"}}`, true, false},
+		{"base Credential accepts", fmt.Sprintf(`{"credential":{"kind":"base","id":%q},"Credential":{"kind":"base","id":%q}}`, wpBase, other), false, true},
+		{"base Credential rejects", fmt.Sprintf(`{"credential":{"kind":"base","id":%q},"Credential":{"kind":"base","id":%q}}`, other, wpBase), false, false},
+		{"session Credential accepts", `{"credential":{"kind":"session"},"Credential":{"kind":"base"}}`, true, true},
+		{"session Credential rejects", `{"credential":{"kind":"base"},"Credential":{"kind":"session"}}`, true, false},
+		{"missing credential", `{"Credential":{"kind":"session"}}`, true, false},
+		{"non-object credential", `{"credential":[]}`, true, false},
+		{"missing kind", `{"credential":{"Kind":"session"}}`, true, false},
+		{"non-string kind", `{"credential":{"kind":1}}`, true, false},
+		{"missing id", fmt.Sprintf(`{"credential":{"kind":"base","ID":%q}}`, wpBase), false, false},
+		{"non-string id", `{"credential":{"kind":"base","id":null}}`, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			run := writeRun{store: bearerStore{Base: base}}
+			if tc.session {
+				run.attempt.Scope.Conversation = optionalString(wpConversation)
+			}
+			if got := run.matchesRenewal(Reply{Data: json.RawMessage(tc.data)}); got != tc.want {
+				t.Errorf("matchesRenewal = %t, want %t", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestRenewOperatorOnlyIsForbidden(t *testing.T) {
 	const key = "example-renew-retry-key"
 	requests := 0
@@ -289,5 +326,70 @@ func TestRenewRejectsSecretEcho(t *testing.T) {
 			}
 			wpAssertRedacted(t, stdout.Bytes(), stderr.String(), "example-base", candidate, key, `\u0065xample-`)
 		})
+	}
+}
+
+func TestRenewRejectsSingleSecretEcho(t *testing.T) {
+	const key = "123456789012345678901234567891"
+	sessionHash := sha256Hex([]byte("example-session"))
+	for _, tc := range []struct {
+		name, secret string
+		echo         func(string) string
+	}{
+		{"submitted hash", "", func(s string) string { return fmt.Sprintf("%q", s) }},
+		{"held session hash", sessionHash, func(s string) string { return fmt.Sprintf("%q", s) }},
+		{"hash in object key", sessionHash, func(s string) string { return fmt.Sprintf(`{"prefix-%s":true}`, s) }},
+		{"escaped hash", sessionHash, func(s string) string { return fmt.Sprintf(`"\u%04x%s"`, s[0], s[1:]) }},
+		{"numeric retry key", key, func(s string) string { return s }},
+		{"raw operator bearer", "example-operator", func(s string) string { return fmt.Sprintf("%q", s) }},
+	} {
+		for _, mode := range []string{"text", "json"} {
+			t.Run(tc.name+"/"+mode, func(t *testing.T) {
+				var local *Local
+				var a attemptRecord
+				var candidate, submittedHash, secret, echo string
+				f := wpFake(t, func(r *http.Request) (int, []byte) {
+					a = wpSingleAttempt(t, local)
+					st, err := local.loadBearers()
+					if err != nil || st.pending(a.Ref) == nil {
+						t.Fatal("renewal has no pending candidate before transmission")
+					}
+					candidate = st.pending(a.Ref).Bearer
+					submittedHash = fieldString(wpBody(t, r), "bearer_sha256")
+					if submittedHash != sha256Hex([]byte(candidate)) {
+						t.Fatal("request omitted the pending bearer's hash")
+					}
+					secret = tc.secret
+					if secret == "" {
+						secret = submittedHash
+					}
+					echo = tc.echo(secret)
+					return http.StatusOK, wpOK(renewOp, map[string]any{
+						"credential": map[string]string{"id": wpBase, "kind": "base", "renewed_at": "2026-11-30T00:00:00.000Z"},
+						"extra":      json.RawMessage(echo),
+					})
+				})
+				local = f.local
+				wpSetBase(t, local, true)
+				args := []string{"identity", "renew", "--retry-key-file", "-"}
+				if mode == "json" {
+					args = append(args, "--json")
+				}
+				var stdout, stderr bytes.Buffer
+				exit := Main(args, strings.NewReader(key), &stdout, &stderr)
+				if exit != 3 || !strings.Contains(stdout.String(), "outcome_unknown") {
+					t.Errorf("renewal with a sensitive response returned %d", exit)
+				}
+				wpAssertRedacted(t, stdout.Bytes(), stderr.String(), secret, echo, candidate, submittedHash, key)
+				retained, err := local.readAttempt(a.Ref)
+				if err != nil || retained.State != "unknown" || retained.Key != key {
+					t.Error("renewal did not retain the unknown attempt")
+				}
+				st, err := local.loadBearers()
+				if err != nil || st.pending(a.Ref) == nil || st.pending(a.Ref).Bearer != candidate {
+					t.Error("renewal did not retain the pending bearer")
+				}
+			})
+		}
 	}
 }

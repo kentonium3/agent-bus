@@ -58,31 +58,65 @@ func (run *writeRun) replayRenewal(ctx context.Context) (Reply, bool) {
 }
 
 func (run *writeRun) matchesRenewal(reply Reply) bool {
-	var result struct {
-		Credential struct{ ID, Kind string }
+	var data, credential map[string]json.RawMessage
+	if json.Unmarshal(reply.Data, &data) != nil || json.Unmarshal(data["credential"], &credential) != nil {
+		return false
 	}
 	kind := run.renewalKind()
 	// A base renewal must name our stored credential. A session reply has no
 	// session id and we have no trusted session credential id, so authentication
 	// binds the reply to the current or pending bearer. Both kinds must match.
-	return json.Unmarshal(reply.Data, &result) == nil && result.Credential.Kind == kind &&
-		(kind == "session" || run.store.Base != nil && result.Credential.ID == run.store.Base.ID)
+	if fieldString(credential, "kind") != kind {
+		return false
+	}
+	id := fieldString(credential, "id")
+	return kind == "session" || id != "" && run.store.Base != nil && id == run.store.Base.ID
 }
 
 func (run *writeRun) renewalReplyExposesSecret(reply Reply) bool {
-	// The shared decoder accepts extra reply fields. Examine decoded strings
-	// before forwarding the envelope, including escaped text and object keys.
+	var secrets []string
+	if run.attempt.Key != "" {
+		secrets = append(secrets, run.attempt.Key)
+	}
+	addBearer := func(bearer string) {
+		if bearer != "" {
+			secrets = append(secrets, bearer, sha256Hex([]byte(bearer)))
+		}
+	}
+	// The submitted hash is covered by the pending bearer (or the already promoted bearer on replay).
+	addBearer(run.bearer)
+	addBearer(run.renewalBearer)
+	if run.store.Operator != nil {
+		addBearer(run.store.Operator.Bearer)
+	}
+	if run.store.Base != nil {
+		addBearer(run.store.Base.Bearer)
+	}
+	for _, session := range run.store.Sessions {
+		addBearer(session.Bearer)
+	}
+	for _, pending := range run.store.Pending {
+		addBearer(pending.Bearer)
+	}
+	for _, secret := range secrets {
+		if bytes.Contains(reply.Raw, []byte(secret)) {
+			return true
+		}
+	}
 	decoder := json.NewDecoder(bytes.NewReader(reply.Raw))
+	decoder.UseNumber()
 	for {
 		token, err := decoder.Token()
 		if err != nil {
 			return err != io.EOF
 		}
-		if value, ok := token.(string); ok {
-			for _, secret := range []string{run.bearer, run.renewalBearer, run.attempt.Key} {
-				if secret != "" && strings.Contains(value, secret) {
-					return true
-				}
+		value, _ := token.(string)
+		if number, ok := token.(json.Number); ok {
+			value = number.String()
+		}
+		for _, secret := range secrets {
+			if strings.Contains(value, secret) {
+				return true
 			}
 		}
 	}
