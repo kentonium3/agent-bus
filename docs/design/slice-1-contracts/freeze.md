@@ -199,3 +199,68 @@ codes, including `state_conflict` for a rolled-back step.
 The new vectors `cl-migrate-busy` and `cl-migrate-current` pin the offline
 lock refusal and the unchanged result for a current store after server stop.
 The package now has 216 vectors, with 212 in CI.
+
+## Phase-5 contract changes (slice-2)
+
+| Item | Change | Location | Reason |
+| --- | --- | --- | --- |
+| D1 | Replace `gov-publish-second` with `gov-republish` to cover an accepted revision 2. | Governance vectors, publish response enums and index | `gov-publish-stale` and `gov-publish-forbidden` also send expected revision 1 but are refused earlier, so they do not change. |
+| D2 | Replace `gov-publish-key-reuse` with `gov-republish-key-reuse`. Commit export A under key K, refuse B under K without changing revision or notification count, then publish B under a fresh key. Check that `approval_stale` leaves a refused key free. | Governance vectors and index | The old ending cannot prove same-operation, different-export detection. |
+| D3 | Replace `st-newer-format` with `st-newer-format-3`, covering both server start and `controller migrate`. Add `st-format-2-unknown-member` beside `st-corrupt`. The future-format vector also checks that the migration journal stays empty. | Store reopen vectors and pending snapshot | `st-corrupt` also has invalid timestamps. |
+| D4 | Add `acknowledgement_required` (refused, exit 2, HTTP 409) to the catalogue, envelope and ten gated-write responses. Pin it with a CLI write vector. | Catalogue, schemas and CLI vectors | Every catalogue code needs a vector. The enums are closed. The CLI would otherwise report `outcome_unknown` (N2-2). |
+| D5 | Add `offered` and `choosing_workspace`, nullable offer and workspace members, and disjoint `project` and `program:<id>` acknowledgement scopes. Keep record schema version 1 and the choice command limit at 400 characters. Workspace mapping uses a separate approval of kind `workspace_mapping`. | Join intent, acknowledgement and approval schemas | The baseline already defines `cancelled` and `stale`; the new intent fields and scope need closed representations. |
+| D6 | Add readiness to the caller's own `session.status` item. Peer readiness stays in `project.roster` behind the `roster` grant. Own-session readiness is added only in `attach-channel-unconfirmed`, `lx-lead-reads-renew`, `lx-retired`, `st-e`. | Status schemas, surfaces and vectors | `session.status` data is closed and `readiness_view` exists. |
+| D7 | Reword `wake_not_observed` to name `project.roster`. Replace 29 vector literals and three fixture literals. Affected IDs are `attach-ack-out-of-band`, `attach-last-notified`, `attach-muted-replacement`, `attach-readiness-timing`, `attach-restart`, `attach-restart-expired`, `attach-wake-hint`, `attach-wrong-nonce`, `cli-join-lost-first-reply`, `cli-replay-not-ok`, `join-approval-gate`, `join-approval-kept-on-slot-failure`, `join-conversation-per-agent`, `join-live-conflict`, `join-one-live-session`, `join-pending-hash-conflict`, `join-slot-full`, `msg-delivery-other-project`, `msg-recipient-project-scope`, `msg-send-membership-switch`, `rec-ack-nonce-lost`, `rec-attach-rotation-lost`, `rec-register-lost`, `roster-available`, `work-assign-lead-only`, `work-remove-holder`, `work-successor-lead`. | Catalogue, envelope, surfaces and vectors | Validation forces each literal to equal the catalogue text. |
+| D8 | Add the `governance/programs`, `governance/exceptions` and `identity/lockouts` record families. | Store schemas and key layouts | Each family has a closed record schema and a defined key layout. “A second peer stays admitted” is not a vector assertion. WP04 covers it in a Go test in `internal/identity` (R1-7). |
+| D9 | Accept export v2 beside the byte-identical v1 schema. Verify the unchanged v1 digest independently. | Governance export and policy schemas and vectors | R1-6 preserves the slice-1 digest for an unchanged v1 policy. |
+| D10 | Declare store format 2 and keep the migration journal contract. | Storage meta schema and surfaces | The migration seam is already merged. |
+| D11 | Record items 1 to 6 from agent-bus#12, including the retained entry and `unauthenticated` response for non-join recovery with no match. | Surfaces and CLI recovery vectors | Pin the narrower reading with a vector. |
+| D12 | Add eight HTTP operations, increasing the Transport table from 28 to 36 routes. | Transport, README and route table test | R1-1 requires the route and count pins to land together. |
+| D13 | `controller.migrate`: seam, unchanged. `st-migrate-slice1` runs the command offline from format 1 to 2, then finds the same pending delivery and open obligation by key after strict reopen. | `vectors/store-migrate.json` | The migration seam is already merged. |
+| D14 | Recount vectors and CI participation after replacing three frozen vectors and adding the slice-2 suites. | README, index, frozen IDs and pending snapshot | R1-16 requires baseline, unchanged, measured and unexecuted counts. |
+| D15 | Add workspace references to four join requests in `team.json` and to joins in `attach-ack-out-of-band`, `attach-channel-unconfirmed`, `attach-last-notified`, `attach-muted-replacement`, `attach-readiness-timing`, `attach-restart`, `attach-restart-expired`, `attach-wake-hint`, `attach-wrong-nonce`, `cli-join-launch-id-unsupported`, `cli-join-lost-first-reply`, `cli-join-menu-verbatim`, `cli-lost-begin`, `cli-replay-not-ok`, `dep-revoke`, `hc-bearer-kind`, `hc-bearer-kind-left`, `lx-rejoin`, `msg-delivery-nonparty-evidence`, `msg-delivery-other-project`, `msg-recipient-project-scope`, `msg-send-membership-switch`, `rec-ack-nonce-lost`, `rec-attach-rotation-lost`, `rec-register-lost`, `rec-rejoin-rotation-lost`, `roster-available`, `st-a2`, `work-assign-lead-only`, `work-destination-no-dedup`, `work-force-cancel`, `work-lead-rejoin-alert`, `work-reconcile`, `work-reconcile-destination`, `work-remove-holder`, `work-stalled-finish`, `work-stalled-resume`, `work-successor-lead`. Persist mappings as `workspace_mapping` approvals bound to authenticated base, project and reference. Machine labels are self-declared and never the binding. | Team fixtures, join vectors and workspace mapping approval | An omitted reference never matches. |
+| D16 | Add `busy` to the 26 existing authenticated responses without it at `8df45d9f`: `governance.acknowledge`, `governance.plan`, `governance.publish`, `identity.issue`, `identity.register`, `identity.revoke`, `message.ack`, `message.delivery`, `message.plan`, `message.read`, `message.reconcile`, `message.reply`, `message.send`, `observation.report`, `project.configure`, `project.roster`, `session.join`, `session.leave`, `session.refresh`, `session.remove`, `session.status`, `work.assign`, `work.begin`, `work.cancel`, `work.finish`, `work.read`. Set `Retry-After` equal to `retry_after_seconds`. | HTTP response schemas and Transport | Lockout answers on every authenticated route and the enums are closed. |
+| D17 | Add a waiting-agent selection handle consumed by `session.offer`, and the typed roster exclusion `acknowledgement_not_current`. | Common schema, offer and roster | The lead must be able to name the intent from its own read. |
+| D18 | Document `load_store_fixture` and use it to load the format-1 store written by the `860db905` build. Record the generation recipe, SHA-256 and record IDs alongside the database. | README, `vectors/fixtures/store-slice1.README` and `vectors/store-migrate.json` | The managed runner needs the checksum-verified action to load a binary store. |
+
+R1-1 covers the atomic test and count pins. R1-2 covers the exact warning
+substitution, R1-6 the unchanged v1 digest, R1-7 the peer lockout and R1-9 the
+pending-bearer replay for both eligible bearer kinds. R1-10 covers workspace
+binding, R1-17 receipt-key reuse, R1-18 the additive operator-role handoff
+vector and R1-19 strict reopen controls.
+
+The widened join, project configure and acknowledgement requests carry the
+workspace reference, choice, mapping approval and acknowledgement scope.
+The HTTP acknowledgement response adds the live-session form. The plan and
+publish requests accept either export version.
+
+The D6 planning list has 21 IDs. Four contain a caller-owned status item,
+and the other 17 already assert peer or operator views with no readiness.
+D6 and D7 therefore change 31 distinct frozen IDs and have no overlap.
+D7 replaces 29 suite literals and three team fixture literals.
+D15 uses an opaque reference per actor. A CLI `--attempt` replay reuses
+the saved join request and carries no additional join arguments.
+
+N2-1 compares frozen fields against the pre-slice-2 snapshot. N2-2 pins the
+refused CLI write, N2-3 the authenticated-route lockout responses, N2-4 the
+roster-based offer, N2-5 the checksummed store fixture and N2-6 own-session
+readiness visibility.
+
+The D16 check read each HTTP response code enum and the Transport table from
+`8df45d9f`. The authenticated routes lacking `busy` were exactly the 26
+listed above, and comparison with the edited schemas found `busy` added to
+that same set. The Transport test checks coverage for the new routes as well.
+
+The baseline has 37 codes, 28 routes, 28 store families and 216 vectors
+(212 in CI). The slice-2 package has 38 codes, 36 routes, 31 store families
+and 259 vectors (255 in CI) across 27 suites. Of the 216 baseline vectors,
+165 are unchanged, 48 retain their IDs with recorded changes, and three are
+retired and replaced. The package adds 43 vectors beyond those replacements.
+The four existing rehearsal vectors remain outside CI.
+
+- Add `embed.go` beside the unchanged schemas and catalogue (option d) because
+  `go:embed` cannot reach `docs/` from `internal/`.
+- Delete `internal/contract/catalogue.json` and read the canonical catalogue
+  from the shared embed package.
+- Allow CLI and contract imports of `docs/design/slice-1-contracts`, count it
+  in the contract budget, and assert that the package imports only `embed`.

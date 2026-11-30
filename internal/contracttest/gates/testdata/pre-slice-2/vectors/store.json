@@ -1,0 +1,4288 @@
+{
+  "schema_version": 1,
+  "suite": "store",
+  "title": "Persisted-record vectors (server stopped before every store assertion)",
+  "surface": "store",
+  "setup": "team",
+  "vectors": [
+    {
+      "id": "st-a1",
+      "title": "V-a1: one message, one delivery, one reservation after a replay",
+      "cites": [
+        "V-a1",
+        "A1",
+        "E3",
+        "R1"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/message/send",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-key-st-a1",
+            "body": {
+              "schema_version": 1,
+              "kind": "question",
+              "to": [
+                "s-example0000000000000000023"
+              ],
+              "body": "Example question.",
+              "session": "s-example0000000000000000020",
+              "project": "example-project"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.send.request:1",
+          "subst": {
+            "/http/body/to/0": "worker.session",
+            "/http/body/session": "lead.session"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000063",
+                  "sequence": 1,
+                  "conversation": "example-project",
+                  "kind": "question",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000005",
+                    "session": "s-example0000000000000000020",
+                    "role": "lead"
+                  },
+                  "to": [
+                    "s-example0000000000000000023"
+                  ],
+                  "subject": null,
+                  "body": "Example question.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "deliveries": [
+                  {
+                    "id": "d-example0000000000000000064",
+                    "recipient": "s-example0000000000000000023"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/message/sequence",
+              "/data/message/created_at"
+            ],
+            "bind": {
+              "/data/message/id": "m.k",
+              "/data/deliveries/0/id": "d.k"
+            },
+            "vars": {
+              "/data/message/sender/agent": "lead.agent",
+              "/data/message/sender/session": "lead.session",
+              "/data/message/to/0": "worker.session",
+              "/data/deliveries/0/recipient": "worker.session"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/message/send",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-key-st-a1",
+            "body": {
+              "schema_version": 1,
+              "kind": "question",
+              "to": [
+                "s-example0000000000000000023"
+              ],
+              "body": "Example question.",
+              "session": "s-example0000000000000000020",
+              "project": "example-project"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.send.request:1",
+          "subst": {
+            "/http/body/to/0": "worker.session",
+            "/http/body/session": "lead.session"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000063",
+                  "sequence": 1,
+                  "conversation": "example-project",
+                  "kind": "question",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000005",
+                    "session": "s-example0000000000000000020",
+                    "role": "lead"
+                  },
+                  "to": [
+                    "s-example0000000000000000023"
+                  ],
+                  "subject": null,
+                  "body": "Example question.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "deliveries": [
+                  {
+                    "id": "d-example0000000000000000064",
+                    "recipient": "s-example0000000000000000023"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "replayed": true
+            },
+            "ignore": [
+              "/data/message/sequence",
+              "/data/message/created_at"
+            ],
+            "vars": {
+              "/data/message/id": "m.k",
+              "/data/message/sender/agent": "lead.agent",
+              "/data/message/sender/session": "lead.session",
+              "/data/message/to/0": "worker.session",
+              "/data/deliveries/0/id": "d.k",
+              "/data/deliveries/0/recipient": "worker.session"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "store": {
+            "bucket": "messaging",
+            "family": "messages",
+            "where": {
+              "/id": "m-example0000000000000000063"
+            },
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.messaging.messages:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "m-example0000000000000000063",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "message.send",
+                    "actor": "s-example0000000000000000020"
+                  },
+                  "sequence": 1,
+                  "conversation": "example-project",
+                  "kind": "question",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000005",
+                    "session": "s-example0000000000000000020",
+                    "role": "lead"
+                  },
+                  "to": [
+                    "s-example0000000000000000023"
+                  ],
+                  "recipients": [
+                    "s-example0000000000000000023"
+                  ],
+                  "subject": null,
+                  "body": "Example question.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": null,
+                  "intent_sha256": "0000000000000000000000000000000000000000000000000000000000000038"
+                },
+                "ignore": [
+                  "/created_at",
+                  "/updated_at",
+                  "/sequence"
+                ],
+                "bind": {
+                  "/generation": "gen.m",
+                  "/intent_sha256": "intent.k"
+                },
+                "vars": {
+                  "/id": "m.k",
+                  "/last_change/actor": "lead.session",
+                  "/sender/agent": "lead.agent",
+                  "/sender/session": "lead.session",
+                  "/to/0": "worker.session",
+                  "/recipients/0": "worker.session"
+                }
+              }
+            ]
+          },
+          "subst": {
+            "/store/where/~1id": "m.k"
+          }
+        },
+        {
+          "store": {
+            "bucket": "messaging",
+            "family": "deliveries",
+            "where": {
+              "/message/id": "m-example0000000000000000063"
+            },
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.messaging.deliveries:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "d-example0000000000000000064",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "message.send",
+                    "actor": "s-example0000000000000000020"
+                  },
+                  "message": {
+                    "id": "m-example0000000000000000063",
+                    "sequence": 1
+                  },
+                  "recipient": "s-example0000000000000000023",
+                  "consumption": "pending",
+                  "handover": "not_handed",
+                  "effect_key": "0000000000000000000000000000000000000000000000000000000000000038",
+                  "claim": null,
+                  "claim_epoch": 0,
+                  "handover_lease": null,
+                  "handover_epoch": 0,
+                  "evidence": [],
+                  "external_effect": null
+                },
+                "ignore": [
+                  "/revision",
+                  "/generation",
+                  "/created_at",
+                  "/updated_at",
+                  "/message/sequence",
+                  "/effect_key"
+                ],
+                "vars": {
+                  "/id": "d.k",
+                  "/last_change/actor": "lead.session",
+                  "/message/id": "m.k",
+                  "/recipient": "worker.session"
+                }
+              }
+            ]
+          },
+          "subst": {
+            "/store/where/~1message~1id": "m.k"
+          }
+        },
+        {
+          "store": {
+            "bucket": "messaging",
+            "family": "inbox",
+            "where": {},
+            "count": 1,
+            "key_parts": [
+              "s-example0000000000000000023",
+              null,
+              "d-example0000000000000000064"
+            ],
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.messaging.inbox:1",
+                "body": {
+                  "schema_version": 1
+                }
+              }
+            ]
+          },
+          "subst": {
+            "/store/key_parts/0": "worker.session",
+            "/store/key_parts/2": "d.k"
+          }
+        },
+        {
+          "store": {
+            "bucket": "storage",
+            "family": "retry_keys",
+            "where": {
+              "/result/data/message/id": "m-example0000000000000000063"
+            },
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.storage.retry_keys:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "0000000000000000000000000000000000000000000000000000000000000038",
+                  "revision": 2,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "message.send",
+                    "actor": "s-example0000000000000000020"
+                  },
+                  "operation": "message.send",
+                  "intent_sha256": "0000000000000000000000000000000000000000000000000000000000000038",
+                  "owner": "messaging",
+                  "state": "committed",
+                  "result": {
+                    "status": "ok",
+                    "code": "ok",
+                    "http_status": 201,
+                    "data": null
+                  },
+                  "committed_at": "2000-01-01T00:00:00.000Z",
+                  "replays": 1
+                },
+                "differs": {
+                  "/generation": "gen.m"
+                },
+                "ignore": [
+                  "/id",
+                  "/created_at",
+                  "/updated_at",
+                  "/result/data",
+                  "/committed_at"
+                ],
+                "bind": {
+                  "/generation": "gen.rk"
+                },
+                "vars": {
+                  "/last_change/actor": "lead.session",
+                  "/intent_sha256": "intent.k"
+                }
+              }
+            ]
+          },
+          "subst": {
+            "/store/where/~1result~1data~1message~1id": "m.k"
+          }
+        }
+      ]
+    },
+    {
+      "id": "st-b",
+      "title": "V-b: the filtered read changed no message, delivery or cursor and replaced the exact lease deadline key before acknowledgement; the acknowledgement moved the cursor and the earlier delivery stayed pending",
+      "cites": [
+        "V-b",
+        "B",
+        "R2",
+        "FR-01"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "lead"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "worker"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "reviewer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/message/send",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-key-auto-0316",
+            "body": {
+              "schema_version": 1,
+              "kind": "progress",
+              "to": [
+                "s-example0000000000000000023"
+              ],
+              "body": "Example progress.",
+              "session": "s-example0000000000000000020",
+              "project": "example-project"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.send.request:1",
+          "subst": {
+            "/http/body/to/0": "worker.session",
+            "/http/body/session": "lead.session"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000065",
+                  "sequence": 1,
+                  "conversation": "example-project",
+                  "kind": "progress",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000005",
+                    "session": "s-example0000000000000000020",
+                    "role": "lead"
+                  },
+                  "to": [
+                    "s-example0000000000000000023"
+                  ],
+                  "subject": null,
+                  "body": "Example progress.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "deliveries": [
+                  {
+                    "id": "d-example0000000000000000066",
+                    "recipient": "s-example0000000000000000023"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/message/sequence",
+              "/data/message/created_at"
+            ],
+            "bind": {
+              "/data/message/id": "m.10",
+              "/data/deliveries/0/id": "d.10"
+            },
+            "vars": {
+              "/data/message/sender/agent": "lead.agent",
+              "/data/message/sender/session": "lead.session",
+              "/data/message/to/0": "worker.session",
+              "/data/deliveries/0/recipient": "worker.session"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/message/send",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-key-auto-0317",
+            "body": {
+              "schema_version": 1,
+              "kind": "question",
+              "to": [
+                "s-example0000000000000000023"
+              ],
+              "body": "Example question.",
+              "session": "s-example0000000000000000020",
+              "project": "example-project"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.send.request:1",
+          "subst": {
+            "/http/body/to/0": "worker.session",
+            "/http/body/session": "lead.session"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000067",
+                  "sequence": 1,
+                  "conversation": "example-project",
+                  "kind": "question",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000005",
+                    "session": "s-example0000000000000000020",
+                    "role": "lead"
+                  },
+                  "to": [
+                    "s-example0000000000000000023"
+                  ],
+                  "subject": null,
+                  "body": "Example question.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "deliveries": [
+                  {
+                    "id": "d-example0000000000000000068",
+                    "recipient": "s-example0000000000000000023"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/message/created_at"
+            ],
+            "bind": {
+              "/data/message/id": "m.11",
+              "/data/message/sequence": "seq.11",
+              "/data/deliveries/0/id": "d.11"
+            },
+            "vars": {
+              "/data/message/sender/agent": "lead.agent",
+              "/data/message/sender/session": "lead.session",
+              "/data/message/to/0": "worker.session",
+              "/data/deliveries/0/recipient": "worker.session"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/session/status",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "project": "example-project",
+              "session": "s-example0000000000000000023"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.status.request:1",
+          "subst": {
+            "/http/query/session": "worker.session"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "sessions": [
+                  {
+                    "id": "s-example0000000000000000023",
+                    "agent": "a-example0000000000000000008",
+                    "conversation_ref": "example-conv-worker",
+                    "project": "example-project",
+                    "role": "worker",
+                    "state": "idle",
+                    "presence": "idle",
+                    "lease_deadline": "2000-01-01T00:00:00.000Z",
+                    "retire_deadline": null,
+                    "incarnation": 1,
+                    "seat": null,
+                    "last_notified_at": null
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
+              }
+            },
+            "ignore": [
+              "/data/sessions/0/last_notified_at"
+            ],
+            "vars": {
+              "/data/sessions/0/id": "worker.session",
+              "/data/sessions/0/agent": "worker.agent"
+            },
+            "bind": {
+              "/data/sessions/0/lease_deadline": "lease.before"
+            }
+          },
+          "note": "The operator's read renews no session (WP18 FR-01): it only observes the worker's lease before the filtered read."
+        },
+        {
+          "harness": {
+            "action": "wait",
+            "args": {
+              "seconds": 1
+            }
+          },
+          "note": "So the read's renewal yields a strictly later deadline."
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/health/ready",
+            "auth": null,
+            "idempotency_key": null
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.health.ready.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "health.ready",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "store": "ready",
+                "generation": 1
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443"
+              }
+            },
+            "bind": {
+              "/data/generation": "gen.before"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/message/read",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "kind": "question"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.read.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.message.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.read",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "cursor": 0,
+                "items": [
+                  {
+                    "delivery": {
+                      "id": "d-example0000000000000000068",
+                      "consumption": "pending",
+                      "handover": "not_handed"
+                    },
+                    "message": {
+                      "id": "m-example0000000000000000067",
+                      "sequence": 1,
+                      "conversation": "example-project",
+                      "kind": "question",
+                      "sender": {
+                        "kind": "session",
+                        "agent": "a-example0000000000000000005",
+                        "session": "s-example0000000000000000020",
+                        "role": "lead"
+                      },
+                      "to": [
+                        "s-example0000000000000000023"
+                      ],
+                      "subject": null,
+                      "body": "Example question.",
+                      "reply_to": null,
+                      "outcome": null,
+                      "work_ref": null,
+                      "alert": null,
+                      "created_at": "2000-01-01T00:00:00.000Z"
+                    }
+                  }
+                ],
+                "more": false
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000023"
+              }
+            },
+            "ignore": [
+              "/data/items/0/message/sequence",
+              "/data/items/0/message/created_at"
+            ],
+            "vars": {
+              "/data/items/0/delivery/id": "d.11",
+              "/data/items/0/message/id": "m.11",
+              "/data/items/0/message/sender/agent": "lead.agent",
+              "/data/items/0/message/sender/session": "lead.session",
+              "/data/items/0/message/to/0": "worker.session",
+              "/scope/session": "worker.session"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/health/ready",
+            "auth": null,
+            "idempotency_key": null
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.health.ready.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "health.ready",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "store": "ready",
+                "generation": 1
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443"
+              }
+            },
+            "differs": {
+              "/data/generation": "gen.before"
+            }
+          },
+          "note": "The filtered read committed one transaction, its lease renewal (WP18 FR-01), so the store generation advanced; no message, delivery, inbox entry or cursor changed (store steps below)."
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/session/status",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "project": "example-project",
+              "session": "s-example0000000000000000023"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.status.request:1",
+          "subst": {
+            "/http/query/session": "worker.session"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "sessions": [
+                  {
+                    "id": "s-example0000000000000000023",
+                    "agent": "a-example0000000000000000008",
+                    "conversation_ref": "example-conv-worker",
+                    "project": "example-project",
+                    "role": "worker",
+                    "state": "idle",
+                    "presence": "idle",
+                    "lease_deadline": "2000-01-01T00:00:00.000Z",
+                    "retire_deadline": null,
+                    "incarnation": 1,
+                    "seat": null,
+                    "last_notified_at": null
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
+              }
+            },
+            "ignore": [
+              "/data/sessions/0/last_notified_at"
+            ],
+            "vars": {
+              "/data/sessions/0/id": "worker.session",
+              "/data/sessions/0/agent": "worker.agent"
+            },
+            "differs": {
+              "/data/sessions/0/lease_deadline": "lease.before"
+            },
+            "bind": {
+              "/data/sessions/0/lease_deadline": "lease.read"
+            }
+          },
+          "note": "The worker's own filtered read renewed its lease (WP18 FR-01)."
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "store": {
+            "bucket": "membership",
+            "family": "deadlines",
+            "where": {},
+            "count": 1,
+            "key_parts": [
+              946684800000,
+              "session_lease",
+              "s-example0000000000000000023"
+            ],
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.membership.deadlines:1",
+                "body": {
+                  "schema_version": 1
+                }
+              }
+            ]
+          },
+          "subst": {
+            "/store/key_parts/2": "worker.session",
+            "/store/key_parts/0": "unix_ms:lease.read"
+          }
+        },
+        {
+          "store": {
+            "bucket": "membership",
+            "family": "deadlines",
+            "where": {},
+            "count": 0,
+            "key_parts": [
+              946684800000,
+              "session_lease",
+              "s-example0000000000000000023"
+            ],
+            "records": []
+          },
+          "subst": {
+            "/store/key_parts/2": "worker.session",
+            "/store/key_parts/0": "unix_ms:lease.before"
+          }
+        },
+        {
+          "harness": {
+            "action": "server_start",
+            "args": {}
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/message/ack",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-auto-0318",
+            "body": {
+              "schema_version": 1,
+              "deliveries": [
+                "d-example0000000000000000068"
+              ],
+              "cursor": 1
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.ack.request:1",
+          "subst": {
+            "/http/body/deliveries/0": "d.11",
+            "/http/body/cursor": "seq.11"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.message.ack.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.ack",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "effects": [
+                  {
+                    "kind": "delivery",
+                    "target": "d-example0000000000000000068",
+                    "result": "applied"
+                  }
+                ],
+                "cursor": 1
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/cursor": "seq.11",
+              "/data/effects/0/target": "d.11"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/session/status",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "project": "example-project",
+              "session": "s-example0000000000000000023"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.status.request:1",
+          "subst": {
+            "/http/query/session": "worker.session"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "sessions": [
+                  {
+                    "id": "s-example0000000000000000023",
+                    "agent": "a-example0000000000000000008",
+                    "conversation_ref": "example-conv-worker",
+                    "project": "example-project",
+                    "role": "worker",
+                    "state": "idle",
+                    "presence": "idle",
+                    "lease_deadline": "2000-01-01T00:00:00.000Z",
+                    "retire_deadline": null,
+                    "incarnation": 1,
+                    "seat": null,
+                    "last_notified_at": null
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
+              }
+            },
+            "ignore": [
+              "/data/sessions/0/last_notified_at"
+            ],
+            "vars": {
+              "/data/sessions/0/id": "worker.session",
+              "/data/sessions/0/agent": "worker.agent"
+            },
+            "bind": {
+              "/data/sessions/0/lease_deadline": "lease.ack"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "store": {
+            "bucket": "messaging",
+            "family": "deliveries",
+            "where": {
+              "/id": "d-example0000000000000000066"
+            },
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.messaging.deliveries:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "d-example0000000000000000066",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "message.send",
+                    "actor": "s-example0000000000000000020"
+                  },
+                  "message": {
+                    "id": "m-example0000000000000000065",
+                    "sequence": 1
+                  },
+                  "recipient": "s-example0000000000000000023",
+                  "consumption": "pending",
+                  "handover": "not_handed",
+                  "effect_key": "0000000000000000000000000000000000000000000000000000000000000038",
+                  "claim": null,
+                  "claim_epoch": 0,
+                  "handover_lease": null,
+                  "handover_epoch": 0,
+                  "evidence": [],
+                  "external_effect": null
+                },
+                "ignore": [
+                  "/revision",
+                  "/generation",
+                  "/created_at",
+                  "/updated_at",
+                  "/message/sequence",
+                  "/effect_key"
+                ],
+                "vars": {
+                  "/id": "d.10",
+                  "/last_change/actor": "lead.session",
+                  "/message/id": "m.10",
+                  "/recipient": "worker.session"
+                }
+              }
+            ]
+          },
+          "subst": {
+            "/store/where/~1id": "d.10"
+          }
+        },
+        {
+          "store": {
+            "bucket": "messaging",
+            "family": "deliveries",
+            "where": {
+              "/id": "d-example0000000000000000068"
+            },
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.messaging.deliveries:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "d-example0000000000000000068",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "message.ack",
+                    "actor": "s-example0000000000000000023"
+                  },
+                  "message": {
+                    "id": "m-example0000000000000000067",
+                    "sequence": 1
+                  },
+                  "recipient": "s-example0000000000000000023",
+                  "consumption": "acknowledged",
+                  "handover": "not_handed",
+                  "effect_key": "0000000000000000000000000000000000000000000000000000000000000038",
+                  "claim": null,
+                  "claim_epoch": 0,
+                  "handover_lease": null,
+                  "handover_epoch": 0,
+                  "evidence": [],
+                  "external_effect": null
+                },
+                "ignore": [
+                  "/revision",
+                  "/generation",
+                  "/created_at",
+                  "/updated_at",
+                  "/message/sequence",
+                  "/effect_key"
+                ],
+                "vars": {
+                  "/id": "d.11",
+                  "/last_change/actor": "worker.session",
+                  "/message/id": "m.11",
+                  "/recipient": "worker.session"
+                }
+              }
+            ]
+          },
+          "subst": {
+            "/store/where/~1id": "d.11"
+          }
+        },
+        {
+          "store": {
+            "bucket": "messaging",
+            "family": "inbox",
+            "where": {},
+            "count": 1,
+            "key_parts": [
+              "s-example0000000000000000023",
+              null,
+              null
+            ],
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.messaging.inbox:1",
+                "body": {
+                  "schema_version": 1
+                }
+              }
+            ]
+          },
+          "subst": {
+            "/store/key_parts/0": "worker.session"
+          }
+        },
+        {
+          "store": {
+            "bucket": "messaging",
+            "family": "cursors",
+            "where": {
+              "/id": "s-example0000000000000000023"
+            },
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.messaging.cursors:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "s-example0000000000000000023",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "message.ack",
+                    "actor": "s-example0000000000000000023"
+                  },
+                  "sequence": 1
+                },
+                "ignore": [
+                  "/revision",
+                  "/generation",
+                  "/created_at",
+                  "/updated_at"
+                ],
+                "vars": {
+                  "/id": "worker.session",
+                  "/last_change/actor": "worker.session",
+                  "/sequence": "seq.11"
+                }
+              }
+            ]
+          },
+          "subst": {
+            "/store/where/~1id": "worker.session"
+          }
+        },
+        {
+          "store": {
+            "bucket": "membership",
+            "family": "deadlines",
+            "where": {},
+            "count": 1,
+            "key_parts": [
+              946684800000,
+              "session_lease",
+              "s-example0000000000000000023"
+            ],
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.membership.deadlines:1",
+                "body": {
+                  "schema_version": 1
+                }
+              }
+            ]
+          },
+          "subst": {
+            "/store/key_parts/2": "worker.session",
+            "/store/key_parts/0": "unix_ms:lease.ack"
+          }
+        },
+        {
+          "store": {
+            "bucket": "membership",
+            "family": "deadlines",
+            "where": {},
+            "count": 1,
+            "key_parts": [
+              null,
+              "session_lease",
+              "s-example0000000000000000023"
+            ],
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.membership.deadlines:1",
+                "body": {
+                  "schema_version": 1
+                }
+              }
+            ]
+          },
+          "subst": {
+            "/store/key_parts/2": "worker.session"
+          },
+          "note": "Exactly one worker lease entry remains, at the deadline captured after the acknowledgement."
+        }
+      ]
+    },
+    {
+      "id": "st-a2",
+      "title": "V-a2: a refused replay changes no record; the replay after restored access counts once",
+      "cites": [
+        "V-a2",
+        "A2",
+        "rule-b"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/message/send",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-st-a2",
+            "body": {
+              "schema_version": 1,
+              "kind": "question",
+              "to": [
+                "s-example0000000000000000020"
+              ],
+              "body": "Example question.",
+              "session": "s-example0000000000000000023",
+              "project": "example-project"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.send.request:1",
+          "subst": {
+            "/http/body/to/0": "lead.session",
+            "/http/body/session": "worker.session"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000063",
+                  "sequence": 1,
+                  "conversation": "example-project",
+                  "kind": "question",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000008",
+                    "session": "s-example0000000000000000023",
+                    "role": "worker"
+                  },
+                  "to": [
+                    "s-example0000000000000000020"
+                  ],
+                  "subject": null,
+                  "body": "Example question.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "deliveries": [
+                  {
+                    "id": "d-example0000000000000000064",
+                    "recipient": "s-example0000000000000000020"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/message/sequence",
+              "/data/message/created_at"
+            ],
+            "bind": {
+              "/data/message/id": "m.k",
+              "/data/deliveries/0/id": "d.k"
+            },
+            "vars": {
+              "/data/message/sender/agent": "worker.agent",
+              "/data/message/sender/session": "worker.session",
+              "/data/message/to/0": "lead.session",
+              "/data/deliveries/0/recipient": "lead.session"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "lead"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "worker"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "reviewer"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "wait",
+            "args": {
+              "seconds": 8
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/health/ready",
+            "auth": null,
+            "idempotency_key": null
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.health.ready.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "health.ready",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "store": "ready",
+                "generation": 1
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443"
+              }
+            },
+            "bind": {
+              "/data/generation": "gen.before"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/message/send",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-st-a2",
+            "body": {
+              "schema_version": 1,
+              "kind": "question",
+              "to": [
+                "s-example0000000000000000020"
+              ],
+              "body": "Example question.",
+              "session": "s-example0000000000000000023",
+              "project": "example-project"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.send.request:1",
+          "subst": {
+            "/http/body/to/0": "lead.session",
+            "/http/body/session": "worker.session"
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "refused",
+              "code": "session_expired",
+              "message": "The session's lease has ended.",
+              "data": null,
+              "next_step": {
+                "text": "Join again.",
+                "command": "agent-bus session join"
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/health/ready",
+            "auth": null,
+            "idempotency_key": null
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.health.ready.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "health.ready",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "store": "ready",
+                "generation": 1
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443"
+              }
+            },
+            "vars": {
+              "/data/generation": "gen.before"
+            }
+          },
+          "note": "Not even the replay count was written."
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/session/join",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-auto-0082",
+            "body": {
+              "schema_version": 1,
+              "conversation_ref": "example-conv-worker",
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000032",
+              "project": "example-project",
+              "role": "worker"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker.session_bearer3"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000051",
+                  "state": "joined",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "worker"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [],
+                "policy": null,
+                "session": {
+                  "id": "s-example0000000000000000023",
+                  "agent": "a-example0000000000000000008",
+                  "conversation_ref": "example-conv-worker",
+                  "project": "example-project",
+                  "role": "worker",
+                  "state": "idle",
+                  "presence": "idle",
+                  "lease_deadline": "2000-01-01T00:00:00.000Z",
+                  "retire_deadline": null,
+                  "incarnation": 2,
+                  "seat": null,
+                  "last_notified_at": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline",
+              "/data/session/lease_deadline"
+            ],
+            "bind": {
+              "/data/intent/id": "worker.intent3"
+            },
+            "vars": {
+              "/data/session/id": "worker.session",
+              "/data/session/agent": "worker.agent"
+            }
+          },
+          "note": "The gone session's own bearer is the continuity proof."
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/session/refresh",
+            "auth": {
+              "bearer": "worker.session_bearer3"
+            },
+            "idempotency_key": "example-key-auto-0084",
+            "body": {
+              "schema_version": 1
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.refresh.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.refresh.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.refresh",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "session": {
+                  "id": "s-example0000000000000000023",
+                  "agent": "a-example0000000000000000008",
+                  "conversation_ref": "example-conv-worker",
+                  "project": "example-project",
+                  "role": "worker",
+                  "state": "idle",
+                  "presence": "idle",
+                  "lease_deadline": "2000-01-01T00:00:00.000Z",
+                  "retire_deadline": null,
+                  "incarnation": 2,
+                  "seat": null,
+                  "last_notified_at": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/session/lease_deadline"
+            ],
+            "vars": {
+              "/data/session/id": "worker.session",
+              "/data/session/agent": "worker.agent"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/message/send",
+            "auth": {
+              "bearer": "worker.session_bearer3"
+            },
+            "idempotency_key": "example-key-st-a2",
+            "body": {
+              "schema_version": 1,
+              "kind": "question",
+              "to": [
+                "s-example0000000000000000020"
+              ],
+              "body": "Example question.",
+              "session": "s-example0000000000000000023",
+              "project": "example-project"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.send.request:1",
+          "subst": {
+            "/http/body/to/0": "lead.session",
+            "/http/body/session": "worker.session"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000063",
+                  "sequence": 1,
+                  "conversation": "example-project",
+                  "kind": "question",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000008",
+                    "session": "s-example0000000000000000023",
+                    "role": "worker"
+                  },
+                  "to": [
+                    "s-example0000000000000000020"
+                  ],
+                  "subject": null,
+                  "body": "Example question.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "deliveries": [
+                  {
+                    "id": "d-example0000000000000000064",
+                    "recipient": "s-example0000000000000000020"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "replayed": true
+            },
+            "ignore": [
+              "/data/message/sequence",
+              "/data/message/created_at"
+            ],
+            "vars": {
+              "/data/message/id": "m.k",
+              "/data/message/sender/agent": "worker.agent",
+              "/data/message/sender/session": "worker.session",
+              "/data/message/to/0": "lead.session",
+              "/data/deliveries/0/id": "d.k",
+              "/data/deliveries/0/recipient": "lead.session"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "store": {
+            "bucket": "storage",
+            "family": "retry_keys",
+            "where": {
+              "/result/data/message/id": "m-example0000000000000000063"
+            },
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.storage.retry_keys:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "0000000000000000000000000000000000000000000000000000000000000038",
+                  "revision": 2,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "message.send",
+                    "actor": "s-example0000000000000000023"
+                  },
+                  "operation": "message.send",
+                  "intent_sha256": "0000000000000000000000000000000000000000000000000000000000000038",
+                  "owner": "messaging",
+                  "state": "committed",
+                  "result": {
+                    "status": "ok",
+                    "code": "ok",
+                    "http_status": 201,
+                    "data": null
+                  },
+                  "committed_at": "2000-01-01T00:00:00.000Z",
+                  "replays": 1
+                },
+                "ignore": [
+                  "/id",
+                  "/generation",
+                  "/created_at",
+                  "/updated_at",
+                  "/intent_sha256",
+                  "/result/data",
+                  "/committed_at"
+                ],
+                "vars": {
+                  "/last_change/actor": "worker.session"
+                }
+              }
+            ]
+          },
+          "subst": {
+            "/store/where/~1result~1data~1message~1id": "m.k"
+          }
+        }
+      ]
+    },
+    {
+      "id": "st-e",
+      "title": "V-e: a refused refresh under a send key leaves the lease and its deadline entry as they were",
+      "cites": [
+        "V-e",
+        "R4"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "lead"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "worker"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "reviewer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/message/send",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-key-st-e",
+            "body": {
+              "schema_version": 1,
+              "kind": "question",
+              "to": [
+                "s-example0000000000000000023"
+              ],
+              "body": "Example question.",
+              "session": "s-example0000000000000000020",
+              "project": "example-project"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.send.request:1",
+          "subst": {
+            "/http/body/to/0": "worker.session",
+            "/http/body/session": "lead.session"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000063",
+                  "sequence": 1,
+                  "conversation": "example-project",
+                  "kind": "question",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000005",
+                    "session": "s-example0000000000000000020",
+                    "role": "lead"
+                  },
+                  "to": [
+                    "s-example0000000000000000023"
+                  ],
+                  "subject": null,
+                  "body": "Example question.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "deliveries": [
+                  {
+                    "id": "d-example0000000000000000064",
+                    "recipient": "s-example0000000000000000023"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/message/sequence",
+              "/data/message/created_at"
+            ],
+            "bind": {
+              "/data/message/id": "m.k",
+              "/data/deliveries/0/id": "d.k"
+            },
+            "vars": {
+              "/data/message/sender/agent": "lead.agent",
+              "/data/message/sender/session": "lead.session",
+              "/data/message/to/0": "worker.session",
+              "/data/deliveries/0/recipient": "worker.session"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "GET",
+            "path": "/v1/session/status",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "project": "example-project",
+              "session": "s-example0000000000000000020"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.status.request:1",
+          "subst": {
+            "/http/query/session": "lead.session"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "sessions": [
+                  {
+                    "id": "s-example0000000000000000020",
+                    "agent": "a-example0000000000000000005",
+                    "conversation_ref": "example-conv-lead",
+                    "project": "example-project",
+                    "role": "lead",
+                    "state": "idle",
+                    "presence": "idle",
+                    "lease_deadline": "2000-01-01T00:00:00.000Z",
+                    "retire_deadline": null,
+                    "incarnation": 1,
+                    "seat": null,
+                    "last_notified_at": null
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
+              }
+            },
+            "bind": {
+              "/data/sessions/0/lease_deadline": "lead.lease"
+            },
+            "vars": {
+              "/data/sessions/0/id": "lead.session",
+              "/data/sessions/0/agent": "lead.agent"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/session/refresh",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-key-st-e",
+            "body": {
+              "schema_version": 1
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.refresh.request:1",
+          "expect": {
+            "status": 422,
+            "schema": "urn:agent-bus:contract:op.session.refresh.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.refresh",
+              "status": "refused",
+              "code": "retry_key_reused",
+              "message": "This retry key was already used for a different request.",
+              "data": null,
+              "next_step": {
+                "text": "Send the new request with a new retry key.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "store": {
+            "bucket": "membership",
+            "family": "sessions",
+            "where": {
+              "/id": "s-example0000000000000000020"
+            },
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.membership.sessions:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "s-example0000000000000000020",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "message.send",
+                    "actor": "s-example0000000000000000020"
+                  },
+                  "agent": "a-example0000000000000000005",
+                  "conversation_ref": "example-conv-lead",
+                  "project": "example-project",
+                  "role": "lead",
+                  "state": "idle",
+                  "presence": "idle",
+                  "restriction": "none",
+                  "lease_deadline": "2000-01-01T00:00:00.000Z",
+                  "retire_deadline": null,
+                  "incarnation": 1,
+                  "seat": null
+                },
+                "ignore": [
+                  "/revision",
+                  "/generation",
+                  "/created_at",
+                  "/updated_at"
+                ],
+                "vars": {
+                  "/id": "lead.session",
+                  "/last_change/actor": "lead.session",
+                  "/agent": "lead.agent",
+                  "/lease_deadline": "lead.lease"
+                }
+              }
+            ]
+          },
+          "subst": {
+            "/store/where/~1id": "lead.session"
+          }
+        },
+        {
+          "store": {
+            "bucket": "membership",
+            "family": "deadlines",
+            "where": {},
+            "count": 1,
+            "key_parts": [
+              946684800000,
+              "session_lease",
+              "s-example0000000000000000020"
+            ],
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.membership.deadlines:1",
+                "body": {
+                  "schema_version": 1
+                }
+              }
+            ]
+          },
+          "subst": {
+            "/store/key_parts/2": "lead.session",
+            "/store/key_parts/0": "unix_ms:lead.lease"
+          }
+        }
+      ]
+    },
+    {
+      "id": "st-c1",
+      "title": "V-c1: restart floors every live lease at ready plus one lease; nothing goes gone or stalls before it (K-17)",
+      "cites": [
+        "V-c1",
+        "C1",
+        "C2",
+        "D6",
+        "K-17",
+        "FR-005"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/work/assign",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-key-auto-0322",
+            "body": {
+              "schema_version": 1,
+              "assignee": "s-example0000000000000000023",
+              "subject": "Example task",
+              "body": "Example work."
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.work.assign.request:1",
+          "subst": {
+            "/http/body/assignee": "worker.session"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.work.assign.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "work.assign",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000126",
+                  "sequence": 1,
+                  "conversation": "example-project",
+                  "kind": "request",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000005",
+                    "session": "s-example0000000000000000020",
+                    "role": "lead"
+                  },
+                  "to": [
+                    "s-example0000000000000000023"
+                  ],
+                  "subject": "Example task",
+                  "body": "Example work.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "delivery": {
+                  "id": "d-example0000000000000000127",
+                  "recipient": "s-example0000000000000000023"
+                },
+                "obligation": {
+                  "request": "m-example0000000000000000126",
+                  "assignee": "s-example0000000000000000023",
+                  "requester": "s-example0000000000000000020",
+                  "state": "open",
+                  "reply": null,
+                  "delivery": {
+                    "id": "d-example0000000000000000127",
+                    "consumption": "pending",
+                    "handover": "not_handed"
+                  }
+                },
+                "effects": [
+                  {
+                    "kind": "message",
+                    "target": "m-example0000000000000000126",
+                    "result": "applied"
+                  },
+                  {
+                    "kind": "delivery",
+                    "target": "d-example0000000000000000127",
+                    "result": "applied"
+                  },
+                  {
+                    "kind": "obligation",
+                    "target": "m-example/s-example",
+                    "result": "applied"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/message/sequence",
+              "/data/message/created_at"
+            ],
+            "bind": {
+              "/data/message/id": "m.20",
+              "/data/delivery/id": "d.20"
+            },
+            "vars": {
+              "/data/message/sender/agent": "lead.agent",
+              "/data/message/sender/session": "lead.session",
+              "/data/message/to/0": "worker.session",
+              "/data/delivery/recipient": "worker.session",
+              "/data/obligation/request": "m.20",
+              "/data/obligation/assignee": "worker.session",
+              "/data/obligation/requester": "lead.session",
+              "/data/obligation/delivery/id": "d.20",
+              "/data/effects/0/target": "m.20",
+              "/data/effects/1/target": "d.20"
+            },
+            "templates": {
+              "/data/effects/2/target": "{m.20}/{worker.session}"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/work/begin",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-auto-0323",
+            "body": {
+              "schema_version": 1,
+              "delivery": "d-example0000000000000000127"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.work.begin.request:1",
+          "subst": {
+            "/http/body/delivery": "d.20"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.work.begin.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "work.begin",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "delivery": {
+                  "id": "d-example0000000000000000127",
+                  "message": "m-example0000000000000000126",
+                  "recipient": "s-example0000000000000000023",
+                  "consumption": "leased",
+                  "handover": "not_handed",
+                  "claim_epoch": 1,
+                  "handover_epoch": 0,
+                  "effect_key": "0000000000000000000000000000000000000000000000000000000000000038",
+                  "evidence": [],
+                  "external_effect": null,
+                  "updated_at": "2000-01-01T00:00:00.000Z"
+                },
+                "session": {
+                  "id": "s-example0000000000000000023",
+                  "agent": "a-example0000000000000000008",
+                  "conversation_ref": "example-conv-worker",
+                  "project": "example-project",
+                  "role": "worker",
+                  "state": "working",
+                  "presence": "working",
+                  "lease_deadline": "2000-01-01T00:00:00.000Z",
+                  "retire_deadline": null,
+                  "incarnation": 1,
+                  "seat": null,
+                  "last_notified_at": null
+                },
+                "current": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/delivery/effect_key",
+              "/data/delivery/updated_at",
+              "/data/session/lease_deadline"
+            ],
+            "vars": {
+              "/data/delivery/id": "d.20",
+              "/data/delivery/message": "m.20",
+              "/data/delivery/recipient": "worker.session",
+              "/data/session/id": "worker.session",
+              "/data/session/agent": "worker.agent"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "worker"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/session/status",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "project": "example-project",
+              "session": "s-example0000000000000000023"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.status.request:1",
+          "subst": {
+            "/http/query/session": "worker.session"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "sessions": [
+                  {
+                    "id": "s-example0000000000000000023",
+                    "agent": "a-example0000000000000000008",
+                    "conversation_ref": "example-conv-worker",
+                    "project": "example-project",
+                    "role": "worker",
+                    "state": "working",
+                    "presence": "working",
+                    "lease_deadline": "2000-01-01T00:00:00.000Z",
+                    "retire_deadline": null,
+                    "incarnation": 1,
+                    "seat": null,
+                    "last_notified_at": null
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
+              }
+            },
+            "ignore": [
+              "/data/sessions/0/last_notified_at"
+            ],
+            "vars": {
+              "/data/sessions/0/id": "worker.session",
+              "/data/sessions/0/agent": "worker.agent"
+            },
+            "bind": {
+              "/data/sessions/0/lease_deadline": "lease.before"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "harness": {
+            "action": "wait",
+            "args": {
+              "seconds": 10
+            }
+          },
+          "note": "Ten seconds stopped is at least 3 s past the old 6 s lease plus the 1 s sweep window."
+        },
+        {
+          "harness": {
+            "action": "server_start",
+            "args": {}
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/session/status",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "project": "example-project",
+              "session": "s-example0000000000000000023"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.status.request:1",
+          "subst": {
+            "/http/query/session": "worker.session"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "sessions": [
+                  {
+                    "id": "s-example0000000000000000023",
+                    "agent": "a-example0000000000000000008",
+                    "conversation_ref": "example-conv-worker",
+                    "project": "example-project",
+                    "role": "worker",
+                    "state": "working",
+                    "presence": "working",
+                    "lease_deadline": "2000-01-01T00:00:00.000Z",
+                    "retire_deadline": null,
+                    "incarnation": 1,
+                    "seat": null,
+                    "last_notified_at": null
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
+              }
+            },
+            "ignore": [
+              "/data/sessions/0/last_notified_at"
+            ],
+            "vars": {
+              "/data/sessions/0/id": "worker.session",
+              "/data/sessions/0/agent": "worker.agent"
+            },
+            "bind": {
+              "/data/sessions/0/lease_deadline": "floor.worker"
+            },
+            "differs": {
+              "/data/sessions/0/lease_deadline": "lease.before"
+            }
+          },
+          "note": "Keep the pre-restart lease for the absent-key check and capture the effective floor for the present-key check."
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/message/delivery",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "message": "m-example0000000000000000126"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.delivery.request:1",
+          "subst": {
+            "/http/query/message": "m.20"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.message.delivery.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.delivery",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000126",
+                  "sequence": 1,
+                  "conversation": "example-project",
+                  "kind": "request",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000005",
+                    "session": "s-example0000000000000000020",
+                    "role": "lead"
+                  },
+                  "to": [
+                    "s-example0000000000000000023"
+                  ],
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "deliveries": [
+                  {
+                    "id": "d-example0000000000000000127",
+                    "message": "m-example0000000000000000126",
+                    "recipient": "s-example0000000000000000023",
+                    "consumption": "leased",
+                    "handover": "not_handed",
+                    "claim_epoch": 1,
+                    "handover_epoch": 0,
+                    "effect_key": "0000000000000000000000000000000000000000000000000000000000000038",
+                    "external_effect": null,
+                    "updated_at": "2000-01-01T00:00:00.000Z"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
+              }
+            },
+            "ignore": [
+              "/data/message/sequence",
+              "/data/message/created_at",
+              "/data/deliveries/0/effect_key",
+              "/data/deliveries/0/updated_at"
+            ],
+            "vars": {
+              "/data/message/id": "m.20",
+              "/data/message/sender/agent": "lead.agent",
+              "/data/message/sender/session": "lead.session",
+              "/data/message/to/0": "worker.session",
+              "/data/deliveries/0/id": "d.20",
+              "/data/deliveries/0/message": "m.20",
+              "/data/deliveries/0/recipient": "worker.session"
+            }
+          },
+          "note": "The operator is not a party: it sees the message header without subject or body (XV-07). Its delivery view contains receipt metadata."
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          },
+          "note": "Stop immediately, well inside the 6 s restart floor."
+        },
+        {
+          "store": {
+            "bucket": "membership",
+            "family": "sessions",
+            "where": {
+              "/id": "s-example0000000000000000023"
+            },
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.membership.sessions:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "s-example0000000000000000023",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "rule",
+                    "name": "session_lease_floor",
+                    "actor": null
+                  },
+                  "agent": "a-example0000000000000000008",
+                  "conversation_ref": "example-conv-worker",
+                  "project": "example-project",
+                  "role": "worker",
+                  "state": "working",
+                  "presence": "working",
+                  "restriction": "none",
+                  "lease_deadline": "2000-01-01T00:00:00.000Z",
+                  "retire_deadline": null,
+                  "incarnation": 1,
+                  "seat": null
+                },
+                "ignore": [
+                  "/revision",
+                  "/generation",
+                  "/created_at",
+                  "/updated_at"
+                ],
+                "vars": {
+                  "/id": "worker.session",
+                  "/agent": "worker.agent",
+                  "/lease_deadline": "floor.worker"
+                }
+              }
+            ]
+          },
+          "subst": {
+            "/store/where/~1id": "worker.session"
+          }
+        },
+        {
+          "store": {
+            "bucket": "messaging",
+            "family": "deliveries",
+            "where": {
+              "/id": "d-example0000000000000000127"
+            },
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.messaging.deliveries:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "d-example0000000000000000127",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "work.begin",
+                    "actor": "s-example0000000000000000023"
+                  },
+                  "message": {
+                    "id": "m-example0000000000000000126",
+                    "sequence": 1
+                  },
+                  "recipient": "s-example0000000000000000023",
+                  "consumption": "leased",
+                  "handover": "not_handed",
+                  "effect_key": "0000000000000000000000000000000000000000000000000000000000000038",
+                  "claim": {
+                    "holder": "s-example0000000000000000023",
+                    "claim_epoch": 1
+                  },
+                  "claim_epoch": 1,
+                  "handover_lease": null,
+                  "handover_epoch": 0,
+                  "evidence": [],
+                  "external_effect": null
+                },
+                "ignore": [
+                  "/revision",
+                  "/generation",
+                  "/created_at",
+                  "/updated_at",
+                  "/message/sequence",
+                  "/effect_key"
+                ],
+                "vars": {
+                  "/id": "d.20",
+                  "/message/id": "m.20",
+                  "/recipient": "worker.session",
+                  "/claim/holder": "worker.session",
+                  "/last_change/actor": "worker.session"
+                }
+              }
+            ]
+          },
+          "subst": {
+            "/store/where/~1id": "d.20"
+          }
+        },
+        {
+          "store": {
+            "bucket": "membership",
+            "family": "deadlines",
+            "where": {},
+            "count": 1,
+            "key_parts": [
+              946684800000,
+              "session_lease",
+              "s-example0000000000000000023"
+            ],
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.membership.deadlines:1",
+                "body": {
+                  "schema_version": 1
+                }
+              }
+            ]
+          },
+          "subst": {
+            "/store/key_parts/2": "worker.session",
+            "/store/key_parts/0": "unix_ms:floor.worker"
+          }
+        },
+        {
+          "store": {
+            "bucket": "membership",
+            "family": "deadlines",
+            "where": {},
+            "count": 0,
+            "key_parts": [
+              946684800000,
+              "session_lease",
+              "s-example0000000000000000023"
+            ],
+            "records": []
+          },
+          "subst": {
+            "/store/key_parts/2": "worker.session",
+            "/store/key_parts/0": "unix_ms:lease.before"
+          }
+        },
+        {
+          "store": {
+            "bucket": "manager",
+            "family": "alerts",
+            "where": {},
+            "count": 0,
+            "records": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "st-d",
+      "title": "V-d: the changed-content retry wrote nothing",
+      "cites": [
+        "V-d",
+        "D"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/message/send",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-key-st-d",
+            "body": {
+              "schema_version": 1,
+              "kind": "question",
+              "to": [
+                "s-example0000000000000000023"
+              ],
+              "body": "Example question.",
+              "session": "s-example0000000000000000020",
+              "project": "example-project"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.send.request:1",
+          "subst": {
+            "/http/body/to/0": "worker.session",
+            "/http/body/session": "lead.session"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000063",
+                  "sequence": 1,
+                  "conversation": "example-project",
+                  "kind": "question",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000005",
+                    "session": "s-example0000000000000000020",
+                    "role": "lead"
+                  },
+                  "to": [
+                    "s-example0000000000000000023"
+                  ],
+                  "subject": null,
+                  "body": "Example question.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "deliveries": [
+                  {
+                    "id": "d-example0000000000000000064",
+                    "recipient": "s-example0000000000000000023"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/message/sequence",
+              "/data/message/created_at"
+            ],
+            "bind": {
+              "/data/message/id": "m.k",
+              "/data/deliveries/0/id": "d.k"
+            },
+            "vars": {
+              "/data/message/sender/agent": "lead.agent",
+              "/data/message/sender/session": "lead.session",
+              "/data/message/to/0": "worker.session",
+              "/data/deliveries/0/recipient": "worker.session"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/message/send",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-key-st-d",
+            "body": {
+              "schema_version": 1,
+              "kind": "question",
+              "to": [
+                "s-example0000000000000000023"
+              ],
+              "body": "Changed question.",
+              "session": "s-example0000000000000000020",
+              "project": "example-project"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.send.request:1",
+          "subst": {
+            "/http/body/to/0": "worker.session",
+            "/http/body/session": "lead.session"
+          },
+          "expect": {
+            "status": 422,
+            "schema": "urn:agent-bus:contract:op.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "refused",
+              "code": "retry_key_reused",
+              "message": "This retry key was already used for a different request.",
+              "data": null,
+              "next_step": {
+                "text": "Send the new request with a new retry key.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "store": {
+            "bucket": "messaging",
+            "family": "messages",
+            "where": {
+              "/body": "Changed question."
+            },
+            "count": 0,
+            "records": []
+          }
+        },
+        {
+          "store": {
+            "bucket": "storage",
+            "family": "retry_keys",
+            "where": {
+              "/result/data/message/id": "m-example0000000000000000063"
+            },
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.storage.retry_keys:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "0000000000000000000000000000000000000000000000000000000000000038",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "message.send",
+                    "actor": "s-example0000000000000000020"
+                  },
+                  "operation": "message.send",
+                  "intent_sha256": "0000000000000000000000000000000000000000000000000000000000000038",
+                  "owner": "messaging",
+                  "state": "committed",
+                  "result": {
+                    "status": "ok",
+                    "code": "ok",
+                    "http_status": 201,
+                    "data": null
+                  },
+                  "committed_at": "2000-01-01T00:00:00.000Z",
+                  "replays": 0
+                },
+                "ignore": [
+                  "/id",
+                  "/generation",
+                  "/created_at",
+                  "/updated_at",
+                  "/intent_sha256",
+                  "/result/data",
+                  "/committed_at"
+                ],
+                "vars": {
+                  "/last_change/actor": "lead.session"
+                }
+              }
+            ]
+          },
+          "subst": {
+            "/store/where/~1result~1data~1message~1id": "m.k"
+          }
+        }
+      ]
+    },
+    {
+      "id": "st-f",
+      "title": "V-f: the newer observation is kept; the older one is only a reservation",
+      "cites": [
+        "V-f",
+        "E5"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "worker"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "set_time",
+            "args": {
+              "into": "t.now",
+              "offset_seconds": 0
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "set_time",
+            "args": {
+              "into": "t.old",
+              "offset_seconds": -30
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/observation/report",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": null,
+            "body": {
+              "schema_version": 1,
+              "observation_id": "o-example0000000000000000112",
+              "subject": "wake_readiness",
+              "value": "ready",
+              "observed_at": "2000-01-01T00:00:00.000Z",
+              "interval_seconds": 2
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.observation.report.request:1",
+          "subst": {
+            "/http/body/observation_id": "o.new",
+            "/http/body/observed_at": "t.now"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.observation.report.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "observation.report",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "observation": {
+                  "id": "o-example0000000000000000112",
+                  "applied": true
+                },
+                "readiness": {
+                  "value": "ready",
+                  "observed_at": "2000-01-01T00:00:00.000Z",
+                  "received_at": "2000-01-01T00:00:00.000Z",
+                  "fresh": true
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/readiness/observed_at",
+              "/data/readiness/received_at"
+            ],
+            "vars": {
+              "/data/observation/id": "o.new"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/observation/report",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": null,
+            "body": {
+              "schema_version": 1,
+              "observation_id": "o-example0000000000000000113",
+              "subject": "wake_readiness",
+              "value": "not_ready",
+              "observed_at": "2000-01-01T00:00:00.000Z",
+              "interval_seconds": 2
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.observation.report.request:1",
+          "subst": {
+            "/http/body/observation_id": "o.old",
+            "/http/body/observed_at": "t.old"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.observation.report.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "observation.report",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "observation": {
+                  "id": "o-example0000000000000000113",
+                  "applied": false
+                },
+                "readiness": {
+                  "value": "ready",
+                  "observed_at": "2000-01-01T00:00:00.000Z",
+                  "received_at": "2000-01-01T00:00:00.000Z",
+                  "fresh": true
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/readiness/observed_at",
+              "/data/readiness/received_at"
+            ],
+            "vars": {
+              "/data/observation/id": "o.old"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "store": {
+            "bucket": "status",
+            "family": "observations",
+            "where": {
+              "/source": "s-example0000000000000000023",
+              "/subject": "wake_readiness"
+            },
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.status.observations:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "example-value",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "observation.report",
+                    "actor": "s-example0000000000000000023"
+                  },
+                  "source": "s-example0000000000000000023",
+                  "subject": "wake_readiness",
+                  "observation_id": "o-example0000000000000000112",
+                  "observed_at": "2000-01-01T00:00:00.000Z",
+                  "received_at": "2000-01-01T00:00:00.000Z",
+                  "interval_seconds": 2,
+                  "value": "ready",
+                  "content_sha256": "0000000000000000000000000000000000000000000000000000000000000038"
+                },
+                "ignore": [
+                  "/id",
+                  "/revision",
+                  "/generation",
+                  "/created_at",
+                  "/updated_at",
+                  "/observed_at",
+                  "/received_at",
+                  "/content_sha256"
+                ],
+                "vars": {
+                  "/last_change/actor": "worker.session",
+                  "/source": "worker.session",
+                  "/observation_id": "o.new"
+                }
+              }
+            ]
+          },
+          "subst": {
+            "/store/where/~1source": "worker.session"
+          }
+        },
+        {
+          "store": {
+            "bucket": "storage",
+            "family": "retry_keys",
+            "where": {
+              "/result/data/observation/id": "o-example0000000000000000113"
+            },
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.storage.retry_keys:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "0000000000000000000000000000000000000000000000000000000000000038",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "observation.report",
+                    "actor": "s-example0000000000000000023"
+                  },
+                  "operation": "observation.report",
+                  "intent_sha256": "0000000000000000000000000000000000000000000000000000000000000038",
+                  "owner": "status",
+                  "state": "committed",
+                  "result": {
+                    "status": "ok",
+                    "code": "ok",
+                    "http_status": 200,
+                    "data": null
+                  },
+                  "committed_at": "2000-01-01T00:00:00.000Z",
+                  "replays": 0
+                },
+                "ignore": [
+                  "/id",
+                  "/generation",
+                  "/created_at",
+                  "/updated_at",
+                  "/intent_sha256",
+                  "/result/data",
+                  "/committed_at"
+                ],
+                "vars": {
+                  "/last_change/actor": "worker.session"
+                }
+              }
+            ]
+          },
+          "subst": {
+            "/store/where/~1result~1data~1observation~1id": "o.old"
+          }
+        }
+      ]
+    },
+    {
+      "id": "st-g",
+      "title": "V-g: begin replaced the lease deadline entry",
+      "cites": [
+        "V-g",
+        "E9"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/work/assign",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-key-auto-0328",
+            "body": {
+              "schema_version": 1,
+              "assignee": "s-example0000000000000000023",
+              "subject": "Example task",
+              "body": "Example work."
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.work.assign.request:1",
+          "subst": {
+            "/http/body/assignee": "worker.session"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.work.assign.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "work.assign",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000054",
+                  "sequence": 1,
+                  "conversation": "example-project",
+                  "kind": "request",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000005",
+                    "session": "s-example0000000000000000020",
+                    "role": "lead"
+                  },
+                  "to": [
+                    "s-example0000000000000000023"
+                  ],
+                  "subject": "Example task",
+                  "body": "Example work.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "delivery": {
+                  "id": "d-example0000000000000000055",
+                  "recipient": "s-example0000000000000000023"
+                },
+                "obligation": {
+                  "request": "m-example0000000000000000054",
+                  "assignee": "s-example0000000000000000023",
+                  "requester": "s-example0000000000000000020",
+                  "state": "open",
+                  "reply": null,
+                  "delivery": {
+                    "id": "d-example0000000000000000055",
+                    "consumption": "pending",
+                    "handover": "not_handed"
+                  }
+                },
+                "effects": [
+                  {
+                    "kind": "message",
+                    "target": "m-example0000000000000000054",
+                    "result": "applied"
+                  },
+                  {
+                    "kind": "delivery",
+                    "target": "d-example0000000000000000055",
+                    "result": "applied"
+                  },
+                  {
+                    "kind": "obligation",
+                    "target": "m-example/s-example",
+                    "result": "applied"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/message/sequence",
+              "/data/message/created_at"
+            ],
+            "bind": {
+              "/data/message/id": "m.r",
+              "/data/delivery/id": "d.r"
+            },
+            "vars": {
+              "/data/message/sender/agent": "lead.agent",
+              "/data/message/sender/session": "lead.session",
+              "/data/message/to/0": "worker.session",
+              "/data/delivery/recipient": "worker.session",
+              "/data/obligation/request": "m.r",
+              "/data/obligation/assignee": "worker.session",
+              "/data/obligation/requester": "lead.session",
+              "/data/obligation/delivery/id": "d.r",
+              "/data/effects/0/target": "m.r",
+              "/data/effects/1/target": "d.r"
+            },
+            "templates": {
+              "/data/effects/2/target": "{m.r}/{worker.session}"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "worker"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/session/status",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "project": "example-project",
+              "session": "s-example0000000000000000023"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.status.request:1",
+          "subst": {
+            "/http/query/session": "worker.session"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "sessions": [
+                  {
+                    "id": "s-example0000000000000000023",
+                    "agent": "a-example0000000000000000008",
+                    "conversation_ref": "example-conv-worker",
+                    "project": "example-project",
+                    "role": "worker",
+                    "state": "idle",
+                    "presence": "idle",
+                    "lease_deadline": "2000-01-01T00:00:00.000Z",
+                    "retire_deadline": null,
+                    "incarnation": 1,
+                    "seat": null,
+                    "last_notified_at": null
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
+              }
+            },
+            "ignore": [
+              "/data/sessions/0/last_notified_at"
+            ],
+            "vars": {
+              "/data/sessions/0/id": "worker.session",
+              "/data/sessions/0/agent": "worker.agent"
+            },
+            "bind": {
+              "/data/sessions/0/lease_deadline": "lease.assigned"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "wait",
+            "args": {
+              "seconds": 4
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/work/begin",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-auto-0329",
+            "body": {
+              "schema_version": 1,
+              "delivery": "d-example0000000000000000055"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.work.begin.request:1",
+          "subst": {
+            "/http/body/delivery": "d.r"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.work.begin.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "work.begin",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "delivery": {
+                  "id": "d-example0000000000000000055",
+                  "message": "m-example0000000000000000054",
+                  "recipient": "s-example0000000000000000023",
+                  "consumption": "leased",
+                  "handover": "not_handed",
+                  "claim_epoch": 1,
+                  "handover_epoch": 0,
+                  "effect_key": "0000000000000000000000000000000000000000000000000000000000000038",
+                  "evidence": [],
+                  "external_effect": null,
+                  "updated_at": "2000-01-01T00:00:00.000Z"
+                },
+                "session": {
+                  "id": "s-example0000000000000000023",
+                  "agent": "a-example0000000000000000008",
+                  "conversation_ref": "example-conv-worker",
+                  "project": "example-project",
+                  "role": "worker",
+                  "state": "working",
+                  "presence": "working",
+                  "lease_deadline": "2000-01-01T00:00:00.000Z",
+                  "retire_deadline": null,
+                  "incarnation": 1,
+                  "seat": null,
+                  "last_notified_at": null
+                },
+                "current": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/delivery/effect_key",
+              "/data/delivery/updated_at",
+              "/data/session/lease_deadline"
+            ],
+            "vars": {
+              "/data/delivery/id": "d.r",
+              "/data/delivery/message": "m.r",
+              "/data/delivery/recipient": "worker.session",
+              "/data/session/id": "worker.session",
+              "/data/session/agent": "worker.agent"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/session/status",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "project": "example-project",
+              "session": "s-example0000000000000000023"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.status.request:1",
+          "subst": {
+            "/http/query/session": "worker.session"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "sessions": [
+                  {
+                    "id": "s-example0000000000000000023",
+                    "agent": "a-example0000000000000000008",
+                    "conversation_ref": "example-conv-worker",
+                    "project": "example-project",
+                    "role": "worker",
+                    "state": "working",
+                    "presence": "working",
+                    "lease_deadline": "2000-01-01T00:00:00.000Z",
+                    "retire_deadline": null,
+                    "incarnation": 1,
+                    "seat": null,
+                    "last_notified_at": null
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
+              }
+            },
+            "ignore": [
+              "/data/sessions/0/last_notified_at"
+            ],
+            "vars": {
+              "/data/sessions/0/id": "worker.session",
+              "/data/sessions/0/agent": "worker.agent"
+            },
+            "bind": {
+              "/data/sessions/0/lease_deadline": "lease.begun"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "wait",
+            "args": {
+              "seconds": 3
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "store": {
+            "bucket": "membership",
+            "family": "deadlines",
+            "where": {},
+            "count": 1,
+            "key_parts": [
+              946684800000,
+              "session_lease",
+              "s-example0000000000000000023"
+            ],
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.membership.deadlines:1",
+                "body": {
+                  "schema_version": 1
+                }
+              }
+            ]
+          },
+          "subst": {
+            "/store/key_parts/2": "worker.session",
+            "/store/key_parts/0": "unix_ms:lease.begun"
+          }
+        },
+        {
+          "store": {
+            "bucket": "membership",
+            "family": "deadlines",
+            "where": {},
+            "count": 0,
+            "key_parts": [
+              946684800000,
+              "session_lease",
+              "s-example0000000000000000023"
+            ],
+            "records": []
+          },
+          "subst": {
+            "/store/key_parts/2": "worker.session",
+            "/store/key_parts/0": "unix_ms:lease.assigned"
+          }
+        },
+        {
+          "store": {
+            "bucket": "messaging",
+            "family": "deliveries",
+            "where": {
+              "/id": "d-example0000000000000000055"
+            },
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.messaging.deliveries:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "d-example0000000000000000055",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "work.begin",
+                    "actor": "s-example0000000000000000023"
+                  },
+                  "message": {
+                    "id": "m-example0000000000000000054",
+                    "sequence": 1
+                  },
+                  "recipient": "s-example0000000000000000023",
+                  "consumption": "leased",
+                  "handover": "not_handed",
+                  "effect_key": "0000000000000000000000000000000000000000000000000000000000000038",
+                  "claim": {
+                    "holder": "s-example0000000000000000023",
+                    "claim_epoch": 1
+                  },
+                  "claim_epoch": 1,
+                  "handover_lease": null,
+                  "handover_epoch": 0,
+                  "evidence": [],
+                  "external_effect": null
+                },
+                "ignore": [
+                  "/revision",
+                  "/generation",
+                  "/created_at",
+                  "/updated_at",
+                  "/message/sequence",
+                  "/effect_key"
+                ],
+                "vars": {
+                  "/id": "d.r",
+                  "/last_change/actor": "worker.session",
+                  "/message/id": "m.r",
+                  "/recipient": "worker.session",
+                  "/claim/holder": "worker.session"
+                }
+              }
+            ]
+          },
+          "subst": {
+            "/store/where/~1id": "d.r"
+          }
+        }
+      ]
+    },
+    {
+      "id": "st-request-expiry",
+      "ci": false,
+      "title": "Request-time expiry stores the whole lease transition in the request's transaction: session gone, held claim stalled",
+      "cites": [
+        "R-38",
+        "XV-15",
+        "session_lease",
+        "D6"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "rule_sweep_hold",
+            "args": {
+              "hold": true
+            }
+          },
+          "note": "Fault injector: the rule sweep is paused, so the lease rule's stored transition has not run."
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/work/assign",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-key-request-expiry-assign",
+            "body": {
+              "schema_version": 1,
+              "assignee": "s-example0000000000000000023",
+              "subject": "Example task",
+              "body": "Example work."
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.work.assign.request:1",
+          "subst": {
+            "/http/body/assignee": "worker.session"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.work.assign.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "work.assign",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000054",
+                  "sequence": 1,
+                  "conversation": "example-project",
+                  "kind": "request",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000005",
+                    "session": "s-example0000000000000000020",
+                    "role": "lead"
+                  },
+                  "to": [
+                    "s-example0000000000000000023"
+                  ],
+                  "subject": "Example task",
+                  "body": "Example work.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "delivery": {
+                  "id": "d-example0000000000000000055",
+                  "recipient": "s-example0000000000000000023"
+                },
+                "obligation": {
+                  "request": "m-example0000000000000000054",
+                  "assignee": "s-example0000000000000000023",
+                  "requester": "s-example0000000000000000020",
+                  "state": "open",
+                  "reply": null,
+                  "delivery": {
+                    "id": "d-example0000000000000000055",
+                    "consumption": "pending",
+                    "handover": "not_handed"
+                  }
+                },
+                "effects": [
+                  {
+                    "kind": "message",
+                    "target": "m-example0000000000000000054",
+                    "result": "applied"
+                  },
+                  {
+                    "kind": "delivery",
+                    "target": "d-example0000000000000000055",
+                    "result": "applied"
+                  },
+                  {
+                    "kind": "obligation",
+                    "target": "m-example/s-example",
+                    "result": "applied"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/message/sequence",
+              "/data/message/created_at"
+            ],
+            "bind": {
+              "/data/message/id": "m.x",
+              "/data/delivery/id": "d.x"
+            },
+            "vars": {
+              "/data/message/sender/agent": "lead.agent",
+              "/data/message/sender/session": "lead.session",
+              "/data/message/to/0": "worker.session",
+              "/data/delivery/recipient": "worker.session",
+              "/data/obligation/request": "m.x",
+              "/data/obligation/assignee": "worker.session",
+              "/data/obligation/requester": "lead.session",
+              "/data/obligation/delivery/id": "d.x",
+              "/data/effects/0/target": "m.x",
+              "/data/effects/1/target": "d.x"
+            },
+            "templates": {
+              "/data/effects/2/target": "{m.x}/{worker.session}"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/work/begin",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-request-expiry-begin",
+            "body": {
+              "schema_version": 1,
+              "delivery": "d-example0000000000000000055"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.work.begin.request:1",
+          "subst": {
+            "/http/body/delivery": "d.x"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.work.begin.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "work.begin",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "delivery": {
+                  "id": "d-example0000000000000000055",
+                  "message": "m-example0000000000000000054",
+                  "recipient": "s-example0000000000000000023",
+                  "consumption": "leased",
+                  "handover": "not_handed",
+                  "claim_epoch": 1,
+                  "handover_epoch": 0,
+                  "effect_key": "0000000000000000000000000000000000000000000000000000000000000038",
+                  "evidence": [],
+                  "external_effect": null,
+                  "updated_at": "2000-01-01T00:00:00.000Z"
+                },
+                "session": {
+                  "id": "s-example0000000000000000023",
+                  "agent": "a-example0000000000000000008",
+                  "conversation_ref": "example-conv-worker",
+                  "project": "example-project",
+                  "role": "worker",
+                  "state": "working",
+                  "presence": "working",
+                  "lease_deadline": "2000-01-01T00:00:00.000Z",
+                  "retire_deadline": null,
+                  "incarnation": 1,
+                  "seat": null,
+                  "last_notified_at": null
+                },
+                "current": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/delivery/effect_key",
+              "/data/delivery/updated_at",
+              "/data/session/lease_deadline"
+            ],
+            "vars": {
+              "/data/delivery/id": "d.x",
+              "/data/delivery/message": "m.x",
+              "/data/delivery/recipient": "worker.session",
+              "/data/session/id": "worker.session",
+              "/data/session/agent": "worker.agent"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "worker"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "wait",
+            "args": {
+              "seconds": 8
+            }
+          },
+          "note": "Eight seconds is 2 s after the 6 s lease; the sweep remains held."
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/message/read",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {}
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.read.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.message.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.read",
+              "status": "refused",
+              "code": "session_expired",
+              "message": "The session's lease has ended.",
+              "data": null,
+              "next_step": {
+                "text": "Join again.",
+                "command": "agent-bus session join"
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          },
+          "note": "With the sweep held, this expired read stores the whole lease transition in its transaction."
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/session/status",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "project": "example-project",
+              "session": "s-example0000000000000000023"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.status.request:1",
+          "subst": {
+            "/http/query/session": "worker.session"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "sessions": [
+                  {
+                    "id": "s-example0000000000000000023",
+                    "agent": "a-example0000000000000000008",
+                    "conversation_ref": "example-conv-worker",
+                    "project": "example-project",
+                    "role": "worker",
+                    "state": "gone",
+                    "presence": "working",
+                    "lease_deadline": "2000-01-01T00:00:00.000Z",
+                    "retire_deadline": "2000-01-01T00:00:00.000Z",
+                    "incarnation": 1,
+                    "seat": null,
+                    "last_notified_at": null
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
+              }
+            },
+            "ignore": [
+              "/data/sessions/0/last_notified_at"
+            ],
+            "vars": {
+              "/data/sessions/0/id": "worker.session",
+              "/data/sessions/0/agent": "worker.agent"
+            },
+            "bind": {
+              "/data/sessions/0/lease_deadline": "lease.w",
+              "/data/sessions/0/retire_deadline": "retire.w"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "GET",
+            "path": "/v1/message/delivery",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "message": "m-example0000000000000000054"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.delivery.request:1",
+          "subst": {
+            "/http/query/message": "m.x"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.message.delivery.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.delivery",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000054",
+                  "sequence": 1,
+                  "conversation": "example-project",
+                  "kind": "request",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000005",
+                    "session": "s-example0000000000000000020",
+                    "role": "lead"
+                  },
+                  "to": [
+                    "s-example0000000000000000023"
+                  ],
+                  "subject": "Example task",
+                  "body": "Example work.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "deliveries": [
+                  {
+                    "id": "d-example0000000000000000055",
+                    "message": "m-example0000000000000000054",
+                    "recipient": "s-example0000000000000000023",
+                    "consumption": "stalled",
+                    "handover": "not_handed",
+                    "claim_epoch": 1,
+                    "handover_epoch": 0,
+                    "effect_key": "0000000000000000000000000000000000000000000000000000000000000038",
+                    "evidence": [],
+                    "external_effect": null,
+                    "updated_at": "2000-01-01T00:00:00.000Z"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
+              }
+            },
+            "ignore": [
+              "/data/message/sequence",
+              "/data/message/created_at",
+              "/data/deliveries/0/effect_key",
+              "/data/deliveries/0/updated_at"
+            ],
+            "vars": {
+              "/data/message/id": "m.x",
+              "/data/message/sender/agent": "lead.agent",
+              "/data/message/sender/session": "lead.session",
+              "/data/message/to/0": "worker.session",
+              "/data/deliveries/0/id": "d.x",
+              "/data/deliveries/0/message": "m.x",
+              "/data/deliveries/0/recipient": "worker.session"
+            }
+          },
+          "note": "The sweep is still held. The read that found the expired lease stalled the claim."
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          },
+          "note": "The sweep hold ends with the process."
+        },
+        {
+          "store": {
+            "bucket": "membership",
+            "family": "sessions",
+            "where": {
+              "/id": "s-example0000000000000000023"
+            },
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.membership.sessions:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "s-example0000000000000000023",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "rule",
+                    "name": "session_lease",
+                    "actor": null
+                  },
+                  "agent": "a-example0000000000000000008",
+                  "conversation_ref": "example-conv-worker",
+                  "project": "example-project",
+                  "role": "worker",
+                  "state": "gone",
+                  "presence": "working",
+                  "restriction": "none",
+                  "lease_deadline": "2000-01-01T00:00:00.000Z",
+                  "retire_deadline": "2000-01-01T00:00:00.000Z",
+                  "incarnation": 1,
+                  "seat": null
+                },
+                "ignore": [
+                  "/revision",
+                  "/created_at",
+                  "/updated_at"
+                ],
+                "vars": {
+                  "/id": "worker.session",
+                  "/agent": "worker.agent",
+                  "/lease_deadline": "lease.w",
+                  "/retire_deadline": "retire.w"
+                },
+                "bind": {
+                  "/generation": "gen.x"
+                }
+              }
+            ]
+          },
+          "subst": {
+            "/store/where/~1id": "worker.session"
+          }
+        },
+        {
+          "store": {
+            "bucket": "messaging",
+            "family": "deliveries",
+            "where": {
+              "/id": "d-example0000000000000000055"
+            },
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.messaging.deliveries:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "d-example0000000000000000055",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "rule",
+                    "name": "holder_gone",
+                    "actor": null
+                  },
+                  "message": {
+                    "id": "m-example0000000000000000054",
+                    "sequence": 1
+                  },
+                  "recipient": "s-example0000000000000000023",
+                  "consumption": "stalled",
+                  "handover": "not_handed",
+                  "effect_key": "0000000000000000000000000000000000000000000000000000000000000038",
+                  "claim": {
+                    "holder": "s-example0000000000000000023",
+                    "claim_epoch": 1
+                  },
+                  "claim_epoch": 1,
+                  "handover_lease": null,
+                  "handover_epoch": 0,
+                  "evidence": [],
+                  "external_effect": null
+                },
+                "ignore": [
+                  "/revision",
+                  "/created_at",
+                  "/updated_at",
+                  "/message/sequence",
+                  "/effect_key"
+                ],
+                "vars": {
+                  "/id": "d.x",
+                  "/message/id": "m.x",
+                  "/recipient": "worker.session",
+                  "/claim/holder": "worker.session",
+                  "/generation": "gen.x"
+                }
+              }
+            ]
+          },
+          "subst": {
+            "/store/where/~1id": "d.x"
+          },
+          "note": "The delivery and session carry the same transaction generation."
+        },
+        {
+          "store": {
+            "bucket": "membership",
+            "family": "deadlines",
+            "where": {},
+            "count": 0,
+            "key_parts": [
+              null,
+              "session_lease",
+              "s-example0000000000000000023"
+            ],
+            "records": []
+          },
+          "subst": {
+            "/store/key_parts/2": "worker.session"
+          }
+        },
+        {
+          "store": {
+            "bucket": "membership",
+            "family": "deadlines",
+            "where": {},
+            "count": 1,
+            "key_parts": [
+              946684800000,
+              "retirement",
+              "s-example0000000000000000023"
+            ],
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.membership.deadlines:1",
+                "body": {
+                  "schema_version": 1
+                }
+              }
+            ]
+          },
+          "subst": {
+            "/store/key_parts/2": "worker.session",
+            "/store/key_parts/0": "unix_ms:retire.w"
+          }
+        }
+      ]
+    }
+  ]
+}

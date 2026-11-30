@@ -12,12 +12,20 @@
     },
     "digest": {
       "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+    },
+    "scope": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/acknowledgement_scope"
     }
   },
   "required": [
     "schema_version",
-    "intent",
     "digest"
   ],
-  "additionalProperties": false
+  "additionalProperties": false,
+  "not": {
+    "required": [
+      "intent",
+      "scope"
+    ]
+  }
 }
