@@ -226,7 +226,7 @@ match the planned signatures and types. The snapshot basename is
 
 ### Slice-5 vector notes
 
-- controller.snapshot `busy`: covered only by the ci:false snapshot-rehearsal placeholder (snap-busy-rehearsal), whose fault the harness cannot run. The real CI vector snap-busy-lockout (peer lockout, then controller.snapshot, then busy) is added at the slice-2/slice-5 integration, which drops this placeholder in the same change. See kentonium3/agent-bus#26.
+- D-C, controller.snapshot `busy` (kentonium3/agent-bus#26): resolved by the CI vector `snap-busy-lockout`. Five failed bearer presentations from one peer cause the next snapshot request from that peer to return `busy` with `retry_after_seconds` even with the valid operator bearer. This retires the `ci: false` placeholder `snap-busy-rehearsal`.
 - cmp-ok step s33: the generation is ignored at that step because the post-compaction reopen timing is fixture-dependent; TestCompactRehearsal asserts the reopened generation is unchanged.
 - design recalibration: cli 4,000, api 1,650 (Kent, 2026-11-30), re-measured at integration and each later slice
 

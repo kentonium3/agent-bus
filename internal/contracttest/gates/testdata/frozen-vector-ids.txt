@@ -262,6 +262,7 @@ work-stalled-resume
 work-successor-lead
 work-two-open
 # slice 5
+# D-C (agent-bus#26): snap-busy-rehearsal retired and replaced by snap-busy-lockout.
 cmp-busy
 cmp-digest-mismatch
 cmp-ok
@@ -300,7 +301,7 @@ rs-snapshot-hash
 rs-snapshot-missing
 rs-unsafe-mode
 rs-usage
-snap-busy-rehearsal
+snap-busy-lockout
 snap-extra-member
 snap-forbidden
 snap-ok

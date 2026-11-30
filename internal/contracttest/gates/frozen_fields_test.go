@@ -137,12 +137,20 @@ func checkFrozenFields(root string) []string {
 	return append(failures, checkFrozenSliceFive(root)...)
 }
 
+// D-C (agent-bus#26) retires exactly this placeholder in favor of the CI vector.
+const retiredSliceFiveID = "snap-busy-rehearsal"
+const sliceFiveReplacementID = "snap-busy-lockout"
+
 func checkFrozenSliceFive(root string) []string {
 	var failures []string
 	baseline := filepath.Join(root, "internal", "contracttest", "gates", "testdata", "pre-slice-5-integration")
 	before, _ := frozenDocuments(baseline, true, &failures)
 	after, _ := frozenDocuments(filepath.Join(root, sliceFive), false, &failures)
+	checkSliceFiveRetirement(before, after, &failures)
 	for id, old := range before {
+		if id == retiredSliceFiveID {
+			continue
+		}
 		label := "frozen vector " + id
 		if current := after[id]; current != nil {
 			compareFrozenSliceFiveVector(id, old, current, &failures)
@@ -152,6 +160,43 @@ func checkFrozenSliceFive(root string) []string {
 	}
 	slices.Sort(failures)
 	return failures
+}
+
+func checkSliceFiveRetirement(before, after map[string]map[string]any, failures *[]string) {
+	if before[retiredSliceFiveID] == nil {
+		*failures = append(*failures, "frozen vector "+retiredSliceFiveID+": retirement missing from baseline")
+	}
+	if after[retiredSliceFiveID] != nil {
+		*failures = append(*failures, "frozen vector "+retiredSliceFiveID+": retired id still present")
+	}
+	if after[sliceFiveReplacementID]["ci"] != true {
+		*failures = append(*failures, "frozen vector "+sliceFiveReplacementID+": CI replacement missing")
+	}
+}
+
+func TestFrozenSliceFiveRetirementRejectsOtherChanges(t *testing.T) {
+	retired := map[string]any{"ci": false}
+	replacement := map[string]any{"ci": true}
+	for _, control := range []struct {
+		name                           string
+		baseline, resurrected, current map[string]any
+		want                           string
+	}{
+		{"lost baseline", nil, nil, replacement, "frozen vector snap-busy-rehearsal: retirement missing from baseline"},
+		{"resurrected", retired, retired, replacement, "frozen vector snap-busy-rehearsal: retired id still present"},
+		{"lost replacement", retired, nil, nil, "frozen vector snap-busy-lockout: CI replacement missing"},
+		{"disabled replacement", retired, nil, retired, "frozen vector snap-busy-lockout: CI replacement missing"},
+	} {
+		t.Run(control.name, func(t *testing.T) {
+			before := map[string]map[string]any{retiredSliceFiveID: control.baseline}
+			after := map[string]map[string]any{retiredSliceFiveID: control.resurrected, sliceFiveReplacementID: control.current}
+			var failures []string
+			checkSliceFiveRetirement(before, after, &failures)
+			if !slices.Equal(failures, []string{control.want}) {
+				t.Fatalf("failures = %q, want %q", failures, control.want)
+			}
+		})
+	}
 }
 
 type frozenVectorStep struct {

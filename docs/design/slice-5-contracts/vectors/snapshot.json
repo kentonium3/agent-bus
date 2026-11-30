@@ -437,6 +437,181 @@
       ]
     },
     {
+      "id": "snap-busy-lockout",
+      "title": "Five failed presentations lock the peer out of snapshot even with the operator bearer.",
+      "cites": ["D16"],
+      "ci": true,
+      "steps": [
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "lead"}}},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "worker"}}},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "reviewer"}}},
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/controller/snapshot",
+            "auth": {"bearer": "unregistered.bearer1"},
+            "idempotency_key": null,
+            "body": {"schema_version": 1}
+          },
+          "request_schema": "urn:agent-bus:contract:op.controller.snapshot.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.controller.snapshot.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.snapshot",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {"text": "Ask the operator for a current credential.", "command": null},
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {"WWW-Authenticate": "*"}
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/controller/snapshot",
+            "auth": {"bearer": "unregistered.bearer1"},
+            "idempotency_key": null,
+            "body": {"schema_version": 1}
+          },
+          "request_schema": "urn:agent-bus:contract:op.controller.snapshot.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.controller.snapshot.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.snapshot",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {"text": "Ask the operator for a current credential.", "command": null},
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {"WWW-Authenticate": "*"}
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/controller/snapshot",
+            "auth": {"bearer": "unregistered.bearer1"},
+            "idempotency_key": null,
+            "body": {"schema_version": 1}
+          },
+          "request_schema": "urn:agent-bus:contract:op.controller.snapshot.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.controller.snapshot.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.snapshot",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {"text": "Ask the operator for a current credential.", "command": null},
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {"WWW-Authenticate": "*"}
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/controller/snapshot",
+            "auth": {"bearer": "unregistered.bearer1"},
+            "idempotency_key": null,
+            "body": {"schema_version": 1}
+          },
+          "request_schema": "urn:agent-bus:contract:op.controller.snapshot.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.controller.snapshot.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.snapshot",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {"text": "Ask the operator for a current credential.", "command": null},
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {"WWW-Authenticate": "*"}
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/controller/snapshot",
+            "auth": {"bearer": "unregistered.bearer1"},
+            "idempotency_key": null,
+            "body": {"schema_version": 1}
+          },
+          "request_schema": "urn:agent-bus:contract:op.controller.snapshot.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.controller.snapshot.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.snapshot",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {"text": "Ask the operator for a current credential.", "command": null},
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {"WWW-Authenticate": "*"}
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/controller/snapshot",
+            "auth": {"bearer": "operator.bearer"},
+            "idempotency_key": null,
+            "body": {"schema_version": 1}
+          },
+          "request_schema": "urn:agent-bus:contract:op.controller.snapshot.request:1",
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.controller.snapshot.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.snapshot",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {"text": "Retry after retry_after_seconds.", "command": null},
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {"Retry-After": "=retry_after_seconds"},
+            "bind": {"/retry_after_seconds": "lockout.seconds"}
+          }
+        }
+      ]
+    },
+    {
       "id": "snap-forbidden",
       "title": "A valid session bearer is refused with capability `operator`.",
       "cites": ["FR-008"],
