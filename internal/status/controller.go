@@ -14,6 +14,22 @@ import (
 
 const statusRead = "controller.status"
 
+var errStaleCounters = errors.New("status counter flush superseded the read snapshot")
+
+// CounterView restarts a view if its snapshot predates an already consumed flush.
+func CounterView(store *storage.Store) func(func(*storage.Tx) error) error {
+	return func(read func(*storage.Tx) error) error {
+		for range 3 {
+			if err := store.View(read); err != errStaleCounters {
+				return err
+			}
+		}
+		refusal := contract.Refuse(contract.CodeBusy)
+		refusal.RetryAfter = 1
+		return refusal
+	}
+}
+
 var familyReads = map[string]string{
 	"governance/approvals":               statusRead,
 	"governance/policies":                statusRead,
@@ -46,6 +62,7 @@ var familyReads = map[string]string{
 }
 
 // Status projects the supplied read transaction and the in-memory service state.
+// Use CounterView to retry if a counter flush overtakes the read snapshot.
 // Limit 0 means absent and defaults to 100. The caller must validate the request
 // against the controller.status schema before calling Status.
 func (s *Service) Status(tx *storage.Tx, now time.Time, q StatusQuery) (data StatusData, err error) {
@@ -120,6 +137,9 @@ func (s *Service) Status(tx *storage.Tx, now time.Time, q StatusQuery) (data Sta
 func (s *Service) statusAccounting(tx *storage.Tx) (map[string]StatusCounter, []StatusRetention, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if tx.Generation() < s.flushGeneration {
+		return nil, nil, errStaleCounters
+	}
 
 	counts := make(map[string]StatusCounter)
 	carryApplied := false
@@ -135,14 +155,22 @@ func (s *Service) statusAccounting(tx *storage.Tx) (map[string]StatusCounter, []
 		if err := json.Unmarshal(raw, &record); err != nil {
 			return err
 		}
-		counts[name] = record.Value
+		delta := s.pending[name]
+		// The row stamp distinguishes a committed batch awaiting removal
+		// from a staged or rolled-back batch.
+		if record.Generation == s.flushing.generation {
+			delta -= s.flushing.pending[name]
+		}
+		counts[name] = addCount(record.Value, delta)
 		return nil
 	})
 	if err != nil {
 		return nil, nil, err
 	}
 	for name, delta := range s.pending {
-		counts[name] = addCount(counts[name], delta)
+		if _, stored := counts[name]; !stored {
+			counts[name] = delta
+		}
 	}
 	if s.carry != nil && !carryApplied {
 		for name, delta := range s.carry.Counts {

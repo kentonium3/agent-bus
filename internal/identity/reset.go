@@ -23,10 +23,13 @@ func (s *Service) ResetAll(tx *storage.Tx) (ResetCounts, error) {
 	bucket := s.owned.In(tx)
 	revokedAt := contract.FormatTime(tx.Now())
 	var credentials []credential
-	if err := bucket.Scan("credentials", nil, func(_ []any, raw []byte) error {
+	if err := bucket.Scan("credentials", nil, func(key []any, raw []byte) error {
 		var entry credential
 		if err := json.Unmarshal(raw, &entry); err != nil {
 			return err
+		}
+		if key[0] != entry.ID {
+			return errors.New("restore credential key does not match record ID")
 		}
 		if entry.RevokedAt == nil {
 			entry.RevokedAt = &revokedAt
@@ -43,10 +46,13 @@ func (s *Service) ResetAll(tx *storage.Tx) (ResetCounts, error) {
 	}
 
 	var keys []registrationKey
-	if err := bucket.Scan("registration_keys", nil, func(_ []any, raw []byte) error {
+	if err := bucket.Scan("registration_keys", nil, func(storageKey []any, raw []byte) error {
 		var key registrationKey
 		if err := json.Unmarshal(raw, &key); err != nil {
 			return err
+		}
+		if storageKey[0] != key.ID {
+			return errors.New("restore registration key does not match record ID")
 		}
 		if key.Status != "revoked" {
 			key.Status = "revoked"

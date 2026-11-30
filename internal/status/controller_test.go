@@ -106,7 +106,7 @@ func controllerFixtureWithExtraMessages(t *testing.T, extraMessages int) (*stora
 func readControllerStatus(t *testing.T, store *storage.Store, service *Service, query StatusQuery) StatusData {
 	t.Helper()
 	var data StatusData
-	requireNoStatusError(t, store.View(func(tx *storage.Tx) error {
+	requireNoStatusError(t, CounterView(store)(func(tx *storage.Tx) error {
 		gen := tx.Generation()
 		var err error
 		data, err = service.Status(tx, testTime, query)
@@ -116,6 +116,81 @@ func readControllerStatus(t *testing.T, store *storage.Store, service *Service, 
 		return err
 	}))
 	return data
+}
+
+func TestStatusCountersAcrossFlush(t *testing.T) {
+	t.Run("R1-3 flush after read opens", func(t *testing.T) {
+		store, service := controllerFixture(t)
+		start := storeGeneration(t, store)
+		sessions := service.deps.Sessions
+		var reads []uint64
+		service.deps.Sessions = func(tx *storage.Tx) (SessionCounts, error) {
+			reads = append(reads, tx.Generation())
+			if len(reads) == 1 {
+				if err := store.Update(func(tx *storage.Tx) error { return writeWithCounters(service, tx) }); err != nil {
+					return SessionCounts{}, err
+				}
+			}
+			return sessions(tx)
+		}
+		data := readControllerStatus(t, store, service, StatusQuery{})
+		if !reflect.DeepEqual(reads, []uint64{start, start + 1}) || data.Counters["requests.ok"] != 9 {
+			t.Fatalf("read generations = %v, requests.ok = %d, want two snapshots and 9", reads, data.Counters["requests.ok"])
+		}
+	})
+	t.Run("R1-3 commit before batch removal", func(t *testing.T) {
+		store, service := controllerFixture(t)
+		committed, release := make(chan struct{}), make(chan struct{})
+		done := make(chan error, 1)
+		go func() {
+			done <- store.Update(func(tx *storage.Tx) error {
+				tx.OnCommitted(func() {
+					close(committed)
+					<-release
+				})
+				return writeWithCounters(service, tx)
+			})
+		}()
+		defer func() {
+			close(release)
+			requireNoStatusError(t, <-done)
+		}()
+		select {
+		case <-committed:
+		case err := <-done:
+			done <- err
+			t.Fatalf("write exited before commit hook: %v", err)
+		}
+		service.Count("requests.ok", 1)
+		data := readControllerStatus(t, store, service, StatusQuery{})
+		if got := data.Counters["requests.ok"]; got != 10 {
+			t.Fatalf("requests.ok = %d, want 10", got)
+		}
+	})
+}
+
+func TestCounterViewRefusesAfterThreeOvertakes(t *testing.T) {
+	store, service := controllerFixture(t)
+	attempts := 0
+	err := CounterView(store)(func(tx *storage.Tx) error {
+		attempts++
+		if attempts > 3 {
+			t.Fatal("status read retried after three overtakes")
+		}
+		service.Count("requests.ok", 1)
+		requireNoStatusError(t, store.Update(func(write *storage.Tx) error {
+			if err := service.FlushCounters(write); err != nil {
+				return err
+			}
+			return seedWake(service, write, testSession, wakeReadiness, observationFixtureID(attempts), testTime)
+		}))
+		_, err := service.Status(tx, testTime, StatusQuery{})
+		return err
+	})
+	var refusal *contract.Refusal
+	if attempts != 3 || !errors.As(err, &refusal) || refusal.Code != contract.CodeBusy || refusal.RetryAfter != 1 {
+		t.Fatalf("attempts = %d, error = %v, want busy with one-second retry after three attempts", attempts, err)
+	}
 }
 
 func assertStatusPrivate(t *testing.T, raw []byte, root string) {

@@ -25,6 +25,11 @@ type counterRecord struct {
 	Value uint64 `json:"value"`
 }
 
+type counterFlush struct {
+	generation uint64
+	pending    map[string]uint64
+}
+
 type carryFile struct {
 	Version int               `json:"schema_version"`
 	Batch   string            `json:"batch"`
@@ -173,9 +178,15 @@ func (s *Service) flushCounters(tx *storage.Tx) error {
 			return err
 		}
 	}
+	generation := tx.Generation()
+	s.mu.Lock()
+	s.flushing = counterFlush{generation, pending}
+	s.mu.Unlock()
 	tx.OnCommitted(func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
+		s.flushGeneration = generation
+		s.flushing = counterFlush{}
 		for name, delta := range pending {
 			s.pending[name] -= delta
 			if s.pending[name] == 0 {

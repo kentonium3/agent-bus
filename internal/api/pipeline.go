@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
@@ -11,31 +12,51 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/status"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
 type reply struct {
 	status    int
+	result    contract.Result
 	body      []byte
 	pollUntil time.Time
 }
 
 func (h *handler) snapshot(ctx context.Context, operation op.Op, input requestInput, scanning bool) (reply, error) {
 	var out reply
-	var tx, expiredTx *storage.Tx
-	run := h.store.Update
-	if operation.Bearers == 0 {
-		run = h.store.View
+	var outside *op.Call
+	get := operation.Method == http.MethodGet
+	finish := func(result contract.Result, status int) {
+		if get && operation.Name != statusOperation && operation.Outside == nil {
+			var scope contract.Scope
+			if result.Scope != nil {
+				scope = *result.Scope
+			}
+			scope.Origin = cmp.Or(scope.Origin, h.origin)
+			result.Scope = &scope
+		} else {
+			result.Scope = nil
+		}
+		out.status, out.result, out.body = status, result, contract.Envelope(operation.Name, result)
 	}
-	err := run(func(current *storage.Tx) error {
-		current.SetNow(h.clock.Now())
-		tx = current
+	writable := operation.Bearers != 0 && operation.Outside == nil && operation.Name != statusOperation
+	run := h.store.Update
+	if !writable {
+		run = status.CounterView(h.store)
+	}
+	err := run(func(tx *storage.Tx) error {
+		if writable {
+			if err := h.app.beforeWrite(tx); err != nil {
+				return err
+			}
+		}
+		tx.SetNow(h.clock.Now())
 		if err := ctx.Err(); err != nil {
 			return err
 		}
 		started := time.Now()
 		call := &op.Call{Tx: tx, Now: tx.Now(), Body: input.body}
-		get := operation.Method == http.MethodGet
 		if operation.Bearers != 0 {
 			if err := h.authorize(operation, call, input.authorization, get && !scanning); err != nil {
 				return err
@@ -53,7 +74,10 @@ func (h *handler) snapshot(ctx context.Context, operation op.Op, input requestIn
 		} else if _, refusal := contract.Decode(input.body, operation.Shape); refusal != nil {
 			return refusal
 		}
-
+		if operation.Outside != nil {
+			outside = call
+			return nil
+		}
 		var wait time.Duration
 		if operation.Wait != nil {
 			wait = operation.Wait(call)
@@ -61,7 +85,9 @@ func (h *handler) snapshot(ctx context.Context, operation op.Op, input requestIn
 		result, status, err := h.invoke(operation, call, input.retryKeys)
 		if fallback, ok := err.(storage.RollbackThen); ok {
 			return storage.RollbackThen(func(fresh *storage.Tx) error {
-				expiredTx = fresh
+				if err := h.app.beforeWrite(fresh); err != nil {
+					return err
+				}
 				return fallback(fresh)
 			})
 		}
@@ -81,30 +107,24 @@ func (h *handler) snapshot(ctx context.Context, operation op.Op, input requestIn
 				}
 			}
 		}
-		if get {
-			var scope contract.Scope
-			if result.Scope != nil {
-				scope = *result.Scope
-			}
-			if scope.Origin == "" {
-				scope.Origin = h.origin
-			}
-			result.Scope = &scope
-		} else {
-			result.Scope = nil
-		}
-		out.status = status
-		out.body = contract.Envelope(operation.Name, result)
+		finish(result, status)
 		return nil
 	})
-	if expiredTx != nil {
-		tx = expiredTx
-	}
-	if tx != nil && tx.Wrote() && h.app.Notifier != nil {
-		h.app.Notifier.Broadcast()
+	if outside != nil && err == nil {
+		if err := ctx.Err(); err != nil {
+			return reply{}, err
+		}
+		outside.Tx, outside.Now = nil, h.clock.Now()
+		result, status, err := h.invoke(operation, outside, input.retryKeys)
+		if err != nil {
+			return reply{}, err
+		}
+		finish(result, status)
 	}
 	return out, err
 }
+
+var noRetry = op.Policy{Header: op.HeaderForbidden, Key: op.KeyNone, Renew: op.RenewNever}
 
 var bearerSyntax = regexp.MustCompile(`^[A-Za-z0-9._~+/-]+=*$`)
 
@@ -124,7 +144,7 @@ func (h *handler) authorize(operation op.Op, call *op.Call, headers []string, re
 	if operation.Bearers == op.Registration && p.Kind != op.Registration {
 		return contract.Refuse(contract.CodeUnauthenticated)
 	}
-	if p.Kind == op.Session {
+	if p.Kind == op.Session && operation.Bearers&op.Session != 0 {
 		state, _, err := h.app.SessionGate.State(call.Tx, p.SessionID)
 		if err != nil {
 			return err
@@ -205,11 +225,18 @@ func checkGrant(operation op.Op, p op.Principal) error {
 }
 
 func (h *handler) invoke(operation op.Op, call *op.Call, headers []string) (contract.Result, int, error) {
-	policy := op.Policy{Header: op.HeaderForbidden, Key: op.KeyNone}
+	policy := noRetry
 	if operation.Policy != nil {
 		policy = operation.Policy(call.Body, call.Principal)
 	}
 	var result contract.Result
+	handle := operation.Handle
+	if operation.Outside != nil {
+		if policy != noRetry {
+			return result, 0, errors.New("outside operation requires an unkeyed policy")
+		}
+		handle = operation.Outside
+	}
 	var retry retryIntent
 	if operation.Method == http.MethodPost {
 		key, err := checkRetryHeader(policy.Header, headers)
@@ -230,7 +257,7 @@ func (h *handler) invoke(operation op.Op, call *op.Call, headers []string) (cont
 	if err := checkGrant(operation, call.Principal); err != nil {
 		return result, 0, err
 	}
-	result, err := operation.Handle(call)
+	result, err := handle(call)
 	if err != nil {
 		return result, 0, err
 	}
