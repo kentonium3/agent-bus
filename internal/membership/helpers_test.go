@@ -158,7 +158,7 @@ func (f *fakeNotifications) LastNotified(tx *storage.Tx, sessionID string) (*tim
 
 type fakeWorkspaces map[[3]string]string
 
-func (f fakeWorkspaces) MappedWorkspace(_ *storage.Tx, base, project, reference string) (string, bool, error) {
+func (f fakeWorkspaces) ResolveWorkspace(_ *storage.Tx, _ string, base, project, reference string) (string, bool, error) {
 	id, ok := f[[3]string{base, project, reference}]
 	return id, ok, nil
 }

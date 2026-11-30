@@ -134,7 +134,7 @@ func newExportShape() *contract.Shape {
 
 func approvalShape() *contract.Shape {
 	shape := record(required("kind", enumeration("intent", "workspace_mapping")), required("bound_to", intentID),
-		required("approved_by", bearerID), required("approved_at", timestamp), required("state", enumeration("approved", "consumed")),
+		required("approved_by", pattern(`^(c-[0-9a-z]{26}|first_use)$`)), required("approved_at", timestamp), required("state", enumeration("approved", "consumed")),
 		contract.Member{Name: "base", Shape: bearerID}, contract.Member{Name: "project", Shape: slug},
 		contract.Member{Name: "workspace_ref", Shape: workspaceRef})
 	shape.Check = func(obj *contract.Object) *contract.Refusal {

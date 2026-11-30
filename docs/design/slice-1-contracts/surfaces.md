@@ -311,7 +311,9 @@ absolute server times.
 | `intent_deadline` | a non-terminal join intent's deadline passes | the intent becomes `expired` |
 | Authentication lockout | 5 authentication failures in 15 minutes per server-observed subject hash | lock that peer for 15 minutes; successful authentication resets its failure counter |
 
-A presentation that matches a revoked credential's hash does not count toward the peer's failures; it is refused with the same unauthenticated response. An expired or unknown credential counts.
+A presentation that matches a revoked credential's or registration key's hash
+does not count toward the peer's failures and is refused with the same
+unauthenticated response. An expired or unknown credential counts.
 
 - **Application.** The server applies each rule within 1 s after its deadline.
   Rules due at the same instant apply in the order `session_lease`,
@@ -636,11 +638,21 @@ rechecks the effective digest. On mismatch the intent keeps its approvals
 and returns to `awaiting_acknowledgement` with the current policy.
 
 **Workspace choices.** A scoped join may include an opaque `workspace_ref`.
-A matching approved mapping lets it proceed. An omitted or unmatched
-reference enters `choosing_workspace` and cannot mint a session, including
-for an intent carried over from a format-1 store. The choices are map this
-clone (operator approval), use the approved clone (agent), and cancel.
-Choice commands fit the 400-character bound.
+A matching approved mapping lets the join proceed. When the authenticated
+base has no approved mapping for the project, the first supplied reference
+records an approved mapping with `approved_by: "first_use"` in the join
+transaction and the join proceeds. This rule also applies when a waiting
+intent supplies a reference. Anyone holding a base bearer can bind that
+base's first workspace in the project without operator review. The machine
+label is never the binding.
+
+If an approved mapping already exists for the base and project, an
+unmatched reference enters `choosing_workspace`. An omitted reference
+always enters `choosing_workspace`, including for an unmapped intent
+carried over from a format-1 store. Such an intent cannot mint a session.
+The choices are map this clone (operator approval), use the approved clone
+(agent), and cancel. Choice commands fit the 400-character bound. Workspace
+mappings are cleared on restore, so the first join after a restore is first use again.
 
 **`session.offer`** (keyed, operator or live lead of the target project).
 The caller selects a waiting intent using the opaque `selection` from the

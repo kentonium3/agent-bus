@@ -388,7 +388,7 @@ func (s *Service) prepareScopedIntent(tx *storage.Tx, r *intentRecord, role core
 	if reference != "" {
 		r.Workspace = &intentWorkspaceRecord{Reference: reference}
 		if s.deps.Workspaces != nil {
-			mapping, ok, err := s.deps.Workspaces.MappedWorkspace(tx, r.Principal.Base, r.Scope.Project, reference)
+			mapping, ok, err := s.deps.Workspaces.ResolveWorkspace(tx, r.ID, r.Principal.Base, r.Scope.Project, reference)
 			if err != nil {
 				return err
 			}

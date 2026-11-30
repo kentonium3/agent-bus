@@ -22,9 +22,9 @@ const exampleProject = "example-project"
 
 func exampleID(prefix byte, n int) string { return fmt.Sprintf("%c-example%019d", prefix, n) }
 
-func sessionStore(t *testing.T) (*Service, *storage.Store) {
+func sessionStore(t *testing.T, extraFamilies ...storage.Family) (*Service, *storage.Store) {
 	t.Helper()
-	store := tempStore(t, Families(), nil)
+	store := tempStore(t, append(Families(), extraFamilies...), nil)
 	s := New(store.Owner("membership"), nil, Deps{
 		Policies: &fakePolicies{
 			CurrentFunc: func(*storage.Tx, string) (core.PolicyView, bool, error) { return core.PolicyView{}, false, nil },

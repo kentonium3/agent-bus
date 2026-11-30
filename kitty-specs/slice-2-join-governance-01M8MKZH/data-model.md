@@ -14,6 +14,7 @@ closed store schemas.
 | `governance/workspace_mappings` | governance | new or folded into approvals (WP01 decides, no new family unless needed) | (authenticated base, project, workspace reference); never the self-declared machine label | `approved_by`, `approved_at` (R1-10, D15) |
 | `governance/policies` | governance | revisions after 1; v2 representation | (project, revision) | embedded export is the v1 export (pre-slice-2 rows, kept byte for byte) or the v2 export (with `exceptions`, program directives); `digest` over the canonical form, unchanged for an unchanged v1 policy; exceptions and digest verified after strict reopen (R1-6) |
 | `governance/programs` | governance | new | program id | `projects`, `directives`, `digest`, `revision` |
+| `governance/exceptions` | governance | new | (scope, name) | `scope` (project, role or base), `rule`, `valid_until` |
 | `identity/lockouts` | identity | new | server-observed peer key (same across fresh connections) | `failures`, `window_start`, `until` (R1-7) |
 | `identity/credentials` | identity | changed | credential id | `renewed_at`; hash replaced on renewal after a uniqueness check (R1-8) |
 

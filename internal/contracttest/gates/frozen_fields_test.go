@@ -39,6 +39,7 @@ var frozenWorkspaceIDs = strings.Fields(`
 	attach-restart-expired attach-wake-hint attach-wrong-nonce
 	cli-join-launch-id-unsupported cli-join-lost-first-reply cli-join-menu-verbatim
 	cli-lost-begin cli-replay-not-ok dep-revoke hc-bearer-kind hc-bearer-kind-left
+	join-approval-gate join-approval-kept-on-slot-failure join-stale-choice
 	lx-rejoin msg-delivery-nonparty-evidence msg-delivery-other-project
 	msg-recipient-project-scope msg-send-membership-switch rec-ack-nonce-lost
 	rec-attach-rotation-lost rec-register-lost rec-rejoin-rotation-lost
@@ -46,6 +47,13 @@ var frozenWorkspaceIDs = strings.Fields(`
 	work-force-cancel work-lead-rejoin-alert work-reconcile
 	work-reconcile-destination work-remove-holder work-stalled-finish
 	work-stalled-resume work-successor-lead
+`)
+
+// D21 also adds references to these frozen requests. Expectations stay frozen.
+var frozenFirstUseWorkspaceIDs = strings.Fields(`
+	join-conversation-per-agent join-live-conflict join-one-live-session
+	join-pending-hash-conflict join-replay join-slot-full join-stale-awaiting-ack
+	join-superseded prj-approve-wrong-state
 `)
 
 var retiredFrozenIDs = []string{"gov-publish-key-reuse", "gov-publish-second", "st-newer-format"}
@@ -147,8 +155,9 @@ func compareFrozenPackages(before, after string, afterIsSnapshot bool) []string 
 		case current == nil:
 			failures = append(failures, label+": missing")
 		default:
+			workspace := slices.Contains(frozenWorkspaceIDs, id) || slices.Contains(frozenFirstUseWorkspaceIDs, id)
 			compareFrozenDocument(label, old, current, slices.Contains(frozenReadinessIDs, id),
-				slices.Contains(frozenWarningIDs, id), slices.Contains(frozenWorkspaceIDs, id), &failures)
+				slices.Contains(frozenWarningIDs, id), workspace, &failures)
 		}
 	}
 	for name, old := range oldFixtures {
@@ -184,7 +193,7 @@ func compareFrozenDocument(label string, old, current map[string]any, readiness,
 			removeWorkspaceReference(step, updated)
 		}
 		if label == migrateCurrentLabel && index == 1 {
-			// D19a permits only the transition from 1 to 2 at these two paths.
+			// D19 permits only the transition from 1 to 2 at these two paths.
 			body := frozenObject(frozenObject(step["expect"])["body"])
 			data := frozenObject(body["data"])
 			for _, field := range []string{"from_version", "to_version"} {

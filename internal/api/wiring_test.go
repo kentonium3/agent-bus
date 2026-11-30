@@ -113,12 +113,12 @@ func (f wiringFixture) publish(previous int) string {
 	return digest
 }
 
-func (f wiringFixture) join(bearer string) core.IntentView {
+func (f wiringFixture) join(bearer, workspace string) core.IntentView {
 	f.t.Helper()
 	var joined struct{ Intent core.IntentView }
 	f.ok(f.post("session/join", wiringBase, bearer, map[string]any{
 		"conversation_ref": bearer, "project": wiringProject, "role": "worker",
-		"workspace_ref": "example-workspace", "bearer_sha256": wiringHash(bearer),
+		"workspace_ref": workspace, "bearer_sha256": wiringHash(bearer),
 	}), 200, &joined)
 	return joined.Intent
 }
@@ -144,8 +144,11 @@ func (f wiringFixture) approveWorkspace(intent core.IntentView) {
 
 func TestWireUnmappedWorkspaceCannotMint(t *testing.T) {
 	f := newWiringFixture(t)
+	if first := f.join("example-wiring-first", "example-first-workspace"); first.State != "awaiting_acknowledgement" {
+		t.Fatalf("first workspace state = %q", first.State)
+	}
 	const bearer = "example-wiring-session"
-	intent := f.join(bearer)
+	intent := f.join(bearer, "example-workspace")
 	if intent.State != "choosing_workspace" {
 		t.Fatalf("unmapped intent state = %q", intent.State)
 	}
@@ -158,7 +161,7 @@ func TestWireUnmappedWorkspaceCannotMint(t *testing.T) {
 	}
 	f.approveWorkspace(intent)
 	f.mint(intent, bearer)
-	if next := f.join("example-wiring-next-session"); next.State != "awaiting_acknowledgement" {
+	if next := f.join("example-wiring-next-session", "example-workspace"); next.State != "awaiting_acknowledgement" {
 		t.Fatalf("approved workspace was not reused: %+v", next)
 	}
 }
@@ -167,8 +170,7 @@ func TestWireUnmappedWorkspaceCannotMint(t *testing.T) {
 func TestWireRepublicationIsAtomicWithoutE2E(t *testing.T) {
 	f := newWiringFixture(t)
 	const bearer = "example-wiring-session"
-	intent := f.join(bearer)
-	f.approveWorkspace(intent)
+	intent := f.join(bearer, "example-workspace")
 	session := f.mint(intent, bearer)
 	body, _ := f.publication(1)
 	body["schema_version"] = 1

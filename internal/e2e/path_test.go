@@ -408,7 +408,7 @@ func TestFirstIntegratedPath(t *testing.T) {
 	join := func(a actor, role, ref string) {
 		t.Helper()
 		var joined struct{ Intent struct{ ID, State string } }
-		decodeData(t, runOK(t, a, "join "+role, "session", "join", "--project", project, "--role", role, "--conversation", ref), &joined)
+		decodeData(t, runOK(t, a, "join "+role, "session", "join", "--project", project, "--role", role, "--conversation", ref, "--workspace", "example-workspace-"+role), &joined)
 		state := "awaiting_acknowledgement"
 		if role == "lead" {
 			state = "awaiting_approval"

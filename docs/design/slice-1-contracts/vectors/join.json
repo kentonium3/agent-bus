@@ -202,7 +202,8 @@
               "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000055",
               "project": "example-project",
               "role": "lead",
-              "from_intent": "j-example0000000000000000022"
+              "from_intent": "j-example0000000000000000022",
+              "workspace_ref": "example-workspace-worker"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
@@ -511,7 +512,8 @@
               "conversation_ref": "example-conv-worker",
               "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000015",
               "project": "example-project",
-              "role": "worker"
+              "role": "worker",
+              "workspace_ref": "example-workspace-worker"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
@@ -612,7 +614,8 @@
               "conversation_ref": "example-conv-worker",
               "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000015",
               "project": "example-project",
-              "role": "worker"
+              "role": "worker",
+              "workspace_ref": "example-workspace-worker"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
@@ -762,7 +765,8 @@
               "conversation_ref": "example-conv-lead",
               "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000011",
               "project": "example-project",
-              "role": "lead"
+              "role": "lead",
+              "workspace_ref": "example-workspace-lead"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
@@ -1211,7 +1215,8 @@
               "conversation_ref": "example-conv-reviewer",
               "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000018",
               "project": "example-project",
-              "role": "reviewer"
+              "role": "reviewer",
+              "workspace_ref": "example-workspace-reviewer"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
@@ -1366,7 +1371,8 @@
               "conversation_ref": "example-conv-worker3",
               "bearer_sha256": "000000000000000000000000000000000000000000000000000000000000002e",
               "project": "example-project",
-              "role": "reviewer"
+              "role": "reviewer",
+              "workspace_ref": "example-workspace-worker3"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
@@ -1630,7 +1636,8 @@
               "conversation_ref": "example-conv-worker",
               "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000015",
               "project": "example-project",
-              "role": "worker"
+              "role": "worker",
+              "workspace_ref": "example-workspace-worker"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
@@ -1864,7 +1871,8 @@
               "conversation_ref": "example-conv-worker",
               "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000015",
               "project": "example-project",
-              "role": "worker"
+              "role": "worker",
+              "workspace_ref": "example-workspace-worker"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
@@ -1965,7 +1973,8 @@
               "conversation_ref": "example-conv-worker",
               "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000015",
               "project": "example-project",
-              "role": "reviewer"
+              "role": "reviewer",
+              "workspace_ref": "example-workspace-worker"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
@@ -2248,7 +2257,8 @@
               "conversation_ref": "example-conv-worker",
               "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000015",
               "project": "example-project",
-              "role": "worker"
+              "role": "worker",
+              "workspace_ref": "example-workspace-worker"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
@@ -2668,7 +2678,8 @@
               "conversation_ref": "example-conv-worker",
               "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000015",
               "project": "example-project",
-              "role": "worker"
+              "role": "worker",
+              "workspace_ref": "example-workspace-worker"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
@@ -2847,7 +2858,8 @@
               "conversation_ref": "example-conv-worker",
               "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000015",
               "project": "example-project",
-              "role": "worker"
+              "role": "worker",
+              "workspace_ref": "example-workspace-worker"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
@@ -2956,7 +2968,8 @@
               "conversation_ref": "example-conv-worker",
               "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000015",
               "project": "example-project",
-              "role": "worker"
+              "role": "worker",
+              "workspace_ref": "example-workspace-worker"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
@@ -3114,7 +3127,8 @@
               "conversation_ref": "example-conv-worker",
               "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000015",
               "project": "example-project",
-              "role": "worker"
+              "role": "worker",
+              "workspace_ref": "example-workspace-worker"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
@@ -3308,7 +3322,8 @@
               "conversation_ref": "example-conv-worker",
               "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000015",
               "project": "example-project",
-              "role": "lead"
+              "role": "lead",
+              "workspace_ref": "example-workspace-worker"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
@@ -3443,7 +3458,8 @@
               "conversation_ref": "example-conv-lead",
               "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000011",
               "project": "example-project",
-              "role": "lead"
+              "role": "lead",
+              "workspace_ref": "example-workspace-lead"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
@@ -3662,7 +3678,8 @@
               "conversation_ref": "example-conv-worker",
               "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000015",
               "project": "example-project",
-              "role": "lead"
+              "role": "lead",
+              "workspace_ref": "example-workspace-worker"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
@@ -3951,7 +3968,8 @@
               "conversation_ref": "example-conv-shared",
               "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000015",
               "project": "example-project",
-              "role": "worker"
+              "role": "worker",
+              "workspace_ref": "example-workspace-worker"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
@@ -4136,7 +4154,8 @@
               "conversation_ref": "example-conv-shared",
               "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000018",
               "project": "example-project",
-              "role": "reviewer"
+              "role": "reviewer",
+              "workspace_ref": "example-workspace-reviewer"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.join.request:1",

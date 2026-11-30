@@ -50,7 +50,7 @@ type Notifications interface {
 }
 
 type Workspaces interface {
-	MappedWorkspace(tx *storage.Tx, base, project, reference string) (mappingID string, ok bool, err error)
+	ResolveWorkspace(tx *storage.Tx, intent, base, project, reference string) (mappingID string, ok bool, err error)
 }
 
 type Programs interface {

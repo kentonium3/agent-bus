@@ -1,6 +1,7 @@
 package governance
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -54,22 +55,19 @@ func TestWorkspaceMappingBindsAuthenticatedBase(t *testing.T) {
 	}
 	approve(id, contract.CodeStateConflict, false)
 
-	if mapping, exists, err := service.MappedWorkspace(nil, base, project, ""); err != nil || exists || mapping != "" {
+	if mapping, exists, err := service.ResolveWorkspace(nil, id, base, project, ""); err != nil || exists || mapping != "" {
 		t.Fatalf("omitted-reference lookup = %q, %v, %v", mapping, exists, err)
 	}
-	err := store.View(func(tx *storage.Tx) error {
+	err := store.Update(func(tx *storage.Tx) error {
 		for _, tc := range []struct {
-			base, project, reference string
-			want                     bool
+			reference string
+			want      bool
 		}{
-			{base, project, ref, true},
-			{base, project, ref, true},
-			{base, project, "example-other", false},
-			{peer, project, ref, false},
-			{base, project, "", false},
-			{base, "example-other", ref, false},
+			{ref, true},
+			{"example-other", false},
+			{"", false},
 		} {
-			got, exists, err := service.MappedWorkspace(tx, tc.base, tc.project, tc.reference)
+			got, exists, err := service.ResolveWorkspace(tx, other, base, project, tc.reference)
 			if err != nil || exists != tc.want || exists && got != mapping {
 				t.Fatalf("mapping for %+v: id=%q, exists=%v, err=%v", tc, got, exists, err)
 			}
@@ -81,5 +79,39 @@ func TestWorkspaceMappingBindsAuthenticatedBase(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+
+	for _, scope := range []struct{ base, project string }{
+		{peer, project},
+		{base, "other-project"},
+	} {
+		err := store.Update(func(tx *storage.Tx) error {
+			tx.SetNow(sampleTime)
+			tx.Change(storage.Change{By: "command", Name: "session.join"})
+			got, exists, err := service.ResolveWorkspace(tx, other, scope.base, scope.project, ref)
+			if err != nil || !exists || got == "" || got == mapping {
+				t.Fatalf("first use for %+v: id=%q, exists=%v, err=%v", scope, got, exists, err)
+			}
+			raw, found, err := service.owned.In(tx).Get("approvals", []any{got})
+			if err != nil {
+				return err
+			}
+			if !found {
+				t.Fatalf("first-use approval %q missing", got)
+			}
+			var record approvalRecord
+			if err := json.Unmarshal(raw, &record); err != nil {
+				return err
+			}
+			if record.Kind != "workspace_mapping" || record.ApprovedBy != "first_use" ||
+				record.State != "approved" || record.BoundTo != other || record.Base != scope.base ||
+				record.Project != scope.project || record.Reference != ref || record.ApprovedAt != contract.FormatTime(sampleTime) {
+				t.Fatalf("first-use approval = %+v", record)
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
 }
