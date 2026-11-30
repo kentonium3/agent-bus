@@ -1,0 +1,2723 @@
+{
+  "schema_version": 1, "suite": "retention", "title": "Retention and retry receipt safety", "surface": "store",
+  "setup": "team",
+  "vectors": [
+    {
+      "id": "ret-superseded-observation",
+      "title": "Delete the past-age observation and its exact receipt together and retain the younger pair.",
+      "cites": ["FR-012", "FR-013"],
+      "steps": [
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "worker"}}},
+        {"harness": {"action": "wait", "args": {"seconds": 0.05}}},
+        {"harness": {"action": "set_time", "args": {"into": "t.pair", "offset_seconds": 0}}},
+        {
+          "http": {
+            "actor": "worker", "method": "POST", "path": "/v1/observation/report",
+            "auth": {"bearer": "worker.session_bearer"},
+            "idempotency_key": null,
+            "body": {
+              "schema_version": 1, "observation_id": "o-example0000000000000000112", "subject": "wake_readiness",
+              "value": "ready", "observed_at": "2000-01-01T00:00:00.000Z", "interval_seconds": 2
+            }
+          },
+          "expect": {
+            "status": 200, "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1, "operation": "observation.report", "status": "ok", "code": "ok",
+              "message": "The operation completed.",
+              "data": {"observation": {"id": "o-example0000000000000000112", "applied": true}, "readiness": {}},
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": ["/data/readiness"],
+            "vars": {"/data/observation/id": "o.pair.old"}
+          },
+          "request_schema": "urn:agent-bus:contract:op.observation.report.request:1",
+          "subst": {"/http/body/observation_id": "o.pair.old", "/http/body/observed_at": "t.pair"}
+        },
+        {
+          "http": {
+            "actor": "worker", "method": "POST", "path": "/v1/observation/report",
+            "auth": {"bearer": "worker.session_bearer"},
+            "idempotency_key": null,
+            "body": {
+              "schema_version": 1, "observation_id": "o-example0000000000000000112", "subject": "wake_notification",
+              "value": "notified", "observed_at": "2000-01-01T00:00:00.000Z", "interval_seconds": 2
+            }
+          },
+          "expect": {
+            "status": 200, "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1, "operation": "observation.report", "status": "ok", "code": "ok",
+              "message": "The operation completed.",
+              "data": {"observation": {"id": "o-example0000000000000000112", "applied": true}, "readiness": {}},
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": ["/data/readiness"],
+            "vars": {"/data/observation/id": "o.pair.young"}
+          },
+          "request_schema": "urn:agent-bus:contract:op.observation.report.request:1",
+          "subst": {"/http/body/observation_id": "o.pair.young", "/http/body/observed_at": "t.pair"}
+        },
+        {
+          "http": {
+            "actor": "worker", "method": "POST", "path": "/v1/session/leave",
+            "auth": {"bearer": "worker.session_bearer"},
+            "idempotency_key": "example-ret-worker-leave",
+            "body": {"schema_version": 1}
+          },
+          "expect": {
+            "status": 200, "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1, "operation": "session.leave", "status": "ok", "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "session": {"id": "s-example0000000000000000023", "state": "left", "lease_deadline": "2000-01-01T00:00:00.000Z"}
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/session/agent", "/data/session/conversation_ref", "/data/session/project", "/data/session/role",
+              "/data/session/presence", "/data/session/retire_deadline", "/data/session/incarnation", "/data/session/seat",
+              "/data/session/last_notified_at", "/data/effects", "/data/session/lease_deadline"
+            ],
+            "vars": {"/data/session/id": "worker.session"}
+          }
+        },
+        {"harness": {"action": "server_stop", "args": {}}},
+        {
+          "store": {
+            "bucket": "status", "family": "observations",
+            "where": {"/source": "s-example0000000000000000023", "/subject": "wake_readiness"},
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.status.observations:1",
+                "body": {
+                  "schema_version": 1, "id": "example-observation", "revision": 1, "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z", "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {"by": "command", "name": "observation.report", "actor": "s-example0000000000000000023"},
+                  "source": "s-example0000000000000000023", "subject": "wake_readiness",
+                  "observation_id": "o-example0000000000000000112", "observed_at": "2000-01-01T00:00:00.000Z",
+                  "received_at": "2000-01-01T00:00:00.000Z", "interval_seconds": 2, "value": "ready",
+                  "content_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+                },
+                "ignore": [
+                  "/id", "/generation", "/revision", "/created_at", "/updated_at", "/observed_at", "/received_at",
+                  "/content_sha256"
+                ],
+                "vars": {"/source": "worker.session", "/observation_id": "o.pair.old", "/last_change/actor": "worker.session"},
+                "bind": {"": "pair.old.observation"}
+              }
+            ]
+          },
+          "subst": {"/store/where/~1source": "worker.session"}
+        },
+        {
+          "store": {
+            "bucket": "storage", "family": "retry_keys",
+            "where": {"/operation": "observation.report", "/result/data/observation/id": "o-example0000000000000000112"},
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.storage.retry_keys:1",
+                "body": {
+                  "schema_version": 1, "id": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "revision": 1, "generation": 1, "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {"by": "command", "name": "observation.report", "actor": "s-example0000000000000000023"},
+                  "operation": "observation.report",
+                  "intent_sha256": "0000000000000000000000000000000000000000000000000000000000000000", "owner": "status",
+                  "state": "committed",
+                  "result": {
+                    "status": "ok", "code": "ok", "http_status": 200,
+                    "data": {"observation": {"id": "o-example0000000000000000112", "applied": true}, "readiness": {}}
+                  },
+                  "committed_at": "2000-01-01T00:00:00.000Z", "replays": 0
+                },
+                "ignore": ["/generation", "/revision", "/created_at", "/updated_at", "/committed_at", "/result/data/readiness"],
+                "vars": {"/last_change/actor": "worker.session", "/result/data/observation/id": "o.pair.old"},
+                "bind": {"": "pair.old.receipt", "/id": "pair.old.receipt_id", "/intent_sha256": "pair.old.digest"}
+              }
+            ]
+          },
+          "subst": {"/store/where/~1result~1data~1observation~1id": "o.pair.old"}
+        },
+        {
+          "store": {
+            "bucket": "status", "family": "observations",
+            "where": {"/source": "s-example0000000000000000023", "/subject": "wake_notification"},
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.status.observations:1",
+                "body": {
+                  "schema_version": 1, "id": "example-observation", "revision": 1, "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z", "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {"by": "command", "name": "observation.report", "actor": "s-example0000000000000000023"},
+                  "source": "s-example0000000000000000023", "subject": "wake_notification",
+                  "observation_id": "o-example0000000000000000112", "observed_at": "2000-01-01T00:00:00.000Z",
+                  "received_at": "2000-01-01T00:00:00.000Z", "interval_seconds": 2, "value": "notified",
+                  "content_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+                },
+                "ignore": [
+                  "/id", "/generation", "/revision", "/created_at", "/updated_at", "/observed_at", "/received_at",
+                  "/content_sha256"
+                ],
+                "vars": {"/source": "worker.session", "/observation_id": "o.pair.young", "/last_change/actor": "worker.session"},
+                "bind": {"": "pair.young.observation"}
+              }
+            ]
+          },
+          "subst": {"/store/where/~1source": "worker.session"}
+        },
+        {
+          "store": {
+            "bucket": "storage", "family": "retry_keys",
+            "where": {"/operation": "observation.report", "/result/data/observation/id": "o-example0000000000000000112"},
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.storage.retry_keys:1",
+                "body": {
+                  "schema_version": 1, "id": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "revision": 1, "generation": 1, "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {"by": "command", "name": "observation.report", "actor": "s-example0000000000000000023"},
+                  "operation": "observation.report",
+                  "intent_sha256": "0000000000000000000000000000000000000000000000000000000000000000", "owner": "status",
+                  "state": "committed",
+                  "result": {
+                    "status": "ok", "code": "ok", "http_status": 200,
+                    "data": {"observation": {"id": "o-example0000000000000000112", "applied": true}, "readiness": {}}
+                  },
+                  "committed_at": "2000-01-01T00:00:00.000Z", "replays": 0
+                },
+                "ignore": ["/generation", "/revision", "/created_at", "/updated_at", "/committed_at", "/result/data/readiness"],
+                "vars": {"/last_change/actor": "worker.session", "/result/data/observation/id": "o.pair.young"},
+                "bind": {"": "pair.young.receipt", "/id": "pair.young.receipt_id", "/intent_sha256": "pair.young.digest"}
+              }
+            ]
+          },
+          "subst": {"/store/where/~1result~1data~1observation~1id": "o.pair.young"}
+        },
+        {
+          "store_write": {
+            "bucket": "status", "family": "observations",
+            "key": ["s-example0000000000000000023", "wake_readiness"],
+            "record": {
+              "schema_version": 1, "id": "example-observation", "revision": 1, "generation": 1,
+              "created_at": "2000-01-01T00:00:00.000Z", "updated_at": "2000-01-01T00:00:00.000Z",
+              "last_change": {"by": "command", "name": "observation.report", "actor": "s-example0000000000000000023"},
+              "source": "s-example0000000000000000023", "subject": "wake_readiness",
+              "observation_id": "o-example0000000000000000112", "observed_at": "2000-01-01T00:00:00.000Z",
+              "received_at": "2000-01-01T00:00:00.000Z", "interval_seconds": 2, "value": "ready",
+              "content_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+            }
+          },
+          "subst": {
+            "/store_write/key/0": "worker.session", "/store_write/record": "pair.old.observation",
+            "/store_write/record/received_at": "ago:604860"
+          }
+        },
+        {
+          "store_write": {
+            "bucket": "storage", "family": "retry_keys",
+            "key": ["0000000000000000000000000000000000000000000000000000000000000000"],
+            "record": {
+              "schema_version": 1, "id": "0000000000000000000000000000000000000000000000000000000000000000", "revision": 1,
+              "generation": 1, "created_at": "2000-01-01T00:00:00.000Z", "updated_at": "2000-01-01T00:00:00.000Z",
+              "last_change": {"by": "command", "name": "observation.report", "actor": "s-example0000000000000000023"},
+              "operation": "observation.report",
+              "intent_sha256": "0000000000000000000000000000000000000000000000000000000000000000", "owner": "status",
+              "state": "committed",
+              "result": {
+                "status": "ok", "code": "ok", "http_status": 200,
+                "data": {"observation": {"id": "o-example0000000000000000112", "applied": true}, "readiness": null}
+              },
+              "committed_at": "2000-01-01T00:00:00.000Z", "replays": 0
+            }
+          },
+          "subst": {
+            "/store_write/key/0": "pair.old.receipt_id", "/store_write/record": "pair.old.receipt",
+            "/store_write/record/committed_at": "ago:604860"
+          }
+        },
+        {
+          "store_write": {
+            "bucket": "status", "family": "observations",
+            "key": ["s-example0000000000000000023", "wake_notification"],
+            "record": {
+              "schema_version": 1, "id": "example-observation", "revision": 1, "generation": 1,
+              "created_at": "2000-01-01T00:00:00.000Z", "updated_at": "2000-01-01T00:00:00.000Z",
+              "last_change": {"by": "command", "name": "observation.report", "actor": "s-example0000000000000000023"},
+              "source": "s-example0000000000000000023", "subject": "wake_notification",
+              "observation_id": "o-example0000000000000000112", "observed_at": "2000-01-01T00:00:00.000Z",
+              "received_at": "2000-01-01T00:00:00.000Z", "interval_seconds": 2, "value": "notified",
+              "content_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+            }
+          },
+          "subst": {
+            "/store_write/key/0": "worker.session", "/store_write/record": "pair.young.observation",
+            "/store_write/record/received_at": "ago:604740"
+          }
+        },
+        {
+          "store_write": {
+            "bucket": "storage", "family": "retry_keys",
+            "key": ["0000000000000000000000000000000000000000000000000000000000000000"],
+            "record": {
+              "schema_version": 1, "id": "0000000000000000000000000000000000000000000000000000000000000000", "revision": 1,
+              "generation": 1, "created_at": "2000-01-01T00:00:00.000Z", "updated_at": "2000-01-01T00:00:00.000Z",
+              "last_change": {"by": "command", "name": "observation.report", "actor": "s-example0000000000000000023"},
+              "operation": "observation.report",
+              "intent_sha256": "0000000000000000000000000000000000000000000000000000000000000000", "owner": "status",
+              "state": "committed",
+              "result": {
+                "status": "ok", "code": "ok", "http_status": 200,
+                "data": {"observation": {"id": "o-example0000000000000000112", "applied": true}, "readiness": null}
+              },
+              "committed_at": "2000-01-01T00:00:00.000Z", "replays": 0
+            }
+          },
+          "subst": {
+            "/store_write/key/0": "pair.young.receipt_id", "/store_write/record": "pair.young.receipt",
+            "/store_write/record/committed_at": "ago:604740"
+          }
+        },
+        {"harness": {"action": "server_start", "args": {}}},
+        {"harness": {"action": "counter_wait", "args": {"counter": "retention.superseded_observation", "at_least": 1}}},
+        {"harness": {"action": "server_stop", "args": {}}},
+        {
+          "store": {
+            "bucket": "status", "family": "observations",
+            "where": {"/source": "s-example0000000000000000023", "/subject": "wake_readiness"},
+            "count": 0,
+            "records": []
+          },
+          "subst": {"/store/where/~1source": "worker.session"}
+        },
+        {
+          "store": {
+            "bucket": "storage", "family": "retry_keys",
+            "where": {"/id": "0000000000000000000000000000000000000000000000000000000000000000"},
+            "count": 0,
+            "records": []
+          },
+          "subst": {"/store/where/~1id": "pair.old.receipt_id"}
+        },
+        {
+          "store": {
+            "bucket": "status", "family": "observations",
+            "where": {"/source": "s-example0000000000000000023", "/subject": "wake_notification"},
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.status.observations:1",
+                "body": {
+                  "schema_version": 1, "id": "example-observation", "revision": 1, "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z", "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {"by": "command", "name": "observation.report", "actor": "s-example0000000000000000023"},
+                  "source": "s-example0000000000000000023", "subject": "wake_notification",
+                  "observation_id": "o-example0000000000000000112", "observed_at": "2000-01-01T00:00:00.000Z",
+                  "received_at": "2000-01-01T00:00:00.000Z", "interval_seconds": 2, "value": "notified",
+                  "content_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+                },
+                "ignore": [
+                  "/id", "/generation", "/revision", "/created_at", "/updated_at", "/observed_at", "/received_at",
+                  "/content_sha256"
+                ],
+                "vars": {"/source": "worker.session", "/observation_id": "o.pair.young", "/last_change/actor": "worker.session"}
+              }
+            ]
+          },
+          "subst": {"/store/where/~1source": "worker.session"}
+        },
+        {
+          "store": {
+            "bucket": "storage", "family": "retry_keys",
+            "where": {"/operation": "observation.report", "/result/data/observation/id": "o-example0000000000000000112"},
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.storage.retry_keys:1",
+                "body": {
+                  "schema_version": 1, "id": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "revision": 1, "generation": 1, "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {"by": "command", "name": "observation.report", "actor": "s-example0000000000000000023"},
+                  "operation": "observation.report",
+                  "intent_sha256": "0000000000000000000000000000000000000000000000000000000000000000", "owner": "status",
+                  "state": "committed",
+                  "result": {
+                    "status": "ok", "code": "ok", "http_status": 200,
+                    "data": {"observation": {"id": "o-example0000000000000000112", "applied": true}, "readiness": {}}
+                  },
+                  "committed_at": "2000-01-01T00:00:00.000Z", "replays": 0
+                },
+                "ignore": ["/generation", "/revision", "/created_at", "/updated_at", "/committed_at", "/result/data/readiness"],
+                "vars": {
+                  "/last_change/actor": "worker.session", "/result/data/observation/id": "o.pair.young",
+                  "/id": "pair.young.receipt_id", "/intent_sha256": "pair.young.digest"
+                }
+              }
+            ]
+          },
+          "subst": {"/store/where/~1result~1data~1observation~1id": "o.pair.young"}
+        },
+        {"harness": {"action": "server_start", "args": {}}},
+        {
+          "http": {
+            "actor": "operator", "method": "GET", "path": "/v1/controller/status",
+            "auth": {"bearer": "operator.bearer"},
+            "idempotency_key": null
+          },
+          "expect": {
+            "status": 200, "schema": "urn:agent-bus:contract:op.controller.status.response:1",
+            "body": {
+              "schema_version": 1, "operation": "controller.status", "status": "ok", "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "server": {"version": "0.0.0-dev", "started_at": "2000-01-01T00:00:00.000Z", "ready": true},
+                "store": {"format": 1, "binary_format": 1, "generation": 1, "file_bytes": 0, "last_reopen_ms": 0},
+                "migrations": [],
+                "sessions": {"idle": 3, "working": 0, "gone": 0, "left": 0, "retired": 0},
+                "components": [
+                  {"component": "api", "at": null, "interval_ms": 30000, "state": "unknown", "code": null},
+                  {"component": "sweeper", "at": null, "interval_ms": 250, "state": "unknown", "code": null},
+                  {"component": "maintenance", "at": null, "interval_ms": 30000, "state": "unknown", "code": null}
+                ],
+                "counters": {},
+                "families": [
+                  {
+                    "name": "governance/approvals", "owner": "governance", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "governance/policies", "owner": "governance", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "governance/policy_current", "owner": "governance", "kind": "index", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "governance/projects", "owner": "governance", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "governance/roles", "owner": "governance", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "identity/credential_by_hash", "owner": "identity", "kind": "index", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "identity/credentials", "owner": "identity", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "identity/registration_keys", "owner": "identity", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "manager/alerts", "owner": "manager", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "membership/acknowledgements", "owner": "membership", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "membership/agents", "owner": "membership", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "membership/deadlines", "owner": "membership", "kind": "index", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "membership/join_intents", "owner": "membership", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "membership/seats", "owner": "membership", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "membership/session_by_conversation", "owner": "membership", "kind": "index", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "membership/sessions", "owner": "membership", "kind": "record", "records": 0,
+                    "read": "session.status"
+                  },
+                  {
+                    "name": "messaging/cursors", "owner": "messaging", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "messaging/deadlines", "owner": "messaging", "kind": "index", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "messaging/deliveries", "owner": "messaging", "kind": "record", "records": 0,
+                    "read": "message.delivery"
+                  },
+                  {
+                    "name": "messaging/inbox", "owner": "messaging", "kind": "index", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "messaging/message_ids", "owner": "messaging", "kind": "index", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "messaging/messages", "owner": "messaging", "kind": "record", "records": 0,
+                    "read": "message.read"
+                  },
+                  {
+                    "name": "messaging/obligations", "owner": "messaging", "kind": "record", "records": 0,
+                    "read": "work.read"
+                  },
+                  {
+                    "name": "status/counters", "owner": "status", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "status/observations", "owner": "status", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "storage/meta", "owner": "storage", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "storage/migrations", "owner": "storage", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "storage/retry_keys", "owner": "storage", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  }
+                ],
+                "retention": [
+                  {"rule": "superseded_observation", "age_seconds": 604800, "last_run": null, "deleted": 0},
+                  {"rule": "replay_receipt", "age_seconds": 86400, "last_run": null, "deleted": 0},
+                  {"rule": "settled_reservation", "age_seconds": 604800, "last_run": null, "deleted": 0}
+                ],
+                "stalled_pending": []
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/server/version", "/data/server/started_at", "/data/store/generation", "/data/store/file_bytes",
+              "/data/store/last_reopen_ms", "/data/migrations", "/data/sessions", "/data/components", "/data/counters",
+              "/data/families", "/data/retention", "/data/stalled_pending"
+            ]
+          },
+          "request_schema": "urn:agent-bus:contract:op.controller.status.request:1"
+        }
+      ]
+    },
+    {
+      "id": "ret-replay-receipt",
+      "title": "Delete only the past-age non-stored observation receipt in the ended worker scope.",
+      "cites": ["FR-012", "FR-013"],
+      "steps": [
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "worker"}}},
+        {"harness": {"action": "wait", "args": {"seconds": 0.05}}},
+        {"harness": {"action": "set_time", "args": {"into": "t.current", "offset_seconds": 0}}},
+        {"harness": {"action": "set_time", "args": {"into": "t.older", "offset_seconds": -30}}},
+        {
+          "http": {
+            "actor": "worker", "method": "POST", "path": "/v1/observation/report",
+            "auth": {"bearer": "worker.session_bearer"},
+            "idempotency_key": null,
+            "body": {
+              "schema_version": 1, "observation_id": "o-example0000000000000000112", "subject": "wake_readiness",
+              "value": "ready", "observed_at": "2000-01-01T00:00:00.000Z", "interval_seconds": 2
+            }
+          },
+          "expect": {
+            "status": 200, "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1, "operation": "observation.report", "status": "ok", "code": "ok",
+              "message": "The operation completed.",
+              "data": {"observation": {"id": "o-example0000000000000000112", "applied": true}, "readiness": {}},
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": ["/data/readiness"],
+            "vars": {"/data/observation/id": "o.replay.stored"}
+          },
+          "request_schema": "urn:agent-bus:contract:op.observation.report.request:1",
+          "subst": {"/http/body/observation_id": "o.replay.stored", "/http/body/observed_at": "t.current"}
+        },
+        {
+          "http": {
+            "actor": "worker", "method": "POST", "path": "/v1/observation/report",
+            "auth": {"bearer": "worker.session_bearer"},
+            "idempotency_key": null,
+            "body": {
+              "schema_version": 1, "observation_id": "o-example0000000000000000112", "subject": "wake_readiness",
+              "value": "not_ready", "observed_at": "2000-01-01T00:00:00.000Z", "interval_seconds": 2
+            }
+          },
+          "expect": {
+            "status": 200, "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1, "operation": "observation.report", "status": "ok", "code": "ok",
+              "message": "The operation completed.",
+              "data": {"observation": {"id": "o-example0000000000000000112", "applied": false}, "readiness": {}},
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": ["/data/readiness"],
+            "vars": {"/data/observation/id": "o.replay.old"}
+          },
+          "request_schema": "urn:agent-bus:contract:op.observation.report.request:1",
+          "subst": {"/http/body/observation_id": "o.replay.old", "/http/body/observed_at": "t.older"}
+        },
+        {
+          "http": {
+            "actor": "worker", "method": "POST", "path": "/v1/observation/report",
+            "auth": {"bearer": "worker.session_bearer"},
+            "idempotency_key": null,
+            "body": {
+              "schema_version": 1, "observation_id": "o-example0000000000000000112", "subject": "wake_readiness",
+              "value": "not_ready", "observed_at": "2000-01-01T00:00:00.000Z", "interval_seconds": 2
+            }
+          },
+          "expect": {
+            "status": 200, "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1, "operation": "observation.report", "status": "ok", "code": "ok",
+              "message": "The operation completed.",
+              "data": {"observation": {"id": "o-example0000000000000000112", "applied": false}, "readiness": {}},
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": ["/data/readiness"],
+            "vars": {"/data/observation/id": "o.replay.young"}
+          },
+          "request_schema": "urn:agent-bus:contract:op.observation.report.request:1",
+          "subst": {"/http/body/observation_id": "o.replay.young", "/http/body/observed_at": "t.older"}
+        },
+        {
+          "http": {
+            "actor": "worker", "method": "POST", "path": "/v1/session/leave",
+            "auth": {"bearer": "worker.session_bearer"},
+            "idempotency_key": "example-ret-worker-leave",
+            "body": {"schema_version": 1}
+          },
+          "expect": {
+            "status": 200, "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1, "operation": "session.leave", "status": "ok", "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "session": {"id": "s-example0000000000000000023", "state": "left", "lease_deadline": "2000-01-01T00:00:00.000Z"}
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/session/agent", "/data/session/conversation_ref", "/data/session/project", "/data/session/role",
+              "/data/session/presence", "/data/session/retire_deadline", "/data/session/incarnation", "/data/session/seat",
+              "/data/session/last_notified_at", "/data/effects", "/data/session/lease_deadline"
+            ],
+            "vars": {"/data/session/id": "worker.session"}
+          }
+        },
+        {"harness": {"action": "server_stop", "args": {}}},
+        {
+          "store": {
+            "bucket": "storage", "family": "retry_keys",
+            "where": {"/operation": "observation.report", "/result/data/observation/id": "o-example0000000000000000112"},
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.storage.retry_keys:1",
+                "body": {
+                  "schema_version": 1, "id": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "revision": 1, "generation": 1, "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {"by": "command", "name": "observation.report", "actor": "s-example0000000000000000023"},
+                  "operation": "observation.report",
+                  "intent_sha256": "0000000000000000000000000000000000000000000000000000000000000000", "owner": "status",
+                  "state": "committed",
+                  "result": {
+                    "status": "ok", "code": "ok", "http_status": 200,
+                    "data": {"observation": {"id": "o-example0000000000000000112", "applied": true}, "readiness": {}}
+                  },
+                  "committed_at": "2000-01-01T00:00:00.000Z", "replays": 0
+                },
+                "ignore": ["/generation", "/revision", "/created_at", "/updated_at", "/committed_at", "/result/data/readiness"],
+                "vars": {"/last_change/actor": "worker.session", "/result/data/observation/id": "o.replay.stored"},
+                "bind": {"": "replay.stored.receipt", "/id": "replay.stored.receipt_id", "/intent_sha256": "replay.stored.digest"}
+              }
+            ]
+          },
+          "subst": {"/store/where/~1result~1data~1observation~1id": "o.replay.stored"}
+        },
+        {
+          "store": {
+            "bucket": "storage", "family": "retry_keys",
+            "where": {"/operation": "observation.report", "/result/data/observation/id": "o-example0000000000000000112"},
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.storage.retry_keys:1",
+                "body": {
+                  "schema_version": 1, "id": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "revision": 1, "generation": 1, "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {"by": "command", "name": "observation.report", "actor": "s-example0000000000000000023"},
+                  "operation": "observation.report",
+                  "intent_sha256": "0000000000000000000000000000000000000000000000000000000000000000", "owner": "status",
+                  "state": "committed",
+                  "result": {
+                    "status": "ok", "code": "ok", "http_status": 200,
+                    "data": {"observation": {"id": "o-example0000000000000000112", "applied": false}, "readiness": {}}
+                  },
+                  "committed_at": "2000-01-01T00:00:00.000Z", "replays": 0
+                },
+                "ignore": ["/generation", "/revision", "/created_at", "/updated_at", "/committed_at", "/result/data/readiness"],
+                "vars": {"/last_change/actor": "worker.session", "/result/data/observation/id": "o.replay.old"},
+                "bind": {"": "replay.old.receipt", "/id": "replay.old.receipt_id", "/intent_sha256": "replay.old.digest"}
+              }
+            ]
+          },
+          "subst": {"/store/where/~1result~1data~1observation~1id": "o.replay.old"}
+        },
+        {
+          "store": {
+            "bucket": "storage", "family": "retry_keys",
+            "where": {"/operation": "observation.report", "/result/data/observation/id": "o-example0000000000000000112"},
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.storage.retry_keys:1",
+                "body": {
+                  "schema_version": 1, "id": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "revision": 1, "generation": 1, "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {"by": "command", "name": "observation.report", "actor": "s-example0000000000000000023"},
+                  "operation": "observation.report",
+                  "intent_sha256": "0000000000000000000000000000000000000000000000000000000000000000", "owner": "status",
+                  "state": "committed",
+                  "result": {
+                    "status": "ok", "code": "ok", "http_status": 200,
+                    "data": {"observation": {"id": "o-example0000000000000000112", "applied": false}, "readiness": {}}
+                  },
+                  "committed_at": "2000-01-01T00:00:00.000Z", "replays": 0
+                },
+                "ignore": ["/generation", "/revision", "/created_at", "/updated_at", "/committed_at", "/result/data/readiness"],
+                "vars": {"/last_change/actor": "worker.session", "/result/data/observation/id": "o.replay.young"},
+                "bind": {"": "replay.young.receipt", "/id": "replay.young.receipt_id", "/intent_sha256": "replay.young.digest"}
+              }
+            ]
+          },
+          "subst": {"/store/where/~1result~1data~1observation~1id": "o.replay.young"}
+        },
+        {
+          "store_write": {
+            "bucket": "storage", "family": "retry_keys",
+            "key": ["0000000000000000000000000000000000000000000000000000000000000000"],
+            "record": {
+              "schema_version": 1, "id": "0000000000000000000000000000000000000000000000000000000000000000", "revision": 1,
+              "generation": 1, "created_at": "2000-01-01T00:00:00.000Z", "updated_at": "2000-01-01T00:00:00.000Z",
+              "last_change": {"by": "command", "name": "observation.report", "actor": "s-example0000000000000000023"},
+              "operation": "observation.report",
+              "intent_sha256": "0000000000000000000000000000000000000000000000000000000000000000", "owner": "status",
+              "state": "committed",
+              "result": {
+                "status": "ok", "code": "ok", "http_status": 200,
+                "data": {"observation": {"id": "o-example0000000000000000112", "applied": true}, "readiness": null}
+              },
+              "committed_at": "2000-01-01T00:00:00.000Z", "replays": 0
+            }
+          },
+          "subst": {
+            "/store_write/key/0": "replay.old.receipt_id", "/store_write/record": "replay.old.receipt",
+            "/store_write/record/committed_at": "ago:86460"
+          },
+          "note": "Keep the receipt key minted by the server for the ended worker scope."
+        },
+        {
+          "store_write": {
+            "bucket": "storage", "family": "retry_keys",
+            "key": ["0000000000000000000000000000000000000000000000000000000000000000"],
+            "record": {
+              "schema_version": 1, "id": "0000000000000000000000000000000000000000000000000000000000000000", "revision": 1,
+              "generation": 1, "created_at": "2000-01-01T00:00:00.000Z", "updated_at": "2000-01-01T00:00:00.000Z",
+              "last_change": {"by": "command", "name": "observation.report", "actor": "s-example0000000000000000023"},
+              "operation": "observation.report",
+              "intent_sha256": "0000000000000000000000000000000000000000000000000000000000000000", "owner": "status",
+              "state": "committed",
+              "result": {
+                "status": "ok", "code": "ok", "http_status": 200,
+                "data": {"observation": {"id": "o-example0000000000000000112", "applied": true}, "readiness": null}
+              },
+              "committed_at": "2000-01-01T00:00:00.000Z", "replays": 0
+            }
+          },
+          "subst": {
+            "/store_write/key/0": "replay.young.receipt_id", "/store_write/record": "replay.young.receipt",
+            "/store_write/record/committed_at": "ago:86340"
+          }
+        },
+        {
+          "store_write": {
+            "bucket": "storage", "family": "retry_keys",
+            "key": ["0000000000000000000000000000000000000000000000000000000000000000"],
+            "record": {
+              "schema_version": 1, "id": "0000000000000000000000000000000000000000000000000000000000000000", "revision": 1,
+              "generation": 1, "created_at": "2000-01-01T00:00:00.000Z", "updated_at": "2000-01-01T00:00:00.000Z",
+              "last_change": {"by": "command", "name": "observation.report", "actor": "s-example0000000000000000023"},
+              "operation": "observation.report",
+              "intent_sha256": "0000000000000000000000000000000000000000000000000000000000000000", "owner": "status",
+              "state": "committed",
+              "result": {
+                "status": "ok", "code": "ok", "http_status": 200,
+                "data": {"observation": {"id": "o-example0000000000000000112", "applied": true}, "readiness": null}
+              },
+              "committed_at": "2000-01-01T00:00:00.000Z", "replays": 0
+            }
+          },
+          "subst": {
+            "/store_write/key/0": "replay.stored.receipt_id", "/store_write/record": "replay.stored.receipt",
+            "/store_write/record/committed_at": "ago:86460"
+          }
+        },
+        {"harness": {"action": "server_start", "args": {}}},
+        {"harness": {"action": "counter_wait", "args": {"counter": "retention.replay_receipt", "at_least": 1}}},
+        {"harness": {"action": "server_stop", "args": {}}},
+        {
+          "store": {
+            "bucket": "storage", "family": "retry_keys",
+            "where": {"/id": "0000000000000000000000000000000000000000000000000000000000000000"},
+            "count": 0,
+            "records": []
+          },
+          "subst": {"/store/where/~1id": "replay.old.receipt_id"}
+        },
+        {
+          "store": {
+            "bucket": "storage", "family": "retry_keys",
+            "where": {"/operation": "observation.report", "/result/data/observation/id": "o-example0000000000000000112"},
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.storage.retry_keys:1",
+                "body": {
+                  "schema_version": 1, "id": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "revision": 1, "generation": 1, "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {"by": "command", "name": "observation.report", "actor": "s-example0000000000000000023"},
+                  "operation": "observation.report",
+                  "intent_sha256": "0000000000000000000000000000000000000000000000000000000000000000", "owner": "status",
+                  "state": "committed",
+                  "result": {
+                    "status": "ok", "code": "ok", "http_status": 200,
+                    "data": {"observation": {"id": "o-example0000000000000000112", "applied": false}, "readiness": {}}
+                  },
+                  "committed_at": "2000-01-01T00:00:00.000Z", "replays": 0
+                },
+                "ignore": ["/generation", "/revision", "/created_at", "/updated_at", "/committed_at", "/result/data/readiness"],
+                "vars": {
+                  "/last_change/actor": "worker.session", "/result/data/observation/id": "o.replay.young",
+                  "/id": "replay.young.receipt_id", "/intent_sha256": "replay.young.digest"
+                }
+              }
+            ]
+          },
+          "subst": {"/store/where/~1result~1data~1observation~1id": "o.replay.young"}
+        },
+        {
+          "store": {
+            "bucket": "storage", "family": "retry_keys",
+            "where": {"/operation": "observation.report", "/result/data/observation/id": "o-example0000000000000000112"},
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.storage.retry_keys:1",
+                "body": {
+                  "schema_version": 1, "id": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "revision": 1, "generation": 1, "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {"by": "command", "name": "observation.report", "actor": "s-example0000000000000000023"},
+                  "operation": "observation.report",
+                  "intent_sha256": "0000000000000000000000000000000000000000000000000000000000000000", "owner": "status",
+                  "state": "committed",
+                  "result": {
+                    "status": "ok", "code": "ok", "http_status": 200,
+                    "data": {"observation": {"id": "o-example0000000000000000112", "applied": true}, "readiness": {}}
+                  },
+                  "committed_at": "2000-01-01T00:00:00.000Z", "replays": 0
+                },
+                "ignore": ["/generation", "/revision", "/created_at", "/updated_at", "/committed_at", "/result/data/readiness"],
+                "vars": {
+                  "/last_change/actor": "worker.session", "/result/data/observation/id": "o.replay.stored",
+                  "/id": "replay.stored.receipt_id", "/intent_sha256": "replay.stored.digest"
+                }
+              }
+            ]
+          },
+          "subst": {"/store/where/~1result~1data~1observation~1id": "o.replay.stored"}
+        },
+        {
+          "store": {
+            "bucket": "status", "family": "observations",
+            "where": {"/source": "s-example0000000000000000023", "/subject": "wake_readiness"},
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.status.observations:1",
+                "body": {
+                  "schema_version": 1, "id": "example-observation", "revision": 1, "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z", "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {"by": "command", "name": "observation.report", "actor": "s-example0000000000000000023"},
+                  "source": "s-example0000000000000000023", "subject": "wake_readiness",
+                  "observation_id": "o-example0000000000000000112", "observed_at": "2000-01-01T00:00:00.000Z",
+                  "received_at": "2000-01-01T00:00:00.000Z", "interval_seconds": 2, "value": "ready",
+                  "content_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+                },
+                "ignore": [
+                  "/id", "/generation", "/revision", "/created_at", "/updated_at", "/observed_at", "/received_at",
+                  "/content_sha256"
+                ],
+                "vars": {
+                  "/source": "worker.session", "/observation_id": "o.replay.stored",
+                  "/last_change/actor": "worker.session"
+                }
+              }
+            ]
+          },
+          "subst": {"/store/where/~1source": "worker.session"}
+        },
+        {"harness": {"action": "server_start", "args": {}}},
+        {
+          "http": {
+            "actor": "operator", "method": "GET", "path": "/v1/controller/status",
+            "auth": {"bearer": "operator.bearer"},
+            "idempotency_key": null
+          },
+          "expect": {
+            "status": 200, "schema": "urn:agent-bus:contract:op.controller.status.response:1",
+            "body": {
+              "schema_version": 1, "operation": "controller.status", "status": "ok", "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "server": {"version": "0.0.0-dev", "started_at": "2000-01-01T00:00:00.000Z", "ready": true},
+                "store": {"format": 1, "binary_format": 1, "generation": 1, "file_bytes": 0, "last_reopen_ms": 0},
+                "migrations": [],
+                "sessions": {"idle": 3, "working": 0, "gone": 0, "left": 0, "retired": 0},
+                "components": [
+                  {"component": "api", "at": null, "interval_ms": 30000, "state": "unknown", "code": null},
+                  {"component": "sweeper", "at": null, "interval_ms": 250, "state": "unknown", "code": null},
+                  {"component": "maintenance", "at": null, "interval_ms": 30000, "state": "unknown", "code": null}
+                ],
+                "counters": {},
+                "families": [
+                  {
+                    "name": "governance/approvals", "owner": "governance", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "governance/policies", "owner": "governance", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "governance/policy_current", "owner": "governance", "kind": "index", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "governance/projects", "owner": "governance", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "governance/roles", "owner": "governance", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "identity/credential_by_hash", "owner": "identity", "kind": "index", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "identity/credentials", "owner": "identity", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "identity/registration_keys", "owner": "identity", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "manager/alerts", "owner": "manager", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "membership/acknowledgements", "owner": "membership", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "membership/agents", "owner": "membership", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "membership/deadlines", "owner": "membership", "kind": "index", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "membership/join_intents", "owner": "membership", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "membership/seats", "owner": "membership", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "membership/session_by_conversation", "owner": "membership", "kind": "index", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "membership/sessions", "owner": "membership", "kind": "record", "records": 0,
+                    "read": "session.status"
+                  },
+                  {
+                    "name": "messaging/cursors", "owner": "messaging", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "messaging/deadlines", "owner": "messaging", "kind": "index", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "messaging/deliveries", "owner": "messaging", "kind": "record", "records": 0,
+                    "read": "message.delivery"
+                  },
+                  {
+                    "name": "messaging/inbox", "owner": "messaging", "kind": "index", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "messaging/message_ids", "owner": "messaging", "kind": "index", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "messaging/messages", "owner": "messaging", "kind": "record", "records": 0,
+                    "read": "message.read"
+                  },
+                  {
+                    "name": "messaging/obligations", "owner": "messaging", "kind": "record", "records": 0,
+                    "read": "work.read"
+                  },
+                  {
+                    "name": "status/counters", "owner": "status", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "status/observations", "owner": "status", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "storage/meta", "owner": "storage", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "storage/migrations", "owner": "storage", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "storage/retry_keys", "owner": "storage", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  }
+                ],
+                "retention": [
+                  {"rule": "superseded_observation", "age_seconds": 604800, "last_run": null, "deleted": 0},
+                  {"rule": "replay_receipt", "age_seconds": 86400, "last_run": null, "deleted": 0},
+                  {"rule": "settled_reservation", "age_seconds": 604800, "last_run": null, "deleted": 0}
+                ],
+                "stalled_pending": []
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/server/version", "/data/server/started_at", "/data/store/generation", "/data/store/file_bytes",
+              "/data/store/last_reopen_ms", "/data/migrations", "/data/sessions", "/data/components", "/data/counters",
+              "/data/families", "/data/retention", "/data/stalled_pending"
+            ]
+          },
+          "request_schema": "urn:agent-bus:contract:op.controller.status.request:1"
+        }
+      ]
+    },
+    {
+      "id": "ret-settled-reservation",
+      "title": "Delete the past-age committed refresh of the ended worker and retain the younger refresh.",
+      "cites": ["FR-012", "FR-013"],
+      "steps": [
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "worker"}}},
+        {
+          "http": {
+            "actor": "worker", "method": "POST", "path": "/v1/session/refresh",
+            "auth": {"bearer": "worker.session_bearer"},
+            "idempotency_key": "example-ret-settled-old",
+            "body": {"schema_version": 1, "presence": "working"}
+          },
+          "expect": {
+            "status": 200, "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1, "operation": "session.refresh", "status": "ok", "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "session": {"id": "s-example0000000000000000023", "state": "working", "lease_deadline": "2000-01-01T00:00:00.000Z"}
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/session/agent", "/data/session/conversation_ref", "/data/session/project", "/data/session/role",
+              "/data/session/presence", "/data/session/retire_deadline", "/data/session/incarnation", "/data/session/seat",
+              "/data/session/last_notified_at"
+            ],
+            "vars": {"/data/session/id": "worker.session"},
+            "bind": {"/data/session/lease_deadline": "settled.old_deadline"}
+          }
+        },
+        {"harness": {"action": "wait", "args": {"seconds": 1}}},
+        {
+          "http": {
+            "actor": "worker", "method": "POST", "path": "/v1/session/refresh",
+            "auth": {"bearer": "worker.session_bearer"},
+            "idempotency_key": "example-ret-settled-young",
+            "body": {"schema_version": 1, "presence": "idle"}
+          },
+          "expect": {
+            "status": 200, "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1, "operation": "session.refresh", "status": "ok", "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "session": {"id": "s-example0000000000000000023", "state": "idle", "lease_deadline": "2000-01-01T00:00:00.000Z"}
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/session/agent", "/data/session/conversation_ref", "/data/session/project", "/data/session/role",
+              "/data/session/presence", "/data/session/retire_deadline", "/data/session/incarnation", "/data/session/seat",
+              "/data/session/last_notified_at"
+            ],
+            "vars": {"/data/session/id": "worker.session"},
+            "bind": {"/data/session/lease_deadline": "settled.young_deadline"}
+          }
+        },
+        {
+          "http": {
+            "actor": "worker", "method": "POST", "path": "/v1/session/leave",
+            "auth": {"bearer": "worker.session_bearer"},
+            "idempotency_key": "example-ret-worker-leave",
+            "body": {"schema_version": 1}
+          },
+          "expect": {
+            "status": 200, "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1, "operation": "session.leave", "status": "ok", "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "session": {"id": "s-example0000000000000000023", "state": "left", "lease_deadline": "2000-01-01T00:00:00.000Z"}
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/session/agent", "/data/session/conversation_ref", "/data/session/project", "/data/session/role",
+              "/data/session/presence", "/data/session/retire_deadline", "/data/session/incarnation", "/data/session/seat",
+              "/data/session/last_notified_at", "/data/effects", "/data/session/lease_deadline"
+            ],
+            "vars": {"/data/session/id": "worker.session"}
+          }
+        },
+        {"harness": {"action": "server_stop", "args": {}}},
+        {
+          "store": {
+            "bucket": "storage", "family": "retry_keys",
+            "where": {
+              "/operation": "session.refresh", "/result/data/session/id": "s-example0000000000000000023",
+              "/result/data/session/lease_deadline": "2000-01-01T00:00:00.000Z"
+            },
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.storage.retry_keys:1",
+                "body": {
+                  "schema_version": 1, "id": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "revision": 1, "generation": 1, "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {"by": "command", "name": "session.refresh", "actor": "s-example0000000000000000023"},
+                  "operation": "session.refresh",
+                  "intent_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "owner": "membership", "state": "committed",
+                  "result": {
+                    "status": "ok", "code": "ok", "http_status": 200,
+                    "data": {"session": {"id": "s-example0000000000000000023"}}
+                  },
+                  "committed_at": "2000-01-01T00:00:00.000Z", "replays": 0
+                },
+                "ignore": ["/generation", "/revision", "/created_at", "/updated_at", "/committed_at", "/result/data/session"],
+                "vars": {"/last_change/actor": "worker.session"},
+                "bind": {"": "settled.old.receipt", "/id": "settled.old.receipt_id", "/intent_sha256": "settled.old.digest"}
+              }
+            ]
+          },
+          "subst": {
+            "/store/where/~1result~1data~1session~1id": "worker.session",
+            "/store/where/~1result~1data~1session~1lease_deadline": "settled.old_deadline"
+          }
+        },
+        {
+          "store": {
+            "bucket": "storage", "family": "retry_keys",
+            "where": {
+              "/operation": "session.refresh", "/result/data/session/id": "s-example0000000000000000023",
+              "/result/data/session/lease_deadline": "2000-01-01T00:00:00.000Z"
+            },
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.storage.retry_keys:1",
+                "body": {
+                  "schema_version": 1, "id": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "revision": 1, "generation": 1, "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {"by": "command", "name": "session.refresh", "actor": "s-example0000000000000000023"},
+                  "operation": "session.refresh",
+                  "intent_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "owner": "membership", "state": "committed",
+                  "result": {
+                    "status": "ok", "code": "ok", "http_status": 200,
+                    "data": {"session": {"id": "s-example0000000000000000023"}}
+                  },
+                  "committed_at": "2000-01-01T00:00:00.000Z", "replays": 0
+                },
+                "ignore": ["/generation", "/revision", "/created_at", "/updated_at", "/committed_at", "/result/data/session"],
+                "vars": {"/last_change/actor": "worker.session"},
+                "bind": {"": "settled.young.receipt", "/id": "settled.young.receipt_id", "/intent_sha256": "settled.young.digest"}
+              }
+            ]
+          },
+          "subst": {
+            "/store/where/~1result~1data~1session~1id": "worker.session",
+            "/store/where/~1result~1data~1session~1lease_deadline": "settled.young_deadline"
+          }
+        },
+        {
+          "store_write": {
+            "bucket": "storage", "family": "retry_keys",
+            "key": ["0000000000000000000000000000000000000000000000000000000000000000"],
+            "record": {
+              "schema_version": 1, "id": "0000000000000000000000000000000000000000000000000000000000000000", "revision": 1,
+              "generation": 1, "created_at": "2000-01-01T00:00:00.000Z", "updated_at": "2000-01-01T00:00:00.000Z",
+              "last_change": {"by": "command", "name": "session.refresh", "actor": "s-example0000000000000000023"},
+              "operation": "session.refresh",
+              "intent_sha256": "0000000000000000000000000000000000000000000000000000000000000000", "owner": "membership",
+              "state": "committed",
+              "result": {
+                "status": "ok", "code": "ok", "http_status": 200,
+                "data": {"session": {"id": "s-example0000000000000000023"}}
+              },
+              "committed_at": "2000-01-01T00:00:00.000Z", "replays": 0
+            }
+          },
+          "subst": {
+            "/store_write/key/0": "settled.old.receipt_id", "/store_write/record": "settled.old.receipt",
+            "/store_write/record/committed_at": "ago:604860"
+          }
+        },
+        {
+          "store_write": {
+            "bucket": "storage", "family": "retry_keys",
+            "key": ["0000000000000000000000000000000000000000000000000000000000000000"],
+            "record": {
+              "schema_version": 1, "id": "0000000000000000000000000000000000000000000000000000000000000000", "revision": 1,
+              "generation": 1, "created_at": "2000-01-01T00:00:00.000Z", "updated_at": "2000-01-01T00:00:00.000Z",
+              "last_change": {"by": "command", "name": "session.refresh", "actor": "s-example0000000000000000023"},
+              "operation": "session.refresh",
+              "intent_sha256": "0000000000000000000000000000000000000000000000000000000000000000", "owner": "membership",
+              "state": "committed",
+              "result": {
+                "status": "ok", "code": "ok", "http_status": 200,
+                "data": {"session": {"id": "s-example0000000000000000023"}}
+              },
+              "committed_at": "2000-01-01T00:00:00.000Z", "replays": 0
+            }
+          },
+          "subst": {
+            "/store_write/key/0": "settled.young.receipt_id", "/store_write/record": "settled.young.receipt",
+            "/store_write/record/committed_at": "ago:604740"
+          }
+        },
+        {"harness": {"action": "server_start", "args": {}}},
+        {"harness": {"action": "counter_wait", "args": {"counter": "retention.settled_reservation", "at_least": 1}}},
+        {"harness": {"action": "server_stop", "args": {}}},
+        {
+          "store": {
+            "bucket": "storage", "family": "retry_keys",
+            "where": {"/id": "0000000000000000000000000000000000000000000000000000000000000000"},
+            "count": 0,
+            "records": []
+          },
+          "subst": {"/store/where/~1id": "settled.old.receipt_id"}
+        },
+        {
+          "store": {
+            "bucket": "storage", "family": "retry_keys",
+            "where": {
+              "/operation": "session.refresh", "/result/data/session/id": "s-example0000000000000000023",
+              "/result/data/session/lease_deadline": "2000-01-01T00:00:00.000Z"
+            },
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.storage.retry_keys:1",
+                "body": {
+                  "schema_version": 1, "id": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "revision": 1, "generation": 1, "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {"by": "command", "name": "session.refresh", "actor": "s-example0000000000000000023"},
+                  "operation": "session.refresh",
+                  "intent_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "owner": "membership", "state": "committed",
+                  "result": {
+                    "status": "ok", "code": "ok", "http_status": 200,
+                    "data": {"session": {"id": "s-example0000000000000000023"}}
+                  },
+                  "committed_at": "2000-01-01T00:00:00.000Z", "replays": 0
+                },
+                "ignore": ["/generation", "/revision", "/created_at", "/updated_at", "/committed_at", "/result/data/session"],
+                "vars": {
+                  "/last_change/actor": "worker.session", "/id": "settled.young.receipt_id",
+                  "/intent_sha256": "settled.young.digest"
+                }
+              }
+            ]
+          },
+          "subst": {
+            "/store/where/~1result~1data~1session~1id": "worker.session",
+            "/store/where/~1result~1data~1session~1lease_deadline": "settled.young_deadline"
+          }
+        },
+        {"harness": {"action": "server_start", "args": {}}},
+        {
+          "http": {
+            "actor": "operator", "method": "GET", "path": "/v1/controller/status",
+            "auth": {"bearer": "operator.bearer"},
+            "idempotency_key": null
+          },
+          "expect": {
+            "status": 200, "schema": "urn:agent-bus:contract:op.controller.status.response:1",
+            "body": {
+              "schema_version": 1, "operation": "controller.status", "status": "ok", "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "server": {"version": "0.0.0-dev", "started_at": "2000-01-01T00:00:00.000Z", "ready": true},
+                "store": {"format": 1, "binary_format": 1, "generation": 1, "file_bytes": 0, "last_reopen_ms": 0},
+                "migrations": [],
+                "sessions": {"idle": 3, "working": 0, "gone": 0, "left": 0, "retired": 0},
+                "components": [
+                  {"component": "api", "at": null, "interval_ms": 30000, "state": "unknown", "code": null},
+                  {"component": "sweeper", "at": null, "interval_ms": 250, "state": "unknown", "code": null},
+                  {"component": "maintenance", "at": null, "interval_ms": 30000, "state": "unknown", "code": null}
+                ],
+                "counters": {},
+                "families": [
+                  {
+                    "name": "governance/approvals", "owner": "governance", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "governance/policies", "owner": "governance", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "governance/policy_current", "owner": "governance", "kind": "index", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "governance/projects", "owner": "governance", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "governance/roles", "owner": "governance", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "identity/credential_by_hash", "owner": "identity", "kind": "index", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "identity/credentials", "owner": "identity", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "identity/registration_keys", "owner": "identity", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "manager/alerts", "owner": "manager", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "membership/acknowledgements", "owner": "membership", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "membership/agents", "owner": "membership", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "membership/deadlines", "owner": "membership", "kind": "index", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "membership/join_intents", "owner": "membership", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "membership/seats", "owner": "membership", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "membership/session_by_conversation", "owner": "membership", "kind": "index", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "membership/sessions", "owner": "membership", "kind": "record", "records": 0,
+                    "read": "session.status"
+                  },
+                  {
+                    "name": "messaging/cursors", "owner": "messaging", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "messaging/deadlines", "owner": "messaging", "kind": "index", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "messaging/deliveries", "owner": "messaging", "kind": "record", "records": 0,
+                    "read": "message.delivery"
+                  },
+                  {
+                    "name": "messaging/inbox", "owner": "messaging", "kind": "index", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "messaging/message_ids", "owner": "messaging", "kind": "index", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "messaging/messages", "owner": "messaging", "kind": "record", "records": 0,
+                    "read": "message.read"
+                  },
+                  {
+                    "name": "messaging/obligations", "owner": "messaging", "kind": "record", "records": 0,
+                    "read": "work.read"
+                  },
+                  {
+                    "name": "status/counters", "owner": "status", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "status/observations", "owner": "status", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "storage/meta", "owner": "storage", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "storage/migrations", "owner": "storage", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "storage/retry_keys", "owner": "storage", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  }
+                ],
+                "retention": [
+                  {"rule": "superseded_observation", "age_seconds": 604800, "last_run": null, "deleted": 0},
+                  {"rule": "replay_receipt", "age_seconds": 86400, "last_run": null, "deleted": 0},
+                  {"rule": "settled_reservation", "age_seconds": 604800, "last_run": null, "deleted": 0}
+                ],
+                "stalled_pending": []
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/server/version", "/data/server/started_at", "/data/store/generation", "/data/store/file_bytes",
+              "/data/store/last_reopen_ms", "/data/migrations", "/data/sessions", "/data/components", "/data/counters",
+              "/data/families", "/data/retention", "/data/stalled_pending"
+            ]
+          },
+          "request_schema": "urn:agent-bus:contract:op.controller.status.request:1"
+        }
+      ]
+    },
+    {
+      "id": "ret-protected", "title": "Keep aged live, gone, stored-observation, leave and in-progress receipts.",
+      "cites": ["FR-012"],
+      "steps": [
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "worker"}}},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "reviewer"}}},
+        {"harness": {"action": "wait", "args": {"seconds": 0.05}}},
+        {"harness": {"action": "set_time", "args": {"into": "t.current", "offset_seconds": 0}}},
+        {"harness": {"action": "set_time", "args": {"into": "t.older", "offset_seconds": -30}}},
+        {
+          "http": {
+            "actor": "worker", "method": "POST", "path": "/v1/observation/report",
+            "auth": {"bearer": "worker.session_bearer"},
+            "idempotency_key": null,
+            "body": {
+              "schema_version": 1, "observation_id": "o-example0000000000000000112", "subject": "wake_readiness",
+              "value": "ready", "observed_at": "2000-01-01T00:00:00.000Z", "interval_seconds": 2
+            }
+          },
+          "expect": {
+            "status": 200, "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1, "operation": "observation.report", "status": "ok", "code": "ok",
+              "message": "The operation completed.",
+              "data": {"observation": {"id": "o-example0000000000000000112", "applied": true}, "readiness": {}},
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": ["/data/readiness"],
+            "vars": {"/data/observation/id": "o.protected.stored"}
+          },
+          "request_schema": "urn:agent-bus:contract:op.observation.report.request:1",
+          "subst": {"/http/body/observation_id": "o.protected.stored", "/http/body/observed_at": "t.current"}
+        },
+        {
+          "http": {
+            "actor": "worker", "method": "POST", "path": "/v1/observation/report",
+            "auth": {"bearer": "worker.session_bearer"},
+            "idempotency_key": null,
+            "body": {
+              "schema_version": 1, "observation_id": "o-example0000000000000000112", "subject": "wake_readiness",
+              "value": "not_ready", "observed_at": "2000-01-01T00:00:00.000Z", "interval_seconds": 2
+            }
+          },
+          "expect": {
+            "status": 200, "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1, "operation": "observation.report", "status": "ok", "code": "ok",
+              "message": "The operation completed.",
+              "data": {"observation": {"id": "o-example0000000000000000112", "applied": false}, "readiness": {}},
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": ["/data/readiness"],
+            "vars": {"/data/observation/id": "o.protected.pending"}
+          },
+          "request_schema": "urn:agent-bus:contract:op.observation.report.request:1",
+          "subst": {"/http/body/observation_id": "o.protected.pending", "/http/body/observed_at": "t.older"}
+        },
+        {
+          "http": {
+            "actor": "lead", "method": "POST", "path": "/v1/session/refresh",
+            "auth": {"bearer": "lead.session_bearer"},
+            "idempotency_key": "example-ret-live-refresh",
+            "body": {"schema_version": 1, "presence": "working"}
+          },
+          "expect": {
+            "status": 200, "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1, "operation": "session.refresh", "status": "ok", "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "session": {"id": "s-example0000000000000000023", "state": "working", "lease_deadline": "2000-01-01T00:00:00.000Z"}
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/session/agent", "/data/session/conversation_ref", "/data/session/project", "/data/session/role",
+              "/data/session/presence", "/data/session/retire_deadline", "/data/session/incarnation", "/data/session/seat",
+              "/data/session/last_notified_at"
+            ],
+            "vars": {"/data/session/id": "lead.session"},
+            "bind": {"/data/session/lease_deadline": "live.deadline"}
+          }
+        },
+        {
+          "http": {
+            "actor": "reviewer", "method": "POST", "path": "/v1/session/refresh",
+            "auth": {"bearer": "reviewer.session_bearer"},
+            "idempotency_key": "example-ret-gone-refresh",
+            "body": {"schema_version": 1, "presence": "working"}
+          },
+          "expect": {
+            "status": 200, "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1, "operation": "session.refresh", "status": "ok", "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "session": {"id": "s-example0000000000000000023", "state": "working", "lease_deadline": "2000-01-01T00:00:00.000Z"}
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/session/agent", "/data/session/conversation_ref", "/data/session/project", "/data/session/role",
+              "/data/session/presence", "/data/session/retire_deadline", "/data/session/incarnation", "/data/session/seat",
+              "/data/session/last_notified_at"
+            ],
+            "vars": {"/data/session/id": "reviewer.session"},
+            "bind": {"/data/session/lease_deadline": "gone.deadline"}
+          }
+        },
+        {
+          "http": {
+            "actor": "worker", "method": "POST", "path": "/v1/session/leave",
+            "auth": {"bearer": "worker.session_bearer"},
+            "idempotency_key": "example-ret-worker-leave",
+            "body": {"schema_version": 1}
+          },
+          "expect": {
+            "status": 200, "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1, "operation": "session.leave", "status": "ok", "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "session": {"id": "s-example0000000000000000023", "state": "left", "lease_deadline": "2000-01-01T00:00:00.000Z"}
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/session/agent", "/data/session/conversation_ref", "/data/session/project", "/data/session/role",
+              "/data/session/presence", "/data/session/retire_deadline", "/data/session/incarnation", "/data/session/seat",
+              "/data/session/last_notified_at", "/data/effects", "/data/session/lease_deadline"
+            ],
+            "vars": {"/data/session/id": "worker.session"}
+          }
+        },
+        {
+          "harness": {
+            "action": "heartbeat",
+            "args": {"actor": "lead", "refresh": true, "readiness": null, "every_seconds": 1}
+          },
+          "note": "Keep the lead working while the reviewer lease expires."
+        },
+        {
+          "harness": {"action": "wait", "args": {"seconds": 7}},
+          "note": "The reviewer is gone before the retention pass and still within the retirement window."
+        },
+        {"harness": {"action": "server_stop", "args": {}}},
+        {
+          "store": {
+            "bucket": "storage", "family": "retry_keys",
+            "where": {"/operation": "observation.report", "/result/data/observation/id": "o-example0000000000000000112"},
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.storage.retry_keys:1",
+                "body": {
+                  "schema_version": 1, "id": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "revision": 1, "generation": 1, "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {"by": "command", "name": "observation.report", "actor": "s-example0000000000000000023"},
+                  "operation": "observation.report",
+                  "intent_sha256": "0000000000000000000000000000000000000000000000000000000000000000", "owner": "status",
+                  "state": "committed",
+                  "result": {
+                    "status": "ok", "code": "ok", "http_status": 200,
+                    "data": {"observation": {"id": "o-example0000000000000000112", "applied": true}, "readiness": {}}
+                  },
+                  "committed_at": "2000-01-01T00:00:00.000Z", "replays": 0
+                },
+                "ignore": ["/generation", "/revision", "/created_at", "/updated_at", "/committed_at", "/result/data/readiness"],
+                "vars": {"/last_change/actor": "worker.session", "/result/data/observation/id": "o.protected.stored"},
+                "bind": {
+                  "": "protected.stored.receipt", "/id": "protected.stored.receipt_id",
+                  "/intent_sha256": "protected.stored.digest"
+                }
+              }
+            ]
+          },
+          "subst": {"/store/where/~1result~1data~1observation~1id": "o.protected.stored"}
+        },
+        {
+          "store": {
+            "bucket": "storage", "family": "retry_keys",
+            "where": {"/operation": "observation.report", "/result/data/observation/id": "o-example0000000000000000112"},
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.storage.retry_keys:1",
+                "body": {
+                  "schema_version": 1, "id": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "revision": 1, "generation": 1, "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {"by": "command", "name": "observation.report", "actor": "s-example0000000000000000023"},
+                  "operation": "observation.report",
+                  "intent_sha256": "0000000000000000000000000000000000000000000000000000000000000000", "owner": "status",
+                  "state": "committed",
+                  "result": {
+                    "status": "ok", "code": "ok", "http_status": 200,
+                    "data": {"observation": {"id": "o-example0000000000000000112", "applied": false}, "readiness": {}}
+                  },
+                  "committed_at": "2000-01-01T00:00:00.000Z", "replays": 0
+                },
+                "ignore": ["/committed_at"],
+                "vars": {"/last_change/actor": "worker.session", "/result/data/observation/id": "o.protected.pending"},
+                "bind": {
+                  "": "protected.pending.receipt", "/id": "protected.pending.receipt_id",
+                  "/intent_sha256": "protected.pending.digest", "/revision": "pending.revision",
+                  "/generation": "pending.generation", "/created_at": "pending.created", "/updated_at": "pending.updated",
+                  "/result": "pending.result"
+                }
+              }
+            ]
+          },
+          "subst": {"/store/where/~1result~1data~1observation~1id": "o.protected.pending"}
+        },
+        {
+          "store": {
+            "bucket": "storage", "family": "retry_keys",
+            "where": {"/operation": "session.leave", "/result/data/session/id": "s-example0000000000000000023"},
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.storage.retry_keys:1",
+                "body": {
+                  "schema_version": 1, "id": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "revision": 1, "generation": 1, "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {"by": "command", "name": "session.leave", "actor": "s-example0000000000000000023"},
+                  "operation": "session.leave",
+                  "intent_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "owner": "membership", "state": "committed",
+                  "result": {
+                    "status": "ok", "code": "ok", "http_status": 200,
+                    "data": {"session": {"id": "s-example0000000000000000023"}}
+                  },
+                  "committed_at": "2000-01-01T00:00:00.000Z", "replays": 0
+                },
+                "ignore": [
+                  "/generation", "/revision", "/created_at", "/updated_at", "/committed_at", "/result/data/session",
+                  "/result/data/effects"
+                ],
+                "vars": {"/last_change/actor": "worker.session"},
+                "bind": {
+                  "": "protected.leave.receipt", "/id": "protected.leave.receipt_id",
+                  "/intent_sha256": "protected.leave.digest"
+                }
+              }
+            ]
+          },
+          "subst": {"/store/where/~1result~1data~1session~1id": "worker.session"}
+        },
+        {
+          "store": {
+            "bucket": "storage", "family": "retry_keys",
+            "where": {
+              "/operation": "session.refresh", "/result/data/session/id": "s-example0000000000000000023",
+              "/result/data/session/lease_deadline": "2000-01-01T00:00:00.000Z"
+            },
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.storage.retry_keys:1",
+                "body": {
+                  "schema_version": 1, "id": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "revision": 1, "generation": 1, "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {"by": "command", "name": "session.refresh", "actor": "s-example0000000000000000023"},
+                  "operation": "session.refresh",
+                  "intent_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "owner": "membership", "state": "committed",
+                  "result": {
+                    "status": "ok", "code": "ok", "http_status": 200,
+                    "data": {"session": {"id": "s-example0000000000000000023"}}
+                  },
+                  "committed_at": "2000-01-01T00:00:00.000Z", "replays": 0
+                },
+                "ignore": ["/generation", "/revision", "/created_at", "/updated_at", "/committed_at", "/result/data/session"],
+                "vars": {"/last_change/actor": "lead.session"},
+                "bind": {
+                  "": "protected.live.receipt", "/id": "protected.live.receipt_id",
+                  "/intent_sha256": "protected.live.digest"
+                }
+              }
+            ]
+          },
+          "subst": {
+            "/store/where/~1result~1data~1session~1id": "lead.session",
+            "/store/where/~1result~1data~1session~1lease_deadline": "live.deadline"
+          }
+        },
+        {
+          "store": {
+            "bucket": "storage", "family": "retry_keys",
+            "where": {
+              "/operation": "session.refresh", "/result/data/session/id": "s-example0000000000000000023",
+              "/result/data/session/lease_deadline": "2000-01-01T00:00:00.000Z"
+            },
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.storage.retry_keys:1",
+                "body": {
+                  "schema_version": 1, "id": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "revision": 1, "generation": 1, "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {"by": "command", "name": "session.refresh", "actor": "s-example0000000000000000023"},
+                  "operation": "session.refresh",
+                  "intent_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "owner": "membership", "state": "committed",
+                  "result": {
+                    "status": "ok", "code": "ok", "http_status": 200,
+                    "data": {"session": {"id": "s-example0000000000000000023"}}
+                  },
+                  "committed_at": "2000-01-01T00:00:00.000Z", "replays": 0
+                },
+                "ignore": ["/generation", "/revision", "/created_at", "/updated_at", "/committed_at", "/result/data/session"],
+                "vars": {"/last_change/actor": "reviewer.session"},
+                "bind": {
+                  "": "protected.gone.receipt", "/id": "protected.gone.receipt_id",
+                  "/intent_sha256": "protected.gone.digest"
+                }
+              }
+            ]
+          },
+          "subst": {
+            "/store/where/~1result~1data~1session~1id": "reviewer.session",
+            "/store/where/~1result~1data~1session~1lease_deadline": "gone.deadline"
+          }
+        },
+        {
+          "store_write": {
+            "bucket": "storage", "family": "retry_keys",
+            "key": ["0000000000000000000000000000000000000000000000000000000000000000"],
+            "record": {
+              "schema_version": 1, "id": "0000000000000000000000000000000000000000000000000000000000000000", "revision": 1,
+              "generation": 1, "created_at": "2000-01-01T00:00:00.000Z", "updated_at": "2000-01-01T00:00:00.000Z",
+              "last_change": {"by": "command", "name": "observation.report", "actor": "s-example0000000000000000023"},
+              "operation": "observation.report",
+              "intent_sha256": "0000000000000000000000000000000000000000000000000000000000000000", "owner": "status",
+              "state": "committed",
+              "result": {
+                "status": "ok", "code": "ok", "http_status": 200,
+                "data": {"observation": {"id": "o-example0000000000000000112", "applied": true}, "readiness": null}
+              },
+              "committed_at": "2000-01-01T00:00:00.000Z", "replays": 0
+            }
+          },
+          "subst": {
+            "/store_write/key/0": "protected.stored.receipt_id", "/store_write/record": "protected.stored.receipt",
+            "/store_write/record/committed_at": "ago:604860"
+          }
+        },
+        {
+          "store_write": {
+            "bucket": "storage", "family": "retry_keys",
+            "key": ["0000000000000000000000000000000000000000000000000000000000000000"],
+            "record": {
+              "schema_version": 1, "id": "0000000000000000000000000000000000000000000000000000000000000000", "revision": 1,
+              "generation": 1, "created_at": "2000-01-01T00:00:00.000Z", "updated_at": "2000-01-01T00:00:00.000Z",
+              "last_change": {"by": "command", "name": "observation.report", "actor": "s-example0000000000000000023"},
+              "operation": "observation.report",
+              "intent_sha256": "0000000000000000000000000000000000000000000000000000000000000000", "owner": "status",
+              "state": "in_progress",
+              "result": {
+                "status": "ok", "code": "ok", "http_status": 200,
+                "data": {"observation": {"id": "o-example0000000000000000112", "applied": false}, "readiness": {}}
+              },
+              "committed_at": "2000-01-01T00:00:00.000Z", "replays": 0
+            }
+          },
+          "subst": {
+            "/store_write/key/0": "protected.pending.receipt_id", "/store_write/record/id": "protected.pending.receipt_id",
+            "/store_write/record/intent_sha256": "protected.pending.digest",
+            "/store_write/record/revision": "pending.revision", "/store_write/record/generation": "pending.generation",
+            "/store_write/record/created_at": "pending.created", "/store_write/record/updated_at": "pending.updated",
+            "/store_write/record/last_change/actor": "worker.session", "/store_write/record/result": "pending.result",
+            "/store_write/record/committed_at": "ago:604860"
+          }
+        },
+        {
+          "store_write": {
+            "bucket": "storage", "family": "retry_keys",
+            "key": ["0000000000000000000000000000000000000000000000000000000000000000"],
+            "record": {
+              "schema_version": 1, "id": "0000000000000000000000000000000000000000000000000000000000000000", "revision": 1,
+              "generation": 1, "created_at": "2000-01-01T00:00:00.000Z", "updated_at": "2000-01-01T00:00:00.000Z",
+              "last_change": {"by": "command", "name": "session.leave", "actor": "s-example0000000000000000023"},
+              "operation": "session.leave",
+              "intent_sha256": "0000000000000000000000000000000000000000000000000000000000000000", "owner": "membership",
+              "state": "committed",
+              "result": {
+                "status": "ok", "code": "ok", "http_status": 200,
+                "data": {"session": {"id": "s-example0000000000000000023"}}
+              },
+              "committed_at": "2000-01-01T00:00:00.000Z", "replays": 0
+            }
+          },
+          "subst": {
+            "/store_write/key/0": "protected.leave.receipt_id", "/store_write/record": "protected.leave.receipt",
+            "/store_write/record/committed_at": "ago:604860"
+          }
+        },
+        {
+          "store_write": {
+            "bucket": "storage", "family": "retry_keys",
+            "key": ["0000000000000000000000000000000000000000000000000000000000000000"],
+            "record": {
+              "schema_version": 1, "id": "0000000000000000000000000000000000000000000000000000000000000000", "revision": 1,
+              "generation": 1, "created_at": "2000-01-01T00:00:00.000Z", "updated_at": "2000-01-01T00:00:00.000Z",
+              "last_change": {"by": "command", "name": "session.refresh", "actor": "s-example0000000000000000023"},
+              "operation": "session.refresh",
+              "intent_sha256": "0000000000000000000000000000000000000000000000000000000000000000", "owner": "membership",
+              "state": "committed",
+              "result": {
+                "status": "ok", "code": "ok", "http_status": 200,
+                "data": {"session": {"id": "s-example0000000000000000023"}}
+              },
+              "committed_at": "2000-01-01T00:00:00.000Z", "replays": 0
+            }
+          },
+          "subst": {
+            "/store_write/key/0": "protected.live.receipt_id", "/store_write/record": "protected.live.receipt",
+            "/store_write/record/committed_at": "ago:604860"
+          }
+        },
+        {
+          "store_write": {
+            "bucket": "storage", "family": "retry_keys",
+            "key": ["0000000000000000000000000000000000000000000000000000000000000000"],
+            "record": {
+              "schema_version": 1, "id": "0000000000000000000000000000000000000000000000000000000000000000", "revision": 1,
+              "generation": 1, "created_at": "2000-01-01T00:00:00.000Z", "updated_at": "2000-01-01T00:00:00.000Z",
+              "last_change": {"by": "command", "name": "session.refresh", "actor": "s-example0000000000000000023"},
+              "operation": "session.refresh",
+              "intent_sha256": "0000000000000000000000000000000000000000000000000000000000000000", "owner": "membership",
+              "state": "committed",
+              "result": {
+                "status": "ok", "code": "ok", "http_status": 200,
+                "data": {"session": {"id": "s-example0000000000000000023"}}
+              },
+              "committed_at": "2000-01-01T00:00:00.000Z", "replays": 0
+            }
+          },
+          "subst": {
+            "/store_write/key/0": "protected.gone.receipt_id", "/store_write/record": "protected.gone.receipt",
+            "/store_write/record/committed_at": "ago:604860"
+          }
+        },
+        {"harness": {"action": "server_start", "args": {}}},
+        {"harness": {"action": "wait", "args": {"seconds": 6}}},
+        {
+          "http": {
+            "actor": "reviewer", "method": "POST", "path": "/v1/session/refresh",
+            "auth": {"bearer": "reviewer.session_bearer"},
+            "idempotency_key": "example-ret-gone-refresh",
+            "body": {"schema_version": 1, "presence": "working"}
+          },
+          "expect": {
+            "status": 401, "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1, "operation": "session.refresh", "status": "refused", "code": "session_expired",
+              "message": "The session's lease has ended.", "data": null,
+              "next_step": {"text": "Join again.", "command": "agent-bus session join"},
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {"WWW-Authenticate": "Bearer"}
+          }
+        },
+        {
+          "http": {
+            "actor": "worker", "method": "POST", "path": "/v1/observation/report",
+            "auth": {"bearer": "worker.session_bearer"},
+            "idempotency_key": null,
+            "body": {
+              "schema_version": 1, "observation_id": "o-example0000000000000000112", "subject": "wake_readiness",
+              "value": "ready", "observed_at": "2000-01-01T00:00:00.000Z", "interval_seconds": 2
+            }
+          },
+          "expect": {
+            "status": 403, "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1, "operation": "observation.report", "status": "refused", "code": "not_member",
+              "message": "The session is not a member of this conversation.", "data": null,
+              "next_step": {"text": "Ask the project lead to add this session, then send again.", "command": null},
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.observation.report.request:1",
+          "subst": {"/http/body/observation_id": "o.protected.stored", "/http/body/observed_at": "t.current"}
+        },
+        {"harness": {"action": "server_stop", "args": {}}},
+        {
+          "store": {
+            "bucket": "status", "family": "observations",
+            "where": {"/source": "s-example0000000000000000023", "/subject": "wake_readiness"},
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.status.observations:1",
+                "body": {
+                  "schema_version": 1, "id": "example-observation", "revision": 1, "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z", "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {"by": "command", "name": "observation.report", "actor": "s-example0000000000000000023"},
+                  "source": "s-example0000000000000000023", "subject": "wake_readiness",
+                  "observation_id": "o-example0000000000000000112", "observed_at": "2000-01-01T00:00:00.000Z",
+                  "received_at": "2000-01-01T00:00:00.000Z", "interval_seconds": 2, "value": "ready",
+                  "content_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+                },
+                "ignore": [
+                  "/id", "/generation", "/revision", "/created_at", "/updated_at", "/observed_at", "/received_at",
+                  "/content_sha256"
+                ],
+                "vars": {
+                  "/source": "worker.session", "/observation_id": "o.protected.stored",
+                  "/last_change/actor": "worker.session"
+                }
+              }
+            ]
+          },
+          "subst": {"/store/where/~1source": "worker.session"}
+        },
+        {
+          "store": {
+            "bucket": "storage", "family": "retry_keys",
+            "where": {"/operation": "observation.report", "/result/data/observation/id": "o-example0000000000000000112"},
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.storage.retry_keys:1",
+                "body": {
+                  "schema_version": 1, "id": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "revision": 1, "generation": 1, "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {"by": "command", "name": "observation.report", "actor": "s-example0000000000000000023"},
+                  "operation": "observation.report",
+                  "intent_sha256": "0000000000000000000000000000000000000000000000000000000000000000", "owner": "status",
+                  "state": "committed",
+                  "result": {
+                    "status": "ok", "code": "ok", "http_status": 200,
+                    "data": {"observation": {"id": "o-example0000000000000000112", "applied": true}, "readiness": {}}
+                  },
+                  "committed_at": "2000-01-01T00:00:00.000Z", "replays": 0
+                },
+                "ignore": ["/generation", "/revision", "/created_at", "/updated_at", "/committed_at", "/result/data/readiness"],
+                "vars": {
+                  "/last_change/actor": "worker.session", "/result/data/observation/id": "o.protected.stored",
+                  "/id": "protected.stored.receipt_id", "/intent_sha256": "protected.stored.digest"
+                }
+              }
+            ]
+          },
+          "subst": {"/store/where/~1result~1data~1observation~1id": "o.protected.stored"}
+        },
+        {
+          "store": {
+            "bucket": "storage", "family": "retry_keys",
+            "where": {"/operation": "observation.report", "/result/data/observation/id": "o-example0000000000000000112"},
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.storage.retry_keys:1",
+                "body": {
+                  "schema_version": 1, "id": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "revision": 1, "generation": 1, "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {"by": "command", "name": "observation.report", "actor": "s-example0000000000000000023"},
+                  "operation": "observation.report",
+                  "intent_sha256": "0000000000000000000000000000000000000000000000000000000000000000", "owner": "status",
+                  "state": "in_progress",
+                  "result": {
+                    "status": "ok", "code": "ok", "http_status": 200,
+                    "data": {"observation": {"id": "o-example0000000000000000112", "applied": false}, "readiness": {}}
+                  },
+                  "committed_at": "2000-01-01T00:00:00.000Z", "replays": 0
+                },
+                "ignore": ["/generation", "/revision", "/created_at", "/updated_at", "/committed_at", "/result/data/readiness"],
+                "vars": {
+                  "/last_change/actor": "worker.session", "/result/data/observation/id": "o.protected.pending",
+                  "/id": "protected.pending.receipt_id", "/intent_sha256": "protected.pending.digest"
+                }
+              }
+            ]
+          },
+          "subst": {"/store/where/~1result~1data~1observation~1id": "o.protected.pending"}
+        },
+        {
+          "store": {
+            "bucket": "storage", "family": "retry_keys",
+            "where": {"/operation": "session.leave", "/result/data/session/id": "s-example0000000000000000023"},
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.storage.retry_keys:1",
+                "body": {
+                  "schema_version": 1, "id": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "revision": 1, "generation": 1, "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {"by": "command", "name": "session.leave", "actor": "s-example0000000000000000023"},
+                  "operation": "session.leave",
+                  "intent_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "owner": "membership", "state": "committed",
+                  "result": {
+                    "status": "ok", "code": "ok", "http_status": 200,
+                    "data": {"session": {"id": "s-example0000000000000000023"}}
+                  },
+                  "committed_at": "2000-01-01T00:00:00.000Z", "replays": 0
+                },
+                "ignore": [
+                  "/generation", "/revision", "/created_at", "/updated_at", "/committed_at", "/result/data/session",
+                  "/result/data/effects"
+                ],
+                "vars": {
+                  "/last_change/actor": "worker.session", "/id": "protected.leave.receipt_id",
+                  "/intent_sha256": "protected.leave.digest"
+                }
+              }
+            ]
+          },
+          "subst": {"/store/where/~1result~1data~1session~1id": "worker.session"}
+        },
+        {
+          "store": {
+            "bucket": "storage", "family": "retry_keys",
+            "where": {
+              "/operation": "session.refresh", "/result/data/session/id": "s-example0000000000000000023",
+              "/result/data/session/lease_deadline": "2000-01-01T00:00:00.000Z"
+            },
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.storage.retry_keys:1",
+                "body": {
+                  "schema_version": 1, "id": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "revision": 1, "generation": 1, "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {"by": "command", "name": "session.refresh", "actor": "s-example0000000000000000023"},
+                  "operation": "session.refresh",
+                  "intent_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "owner": "membership", "state": "committed",
+                  "result": {
+                    "status": "ok", "code": "ok", "http_status": 200,
+                    "data": {"session": {"id": "s-example0000000000000000023"}}
+                  },
+                  "committed_at": "2000-01-01T00:00:00.000Z", "replays": 0
+                },
+                "ignore": ["/generation", "/revision", "/created_at", "/updated_at", "/committed_at", "/result/data/session"],
+                "vars": {
+                  "/last_change/actor": "lead.session", "/id": "protected.live.receipt_id",
+                  "/intent_sha256": "protected.live.digest"
+                }
+              }
+            ]
+          },
+          "subst": {
+            "/store/where/~1result~1data~1session~1id": "lead.session",
+            "/store/where/~1result~1data~1session~1lease_deadline": "live.deadline"
+          }
+        },
+        {
+          "store": {
+            "bucket": "storage", "family": "retry_keys",
+            "where": {
+              "/operation": "session.refresh", "/result/data/session/id": "s-example0000000000000000023",
+              "/result/data/session/lease_deadline": "2000-01-01T00:00:00.000Z"
+            },
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.storage.retry_keys:1",
+                "body": {
+                  "schema_version": 1, "id": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "revision": 1, "generation": 1, "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {"by": "command", "name": "session.refresh", "actor": "s-example0000000000000000023"},
+                  "operation": "session.refresh",
+                  "intent_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "owner": "membership", "state": "committed",
+                  "result": {
+                    "status": "ok", "code": "ok", "http_status": 200,
+                    "data": {"session": {"id": "s-example0000000000000000023"}}
+                  },
+                  "committed_at": "2000-01-01T00:00:00.000Z", "replays": 0
+                },
+                "ignore": ["/generation", "/revision", "/created_at", "/updated_at", "/committed_at", "/result/data/session"],
+                "vars": {
+                  "/last_change/actor": "reviewer.session", "/id": "protected.gone.receipt_id",
+                  "/intent_sha256": "protected.gone.digest"
+                }
+              }
+            ]
+          },
+          "subst": {
+            "/store/where/~1result~1data~1session~1id": "reviewer.session",
+            "/store/where/~1result~1data~1session~1lease_deadline": "gone.deadline"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ret-idle", "title": "The first pass leaves store generation unchanged when no record qualifies.",
+      "cites": ["FR-013"],
+      "steps": [
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "lead"}}},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "worker"}}},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "reviewer"}}},
+        {
+          "http": {
+            "actor": "worker", "method": "POST", "path": "/v1/session/leave",
+            "auth": {"bearer": "worker.session_bearer"},
+            "idempotency_key": "example-ret-worker-leave",
+            "body": {"schema_version": 1}
+          },
+          "expect": {
+            "status": 200, "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1, "operation": "session.leave", "status": "ok", "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "session": {"id": "s-example0000000000000000023", "state": "left", "lease_deadline": "2000-01-01T00:00:00.000Z"}
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/session/agent", "/data/session/conversation_ref", "/data/session/project", "/data/session/role",
+              "/data/session/presence", "/data/session/retire_deadline", "/data/session/incarnation", "/data/session/seat",
+              "/data/session/last_notified_at", "/data/effects", "/data/session/lease_deadline"
+            ],
+            "vars": {"/data/session/id": "worker.session"}
+          },
+          "note": "End the fixture sessions so heartbeat and lease expiry writes cannot change generation."
+        },
+        {
+          "http": {
+            "actor": "reviewer", "method": "POST", "path": "/v1/session/leave",
+            "auth": {"bearer": "reviewer.session_bearer"},
+            "idempotency_key": "example-ret-reviewer-leave",
+            "body": {"schema_version": 1}
+          },
+          "expect": {
+            "status": 200, "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1, "operation": "session.leave", "status": "ok", "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "session": {"id": "s-example0000000000000000023", "state": "left", "lease_deadline": "2000-01-01T00:00:00.000Z"}
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/session/agent", "/data/session/conversation_ref", "/data/session/project", "/data/session/role",
+              "/data/session/presence", "/data/session/retire_deadline", "/data/session/incarnation", "/data/session/seat",
+              "/data/session/last_notified_at", "/data/effects", "/data/session/lease_deadline"
+            ],
+            "vars": {"/data/session/id": "reviewer.session"}
+          }
+        },
+        {
+          "http": {
+            "actor": "lead", "method": "POST", "path": "/v1/session/leave",
+            "auth": {"bearer": "lead.session_bearer"},
+            "idempotency_key": "example-ret-lead-leave",
+            "body": {"schema_version": 1}
+          },
+          "expect": {
+            "status": 200, "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1, "operation": "session.leave", "status": "ok", "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "session": {"id": "s-example0000000000000000023", "state": "left", "lease_deadline": "2000-01-01T00:00:00.000Z"}
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/session/agent", "/data/session/conversation_ref", "/data/session/project", "/data/session/role",
+              "/data/session/presence", "/data/session/retire_deadline", "/data/session/incarnation", "/data/session/seat",
+              "/data/session/last_notified_at", "/data/effects", "/data/session/lease_deadline"
+            ],
+            "vars": {"/data/session/id": "lead.session"}
+          }
+        },
+        {"harness": {"action": "server_stop", "args": {}}},
+        {
+          "store": {
+            "bucket": "storage", "family": "meta",
+            "where": {"/id": "meta"},
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.storage.meta:1",
+                "body": {
+                  "schema_version": 1, "id": "meta", "revision": 1, "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z", "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {"by": "command", "name": "controller.configure", "actor": null},
+                  "format_version": 1, "hat": "example-hat", "bus_origin": "https://bus.example.test:8443"
+                },
+                "ignore": ["/revision", "/created_at", "/updated_at", "/last_change", "/hat", "/bus_origin"],
+                "bind": {"/generation": "idle.generation"}
+              }
+            ]
+          }
+        },
+        {"harness": {"action": "server_start", "args": {}}},
+        {"harness": {"action": "wait", "args": {"seconds": 6}}},
+        {"harness": {"action": "server_stop", "args": {}}},
+        {
+          "store": {
+            "bucket": "storage", "family": "meta",
+            "where": {"/id": "meta"},
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.storage.meta:1",
+                "body": {
+                  "schema_version": 1, "id": "meta", "revision": 1, "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z", "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {"by": "command", "name": "controller.configure", "actor": null},
+                  "format_version": 1, "hat": "example-hat", "bus_origin": "https://bus.example.test:8443"
+                },
+                "ignore": ["/revision", "/created_at", "/updated_at", "/last_change", "/hat", "/bus_origin"],
+                "vars": {"/generation": "idle.generation"}
+              }
+            ]
+          }
+        },
+        {"harness": {"action": "server_start", "args": {}}},
+        {
+          "http": {
+            "actor": "operator", "method": "GET", "path": "/v1/controller/status",
+            "auth": {"bearer": "operator.bearer"},
+            "idempotency_key": null
+          },
+          "expect": {
+            "status": 200, "schema": "urn:agent-bus:contract:op.controller.status.response:1",
+            "body": {
+              "schema_version": 1, "operation": "controller.status", "status": "ok", "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "server": {"version": "0.0.0-dev", "started_at": "2000-01-01T00:00:00.000Z", "ready": true},
+                "store": {"format": 1, "binary_format": 1, "generation": 1, "file_bytes": 0, "last_reopen_ms": 0},
+                "migrations": [],
+                "sessions": {"idle": 3, "working": 0, "gone": 0, "left": 0, "retired": 0},
+                "components": [
+                  {"component": "api", "at": null, "interval_ms": 30000, "state": "unknown", "code": null},
+                  {"component": "sweeper", "at": null, "interval_ms": 250, "state": "unknown", "code": null},
+                  {"component": "maintenance", "at": null, "interval_ms": 30000, "state": "unknown", "code": null}
+                ],
+                "counters": {},
+                "families": [
+                  {
+                    "name": "governance/approvals", "owner": "governance", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "governance/policies", "owner": "governance", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "governance/policy_current", "owner": "governance", "kind": "index", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "governance/projects", "owner": "governance", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "governance/roles", "owner": "governance", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "identity/credential_by_hash", "owner": "identity", "kind": "index", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "identity/credentials", "owner": "identity", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "identity/registration_keys", "owner": "identity", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "manager/alerts", "owner": "manager", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "membership/acknowledgements", "owner": "membership", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "membership/agents", "owner": "membership", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "membership/deadlines", "owner": "membership", "kind": "index", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "membership/join_intents", "owner": "membership", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "membership/seats", "owner": "membership", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "membership/session_by_conversation", "owner": "membership", "kind": "index", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "membership/sessions", "owner": "membership", "kind": "record", "records": 0,
+                    "read": "session.status"
+                  },
+                  {
+                    "name": "messaging/cursors", "owner": "messaging", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "messaging/deadlines", "owner": "messaging", "kind": "index", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "messaging/deliveries", "owner": "messaging", "kind": "record", "records": 0,
+                    "read": "message.delivery"
+                  },
+                  {
+                    "name": "messaging/inbox", "owner": "messaging", "kind": "index", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "messaging/message_ids", "owner": "messaging", "kind": "index", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "messaging/messages", "owner": "messaging", "kind": "record", "records": 0,
+                    "read": "message.read"
+                  },
+                  {
+                    "name": "messaging/obligations", "owner": "messaging", "kind": "record", "records": 0,
+                    "read": "work.read"
+                  },
+                  {
+                    "name": "status/counters", "owner": "status", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "status/observations", "owner": "status", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "storage/meta", "owner": "storage", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "storage/migrations", "owner": "storage", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "storage/retry_keys", "owner": "storage", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  }
+                ],
+                "retention": [
+                  {"rule": "superseded_observation", "age_seconds": 604800, "last_run": null, "deleted": 0},
+                  {"rule": "replay_receipt", "age_seconds": 86400, "last_run": null, "deleted": 0},
+                  {"rule": "settled_reservation", "age_seconds": 604800, "last_run": null, "deleted": 0}
+                ],
+                "stalled_pending": []
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/server/version", "/data/server/started_at", "/data/store/generation", "/data/store/file_bytes",
+              "/data/store/last_reopen_ms", "/data/migrations", "/data/sessions", "/data/components", "/data/counters",
+              "/data/families", "/data/retention", "/data/stalled_pending"
+            ]
+          },
+          "request_schema": "urn:agent-bus:contract:op.controller.status.request:1"
+        }
+      ]
+    },
+    {
+      "id": "ret-live-replay",
+      "title": "A live worker can replay an old observation receipt but cannot reuse it for a changed body.",
+      "cites": ["FR-012", "SC-004"],
+      "steps": [
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "worker"}}},
+        {"harness": {"action": "wait", "args": {"seconds": 0.05}}},
+        {"harness": {"action": "set_time", "args": {"into": "t.current", "offset_seconds": 0}}},
+        {"harness": {"action": "set_time", "args": {"into": "t.older", "offset_seconds": -30}}},
+        {
+          "http": {
+            "actor": "worker", "method": "POST", "path": "/v1/observation/report",
+            "auth": {"bearer": "worker.session_bearer"},
+            "idempotency_key": null,
+            "body": {
+              "schema_version": 1, "observation_id": "o-example0000000000000000112", "subject": "wake_readiness",
+              "value": "ready", "observed_at": "2000-01-01T00:00:00.000Z", "interval_seconds": 2
+            }
+          },
+          "expect": {
+            "status": 200, "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1, "operation": "observation.report", "status": "ok", "code": "ok",
+              "message": "The operation completed.",
+              "data": {"observation": {"id": "o-example0000000000000000112", "applied": true}, "readiness": {}},
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": ["/data/readiness"],
+            "vars": {"/data/observation/id": "o.live.stored"}
+          },
+          "request_schema": "urn:agent-bus:contract:op.observation.report.request:1",
+          "subst": {"/http/body/observation_id": "o.live.stored", "/http/body/observed_at": "t.current"}
+        },
+        {
+          "http": {
+            "actor": "worker", "method": "POST", "path": "/v1/observation/report",
+            "auth": {"bearer": "worker.session_bearer"},
+            "idempotency_key": null,
+            "body": {
+              "schema_version": 1, "observation_id": "o-example0000000000000000112", "subject": "wake_readiness",
+              "value": "not_ready", "observed_at": "2000-01-01T00:00:00.000Z", "interval_seconds": 2
+            }
+          },
+          "expect": {
+            "status": 200, "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1, "operation": "observation.report", "status": "ok", "code": "ok",
+              "message": "The operation completed.",
+              "data": {"observation": {"id": "o-example0000000000000000112", "applied": false}, "readiness": {}},
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": ["/data/readiness"],
+            "vars": {"/data/observation/id": "o.live.replay"}
+          },
+          "request_schema": "urn:agent-bus:contract:op.observation.report.request:1",
+          "subst": {"/http/body/observation_id": "o.live.replay", "/http/body/observed_at": "t.older"}
+        },
+        {
+          "http": {
+            "actor": "worker", "method": "POST", "path": "/v1/session/refresh",
+            "auth": {"bearer": "worker.session_bearer"},
+            "idempotency_key": "example-ret-live-before-stop",
+            "body": {"schema_version": 1, "presence": "working"}
+          },
+          "expect": {
+            "status": 200, "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1, "operation": "session.refresh", "status": "ok", "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "session": {"id": "s-example0000000000000000023", "state": "working", "lease_deadline": "2000-01-01T00:00:00.000Z"}
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/session/agent", "/data/session/conversation_ref", "/data/session/project", "/data/session/role",
+              "/data/session/presence", "/data/session/retire_deadline", "/data/session/incarnation", "/data/session/seat",
+              "/data/session/last_notified_at", "/data/session/lease_deadline"
+            ],
+            "vars": {"/data/session/id": "worker.session"}
+          }
+        },
+        {"harness": {"action": "server_stop", "args": {}}},
+        {
+          "store": {
+            "bucket": "storage", "family": "retry_keys",
+            "where": {"/operation": "observation.report", "/result/data/observation/id": "o-example0000000000000000112"},
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.storage.retry_keys:1",
+                "body": {
+                  "schema_version": 1, "id": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "revision": 1, "generation": 1, "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {"by": "command", "name": "observation.report", "actor": "s-example0000000000000000023"},
+                  "operation": "observation.report",
+                  "intent_sha256": "0000000000000000000000000000000000000000000000000000000000000000", "owner": "status",
+                  "state": "committed",
+                  "result": {
+                    "status": "ok", "code": "ok", "http_status": 200,
+                    "data": {"observation": {"id": "o-example0000000000000000112", "applied": false}, "readiness": {}}
+                  },
+                  "committed_at": "2000-01-01T00:00:00.000Z", "replays": 0
+                },
+                "ignore": ["/generation", "/revision", "/created_at", "/updated_at", "/committed_at", "/result/data/readiness"],
+                "vars": {"/last_change/actor": "worker.session", "/result/data/observation/id": "o.live.replay"},
+                "bind": {"": "live.replay.receipt", "/id": "live.replay.receipt_id", "/intent_sha256": "live.replay.digest"}
+              }
+            ]
+          },
+          "subst": {"/store/where/~1result~1data~1observation~1id": "o.live.replay"}
+        },
+        {
+          "store_write": {
+            "bucket": "storage", "family": "retry_keys",
+            "key": ["0000000000000000000000000000000000000000000000000000000000000000"],
+            "record": {
+              "schema_version": 1, "id": "0000000000000000000000000000000000000000000000000000000000000000", "revision": 1,
+              "generation": 1, "created_at": "2000-01-01T00:00:00.000Z", "updated_at": "2000-01-01T00:00:00.000Z",
+              "last_change": {"by": "command", "name": "observation.report", "actor": "s-example0000000000000000023"},
+              "operation": "observation.report",
+              "intent_sha256": "0000000000000000000000000000000000000000000000000000000000000000", "owner": "status",
+              "state": "committed",
+              "result": {
+                "status": "ok", "code": "ok", "http_status": 200,
+                "data": {"observation": {"id": "o-example0000000000000000112", "applied": true}, "readiness": null}
+              },
+              "committed_at": "2000-01-01T00:00:00.000Z", "replays": 0
+            }
+          },
+          "subst": {
+            "/store_write/key/0": "live.replay.receipt_id", "/store_write/record": "live.replay.receipt",
+            "/store_write/record/committed_at": "ago:86460"
+          }
+        },
+        {"harness": {"action": "server_start", "args": {}}},
+        {
+          "harness": {"action": "heartbeat", "args": {"actor": "worker", "refresh": true, "readiness": null, "every_seconds": 1}}
+        },
+        {"harness": {"action": "wait", "args": {"seconds": 6}}},
+        {
+          "http": {
+            "actor": "worker", "method": "POST", "path": "/v1/observation/report",
+            "auth": {"bearer": "worker.session_bearer"},
+            "idempotency_key": null,
+            "body": {
+              "schema_version": 1, "observation_id": "o-example0000000000000000112", "subject": "wake_readiness",
+              "value": "not_ready", "observed_at": "2000-01-01T00:00:00.000Z", "interval_seconds": 2
+            }
+          },
+          "expect": {
+            "status": 200, "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1, "operation": "observation.report", "status": "ok", "code": "ok",
+              "message": "The operation completed.",
+              "data": {"observation": {"id": "o-example0000000000000000112", "applied": false}, "readiness": {}},
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "replayed": true
+            },
+            "ignore": ["/data/readiness"],
+            "vars": {"/data/observation/id": "o.live.replay"}
+          },
+          "request_schema": "urn:agent-bus:contract:op.observation.report.request:1",
+          "subst": {"/http/body/observation_id": "o.live.replay", "/http/body/observed_at": "t.older"}
+        },
+        {
+          "http": {
+            "actor": "worker", "method": "POST", "path": "/v1/observation/report",
+            "auth": {"bearer": "worker.session_bearer"},
+            "idempotency_key": null,
+            "body": {
+              "schema_version": 1, "observation_id": "o-example0000000000000000112", "subject": "wake_readiness",
+              "value": "ready", "observed_at": "2000-01-01T00:00:00.000Z", "interval_seconds": 2
+            }
+          },
+          "expect": {
+            "status": 422, "schema": "urn:agent-bus:contract:envelope:1",
+            "body": {
+              "schema_version": 1, "operation": "observation.report", "status": "refused", "code": "retry_key_reused",
+              "message": "This retry key was already used for a different request.", "data": null,
+              "next_step": {"text": "Send the new request with a new retry key.", "command": null},
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.observation.report.request:1",
+          "subst": {"/http/body/observation_id": "o.live.replay", "/http/body/observed_at": "t.older"}
+        },
+        {"harness": {"action": "server_stop", "args": {}}},
+        {
+          "store": {
+            "bucket": "storage", "family": "retry_keys",
+            "where": {"/operation": "observation.report", "/result/data/observation/id": "o-example0000000000000000112"},
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.storage.retry_keys:1",
+                "body": {
+                  "schema_version": 1, "id": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "revision": 1, "generation": 1, "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {"by": "command", "name": "observation.report", "actor": "s-example0000000000000000023"},
+                  "operation": "observation.report",
+                  "intent_sha256": "0000000000000000000000000000000000000000000000000000000000000000", "owner": "status",
+                  "state": "committed",
+                  "result": {
+                    "status": "ok", "code": "ok", "http_status": 200,
+                    "data": {"observation": {"id": "o-example0000000000000000112", "applied": false}, "readiness": {}}
+                  },
+                  "committed_at": "2000-01-01T00:00:00.000Z", "replays": 1
+                },
+                "ignore": [
+                  "/generation", "/revision", "/created_at", "/updated_at", "/committed_at", "/last_change",
+                  "/result/data/readiness"
+                ],
+                "vars": {
+                  "/result/data/observation/id": "o.live.replay", "/id": "live.replay.receipt_id",
+                  "/intent_sha256": "live.replay.digest"
+                }
+              }
+            ]
+          },
+          "subst": {"/store/where/~1result~1data~1observation~1id": "o.live.replay"}
+        }
+      ]
+    }
+  ]
+}
