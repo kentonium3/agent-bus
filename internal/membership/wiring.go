@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
@@ -34,14 +35,7 @@ func (s *Service) Current(tx *storage.Tx, sessionID string) (bool, error) {
 }
 
 func (s *Service) EffectiveStanding(tx *storage.Tx, sessionID string) (current bool, grants []string, err error) {
-	if s.deps.Effective == nil {
-		return false, []string{}, fmt.Errorf("membership effective policy is not wired")
-	}
-	project, role, base, exists, err := s.GovernanceScope(tx, sessionID)
-	if err != nil || !exists {
-		return false, []string{}, err
-	}
-	policy, ok, err := s.deps.Effective.EffectivePolicy(tx, project, role, base, tx.Now())
+	policy, ok, err := s.sessionPolicy(tx, sessionID)
 	if err != nil || !ok {
 		return false, []string{}, err
 	}
@@ -50,6 +44,17 @@ func (s *Service) EffectiveStanding(tx *storage.Tx, sessionID string) (current b
 		return false, []string{}, err
 	}
 	return ack && state == "current" && digest == policy.Digest, append([]string{}, policy.Role.Grants...), nil
+}
+
+func (s *Service) sessionPolicy(tx *storage.Tx, sessionID string) (core.PolicyView, bool, error) {
+	if s.deps.Effective == nil {
+		return core.PolicyView{}, false, fmt.Errorf("membership effective policy is not wired")
+	}
+	project, role, base, exists, err := s.GovernanceScope(tx, sessionID)
+	if err != nil || !exists {
+		return core.PolicyView{}, false, err
+	}
+	return s.deps.Effective.EffectivePolicy(tx, project, role, base, tx.Now())
 }
 
 type ProjectStanding struct{ Session, Standing string }

@@ -41,6 +41,14 @@ func joinStore(t *testing.T, extraFamilies ...storage.Family) (*Service, *storag
 				{Project: exampleProject, Role: "reviewer", Limit: 1}, {Project: exampleProject, Role: "worker", Limit: 1}}, nil
 		},
 	}
+	s.SetEffective(fakeEffective(func(tx *storage.Tx, project, role, _ string, _ time.Time) (core.PolicyView, bool, error) {
+		policy, ok, err := s.deps.Policies.Current(tx, project)
+		if err != nil || !ok {
+			return core.PolicyView{}, false, err
+		}
+		entry, hasRole, err := s.deps.Policies.Role(tx, project, role)
+		return core.PolicyView{Digest: policy.RoleDigests[role], Role: entry, Expiry: policy.Expiry}, hasRole, err
+	}))
 	p := op.Principal{Kind: op.Base, CredentialID: exampleID('c', 1)}
 	s.SetWorkspaces(fakeWorkspaces{
 		{p.CredentialID, exampleProject, "example-workspace"}:          exampleID('p', 90),

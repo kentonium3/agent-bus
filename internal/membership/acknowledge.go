@@ -80,18 +80,11 @@ func (s *Service) acknowledge(c *op.Call) (contract.Result, error) {
 	if r.State != intentAck || r.PresentedDigest == nil || *r.PresentedDigest != body.Digest {
 		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
 	}
-	role, ok, err := s.deps.Policies.Role(c.Tx, r.Scope.Project, r.Scope.Role)
+	policy, err := s.intentPolicy(c.Tx, r)
 	if err != nil {
 		return contract.Result{}, err
 	}
-	if !ok {
-		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
-	}
-	policy, _, err := s.deps.Policies.Current(c.Tx, r.Scope.Project)
-	if err != nil {
-		return contract.Result{}, err
-	}
-	if policy.RoleDigests[r.Scope.Role] != *r.PresentedDigest {
+	if policy.Digest != *r.PresentedDigest {
 		if err := r.present(policy); err != nil {
 			return contract.Result{}, err
 		}
@@ -105,7 +98,8 @@ func (s *Service) acknowledge(c *op.Call) (contract.Result, error) {
 		return s.acknowledgeContinuity(c, r, body.Digest)
 	}
 	var approval core.ApprovalView
-	if role.NeedsApproval {
+	if policy.Role.NeedsApproval {
+		var ok bool
 		approval, ok, err = s.deps.Policies.Approval(c.Tx, r.ID)
 		if err != nil {
 			return contract.Result{}, err
@@ -126,7 +120,7 @@ func (s *Service) acknowledge(c *op.Call) (contract.Result, error) {
 	if err != nil {
 		return contract.Result{}, err
 	}
-	if occupied[*r.Scope] >= role.Limit {
+	if occupied[*r.Scope] >= policy.Role.Limit {
 		return contract.Result{}, s.returnToMenu(c.Tx, &r)
 	}
 	return s.mint(c, &r, approval.ID)

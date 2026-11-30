@@ -452,6 +452,8 @@ names its scope (project, role or authenticated base), rule and `valid_until`.
 Effective grants and digest are computed at authorization time so expiry
 takes effect without a publish. A base-scoped exception applies only if its
 policy was published after the most recent restore, if any.
+A session is stale when its acknowledged digest differs from its own effective
+digest, which governs acknowledgement, notification and the authorization gate.
 
 **`governance.plan`** (operator; not keyed; no effect). After decoding: two
 role entries with the same `role` are `request_invalid`, pointer

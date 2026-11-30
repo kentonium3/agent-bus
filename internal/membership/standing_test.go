@@ -12,17 +12,29 @@ import (
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
+func digestsByRole(digests map[string]string) func(string, string) (string, error) {
+	return func(_ string, role string) (string, error) { return digests[role], nil }
+}
+
 func TestMarkStaleAndAcknowledge(t *testing.T) {
-	s, store, _ := joinStore(t)
+	s, store, base := joinStore(t)
 	lead := seedSession(t, s, store, 1, "idle", "lead", exampleTime.Add(time.Minute))
 	worker := seedSession(t, s, store, 2, "idle", "worker", exampleTime.Add(time.Minute))
 	mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error {
+		session, _, err := s.loadSession(tx, worker)
+		if err != nil {
+			return err
+		}
+		session.Agent = base.AgentID
+		if err := s.saveSession(tx, &session); err != nil {
+			return err
+		}
 		for _, id := range []string{lead, worker} {
 			if _, err := s.putAcknowledgement(tx, id, projectScope, exampleOtherHash, exampleTime); err != nil {
 				return err
 			}
 		}
-		changed, err := s.MarkStale(tx, exampleProject, projectScope, map[string]string{"lead": exampleOtherHash, "worker": exampleJoinHash}, exampleTime)
+		changed, err := s.MarkStale(tx, exampleProject, projectScope, digestsByRole(map[string]string{"lead": exampleOtherHash, "worker": exampleJoinHash}), exampleTime)
 		if err != nil {
 			return err
 		}
@@ -36,7 +48,7 @@ func TestMarkStaleAndAcknowledge(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		changed, err := s.MarkStale(tx, exampleProject, projectScope, map[string]string{"worker": "0000000000000000000000000000000000000000000000000000000000000017"}, exampleTime.Add(time.Second))
+		changed, err := s.MarkStale(tx, exampleProject, projectScope, digestsByRole(map[string]string{"worker": "0000000000000000000000000000000000000000000000000000000000000017"}), exampleTime.Add(time.Second))
 		if err != nil {
 			return err
 		}
@@ -235,7 +247,7 @@ func TestProgramStatusStanding(t *testing.T) {
 	program.Digest, program.Revision = exampleJoinHash, 2
 	programs[program.ID] = program
 	mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error {
-		ids, err := s.MarkStale(tx, exampleProject, programScope(program.ID), map[string]string{"worker": program.Digest}, exampleTime)
+		ids, err := s.MarkStale(tx, exampleProject, programScope(program.ID), digestsByRole(map[string]string{"worker": program.Digest}), exampleTime)
 		if !reflect.DeepEqual(ids, []string{worker}) {
 			t.Fatalf("stale sessions = %v", ids)
 		}

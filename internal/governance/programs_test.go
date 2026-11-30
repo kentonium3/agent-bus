@@ -39,21 +39,23 @@ func TestConfigureProgram(t *testing.T) {
 		"directives": []string{"Example directive."},
 	}
 	var calls int
-	service.SetAcknowledgements(fakeAcknowledgements(func(tx *storage.Tx, gotProject, scope string, digests map[string]string, at time.Time) ([]string, error) {
+	service.SetAcknowledgements(fakeAcknowledgements(func(tx *storage.Tx, gotProject, scope string, digestFor func(session, role string) (string, error), at time.Time) ([]string, error) {
 		calls++
 		if (gotProject != project && gotProject != "example-other") || scope != "program:project" || at != sampleTime {
 			t.Fatalf("unexpected staleness scope %q for %q at %v", scope, gotProject, at)
 		}
 		view, ok, err := service.Program(tx, "project")
 		if err != nil || !ok || view.Revision != 2 {
-			t.Fatalf("staleness digest=%v, program=%+v, exists=%v, err=%v", digests, view, ok, err)
+			t.Fatalf("program=%+v, exists=%v, err=%v", view, ok, err)
 		}
-		want := map[string]string{}
-		if gotProject == project {
-			want = map[string]string{"lead": view.Digest, "reviewer": view.Digest, "worker": view.Digest}
-		}
-		if !reflect.DeepEqual(digests, want) {
-			t.Fatalf("staleness digests = %v, want %v", digests, want)
+		for _, role := range []string{"lead", "reviewer", "worker", "unknown"} {
+			want := ""
+			if gotProject == project && role != "unknown" {
+				want = view.Digest
+			}
+			if got, err := digestFor("", role); got != want || err != nil {
+				t.Fatalf("staleness digest for %s = %q, %v, want %q", role, got, err, want)
+			}
 		}
 		return nil, nil
 	}))

@@ -207,14 +207,14 @@ func (s *Service) newJoin(c *op.Call, body joinBody, intents []intentRecord) (co
 	if err != nil {
 		return contract.Result{}, err
 	}
-	role, open, err := s.joinRole(c.Tx, body)
+	open, err := s.joinRoleOpen(c.Tx, body)
 	if err != nil {
 		return contract.Result{}, err
 	}
 	var policy core.PolicyView
 	if open {
 		r.Scope = &core.IntentScope{Project: body.Project, Role: body.Role}
-		policy, _, err = s.deps.Policies.Current(c.Tx, body.Project)
+		policy, err = s.intentPolicy(c.Tx, r)
 		if err != nil {
 			return contract.Result{}, err
 		}
@@ -224,7 +224,7 @@ func (s *Service) newJoin(c *op.Call, body joinBody, intents []intentRecord) (co
 			menu.Principal.Base == r.Principal.Base && menu.Workspace != nil {
 			reference = menu.Workspace.Reference
 		}
-		if err := s.prepareScopedIntent(c.Tx, &r, role, policy, reference); err != nil {
+		if err := s.prepareScopedIntent(c.Tx, &r, policy, reference); err != nil {
 			return contract.Result{}, err
 		}
 	} else {
@@ -243,37 +243,30 @@ func (s *Service) newJoin(c *op.Call, body joinBody, intents []intentRecord) (co
 	if err := s.createIntent(c, &r, policy); err != nil {
 		return contract.Result{}, err
 	}
-	return joinResult(c, r, presentedPolicy(r, role, policy), nil), nil
+	return joinResult(c, r, presentedPolicy(r, policy), nil), nil
 }
 
-func (s *Service) joinRole(tx *storage.Tx, body joinBody) (core.RoleEntry, bool, error) {
+func (s *Service) joinRoleOpen(tx *storage.Tx, body joinBody) (bool, error) {
 	if body.Project == "" {
-		return core.RoleEntry{}, false, nil
+		return false, nil
 	}
 	role, ok, err := s.deps.Policies.Role(tx, body.Project, body.Role)
 	if err != nil || !ok {
-		return role, false, err
+		return false, err
 	}
 	occupied, err := s.occupiedSlots(tx)
-	return role, occupied[core.IntentScope{Project: body.Project, Role: body.Role}] < role.Limit, err
+	return occupied[core.IntentScope{Project: body.Project, Role: body.Role}] < role.Limit, err
 }
 
 func (s *Service) pendingJoinResult(c *op.Call, r intentRecord) (contract.Result, error) {
 	if r.State != intentAck {
 		return joinResult(c, r, nil, nil), nil
 	}
-	policy, ok, err := s.deps.Policies.Current(c.Tx, r.Scope.Project)
+	policy, err := s.intentPolicy(c.Tx, r)
 	if err != nil {
 		return contract.Result{}, err
 	}
-	role, roleOK, err := s.deps.Policies.Role(c.Tx, r.Scope.Project, r.Scope.Role)
-	if err != nil {
-		return contract.Result{}, err
-	}
-	if !ok || !roleOK {
-		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
-	}
-	if r.PresentedDigest == nil || policy.RoleDigests[r.Scope.Role] != *r.PresentedDigest {
+	if r.PresentedDigest == nil || policy.Digest != *r.PresentedDigest {
 		if err := r.present(policy); err != nil {
 			return contract.Result{}, err
 		}
@@ -281,13 +274,14 @@ func (s *Service) pendingJoinResult(c *op.Call, r intentRecord) (contract.Result
 			return contract.Result{}, err
 		}
 	}
-	return joinResult(c, r, presentedPolicy(r, role, policy), nil), nil
+	return joinResult(c, r, presentedPolicy(r, policy), nil), nil
 }
 
-func presentedPolicy(r intentRecord, role core.RoleEntry, policy core.PolicyView) any {
+func presentedPolicy(r intentRecord, policy core.PolicyView) any {
 	if r.State != intentAck {
 		return nil
 	}
+	role := policy.Role
 	if role.Grants == nil {
 		role.Grants = []string{}
 	}
@@ -335,10 +329,6 @@ func (s *Service) rejoin(c *op.Call, body joinBody, session *sessionRecord, inte
 	if err != nil {
 		return contract.Result{}, err
 	}
-	policy, _, err := s.deps.Policies.Current(c.Tx, session.Project)
-	if err != nil {
-		return contract.Result{}, err
-	}
 	r.Scope = &core.IntentScope{Project: session.Project, Role: session.Role}
 	var joined []intentRecord
 	for _, pending := range intents {
@@ -360,11 +350,15 @@ func (s *Service) rejoin(c *op.Call, body joinBody, session *sessionRecord, inte
 		previous := newestIntent(joined)
 		r.Approval, r.Workspace = previous.Approval, previous.Workspace
 	}
+	policy, err := s.intentPolicy(c.Tx, r)
+	if err != nil {
+		return contract.Result{}, err
+	}
 	state, digest, _, err := s.Standing(c.Tx, session.ID, projectScope)
 	if err != nil {
 		return contract.Result{}, err
 	}
-	if state != "current" || digest != policy.RoleDigests[session.Role] {
+	if state != "current" || digest != policy.Digest {
 		return s.presentContinuity(c, r, session.ID, body.WorkspaceRef, policy, intents)
 	}
 	if _, err := s.deps.Credentials.ReplaceSession(c.Tx, c.Principal.CredentialID, body.BearerSHA256); err != nil {
@@ -402,7 +396,7 @@ func (s *Service) rejoin(c *op.Call, body joinBody, session *sessionRecord, inte
 	return joinResult(c, r, nil, &view), nil
 }
 
-func (s *Service) prepareScopedIntent(tx *storage.Tx, r *intentRecord, role core.RoleEntry, policy core.PolicyView, reference string) error {
+func (s *Service) prepareScopedIntent(tx *storage.Tx, r *intentRecord, policy core.PolicyView, reference string) error {
 	r.Workspace = nil
 	if reference != "" {
 		r.Workspace = &intentWorkspaceRecord{Reference: reference}
@@ -413,7 +407,7 @@ func (s *Service) prepareScopedIntent(tx *storage.Tx, r *intentRecord, role core
 			}
 			if ok && mapping != "" {
 				r.Workspace.MappingID = &mapping
-				return r.afterWorkspace(role, policy)
+				return r.afterWorkspace(policy)
 			}
 		}
 	}
@@ -421,8 +415,8 @@ func (s *Service) prepareScopedIntent(tx *storage.Tx, r *intentRecord, role core
 	return nil
 }
 
-func (r *intentRecord) afterWorkspace(role core.RoleEntry, policy core.PolicyView) error {
-	if role.NeedsApproval {
+func (r *intentRecord) afterWorkspace(policy core.PolicyView) error {
+	if policy.Role.NeedsApproval {
 		r.State, r.Choices = intentApproval, approvalChoices(*r)
 		return nil
 	}
@@ -430,19 +424,12 @@ func (r *intentRecord) afterWorkspace(role core.RoleEntry, policy core.PolicyVie
 }
 
 func (s *Service) chooseWorkspace(c *op.Call, r intentRecord, reference string) (contract.Result, error) {
-	role, ok, err := s.deps.Policies.Role(c.Tx, r.Scope.Project, r.Scope.Role)
-	if err != nil {
-		return contract.Result{}, err
-	}
-	if !ok {
-		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
-	}
-	policy, _, err := s.deps.Policies.Current(c.Tx, r.Scope.Project)
+	policy, err := s.intentPolicy(c.Tx, r)
 	if err != nil {
 		return contract.Result{}, err
 	}
 	previous := r.Workspace
-	if err := s.prepareScopedIntent(c.Tx, &r, role, policy, reference); err != nil {
+	if err := s.prepareScopedIntent(c.Tx, &r, policy, reference); err != nil {
 		return contract.Result{}, err
 	}
 	if r.State != intentWorkspace || previous == nil || previous.Reference != reference {
@@ -450,7 +437,7 @@ func (s *Service) chooseWorkspace(c *op.Call, r intentRecord, reference string) 
 			return contract.Result{}, err
 		}
 	}
-	return joinResult(c, r, presentedPolicy(r, role, policy), nil), nil
+	return joinResult(c, r, presentedPolicy(r, policy), nil), nil
 }
 
 func (s *Service) presentContinuity(c *op.Call, r intentRecord, sessionID, reference string, policy core.PolicyView, intents []intentRecord) (contract.Result, error) {
@@ -461,7 +448,7 @@ func (s *Service) presentContinuity(c *op.Call, r intentRecord, sessionID, refer
 		}
 		r.Session = &sessionID
 	}
-	if r.PresentedDigest == nil || *r.PresentedDigest != policy.RoleDigests[r.Scope.Role] {
+	if r.PresentedDigest == nil || *r.PresentedDigest != policy.Digest {
 		if err := r.present(policy); err != nil {
 			return contract.Result{}, err
 		}

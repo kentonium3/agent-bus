@@ -80,7 +80,8 @@ func (s *Service) markProgramStale(c *op.Call, previous, next ProgramView) error
 				digests[role] = next.Digest
 			}
 		}
-		if _, err := s.deps.Acknowledgements.MarkStale(c.Tx, project, scope, digests, c.Now); err != nil {
+		digestFor := func(_ string, role string) (string, error) { return digests[role], nil }
+		if _, err := s.deps.Acknowledgements.MarkStale(c.Tx, project, scope, digestFor, c.Now); err != nil {
 			return err
 		}
 	}

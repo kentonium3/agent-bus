@@ -54,8 +54,13 @@ func effective(policy policyExport, role core.RoleEntry, base string, now time.T
 			role.Grants = slices.Delete(role.Grants, index, index+1)
 		}
 	}
-	// The effective digest includes only the live exceptions for this scope.
+	// Project standing covers the role policy and its live exceptions. Program
+	// directives have separate standing, and an unmodified role keeps its v1 digest.
 	policy.Exceptions = live
+	policy.Programs = nil
+	if len(live) == 0 {
+		policy.Version = 1
+	}
 	fields := digestFields(policy)
 	fields["role"] = role
 	digest, err := digestOf(fields)
