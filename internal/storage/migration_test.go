@@ -24,7 +24,7 @@ func TestMigrationApplyRejectsRollbackReplacementAndDuplicateJournal(t *testing.
 			ranReplacement = true
 			return nil
 		})
-		_, err := m.Apply(1, 2, "snapshot.db", func(tx *Tx) error {
+		_, err := m.Apply(version, version+1, "snapshot.db", func(tx *Tx) error {
 			b, err := tx.MigrationBucket("governance")
 			mustOK(t, err)
 			mustOK(t, b.PutRecord("projects", []any{"example"}, map[string]any{"id": "example", "enabled": true}))
@@ -49,9 +49,9 @@ func TestMigrationApplyRejectsRollbackReplacementAndDuplicateJournal(t *testing.
 			tx.SetNow(platform.SystemClock{}.Now())
 			tx.Change(Change{By: "command", Name: "controller.migrate"})
 			journal := &Bucket{&Owned{m.store, "storage"}, tx}
-			return journal.Put("migrations", []any{uint64(1)}, []byte("{}"))
+			return journal.Put("migrations", []any{uint64(version)}, []byte("{}"))
 		}))
-		_, err = m.Apply(1, 2, "snapshot.db", func(*Tx) error {
+		_, err = m.Apply(version, version+1, "snapshot.db", func(*Tx) error {
 			t.Fatal("step ran with an occupied journal sequence")
 			return nil
 		}, MigrationStepOptions{})

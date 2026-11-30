@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -40,7 +41,7 @@ func TestMigrateMissingBusyAndCurrent(t *testing.T) {
 		t.Fatalf("current store: %s, %v", result.Code, err)
 	}
 	reply := contract.Envelope("controller.migrate", result)
-	for _, fragment := range []string{`"from_version":1`, `"to_version":1`, `"steps":[]`, `"snapshot":null`} {
+	for _, fragment := range []string{fmt.Sprintf(`"from_version":%d`, storage.CurrentFormat), fmt.Sprintf(`"to_version":%d`, storage.CurrentFormat), `"steps":[]`, `"snapshot":null`} {
 		if !bytes.Contains(reply, []byte(fragment)) {
 			t.Errorf("unchanged envelope missing %q", fragment)
 		}
