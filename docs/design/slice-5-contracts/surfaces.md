@@ -274,8 +274,9 @@ A restore is an identity epoch reset: every bearer and registration key is inval
 retired, all open work is stalled (alerts kept for the next lead), and a fresh operator credential is minted.
 
 0. Before re-registering, stop every old agent on each machine, including agents a launcher or service
-   manager restarts: old agents retrying with revoked credentials count toward their machine's lockout. A
-   locked-out machine sees the refusal `busy` with a retry time on every request until the lockout expires.
+   manager restarts. Revoked, expired and renewed-away bearers are refused without counting toward
+   lockout. Unknown bearers count against the server-observed peer and the route's class. A locked
+   class answers `busy` with a retry time until the lockout expires. Other classes stay open.
 1. Stop the server.
 2. Find the snapshot: snapshots live under `R/snapshots/` as `store-f<format>-g<generation>-<hash12>.db`,
    each with a `.manifest.json` beside it (the `controller snapshot` reply also names the file it wrote).

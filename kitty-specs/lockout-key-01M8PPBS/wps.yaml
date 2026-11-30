@@ -1,0 +1,100 @@
+work_packages:
+- id: WP01
+  title: Server lockout per route class, known hashes, retired marker, durable clear, read-renewal fail-closed
+  dependencies: []
+  owned_files:
+  - internal/identity/lockout.go
+  - internal/identity/issuer.go
+  - internal/identity/renew.go
+  - internal/identity/lockout_test.go
+  - internal/identity/issuer_test.go
+  - internal/identity/renew_test.go
+  - internal/api/pipeline.go
+  - internal/api/lockout.go
+  - internal/api/renew.go
+  - internal/api/lockout_test.go
+  - internal/api/pipeline_test.go
+  - internal/api/renew_test.go
+  - internal/api/longpoll_test.go
+  - internal/api/snapshot_test.go
+  requirement_refs:
+  - FR-001
+  - FR-002
+  - FR-003
+  - FR-004
+  - FR-005
+  - FR-006
+  - FR-007
+  - FR-011
+  - NFR-001
+  - NFR-002
+  - NFR-003
+  - NFR-004
+  - C-001
+  - C-002
+  - C-005
+  - C-006
+  - SC-001
+  - SC-002
+  - SC-003
+  plan_concern_refs:
+  - IC-01
+  - IC-02
+  - IC-03
+  - IC-05
+  subtasks:
+  - T001
+  - T002
+  - T003
+  - T004
+  - T005
+  - T006
+  prompt_file: tasks/WP01-server-lockout.md
+- id: WP02
+  title: Contract text and vectors for the per-class lockout and retired hashes
+  dependencies:
+  - WP01
+  owned_files:
+  - docs/design/slice-1-contracts/surfaces.md
+  - docs/design/slice-1-contracts/freeze.md
+  - docs/design/slice-1-contracts/contract-tests.md
+  - docs/design/slice-1-contracts/vectors/identity-lockout.json
+  - docs/design/slice-1-contracts/vectors/store.json
+  - docs/design/slice-5-contracts/surfaces.md
+  - docs/design/slice-5-contracts/contract-tests.md
+  - docs/design/slice-5-contracts/vectors/restore.json
+  - docs/design/slice-5-contracts/vectors/compact.json
+  - docs/design/data-model.md
+  - internal/contracttest/gates/testdata/frozen-vector-ids.txt
+  requirement_refs:
+  - FR-005
+  - FR-008
+  - FR-012
+  - NFR-005
+  - C-003
+  - C-004
+  plan_concern_refs:
+  - IC-04
+  subtasks:
+  - T007
+  - T008
+  - T009
+  - T010
+  - T011
+  prompt_file: tasks/WP02-contract-and-vectors.md
+- id: WP03
+  title: CLI renewal reply hardening (R1-18, R1-19)
+  dependencies: []
+  owned_files:
+  - internal/cli/renew.go
+  - internal/cli/renew_test.go
+  requirement_refs:
+  - FR-009
+  - FR-010
+  - SC-004
+  plan_concern_refs:
+  - IC-05
+  subtasks:
+  - T012
+  - T013
+  prompt_file: tasks/WP03-cli-renewal-hardening.md

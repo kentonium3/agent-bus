@@ -11,15 +11,15 @@ import (
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
-// ErrRevokedCredential identifies an unauthenticated refusal for a revoked bearer.
-var ErrRevokedCredential = errors.New("revoked credential")
+// ErrKnownCredential identifies an unauthenticated refusal for a known bearer hash.
+var ErrKnownCredential = errors.New("known credential")
 
-type revokedRefusal struct {
+type knownRefusal struct {
 	*contract.Refusal
 }
 
-func (r revokedRefusal) Is(target error) bool { return target == ErrRevokedCredential }
-func (r revokedRefusal) Unwrap() error        { return r.Refusal }
+func (r knownRefusal) Is(target error) bool { return target == ErrKnownCredential }
+func (r knownRefusal) Unwrap() error        { return r.Refusal }
 
 func bearerHash(bearer string) string {
 	sum := sha256.Sum256([]byte(bearer))
@@ -46,18 +46,15 @@ func (i *Issuer) Lookup(tx *storage.Tx, route op.BearerKind, bearer string) (op.
 		// Return the registration kind so the API can forbid it on other routes.
 		return lookupRegistration(tx, bucket, hash)
 	}
+	if route == op.Registration {
+		return op.Principal{}, knownRefusal{unauthenticated()}
+	}
 	entry, exists, err := getRecord[credential](bucket, "credentials", index.Target)
 	if err != nil {
 		return op.Principal{}, err
 	}
-	if exists && entry.RevokedAt != nil {
-		return op.Principal{}, revokedRefusal{unauthenticated()}
-	}
-	if route == op.Registration {
-		return lookupRegistration(tx, bucket, hash)
-	}
-	if !exists {
-		return op.Principal{}, unauthenticated()
+	if !exists || entry.RevokedAt != nil {
+		return op.Principal{}, knownRefusal{unauthenticated()}
 	}
 	if entry.ExpiresAt != nil {
 		expires, err := contract.ParseTime(*entry.ExpiresAt)
@@ -65,7 +62,7 @@ func (i *Issuer) Lookup(tx *storage.Tx, route op.BearerKind, bearer string) (op.
 			return op.Principal{}, err
 		}
 		if !tx.Now().Before(expires) {
-			return op.Principal{}, unauthenticated()
+			return op.Principal{}, knownRefusal{unauthenticated()}
 		}
 	}
 	switch entry.Kind {
@@ -75,11 +72,11 @@ func (i *Issuer) Lookup(tx *storage.Tx, route op.BearerKind, bearer string) (op.
 		return op.Principal{Kind: op.Base, CredentialID: entry.ID, AgentID: entry.Subject}, nil
 	case "session":
 		agent, session, ok := strings.Cut(entry.Subject, "/")
-		if ok && agent != "" && session != "" {
+		if ok && agent != "" && session != "" && !strings.Contains(session, "/") {
 			return op.Principal{Kind: op.Session, CredentialID: entry.ID, AgentID: agent, SessionID: session}, nil
 		}
 	}
-	return op.Principal{}, unauthenticated()
+	return op.Principal{}, knownRefusal{unauthenticated()}
 }
 
 func lookupRegistration(tx *storage.Tx, bucket *storage.Bucket, hash string) (op.Principal, error) {
@@ -87,17 +84,20 @@ func lookupRegistration(tx *storage.Tx, bucket *storage.Bucket, hash string) (op
 	if err != nil {
 		return op.Principal{}, err
 	}
-	if key.Status == "revoked" {
-		return op.Principal{}, revokedRefusal{unauthenticated()}
-	}
-	if key.Status != "active" {
+	if key.ID == "" {
 		return op.Principal{}, unauthenticated()
+	}
+	if key.Status == "revoked" {
+		return op.Principal{}, knownRefusal{unauthenticated()}
 	}
 	expires, err := contract.ParseTime(key.ExpiresAt)
 	if err != nil {
 		return op.Principal{}, err
 	}
 	if !tx.Now().Before(expires) {
+		return op.Principal{}, knownRefusal{unauthenticated()}
+	}
+	if key.Status != "active" {
 		return op.Principal{}, unauthenticated()
 	}
 	// Remaining uses are checked by the handler after the retry registry.

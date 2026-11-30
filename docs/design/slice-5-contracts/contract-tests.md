@@ -106,6 +106,7 @@ interrupted publication and the once-only effect at a counting destination.
 | `rs-confirmation` | No confirmation returns the digest bound to both snapshot and live bytes. A different digest cannot publish. | `confirmation_required` | FR-009 |
 | `rs-operator-after-restore` | With confirmation the restore publishes, keeps its backup, and the new owner-only operator bearer can issue a registration key. The old operator bearer is refused. The new secret never reaches stdout or stderr. | `confirmation_required`, `ok`, `unauthenticated` | FR-009, FR-010, FR-014 |
 | `rs-old-bearers` | Pre-restore base and session bearers and an unused pre-snapshot registration key confer no authority. | `ok`, `unauthenticated` | FR-010 |
+| `rs-retired-hash-after-restore` | A store with a real renewal restores successfully. Six operator-route presentations of the predecessor receive 401, the new operator can act, and attempting to reissue the predecessor hash fails. | `confirmation_required`, `ok`, `unauthenticated`, `state_conflict` | lockout-key-01M8PPBS#FR-004, FR-005, FR-012, D32 (slice 1) |
 | `rs-revocation-kept` | A credential revoked after the snapshot still fails after restoring that snapshot. | `ok`, `unauthenticated` | FR-010 |
 | `rs-open-work-stalled` | The same delivery, effect key and single obligation survive. The delivery is stalled by rule `restore`, is absent from a new worker's offers, and generates an alert for the next lead. | `ok` | FR-010, FR-014, CR-S5-4 |
 | `rs-old-attempt` | An unsettled attempt replayed after re-registration is refused and creates no new work. | `ok`, `unauthenticated` | FR-010, FR-014 |
@@ -121,6 +122,7 @@ Owner WP is WP03.
 |---|---|---|---|
 | `cmp-busy` | A running server prevents compaction with a retry delay of 1 s. | `busy` | FR-011, CR-S5-1 |
 | `cmp-ok` | Compacting freed pages yields a strictly smaller file, equal content digest, unchanged generation, a backup and a strict reopen. | `ok` | FR-011 |
+| `cmp-retired-hash-row` | A store with a real renewal compacts with an equal logical digest and retains the retired index row. Six presentations of the predecessor receive 401 and the operator remains admitted. | `ok`, `unauthenticated` | lockout-key-01M8PPBS#FR-004, FR-005, FR-012, D32 (slice 1) |
 | `cmp-digest-mismatch` | Unequal content digest prevents replacement (`ci: false`). | `internal_error` | FR-011 |
 | `cmp-usage` | Invalid compact flags fail in the CLI. | `usage_invalid` | CS-FLAGS |
 

@@ -15,6 +15,11 @@ import (
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
+// The shared fake uses the same scripted response for both renewal methods.
+func (f *fakeSessionGate) RenewRead(tx *storage.Tx, id string, now time.Time) (core.SessionView, error) {
+	return f.Renew(tx, id, now)
+}
+
 type pollNotifier struct {
 	mu         sync.Mutex
 	generation uint64

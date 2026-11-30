@@ -1,0 +1,119 @@
+{
+  "event_count": 21,
+  "last_event_id": "01M8PWG7MP8Y9VHQ435S5GCJXC",
+  "materialized_at": "2026-11-30T18:46:59.478631+00:00",
+  "mission_number": "4",
+  "mission_slug": "lockout-key-01M8PPBS",
+  "mission_type": "software-dev",
+  "schema_version": 2,
+  "summary": {
+    "approved": 0,
+    "blocked": 0,
+    "canceled": 0,
+    "claimed": 0,
+    "done": 3,
+    "for_review": 0,
+    "in_progress": 0,
+    "in_review": 0,
+    "planned": 0
+  },
+  "work_packages": {
+    "WP01": {
+      "actor": "merge",
+      "agent": "claude:sonnet:reviewer",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer",
+      "lane": "done",
+      "last_event_id": "01M8PWG4NQYCY7G0ER9GD2ZF51",
+      "last_transition_at": "2026-11-30T18:46:56.439364+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Codex implemented T001-T006 (cd09776, 4d5b9dc): per-class lockout key, known hashes, retired marker, durable clear, J-10 fail-closed; api gate 1650->1750 per lead.",
+        "Review round 1 (claude:sonnet:reviewer; implementer Codex gpt-6.2-sol) PASS, no blockers. Verified: go test -count=1 ./... all green on linux incl. loopback packages (contracttest/run, e2e); vet linux/darwin/windows, gofmt, hygiene, slice-1 contract validate clean; TestSizeGate green (api 1681/1750 after sanctioned gate change, identity 940/1700). Managed vectorgate slice-1 all-ci: only WP02-owned vectors fail: identity-lockout-all-routes (step 7), identity-lockout-expiry (step 4); st-lockout-record is in store.json, not exercised there. Sole remaining red is those WP02 vector tests. Revert-tests (mutations, each reverted): no immediate clear, join continuity clear, RollbackThen replacement, retired-marker (Delete), class key, known-hash for missing target all turn tests red. Wrong-kind-clears-nothing covered by TestLockoutFailureClassification. Minor: Lookup also treats session subject with extra slash as known (small tightening beyond prompt). Out-of-map edits sanctioned: api/gate_registration_test.go, buildgate/gates_test.go (api row 1750)."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/lockout-key-01M8PPBS-coord/kitty-specs/lockout-key-01M8PPBS/tasks/WP01-server-lockout/review-cycle-1.md",
+        "reference": "review-cycle://lockout-key-01M8PPBS/WP01-server-lockout/review-cycle-1.md",
+        "reviewer": "claude:sonnet:reviewer",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 338231,
+      "shell_pid_created_at": "1796061400.43",
+      "subtasks": {
+        "T001": "done",
+        "T002": "done",
+        "T003": "done",
+        "T004": "done",
+        "T005": "done",
+        "T006": "done"
+      }
+    },
+    "WP02": {
+      "actor": "merge",
+      "agent": "claude:sonnet:reviewer",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer",
+      "lane": "done",
+      "last_event_id": "01M8PWG7MP8Y9VHQ435S5GCJXC",
+      "last_transition_at": "2026-11-30T18:46:59.478631+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Codex implemented T007-T011 (f4a1232, a6c2e75 D32 renumber, 421379b registry snapshot): per-class lockout contract text, 11 new vectors, D32 row, api gate 1750 line.",
+        "Review round 1 (claude:sonnet:reviewer; implementer Codex gpt-6.2-sol) PASS after registry snapshot fix R1-1 (TestFrozenPendingSnapshot, lead-approved out-of-map edit 421379b). Verified: go test -count=1 ./... green (36 pkgs); vet linux/darwin/windows, gofmt, hygiene clean; both contract validates 0 errors; vectorgate slice-1 and slice-5 all-ci require-zero-gaps: 0 gaps, 0 failures on lane binary. Non-vacuity: binary from base 2ee22c97 fails identity-lockout-expiry, class-operator/agent/shared/registration, known-expired, known-renewed, retired-reissue, durable-clear, wrong-kind (slice-1) and rs-retired-hash-after-restore, cmp-retired-hash-row (slice-5) at the decisive steps; all pass on lane. Surfaces 3a Bearer and identity.renew state_conflict rewordings match WP01 behaviour (knownRefusal for unusable/retired hashes; retired marker reserves hash). Retired-marker row not treated as corrupt by restore or compact. Freeze row D32. Residual: identity-lockout-all-routes now operator-only and passes on base by design (recorded in D32)."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/lockout-key-01M8PPBS-coord/kitty-specs/lockout-key-01M8PPBS/tasks/WP02-contract-and-vectors/review-cycle-1.md",
+        "reference": "review-cycle://lockout-key-01M8PPBS/WP02-contract-and-vectors/review-cycle-1.md",
+        "reviewer": "claude:sonnet:reviewer",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 884264,
+      "shell_pid_created_at": "1796064096.08",
+      "subtasks": {
+        "T007": "done",
+        "T008": "done",
+        "T009": "done",
+        "T010": "done",
+        "T011": "done"
+      }
+    },
+    "WP03": {
+      "actor": "merge",
+      "agent": "claude:sonnet:reviewer",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer",
+      "lane": "done",
+      "last_event_id": "01M8PWG65V4EGE2J6W6D96QHXZ",
+      "last_transition_at": "2026-11-30T18:46:57.979533+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Codex: exact-member matchesRenewal and complete secret scan; 8 case-conflict + 12 echo tests fail on old code; cli 3978/4000",
+        "Approved round 1. Exact-member matchesRenewal; secret scan covers all held bearers, their hashes, submitted hash, retry key over raw bytes, strings, keys, numbers. Revert-test on old renew.go: both rejection matcher cases and all 12 echo subtests fail; restored. Outcome stays outcome_unknown with attempt and pending bearer kept (asserted); attempts.go untouched. Redaction asserted on stdout and stderr. go test ./... green, vet linux/darwin/windows ok, gofmt and hygiene clean. cli 3978/4000."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/lockout-key-01M8PPBS-coord/kitty-specs/lockout-key-01M8PPBS/tasks/WP03-cli-renewal-hardening/review-cycle-1.md",
+        "reference": "review-cycle://lockout-key-01M8PPBS/WP03-cli-renewal-hardening/review-cycle-1.md",
+        "reviewer": "claude:sonnet:reviewer",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 164883,
+      "shell_pid_created_at": "1796060465.94",
+      "subtasks": {
+        "T012": "done",
+        "T013": "done"
+      }
+    }
+  }
+}
