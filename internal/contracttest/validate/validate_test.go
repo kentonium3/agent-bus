@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -373,9 +374,17 @@ func TestTransportSliceOne(t *testing.T) {
 		"POST /v1/work/cancel":            {"work.cancel", 200},
 		"GET /v1/work/read":               {"work.read", 200},
 		"GET /v1/project/roster":          {"project.roster", 200},
+		"POST /v1/identity/renew":         {"identity.renew", 200},
+		"GET /v1/identity/list":           {"identity.list", 200},
+		"GET /v1/governance/inspect":      {"governance.inspect", 200},
+		"GET /v1/governance/status":       {"governance.status", 200},
+		"POST /v1/program/configure":      {"program.configure", 200},
+		"GET /v1/program/status":          {"program.status", 200},
+		"POST /v1/session/offer":          {"session.offer", 200},
+		"POST /v1/session/cancel":         {"session.cancel", 200},
 	}
-	if len(table) != 28 {
-		t.Errorf("got %d Transport rows, want 28", len(table))
+	if len(table) != 36 {
+		t.Errorf("got %d Transport rows, want 36", len(table))
 	}
 	for route, expected := range want {
 		row, ok := table[route]
@@ -394,6 +403,29 @@ func TestTransportSliceOne(t *testing.T) {
 	}
 }
 
+func TestAuthenticatedTransportAllowsBusy(t *testing.T) {
+	root := sliceDir(t, "slice-1-contracts")
+	pkg, findings := load.Load(root)
+	if len(findings) != 0 {
+		t.Fatalf("package findings: %v", findings)
+	}
+	table, findings := loadTransport(root)
+	if len(findings) != 0 {
+		t.Fatalf("Transport findings: %v", findings)
+	}
+	for _, row := range table {
+		switch row.operation {
+		case "health.live", "health.ready":
+			continue
+		}
+		schema := pkg.Schemas[contractSchema+"op."+row.operation+".response:1"]
+		_, codes := responseCodes(schema)
+		if !slices.Contains(codes, "busy") {
+			t.Errorf("authenticated route %s %s lacks busy in its response schema", row.method, row.path)
+		}
+	}
+}
+
 func TestTransportCoversSliceOneOkSteps(t *testing.T) {
 	root := copyPackage(t, sliceDir(t, "slice-1-contracts"))
 	pkg, findings := load.Load(root)
@@ -401,8 +433,8 @@ func TestTransportCoversSliceOneOkSteps(t *testing.T) {
 		t.Fatalf("package findings: %v", findings)
 	}
 	table, findings := loadTransport(root)
-	if len(findings) != 0 || len(table) != 28 {
-		t.Fatalf("got %d Transport rows, want 28; findings: %v", len(table), findings)
+	if len(findings) != 0 || len(table) != 36 {
+		t.Fatalf("got %d Transport rows, want 36; findings: %v", len(table), findings)
 	}
 
 	count := 0

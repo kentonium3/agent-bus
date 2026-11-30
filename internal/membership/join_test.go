@@ -19,9 +19,9 @@ const exampleConversation = "example-conversation"
 const exampleJoinHash = "0000000000000000000000000000000000000000000000000000000000000015"
 const exampleOtherHash = "0000000000000000000000000000000000000000000000000000000000000016"
 
-func joinStore(t *testing.T) (*Service, *storage.Store, op.Principal) {
+func joinStore(t *testing.T, extraFamilies ...storage.Family) (*Service, *storage.Store, op.Principal) {
 	t.Helper()
-	s, store := sessionStore(t)
+	s, store := sessionStore(t, extraFamilies...)
 	s.deps.Origin, s.deps.Hat = "https://bus.example.test", "example"
 	s.deps.Credentials = &fakeCredentials{
 		HashTakenFunc: func(*storage.Tx, string) (bool, error) { return false, nil },
@@ -41,7 +41,19 @@ func joinStore(t *testing.T) (*Service, *storage.Store, op.Principal) {
 				{Project: exampleProject, Role: "reviewer", Limit: 1}, {Project: exampleProject, Role: "worker", Limit: 1}}, nil
 		},
 	}
+	s.SetEffective(fakeEffective(func(tx *storage.Tx, project, role, _ string, _ time.Time) (core.PolicyView, bool, error) {
+		policy, ok, err := s.deps.Policies.Current(tx, project)
+		if err != nil || !ok {
+			return core.PolicyView{}, false, err
+		}
+		entry, hasRole, err := s.deps.Policies.Role(tx, project, role)
+		return core.PolicyView{Digest: policy.RoleDigests[role], Role: entry, Expiry: policy.Expiry}, hasRole, err
+	}))
 	p := op.Principal{Kind: op.Base, CredentialID: exampleID('c', 1)}
+	s.SetWorkspaces(fakeWorkspaces{
+		{p.CredentialID, exampleProject, "example-workspace"}:          exampleID('p', 90),
+		{p.CredentialID, strings.Repeat("p", 48), "example-workspace"}: exampleID('p', 90),
+	})
 	mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error {
 		var err error
 		p.AgentID, err = s.CreateAgent(tx, core.AgentSpec{BaseID: p.CredentialID, Machine: "example", Provider: "codex", Model: "example"})
@@ -68,7 +80,7 @@ func callMembership(t *testing.T, store *storage.Store, p op.Principal, at time.
 func joinRequest(role string) map[string]any {
 	body := map[string]any{"schema_version": 1, "conversation_ref": exampleConversation, "bearer_sha256": exampleJoinHash}
 	if role != "" {
-		body["project"], body["role"] = exampleProject, role
+		body["project"], body["role"], body["workspace_ref"] = exampleProject, role, "example-workspace"
 	}
 	return body
 }
@@ -107,7 +119,7 @@ func TestJoinOps(t *testing.T) {
 		name    string
 		bearers op.BearerKind
 		shape   *contract.Shape
-	}{{"session.join", op.Base | op.Session, joinShape}, {"governance.acknowledge", op.Base, acknowledgeShape}} {
+	}{{"session.join", op.Base | op.Session, joinShape}, {"governance.acknowledge", op.Base | op.Session, acknowledgeShape}} {
 		d := s.Ops()[i]
 		if d.Name != want.name || d.Bearers != want.bearers || d.Shape != want.shape || d.Method != "POST" ||
 			d.Owner != "membership" || d.OK != 200 || d.Grant != "" || d.Handle == nil || d.Warnings == nil ||
@@ -347,4 +359,94 @@ func TestJoinSuperseded(t *testing.T) {
 		return err
 	})
 	refuseMembership(t, store, p, s.acknowledge, ackRequest(old.Intent.ID), contract.CodeStateConflict, "", false)
+}
+
+func TestWorkspaceChoice(t *testing.T) {
+	for _, name := range []string{"mapped", "different reference", "different base", "omitted"} {
+		t.Run(name, func(t *testing.T) {
+			s, store, p := joinStore(t)
+			originalBase := p.CredentialID
+			body := joinRequest("worker")
+			body["workspace_ref"] = "example-clone"
+			switch name {
+			case "different reference":
+				body["workspace_ref"] = "another-clone"
+			case "different base":
+				p.CredentialID = exampleID('c', 81)
+				mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error {
+					var err error
+					p.AgentID, err = s.CreateAgent(tx, core.AgentSpec{
+						BaseID: p.CredentialID, Machine: "example", Provider: "codex", Model: "example",
+					})
+					return err
+				})
+			case "omitted":
+				delete(body, "workspace_ref")
+			}
+			s.SetWorkspaces(fakeWorkspaces{{originalBase, exampleProject, "example-clone"}: exampleID('p', 81)})
+			got, _ := mustJoin(t, s, store, p, 1, body)
+			if name == "mapped" {
+				if got.Intent.State != intentAck || got.Policy == nil {
+					t.Fatalf("mapped join = %#v", got)
+				}
+				return
+			}
+			if got.Intent.State != intentWorkspace || got.Policy != nil || len(got.Choices) != 3 {
+				t.Fatalf("workspace choice = %#v", got)
+			}
+			for i, want := range []string{"Map this clone", "Use the approved clone", "Cancel"} {
+				if got.Choices[i].Label != want || got.Choices[i].Number != i+1 {
+					t.Fatalf("choices = %#v", got.Choices)
+				}
+			}
+			assertChoiceSchema(t, got.Choices)
+		})
+	}
+}
+
+func TestApproveWorkspace(t *testing.T) {
+	for _, role := range []string{"worker", "lead"} {
+		t.Run(role, func(t *testing.T) {
+			s, store, p := joinStore(t)
+			s.SetWorkspaces(fakeWorkspaces{})
+			body := joinRequest(role)
+			body["workspace_ref"] = "example-unmapped"
+			got, _ := mustJoin(t, s, store, p, 1, body)
+			mapping := exampleID('p', 81)
+			mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error {
+				view, err := s.ApproveWorkspace(tx, got.Intent.ID, mapping, exampleTime)
+				if err != nil {
+					return err
+				}
+				want := intentAck
+				if role == "lead" {
+					want = intentApproval
+				}
+				r := readIntent(t, s, tx, got.Intent.ID)
+				if view.State != want || r.Workspace == nil || r.Workspace.MappingID == nil || *r.Workspace.MappingID != mapping || r.Approval != nil {
+					t.Fatalf("approved workspace = %#v", r)
+				}
+				return nil
+			})
+		})
+	}
+}
+
+func TestUseApprovedClone(t *testing.T) {
+	s, store, p := joinStore(t)
+	body := joinRequest("worker")
+	body["workspace_ref"] = "example-unmapped"
+	waiting, _ := mustJoin(t, s, store, p, 1, body)
+	if waiting.Intent.State != intentWorkspace {
+		t.Fatalf("initial join = %#v", waiting)
+	}
+	body["choice"], body["from_intent"] = "use_approved_clone", waiting.Intent.ID
+	body["workspace_ref"] = "example-workspace"
+	body["role"] = "reviewer"
+	refuseMembership(t, store, p, s.join, body, contract.CodeStateConflict, "", false)
+	body["role"] = "worker"
+	got, _ := mustJoin(t, s, store, p, 2, body)
+	if got.Intent.State != intentAck || got.Intent.ID != waiting.Intent.ID || got.Policy == nil {
+		t.Fatalf("approved clone = %#v", got)
+	}
 }

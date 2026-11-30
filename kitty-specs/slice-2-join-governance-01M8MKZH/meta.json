@@ -1,0 +1,50 @@
+{
+  "accept_commit": "084f50a10ea0a003276d801f9cccdb50e91adb49",
+  "acceptance_history": [
+    {
+      "accept_commit": "084f50a10ea0a003276d801f9cccdb50e91adb49",
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-11-30T05:52:06.325208+00:00",
+      "accepted_by": "kgale",
+      "accepted_from_commit": "c0f48f2366961d18d1b490d1827959ec51b042c7",
+      "path_conventions_waived": {
+        "reason": "Go repository (cmd/, internal/, colocated _test.go); known spec-kitty#2330, registry workaround"
+      }
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-11-30T05:52:06.325208+00:00",
+  "accepted_by": "kgale",
+  "accepted_from_commit": "c0f48f2366961d18d1b490d1827959ec51b042c7",
+  "coordination_branch": "kitty/mission-slice-2-join-governance-01M8MKZH",
+  "create_return_branch": "feat/slice-2-join-governance",
+  "created_at": "2026-11-29T21:39:35.541977+00:00",
+  "flattened": false,
+  "friendly_name": "Slice 2 join and governance complete",
+  "mid8": "01M8MKZH",
+  "mission_base_sha": "8df45d9fe1eaed93356c96fc11335422e40a2178",
+  "mission_branch": "kitty/mission-slice-2-join-governance-01M8MKZH",
+  "mission_id": "01M8MKZHZ9E7Q9NZDXZ26RBM1P",
+  "mission_number": 3,
+  "mission_slug": "slice-2-join-governance-01M8MKZH",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "Phase 5 grows the slice-1 walking skeleton by vertical slices. Slice 2, recreated on the post-seam main (the store-migration seam has merged), completes join and governance: workspace mapping in the join flow, session offer and cancel, governance inspect and status, policy republication with stale acknowledgements, programs and program acknowledgements, governance exceptions, authentication lockouts, identity renew and list, the session readiness member, and the acknowledgement_required code. Contracts (schemas, catalogue entries, vectors and the recorded supersessions of frozen slice-1 vectors) come first in the same mission, then the implementation. Store format 2 is a migration step on the merged migration seam. It carries the binding requirements XV-27, D6-L-10 and ARCH-12, and the join and acknowledgement clarifications of agent-bus issue 12.",
+  "purpose_tldr": "Complete the join flow and governance surfaces of the Go bus, with their contracts written first, so leads and operators can map workspaces, offer and cancel joins, republish policy, run programs and lock out bad credentials.",
+  "slug": "slice-2-join-governance-01M8MKZH",
+  "status_phase": "1",
+  "target_branch": "feat/slice-2-join-governance",
+  "topology": "lanes_with_coord",
+  "topology_decision": {
+    "code_lane_count": 11,
+    "from": "single_branch",
+    "rule": "lanes_with_coord",
+    "target_protected": false,
+    "to": "lanes_with_coord",
+    "wp_count": 11
+  },
+  "topology_settled": true,
+  "topology_source": "default",
+  "vcs": "git",
+  "vcs_locked_at": "2026-11-29T22:06:14.246971+00:00"
+}

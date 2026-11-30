@@ -9,16 +9,39 @@ import (
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
-var acknowledgeShape = versioned(required("intent", intentIDShape), required("digest", shaShape))
-
 type acknowledgeBody struct {
 	Intent string `json:"intent"`
 	Digest string `json:"digest"`
+	Scope  string `json:"scope"`
+}
+
+func (body acknowledgeBody) checkIntentForm() error {
+	if body.Scope != "" {
+		return contract.Refuse(contract.CodeForbidden)
+	}
+	if body.Intent == "" {
+		return contract.Refuse(contract.CodeRequestInvalid).WithData(map[string]any{"pointer": "/intent", "reason": "missing"})
+	}
+	return nil
+}
+
+func sessionWritePolicy(_ json.RawMessage, p op.Principal) op.Policy {
+	policy := joinPolicy(nil, p)
+	if p.Kind == op.Session {
+		policy.Renew = op.RenewOnSuccess
+	}
+	return policy
 }
 
 func (s *Service) acknowledgeRetryScope(c *op.Call) ([]any, error) {
 	var body acknowledgeBody
 	if err := json.Unmarshal(c.Body, &body); err != nil {
+		return nil, err
+	}
+	if c.Principal.Kind == op.Session {
+		return []any{"session", c.Principal.SessionID}, nil
+	}
+	if err := body.checkIntentForm(); err != nil {
 		return nil, err
 	}
 	r, err := s.ownedAcknowledgementIntent(c, body.Intent)
@@ -41,6 +64,12 @@ func (s *Service) acknowledge(c *op.Call) (contract.Result, error) {
 	if err := json.Unmarshal(c.Body, &body); err != nil {
 		return contract.Result{}, err
 	}
+	if c.Principal.Kind == op.Session {
+		return s.acknowledgeSession(c, body)
+	}
+	if err := body.checkIntentForm(); err != nil {
+		return contract.Result{}, err
+	}
 	r, err := s.ownedAcknowledgementIntent(c, body.Intent)
 	if err != nil {
 		return contract.Result{}, err
@@ -51,22 +80,38 @@ func (s *Service) acknowledge(c *op.Call) (contract.Result, error) {
 	if r.State != intentAck || r.PresentedDigest == nil || *r.PresentedDigest != body.Digest {
 		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
 	}
-	role, ok, err := s.deps.Policies.Role(c.Tx, r.Scope.Project, r.Scope.Role)
+	policy, err := s.intentPolicy(c.Tx, r)
 	if err != nil {
 		return contract.Result{}, err
 	}
-	if !ok {
-		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
+	if policy.Digest != *r.PresentedDigest {
+		if err := r.present(policy); err != nil {
+			return contract.Result{}, err
+		}
+		if err := s.saveIntent(c.Tx, &r); err != nil {
+			return contract.Result{}, err
+		}
+		// The refusal schema carries choices only. A join read returns the replacement policy.
+		return contract.Result{}, choiceRequired(r, r.Choices).Committing()
+	}
+	if r.Session != nil {
+		return s.acknowledgeContinuity(c, r, body.Digest)
 	}
 	var approval core.ApprovalView
-	if role.NeedsApproval {
+	if policy.Role.NeedsApproval {
+		var ok bool
 		approval, ok, err = s.deps.Policies.Approval(c.Tx, r.ID)
 		if err != nil {
 			return contract.Result{}, err
 		}
-		if !ok || approval.State != "approved" {
+		if !ok || approval.State != "approved" || approval.BoundTo != r.ID || r.Approval == nil || *r.Approval != approval.ID {
 			return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
 		}
+	}
+	// Upgraded intents without a workspace have no mapping. An approved,
+	// separate per-intent mint approval remains valid for its own intent.
+	if (r.Workspace == nil || r.Workspace.MappingID == nil) && approval.ID == "" {
+		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
 	}
 	if err := s.checkJoinHash(c.Tx, r.BearerSHA256); err != nil {
 		return contract.Result{}, err
@@ -75,22 +120,27 @@ func (s *Service) acknowledge(c *op.Call) (contract.Result, error) {
 	if err != nil {
 		return contract.Result{}, err
 	}
-	if occupied[*r.Scope] >= role.Limit {
+	if occupied[*r.Scope] >= policy.Role.Limit {
 		return contract.Result{}, s.returnToMenu(c.Tx, &r)
 	}
 	return s.mint(c, &r, approval.ID)
 }
 
 func (s *Service) returnToMenu(tx *storage.Tx, r *intentRecord) error {
+	if err := s.resetToMenu(tx, r); err != nil {
+		return err
+	}
+	return choiceRequired(*r, r.Choices).Committing()
+}
+
+func (s *Service) resetToMenu(tx *storage.Tx, r *intentRecord) error {
 	choices, err := s.menuChoices(tx, *r)
 	if err != nil {
 		return err
 	}
 	r.State, r.Scope, r.PresentedDigest, r.Choices = intentAvailable, nil, nil, choices
-	if err := s.saveIntent(tx, r); err != nil {
-		return err
-	}
-	return choiceRequired(*r, choices).Committing()
+	r.Offer, r.Workspace = nil, nil
+	return s.saveIntent(tx, r)
 }
 
 func (s *Service) mint(c *op.Call, r *intentRecord, approvalID string) (contract.Result, error) {
@@ -112,12 +162,8 @@ func (s *Service) mint(c *op.Call, r *intentRecord, approvalID string) (contract
 	if err := s.putSessionByConversation(c.Tx, session.Agent, session.ConversationRef, id); err != nil {
 		return contract.Result{}, err
 	}
-	ack := acknowledgementRecord{
-		RecordMeta: storage.RecordMeta{ID: id + "/project"},
-		Session:    id, Scope: "project", State: "current", Digest: *r.PresentedDigest,
-		AcknowledgedAt: contract.FormatTime(c.Now),
-	}
-	if err := s.owned.In(c.Tx).PutRecord("acknowledgements", []any{id, ack.Scope}, &ack); err != nil {
+	ack, err := s.putAcknowledgement(c.Tx, id, projectScope, *r.PresentedDigest, c.Now)
+	if err != nil {
 		return contract.Result{}, err
 	}
 	if approvalID != "" {
@@ -162,6 +208,37 @@ func (s *Service) arrived(c *op.Call, r *sessionRecord) (core.SessionView, error
 	return s.sessionView(c.Tx, r)
 }
 
-func acknowledgementWarnings(json.RawMessage, any) []contract.Code {
-	return []contract.Code{contract.WarnWakeNotObserved}
+func acknowledgementWarnings(_ json.RawMessage, data any) []contract.Code {
+	if minted, ok := data.(map[string]any); ok && minted["session"] != nil {
+		return []contract.Code{contract.WarnWakeNotObserved}
+	}
+	if saved, ok := data.(json.RawMessage); ok {
+		var result struct{ Session json.RawMessage }
+		if json.Unmarshal(saved, &result) == nil && len(result.Session) != 0 {
+			return []contract.Code{contract.WarnWakeNotObserved}
+		}
+	}
+	return nil
+}
+
+// Continuity still requires the gone session's bearer on session.join. The
+// base bearer can accept the presented policy without rotating credentials.
+func (s *Service) acknowledgeContinuity(c *op.Call, intent intentRecord, digest string) (contract.Result, error) {
+	session, ok, err := s.loadSession(c.Tx, *intent.Session)
+	if err != nil {
+		return contract.Result{}, err
+	}
+	if !ok || session.State != "gone" || session.Agent != c.Principal.AgentID ||
+		session.ConversationRef != intent.ConversationRef || session.Project != intent.Scope.Project || session.Role != intent.Scope.Role {
+		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
+	}
+	deadline, err := retirementDeadline(&session)
+	if err != nil {
+		return contract.Result{}, err
+	}
+	if !deadline.After(c.Now) {
+		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
+	}
+	ack, err := s.putAcknowledgement(c.Tx, session.ID, projectScope, digest, c.Now)
+	return contract.Result{Code: contract.CodeOK, Data: ack}, err
 }

@@ -127,8 +127,8 @@ func unvectoredStoreFixtures() map[string]any {
 			ConversationRef: "example-conversation", Hat: "example", Origin: "https://bus.example.test",
 			Scope: &core.IntentScope{Project: exampleProject, Role: "worker"}, PresentedDigest: &sha, Deadline: stamp,
 			Choices: []intentChoice{{Number: 1, Label: "Example", Approver: "agent"}}, BearerSHA256: sha},
-		"acknowledgements": acknowledgementRecord{RecordMeta: ackMeta, Session: sessionID, Scope: "project",
-			Digest: sha, State: "current", AcknowledgedAt: stamp},
+		"acknowledgements": acknowledgementRecord{RecordMeta: ackMeta, Session: sessionID, Scope: "program:project",
+			Digest: sha, State: "stale", AcknowledgedAt: stamp},
 		"seats": seatRecord{RecordMeta: seatMeta, Project: exampleProject, Role: "worker", Machine: "example-machine",
 			Provider: "codex", Backend: "terminal", State: "vacant"},
 		"session_by_conversation": sessionByConversationRecord{SchemaVersion: 1, Target: sessionID},
@@ -184,4 +184,15 @@ func checkStoreFixture(t *testing.T, name, id string, shape *contract.Shape, sam
 	}
 	obj["unexpected"] = true
 	check("unknown field", false)
+	delete(obj, "unexpected")
+	if name == "join_intents" {
+		obj["state"] = "offered"
+		obj["offer"] = map[string]any{"by": "operator", "project": exampleProject, "role": "worker"}
+		check("offered intent", true)
+		obj["state"] = "choosing_workspace"
+		obj["workspace"] = map[string]any{"reference": "example-workspace", "mapping_id": nil}
+		check("workspace choice", true)
+		obj["workspace"] = map[string]any{"reference": "example-workspace"}
+		check("workspace with missing mapping_id", false)
+	}
 }

@@ -1565,7 +1565,8 @@
               "conversation_ref": "example-conv-worker",
               "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000032",
               "project": "example-project",
-              "role": "worker"
+              "role": "worker",
+              "workspace_ref": "example-workspace-worker"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
@@ -1982,7 +1983,13 @@
                     "retire_deadline": null,
                     "incarnation": 1,
                     "seat": null,
-                    "last_notified_at": null
+                    "last_notified_at": null,
+                    "readiness": {
+                      "value": null,
+                      "observed_at": null,
+                      "received_at": null,
+                      "fresh": false
+                    }
                   }
                 ]
               },
@@ -4283,6 +4290,170 @@
           }
         }
       ]
+    },
+    {
+      "id": "st-program-record",
+      "title": "A governance/programs record survives strict reopen",
+      "cites": [
+        "D8",
+        "R1-1"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "store_write": {
+            "bucket": "governance",
+            "family": "programs",
+            "key": [
+              "example-program"
+            ],
+            "record": {
+              "schema_version": 1,
+              "id": "example-program",
+              "revision": 1,
+              "generation": 1,
+              "created_at": "2000-01-01T00:00:00.000Z",
+              "updated_at": "2000-01-01T00:00:00.000Z",
+              "last_change": {
+                "by": "command",
+                "name": "program.configure",
+                "actor": null
+              },
+              "projects": [
+                "example-project"
+              ],
+              "directives": [
+                "Example directive."
+              ],
+              "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+            },
+            "schema_valid": true
+          }
+        },
+        {
+          "harness": {
+            "action": "server_start",
+            "args": {}
+          }
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "store": {
+            "bucket": "governance",
+            "family": "programs",
+            "where": {},
+            "count": 1,
+            "records": [
+              {
+                "body": {
+                  "schema_version": 1,
+                  "id": "example-program",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "program.configure",
+                    "actor": null
+                  },
+                  "projects": [
+                    "example-project"
+                  ],
+                  "directives": [
+                    "Example directive."
+                  ],
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                },
+                "schema": "urn:agent-bus:contract:store.governance.programs:1"
+              }
+            ],
+            "key_parts": [
+              "example-program"
+            ]
+          }
+        }
+      ],
+      "ci": true,
+      "setup": "root"
+    },
+    {
+      "id": "st-lockout-record",
+      "title": "A identity/lockouts record survives strict reopen",
+      "cites": [
+        "D8",
+        "R1-1"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "store_write": {
+            "bucket": "identity",
+            "family": "lockouts",
+            "key": [
+              "0000000000000000000000000000000000000000000000000000000000000000"
+            ],
+            "record": {
+              "schema_version": 1,
+              "failures": 5,
+              "window_start": "2000-01-01T00:00:00.000Z",
+              "until": "2000-01-01T00:15:00.000Z"
+            },
+            "schema_valid": true
+          }
+        },
+        {
+          "harness": {
+            "action": "server_start",
+            "args": {}
+          }
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "store": {
+            "bucket": "identity",
+            "family": "lockouts",
+            "where": {},
+            "count": 1,
+            "records": [
+              {
+                "body": {
+                  "schema_version": 1,
+                  "failures": 5,
+                  "window_start": "2000-01-01T00:00:00.000Z",
+                  "until": "2000-01-01T00:15:00.000Z"
+                },
+                "schema": "urn:agent-bus:contract:store.identity.lockouts:1"
+              }
+            ],
+            "key_parts": [
+              "0000000000000000000000000000000000000000000000000000000000000000"
+            ]
+          }
+        }
+      ],
+      "ci": true,
+      "setup": "root"
     }
   ]
 }

@@ -3,6 +3,7 @@ package membership
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -12,38 +13,6 @@ import (
 
 var intentIDShape = pattern(`^j-[0-9a-z]{26}$`)
 
-var joinShape = func() *contract.Shape {
-	shape := versioned(
-		required("conversation_ref", pattern(`^[A-Za-z0-9._:-]{1,128}$`)),
-		required("bearer_sha256", shaShape),
-		contract.Member{Name: "project", Shape: slugShape},
-		contract.Member{Name: "role", Shape: slugShape},
-		contract.Member{Name: "launch_id", Shape: pattern(`^l-[0-9a-z]{26}$`)},
-		contract.Member{Name: "launch_proof", Shape: pattern(`^[A-Za-z0-9_-]{43}$`)},
-		contract.Member{Name: "from_intent", Shape: intentIDShape},
-	)
-	shape.Check = func(obj *contract.Object) *contract.Refusal {
-		if obj.Has("launch_id") {
-			return nil
-		}
-		var missing string
-		switch {
-		case obj.Has("launch_proof"):
-			missing = "launch_id"
-		case obj.Has("project") && !obj.Has("role"):
-			missing = "role"
-		case obj.Has("role") && !obj.Has("project"):
-			missing = "project"
-		default:
-			return nil
-		}
-		return contract.Refuse(contract.CodeRequestInvalid).WithData(map[string]any{
-			"pointer": obj.Pointer(missing), "reason": "missing",
-		})
-	}
-	return shape
-}()
-
 type joinBody struct {
 	ConversationRef string `json:"conversation_ref"`
 	BearerSHA256    string `json:"bearer_sha256"`
@@ -51,6 +20,8 @@ type joinBody struct {
 	Role            string `json:"role"`
 	LaunchID        string `json:"launch_id"`
 	FromIntent      string `json:"from_intent"`
+	Choice          string `json:"choice"`
+	WorkspaceRef    string `json:"workspace_ref"`
 }
 
 func joinPolicy(json.RawMessage, op.Principal) op.Policy {
@@ -87,8 +58,8 @@ func (s *Service) joinOps() []op.Op {
 	return []op.Op{
 		{Name: "session.join", Method: "POST", Bearers: op.Base | op.Session, Owner: "membership",
 			OK: 200, Shape: joinShape, Policy: joinPolicy, Scope: s.joinRetryScope, Handle: s.join, Warnings: joinWarnings},
-		{Name: "governance.acknowledge", Method: "POST", Bearers: op.Base, Owner: "membership",
-			OK: 200, Shape: acknowledgeShape, Policy: joinPolicy, Scope: s.acknowledgeRetryScope, Handle: s.acknowledge, Warnings: acknowledgementWarnings},
+		{Name: "governance.acknowledge", Method: "POST", Bearers: op.Base | op.Session, Owner: "membership",
+			OK: 200, Shape: acknowledgeShape, Policy: sessionWritePolicy, Scope: s.acknowledgeRetryScope, Handle: s.acknowledge, Warnings: acknowledgementWarnings},
 	}
 }
 
@@ -118,9 +89,24 @@ func (s *Service) join(c *op.Call) (contract.Result, error) {
 	if err != nil {
 		return contract.Result{}, err
 	}
+	var answer intentRecord
 	if body.FromIntent != "" {
-		if err := checkMenuAnswer(intents, body.FromIntent); err != nil {
+		if c.Principal.Kind == op.Base {
+			for _, r := range intents {
+				if r.ID == body.FromIntent && r.Principal.Base != c.Principal.CredentialID {
+					return contract.Result{}, contract.Refuse(contract.CodeNotFound)
+				}
+			}
+		}
+		if err := checkMenuAnswer(intents, body); err != nil {
 			return contract.Result{}, err
+		}
+		answer = newestIntent(intents)
+		if answer.State == intentOffered && body.Choice == "decline_offer" {
+			return s.answerOffer(c, answer, body)
+		}
+		if answer.State == intentOffered || answer.State == intentWorkspace {
+			body.Project, body.Role = answer.Scope.Project, answer.Scope.Role
 		}
 	}
 	scope := core.IntentScope{Project: body.Project, Role: body.Role}
@@ -134,11 +120,32 @@ func (s *Service) join(c *op.Call) (contract.Result, error) {
 		}
 		return s.rejoin(c, body, &gone, intents)
 	}
+	if answer.State == intentOffered {
+		return s.answerOffer(c, answer, body)
+	}
 	for _, r := range intents {
-		if r.pending() && (r.Scope == nil && body.Project == "" || r.Scope != nil && *r.Scope == scope) {
+		if c.Principal.Kind == op.Base && r.Principal.Base != c.Principal.CredentialID {
+			continue
+		}
+		if r.pending() && (body.Project == "" && (r.Scope == nil || r.State == intentOffered) ||
+			r.Scope != nil && *r.Scope == scope) {
 			if r.BearerSHA256 != body.BearerSHA256 {
 				return contract.Result{}, contract.Refuse(contract.CodeStateConflict).
 					WithData(map[string]any{"intent": r.view()})
+			}
+			if body.WorkspaceRef != "" {
+				if r.State == intentWorkspace {
+					return s.chooseWorkspace(c, r, body.WorkspaceRef)
+				}
+				if r.Workspace != nil && r.Workspace.Reference != body.WorkspaceRef {
+					return contract.Result{}, choiceConflict(r)
+				}
+				if r.State == intentAvailable && r.Scope == nil && r.Workspace == nil {
+					r.Workspace = &intentWorkspaceRecord{Reference: body.WorkspaceRef}
+					if err := s.saveIntent(c.Tx, &r); err != nil {
+						return contract.Result{}, err
+					}
+				}
 			}
 			return s.pendingJoinResult(c, r)
 		}
@@ -146,15 +153,32 @@ func (s *Service) join(c *op.Call) (contract.Result, error) {
 	return s.newJoin(c, body, intents)
 }
 
-func checkMenuAnswer(intents []intentRecord, id string) error {
+func checkMenuAnswer(intents []intentRecord, body joinBody) error {
+	id := body.FromIntent
 	for _, r := range intents {
 		if r.ID == id {
 			newest := newestIntent(intents)
-			if newest.ID != id || newest.State != intentAvailable {
+			if newest.ID != id {
+				if body.Choice != "" {
+					return choiceConflict(newest)
+				}
 				return choiceRequired(newest, staleChoices(newest))
 			}
-			return nil
+			switch {
+			case newest.State == intentAvailable && body.Choice == "":
+				return nil
+			case newest.State == intentOffered && (body.Choice == "accept_offer" || body.Choice == "decline_offer"),
+				newest.State == intentWorkspace && body.Choice == "use_approved_clone":
+				if body.Project == "" || *newest.Scope == (core.IntentScope{Project: body.Project, Role: body.Role}) {
+					return nil
+				}
+				return choiceConflict(newest)
+			}
+			return choiceRequired(newest, staleChoices(newest))
 		}
+	}
+	if body.Choice != "" {
+		return choiceConflict(newestIntent(intents))
 	}
 	return contract.Refuse(contract.CodeNotFound)
 }
@@ -189,24 +213,31 @@ func (s *Service) newJoin(c *op.Call, body joinBody, intents []intentRecord) (co
 	if err != nil {
 		return contract.Result{}, err
 	}
-	role, open, err := s.joinRole(c.Tx, body)
+	open, err := s.joinRoleOpen(c.Tx, body)
 	if err != nil {
 		return contract.Result{}, err
 	}
 	var policy core.PolicyView
 	if open {
 		r.Scope = &core.IntentScope{Project: body.Project, Role: body.Role}
-		policy, _, err = s.deps.Policies.Current(c.Tx, body.Project)
+		policy, err = s.intentPolicy(c.Tx, r)
 		if err != nil {
 			return contract.Result{}, err
 		}
-		if role.NeedsApproval {
-			r.State, r.Choices = intentApproval, approvalChoices(r)
-		} else if err := r.present(policy); err != nil {
+		reference := body.WorkspaceRef
+		menu := newestIntent(intents)
+		if reference == "" && menu.State == intentAvailable && menu.Scope == nil &&
+			menu.Principal.Base == r.Principal.Base && menu.Workspace != nil {
+			reference = menu.Workspace.Reference
+		}
+		if err := s.prepareScopedIntent(c.Tx, &r, policy, reference); err != nil {
 			return contract.Result{}, err
 		}
 	} else {
 		r.State = intentAvailable
+		if body.WorkspaceRef != "" {
+			r.Workspace = &intentWorkspaceRecord{Reference: body.WorkspaceRef}
+		}
 		r.Choices, err = s.menuChoices(c.Tx, r)
 		if err != nil {
 			return contract.Result{}, err
@@ -218,43 +249,45 @@ func (s *Service) newJoin(c *op.Call, body joinBody, intents []intentRecord) (co
 	if err := s.createIntent(c, &r, policy); err != nil {
 		return contract.Result{}, err
 	}
-	return joinResult(c, r, presentedPolicy(r, role, policy), nil), nil
+	return joinResult(c, r, presentedPolicy(r, policy), nil), nil
 }
 
-func (s *Service) joinRole(tx *storage.Tx, body joinBody) (core.RoleEntry, bool, error) {
+func (s *Service) joinRoleOpen(tx *storage.Tx, body joinBody) (bool, error) {
 	if body.Project == "" {
-		return core.RoleEntry{}, false, nil
+		return false, nil
 	}
 	role, ok, err := s.deps.Policies.Role(tx, body.Project, body.Role)
 	if err != nil || !ok {
-		return role, false, err
+		return false, err
 	}
 	occupied, err := s.occupiedSlots(tx)
-	return role, occupied[core.IntentScope{Project: body.Project, Role: body.Role}] < role.Limit, err
+	return occupied[core.IntentScope{Project: body.Project, Role: body.Role}] < role.Limit, err
 }
 
 func (s *Service) pendingJoinResult(c *op.Call, r intentRecord) (contract.Result, error) {
 	if r.State != intentAck {
 		return joinResult(c, r, nil, nil), nil
 	}
-	policy, ok, err := s.deps.Policies.Current(c.Tx, r.Scope.Project)
+	policy, err := s.intentPolicy(c.Tx, r)
 	if err != nil {
 		return contract.Result{}, err
 	}
-	role, roleOK, err := s.deps.Policies.Role(c.Tx, r.Scope.Project, r.Scope.Role)
-	if err != nil {
-		return contract.Result{}, err
+	if r.PresentedDigest == nil || policy.Digest != *r.PresentedDigest {
+		if err := r.present(policy); err != nil {
+			return contract.Result{}, err
+		}
+		if err := s.saveIntent(c.Tx, &r); err != nil {
+			return contract.Result{}, err
+		}
 	}
-	if !ok || !roleOK || r.PresentedDigest == nil || policy.RoleDigests[r.Scope.Role] != *r.PresentedDigest {
-		return contract.Result{}, fmt.Errorf("presented policy unavailable for intent %q", r.ID)
-	}
-	return joinResult(c, r, presentedPolicy(r, role, policy), nil), nil
+	return joinResult(c, r, presentedPolicy(r, policy), nil), nil
 }
 
-func presentedPolicy(r intentRecord, role core.RoleEntry, policy core.PolicyView) any {
+func presentedPolicy(r intentRecord, policy core.PolicyView) any {
 	if r.State != intentAck {
 		return nil
 	}
+	role := policy.Role
 	if role.Grants == nil {
 		role.Grants = []string{}
 	}
@@ -302,9 +335,37 @@ func (s *Service) rejoin(c *op.Call, body joinBody, session *sessionRecord, inte
 	if err != nil {
 		return contract.Result{}, err
 	}
-	policy, _, err := s.deps.Policies.Current(c.Tx, session.Project)
+	r.Scope = &core.IntentScope{Project: session.Project, Role: session.Role}
+	var joined []intentRecord
+	for _, pending := range intents {
+		if pending.Session == nil || *pending.Session != session.ID {
+			continue
+		}
+		if pending.State == intentJoined {
+			joined = append(joined, pending)
+		}
+		if pending.State == intentAck {
+			if pending.BearerSHA256 != body.BearerSHA256 {
+				return contract.Result{}, contract.Refuse(contract.CodeStateConflict).WithData(map[string]any{"intent": pending.view()})
+			}
+			r = pending
+			break
+		}
+	}
+	if r.Session == nil {
+		previous := newestIntent(joined)
+		r.Approval, r.Workspace = previous.Approval, previous.Workspace
+	}
+	policy, err := s.intentPolicy(c.Tx, r)
 	if err != nil {
 		return contract.Result{}, err
+	}
+	state, digest, _, err := s.Standing(c.Tx, session.ID, projectScope)
+	if err != nil {
+		return contract.Result{}, err
+	}
+	if state != "current" || digest != policy.Digest {
+		return s.presentContinuity(c, r, session.ID, body.WorkspaceRef, policy, intents)
 	}
 	if _, err := s.deps.Credentials.ReplaceSession(c.Tx, c.Principal.CredentialID, body.BearerSHA256); err != nil {
 		return contract.Result{}, err
@@ -318,18 +379,97 @@ func (s *Service) rejoin(c *op.Call, body joinBody, session *sessionRecord, inte
 	if err := s.startSessionLease(c, session); err != nil {
 		return contract.Result{}, err
 	}
-	// A pending intent in another scope could otherwise mint a second live session.
-	if err := s.supersedeIntents(c.Tx, intents); err != nil {
+	known := r.Session != nil
+	if known {
+		r.Choices = []intentChoice{}
+		if err := s.closeIntent(c.Tx, &r, intentJoined); err != nil {
+			return contract.Result{}, err
+		}
+	}
+	if err := s.supersedeIntents(c.Tx, slices.DeleteFunc(intents, func(pending intentRecord) bool { return pending.ID == r.ID })); err != nil {
 		return contract.Result{}, err
 	}
-	r.Scope = &core.IntentScope{Project: session.Project, Role: session.Role}
-	r.State, r.Session, r.Choices = intentJoined, &session.ID, []intentChoice{}
-	if err := s.createIntent(c, &r, policy); err != nil {
-		return contract.Result{}, err
+	if !known {
+		r.State, r.Session, r.Choices = intentJoined, &session.ID, []intentChoice{}
+		if err := s.createIntent(c, &r, policy); err != nil {
+			return contract.Result{}, err
+		}
 	}
 	view, err := s.arrived(c, session)
 	if err != nil {
 		return contract.Result{}, err
 	}
 	return joinResult(c, r, nil, &view), nil
+}
+
+func (s *Service) prepareScopedIntent(tx *storage.Tx, r *intentRecord, policy core.PolicyView, reference string) error {
+	r.Workspace = nil
+	if reference != "" {
+		r.Workspace = &intentWorkspaceRecord{Reference: reference}
+		if s.deps.Workspaces != nil {
+			mapping, ok, err := s.deps.Workspaces.ResolveWorkspace(tx, r.ID, r.Principal.Base, r.Scope.Project, reference)
+			if err != nil {
+				return err
+			}
+			if ok && mapping != "" {
+				r.Workspace.MappingID = &mapping
+				return r.afterWorkspace(policy)
+			}
+		}
+	}
+	r.State, r.Choices = intentWorkspace, workspaceChoices(*r)
+	return nil
+}
+
+func (r *intentRecord) afterWorkspace(policy core.PolicyView) error {
+	if policy.Role.NeedsApproval {
+		r.State, r.Choices = intentApproval, approvalChoices(*r)
+		return nil
+	}
+	return r.present(policy)
+}
+
+func (s *Service) chooseWorkspace(c *op.Call, r intentRecord, reference string) (contract.Result, error) {
+	policy, err := s.intentPolicy(c.Tx, r)
+	if err != nil {
+		return contract.Result{}, err
+	}
+	previous := r.Workspace
+	if err := s.prepareScopedIntent(c.Tx, &r, policy, reference); err != nil {
+		return contract.Result{}, err
+	}
+	if r.State != intentWorkspace || previous == nil || previous.Reference != reference {
+		if err := s.saveIntent(c.Tx, &r); err != nil {
+			return contract.Result{}, err
+		}
+	}
+	return joinResult(c, r, presentedPolicy(r, policy), nil), nil
+}
+
+func (s *Service) presentContinuity(c *op.Call, r intentRecord, sessionID, reference string, policy core.PolicyView, intents []intentRecord) (contract.Result, error) {
+	existing := r.Session != nil
+	if !existing {
+		if reference != "" && (r.Workspace == nil || r.Workspace.Reference != reference) {
+			r.Workspace = &intentWorkspaceRecord{Reference: reference}
+		}
+		r.Session = &sessionID
+	}
+	if r.PresentedDigest == nil || *r.PresentedDigest != policy.Digest {
+		if err := r.present(policy); err != nil {
+			return contract.Result{}, err
+		}
+		if existing {
+			if err := s.saveIntent(c.Tx, &r); err != nil {
+				return contract.Result{}, err
+			}
+		} else {
+			if err := s.supersedeIntents(c.Tx, intents); err != nil {
+				return contract.Result{}, err
+			}
+			if err := s.createIntent(c, &r, policy); err != nil {
+				return contract.Result{}, err
+			}
+		}
+	}
+	return s.pendingJoinResult(c, r)
 }

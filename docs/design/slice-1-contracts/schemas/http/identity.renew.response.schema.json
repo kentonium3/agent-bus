@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:op.identity.renew.response:1",
+  "title": "identity.renew result envelope, version 1",
+  "description": "Renew the authenticated base or session credential. Replay a lost reply with the pending new bearer and the original key and body.",
+  "allOf": [
+    {
+      "$ref": "urn:agent-bus:contract:envelope:1"
+    },
+    {
+      "properties": {
+        "operation": {
+          "const": "identity.renew"
+        },
+        "code": {
+          "enum": [
+            "ok",
+            "session_expired",
+            "state_conflict",
+            "request_invalid",
+            "request_too_large",
+            "method_not_allowed",
+            "unauthenticated",
+            "forbidden",
+            "busy",
+            "internal_error",
+            "version_unsupported",
+            "retry_key_reused"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "ok"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "credential": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/bearer_id"
+                  },
+                  "kind": {
+                    "enum": [
+                      "base",
+                      "session"
+                    ]
+                  },
+                  "renewed_at": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+                  }
+                },
+                "required": [
+                  "id",
+                  "kind",
+                  "renewed_at"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "credential"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "data": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+          }
+        }
+      }
+    }
+  ]
+}

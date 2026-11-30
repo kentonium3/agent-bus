@@ -140,3 +140,19 @@ func TestMenuOpenSlots(t *testing.T) {
 		t.Fatalf("menu with one full role: %#v, %v", got, warnings)
 	}
 }
+
+func TestMaxLengthSliceTwoChoiceCommands(t *testing.T) {
+	r := intentRecord{
+		RecordMeta:      storage.RecordMeta{ID: exampleID('j', 123)},
+		ConversationRef: strings.Repeat("c", 128),
+		Scope:           &core.IntentScope{Project: strings.Repeat("p", 48), Role: strings.Repeat("r", 48)},
+	}
+	for _, choices := range [][]intentChoice{offerChoices(r), workspaceChoices(r)} {
+		assertChoiceSchema(t, choices)
+		for _, choice := range choices {
+			if choice.Command == nil || len(*choice.Command) > 400 {
+				t.Fatalf("invalid command for %q: %v", choice.Label, choice.Command)
+			}
+		}
+	}
+}

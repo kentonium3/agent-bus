@@ -211,7 +211,6 @@ func TestRegistrationOpaque401(t *testing.T) {
 		}
 		return value
 	}
-	before := generation()
 	want := contract.RefusalEnvelope("identity.register", contract.Refuse(contract.CodeUnauthenticated))
 	for _, tt := range []struct{ name, bearer string }{
 		{"operator", operator},
@@ -222,13 +221,15 @@ func TestRegistrationOpaque401(t *testing.T) {
 		{"no-bearer", ""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			before := generation()
 			rec := post("identity/register", tt.bearer, "example-key-for-"+tt.name, registrationBody("example-proposed"))
 			if rec.Code != http.StatusUnauthorized || rec.Header().Get("WWW-Authenticate") != "Bearer" ||
 				!bytes.Equal(rec.Body.Bytes(), want) {
 				t.Fatalf("HTTP %d, WWW-Authenticate: %q, body %s", rec.Code, rec.Header().Get("WWW-Authenticate"), rec.Body)
 			}
-			if got := generation(); got != before {
-				t.Fatalf("generation changed from %d to %d", before, got)
+			// Registration counts every opaque 401 except a revoked bearer.
+			if got := generation(); (tt.name == "revoked" && got != before) || (tt.name != "revoked" && got <= before) {
+				t.Fatalf("unexpected generation change from %d to %d", before, got)
 			}
 		})
 	}

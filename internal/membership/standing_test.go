@@ -1,0 +1,266 @@
+package membership
+
+import (
+	"encoding/json"
+	"reflect"
+	"testing"
+	"time"
+
+	"github.com/kentonium3/agent-bus/internal/api/op"
+	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/storage"
+)
+
+func digestsByRole(digests map[string]string) func(string, string) (string, error) {
+	return func(_ string, role string) (string, error) { return digests[role], nil }
+}
+
+func TestMarkStaleAndAcknowledge(t *testing.T) {
+	s, store, base := joinStore(t)
+	lead := seedSession(t, s, store, 1, "idle", "lead", exampleTime.Add(time.Minute))
+	worker := seedSession(t, s, store, 2, "idle", "worker", exampleTime.Add(time.Minute))
+	mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error {
+		session, _, err := s.loadSession(tx, worker)
+		if err != nil {
+			return err
+		}
+		session.Agent = base.AgentID
+		if err := s.saveSession(tx, &session); err != nil {
+			return err
+		}
+		for _, id := range []string{lead, worker} {
+			if _, err := s.putAcknowledgement(tx, id, projectScope, exampleOtherHash, exampleTime); err != nil {
+				return err
+			}
+		}
+		changed, err := s.MarkStale(tx, exampleProject, projectScope, digestsByRole(map[string]string{"lead": exampleOtherHash, "worker": exampleJoinHash}), exampleTime)
+		if err != nil {
+			return err
+		}
+		if !reflect.DeepEqual(changed, []string{worker}) {
+			t.Fatalf("first republication affected %v, want only %s", changed, worker)
+		}
+		return nil
+	})
+	mustUpdate(t, store, exampleTime.Add(time.Second), func(tx *storage.Tx) error {
+		before, _, err := s.loadAcknowledgement(tx, worker, projectScope)
+		if err != nil {
+			return err
+		}
+		changed, err := s.MarkStale(tx, exampleProject, projectScope, digestsByRole(map[string]string{"worker": "0000000000000000000000000000000000000000000000000000000000000017"}), exampleTime.Add(time.Second))
+		if err != nil {
+			return err
+		}
+		after, _, err := s.loadAcknowledgement(tx, worker, projectScope)
+		if err == nil && (!reflect.DeepEqual(changed, []string{worker}) || !reflect.DeepEqual(after, before)) {
+			t.Fatalf("second republication affected %v and wrote acknowledgement %v", changed, !reflect.DeepEqual(after, before))
+		}
+		return err
+	})
+	p := op.Principal{Kind: op.Session, SessionID: worker}
+	body := map[string]any{"schema_version": 1, "digest": exampleOtherHash}
+	refuseMembership(t, store, p, s.acknowledge, body, contract.CodeStateConflict, "", false)
+	body["digest"] = exampleJoinHash
+	body["intent"] = exampleID('j', 1)
+	refuseMembership(t, store, p, s.acknowledge, body, contract.CodeForbidden, "", false)
+	delete(body, "intent")
+	res, err := callMembership(t, store, p, exampleTime, s.acknowledge, body)
+	if err != nil || len(res.Warnings) != 0 {
+		t.Fatalf("re-ack = %#v, %v", res, err)
+	}
+	mustView(t, store, func(tx *storage.Tx) error {
+		for id, digest := range map[string]string{lead: exampleOtherHash, worker: exampleJoinHash} {
+			state, got, ok, err := s.Standing(tx, id, projectScope)
+			if err != nil {
+				return err
+			}
+			if !ok || state != "current" || got != digest {
+				t.Fatalf("standing = %s %s %t", state, got, ok)
+			}
+		}
+		state, digest, ok, err := s.Standing(tx, worker, programScope("project"))
+		if err == nil && (state != "none" || digest != "" || ok) {
+			t.Fatalf("missing standing = %s %s %t", state, digest, ok)
+		}
+		return err
+	})
+}
+
+func TestMintRechecksPresentedDigest(t *testing.T) {
+	s, store, p := joinStore(t)
+	policies := s.deps.Policies.(*fakePolicies)
+	original := policies.CurrentFunc
+	intent, _ := mustJoin(t, s, store, p, 1, joinRequest("lead"))
+	approval := enableApproval(t, s, store, intent.Intent.ID)
+	policies.CurrentFunc = func(tx *storage.Tx, project string) (core.PolicyView, bool, error) {
+		policy, ok, err := original(tx, project)
+		policy.RoleDigests["lead"] = exampleOtherHash
+		return policy, ok, err
+	}
+	refuseMembership(t, store, p, s.acknowledge, ackRequest(intent.Intent.ID), contract.CodeChoiceRequired, "", true)
+	mustView(t, store, func(tx *storage.Tx) error {
+		r := readIntent(t, s, tx, intent.Intent.ID)
+		if r.State != intentAck || r.Session != nil || r.Approval == nil || *r.Approval != approval.ID || approval.State != "approved" || *r.PresentedDigest != exampleOtherHash || r.Workspace.MappingID == nil {
+			t.Fatalf("refreshed intent = %#v", r)
+		}
+		return nil
+	})
+	got, _ := mustJoin(t, s, store, p, 11, joinRequest("lead"))
+	if got.Policy.(map[string]any)["digest"].(*string) == nil || *got.Policy.(map[string]any)["digest"].(*string) != exampleOtherHash {
+		t.Fatalf("replacement policy = %#v", got.Policy)
+	}
+	enableMint(s)
+	s.SetLeadHook(&fakeLeadHook{LeadArrivedFunc: func(*storage.Tx, string, string, time.Time) error { return nil }})
+	body := ackRequest(intent.Intent.ID)
+	body["digest"] = exampleOtherHash
+	if _, err := callMembership(t, store, p, exampleTime.Add(12*time.Second), s.acknowledge, body); err != nil {
+		t.Fatal(err)
+	}
+	if approval.State != "consumed" {
+		t.Fatalf("approval = %#v", approval)
+	}
+}
+
+func TestContinuityRechecksPresentedDigest(t *testing.T) {
+	s, store, base := joinStore(t)
+	intent, _ := mustJoin(t, s, store, base, 1, joinRequest("worker"))
+	enableMint(s)
+	session := mustAcknowledge(t, s, store, base, intent.Intent.ID).Data.(map[string]any)["session"].(core.SessionView)
+	lease, err := contract.ParseTime(session.LeaseDeadline)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustUpdate(t, store, lease, func(tx *storage.Tx) error {
+		return s.Apply(tx, core.Due{Deadline: lease, Rule: core.RuleSessionLease, Subject: session.ID})
+	})
+	policies := s.deps.Policies.(*fakePolicies)
+	original := policies.CurrentFunc
+	policies.CurrentFunc = func(tx *storage.Tx, project string) (core.PolicyView, bool, error) {
+		policy, ok, err := original(tx, project)
+		policy.RoleDigests["worker"] = exampleOtherHash
+		return policy, ok, err
+	}
+	continuity := op.Principal{Kind: op.Session, AgentID: base.AgentID, SessionID: session.ID, CredentialID: exampleID('c', 10)}
+	join := joinRequest("worker")
+	join["bearer_sha256"] = exampleOtherHash
+	pending, _ := mustJoin(t, s, store, continuity, 70, join)
+	if pending.Session != nil || pending.Intent.State != intentAck || *pending.Policy.(map[string]any)["digest"].(*string) != exampleOtherHash {
+		t.Fatalf("rejoin recheck = %#v", pending)
+	}
+	rep, _ := mustJoin(t, s, store, continuity, 71, join)
+	if rep.Intent.ID != pending.Intent.ID || rep.Session != nil {
+		t.Fatalf("retry changed pending rejoin: %#v", rep)
+	}
+	ack := ackRequest(pending.Intent.ID)
+	ack["digest"] = exampleOtherHash
+	if _, err := callMembership(t, store, base, exampleTime.Add(72*time.Second), s.acknowledge, ack); err != nil {
+		t.Fatal(err)
+	}
+	mustView(t, store, func(tx *storage.Tx) error {
+		r := readSession(t, s, tx, session.ID)
+		if r.State != "gone" {
+			t.Fatalf("base ack resumed session: %#v", r)
+		}
+		return nil
+	})
+	swaps := 0
+	s.deps.Credentials.(*fakeCredentials).ReplaceSessionFunc = func(_ *storage.Tx, old, hash string) (string, error) {
+		swaps++
+		if old != continuity.CredentialID || hash != exampleOtherHash {
+			t.Fatal("incorrect credential swap")
+		}
+		return exampleID('c', 11), nil
+	}
+	resumed, _ := mustJoin(t, s, store, continuity, 73, join)
+	if resumed.Session == nil || resumed.Session.ID != session.ID || resumed.Session.Incarnation != 2 || resumed.Intent.ID != pending.Intent.ID || swaps != 1 {
+		t.Fatalf("resumed session = %#v, swaps = %d", resumed, swaps)
+	}
+}
+
+func TestProgramStatusStanding(t *testing.T) {
+	s, store, _ := joinStore(t)
+	worker := seedSession(t, s, store, 2, "idle", "worker", exampleTime.Add(time.Minute))
+	lead := seedSession(t, s, store, 1, "idle", "lead", exampleTime.Add(time.Minute))
+	seedSession(t, s, store, 3, "retired", "worker", exampleTime)
+	outsider := seedSession(t, s, store, 4, "idle", "worker", exampleTime.Add(time.Minute))
+	mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error {
+		r := readSession(t, s, tx, outsider)
+		r.Project = "other-project"
+		if err := s.saveSession(tx, &r); err != nil {
+			return err
+		}
+		_, err := s.putAcknowledgement(tx, worker, projectScope, exampleJoinHash, exampleTime)
+		return err
+	})
+	program := ProgramView{ID: "project", Projects: []string{exampleProject}, Directives: []string{"Example instructions."}, Digest: exampleOtherHash, Revision: 1}
+	programs := fakePrograms{program.ID: program}
+	s.SetPrograms(programs)
+	var status func(*op.Call) (contract.Result, error)
+	for _, d := range s.Ops() {
+		if d.Name == "program.status" {
+			if d.Bearers != op.Session|op.Operator || d.Method != "GET" || d.Shape != programStatusShape || d.Policy(nil, op.Principal{Kind: op.Session}).Renew != op.RenewOnSuccess {
+				t.Fatalf("program.status descriptor = %#v", d)
+			}
+			status = d.Handle
+		}
+	}
+	if status == nil {
+		t.Fatal("program.status missing")
+	}
+	check := func(want, digest string) {
+		t.Helper()
+		mustView(t, store, func(tx *storage.Tx) error {
+			result, err := status(&op.Call{Tx: tx, Now: exampleTime, Principal: op.Principal{Kind: op.Operator}, Query: map[string]string{"program": program.ID}})
+			if err != nil {
+				return err
+			}
+			var data struct {
+				Program  ProgramView
+				Sessions []struct{ Session, Standing string }
+			}
+			raw, err := json.Marshal(result.Data)
+			if err != nil {
+				return err
+			}
+			if err := json.Unmarshal(raw, &data); err != nil {
+				return err
+			}
+			if data.Program.Digest != digest || len(data.Sessions) != 2 || data.Sessions[0].Session != lead ||
+				data.Sessions[0].Standing != "none" || data.Sessions[1].Session != worker || data.Sessions[1].Standing != want {
+				t.Fatalf("program status = %s", raw)
+			}
+			state, _, _, err := s.Standing(tx, worker, projectScope)
+			if state != "current" {
+				t.Fatalf("project standing = %q", state)
+			}
+			return err
+		})
+	}
+	check("none", exampleOtherHash)
+	p := op.Principal{Kind: op.Session, SessionID: worker}
+	body := map[string]any{"schema_version": 1, "scope": programScope(program.ID), "digest": exampleOtherHash}
+	if _, err := callMembership(t, store, p, exampleTime, s.acknowledge, body); err != nil {
+		t.Fatal(err)
+	}
+	check("current", exampleOtherHash)
+	program.Digest, program.Revision = exampleJoinHash, 2
+	programs[program.ID] = program
+	mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error {
+		ids, err := s.MarkStale(tx, exampleProject, programScope(program.ID), digestsByRole(map[string]string{"worker": program.Digest}), exampleTime)
+		if !reflect.DeepEqual(ids, []string{worker}) {
+			t.Fatalf("stale sessions = %v", ids)
+		}
+		return err
+	})
+	check("stale", exampleJoinHash)
+	mustView(t, store, func(tx *storage.Tx) error {
+		call := &op.Call{Tx: tx, Now: exampleTime, Principal: op.Principal{Kind: op.Session, SessionID: outsider}, Query: map[string]string{"program": program.ID}}
+		_, err := status(call)
+		requireRefusal(t, err, contract.CodeNotMember, false)
+		call.Query["program"] = "unknown-program"
+		_, err = status(call)
+		requireRefusal(t, err, contract.CodeNotFound, false)
+		return nil
+	})
+}

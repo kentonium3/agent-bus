@@ -1,6 +1,8 @@
 package identity
 
 import (
+	"bytes"
+	"errors"
 	"net/http"
 	"reflect"
 	"strings"
@@ -75,8 +77,32 @@ func TestLookup(t *testing.T) {
 				tx.SetNow(sampleTime)
 				tx.Change(storage.Change{By: "command", Name: "identity.register"})
 				principal, err := service.Issuer().Lookup(tx, route, bearer)
-				if !reflect.DeepEqual(err, wantErr) || !reflect.DeepEqual(principal, want) {
-					t.Errorf("lookup = %+v, %#v, want %+v, %#v", principal, err, want, wantErr)
+				if !reflect.DeepEqual(principal, want) {
+					t.Errorf("lookup principal = %+v, want %+v", principal, want)
+				}
+				if errors.Is(err, ErrRevokedCredential) != (wantErr == ErrRevokedCredential) {
+					t.Errorf("lookup error classification = %#v, want %#v", err, wantErr)
+				}
+				if wantErr == nil {
+					if err != nil {
+						t.Errorf("lookup: %v", err)
+					}
+				} else {
+					refusal := requireRefusal(t, err, contract.CodeUnauthenticated)
+					const operation = "identity.register"
+					if !bytes.Equal(contract.RefusalEnvelope(operation, refusal), contract.RefusalEnvelope(operation, opaque401)) {
+						t.Error("lookup changed the unauthenticated envelope")
+					}
+					var gotHeader, wantHeader bytes.Buffer
+					if err := refusal.Header.Write(&gotHeader); err != nil {
+						t.Fatal(err)
+					}
+					if err := opaque401.Header.Write(&wantHeader); err != nil {
+						t.Fatal(err)
+					}
+					if !bytes.Equal(gotHeader.Bytes(), wantHeader.Bytes()) {
+						t.Error("lookup changed the unauthenticated headers")
+					}
 				}
 				if tx.Generation() != generation {
 					t.Error("lookup changed generation")
@@ -89,17 +115,19 @@ func TestLookup(t *testing.T) {
 	}
 	for _, fixture := range []struct{ name, bearer string }{
 		{"operator", "example-operator"}, {"base", "example-base"}, {"session", "example-session"},
-		{"unknown", "example-unknown"}, {"revoked", "example-revoked"}, {"expired", "example-expired"},
+		{"unknown", "example-unknown"}, {"expired", "example-expired"},
 		{"empty", ""},
 	} {
 		check(fixture.name, op.Registration, fixture.bearer, op.Principal{}, opaque401, 2)
 	}
+	check("revoked registration", op.Registration, "example-revoked", op.Principal{}, ErrRevokedCredential, 2)
+	check("revoked registration on operator route", op.Operator, "example-revoked", op.Principal{}, ErrRevokedCredential, 2)
 	reg := op.Principal{Kind: op.Registration, CredentialID: exhausted}
 	check("exhausted", op.Registration, "example-exhausted", reg, nil, 2)
 	check("registration on operator route", op.Operator, "example-exhausted", reg, nil, 2)
 	check("valid operator", op.Operator, "example-operator", op.Principal{Kind: op.Operator, CredentialID: operator}, nil, 2)
 	check("valid base", op.Operator, "example-base", op.Principal{Kind: op.Base, CredentialID: base, AgentID: agent}, nil, 2)
-	check("superseded session", op.Operator, "example-old-session", op.Principal{}, opaque401, 2)
+	check("superseded session", op.Operator, "example-old-session", op.Principal{}, ErrRevokedCredential, 2)
 
 	// Agent retirement changes session state through Agents. Its current bearer
 	// stays resolvable so the API can pass it to the session gate.
@@ -110,7 +138,8 @@ func TestLookup(t *testing.T) {
 		_, err := service.revokeAgent(&op.Call{Tx: tx, Now: tx.Now()}, agent)
 		return err
 	})
-	check("revoked base", op.Operator, "example-base", op.Principal{}, opaque401, 3)
+	check("revoked base", op.Operator, "example-base", op.Principal{}, ErrRevokedCredential, 3)
+	check("revoked base on registration route", op.Registration, "example-base", op.Principal{}, ErrRevokedCredential, 3)
 	check("departed session", op.Operator, "example-session", op.Principal{
 		Kind: op.Session, CredentialID: current, AgentID: agent, SessionID: session,
 	}, nil, 3)

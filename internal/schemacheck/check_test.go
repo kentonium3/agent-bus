@@ -195,8 +195,8 @@ func TestCatalogueEnvelope(t *testing.T) {
 			t.Errorf("removed code %q is still in the catalogue", code)
 		}
 	}
-	if len(catalogueCodes) != 37 || !slices.Contains(catalogueCodes, "prerequisite_missing") {
-		t.Error("expected 37 catalogue codes including prerequisite_missing")
+	if len(catalogueCodes) != 38 || !slices.Contains(catalogueCodes, "acknowledgement_required") {
+		t.Error("expected 38 catalogue codes including acknowledgement_required")
 	}
 
 	envelope, err := readJSON(filepath.Join(root, "schemas", "envelope.schema.json"))

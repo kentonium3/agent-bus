@@ -13,15 +13,21 @@ import (
 func TestEligibilityReasonOrder(t *testing.T) {
 	ready, notReady := "ready", "not_ready"
 	tests := []struct {
-		name  string
-		state string
-		value *string
-		fresh bool
-		open  int
-		grant bool
-		opts  core.EligibilityOptions
-		want  []string
+		name    string
+		state   string
+		value   *string
+		fresh   bool
+		open    int
+		grant   bool
+		stale   bool
+		unwired bool
+		opts    core.EligibilityOptions
+		want    []string
 	}{
+		{name: "stale standing despite ready override", value: &ready, fresh: true, grant: true, stale: true, opts: core.EligibilityOptions{AllowNotWakeReady: true}, want: []string{"acknowledgement_not_current"}},
+		{name: "stale standing despite unready override", value: &notReady, fresh: true, grant: true, stale: true, opts: core.EligibilityOptions{AllowNotWakeReady: true}, want: []string{"acknowledgement_not_current"}},
+		{name: "expired and stale", state: "gone", stale: true, open: 2, want: []string{"lease_expired", "wake_unknown", "no_capacity", "requirement_unmet", "acknowledgement_not_current"}},
+		{name: "nil standing", unwired: true},
 		{name: "eligible", value: &ready, fresh: true, grant: true},
 		{name: "expired", state: "gone", value: &ready, fresh: true, grant: true, want: []string{"lease_expired"}},
 		{name: "unready", value: &notReady, fresh: true, grant: true, want: []string{"wake_not_ready"}},
@@ -77,9 +83,23 @@ func TestEligibilityReasonOrder(t *testing.T) {
 					return core.ReadinessView{Value: tt.value, Fresh: tt.fresh, ObservedAt: &stamp, ReceivedAt: &stamp}, nil
 				}},
 			})
+			if !tt.unwired {
+				service.deps.Standing = fakeStanding(func(_ *storage.Tx, id string) (bool, error) {
+					if id != view.ID {
+						t.Fatalf("standing lookup for %q, want %q", id, view.ID)
+					}
+					return !tt.stale, nil
+				})
+			}
 			if err := store.View(func(tx *storage.Tx) error {
 				tx.SetNow(rosterTime)
 				got, err := service.Check(tx, view.Project, view.ID, opts)
+				if tt.unwired {
+					if err == nil || err.Error() != "standing not wired" {
+						t.Fatalf("unwired standing error = %v", err)
+					}
+					return nil
+				}
 				if err == nil && !slices.Equal(got, tt.want) {
 					t.Errorf("reasons = %v, want %v", got, tt.want)
 				}

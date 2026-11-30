@@ -25,8 +25,10 @@ type budget struct {
 	dirs []string
 }
 
+const embeddedContracts = "docs/design/slice-1-contracts"
+
 var budgets = []budget{
-	{"contract", 1100, []string{"internal/contract", "internal/core"}},
+	{"contract", 1100, []string{"internal/contract", "internal/core", embeddedContracts}},
 	{"platform", 1140, []string{"internal/platform"}},
 	{"storage", 2600, []string{"internal/storage"}},
 	{"identity", 1700, []string{"internal/identity"}},
@@ -36,8 +38,8 @@ var budgets = []budget{
 	{"roster", 500, []string{"internal/roster"}},
 	{"manager", 700, []string{"internal/manager"}},
 	{"status", 1600, []string{"internal/status"}},
-	{"api", 1500, []string{"internal/api"}},
-	{"cli", 3700, []string{"internal/cli", "cmd/agent-bus"}},
+	{"api", 1650, []string{"internal/api"}},
+	{"cli", 4000, []string{"internal/cli", "cmd/agent-bus"}},
 	{"install", 5200, []string{"internal/install"}},
 	{"launcher", 2300, []string{"internal/launcher"}},
 	{"wake", 1900, []string{"internal/wake"}},
@@ -186,14 +188,15 @@ func TestLinkedModules(t *testing.T) {
 const module = "github.com/kentonium3/agent-bus/"
 
 var allowedEdges = map[string][]string{
-	"internal/core":    {"internal/contract"},
-	"internal/storage": {"internal/contract", "internal/platform", "internal/storage/keylayout"},
+	"internal/contract": {embeddedContracts},
+	"internal/core":     {"internal/contract"},
+	"internal/storage":  {"internal/contract", "internal/platform", "internal/storage/keylayout"},
 	"internal/storage/migrate": {"internal/storage", "internal/contract", "internal/platform",
 		"internal/identity", "internal/governance", "internal/membership", "internal/messaging", "internal/roster", "internal/manager", "internal/status"},
 	"internal/api/op": {"internal/core", "internal/storage", "internal/contract"},
 	"internal/api": {"internal/api/op", "internal/storage/migrate", "internal/core", "internal/storage", "internal/contract", "internal/platform",
 		"internal/identity", "internal/governance", "internal/membership", "internal/messaging", "internal/roster", "internal/manager", "internal/status"},
-	"internal/cli":      {"internal/core", "internal/contract", "internal/platform", "internal/launcher"},
+	"internal/cli":      {"internal/core", "internal/contract", "internal/platform", "internal/launcher", embeddedContracts},
 	"internal/install":  {"internal/storage", "internal/identity", "internal/cli", "internal/launcher", "internal/platform", "internal/contract"},
 	"internal/launcher": {"internal/contract"},
 	"internal/wake":     {"internal/cli", "internal/launcher", "internal/contract"},
@@ -330,6 +333,26 @@ func TestImportGraph(t *testing.T) {
 		}
 		return checkEdges(pkg)
 	})
+}
+
+func TestEmbeddedContractImports(t *testing.T) {
+	root := moduleRoot(t)
+	paths, err := fs.Glob(os.DirFS(root), embeddedContracts+"/*.go")
+	if err != nil || len(paths) == 0 {
+		t.Fatalf("finding embedded contract sources: %v, %v", paths, err)
+	}
+	for _, path := range paths {
+		file, err := parser.ParseFile(token.NewFileSet(), filepath.Join(root, path), nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, imported := range file.Imports {
+			name, _ := strconv.Unquote(imported.Path.Value)
+			if name != "embed" {
+				t.Errorf("%s imports %q, only embed is allowed", path, name)
+			}
+		}
+	}
 }
 
 func TestSeededViolations(t *testing.T) {

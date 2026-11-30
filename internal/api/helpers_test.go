@@ -7,8 +7,10 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/identity"
 	"github.com/kentonium3/agent-bus/internal/membership"
 	"github.com/kentonium3/agent-bus/internal/messaging"
+	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
@@ -36,6 +38,10 @@ func tempStore(t testing.TB, families []storage.Family, first func(*storage.Stor
 		}
 	})
 	return store
+}
+
+func wireIdentity(store *storage.Store, clock platform.Clock, agents identity.Agents) *identity.Service {
+	return identity.New(store.Owner("identity"), clock, identity.Deps{Agents: agents})
 }
 
 type fakeAuthenticator struct {

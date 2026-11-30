@@ -1,0 +1,463 @@
+{
+  "schema_version": 1,
+  "suite": "observation",
+  "title": "Wake readiness observations keyed by observation id",
+  "surface": "http",
+  "setup": "team",
+  "vectors": [
+    {
+      "id": "obs-replay",
+      "title": "Replay by observation id; changed content is retry_key_reused",
+      "cites": [
+        "E5",
+        "CS-RK"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "worker"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "set_time",
+            "args": {
+              "into": "t.now",
+              "offset_seconds": 0
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/observation/report",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": null,
+            "body": {
+              "schema_version": 1,
+              "observation_id": "o-example0000000000000000111",
+              "subject": "wake_readiness",
+              "value": "ready",
+              "observed_at": "2000-01-01T00:00:00.000Z",
+              "interval_seconds": 2
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.observation.report.request:1",
+          "subst": {
+            "/http/body/observation_id": "o.x",
+            "/http/body/observed_at": "t.now"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.observation.report.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "observation.report",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "observation": {
+                  "id": "o-example0000000000000000111",
+                  "applied": true
+                },
+                "readiness": {
+                  "value": "ready",
+                  "observed_at": "2000-01-01T00:00:00.000Z",
+                  "received_at": "2000-01-01T00:00:00.000Z",
+                  "fresh": true
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/readiness/observed_at",
+              "/data/readiness/received_at"
+            ],
+            "vars": {
+              "/data/observation/id": "o.x"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/observation/report",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": null,
+            "body": {
+              "schema_version": 1,
+              "observation_id": "o-example0000000000000000111",
+              "subject": "wake_readiness",
+              "value": "ready",
+              "observed_at": "2000-01-01T00:00:00.000Z",
+              "interval_seconds": 2
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.observation.report.request:1",
+          "subst": {
+            "/http/body/observation_id": "o.x",
+            "/http/body/observed_at": "t.now"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.observation.report.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "observation.report",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "observation": {
+                  "id": "o-example0000000000000000111",
+                  "applied": true
+                },
+                "readiness": {
+                  "value": "ready",
+                  "observed_at": "2000-01-01T00:00:00.000Z",
+                  "received_at": "2000-01-01T00:00:00.000Z",
+                  "fresh": true
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "replayed": true
+            },
+            "ignore": [
+              "/data/readiness/observed_at",
+              "/data/readiness/received_at"
+            ],
+            "vars": {
+              "/data/observation/id": "o.x"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/observation/report",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": null,
+            "body": {
+              "schema_version": 1,
+              "observation_id": "o-example0000000000000000111",
+              "subject": "wake_readiness",
+              "value": "not_ready",
+              "observed_at": "2000-01-01T00:00:00.000Z",
+              "interval_seconds": 2
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.observation.report.request:1",
+          "subst": {
+            "/http/body/observation_id": "o.x",
+            "/http/body/observed_at": "t.now"
+          },
+          "expect": {
+            "status": 422,
+            "schema": "urn:agent-bus:contract:op.observation.report.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "observation.report",
+              "status": "refused",
+              "code": "retry_key_reused",
+              "message": "This retry key was already used for a different request.",
+              "data": null,
+              "next_step": {
+                "text": "Send the new request with a new retry key.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "obs-older",
+      "title": "A delayed older observation never overwrites a newer one (V-f)",
+      "cites": [
+        "V-f",
+        "E5"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "worker"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "set_time",
+            "args": {
+              "into": "t.now",
+              "offset_seconds": 0
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "set_time",
+            "args": {
+              "into": "t.old",
+              "offset_seconds": -30
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/observation/report",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": null,
+            "body": {
+              "schema_version": 1,
+              "observation_id": "o-example0000000000000000112",
+              "subject": "wake_readiness",
+              "value": "ready",
+              "observed_at": "2000-01-01T00:00:00.000Z",
+              "interval_seconds": 2
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.observation.report.request:1",
+          "subst": {
+            "/http/body/observation_id": "o.new",
+            "/http/body/observed_at": "t.now"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.observation.report.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "observation.report",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "observation": {
+                  "id": "o-example0000000000000000112",
+                  "applied": true
+                },
+                "readiness": {
+                  "value": "ready",
+                  "observed_at": "2000-01-01T00:00:00.000Z",
+                  "received_at": "2000-01-01T00:00:00.000Z",
+                  "fresh": true
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/readiness/observed_at",
+              "/data/readiness/received_at"
+            ],
+            "vars": {
+              "/data/observation/id": "o.new"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/observation/report",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": null,
+            "body": {
+              "schema_version": 1,
+              "observation_id": "o-example0000000000000000113",
+              "subject": "wake_readiness",
+              "value": "not_ready",
+              "observed_at": "2000-01-01T00:00:00.000Z",
+              "interval_seconds": 2
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.observation.report.request:1",
+          "subst": {
+            "/http/body/observation_id": "o.old",
+            "/http/body/observed_at": "t.old"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.observation.report.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "observation.report",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "observation": {
+                  "id": "o-example0000000000000000113",
+                  "applied": false
+                },
+                "readiness": {
+                  "value": "ready",
+                  "observed_at": "2000-01-01T00:00:00.000Z",
+                  "received_at": "2000-01-01T00:00:00.000Z",
+                  "fresh": true
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/readiness/observed_at",
+              "/data/readiness/received_at"
+            ],
+            "vars": {
+              "/data/observation/id": "o.old"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/observation/report",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": null,
+            "body": {
+              "schema_version": 1,
+              "observation_id": "o-example0000000000000000112",
+              "subject": "wake_readiness",
+              "value": "ready",
+              "observed_at": "2000-01-01T00:00:00.000Z",
+              "interval_seconds": 2
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.observation.report.request:1",
+          "subst": {
+            "/http/body/observation_id": "o.new",
+            "/http/body/observed_at": "t.now"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.observation.report.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "observation.report",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "observation": {
+                  "id": "o-example0000000000000000112",
+                  "applied": true
+                },
+                "readiness": {
+                  "value": "ready",
+                  "observed_at": "2000-01-01T00:00:00.000Z",
+                  "received_at": "2000-01-01T00:00:00.000Z",
+                  "fresh": true
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "replayed": true
+            },
+            "ignore": [
+              "/data/readiness/observed_at",
+              "/data/readiness/received_at"
+            ],
+            "vars": {
+              "/data/observation/id": "o.new"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "obs-forbidden",
+      "title": "Observations need the observe grant",
+      "cites": [
+        "TD-status"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "set_time",
+            "args": {
+              "into": "t.now",
+              "offset_seconds": 0
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "reviewer",
+            "method": "POST",
+            "path": "/v1/observation/report",
+            "auth": {
+              "bearer": "reviewer.session_bearer"
+            },
+            "idempotency_key": null,
+            "body": {
+              "schema_version": 1,
+              "observation_id": "o-example0000000000000000114",
+              "subject": "wake_readiness",
+              "value": "ready",
+              "observed_at": "2000-01-01T00:00:00.000Z",
+              "interval_seconds": 2
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.observation.report.request:1",
+          "subst": {
+            "/http/body/observation_id": "o.r",
+            "/http/body/observed_at": "t.now"
+          },
+          "expect": {
+            "status": 403,
+            "schema": "urn:agent-bus:contract:op.observation.report.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "observation.report",
+              "status": "refused",
+              "code": "forbidden",
+              "message": "The credential does not allow this action on this resource.",
+              "data": {
+                "capability": "observe"
+              },
+              "next_step": {
+                "text": "Ask the operator or lead for the capability in data.capability.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

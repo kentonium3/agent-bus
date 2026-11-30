@@ -26,6 +26,9 @@ func (s *Service) Check(tx *storage.Tx, project, sessionID string, opts core.Eli
 
 // evaluate is shared by the roster snapshot and assignment revalidation.
 func (s *Service) evaluate(tx *storage.Tx, now time.Time, role core.RoleEntry, opts core.EligibilityOptions) (candidate, []string, error) {
+	if s.deps.Standing == nil {
+		return candidate{}, nil, errors.New("standing not wired")
+	}
 	session := opts.Session
 	readiness, err := s.deps.Readiness.Readiness(tx, session.ID, now)
 	if err != nil {
@@ -68,6 +71,13 @@ func (s *Service) evaluate(tx *storage.Tx, now time.Time, role core.RoleEntry, o
 		opts.Provider != "" && opts.Provider != agent.Provider ||
 		opts.Capability != "" && !slices.Contains(agent.CapabilitiesDeclared, opts.Capability) {
 		reasons = append(reasons, "requirement_unmet")
+	}
+	current, err := s.deps.Standing.Current(tx, session.ID)
+	if err != nil {
+		return candidate{}, nil, err
+	}
+	if !current {
+		reasons = append(reasons, "acknowledgement_not_current")
 	}
 	return view, reasons, nil
 }
