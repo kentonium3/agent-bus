@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 )
@@ -60,7 +61,7 @@ func workspaceReference() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	root, err := findWorkspaceRoot(cwd, os.Stat)
+	root, err := findWorkspaceRoot(cwd, os.Stat, os.ReadFile, filepath.EvalSymlinks)
 	if err != nil {
 		return "", err
 	}
@@ -68,19 +69,96 @@ func workspaceReference() (string, error) {
 	return base64.RawURLEncoding.EncodeToString(hash[:]), nil
 }
 
-func findWorkspaceRoot(cwd string, stat func(string) (os.FileInfo, error)) (string, error) {
+func findWorkspaceRoot(cwd string, stat func(string) (os.FileInfo, error), read func(string) ([]byte, error), realpath func(string) (string, error)) (string, error) {
 	for dir := cwd; ; dir = filepath.Dir(dir) {
 		marker, err := stat(filepath.Join(dir, ".git"))
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
 			return "", err
 		}
 		if err == nil && (marker.IsDir() || marker.Mode().IsRegular()) {
+			if marker.Mode().IsRegular() {
+				if main := mainWorktree(dir, stat, read, realpath); main != "" {
+					return main, nil
+				}
+			}
 			return dir, nil
 		}
 		if dir == filepath.Dir(dir) {
 			return cwd, nil
 		}
 	}
+}
+
+func mainWorktree(dir string, stat func(string) (os.FileInfo, error), read func(string) ([]byte, error), realpath func(string) (string, error)) string {
+	readPath := func(base, file, prefix string) string {
+		data, err := read(filepath.Join(base, file))
+		path, ok := strings.CutPrefix(string(data), prefix)
+		path = strings.TrimRight(path, "\r\n")
+		if err != nil || !ok || path == "" {
+			return ""
+		}
+		if !filepath.IsAbs(path) {
+			// Preserve symlink/.. components until the filesystem resolves them.
+			path = base + string(filepath.Separator) + path
+		}
+		resolved, err := realpath(path)
+		if err != nil {
+			return ""
+		}
+		return filepath.Clean(resolved)
+	}
+	gitdir := readPath(dir, ".git", "gitdir: ")
+	if gitdir == "" {
+		return ""
+	}
+	common := readPath(gitdir, "commondir", "")
+	if filepath.Base(common) != ".git" {
+		return ""
+	}
+	main := filepath.Dir(common)
+	for _, path := range []string{common, main} {
+		if info, err := stat(path); err != nil || !info.IsDir() {
+			return ""
+		}
+	}
+	marker, err := realpath(filepath.Join(main, ".git"))
+	if err != nil || filepath.Clean(marker) != common || readPath(gitdir, "gitdir", "") != filepath.Join(dir, ".git") {
+		return ""
+	}
+	config, err := read(filepath.Join(common, "config"))
+	if err != nil || !hasMainWorktreeConfig(string(config)) {
+		return ""
+	}
+	resolved, err := realpath(main)
+	if err != nil {
+		return ""
+	}
+	return filepath.Clean(resolved)
+}
+
+func hasMainWorktreeConfig(config string) bool {
+	core := false
+	for line := range strings.SplitSeq(config, "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "[") {
+			section, _, closed := strings.Cut(line[1:], "]")
+			core = closed && strings.EqualFold(strings.TrimSpace(section), "core")
+			continue
+		}
+		key, value, assigned := strings.Cut(line, "=")
+		if !core || !assigned {
+			continue
+		}
+		if comment := strings.IndexAny(value, "#;"); comment >= 0 {
+			value = value[:comment]
+		}
+		key = strings.TrimSpace(key)
+		value = strings.Trim(strings.TrimSpace(value), `"`)
+		if strings.EqualFold(key, "worktree") || strings.EqualFold(key, "bare") && strings.EqualFold(value, "true") {
+			return false
+		}
+	}
+	return true
 }
 
 type attachJoinMode uint8
@@ -104,7 +182,7 @@ func (c *Client) AttachRecover(ctx context.Context, conversation string) (Reply,
 		return Reply{}, err
 	}
 	old, _ := st.sessionFor(conversation)
-	reply, _, err := c.replayRotation(ctx, old, st.Pending)
+	reply, _, err := c.replayRotation(ctx, old, st.Pending, true)
 	return reply, err
 }
 

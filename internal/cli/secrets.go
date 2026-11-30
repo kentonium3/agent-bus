@@ -223,6 +223,14 @@ func (run *writeRun) retainAcknowledgement() error {
 		for _, p := range st.Pending {
 			if p.Kind == "session" && a.Scope.Conversation != nil && sameString(p.ConversationRef, a.Scope.Conversation) &&
 				p.Intent != nil && *p.Intent == intent && retryKey.Pattern.MatchString(p.Bearer) {
+				old, found := st.sessionFor(*a.Scope.Conversation)
+				if found && sameString(p.ReplacesSession, &old.Session) &&
+					sameScope(p.Scope, &JoinScope{Project: old.Project, Role: old.Role}) {
+					// Settlement removes this attempt's proof along with its journal.
+					if err := platform.WriteAtomic(run.client.local.predecessor(a.Ref), []byte(old.Session), 0600); err != nil {
+						return false, unsafeLocation("attempts")
+					}
+				}
 				p.Attempt, p.Intent, p.ReplacesSession = a.Ref, nil, nil
 				st.Pending = append(st.Pending, p)
 				return true, nil
@@ -342,8 +350,30 @@ func (run *writeRun) promote(reply Reply) error {
 		}
 		return err
 	case "session.join", "governance.acknowledge":
-		if a.Operation == "governance.acknowledge" && body["intent"] == nil {
-			return nil
+		if a.Operation == "governance.acknowledge" {
+			if body["intent"] == nil {
+				return nil
+			}
+			proof, err := readOwnerFile(l.predecessor(a.Ref))
+			if !errors.Is(err, os.ErrNotExist) {
+				var standing struct {
+					Scope, State, Digest string
+					AcknowledgedAt       string `json:"acknowledged_at"`
+				}
+				if err != nil || !sessionID.Pattern.Match(proof) || a.Scope.Conversation == nil ||
+					json.Unmarshal(reply.Data, &standing) != nil || standing.Scope != "project" ||
+					standing.State != "current" || standing.Digest != fieldString(body, "digest") ||
+					!attemptTime.Pattern.MatchString(standing.AcknowledgedAt) {
+					return invalid
+				}
+				if a.Local.Nonce != nil {
+					if err := l.WriteNonce(*a.Scope.Conversation, *a.Local.Nonce); err != nil {
+						return err
+					}
+					published("nonce")
+				}
+				return nil
+			}
 		}
 		var result membershipView
 		if json.Unmarshal(reply.Data, &result) != nil || a.Scope.Conversation == nil ||

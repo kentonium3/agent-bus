@@ -16,6 +16,8 @@ import (
 var (
 	conversationRef = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,128}$`)
 	nonceForm       = regexp.MustCompile(`^[A-Za-z0-9_-]{43}$`)
+	policyIntent    = regexp.MustCompile(`^j-[0-9a-z]{26}$`)
+	policyDigest    = regexp.MustCompile(`^[0-9a-f]{64}$`)
 )
 
 func Main(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
