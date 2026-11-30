@@ -132,7 +132,25 @@ func TestFrozenRosterAvailableRejectsOtherChanges(t *testing.T) {
 func checkFrozenFields(root string) []string {
 	current := filepath.Join(root, sliceOne)
 	failures := compareFrozenPackages(filepath.Join(root, "internal", "contracttest", "gates", "testdata", "pre-slice-2"), current, false)
-	return append(failures, checkFrozenAcknowledgeEnums(current)...)
+	failures = append(failures, checkFrozenAcknowledgeEnums(current)...)
+	return append(failures, checkFrozenSliceFive(root)...)
+}
+
+func checkFrozenSliceFive(root string) []string {
+	var failures []string
+	baseline := filepath.Join(root, "internal", "contracttest", "gates", "testdata", "pre-slice-5-integration")
+	before, _ := frozenDocuments(baseline, true, &failures)
+	after, _ := frozenDocuments(filepath.Join(root, sliceFive), false, &failures)
+	for id, old := range before {
+		label := "frozen vector " + id
+		if current := after[id]; current != nil {
+			compareFrozenDocument(label, old, current, false, false, false, &failures)
+		} else {
+			failures = append(failures, label+": missing")
+		}
+	}
+	slices.Sort(failures)
+	return failures
 }
 
 func checkFrozenAcknowledgeEnums(dir string) []string {
@@ -439,4 +457,18 @@ func frozenObject(value any) map[string]any {
 func frozenArray(value any) []any {
 	array, _ := value.([]any)
 	return array
+}
+
+func TestFrozenFieldsRejectsSliceFiveChange(t *testing.T) {
+	control := copyPackages(t)
+	// Copy the pinned baselines so the control exercises the same gate as CI.
+	for _, name := range []string{"pre-slice-2", "pre-slice-5-integration"} {
+		path := filepath.Join("internal", "contracttest", "gates", "testdata", name)
+		copyFrozenPackage(t, control, path)
+	}
+	editFrozenVector(t, control, sliceFive, filepath.Join("vectors", "retention.json"), "ret-idle", "ret-idle-renamed", false)
+	want := []string{"frozen vector ret-idle: missing"}
+	if got := checkFrozenFields(control); !slices.Equal(got, want) {
+		t.Fatalf("failures = %q, want %q", got, want)
+	}
 }
