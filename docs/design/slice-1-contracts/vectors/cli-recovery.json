@@ -1621,7 +1621,7 @@
     },
     {
       "id": "rec-non-join-keeps-entry",
-      "title": "A non-join read after a lost rotation returns unauthenticated and the stored entry still permits join replay",
+      "title": "A read without a matching pending rotation returns unauthenticated and another conversation can still replay its join",
       "cites": [
         "agent-bus#12",
         "FR-018"
@@ -1701,14 +1701,67 @@
           }
         },
         {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "reviewer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "reviewer",
+            "method": "POST",
+            "path": "/v1/identity/renew",
+            "auth": {
+              "bearer": "reviewer.session_bearer"
+            },
+            "idempotency_key": "example-reviewer-session-renew",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.renew.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:reviewer.renewed_session_bearer"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.identity.renew.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.renew",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "credential": {
+                  "id": "c-example0000000000000000009",
+                  "kind": "session",
+                  "renewed_at": "2000-01-01T00:00:00.000Z"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/credential/id",
+              "/data/credential/renewed_at"
+            ]
+          },
+          "note": "Renew over HTTP so the joined reviewer's CLI still holds the old session bearer and has no pending attempt."
+        },
+        {
           "cli": {
-            "actor": "worker",
+            "actor": "reviewer",
             "argv": [
               "agent-bus",
               "message",
               "read",
               "--conversation",
-              "example-conv-worker",
+              "example-conv-reviewer",
               "--json"
             ]
           },

@@ -400,7 +400,7 @@ File `vectors/cli-recovery.json`, surface `cli`, default setup `team_cli`.
 
 | Vector | What the test asserts | Codes asserted | Cites |
 |---|---|---|---|
-| `rec-non-join-keeps-entry` | A non-join read after a lost rotation returns unauthenticated and the stored entry still permits join replay | `outcome_unknown`, `unauthenticated`, `ok` | agent-bus#12, FR-018 |
+| `rec-non-join-keeps-entry` | A read without a matching pending rotation returns `unauthenticated` and another conversation can still replay its join | `outcome_unknown`, `unauthenticated`, `ok` | agent-bus#12, FR-018 |
 
 ### The command line: grammar, streams, attempts, transport and pass-through
 
