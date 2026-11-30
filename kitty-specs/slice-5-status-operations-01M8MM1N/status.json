@@ -436,13 +436,13 @@
       "shell_pid": null,
       "shell_pid_created_at": null,
       "subtasks": {
-        "T054": "planned",
-        "T055": "planned",
-        "T056": "planned",
-        "T057": "planned",
-        "T058": "planned",
-        "T059": "planned",
-        "T060": "planned"
+        "T054": "done",
+        "T055": "done",
+        "T056": "done",
+        "T057": "done",
+        "T058": "done",
+        "T059": "done",
+        "T060": "done"
       }
     },
     "WP14": {
