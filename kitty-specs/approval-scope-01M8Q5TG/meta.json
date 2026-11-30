@@ -1,4 +1,19 @@
 {
+  "acceptance_history": [
+    {
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-11-30T23:24:33.961176+00:00",
+      "accepted_by": "kgale",
+      "accepted_from_commit": "22c053a479ea65e23ae53d790faec0193ee95844",
+      "path_conventions_waived": {
+        "reason": "Go repo layout (internal/, cmd/) does not match the default src/ tests/ path conventions; known spec-kitty#2330"
+      }
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-11-30T23:24:33.961176+00:00",
+  "accepted_by": "kgale",
+  "accepted_from_commit": "22c053a479ea65e23ae53d790faec0193ee95844",
   "contracts": "none",
   "contracts_rationale": "The contract changes are to the existing slice-1 contract package (store schema, surfaces text, vectors, freeze row) and are delivered by WP01/WP02, not a mission contracts/ directory.",
   "create_return_branch": "fix/approval-scope",
