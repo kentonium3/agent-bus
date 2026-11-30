@@ -27,12 +27,12 @@
     {
       "criterion_id": "FR-003",
       "description": "Verify FR-003 is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "proof_type": "vector+go-test",
+      "evidence": "vector join-workspace-reuse step 3 (approve_workspace -> awaiting_acknowledgement); TestApproveWorkspace (lead role -> awaiting_approval); TestWorkspaceMappingBindsAuthenticatedBase (other intent -> state_conflict) (lane-j 6d8d45f, code identical to cff3684; go test ./... green, 685 top-level PASS)",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:acceptance",
+      "verified_at": "2026-11-30T05:50:42.685557+00:00",
+      "notes": "Transition is in a vector; the state_conflict-for-another-intent and awaiting_approval cases are proved by Go tests, not vectors."
     },
     {
       "criterion_id": "FR-003a",
