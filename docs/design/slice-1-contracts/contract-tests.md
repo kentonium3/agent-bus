@@ -447,7 +447,7 @@ File `vectors/identity-lockout.json`, surface `http`, default setup `root`.
 | `identity-lockout-known-expired` | An expired bearer presented after four failures returns 401. The next unknown bearer still receives 401 and locks the class. | `unauthenticated`, `busy` | lockout-key-01M8PPBS#FR-003, FR-012, D32 |
 | `identity-lockout-known-renewed` | A renewed-away bearer presented after four failures returns 401. The next unknown bearer still receives 401 and locks the class. | `ok`, `unauthenticated`, `busy` | lockout-key-01M8PPBS#FR-003, FR-012, D32 |
 | `identity-lockout-retired-reissue` | After a real renewal, issuing a registration key with the predecessor hash is refused. | `ok`, `state_conflict` | lockout-key-01M8PPBS#FR-004, FR-012, D32 |
-| `identity-lockout-durable-clear` | An accepted operator bearer with an invalid query clears four failures. One more failure leaves the operator class open. | `unauthenticated`, `request_invalid`, `ok` | lockout-key-01M8PPBS#FR-006, FR-012, D32 |
+| `identity-lockout-durable-clear` | An accepted operator bearer with an invalid query clears four failures. Four fresh failures then leave the operator class open for the valid probe. | `unauthenticated`, `request_invalid`, `ok` | lockout-key-01M8PPBS#FR-006, FR-012, D32 |
 | `identity-lockout-wrong-kind` | A valid session bearer is forbidden on an operator route and leaves four failures intact. One more failure locks the operator class, and a shared route still admits the operator. | `unauthenticated`, `forbidden`, `busy`, `ok` | lockout-key-01M8PPBS#FR-001, FR-006, FR-012, D32 |
 
 ### Credential renewal and safe listing

@@ -278,7 +278,8 @@ retired, all open work is stalled (alerts kept for the next lead), and a fresh o
 0. Before re-registering, stop every old agent on each machine, including agents a launcher or service
    manager restarts. Revoked, expired and renewed-away bearers are refused without counting toward
    lockout when their hashes are present in the restored store. Renewals before this release deleted
-   their predecessor hashes, so presenting those predecessors still counts. Unknown bearers count
+   their predecessor hashes, so presenting such a predecessor still counts if its hash is absent from
+   the restored store. Unknown bearers count
    against the server-observed peer and the route's class. A locked
    class answers `busy` with a retry time until the lockout expires. Other classes stay open.
 1. Stop the server.
