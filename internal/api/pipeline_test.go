@@ -14,6 +14,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/identity"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
@@ -304,12 +305,26 @@ func TestJoinBearerAndGETAuthorization(t *testing.T) {
 		}
 		return contract.Result{Code: contract.CodeOK}, nil
 	}
-	store, app := fixture(t, join, status)
+	_, app := fixture(t, join, status)
+	store := tempStore(t, identity.Families(), nil)
+	app.Identity = identity.New(store.Owner("identity"), nil, identity.Deps{})
 	gate := app.SessionGate.(*fakeSessionGate)
-	for _, state := range []string{"idle", "left", "retired", "gone"} {
+	for _, tc := range []struct {
+		state        string
+		authorizeErr error
+	}{
+		{"idle", nil}, {"left", nil}, {"retired", nil}, {"gone", nil},
+		{"gone", contract.Refuse(contract.CodeSessionExpired)},
+	} {
+		state := tc.state
+		gate.AuthorizeFunc = func(*storage.Tx, string, time.Time) (core.SessionView, error) {
+			return core.SessionView{}, tc.authorizeErr
+		}
 		gate.StateFunc = func(*storage.Tx, string) (string, bool, error) { return state, true, nil }
 		h := testHandler(store, app)
-		w := respond(h, request("POST", "/v1/session/join", "{}", "example-session"))
+		req := request("POST", "/v1/session/join", "{}", "example-session")
+		key := seedAuthFailure(t, store, app.Identity, req, join.Bearers, time.Now())
+		w := respond(h, req)
 		if state == "gone" {
 			if w.Code != 200 {
 				t.Fatalf("gone join: %s", w.Body)
@@ -317,7 +332,9 @@ func TestJoinBearerAndGETAuthorization(t *testing.T) {
 		} else {
 			assertRefusal(t, w, join.Name, forbidden("base"))
 		}
+		assertAuthFailures(t, store, app.Identity, key, state != "gone")
 	}
+	gate.AuthorizeFunc = func(*storage.Tx, string, time.Time) (core.SessionView, error) { return core.SessionView{}, nil }
 	h := testHandler(store, app)
 	if w := respond(h, request("GET", "/v1/session/status", "", "example-session")); w.Code != 200 {
 		t.Fatalf("session read: %s", w.Body)
