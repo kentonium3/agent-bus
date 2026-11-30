@@ -411,7 +411,7 @@
     },
     "WP13": {
       "actor": "codex",
-      "agent": null,
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
@@ -421,7 +421,8 @@
       "last_transition_at": "2026-11-30T00:39:21.440160+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Stages A-C; astra-4 open, escalated to the lead (needs a CLI binding outside WP13)"
+        "Stages A-C; astra-4 open, escalated to the lead (needs a CLI binding outside WP13)",
+        "Round 2: R1-1, R1-2, R1-3 fixed; astra-4 evidence test added"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
