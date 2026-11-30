@@ -416,17 +416,17 @@ File `vectors/governance-republish.json`, surface `http`, default setup `team`.
 
 | Vector | What the test asserts | Codes asserted | Cites |
 |---|---|---|---|
-| `gov-republish` | Republication makes the acknowledgement stale. The session inspects the new policy, acknowledges without an intent and sends. HTTP and CLI acknowledge refuse departed and expired sessions. | `ok`, `acknowledgement_required` | D1, FR-007, R1-12 |
+| `gov-republish` | Republication makes the acknowledgement stale. The session inspects, acknowledges and sends, then replay is forbidden after its role is removed. HTTP and CLI acknowledge refuse departed and expired sessions. | `ok`, `acknowledgement_required`, `forbidden`, `not_member`, `session_expired` | D1, FR-007, R1-12 |
 | `gov-republish-key-reuse` | Changed export cannot reuse a committed publish key, and approval_stale leaves a key free | `ok`, `approval_stale`, `retry_key_reused` | D2, R1-17 |
 | `gov-export-v1-digest` | Version 1 keeps the independently calculated canonical project and role digests | `ok` | D9, R1-6 |
-| `gov-export-v2-exceptions` | Version 2 accepts a named scoped exception and program directives | `ok` | D9, FR-013 |
+| `gov-export-v2-exceptions` | Version 2 accepts a named scoped exception and program directives. Plan and publish refuse an invalid exception date at `/export/exceptions/0/valid_until`. | `ok`, `request_invalid` | D9, FR-013 |
 | `gov-scoped-reads-missing` | Inspect and status refuse an unknown project | `not_found` | FR-010 |
 | `gov-stale-work-begin` | A stale worker cannot begin an existing assigned request | `ok`, `acknowledgement_required` | FR-008 |
 | `gov-stale-work-finish` | A stale worker cannot finish its begun request | `ok`, `acknowledgement_required` | FR-008 |
 | `gov-stale-message-reply` | A stale worker cannot reply to an existing question | `ok`, `acknowledgement_required` | FR-008 |
 | `gov-stale-work-assign` | A stale lead cannot assign work | `ok`, `acknowledgement_required` | FR-008 |
 | `gov-stale-assignee` | Wake override does not waive an assignee’s stale standing | `ok`, `state_conflict` | FR-008a, R1-13 |
-| `gov-exception-expiry` | A live base-scoped deny blocks a fresh send and a receipt replay until expiry. A live base-scoped allow permits both only for the selected base in the role. | `ok` | FR-013, R1-14 |
+| `gov-exception-expiry` | A live base-scoped deny blocks fresh sends and receipt replays until expiry. A live base-scoped allow permits both only for the selected base. When it expires, both are forbidden before and after re-acknowledgement. | `ok`, `forbidden` | FR-013, R1-14 |
 
 ### Peer authentication lockout
 
@@ -494,8 +494,8 @@ File `vectors/session-offer.json`, surface `http`, default setup `team`.
 | Vector | What the test asserts | Codes asserted | Cites |
 |---|---|---|---|
 | `session-offer-lead` | A live lead offers the intent selected from its roster, and acceptance without a workspace reference reuses the waiting intent’s reference | `ok`, `forbidden` | FR-004, N2-4 |
-| `session-offer-operator` | The operator offers, then the agent runs the displayed decline command and runs the displayed accept command after a new offer | `ok` | FR-004, FR-004a |
-| `session-cancel-available` | Cancel an available intent | `ok` | FR-005 |
+| `session-offer-operator` | The waiting agent reads each of two offers with an ordinary CLI join and runs the command from its own reply to decline the first and accept the second | `ok` | FR-004, FR-004a |
+| `session-cancel-available` | After cancellation, a CLI join reusing the pending bearer returns the cancelled intent and a fresh join command. The next CLI join gets a new intent. | `ok`, `state_conflict` | FR-005 |
 | `session-cancel-offered` | Cancel an offered intent | `ok` | FR-005 |
 | `session-cancel-workspace` | Cancel a choosing_workspace intent | `ok` | FR-005 |
 | `session-offer-guards` | Unknown selection is refused and an offered intent cannot be offered again | `not_found`, `ok`, `state_conflict` | FR-004 |

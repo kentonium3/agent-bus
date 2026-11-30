@@ -455,7 +455,7 @@
     },
     {
       "id": "session-offer-operator",
-      "title": "Operator offers and the waiting agent declines",
+      "title": "The waiting agent reads each offer and runs its displayed answer",
       "cites": [
         "FR-004",
         "FR-004a"
@@ -760,9 +760,74 @@
             "templates": {
               "/data/choices/0/command": "agent-bus session join --conversation offer-conv-worker33 --from-intent {worker3.intent} --choice accept_offer",
               "/data/choices/1/command": "agent-bus session join --conversation offer-conv-worker33 --from-intent {worker3.intent} --choice decline_offer"
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker3",
+            "argv": [
+              "agent-bus",
+              "session",
+              "join",
+              "--conversation",
+              "offer-conv-worker33",
+              "--json"
+            ]
+          },
+          "expect": {
+            "schema": "urn:agent-bus:contract:cli.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000022",
+                  "state": "offered",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "worker"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Accept the offer",
+                    "command": "agent-bus session join --conversation offer-conv-worker33 --from-intent j-example0000000000000000022 --choice accept_offer",
+                    "approver": "agent"
+                  },
+                  {
+                    "number": 2,
+                    "label": "Decline the offer",
+                    "command": "agent-bus session join --conversation offer-conv-worker33 --from-intent j-example0000000000000000022 --choice decline_offer",
+                    "approver": "agent"
+                  }
+                ],
+                "policy": null,
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
             },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
             "bind": {
-              "/data/choices/1/command": "offer.decline"
+              "/data/choices/1/command": "menu.choice"
+            },
+            "templates": {
+              "/data/choices/0/command": "agent-bus session join --conversation offer-conv-worker33 --from-intent {worker3.intent} --choice accept_offer",
+              "/data/choices/1/command": "agent-bus session join --conversation offer-conv-worker33 --from-intent {worker3.intent} --choice decline_offer"
+            },
+            "exit": 0,
+            "vars": {
+              "/data/intent/id": "worker3.intent"
             }
           }
         },
@@ -823,7 +888,7 @@
             "exit": 0
           },
           "subst": {
-            "/cli/argv/0": "argv:offer.decline"
+            "/cli/argv/0": "argv:menu.choice"
           }
         },
         {
@@ -894,9 +959,74 @@
             "templates": {
               "/data/choices/0/command": "agent-bus session join --conversation offer-conv-worker33 --from-intent {worker3.intent} --choice accept_offer",
               "/data/choices/1/command": "agent-bus session join --conversation offer-conv-worker33 --from-intent {worker3.intent} --choice decline_offer"
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker3",
+            "argv": [
+              "agent-bus",
+              "session",
+              "join",
+              "--conversation",
+              "offer-conv-worker33",
+              "--json"
+            ]
+          },
+          "expect": {
+            "schema": "urn:agent-bus:contract:cli.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000022",
+                  "state": "offered",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "worker"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Accept the offer",
+                    "command": "agent-bus session join --conversation offer-conv-worker33 --from-intent j-example0000000000000000022 --choice accept_offer",
+                    "approver": "agent"
+                  },
+                  {
+                    "number": 2,
+                    "label": "Decline the offer",
+                    "command": "agent-bus session join --conversation offer-conv-worker33 --from-intent j-example0000000000000000022 --choice decline_offer",
+                    "approver": "agent"
+                  }
+                ],
+                "policy": null,
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
             },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
             "bind": {
-              "/data/choices/0/command": "offer.accept"
+              "/data/choices/0/command": "menu.choice"
+            },
+            "templates": {
+              "/data/choices/0/command": "agent-bus session join --conversation offer-conv-worker33 --from-intent {worker3.intent} --choice accept_offer",
+              "/data/choices/1/command": "agent-bus session join --conversation offer-conv-worker33 --from-intent {worker3.intent} --choice decline_offer"
+            },
+            "exit": 0,
+            "vars": {
+              "/data/intent/id": "worker3.intent"
             }
           }
         },
@@ -986,7 +1116,7 @@
             "exit": 0
           },
           "subst": {
-            "/cli/argv/0": "argv:offer.accept"
+            "/cli/argv/0": "argv:menu.choice"
           }
         }
       ],
@@ -994,7 +1124,7 @@
     },
     {
       "id": "session-cancel-available",
-      "title": "Cancel an available intent",
+      "title": "Cancel an available intent and recover with a fresh CLI join",
       "cites": [
         "FR-005"
       ],
@@ -1061,27 +1191,31 @@
           }
         },
         {
-          "http": {
-            "actor": "worker3",
-            "method": "POST",
-            "path": "/v1/session/join",
-            "auth": {
-              "bearer": "worker3.base_bearer"
-            },
-            "idempotency_key": "example-offer-waiting",
-            "body": {
-              "schema_version": 1,
-              "conversation_ref": "example-conv-worker33",
-              "bearer_sha256": "000000000000000000000000000000000000000000000000000000000000002e"
+          "harness": {
+            "action": "write_cli_state",
+            "args": {
+              "actor": "worker3",
+              "conversation": null,
+              "include": [
+                "base"
+              ]
             }
-          },
-          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
-          "subst": {
-            "/http/body/bearer_sha256": "sha256:worker3.session_bearer"
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker3",
+            "argv": [
+              "agent-bus",
+              "session",
+              "join",
+              "--conversation",
+              "example-conv-worker33",
+              "--json"
+            ]
           },
           "expect": {
-            "status": 200,
-            "schema": "urn:agent-bus:contract:op.session.join.response:1",
+            "schema": "urn:agent-bus:contract:cli.session.join.response:1",
             "body": {
               "schema_version": 1,
               "operation": "session.join",
@@ -1125,7 +1259,8 @@
             },
             "templates": {
               "/data/choices/0/command": "agent-bus session join --conversation example-conv-worker33 --project example-project --role worker --from-intent {worker3.intent}"
-            }
+            },
+            "exit": 0
           }
         },
         {
@@ -1174,6 +1309,115 @@
             "ignore": [
               "/data/intent/deadline"
             ]
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker3",
+            "argv": [
+              "agent-bus",
+              "session",
+              "join",
+              "--conversation",
+              "example-conv-worker33",
+              "--json"
+            ]
+          },
+          "expect": {
+            "schema": "urn:agent-bus:contract:cli.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "refused",
+              "code": "state_conflict",
+              "message": "The object's current state does not allow this change.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000022",
+                  "state": "cancelled",
+                  "scope": null,
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                }
+              },
+              "next_step": {
+                "text": "Read the current state, decide, and send a new request.",
+                "command": "agent-bus session join --conversation example-conv-worker33"
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "vars": {
+              "/data/intent/id": "worker3.intent"
+            },
+            "exit": 2
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker3",
+            "argv": [
+              "agent-bus",
+              "session",
+              "join",
+              "--conversation",
+              "example-conv-worker33",
+              "--json"
+            ]
+          },
+          "expect": {
+            "schema": "urn:agent-bus:contract:cli.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000047",
+                  "state": "available",
+                  "scope": null,
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Join example-project as worker",
+                    "command": "agent-bus session join --project example-project --role worker",
+                    "approver": "agent"
+                  },
+                  {
+                    "number": 2,
+                    "label": "Wait to be assigned",
+                    "command": null,
+                    "approver": "agent"
+                  }
+                ],
+                "policy": null,
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "bind": {
+              "/data/intent/id": "worker3.fresh_intent"
+            },
+            "templates": {
+              "/data/choices/0/command": "agent-bus session join --conversation example-conv-worker33 --project example-project --role worker --from-intent {worker3.fresh_intent}"
+            },
+            "exit": 0,
+            "differs": {
+              "/data/intent/id": "worker3.intent"
+            }
           }
         }
       ],
