@@ -257,3 +257,10 @@ and 259 vectors (255 in CI) across 27 suites. Of the 216 baseline vectors,
 165 are unchanged, 48 retain their IDs with recorded changes, and three are
 retired and replaced. The package adds 43 vectors beyond those replacements.
 The four existing rehearsal vectors remain outside CI.
+
+- Add `embed.go` beside the unchanged schemas and catalogue (option d) because
+  `go:embed` cannot reach `docs/` from `internal/`.
+- Delete `internal/contract/catalogue.json` and read the canonical catalogue
+  from the shared embed package.
+- Allow CLI and contract imports of `docs/design/slice-1-contracts`, count it
+  in the contract budget, and assert that the package imports only `embed`.

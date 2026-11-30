@@ -34,11 +34,16 @@ func must(t *testing.T, err error) {
 
 func fixture(t *testing.T, first func(*storage.Store, *storage.Tx) error) string {
 	t.Helper()
+	return fixtureWithFamilies(t, Families(), first)
+}
+
+func fixtureWithFamilies(t *testing.T, families []storage.Family, first func(*storage.Store, *storage.Tx) error) string {
+	t.Helper()
 	parent, err := filepath.EvalSymlinks(t.TempDir())
 	must(t, err)
 	root := filepath.Join(parent, "controller")
 	must(t, platform.CreateOwnerOnlyDir(root))
-	store, err := storage.Create(root, storage.Meta{Hat: "example", BusOrigin: "https://bus.example.test"}, Families(), first)
+	store, err := storage.Create(root, storage.Meta{Hat: "example", BusOrigin: "https://bus.example.test"}, families, first)
 	must(t, err)
 	must(t, store.Close())
 	return root
@@ -131,7 +136,7 @@ func TestInterruptedMigration(t *testing.T) {
 		{"after commit before reply", checkpoints{afterCommit: stop}, 2, 1, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			root := fixture(t, nil)
+			root := format1Fixture(t, nil)
 			dest := filepath.Join(root, "snapshots")
 			// A crashed process may also have left a temporary file.
 			must(t, platform.CreateOwnerOnlyDir(dest))
@@ -183,7 +188,7 @@ func TestInterruptedMigration(t *testing.T) {
 }
 
 func TestExclusiveThroughSnapshotAndReopen(t *testing.T) {
-	root := fixture(t, nil)
+	root := format1Fixture(t, nil)
 	r := syntheticSteps(t, noOp(1), noOp(2))
 	checks := 0
 	busy := func() error {
@@ -208,8 +213,8 @@ func TestExclusiveThroughSnapshotAndReopen(t *testing.T) {
 
 func TestRegistryValidation(t *testing.T) {
 	must(t, Validate())
-	if len(Steps()) != 0 {
-		t.Fatal("production registry must be empty")
+	if steps := Steps(); len(steps) != 1 || steps[0].From != 1 || steps[0].To != 2 || steps[0].Name != "format-2" {
+		t.Fatalf("unexpected production registry: %+v", steps)
 	}
 	requireRegistry := func(err error) {
 		t.Helper()
@@ -283,7 +288,7 @@ func copySnapshot(t *testing.T, from, to string) {
 }
 
 func TestFailureResumesAndSnapshotRestores(t *testing.T) {
-	root := fixture(t, seedPending)
+	root := format1Fixture(t, seedPending)
 	dest := filepath.Join(root, "snapshots")
 	step := noOp(2)
 	step.Apply = func(tx *storage.Tx) error {
@@ -341,29 +346,29 @@ func TestFailureResumesAndSnapshotRestores(t *testing.T) {
 	journal(t, root, 2)
 
 	copySnapshot(t, *first.Snapshot, filepath.Join(root, "store.db"))
-	store, err := storage.Open(root, Families(), storage.Options{})
-	must(t, err)
-	defer func() { must(t, store.Close()) }()
-	owner := store.Owner("messaging")
-	must(t, store.View(func(tx *storage.Tx) error {
-		b := owner.In(tx)
-		for _, want := range []struct {
-			family, id, field, value string
-			key                      []any
-		}{
-			{"deliveries", deliveryID, "consumption", "pending", []any{deliveryID}},
-			{"obligations", requestID + "/" + assignee, "state", "open", []any{requestID, assignee}},
-		} {
-			raw, found, err := b.Get(want.family, want.key)
-			var record map[string]json.RawMessage
-			if err != nil || !found || json.Unmarshal(raw, &record) != nil ||
-				string(record["id"]) != fmt.Sprintf("%q", want.id) ||
-				string(record[want.field]) != fmt.Sprintf("%q", want.value) {
-				t.Fatalf("restored %s %s: %s (%v)", want.family, want.id, raw, err)
-			}
+	strictReopenFormat1(t, root, Families())
+	assertPendingRows(t, func(family string, key []any) []byte {
+		return stoppedRow(t, root, "messaging", family, key)
+	})
+}
+
+func assertPendingRows(t *testing.T, get func(string, []any) []byte) {
+	t.Helper()
+	for _, want := range []struct {
+		family, id, field, value string
+		key                      []any
+	}{
+		{"deliveries", deliveryID, "consumption", "pending", []any{deliveryID}},
+		{"obligations", requestID + "/" + assignee, "state", "open", []any{requestID, assignee}},
+	} {
+		raw := get(want.family, want.key)
+		var record map[string]json.RawMessage
+		must(t, json.Unmarshal(raw, &record))
+		if string(record["id"]) != fmt.Sprintf("%q", want.id) ||
+			string(record[want.field]) != fmt.Sprintf("%q", want.value) {
+			t.Fatalf("unexpected %s %s: %s", want.family, want.id, raw)
 		}
-		return nil
-	}))
+	}
 }
 
 func assertAbsent(t *testing.T, path string) {
@@ -379,7 +384,7 @@ func TestRefusalsAndCurrentDoNotWrite(t *testing.T) {
 	original := read(t, path)
 	current, err := Migrate(root, storage.CurrentFormat, dest)
 	must(t, err)
-	if current.FromVersion != 1 || current.ToVersion != 1 || current.Steps == nil || len(current.Steps) != 0 || current.Snapshot != nil {
+	if current.FromVersion != storage.CurrentFormat || current.ToVersion != storage.CurrentFormat || current.Steps == nil || len(current.Steps) != 0 || current.Snapshot != nil {
 		t.Fatalf("current = %+v", current)
 	}
 	assertAbsent(t, dest)
@@ -405,8 +410,8 @@ func TestRefusalsAndCurrentDoNotWrite(t *testing.T) {
 	}
 	assertAbsent(t, missing)
 
-	r := syntheticSteps(t, noOp(1))
-	upgrade, err := migrate(t.Context(), root, 2, filepath.Join(root, "elsewhere"), 2, r, checkpoints{})
+	r := syntheticSteps(t, noOp(1), noOp(2))
+	upgrade, err := migrate(t.Context(), root, 3, filepath.Join(root, "elsewhere"), 3, r, checkpoints{})
 	must(t, err)
 	// Restore the equivalent of a compact format-newer database, so a writable
 	// probe could change the file size even without running a step on Windows.
@@ -423,7 +428,7 @@ func TestRefusalsAndCurrentDoNotWrite(t *testing.T) {
 	_, err = Migrate(root, storage.CurrentFormat, dest)
 	var typed *storage.FormatError
 	if r := refusal(t, err, contract.CodeMigrationRequired); !errors.As(err, &typed) ||
-		!reflect.DeepEqual(r.Data, map[string]any{"from_version": 2}) {
+		!reflect.DeepEqual(r.Data, map[string]any{"from_version": 3}) {
 		t.Fatalf("newer format = %v", err)
 	}
 	assertAbsent(t, dest)
@@ -459,7 +464,7 @@ func TestSnapshotsFromSeparateRootsReserveNames(t *testing.T) {
 	for range 2 {
 		must(t, <-done)
 	}
-	files, err := filepath.Glob(filepath.Join(dest, "store-f1-g1*.db"))
+	files, err := filepath.Glob(filepath.Join(dest, fmt.Sprintf("store-f%d-g1*.db", storage.CurrentFormat)))
 	must(t, err)
 	if len(files) != 2 {
 		t.Fatalf("got %d snapshots", len(files))
@@ -479,7 +484,7 @@ func TestReadFormatCreatesLockForLegacyStore(t *testing.T) {
 }
 
 func TestDestinationRotationDoesNotSplitPublication(t *testing.T) {
-	root := fixture(t, nil)
+	root := format1Fixture(t, nil)
 	dest, moved := filepath.Join(root, "snapshots"), filepath.Join(root, "moved")
 	rotated := false
 	result, err := migrate(t.Context(), root, 2, dest, 2, syntheticSteps(t, noOp(1)), checkpoints{
@@ -521,7 +526,7 @@ func TestDestinationRotationDoesNotSplitPublication(t *testing.T) {
 }
 
 func TestFailedSnapshotLeavesCompactStoreUnmodified(t *testing.T) {
-	root := fixture(t, nil)
+	root := format1Fixture(t, nil)
 	compact := filepath.Join(root, "compact.db")
 	dest := filepath.Join(root, "snapshots")
 	storePath := filepath.Join(root, "store.db")
@@ -550,7 +555,7 @@ func TestFailedSnapshotLeavesCompactStoreUnmodified(t *testing.T) {
 }
 
 func TestMigrationCreatesMissingFamily(t *testing.T) {
-	root := fixture(t, seedPending)
+	root := format1Fixture(t, seedPending)
 	db, err := bolt.Open(filepath.Join(root, "store.db"), 0600, nil)
 	must(t, err)
 	must(t, db.Update(func(tx *bolt.Tx) error {
@@ -584,7 +589,7 @@ func TestMigrationCreatesMissingFamily(t *testing.T) {
 }
 
 func TestMigrationValidatesOnlyFinalStepAndRollsItBack(t *testing.T) {
-	root := fixture(t, seedPending)
+	root := format1Fixture(t, seedPending)
 	dest := filepath.Join(root, "snapshots")
 	first, final := noOp(1), noOp(2)
 	var original map[string]json.RawMessage
@@ -642,7 +647,7 @@ func TestMigrationCommitErrorsAreUncertainAndResumable(t *testing.T) {
 		committed bool
 	}{{"before metadata committed", false}, {"after metadata committed", true}} {
 		t.Run(tc.name, func(t *testing.T) {
-			root := fixture(t, nil)
+			root := format1Fixture(t, nil)
 			dest := filepath.Join(root, "snapshots")
 			r := syntheticSteps(t, noOp(1))
 			_, err := migrate(t.Context(), root, 2, dest, 2, r, checkpoints{commit: func(commit func() error) error {
@@ -676,7 +681,7 @@ func TestMigrationCommitErrorsAreUncertainAndResumable(t *testing.T) {
 }
 
 func TestMigrationStopsBetweenStepsOnCancellation(t *testing.T) {
-	root := fixture(t, nil)
+	root := format1Fixture(t, nil)
 	dest := filepath.Join(root, "snapshots")
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()

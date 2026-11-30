@@ -79,6 +79,55 @@ func TestRecordCommonFields(t *testing.T) {
 	}
 }
 
+func TestPutRecordKeepingLastChange(t *testing.T) {
+	s := tempStore(t, []Family{projectFamily()}, nil)
+	owner := s.Owner("governance")
+	first, second := []any{"first"}, []any{"second"}
+	created := Change{By: "command", Name: "project.configure"}
+	updated := Change{By: "rule", Name: "example.rule"}
+	next := testTime.Add(time.Second)
+	record := func(id string, enabled bool) map[string]any {
+		return map[string]any{"id": id, "enabled": enabled}
+	}
+	mustOK(t, s.Update(func(tx *Tx) error {
+		tx.SetNow(testTime)
+		tx.Change(created)
+		b := owner.In(tx)
+		mustOK(t, b.PutRecordKeepingLastChange("projects", first, record("first", true)))
+		return b.PutRecord("projects", second, record("second", true))
+	}))
+	var before RecordMeta
+	mustOK(t, s.View(func(tx *Tx) error {
+		before = readRecordMeta(t, owner.In(tx), "projects", first)
+		if before.LastChange != created {
+			t.Fatalf("new record last_change = %+v, want %+v", before.LastChange, created)
+		}
+		return nil
+	}))
+	mustOK(t, s.Update(func(tx *Tx) error {
+		tx.SetNow(next)
+		tx.Change(updated)
+		b := owner.In(tx)
+		mustOK(t, b.PutRecordKeepingLastChange("projects", first, record("first", false)))
+		return b.PutRecord("projects", second, record("second", false))
+	}))
+	mustOK(t, s.View(func(tx *Tx) error {
+		b := owner.In(tx)
+		got := readRecordMeta(t, b, "projects", first)
+		want := before
+		want.Revision++
+		want.Generation++
+		want.UpdatedAt = contract.FormatTime(next)
+		if got != want {
+			t.Errorf("rewritten record metadata = %+v, want %+v", got, want)
+		}
+		if other := readRecordMeta(t, b, "projects", second); other.LastChange != updated {
+			t.Errorf("ordinary write last_change = %+v, want %+v", other.LastChange, updated)
+		}
+		return nil
+	}))
+}
+
 type marshaledRevision uint64
 
 func (marshaledRevision) MarshalJSON() ([]byte, error) { return []byte(`"not an integer"`), nil }
@@ -139,6 +188,16 @@ func TestPutIndexExactBytesAndTargetTypes(t *testing.T) {
 }
 
 func TestRecordRequiresStampAndRejectsCorruptPreviousValue(t *testing.T) {
+	t.Run("ordinary", func(t *testing.T) {
+		checkRecordRequiresStampAndRejectsCorruptPreviousValue(t, (*Bucket).PutRecord)
+	})
+	t.Run("keeping last change", func(t *testing.T) {
+		checkRecordRequiresStampAndRejectsCorruptPreviousValue(t, (*Bucket).PutRecordKeepingLastChange)
+	})
+}
+
+func checkRecordRequiresStampAndRejectsCorruptPreviousValue(t *testing.T, put func(*Bucket, string, []any, any) error) {
+	t.Helper()
 	s := tempStore(t, []Family{projectFamily()}, nil)
 	owner := s.Owner("governance")
 	key := []any{"example"}
@@ -146,12 +205,12 @@ func TestRecordRequiresStampAndRejectsCorruptPreviousValue(t *testing.T) {
 	mustOK(t, s.Update(func(tx *Tx) error {
 		b := owner.In(tx)
 		tx.Change(Change{By: "command", Name: "project.configure"})
-		if err := b.PutRecord("projects", key, record); err == nil {
+		if err := put(b, "projects", key, record); err == nil {
 			t.Error("accepted a record without transaction time")
 		}
 		tx.SetNow(testTime)
 		tx.Change(Change{})
-		if err := b.PutRecord("projects", key, record); err == nil {
+		if err := put(b, "projects", key, record); err == nil {
 			t.Error("accepted a record without transaction change")
 		}
 		assertMissing(t, b, "projects", key)
@@ -164,7 +223,7 @@ func TestRecordRequiresStampAndRejectsCorruptPreviousValue(t *testing.T) {
 	}))
 	err := s.Update(func(tx *Tx) error {
 		stampTestTx(tx)
-		return owner.In(tx).PutRecord("projects", key, record)
+		return put(owner.In(tx), "projects", key, record)
 	})
 	var refusal *contract.Refusal
 	if !errors.As(err, &refusal) || refusal.Code != contract.CodeRecordCorrupt {
