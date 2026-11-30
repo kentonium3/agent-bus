@@ -250,6 +250,8 @@ func TestLockoutClearSurvivesInvalidQuery(t *testing.T) {
 			req := request(http.MethodGet, path+"?x=1&x=2", "", lockoutOperator)
 			req.RemoteAddr = addr
 			assertRefusal(t, respond(h, req), name, invalid("pointer", "/x", "duplicate_member"))
+			key := identity.LockoutKey(peerKey(req), h.routes[path].Bearers)
+			assertAuthFailures(t, store, h.app.Identity, key, false)
 			if got := generation(t, store); got != before+1 {
 				t.Fatalf("invalid query advanced the generation by %d, want 1", got-before)
 			}

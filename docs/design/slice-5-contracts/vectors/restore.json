@@ -3820,6 +3820,29 @@
           }
         },
         {
+          "store": {
+            "bucket": "identity",
+            "family": "credential_by_hash",
+            "key_parts": [
+              "0000000000000000000000000000000000000000000000000000000000000000"
+            ],
+            "where": {},
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.identity.credential_by_hash:1",
+                "body": {
+                  "schema_version": 1,
+                  "target": "c-retiredcredentialmarker000"
+                }
+              }
+            ]
+          },
+          "subst": {
+            "/store/key_parts/0": "sha256:worker3.base_bearer"
+          }
+        },
+        {
           "cli": {
             "actor": "operator",
             "argv": [
@@ -3916,6 +3939,29 @@
               "/data/backup": "restore.backup",
               "/data/operator_bearer_file": "restored.operator.path"
             }
+          }
+        },
+        {
+          "store": {
+            "bucket": "identity",
+            "family": "credential_by_hash",
+            "key_parts": [
+              "0000000000000000000000000000000000000000000000000000000000000000"
+            ],
+            "where": {},
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.identity.credential_by_hash:1",
+                "body": {
+                  "schema_version": 1,
+                  "target": "c-retiredcredentialmarker000"
+                }
+              }
+            ]
+          },
+          "subst": {
+            "/store/key_parts/0": "sha256:worker3.base_bearer"
           }
         },
         {

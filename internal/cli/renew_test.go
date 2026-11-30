@@ -331,6 +331,7 @@ func TestRenewRejectsSecretEcho(t *testing.T) {
 
 func TestRenewRejectsSingleSecretEcho(t *testing.T) {
 	const key = "123456789012345678901234567891"
+	const rawOnly = "raw-only session hash"
 	sessionHash := sha256Hex([]byte("example-session"))
 	for _, tc := range []struct {
 		name, secret string
@@ -340,6 +341,8 @@ func TestRenewRejectsSingleSecretEcho(t *testing.T) {
 		{"held session hash", sessionHash, func(s string) string { return fmt.Sprintf("%q", s) }},
 		{"hash in object key", sessionHash, func(s string) string { return fmt.Sprintf(`{"prefix-%s":true}`, s) }},
 		{"escaped hash", sessionHash, func(s string) string { return fmt.Sprintf(`"\u%04x%s"`, s[0], s[1:]) }},
+		// The escape consumes the hash's first digit while the raw bytes retain the full hash.
+		{rawOnly, sessionHash, func(s string) string { return fmt.Sprintf(`"\u000%s"`, s) }},
 		{"numeric retry key", key, func(s string) string { return s }},
 		{"raw operator bearer", "example-operator", func(s string) string { return fmt.Sprintf("%q", s) }},
 	} {
@@ -364,10 +367,30 @@ func TestRenewRejectsSingleSecretEcho(t *testing.T) {
 						secret = submittedHash
 					}
 					echo = tc.echo(secret)
-					return http.StatusOK, wpOK(renewOp, map[string]any{
+					raw := wpOK(renewOp, map[string]any{
 						"credential": map[string]string{"id": wpBase, "kind": "base", "renewed_at": "2026-11-30T00:00:00.000Z"},
 						"extra":      json.RawMessage(echo),
 					})
+					if tc.name == rawOnly {
+						if !bytes.Contains(raw, []byte(secret)) {
+							t.Fatal("fixture omits the literal hash from the raw reply")
+						}
+						decoder := json.NewDecoder(bytes.NewReader(raw))
+						decoder.UseNumber()
+						for {
+							token, err := decoder.Token()
+							if err == io.EOF {
+								break
+							}
+							if err != nil {
+								t.Fatal(err)
+							}
+							if strings.Contains(fmt.Sprint(token), secret) {
+								t.Fatal("fixture exposes the hash in a decoded token")
+							}
+						}
+					}
+					return http.StatusOK, raw
 				})
 				local = f.local
 				wpSetBase(t, local, true)
