@@ -222,7 +222,8 @@
       "last_transition_at": "2026-11-30T00:51:34.224873+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Codex: T038-T041 done in a98e9ae; gate in 5 writes, PublishInstructionChanged, handoff tests, roster acknowledgement_not_current, selection handle. messaging 1881/3200, roster 300/500."
+        "Codex: T038-T041 done in a98e9ae; gate in 5 writes, PublishInstructionChanged, handoff tests, roster acknowledgement_not_current, selection handle. messaging 1881/3200, roster 300/500.",
+        "Round 1 APPROVED (Claude Sonnet). Gate in all 5 writes (send after membership, reply right after decode, assign after lead check, begin/finish after decode, before any write/renewal); nil Standing fails closed in messaging and roster; PublishInstructionChanged mirrors PublishAlert, sender component governance, sendKinds not widened; operator handoff pinned by tests, msg-operator-handoff untouched; roster adds acknowledgement_not_current after wake block regardless of override; selection passed through, only in available. Revert-tests: reverting messages.go, work.go (and finish gate alone), roster/eligibility.go each turn tests red. vet linux/darwin/windows, gofmt, validate (errors=0), hygiene clean, messaging+roster tests green, sizes 1881/3200 and 300/500. Only internal/messaging and internal/roster changed. Known interim: internal/e2e TestFirstIntegratedPath fails (message.send internal_error) because Standing/Selections are unwired until WP09 edits internal/api/wire.go; fail-closed by design. WP09 must also gate replayBegin path (check standing before replay callback)."
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
