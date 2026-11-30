@@ -177,12 +177,12 @@
     {
       "criterion_id": "FR-013a",
       "description": "Verify FR-013a is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "proof_type": "vector+go-test",
+      "evidence": "vector gov-export-v1-digest (independently computed slice-1 project and role digests); TestCanonicalPolicyDigests, TestExportV2RoundTrip, TestFormat2KeepsPolicyRowsByteForByte (v1 and v2 rows, exceptions and digest unchanged after step + storage.Open strict reopen) (lane-j 6d8d45f, code identical to cff3684; go test ./... green, 685 top-level PASS)",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:acceptance",
+      "verified_at": "2026-11-30T05:51:16.404602+00:00",
+      "notes": "v1 export stays accepted with its digest; v2 representation verified after reopen."
     },
     {
       "criterion_id": "FR-014",
