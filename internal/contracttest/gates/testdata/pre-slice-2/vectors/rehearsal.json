@@ -1,0 +1,227 @@
+{
+  "schema_version": 1,
+  "suite": "rehearsal",
+  "title": "Fault rehearsals that need a fault injector; not part of the per-commit CI run",
+  "surface": "rehearsal",
+  "setup": "team_cli",
+  "vectors": [
+    {
+      "id": "rh-power-loss",
+      "title": "V-j negative control: a send before the directory flush must fail the vector",
+      "cites": [
+        "V-j",
+        "durable-publication"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "fault_injector",
+            "args": {
+              "target": "cli",
+              "actor": "worker",
+              "fault": "power_loss_after_request_sent"
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "message",
+              "send",
+              "--json",
+              "--body-file",
+              "-",
+              "--to",
+              "s-example0000000000000000020",
+              "--kind",
+              "question",
+              "--conversation",
+              "example-conv-worker"
+            ],
+            "stdin_text": "Example question.",
+            "signal": {
+              "name": "SIGKILL",
+              "on": "relay_reply"
+            }
+          },
+          "subst": {
+            "/cli/argv/7": "lead.session"
+          },
+          "expect": {
+            "killed": true
+          }
+        },
+        {
+          "harness": {
+            "action": "reboot_client",
+            "args": {
+              "actor": "worker"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "read_attempt",
+            "args": {
+              "actor": "worker",
+              "into": "att",
+              "expect_state": "sent"
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "message",
+              "send",
+              "--attempt",
+              "exampleatt",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "att"
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000116",
+                  "sequence": 1,
+                  "conversation": "example-project",
+                  "kind": "question",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000008",
+                    "session": "s-example0000000000000000023",
+                    "role": "worker"
+                  },
+                  "to": [
+                    "s-example0000000000000000020"
+                  ],
+                  "subject": null,
+                  "body": "Example question.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "deliveries": [
+                  {
+                    "id": "d-example0000000000000000117",
+                    "recipient": "s-example0000000000000000020"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "replayed": true
+            },
+            "ignore": [
+              "/data/message/sequence",
+              "/data/message/created_at"
+            ],
+            "bind": {
+              "/data/message/id": "m.c",
+              "/data/deliveries/0/id": "d.m.c"
+            },
+            "vars": {
+              "/data/message/sender/agent": "worker.agent",
+              "/data/message/sender/session": "worker.session",
+              "/data/message/to/0": "lead.session",
+              "/data/deliveries/0/recipient": "lead.session"
+            }
+          }
+        }
+      ],
+      "ci": false
+    },
+    {
+      "id": "rh-durable-publication",
+      "title": "A kill between the rename and the directory flush leaves the old or the new file",
+      "cites": [
+        "durable-publication",
+        "DM-08"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "relay_reset_count",
+            "args": {}
+          }
+        },
+        {
+          "harness": {
+            "action": "fault_injector",
+            "args": {
+              "target": "cli",
+              "actor": "worker",
+              "fault": "kill_between_rename_and_dir_sync"
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "message",
+              "send",
+              "--json",
+              "--body-file",
+              "-",
+              "--to",
+              "s-example0000000000000000020",
+              "--kind",
+              "question",
+              "--conversation",
+              "example-conv-worker"
+            ],
+            "stdin_text": "Example question.",
+            "signal": {
+              "name": "SIGKILL",
+              "after_seconds": 5
+            }
+          },
+          "subst": {
+            "/cli/argv/7": "lead.session"
+          },
+          "expect": {
+            "killed": true
+          }
+        },
+        {
+          "harness": {
+            "action": "attempt_files_assert",
+            "args": {
+              "actor": "worker",
+              "each": "complete_or_absent"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "relay_assert",
+            "args": {
+              "requests": 0
+            }
+          }
+        }
+      ],
+      "ci": false
+    }
+  ]
+}

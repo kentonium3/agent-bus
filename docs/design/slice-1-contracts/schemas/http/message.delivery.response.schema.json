@@ -22,7 +22,8 @@
             "method_not_allowed",
             "unauthenticated",
             "internal_error",
-            "forbidden"
+            "forbidden",
+            "busy"
           ]
         }
       }

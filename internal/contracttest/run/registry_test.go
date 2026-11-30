@@ -52,12 +52,16 @@ func TestFrozenPendingSnapshot(t *testing.T) {
 		"cli-response-deadline":              "harness:relay",
 		"cli-restart-in-flight":              "harness:relay",
 		"cli-unusable-reply":                 "harness:relay",
+		"identity-lockout-expiry":            "store",
+		"identity-renew-base-lost-reply":     "harness:relay_reset_count",
+		"identity-renew-session-lost-reply":  "harness:relay_reset_count",
 		"id-register-other-bearer":           "store",
 		"join-approval-kept-on-slot-failure": "store",
 		"lx-expired-before-sweep":            "harness:rule_sweep_hold",
 		"rec-ack-nonce-lost":                 "harness:relay",
 		"rec-attach-rotation-lost":           "harness:fake_provider",
 		"rec-issue-lost":                     "harness:relay",
+		"rec-non-join-keeps-entry":           "harness:relay",
 		"rec-register-lost":                  "harness:relay",
 		"rec-rejoin-rotation-lost":           "harness:relay",
 		"rh-durable-publication":             "harness:relay_reset_count",
@@ -71,7 +75,12 @@ func TestFrozenPendingSnapshot(t *testing.T) {
 		"st-e":                               "store",
 		"st-f":                               "store",
 		"st-g":                               "store",
-		"st-newer-format":                    "store",
+		"st-exception-record":                "store",
+		"st-format-2-unknown-member":         "store",
+		"st-lockout-record":                  "store",
+		"st-migrate-slice1":                  "store",
+		"st-newer-format-3":                  "store",
+		"st-program-record":                  "store",
 		"st-older-format":                    "store",
 		"st-request-expiry":                  "harness:rule_sweep_hold",
 		"work-destination-no-dedup":          "harness:provider_handover",
@@ -113,11 +122,11 @@ func TestFrozenPendingSnapshot(t *testing.T) {
 		}
 	}
 	wantHistogram := map[string]int{
-		"harness:relay": 20, "harness:relay_reset_count": 4, "harness:fake_provider": 12,
-		"store": 13, "harness:provider_handover": 2, "harness:proxy_start": 1,
+		"harness:relay": 21, "harness:relay_reset_count": 6, "harness:fake_provider": 12,
+		"store": 19, "harness:provider_handover": 2, "harness:proxy_start": 1,
 		"harness:rule_sweep_hold": 2, "harness:fault_injector": 1,
 	}
-	if len(got) != 55 || !maps.Equal(histogram, wantHistogram) {
+	if len(got) != 64 || !maps.Equal(histogram, wantHistogram) {
 		t.Errorf("pending count %d, reason counts %v", len(got), histogram)
 	}
 }

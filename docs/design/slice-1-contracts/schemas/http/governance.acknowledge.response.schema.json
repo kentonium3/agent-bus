@@ -24,7 +24,8 @@
             "unauthenticated",
             "internal_error",
             "retry_key_reused",
-            "forbidden"
+            "forbidden",
+            "busy"
           ]
         }
       }
@@ -43,17 +44,50 @@
       "then": {
         "properties": {
           "data": {
-            "type": "object",
-            "properties": {
-              "intent": {
-                "$ref": "urn:agent-bus:contract:common:1#/$defs/intent_view"
-              },
-              "session": {
-                "$ref": "urn:agent-bus:contract:common:1#/$defs/session_view"
-              },
-              "acknowledgement": {
+            "oneOf": [
+              {
                 "type": "object",
                 "properties": {
+                  "intent": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/intent_view"
+                  },
+                  "session": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/session_view"
+                  },
+                  "acknowledgement": {
+                    "type": "object",
+                    "properties": {
+                      "digest": {
+                        "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+                      },
+                      "state": {
+                        "const": "current"
+                      },
+                      "acknowledged_at": {
+                        "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+                      }
+                    },
+                    "required": [
+                      "digest",
+                      "state",
+                      "acknowledged_at"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "intent",
+                  "session",
+                  "acknowledgement"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "scope": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/acknowledgement_scope"
+                  },
                   "digest": {
                     "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
                   },
@@ -65,19 +99,14 @@
                   }
                 },
                 "required": [
+                  "scope",
                   "digest",
                   "state",
                   "acknowledged_at"
                 ],
                 "additionalProperties": false
               }
-            },
-            "required": [
-              "intent",
-              "session",
-              "acknowledgement"
-            ],
-            "additionalProperties": false
+            ]
           }
         }
       },

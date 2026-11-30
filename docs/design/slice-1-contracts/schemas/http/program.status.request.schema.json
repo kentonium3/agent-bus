@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:op.program.status.request:1",
+  "title": "program.status request query, version 1",
+  "description": "Read the program and its member sessions’ acknowledgement standing.",
+  "type": "object",
+  "properties": {
+    "program": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/program_id"
+    }
+  },
+  "required": [
+    "program"
+  ],
+  "additionalProperties": false
+}

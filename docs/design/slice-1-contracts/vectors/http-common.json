@@ -794,7 +794,8 @@
             "body": {
               "schema_version": 1,
               "conversation_ref": "example-conv-worker",
-              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000026"
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000026",
+              "workspace_ref": "example-workspace-worker"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
@@ -1063,7 +1064,8 @@
             "body": {
               "schema_version": 1,
               "conversation_ref": "example-conv-worker",
-              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000091"
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000091",
+              "workspace_ref": "example-workspace-worker"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.join.request:1",

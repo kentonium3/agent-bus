@@ -58,7 +58,7 @@
       "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
     },
     "scope": {
-      "const": "project"
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/acknowledgement_scope"
     },
     "digest": {
       "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
