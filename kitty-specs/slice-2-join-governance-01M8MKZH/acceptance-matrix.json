@@ -57,12 +57,12 @@
     {
       "criterion_id": "FR-004a",
       "description": "Verify FR-004a is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "proof_type": "go-test+vector",
+      "evidence": "TestAttachPollsOffer (attach polls the waiting intent, renders accept/decline commands verbatim; accepted/declined/cancelled cases); vector session-offer-lead accepts with the displayed command's from_intent+choice (lane-j 6d8d45f, code identical to cff3684; go test ./... green, 685 top-level PASS)",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:acceptance",
+      "verified_at": "2026-11-30T05:50:49.572664+00:00",
+      "notes": "Attach rendering is proved by Go test; the vector accepts via HTTP with the displayed command's parameters, not through attach."
     },
     {
       "criterion_id": "FR-005",
