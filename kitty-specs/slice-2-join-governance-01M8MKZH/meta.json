@@ -25,7 +25,7 @@
   "mission_base_sha": "8df45d9fe1eaed93356c96fc11335422e40a2178",
   "mission_branch": "kitty/mission-slice-2-join-governance-01M8MKZH",
   "mission_id": "01M8MKZHZ9E7Q9NZDXZ26RBM1P",
-  "mission_number": null,
+  "mission_number": 3,
   "mission_slug": "slice-2-join-governance-01M8MKZH",
   "mission_type": "software-dev",
   "pr_bound": true,
