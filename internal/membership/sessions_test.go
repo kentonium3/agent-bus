@@ -214,10 +214,17 @@ func TestSessionReadsAndCommands(t *testing.T) {
 			if result.Scope == nil || result.Scope.Project != exampleProject || result.Scope.Origin != "" {
 				t.Fatalf("scope = %#v", result.Scope)
 			}
-			views := result.Data.(map[string]any)["sessions"].([]core.SessionView)
+			views := result.Data.(map[string]any)["sessions"].([]any)
 			got := make([]string, 0, len(views))
 			for _, view := range views {
-				got = append(got, view.ID)
+				switch item := view.(type) {
+				case core.SessionView:
+					got = append(got, item.ID)
+				case statusItem:
+					got = append(got, item.ID)
+				default:
+					t.Fatalf("unexpected status item %T", view)
+				}
 			}
 			if !slices.Equal(got, ids) {
 				t.Fatalf("status got %v, want %v", got, ids)
