@@ -57,11 +57,11 @@
     {
       "criterion_id": "FR-006",
       "description": "Verify FR-006 is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "proof_type": "go-test",
+      "evidence": "TestContinuityStandingAcknowledgement delivered/lost/lost_then_rotated (standing success, --attempt replay replayed:true, nonce published, journal settled, late replay keeps rotated session; fails on base); go test -count=1 ./... green on 2da81e3, run by the orchestrator 2026-11-30; vet 3 OS, hygiene, validate 0 errors, both vectorgates 0 gaps 0 failures (WP02 report)",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:acceptance",
+      "verified_at": "2026-11-30T20:49:23.295009+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     },
     {
