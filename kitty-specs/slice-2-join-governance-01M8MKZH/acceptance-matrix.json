@@ -307,12 +307,12 @@
     {
       "criterion_id": "FR-023",
       "description": "Verify FR-023 is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "proof_type": "go-test+ruling",
+      "evidence": "TestShapesDrift, TestShapesVectors (internal/cli/shapes_test.go); re-measured cli figure sent to the lead and recalibrated by Kent to 4,000 (D23); TestSizeGate cli 3,729/4,000 (lane-j 6d8d45f, code identical to cff3684; go test ./... green, 685 top-level PASS)",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:acceptance",
+      "verified_at": "2026-11-30T05:51:46.013213+00:00",
+      "notes": "Shapes generated from schemas; drift test fails on difference."
     },
     {
       "criterion_id": "FR-024",
