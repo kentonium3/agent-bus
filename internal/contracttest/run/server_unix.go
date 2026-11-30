@@ -18,16 +18,16 @@ func startManagedServer(server *serverProcess) error {
 	return startServerProcess(server)
 }
 
-func stopManagedServer(server *serverProcess) {
+func stopManagedServer(server *serverProcess) error {
 	child := server.child
 	if child.SysProcAttr == nil || !child.SysProcAttr.Setpgid {
 		server.killChild()
-		return
+		return nil
 	}
 
 	pid := child.Process.Pid
 	if pid <= 1 {
-		return
+		return nil
 	}
 	group := -pid
 	if err := syscall.Kill(group, syscall.SIGTERM); err != syscall.ESRCH {
@@ -43,10 +43,11 @@ func stopManagedServer(server *serverProcess) {
 					_ = syscall.Kill(group, syscall.SIGKILL)
 				}
 				<-server.done
-				return
+				return nil
 			case <-poll.C:
 			}
 		}
 	}
 	<-server.done
+	return nil
 }

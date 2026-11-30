@@ -17,7 +17,7 @@ func TestClassify(t *testing.T) {
 		{ID: "unexpected-store", Outcome: "pending", Reason: "store"},
 		{ID: "failure", Outcome: "failed"},
 	}}
-	expected := map[string]string{"pass": "", "gap": "store", "unexpected-store": "", "failure": ""}
+	expected := map[string]expectation{"pass": {}, "gap": {"store", "store"}, "unexpected-store": {}, "failure": {}}
 	out, err := classify(report, expected, "linux")
 	if err != nil {
 		t.Fatal(err)
@@ -26,7 +26,7 @@ func TestClassify(t *testing.T) {
 		out.gaps[0].ID != "gap" || out.failures[0].ID != "unexpected-store" {
 		t.Fatalf("unexpected classification: %+v", out)
 	}
-	expected["missing"] = ""
+	expected["missing"] = expectation{}
 	if _, err := classify(report, expected, "linux"); err == nil || !strings.Contains(err.Error(), "missing result id") {
 		t.Fatalf("missing ID: %v", err)
 	}
@@ -48,7 +48,7 @@ func TestDeclaredOSExclusions(t *testing.T) {
 			}
 			ids := selectedIDs(expected, goos)
 			if goos == "linux" {
-				if !slices.Equal(ids, []string{"posix"}) || expected["posix"] != "" {
+				if !slices.Equal(ids, []string{"posix"}) || expected["posix"] != (expectation{}) {
 					t.Errorf("Linux selection = %v, reasons = %v", ids, expected)
 				}
 				return
@@ -75,7 +75,7 @@ func TestDeclaredOSExclusions(t *testing.T) {
 func TestZeroGapGateRetainsOtherPendingReasons(t *testing.T) {
 	for _, reason := range []string{"managed-only", "os:darwin", "os:windows-extra"} {
 		t.Run(reason, func(t *testing.T) {
-			expected := map[string]string{"gap": reason}
+			expected := map[string]expectation{"gap": {reason, reason}}
 			report := run.Report{Total: 1, Pending: 1, Results: []run.VectorResult{
 				{ID: "gap", Outcome: "pending", Reason: reason},
 			}}
@@ -87,5 +87,50 @@ func TestZeroGapGateRetainsOtherPendingReasons(t *testing.T) {
 				t.Fatalf("pending reason lost its gap behavior: %+v", out)
 			}
 		})
+	}
+}
+
+func TestMixedPendingReasonsAreNotOSExclusions(t *testing.T) {
+	posix := model.Step{Kind: "harness", Harness: &model.HarnessStep{Action: "loosen_config_dir"}}
+	pending := model.Step{Kind: "harness", Harness: &model.HarnessStep{Action: "fault_injector"}}
+	parent, mixedFixture := "posix", "mixed-fixture"
+	pkg := &model.Package{
+		Fixtures: map[string]*model.Fixture{
+			parent:       {Steps: []model.Step{posix}},
+			"child":      {Extends: &parent, Steps: []model.Step{posix}},
+			mixedFixture: {Extends: &parent, Steps: []model.Step{pending}},
+		},
+		Suites: []*model.Suite{{Setup: "child", Vectors: []model.Vector{
+			{ID: "all-os", Steps: []model.Step{posix}},
+			{ID: "mixed", Steps: []model.Step{pending}},
+			{ID: "fixture-gap", Setup: &mixedFixture, Steps: []model.Step{posix}},
+			{ID: "nested", Steps: []model.Step{{Kind: "harness", Harness: &model.HarnessStep{
+				Action: "background", Args: []byte(`{"steps":[{"kind":"harness","harness":{"action":"loosen_config_dir"}},{"kind":"harness","harness":{"action":"fault_injector"}}]}`),
+			}}}},
+		}}},
+	}
+	expected, err := selectVectors(pkg, "all-ci", "windows")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ids := selectedIDs(expected, "windows"); !slices.Equal(ids, []string{"fixture-gap", "mixed", "nested"}) {
+		t.Fatalf("selected IDs = %v, want the mixed vectors", ids)
+	}
+	report := run.Report{Total: 3, Pending: 3, Results: []run.VectorResult{
+		{ID: "fixture-gap", Outcome: "pending", Reason: "os:windows"},
+		{ID: "mixed", Outcome: "pending", Reason: "os:windows"},
+		{ID: "nested", Outcome: "pending", Reason: "os:windows"},
+	}}
+	out, err := classify(report, expected, "windows")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(out.excluded) != 1 || out.excluded[0].ID != "all-os" || len(out.gaps) != 3 || out.exitCode(true) != 1 {
+		t.Fatalf("unexpected classification: %+v", out)
+	}
+	for _, gap := range out.gaps {
+		if gap.Reason != "harness:fault_injector" {
+			t.Errorf("%s reported %q as the reason for the gap", gap.ID, gap.Reason)
+		}
 	}
 }

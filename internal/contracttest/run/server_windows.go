@@ -14,9 +14,9 @@ func startManagedServer(server *serverProcess) error {
 	return server.start()
 }
 
-func stopManagedServer(server *serverProcess) {
+func stopManagedServer(server *serverProcess) error {
 	const ctrlBreakEvent = 1
-	gracefulStop(func() error {
+	return gracefulStop(func() error {
 		// Without a shared console this can fail, so fall back to a hard kill.
 		sent, _, err := generateConsoleCtrlEvent.Call(ctrlBreakEvent, uintptr(server.child.Process.Pid))
 		if sent == 0 {

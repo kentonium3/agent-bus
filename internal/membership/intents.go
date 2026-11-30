@@ -75,14 +75,16 @@ func (s *Service) conversationIntents(tx *storage.Tx, agent, conversation string
 	return intents, err
 }
 
+var errDamagedIntent = errors.New("damaged join intent record")
+
 func scanIntents(bucket *storage.Bucket, visit func(intentRecord) error) error {
 	return bucket.Scan("join_intents", nil, func(key []any, raw []byte) error {
 		var r intentRecord
 		if err := json.Unmarshal(raw, &r); err != nil {
-			return err
+			return errors.Join(errDamagedIntent, err)
 		}
 		if key[0] != r.ID {
-			return errors.New("join intent key does not match record ID")
+			return fmt.Errorf("%w: key does not match record ID", errDamagedIntent)
 		}
 		return visit(r)
 	})

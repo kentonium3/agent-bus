@@ -14,6 +14,10 @@ import (
 
 const storeFile = "store.db"
 
+// ErrLiveJoinIntentCorrupt signals that a restore reset could not import a live
+// join intent. The restore candidate update must roll back before retrying.
+var ErrLiveJoinIntentCorrupt = errors.New("damaged live join intent")
+
 func Create(root string, meta Meta, families []Family, first func(*Store, *Tx) error) (*Store, error) {
 	s, ordered, err := newStore(families)
 	if err != nil {

@@ -73,11 +73,6 @@ func builtinRegistry() *registry {
 		}
 		return ""
 	}
-	groupSupport := func(step model.Step, mode Mode, goos string) string {
-		var args groupArgs
-		_ = json.Unmarshal(step.Harness.Args, &args)
-		return r.pendingSteps(args.Steps, mode, goos)
-	}
 	for _, entry := range []registration{
 		{"server_start", withHarnessArgs(handleServerStart), managedOnly},
 		{"server_stop", withHarnessArgs(handleServerStop), managedOnly},
@@ -98,8 +93,8 @@ func builtinRegistry() *registry {
 		{"heartbeat", withHarnessArgs(handleHeartbeat), nil},
 		{"heartbeat_stop", withHarnessArgs(handleHeartbeatStop), nil},
 		{"join_background", withHarnessArgs(handleJoinBackground), nil},
-		{"background", handleGroup, groupSupport},
-		{"schedule", handleGroup, groupSupport},
+		{"background", handleGroup, nil},
+		{"schedule", handleGroup, nil},
 	} {
 		r.add(entry)
 	}

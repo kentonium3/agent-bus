@@ -290,6 +290,8 @@ retired, all open work is stalled (alerts kept for the next lead), and a fresh o
 
 Restore discards the operator's retained `identity.issue` attempts on the machine where it runs, for the same OS user. On any other operator machine, or if restore ran as a different OS user, delete the retained issuance attempts by hand before using the CLI there.
 
+If the restore reported the live store unreadable, delete retained session candidates (pending joins) and issuance attempts by hand on every operator and agent machine, and in any other CLI state directory, before rejoining.
+
 Accepted loss (charter item 15): everything written after the snapshot, all live membership and mail
 addressed to pre-restore sessions. Never lost: a revocation (every credential is revoked anyway) and open work
 (it survives as stalled).

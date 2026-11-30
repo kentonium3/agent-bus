@@ -17,8 +17,10 @@
 //
 // replace_trust_root writes an unrelated CA in the actor's config directory and
 // updates that actor's client.json. The bus root's trust file is shared.
-// On Windows server_stop kills the child and the isolated CLI environment
-// includes SystemRoot. File mode and timed signal steps are pending there.
+// On Windows server_stop requests graceful shutdown with CTRL_BREAK. A
+// fallback kill fails the step. Deliberate crashes use a hard kill.
+// The isolated CLI environment includes SystemRoot. File mode and timed
+// signal steps are pending on Windows.
 //
 // Explicit bindings replace earlier entries. Differs only compares.
 // CLI state uses project and role from the previously matched session record.

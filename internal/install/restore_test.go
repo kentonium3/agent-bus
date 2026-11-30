@@ -19,8 +19,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/api"
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/contracttest/load"
 	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/identity"
 	"github.com/kentonium3/agent-bus/internal/manager"
@@ -412,7 +414,12 @@ func TestRestoreCorruptLiveDatabase(t *testing.T) {
 	f := newRestoreFixture(t)
 	corrupt := []byte("corrupt database")
 	maintenanceOK(t, platform.WriteAtomic(f.live(), corrupt, 0600))
-	handler := ControllerRestore(migrate.Families(), resetFixtureOperator)
+	handler := ControllerRestore(migrate.Families(), func(st *storage.Store, input ResetInput) (ResetResult, error) {
+		if input.Previous != nil {
+			t.Fatal("reset received the unreadable live database")
+		}
+		return resetFixtureOperator(st, input)
+	})
 	confirm := expectedConfirmation(f, corrupt)
 	_, err := handler(t.Context(), f.opts(""), nil)
 	requireRefusal(t, err, contract.CodeConfirmationRequired, map[string]string{"expected_digest": confirm})
@@ -431,6 +438,87 @@ func TestRestoreCorruptLiveDatabase(t *testing.T) {
 	maintenanceOK(t, err)
 	maintenanceOK(t, store.Close())
 	requireNoMaintenanceTemps(t, f.root)
+}
+
+func TestRestoreSkipsDamagedLiveJoinIntents(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	f := newRestoreFixture(t)
+	families := migrate.Families()
+	st, err := storage.Open(f.root, families, storage.Options{Clock: platform.SystemClock{}})
+	maintenanceOK(t, err)
+	id := func(kind byte, digit string) string { return string(kind) + "-" + strings.Repeat(digit, 26) }
+	first, damagedKey, damagedID := id('j', "1"), id('j', "2"), id('j', "3")
+	digest := strings.Repeat("a", 64)
+	owner := st.Owner("membership")
+	maintenanceOK(t, st.Update(func(tx *storage.Tx) error {
+		tx.Change(storage.Change{By: "command", Name: "session.join"})
+		bucket := owner.In(tx)
+		for _, pair := range [][2]string{{first, first}, {damagedKey, damagedID}} {
+			if err := bucket.PutRecord("join_intents", []any{pair[0]}, map[string]any{
+				"id": pair[1], "state": "cancelled", "conversation_ref": "example",
+				"principal": map[string]any{"agent": id('a', "1"), "base": id('c', "1")},
+				"hat":       f.manifest.Hat, "origin": f.manifest.Origin, "bearer_sha256": digest,
+				"scope": nil, "presented_digest": nil, "approval": nil, "choices": []any{},
+				"deadline": contract.FormatTime(tx.Now()), "launch_id": nil, "session": nil,
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}))
+	maintenanceOK(t, st.Close())
+	before := snapshot(t, f.live())
+
+	var logs bytes.Buffer
+	result, err := restore(f.root, f.name, expectedConfirmation(f, before.data), families, api.Reset, &logs)
+	maintenanceOK(t, err)
+	backup := result.Data.(map[string]any)["backup"].(string)
+	if !bytes.Equal(snapshot(t, filepath.Join(f.root, backup)).data, before.data) {
+		t.Fatal("backup did not preserve the damaged live database")
+	}
+	st, err = storage.Open(f.root, families, storage.Options{ReadOnly: true})
+	maintenanceOK(t, err)
+	defer st.Close()
+	owner = st.Owner("membership")
+	maintenanceOK(t, st.View(func(tx *storage.Tx) error {
+		meta, err := tx.Meta()
+		if err != nil {
+			return err
+		}
+		if meta.Generation != f.manifest.Generation+1 {
+			t.Error("candidate contains writes from more than one reset")
+		}
+		return owner.In(tx).Scan("join_intents", nil, func([]any, []byte) error {
+			return errors.New("a post-snapshot intent survived restore")
+		})
+	}))
+
+	var logLine struct {
+		Level, Component, Event, Code string
+		Count                         int
+	}
+	maintenanceOK(t, json.Unmarshal(logs.Bytes(), &logLine))
+	if logLine.Level != "warn" || logLine.Component != "maintenance" || logLine.Event != "damaged_join_intent_skipped" ||
+		logLine.Code != string(contract.CodeRecordCorrupt) || logLine.Count != 1 {
+		t.Fatal("restore did not log the skipped join-intent record kind and count")
+	}
+	secret := strings.TrimSpace(string(snapshot(t, filepath.Join(f.root, operatorBearer)).data))
+	for _, value := range []string{digest, first, damagedKey, damagedID, secret, f.manifest.Origin, f.root} {
+		if strings.Contains(logs.String(), value) {
+			t.Fatal("restore logged an unregistered value")
+		}
+	}
+	pkg, findings := load.Load("../../docs/design/slice-5-contracts")
+	if len(findings) != 0 {
+		t.Fatal("could not load the log schema package")
+	}
+	schema, err := load.NewCompiler(pkg).Compile("urn:agent-bus:contract:local.log-line:1")
+	maintenanceOK(t, err)
+	var record any
+	maintenanceOK(t, json.Unmarshal(logs.Bytes(), &record))
+	if err := schema.Validate(record); err != nil {
+		t.Fatal("restore warning did not validate as a structured log line")
+	}
 }
 
 func TestRestoreResetErrorSecrecy(t *testing.T) {
@@ -989,6 +1077,43 @@ func TestRestoreIssuanceCleanupRemovalFailure(t *testing.T) {
 	}
 	requireUnchanged(t, f.live(), before)
 	requireUnchanged(t, bearer, priorBearer)
+}
+
+func TestRestoreSyncsAttemptsDirectoryAfterUnlinkRetry(t *testing.T) {
+	state := t.TempDir()
+	t.Setenv("XDG_STATE_HOME", state)
+	f, path := issuanceRestoreFixture(t, state)
+	// Simulate an interrupted unlink that removed the last entry before syncing.
+	maintenanceOK(t, os.Remove(path))
+	before := snapshot(t, f.live())
+	bearer := filepath.Join(f.root, operatorBearer)
+	priorBearer := snapshot(t, bearer)
+	orig := syncIssuanceAttempts
+	t.Cleanup(func() { syncIssuanceAttempts = orig })
+	calls := 0
+	syncIssuanceAttempts = func(dir *platform.PublicationDir) error {
+		calls++
+		if filepath.Base(dir.Name()) != "attempts" {
+			t.Error("synced the wrong directory")
+		}
+		if calls == 1 {
+			return os.ErrPermission
+		}
+		return orig(dir)
+	}
+	run := ControllerRestore(migrate.Families(), resetFixtureOperator)
+	opts := f.opts(expectedConfirmation(f, before.data))
+	result, err := run(t.Context(), opts, nil)
+	if err == nil || result.Code == contract.CodeOK || calls != 1 {
+		t.Fatal("restore did not fail on an attempts directory sync failure")
+	}
+	requireUnchanged(t, f.live(), before)
+	requireUnchanged(t, bearer, priorBearer)
+	_, err = run(t.Context(), opts, nil)
+	maintenanceOK(t, err)
+	if calls != 2 {
+		t.Fatal("retry did not sync the empty attempts directory")
+	}
 }
 
 func TestRestoreIssuanceCleanupUsesCLIHome(t *testing.T) {

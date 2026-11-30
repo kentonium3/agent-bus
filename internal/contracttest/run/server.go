@@ -19,6 +19,7 @@ type serverProcess struct {
 	child          *exec.Cmd
 	done           chan struct{}
 	stopped        bool
+	stopErr        error
 	stdout, stderr lockedBuffer
 	logAssertions  []serverLogAssertion
 }
@@ -92,10 +93,10 @@ func (s *serverProcess) start() error {
 	return nil
 }
 
-func gracefulStop(send func() error, kill func(), done <-chan struct{}, grace time.Duration) {
+func gracefulStop(send func() error, kill func(), done <-chan struct{}, grace time.Duration) error {
 	select {
 	case <-done:
-		return
+		return nil
 	default:
 	}
 	if send() == nil {
@@ -103,11 +104,12 @@ func gracefulStop(send func() error, kill func(), done <-chan struct{}, grace ti
 		defer timer.Stop()
 		select {
 		case <-done:
-			return
+			return nil
 		case <-timer.C:
 		}
 	}
 	kill()
+	return errors.New("server_stop: graceful stop failed; fell back to kill")
 }
 
 func (s *serverProcess) killChild() {
@@ -157,8 +159,11 @@ func (x *executor) stopServerLocked() error {
 		return nil
 	}
 	if !server.stopped {
-		stopManagedServer(server)
+		server.stopErr = stopManagedServer(server)
 		server.stopped = true
+	}
+	if server.stopErr != nil {
+		return server.stopErr
 	}
 	log := server.stderr.snapshot()
 	for _, assertion := range server.logAssertions {

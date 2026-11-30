@@ -89,10 +89,15 @@ func (out classification) exitCode(zeroGaps bool) int {
 	return 0
 }
 
-func selectedIDs(expected map[string]string, goos string) []string {
+type expectation struct {
+	runnerReason string
+	gapReason    string
+}
+
+func selectedIDs(expected map[string]expectation, goos string) []string {
 	ids := make([]string, 0, len(expected))
-	for id, reason := range expected {
-		if !declaredOSExclusion(reason, goos) {
+	for id, want := range expected {
+		if !want.declaredOSExclusion(goos) {
 			ids = append(ids, id)
 		}
 	}
@@ -100,12 +105,12 @@ func selectedIDs(expected map[string]string, goos string) []string {
 	return ids
 }
 
-func declaredOSExclusion(reason, goos string) bool {
-	return reason == "os:"+goos
+func (want expectation) declaredOSExclusion(goos string) bool {
+	return want.runnerReason == "os:"+goos && want.gapReason == ""
 }
 
-func selectVectors(pkg *model.Package, selection, goos string) (map[string]string, error) {
-	expected := map[string]string{}
+func selectVectors(pkg *model.Package, selection, goos string) (map[string]expectation, error) {
+	expected := map[string]expectation{}
 	for _, suite := range pkg.Suites {
 		for i := range suite.Vectors {
 			v := &suite.Vectors[i]
@@ -126,7 +131,17 @@ func selectVectors(pkg *model.Package, selection, goos string) (map[string]strin
 			if _, duplicate := expected[v.ID]; duplicate {
 				return nil, fmt.Errorf("duplicate selected id %s", v.ID)
 			}
-			expected[v.ID], _ = run.Preflight(chain, v, run.Managed, goos)
+			var want expectation
+			for reason := range run.PendingReasons(chain, v, run.Managed, goos) {
+				if want.runnerReason == "" {
+					want.runnerReason = reason
+				}
+				if reason != "os:"+goos {
+					want.gapReason = reason
+					break
+				}
+			}
+			expected[v.ID] = want
 		}
 	}
 	if len(expected) == 0 {
@@ -161,13 +176,13 @@ type classification struct {
 	passes, gaps, failures, excluded []run.VectorResult
 }
 
-func classify(report run.Report, expected map[string]string, goos string) (classification, error) {
+func classify(report run.Report, expected map[string]expectation, goos string) (classification, error) {
 	var out classification
 	seen := map[string]bool{}
 	passed, failed, pending := 0, 0, 0
 	for _, v := range report.Results {
-		reason, ok := expected[v.ID]
-		if !ok || seen[v.ID] || declaredOSExclusion(reason, goos) {
+		want, ok := expected[v.ID]
+		if !ok || seen[v.ID] || want.declaredOSExclusion(goos) {
 			return out, fmt.Errorf("unexpected or duplicate result id %q", v.ID)
 		}
 		seen[v.ID] = true
@@ -180,7 +195,8 @@ func classify(report run.Report, expected map[string]string, goos string) (class
 			out.failures = append(out.failures, v)
 		case "pending":
 			pending++
-			if reason != "" && reason == v.Reason {
+			if want.gapReason != "" && want.runnerReason == v.Reason {
+				v.Reason = want.gapReason
 				out.gaps = append(out.gaps, v)
 			} else {
 				out.failures = append(out.failures, v)
@@ -190,8 +206,8 @@ func classify(report run.Report, expected map[string]string, goos string) (class
 		}
 	}
 	for _, id := range slices.Sorted(maps.Keys(expected)) {
-		if reason := expected[id]; declaredOSExclusion(reason, goos) {
-			out.excluded = append(out.excluded, run.VectorResult{ID: id, Reason: reason})
+		if want := expected[id]; want.declaredOSExclusion(goos) {
+			out.excluded = append(out.excluded, run.VectorResult{ID: id, Reason: want.runnerReason})
 		} else if !seen[id] {
 			return out, fmt.Errorf("missing result id %q", id)
 		}

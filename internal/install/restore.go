@@ -50,11 +50,11 @@ func ControllerRestore(families []storage.Family, reset func(*storage.Store, Res
 			return contract.Result{}, err
 		}
 		defer unlock()
-		return restore(root, options["snapshot"], options["confirm"], families, reset)
+		return restore(root, options["snapshot"], options["confirm"], families, reset, os.Stderr)
 	}
 }
 
-func restore(root, name, confirm string, families []storage.Family, reset func(*storage.Store, ResetInput) (ResetResult, error)) (contract.Result, error) {
+func restore(root, name, confirm string, families []storage.Family, reset func(*storage.Store, ResetInput) (ResetResult, error), log io.Writer) (contract.Result, error) {
 	dir := filepath.Join(root, "snapshots")
 	manifest, err := migrate.ReadManifest(dir, name)
 	switch {
@@ -183,6 +183,22 @@ func restore(root, name, confirm string, families []storage.Family, reset func(*
 		input.Previous = previous
 	}
 	resetResult, resetErr := reset(st, input)
+	if input.Previous != nil && errors.Is(resetErr, storage.ErrLiveJoinIntentCorrupt) {
+		// The failed update rolled back. Reopen the pinned candidate so reset
+		// can claim fresh storage owner handles.
+		closeErr := st.Close()
+		st = nil
+		if closeErr != nil {
+			return contract.Result{}, contract.Refuse(contract.CodeInternalError)
+		}
+		st, _, err = openMaintenanceDBMatching(candidate, families, storage.Options{Clock: clock}, identity)
+		if err != nil || verifySnapshot(st, manifest) != nil {
+			return contract.Result{}, contract.Refuse(contract.CodeInternalError)
+		}
+		logSkippedJoinIntent(log, clock)
+		input.Previous = nil
+		resetResult, resetErr = reset(st, input)
+	}
 	closeErr := st.Close()
 	st = nil
 	if resetErr != nil || closeErr != nil || resetResult.OperatorSecret == "" {
@@ -215,6 +231,15 @@ func restore(root, name, confirm string, families []storage.Family, reset func(*
 		"sessions_retired": resetResult.Sessions, "work_stalled": resetResult.StalledWork,
 		"alerts": resetResult.Alerts, "operator_bearer_file": operatorBearer,
 	}}, nil
+}
+
+func logSkippedJoinIntent(w io.Writer, clock platform.Clock) {
+	const component, event = "maintenance", "damaged_join_intent_skipped"
+	code := string(contract.CodeRecordCorrupt)
+	logger := platform.NewLogger(w, clock, platform.Registry{
+		Components: []string{component}, Events: []string{event}, Codes: []string{code},
+	})
+	logger.Log("warn", component, event, platform.Fields{Code: code, Count: 1})
 }
 
 func verifySnapshot(st *storage.Store, m migrate.Manifest) error {

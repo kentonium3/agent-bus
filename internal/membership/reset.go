@@ -52,7 +52,7 @@ func (s *Service) CancelRestoreIntents(tx *storage.Tx, previous *storage.Store) 
 	if previous == nil {
 		return nil
 	}
-	return previous.View(func(prior *storage.Tx) error {
+	err := previous.View(func(prior *storage.Tx) error {
 		return scanIntents(previous.Owner("membership").In(prior), func(r intentRecord) error {
 			saved, exists, err := s.loadIntent(tx, r.ID)
 			if err != nil {
@@ -60,7 +60,7 @@ func (s *Service) CancelRestoreIntents(tx *storage.Tx, previous *storage.Store) 
 			}
 			if exists {
 				if saved.BearerSHA256 != r.BearerSHA256 {
-					return errors.New("restore join intent bearer changed")
+					return storage.ErrLiveJoinIntentCorrupt
 				}
 				return nil
 			}
@@ -68,4 +68,8 @@ func (s *Service) CancelRestoreIntents(tx *storage.Tx, previous *storage.Store) 
 			return s.saveIntent(tx, &r)
 		})
 	})
+	if errors.Is(err, errDamagedIntent) {
+		return storage.ErrLiveJoinIntentCorrupt
+	}
+	return err
 }

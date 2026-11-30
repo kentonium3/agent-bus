@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -28,7 +29,7 @@ func TestGracefulServerStop(t *testing.T) {
 				done := make(chan struct{})
 				sent, killed := false, false
 				started := time.Now()
-				gracefulStop(func() error {
+				err := gracefulStop(func() error {
 					sent = true
 					if tc.exits {
 						time.AfterFunc(time.Second, func() { close(done) })
@@ -37,6 +38,12 @@ func TestGracefulServerStop(t *testing.T) {
 				}, func() { killed = true }, done, 10*time.Second)
 				if elapsed := time.Since(started); !sent || killed == tc.exits || elapsed != tc.elapsed {
 					t.Fatalf("signal sent = %t, hard kill = %t, elapsed = %v", sent, killed, elapsed)
+				}
+				if tc.exits && err != nil {
+					t.Fatalf("graceful stop failed: %v", err)
+				}
+				if !tc.exits && (err == nil || !strings.Contains(err.Error(), "server_stop: graceful stop failed; fell back to kill")) {
+					t.Fatalf("fallback stop returned %v, want a visible server_stop failure", err)
 				}
 			})
 		})

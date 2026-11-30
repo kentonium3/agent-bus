@@ -15,6 +15,7 @@ import (
 
 var issuanceAttemptRef = pattern(`^[a-z0-9]{6,16}$`).Pattern
 var removeIssuanceAttempt = (*platform.PublicationDir).RemoveDurably
+var syncIssuanceAttempts = (*platform.PublicationDir).Sync
 
 // Discard attempts before publishing the new authority. A restore restarted
 // after an interruption repeats this cleanup, including any partial progress.
@@ -66,6 +67,10 @@ func discardIssuanceAttempts(origin string) error {
 		if matches && discardLockedIssuance(dir, state, name, ref, origin) != nil {
 			return failure
 		}
+	}
+	// An earlier run may have unlinked the last attempt without syncing.
+	if err := syncIssuanceAttempts(dir); err != nil {
+		return failure
 	}
 	return nil
 }
