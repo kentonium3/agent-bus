@@ -4,6 +4,8 @@ import (
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
+	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/membership"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
@@ -23,16 +25,27 @@ func (h *handler) writeRenewalTime(call *op.Call, deadline time.Time) func() (ti
 	}
 }
 
-func (h *handler) renew(call *op.Call, at time.Time) error {
-	view, err := h.app.SessionGate.Renew(call.Tx, call.Principal.SessionID, at)
+func renew(call *op.Call, at time.Time, renewSession func(*storage.Tx, string, time.Time) (core.SessionView, error)) error {
+	view, err := renewSession(call.Tx, call.Principal.SessionID, at)
 	if err == nil {
 		call.Renewed = &view
 	}
 	return err
 }
 
+// readRenewer is implemented by the membership service. It renews a read
+// without changing the session's last_change.
+type readRenewer interface {
+	RenewRead(tx *storage.Tx, sessionID string, now time.Time) (core.SessionView, error)
+}
+
+var _ readRenewer = (*membership.Service)(nil)
+
 func (h *handler) renewRead(call *op.Call) error {
-	return call.Tx.WithPreservedLastChange(func() error { return h.renew(call, call.Now) })
+	if gate, ok := h.app.SessionGate.(readRenewer); ok {
+		return renew(call, call.Now, gate.RenewRead)
+	}
+	return renew(call, call.Now, h.app.SessionGate.Renew)
 }
 
 func (h *handler) renewWrite(call *op.Call, rule op.RenewRule) error {
@@ -58,5 +71,5 @@ func (h *handler) renewSuccessfulWrite(call *op.Call) error {
 	if err != nil {
 		return err
 	}
-	return h.renew(call, at)
+	return renew(call, at, h.app.SessionGate.Renew)
 }
