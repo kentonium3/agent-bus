@@ -15,6 +15,9 @@ requirement_refs:
 planning_base_branch: feat/slice-2-join-governance
 merge_target_branch: feat/slice-2-join-governance
 branch_strategy: Planning artifacts for this mission were generated on feat/slice-2-join-governance. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/slice-2-join-governance unless the human explicitly redirects the landing branch.
+base_branch: kitty/mission-slice-2-join-governance-01M8MKZH
+base_commit: cb130d78777d17f094e87cbd5dbfb5420f2115d0
+created_at: '2026-11-30T00:38:38.955974+00:00'
 subtasks:
 - T024
 - T025
