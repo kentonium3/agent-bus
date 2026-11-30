@@ -1,21 +1,21 @@
 {
-  "event_count": 41,
-  "last_event_id": "01M8MYFF3NZA04HC715CSV3A9H",
-  "materialized_at": "2026-11-30T00:43:02.645580+00:00",
+  "event_count": 66,
+  "last_event_id": "01M8NFM77RHSMJ8NG91TRPFTDT",
+  "materialized_at": "2026-11-30T05:42:44.216139+00:00",
   "mission_number": "",
   "mission_slug": "slice-2-join-governance-01M8MKZH",
   "mission_type": "software-dev",
   "schema_version": 2,
   "summary": {
-    "approved": 4,
+    "approved": 11,
     "blocked": 0,
     "canceled": 0,
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 3,
-    "in_review": 1,
-    "planned": 3
+    "in_progress": 0,
+    "in_review": 0,
+    "planned": 0
   },
   "work_packages": {
     "WP01": {
@@ -95,14 +95,21 @@
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer",
-      "lane": "in_review",
-      "last_event_id": "01M8MYFF3NZA04HC715CSV3A9H",
-      "last_transition_at": "2026-11-30T00:43:02.645580+00:00",
+      "lane": "approved",
+      "last_event_id": "01M8MYFYJEJ45QAKY78ZC3WGCS",
+      "last_transition_at": "2026-11-30T00:43:18.478381+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Codex: format-2 Step (name format-2) registered from init, CurrentFormat 2, reopen/format-3 and byte-preservation tests, NFR-006 10k records 263.6 ms, storage 2065/2600"
+        "Codex: format-2 Step (name format-2) registered from init, CurrentFormat 2, reopen/format-3 and byte-preservation tests, NFR-006 10k records 263.6 ms, storage 2065/2600",
+        "Round 1 approved. Verified: vet linux/darwin/windows, gofmt, contract validate (errors=0), hygiene, full go test -count=1 ./... green, storage 2065/2600. Runner on pinned fixture: st-migrate-slice1, st-newer-format-3, st-older-format, cl-migrate-busy pass. Mutation checks: re-stamping policy rows fails TestFormat2KeepsPolicyRowsByteForByte. Notes: R1-1 Step's own decode walk is redundant with the seam's final-step validation (removing it leaves tests green); harmless, kept as named. R1-2 cl-migrate-current (frozen, seam) hardcodes from/to 1 and now FAILS in the runner at format 2 (number differs at /vectors/3/steps/1); outside WP03 owned files and C-002; needs a lead ruling (WP10/WP01 frozen-vector edit)."
       ],
       "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/slice-2-join-governance-01M8MKZH-coord/kitty-specs/slice-2-join-governance-01M8MKZH/tasks/WP03-storage-format-2/review-cycle-1.md",
+        "reference": "review-cycle://slice-2-join-governance-01M8MKZH/WP03-storage-format-2/review-cycle-1.md",
+        "reviewer": "claude:sonnet:reviewer",
+        "verdict": "approved"
+      },
       "role": "reviewer",
       "shell_pid": 2026838,
       "shell_pid_created_at": "1795999380.42",
@@ -114,52 +121,104 @@
       }
     },
     "WP04": {
-      "actor": "codex",
-      "agent": "codex:gpt-6.2-sol:implementer",
+      "actor": "claude",
+      "agent": "claude:sonnet:reviewer",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer",
-      "lane": "in_progress",
-      "last_event_id": "01M8MY4BXD8H7E32JMZ3T8DSD8",
-      "last_transition_at": "2026-11-30T00:36:58.863634+00:00",
+      "lane": "approved",
+      "last_event_id": "01M8MZ5GR4C6RXM8CS0B7246QH",
+      "last_transition_at": "2026-11-30T00:55:05.220665+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "WP04: lockout (5/15m, 15m lock, success reset, revoked-match exemption via ErrRevokedCredential), identity.renew with replay (base+session), identity.list; shapes.go/shapes_test.go and surfaces.md sentence are sanctioned out-of-map edits. 59+ identity tests, vet 3 OS, validate clean. Commits 55256df, b12552a.",
+        "Approved round 1. Reviewed against WP04 criteria: lockout 5/15m per peer key, 15m lock, busy+RetryAfter identical for all credentials, check before verification, success resets only that peer; R1-7 covered (TestClearAuthFailuresIsPeerLocal: first peer locked, second admitted and authenticates); renew base+session with replay by pending bearer, hash uniqueness incl revoked/registration/own, revoked recheck, handler runs once; list has no hash; revoked-match exemption via ErrRevokedCredential with byte-identical envelope, expired/unknown count; shapes.go/shapes_test.go and one surfaces.md sentence are sanctioned out-of-map edits. Revert-tests bite (exemption off, uniqueness off, threshold 6, revoked recheck off). go vet linux/darwin/windows clean, identity tests pass, validate 259 vectors 0 errors, gofmt clean. Only red in full suite: internal/api TestTransportTable route count 30 vs 28, expected from the two new ops; WP09 moves that pin (plan D12). Observations (non-blocking): exemption also applies to revoked registration keys; R1-7 test is named for ClearAuthFailures. WP09: skip RecordAuthFailure when errors.Is(err, identity.ErrRevokedCredential)."
+      ],
       "provider": "__resolved_provider_absent__",
-      "role": "implementer",
-      "shell_pid": 1917965,
-      "shell_pid_created_at": "1795999015.94"
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/slice-2-join-governance-01M8MKZH-coord/kitty-specs/slice-2-join-governance-01M8MKZH/tasks/WP04-identity/review-cycle-1.md",
+        "reference": "review-cycle://slice-2-join-governance-01M8MKZH/WP04-identity/review-cycle-1.md",
+        "reviewer": "claude:sonnet:reviewer",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 2287612,
+      "shell_pid_created_at": "1796000084.74",
+      "subtasks": {
+        "T019": "done",
+        "T020": "done",
+        "T021": "done",
+        "T022": "done",
+        "T023": "done"
+      }
     },
     "WP05": {
-      "actor": "codex",
-      "agent": "codex:gpt-6.2-sol:implementer",
+      "actor": "claude",
+      "agent": "claude:sonnet:reviewer",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer",
-      "lane": "in_progress",
-      "last_event_id": "01M8MY7E0K7MVV8FMCG44B7JZN",
-      "last_transition_at": "2026-11-30T00:38:39.298749+00:00",
+      "lane": "approved",
+      "last_event_id": "01M8MZ5CC700N4W7T8Y2N9T20W",
+      "last_transition_at": "2026-11-30T00:55:00.743341+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "Codex: T024-T028 committed (71dfe20..5e8ceea); governance 1120/1600; sanctioned shapes.go additions for program.configure/inspect/status; exceptions authoritative in policy record, family not written.",
+        "Approved round 1. Revert-tested: old publish.go (7 failures), mapping base match removed (TestWorkspaceMappingBindsAuthenticatedBase fails), omitted-reference guard removed (fails), exception expiry removed (TestEffectiveExceptionsExpireWithoutPublication fails). Slice-1 digest pin 896d9777... also appears in WP01 vector governance-republish.json (independent). Vet linux/darwin/windows clean, gofmt clean, contract validate errors=0, hygiene ok, governance tests pass, governance 1120/1600 lines, only internal/governance touched, no membership/messaging imports, no time.Now in production. Note: go test ./... fails only internal/api TestTransportTable (31 routes vs 28) because three new ops are registered in governanceOps; WP09 owns that table. Residuals: mapping base is read from the intent via WorkspaceIntents (WP06 must capture it from the authenticated principal, D15); overlapping exception rules apply in export order; removed-role session notification uses project digest."
+      ],
       "provider": "__resolved_provider_absent__",
-      "role": "implementer",
-      "shell_pid": 1938118,
-      "shell_pid_created_at": "1795999116.18"
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/slice-2-join-governance-01M8MKZH-coord/kitty-specs/slice-2-join-governance-01M8MKZH/tasks/WP05-governance/review-cycle-1.md",
+        "reference": "review-cycle://slice-2-join-governance-01M8MKZH/WP05-governance/review-cycle-1.md",
+        "reviewer": "claude:sonnet:reviewer",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 2287767,
+      "shell_pid_created_at": "1796000086.16",
+      "subtasks": {
+        "T024": "done",
+        "T025": "done",
+        "T026": "done",
+        "T027": "done",
+        "T028": "done"
+      }
     },
     "WP06": {
-      "actor": "codex",
-      "agent": "codex:gpt-6.2-sol:implementer",
+      "actor": "claude",
+      "agent": "claude:sonnet:reviewer",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer",
-      "lane": "in_progress",
-      "last_event_id": "01M8MYCSMSWMVGR1C6HT9ZJNBH",
-      "last_transition_at": "2026-11-30T00:41:35.068428+00:00",
+      "lane": "approved",
+      "last_event_id": "01M8MZDV17HRASY6M004S3RJDR",
+      "last_transition_at": "2026-11-30T00:59:37.895300+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "Codex gpt-6.2-sol: T029-T034 done (offer, cancel, workspace choice + mint gate, standing/stale/program/digest recheck, own readiness, program.status); membership 2,674/3,200; commit d07ee50; shapes.go gained offer/cancel/program.status shapes (sanctioned).",
+        "Round 1 approve (Claude Sonnet reviewing Codex gpt-6.2-sol). Verified outside sandbox: go vet linux/darwin/windows, gofmt clean, go test -race ./internal/membership ok, validate 154 schemas/259 vectors/0 errors, hygiene ok, membership 2,674/3,200, contract 1,088, cli 3,655 (no cli edits). Revert-tests each fail a named test: mint gate removed (TestLegacyUnmappedIntentCannotMint), digest recheck removed (TestMintRechecksPresentedDigest), peers given readiness (TestStatusDisclosesOnlyOwnReadiness), offer authz loosened (TestOfferRoundTrip, TestOfferAuthorityAndAcceptance). No governance/messaging/roster/api/cli imports in membership tests; only owned paths plus sanctioned shapes.go/shapes_test.go. Known integration failures outside WP06, both caused by the new ops/flow and for WP09/WP10: internal/api TestTransportTable (31 routes registered vs 28 in table) and internal/e2e TestFirstIntegratedPath (join without workspace_ref now stops at choosing_workspace per D15; CLI needs a workspace flag). Both pass on the mission-branch base. Residuals: RenewRead fold not done (renew.go absent in lane); WP09 adapters needed for ProgramView, WP05 Standing/MarkStale, WP08 Waiting, ApproveWorkspace/WorkspaceIntent used by WP05 mapping approval."
+      ],
       "provider": "__resolved_provider_absent__",
-      "role": "implementer",
-      "shell_pid": 1954503,
-      "shell_pid_created_at": "1795999174.5"
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/slice-2-join-governance-01M8MKZH-coord/kitty-specs/slice-2-join-governance-01M8MKZH/tasks/WP06-membership/review-cycle-1.md",
+        "reference": "review-cycle://slice-2-join-governance-01M8MKZH/WP06-membership/review-cycle-1.md",
+        "reviewer": "claude:sonnet:reviewer",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 2335049,
+      "shell_pid_created_at": "1796000361.89",
+      "subtasks": {
+        "T029": "done",
+        "T030": "done",
+        "T031": "done",
+        "T032": "done",
+        "T033": "done",
+        "T034": "done"
+      }
     },
     "WP07": {
       "actor": "claude",
@@ -193,25 +252,103 @@
       }
     },
     "WP08": {
-      "actor": "finalize-tasks",
+      "actor": "claude",
+      "agent": "claude:sonnet:reviewer",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
-      "lane": "planned",
-      "last_event_id": "01M8MN8TWT0K2M1WRXXS98BAK1",
-      "last_transition_at": "2026-11-29T22:02:08.154917+00:00"
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer",
+      "lane": "approved",
+      "last_event_id": "01M8MYZ2PG3BEZSD1X7V4FANYC",
+      "last_transition_at": "2026-11-30T00:51:34.224873+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Codex: T038-T041 done in a98e9ae; gate in 5 writes, PublishInstructionChanged, handoff tests, roster acknowledgement_not_current, selection handle. messaging 1881/3200, roster 300/500.",
+        "Round 1 APPROVED (Claude Sonnet). Gate in all 5 writes (send after membership, reply right after decode, assign after lead check, begin/finish after decode, before any write/renewal); nil Standing fails closed in messaging and roster; PublishInstructionChanged mirrors PublishAlert, sender component governance, sendKinds not widened; operator handoff pinned by tests, msg-operator-handoff untouched; roster adds acknowledgement_not_current after wake block regardless of override; selection passed through, only in available. Revert-tests: reverting messages.go, work.go (and finish gate alone), roster/eligibility.go each turn tests red. vet linux/darwin/windows, gofmt, validate (errors=0), hygiene clean, messaging+roster tests green, sizes 1881/3200 and 300/500. Only internal/messaging and internal/roster changed. Known interim: internal/e2e TestFirstIntegratedPath fails (message.send internal_error) because Standing/Selections are unwired until WP09 edits internal/api/wire.go; fail-closed by design. WP09 must also gate replayBegin path (check standing before replay callback)."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/slice-2-join-governance-01M8MKZH-coord/kitty-specs/slice-2-join-governance-01M8MKZH/tasks/WP08-messaging-roster/review-cycle-1.md",
+        "reference": "review-cycle://slice-2-join-governance-01M8MKZH/WP08-messaging-roster/review-cycle-1.md",
+        "reviewer": "claude:sonnet:reviewer",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 2195840,
+      "shell_pid_created_at": "1795999881.97",
+      "subtasks": {
+        "T038": "done",
+        "T039": "done",
+        "T040": "done",
+        "T041": "done"
+      }
     },
     "WP09": {
-      "actor": "finalize-tasks",
+      "actor": "claude",
+      "agent": "claude:sonnet:reviewer",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
-      "lane": "planned",
-      "last_event_id": "01M8MN8VWJYQDGF4C727ZD336P",
-      "last_transition_at": "2026-11-29T22:02:09.170255+00:00"
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer",
+      "lane": "approved",
+      "last_event_id": "01M8N8SAN88FRSX6KEM2FJ7WWF",
+      "last_transition_at": "2026-11-30T03:43:11.528367+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "WP09 implemented by Codex gpt-6.2-sol: T042-T048 done. api wiring+lockout+receipt recheck; wake offer polling; cli 8 commands, join --workspace, identity renew with lost-reply recovery. Sizes api 1270->1375, cli 3540->3731, wake 882->933. Session renew binding: authentication by current/pending secret plus reply kind==session (renew reply has no session member); base keeps full credential-id check (lead ruling A). e2e TestFirstIntegratedPath stays red until WP10 TOFU.",
+        "Approved. Lockout order/revoked skip, standing before replay, 36 routes, wiring, wake offer polling, 8 CLI commands, join --workspace, identity renew recovery verified; revert-tests bite (receipt recheck, CheckLockout, revoked skip, renew kind check, base id check); vet linux/darwin/windows, gofmt, go test ./... (race on cli), validate, hygiene clean. Session renew binding: authentication by current/pending secret plus reply kind==session, because renew's reply has no session member and the CLI has no trusted session credential id; base keeps the full credential-id check (lead ruling A). Sizes api 1270->1375 (gate 1650), cli 3540->3731 (gate 4000), wake 882->933. Out-of-map: membership wiring (api.go, wiring.go, wiring_test.go), buildgate gates_test.go, freeze.md row. Known red: internal/e2e TestFirstIntegratedPath until WP10 TOFU."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/slice-2-join-governance-01M8MKZH-coord/kitty-specs/slice-2-join-governance-01M8MKZH/tasks/WP09-api-cli-wake/review-cycle-1.md",
+        "reference": "review-cycle://slice-2-join-governance-01M8MKZH/WP09-api-cli-wake/review-cycle-1.md",
+        "reviewer": "claude:sonnet:reviewer",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 3129936,
+      "shell_pid_created_at": "1796010175.14",
+      "subtasks": {
+        "T042": "done",
+        "T043": "done",
+        "T044": "done",
+        "T045": "done",
+        "T046": "done",
+        "T047": "done",
+        "T048": "done"
+      }
     },
     "WP10": {
-      "actor": "finalize-tasks",
+      "actor": "claude",
+      "agent": "claude:sonnet:reviewer",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
-      "lane": "planned",
-      "last_event_id": "01M8MN8WVNWCD6NTX1NNDZKWM0",
-      "last_transition_at": "2026-11-29T22:02:10.165067+00:00"
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer",
+      "lane": "approved",
+      "last_event_id": "01M8NFM77RHSMJ8NG91TRPFTDT",
+      "last_transition_at": "2026-11-30T05:42:44.216139+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "WP10 integration plus the folded Part F fix (C, D19, D22 exceptions retirement, D20 restore generation, D21 first-use workspace approval, CLI --workspace-ref, governance.status order, MarkStale/program/effective-digest fixes, menu ref continuation). Managed vectorgate (all-ci, require-zero-gaps) twice: 257 passed, 0 failed, 0 gaps, 475.8 s each vs slice-1 445.7 s. Sizes within gates. Hand-in in the durable directory (s2-handin.md).",
+        "Approved. Reviewer: Claude Sonnet (different vendor from the Codex implementer). Verified: go vet linux/darwin/windows, gofmt, go test ./... (81.7 s, e2e green), validate 261 vectors 0 errors, hygiene, TestSizeGate (all within gates; contract 1,099), TestLinkedModules/TestImportGraph, frozen gates; managed vectorgate all-ci require-zero-gaps twice 257 passed 0 failed 0 gaps (475.8 s, slice-1 445.7 s). Revert tests: first-use record removed -> governance and membership first-use tests fail; different ref approved too -> fail; omitted-ref guard removed -> governance test fails; D20 generation gate removed -> TestEffectiveExceptionsAfterRestore and republication tests fail; cl-migrate-current expectation reverted -> TestFrozenFields fails. Concurrent first-use test (two goroutines, one real store) passes under -race x5. Out-of-map files accepted by the lead after posting late: internal/api/retry_test.go and internal/api/wiring_test.go (fixtures joined without a mapping, now first use), internal/contracttest/run/registry_test.go and conformance_test.go (vector count and pending snapshot after the exceptions retirement), docs/design/data-model.md (exceptions family text); posted late and confirmed: docs/design/slice-1-contracts/README.md (counts), vectors/store.json (st-exception-record retired, D22). Residuals: three-OS CI runs owed on the PR; identity.ResetAll writer for last_restore_generation and the post-restore runbook line are the slice-5 second merger's; rec-non-join positive sibling vector skipped (about 110 JSON lines); commit-guard ACTIVE_WP_SCOPE_VIOLATION warnings on every WP10 commit."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/slice-2-join-governance-01M8MKZH-coord/kitty-specs/slice-2-join-governance-01M8MKZH/tasks/WP10-integration-handin/review-cycle-1.md",
+        "reference": "review-cycle://slice-2-join-governance-01M8MKZH/WP10-integration-handin/review-cycle-1.md",
+        "reviewer": "claude:sonnet:reviewer",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 390682,
+      "shell_pid_created_at": "1796017345.24",
+      "subtasks": {
+        "T049": "done",
+        "T050": "done",
+        "T051": "done",
+        "T052": "done"
+      }
     },
     "WP11": {
       "actor": "claude",
