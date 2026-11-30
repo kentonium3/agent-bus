@@ -46,6 +46,7 @@ func TestCommandTable(t *testing.T) {
 		"governance.status conversation project",
 		"program.configure export-file",
 		"program.status conversation program",
+		"identity.renew conversation",
 		"identity.list",
 	}
 	if len(rows) != len(commands) {
@@ -70,8 +71,8 @@ func TestCommandTable(t *testing.T) {
 			t.Errorf("%s options = %v, want %v", c.operation, names, expect)
 		}
 	}
-	if len(resultShapes) != 35 {
-		t.Errorf("got %d result shape rows, want 35", len(resultShapes))
+	if len(resultShapes) != 36 {
+		t.Errorf("got %d result shape rows, want 36", len(resultShapes))
 	}
 }
 
@@ -132,5 +133,15 @@ func TestRequestMembers(t *testing.T) {
 		if err != nil || string(req.Body) != tc.want {
 			t.Fatalf("join body = %s, error = %v, want %s", req.Body, err, tc.want)
 		}
+	}
+
+	inv, refusal = parseArgs([]string{"identity", "renew", "--conversation", "c"})
+	if refusal != nil {
+		t.Fatal(refusal)
+	}
+	req, err = inv.request(nil)
+	if err != nil || req.Conversation != "c" || string(req.Body) != `{"schema_version":1}` ||
+		inv.bearer != baseOrSessionBearer || !inv.keyed {
+		t.Fatal("renew did not keep conversation local or select a keyed base-or-session write")
 	}
 }

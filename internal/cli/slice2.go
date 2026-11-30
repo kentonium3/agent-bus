@@ -7,6 +7,7 @@ var slice2Commands = []command{
 	define("governance.status", get, sessionOrOperatorBearer, 200, false, "[conversation:C] [project:P]", ""),
 	define("program.configure", post, operatorBearer, 200, true, "export-file:F", ""),
 	define("program.status", get, sessionOrOperatorBearer, 200, false, "[conversation:C] program:P", ""),
+	define("identity.renew", post, baseOrSessionBearer, 200, true, "[conversation:C]", ""),
 	define("identity.list", get, operatorBearer, 200, false, "", ""),
 }
 

@@ -122,21 +122,27 @@ func (c *Client) replay(
 	}
 	reply, sent := run.dispatch(ctx, true)
 	if rotating.Session != "" {
-		reply = verifiedRotation(rotating, reply)
+		reply = run.verifiedRotation(reply)
 	}
 	return run.finish(reply, sent, true)
 }
 
-func verifiedRotation(old sessionEntry, reply Reply) Reply {
-	if reply.Status == "ok" {
-		var view membershipView
-		_ = json.Unmarshal(reply.Data, &view)
-		if view.Session == nil || view.Session.ID != old.Session || view.Session.Project != old.Project ||
-			view.Session.Role != old.Role || view.Intent.State != "joined" {
-			return localReply(reply.Operation, contract.Refuse(contract.CodeOutcomeUnknown))
-		}
+func (run *writeRun) verifiedRotation(reply Reply) Reply {
+	if reply.Status == "ok" && !run.matchesRotation(reply) {
+		return localReply(reply.Operation, contract.Refuse(contract.CodeOutcomeUnknown))
 	}
 	return reply
+}
+
+func (run *writeRun) matchesRotation(reply Reply) bool {
+	if run.cmd.operation == "identity.renew" {
+		return run.matchesRenewal(reply)
+	}
+	old := run.session
+	var view membershipView
+	_ = json.Unmarshal(reply.Data, &view)
+	return view.Session != nil && view.Session.ID == old.Session && view.Session.Project == old.Project &&
+		view.Session.Role == old.Role && view.Intent.State == "joined"
 }
 
 func (run *writeRun) matchesMembership() bool {

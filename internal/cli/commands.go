@@ -17,6 +17,7 @@ const (
 	baseBearer
 	registrationBearer
 	joinBearer
+	baseOrSessionBearer
 )
 
 type command struct {
