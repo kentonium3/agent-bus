@@ -15,14 +15,16 @@ var retryKeySyntax = regexp.MustCompile(`^[A-Za-z0-9_-]{16,128}$`)
 
 func checkRetryHeader(rule op.HeaderRule, values []string) (string, error) {
 	const name = "Idempotency-Key"
-	switch {
-	case rule == op.HeaderForbidden && len(values) == 0:
+	if rule == op.HeaderForbidden {
+		if len(values) != 0 {
+			return "", invalid("header", name, "not_allowed")
+		}
 		return "", nil
-	case rule == op.HeaderForbidden:
-		return "", invalid("header", name, "not_allowed")
-	case len(values) == 0:
+	}
+	if len(values) == 0 {
 		return "", invalid("header", name, "missing")
-	case len(values) != 1 || !retryKeySyntax.MatchString(values[0]):
+	}
+	if len(values) != 1 || !retryKeySyntax.MatchString(values[0]) {
 		return "", invalid("header", name, "format")
 	}
 	return values[0], nil
@@ -64,18 +66,20 @@ func findRetry(operation op.Op, call *op.Call, source op.KeySource, key string) 
 }
 
 func retryScope(operation op.Op, call *op.Call) ([]any, error) {
+	if operation.Scope != nil {
+		return operation.Scope(call)
+	}
 	p := call.Principal
 	switch {
-	case operation.Scope != nil:
-		return operation.Scope(call)
 	case p.Kind == op.Session && operation.Name != "session.join":
 		return []any{"session", p.SessionID}, nil
 	case p.Kind == op.Operator:
 		return []any{"operator", p.CredentialID}, nil
 	case p.Kind == op.Registration:
 		return []any{"registration", p.CredentialID}, nil
+	default:
+		return nil, errors.New("operation requires a retry scope")
 	}
-	return nil, errors.New("operation requires a retry scope")
 }
 
 func (h *handler) replay(operation op.Op, call *op.Call, retry retryIntent, saved *storage.Reservation) (contract.Result, int, error) {

@@ -160,8 +160,9 @@ func (h *handler) authorize(operation op.Op, call *op.Call, input requestInput, 
 			return forbidden("base")
 		case operation.Bearers&op.Session != 0:
 			return forbidden("session")
+		default:
+			return forbidden("operator")
 		}
-		return forbidden("operator")
 	}
 	call.Principal = p
 	if p.Kind != op.Session {
