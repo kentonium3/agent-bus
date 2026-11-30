@@ -58,11 +58,20 @@ func TestFrozenPendingSnapshot(t *testing.T) {
 		"identity-renew-session-lost-reply":  "harness:relay_reset_count",
 		"id-register-other-bearer":           "store",
 		"join-approval-kept-on-slot-failure": "store",
+		"join-approval-legacy-ack":           "store",
+		"join-approval-legacy-read":          "store",
+		"join-approval-no-longer-required":   "store",
+		"join-approval-reoffer-project":      "store",
+		"join-approval-reoffer-role":         "store",
+		"join-approval-required-ack":         "store",
+		"join-approval-required-read":        "store",
 		"join-workspace-first-use":           "store",
 		"join-workspace-first-use-different": "store",
 		"join-workspace-first-use-omitted":   "store",
 		"join-workspace-other-base":          "store",
 		"lx-expired-before-sweep":            "harness:rule_sweep_hold",
+		"prj-approve-replaces-scope":         "store",
+		"prj-approve-stale-role":             "store",
 		"rec-ack-nonce-lost":                 "harness:relay",
 		"rec-attach-rotation-lost":           "harness:fake_provider",
 		"rec-issue-lost":                     "harness:relay",
@@ -71,6 +80,7 @@ func TestFrozenPendingSnapshot(t *testing.T) {
 		"rec-rejoin-rotation-lost":           "harness:relay",
 		"rh-durable-publication":             "harness:relay_reset_count",
 		"rh-power-loss":                      "harness:fault_injector",
+		"st-approval-scope-reopen":           "store",
 		"st-a1":                              "store",
 		"st-a2":                              "store",
 		"st-b":                               "store",
@@ -127,10 +137,10 @@ func TestFrozenPendingSnapshot(t *testing.T) {
 	}
 	wantHistogram := map[string]int{
 		"harness:relay": 21, "harness:relay_reset_count": 6, "harness:fake_provider": 12,
-		"store": 23, "harness:provider_handover": 2, "harness:proxy_start": 1,
+		"store": 33, "harness:provider_handover": 2, "harness:proxy_start": 1,
 		"harness:rule_sweep_hold": 2, "harness:fault_injector": 1,
 	}
-	if len(got) != 68 || !maps.Equal(histogram, wantHistogram) {
+	if len(got) != 78 || !maps.Equal(histogram, wantHistogram) {
 		t.Errorf("pending count %d, reason counts %v", len(got), histogram)
 	}
 }
