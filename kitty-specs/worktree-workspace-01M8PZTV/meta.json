@@ -17,5 +17,7 @@
   "target_branch": "fix/worktree-workspace",
   "topology": "single_branch",
   "topology_settled": false,
-  "topology_source": "default"
+  "topology_source": "default",
+  "contracts": "none",
+  "contracts_rationale": "No interface change: the workspace reference is an opaque client-supplied value and session.join is unchanged (C-001). The behaviour change is documented in slice-1 surfaces.md under a freeze row."
 }
