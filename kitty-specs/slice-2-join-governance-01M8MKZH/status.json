@@ -68,7 +68,8 @@
       "last_transition_at": "2026-11-30T00:19:55.994847+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "N7: resultShapes interpreted at init from embedded schemas (option d embed.go); catalogue folded (internal/contract/catalogue.json deleted); acknowledgement_required in responseCodes (red first); gates_test edges+budget dir+embed-only assertion; cli 3655 -> 3540, contract 1099/1100"
+        "N7: resultShapes interpreted at init from embedded schemas (option d embed.go); catalogue folded (internal/contract/catalogue.json deleted); acknowledgement_required in responseCodes (red first); gates_test edges+budget dir+embed-only assertion; cli 3655 -> 3540, contract 1099/1100",
+        "R1 approve (reviewer claude:sonnet; implementer codex gpt-6.2-sol). Verified: go vet linux/darwin/windows, gofmt, go test -count=1 ./... (incl. loopback) green, validate 0 errors, hygiene ok, TestSizeGate cli 3540/3700 contract 1099/1100. Revert tests: responseCodes revert -> TestAcknowledgementRequired fails (response_invalid); schema perturbation -> init panic/test fail; gates_test reverted -> forbidden edge fails. Residual R1-1: TestShapesDrift is near-tautological under embed (embedded bytes vs disk at same build); the real guard is TestShapesVectors. Residual R1-2: interpreter checks types and required members only, not enum/pattern (same looseness as the hand-copied shapes)."
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
