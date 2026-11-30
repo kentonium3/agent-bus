@@ -111,7 +111,8 @@ func runVector(ctx context.Context, pkg *model.Package, suite *model.Suite, v *m
 	defer cancel()
 	x := &executor{
 		ctx: ctx, cancel: cancel, tmp: tmp, workspace: workspace, cli: opts.CLI, schemas: schemas, reg: reg,
-		groups: make(map[string]*backgroundGroup), heartbeats: make(map[string]heartbeat),
+		catalogue: pkg.Catalogue,
+		groups:    make(map[string]*backgroundGroup), heartbeats: make(map[string]heartbeat),
 	}
 	x.vars.done = ctx.Done()
 	var relay func()
@@ -206,6 +207,7 @@ type executor struct {
 	cleanups  []func() error
 
 	schemas    schemaCheck
+	catalogue  *model.Catalogue
 	httpMu     sync.Mutex
 	httpClient *http.Client
 
@@ -352,6 +354,7 @@ func (x *executor) runStep(ctx context.Context, step model.Step, original []byte
 
 func (x *executor) matchOptions(toContractPath func(string) string) match.Options {
 	return match.Options{
+		Catalogue:      x.catalogue,
 		ValidateSchema: x.schemas,
 		NotMinted:      notMinted,
 		VarPath: func(name, native string) string {

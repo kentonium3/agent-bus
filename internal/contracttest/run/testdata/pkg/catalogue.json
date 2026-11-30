@@ -1,6 +1,17 @@
 {
   "schema_version": 1,
   "title": "Runner self-tests",
-  "codes": [],
+  "codes": [
+    {
+      "code": "ok",
+      "status": "ok",
+      "exit": 0,
+      "http": [200, 201],
+      "retry": false,
+      "message": "The operation completed.",
+      "next_step": null,
+      "owner": "any"
+    }
+  ],
   "warnings": []
 }

@@ -57,14 +57,5 @@ func NextStepText(code Code) string {
 	}
 	return ""
 }
-
-// LookupNextStepText returns the catalogue text and whether the code is known.
-func LookupNextStepText(code Code) (string, bool) {
-	row, known := catalogue[code]
-	if row.NextStep == nil {
-		return "", known
-	}
-	return *row.NextStep, known
-}
 func HTTPStatuses(code Code) []int { return slices.Clone(lookup(code).HTTP) }
 func ExitCode(code Code) int       { return lookup(code).Exit }

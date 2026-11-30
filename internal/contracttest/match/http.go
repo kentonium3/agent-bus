@@ -27,7 +27,7 @@ func MatchHTTP(exp Expectation, resp HTTPResponse, env Env, opt Options) (Result
 		return Result{}, Mismatch{"/status", "expected HTTP status missing"}
 	}
 	if resp.Status != *exp.Status {
-		return Result{}, Mismatch{"/status", resultMismatch("HTTP status differs", *exp.Status, resp.Status, resp.Body)}
+		return Result{}, Mismatch{"/status", resultMismatch("HTTP status differs", *exp.Status, resp.Status, resp.Body, opt.Catalogue)}
 	}
 	headers := make(http.Header, len(resp.Header))
 	for name, values := range resp.Header {
