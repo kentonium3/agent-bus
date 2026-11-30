@@ -273,14 +273,22 @@ excludes the stored snapshot path. The status result uses the same projection.
 A restore is an identity epoch reset: every bearer and registration key is invalidated, every session is
 retired, all open work is stalled (alerts kept for the next lead), and a fresh operator credential is minted.
 
-0. Before re-registering, stop every old agent on each machine: old agents retrying with revoked credentials count toward their machine's lockout.
+0. Before re-registering, stop every old agent on each machine, including agents a launcher or service
+   manager restarts: old agents retrying with revoked credentials count toward their machine's lockout. A
+   locked-out machine sees the refusal `busy` with a retry time on every request until the lockout expires.
 1. Stop the server.
-2. `agent-bus controller restore --root R --snapshot <name>`: the refusal `confirmation_required` returns the
+2. Find the snapshot: snapshots live under `R/snapshots/` as `store-f<format>-g<generation>-<hash12>.db`,
+   each with a `.manifest.json` beside it (the `controller snapshot` reply also names the file it wrote).
+   Pick by generation and `taken_at` in the manifest.
+   `agent-bus controller restore --root R --snapshot <name>`: the refusal `confirmation_required` returns the
    `expected_digest`; re-run with `--confirm <digest>`. Any refusal leaves `store.db` unchanged. If the command
    is interrupted, re-run the same restore; it completes (if `store.db` was already replaced, it asks for
    a new `--confirm` digest).
 3. Start the server (`agent-bus controller run --root R`).
-4. Re-provision the operator: `agent-bus install configure` with the new `R/operator.bearer`.
+4. Re-provision the operator: re-run `agent-bus install configure` with the same `--origin`, `--hat`,
+   `--machine` and `--trust-root-file` as the original install, plus `--operator-bearer-file R/operator.bearer`
+   (the new credential restore wrote; it is never printed). Note that the catalogue's generic next step for
+   `confirmation_required` mentions `--dry-run`; restore has none, and its preview is the refusal itself.
 5. Issue registration keys; each agent registers and joins again (pre-restore bearers answer
    `unauthenticated`).
 6. The lead reads its alerts and reconciles, cancels or reassigns stalled deliveries. For work with an
