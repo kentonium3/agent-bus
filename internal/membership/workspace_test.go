@@ -35,6 +35,73 @@ func TestFirstUseWorkspaceJoin(t *testing.T) {
 	}
 }
 
+func TestScopedJoinUsesPendingMenuReference(t *testing.T) {
+	for _, tc := range []struct {
+		name, recorded, presented, wantState, wantReference string
+		menuAnswer, otherBase                               bool
+	}{
+		{name: "verbatim menu", recorded: "recorded", wantState: intentAck, wantReference: "recorded", menuAnswer: true},
+		{name: "scope only", recorded: "recorded", wantState: intentAck, wantReference: "recorded"},
+		{name: "explicit override", recorded: "recorded", presented: "explicit", wantState: intentAck, wantReference: "explicit", menuAnswer: true},
+		{name: "no stored reference", wantState: intentWorkspace, menuAnswer: true},
+		{name: "other base", recorded: "recorded", wantState: intentWorkspace, otherBase: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, store, principal := joinStore(t, governance.Families()...)
+			owner := store.Owner("governance")
+			s.SetWorkspaces(governance.New(owner, nil, governance.Deps{}))
+			menuBody := joinRequest("")
+			if tc.recorded != "" {
+				menuBody["workspace_ref"] = tc.recorded
+			}
+			menu, _ := mustJoin(t, s, store, principal, 1, menuBody)
+			body := joinRequest("worker")
+			delete(body, "workspace_ref")
+			if tc.presented != "" {
+				body["workspace_ref"] = tc.presented
+			}
+			if tc.otherBase {
+				principal.CredentialID = exampleID('c', 2)
+				body["from_intent"] = menu.Intent.ID
+				refuseMembership(t, store, principal, s.join, body, contract.CodeNotFound, "", false)
+				delete(body, "from_intent")
+			}
+			if tc.menuAnswer {
+				body["from_intent"] = menu.Intent.ID
+			}
+			scoped, _ := mustJoin(t, s, store, principal, 2, body)
+			if scoped.Intent.State != tc.wantState {
+				t.Fatalf("scoped join state = %s, want %s", scoped.Intent.State, tc.wantState)
+			}
+			mustView(t, store, func(tx *storage.Tx) error {
+				r := readIntent(t, s, tx, scoped.Intent.ID)
+				if tc.wantReference == "" {
+					if r.Workspace != nil {
+						t.Fatalf("scoped intent picked up workspace %+v", r.Workspace)
+					}
+					return nil
+				}
+				if r.Workspace == nil || r.Workspace.Reference != tc.wantReference || r.Workspace.MappingID == nil {
+					t.Fatalf("scoped intent workspace = %+v, want mapping for %q", r.Workspace, tc.wantReference)
+				}
+				raw, ok, err := owner.In(tx).Get("approvals", []any{*r.Workspace.MappingID})
+				if err != nil || !ok {
+					t.Fatalf("first-use mapping missing: %v", err)
+				}
+				var mapping map[string]any
+				if err := json.Unmarshal(raw, &mapping); err != nil {
+					return err
+				}
+				if mapping["approved_by"] != "first_use" || mapping["workspace_ref"] != tc.wantReference ||
+					mapping["base"] != principal.CredentialID || mapping["bound_to"] != scoped.Intent.ID {
+					t.Fatalf("wrong first-use mapping: %+v", mapping)
+				}
+				return nil
+			})
+		})
+	}
+}
+
 func TestConcurrentFirstUseWorkspaceJoins(t *testing.T) {
 	s, store, principal := joinStore(t, governance.Families()...)
 	owner := store.Owner("governance")

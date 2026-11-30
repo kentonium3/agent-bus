@@ -91,6 +91,13 @@ func (s *Service) join(c *op.Call) (contract.Result, error) {
 	}
 	var answer intentRecord
 	if body.FromIntent != "" {
+		if c.Principal.Kind == op.Base {
+			for _, r := range intents {
+				if r.ID == body.FromIntent && r.Principal.Base != c.Principal.CredentialID {
+					return contract.Result{}, contract.Refuse(contract.CodeNotFound)
+				}
+			}
+		}
 		if err := checkMenuAnswer(intents, body); err != nil {
 			return contract.Result{}, err
 		}
@@ -117,6 +124,9 @@ func (s *Service) join(c *op.Call) (contract.Result, error) {
 		return s.answerOffer(c, answer, body)
 	}
 	for _, r := range intents {
+		if c.Principal.Kind == op.Base && r.Principal.Base != c.Principal.CredentialID {
+			continue
+		}
 		if r.pending() && (body.Project == "" && (r.Scope == nil || r.State == intentOffered) ||
 			r.Scope != nil && *r.Scope == scope) {
 			if r.BearerSHA256 != body.BearerSHA256 {
@@ -208,11 +218,20 @@ func (s *Service) newJoin(c *op.Call, body joinBody, intents []intentRecord) (co
 		if err != nil {
 			return contract.Result{}, err
 		}
-		if err := s.prepareScopedIntent(c.Tx, &r, role, policy, body.WorkspaceRef); err != nil {
+		reference := body.WorkspaceRef
+		menu := newestIntent(intents)
+		if reference == "" && menu.State == intentAvailable && menu.Scope == nil &&
+			menu.Principal.Base == r.Principal.Base && menu.Workspace != nil {
+			reference = menu.Workspace.Reference
+		}
+		if err := s.prepareScopedIntent(c.Tx, &r, role, policy, reference); err != nil {
 			return contract.Result{}, err
 		}
 	} else {
 		r.State = intentAvailable
+		if body.WorkspaceRef != "" {
+			r.Workspace = &intentWorkspaceRecord{Reference: body.WorkspaceRef}
+		}
 		r.Choices, err = s.menuChoices(c.Tx, r)
 		if err != nil {
 			return contract.Result{}, err

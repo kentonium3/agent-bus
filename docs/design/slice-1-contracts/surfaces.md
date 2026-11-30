@@ -647,6 +647,9 @@ intent supplies a reference. Anyone holding a base bearer can bind that
 base's first workspace in the project without operator review. The machine
 label is never the binding.
 
+When no reference is supplied, a scoped join continuing a pending unscoped
+intent from the same authenticated base reuses that intent's recorded reference.
+
 If an approved mapping already exists for the base and project, an
 unmatched reference enters `choosing_workspace`. An omitted reference
 always enters `choosing_workspace`, including for an unmapped intent
