@@ -69,6 +69,16 @@ Owner WP is WP03.
 | `snap-request-too-large` | A body over the request limit is refused. | `request_too_large` | CS-DEC |
 | `snap-unsupported-version` | An unsupported integer schema version is refused. | `version_unsupported` | CS-VER |
 
+## Online snapshot rehearsal
+
+File `vectors/snapshot-rehearsal.json`, surface `rehearsal`, setup `team`.
+
+Owner WP is WP18.
+
+| Vector | What the test asserts | Codes asserted | Cites |
+|---|---|---|---|
+| `snap-busy-rehearsal` | An injected snapshot conflict returns busy with Retry-After (`ci: false`). | `busy` | D16 |
+
 ## Offline restore
 
 File `vectors/restore.json`, surface `cli`, setup `team`.

@@ -17,9 +17,9 @@ the complete package without `--deferred`.
 | [`catalogue.json`](catalogue.json) | Slice-5 catalogue additions. All current codes and warnings come from the base package. |
 | [`package.json`](package.json) | The base package and the vector schema extension. |
 | [`surfaces.md`](surfaces.md) | Status, the status page, telemetry, retention, snapshot, restore, compaction and migration reporting. |
-| [`contract-tests.md`](contract-tests.md) | The frozen index of 71 vectors in 7 suites, with an owner WP per suite. |
+| [`contract-tests.md`](contract-tests.md) | The frozen index of 72 vectors in 8 suites, with an owner WP per suite. |
 | [`schemas/`](schemas/) | 13 local schemas. Twelve specify slice-5 operations and local files, and one extends the base vector schema. |
-| [`vectors/`](vectors/) | 71 vectors in 7 suites named `status`, `logs`, `snapshot`, `restore`, `compact`, `migrate-report` and `retention`. |
+| [`vectors/`](vectors/) | 72 vectors in 8 suites named `status`, `logs`, `snapshot`, `snapshot-rehearsal`, `restore`, `compact`, `migrate-report` and `retention`. |
 
 ## Harness and matching rules
 

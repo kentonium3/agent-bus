@@ -516,7 +516,8 @@
               },
               "next_step": null,
               "warnings": [],
-              "exclusions": []
+              "exclusions": [],
+              "scope": {"origin": "https://bus.example.test:8443"}
             },
             "ignore": [
               "/data/server/version", "/data/server/started_at", "/data/store/generation", "/data/store/file_bytes",
@@ -1055,7 +1056,8 @@
               },
               "next_step": null,
               "warnings": [],
-              "exclusions": []
+              "exclusions": [],
+              "scope": {"origin": "https://bus.example.test:8443"}
             },
             "ignore": [
               "/data/server/version", "/data/server/started_at", "/data/store/generation", "/data/store/file_bytes",
@@ -1472,7 +1474,8 @@
               },
               "next_step": null,
               "warnings": [],
-              "exclusions": []
+              "exclusions": [],
+              "scope": {"origin": "https://bus.example.test:8443"}
             },
             "ignore": [
               "/data/server/version", "/data/server/started_at", "/data/store/generation", "/data/store/file_bytes",
@@ -2472,7 +2475,8 @@
               },
               "next_step": null,
               "warnings": [],
-              "exclusions": []
+              "exclusions": [],
+              "scope": {"origin": "https://bus.example.test:8443"}
             },
             "ignore": [
               "/data/server/version", "/data/server/started_at", "/data/store/generation", "/data/store/file_bytes",

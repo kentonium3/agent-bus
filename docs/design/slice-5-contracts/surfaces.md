@@ -114,6 +114,8 @@ lives in process memory (CR-S5-2).
 | `sweeper` | Completed manager sweep | 250 ms |
 | `maintenance` | Completed maintenance pass | 30 s |
 
+A component is first observed at the end of its first unit of work; `maintenance` is first observed no earlier than the first retention pass, 5 s after ready.
+
 State is `unknown` before the first observation, `stale` when the last
 observation is older than three intervals, `failing` for a current failure,
 and `fresh` for a current success.

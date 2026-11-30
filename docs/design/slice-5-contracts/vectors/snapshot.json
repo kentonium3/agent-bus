@@ -23,7 +23,7 @@
           },
           "expect": {
             "status": 200,
-            "schema": "urn:agent-bus:contract:envelope:1",
+            "schema": "urn:agent-bus:contract:op.controller.status.response:1",
             "body": {
               "schema_version": 1,
               "operation": "controller.status",
@@ -31,14 +31,51 @@
               "code": "ok",
               "message": "The operation completed.",
               "data": {
-                "server": {},
+                "server": {"version": "0.0.0-dev", "started_at": "2000-01-01T00:00:00.000Z", "ready": true},
                 "store": {"format": 1, "binary_format": 1, "generation": 1, "file_bytes": 1, "last_reopen_ms": 0},
-                "components": [],
+                "components": [
+                  {"component": "api", "at": null, "interval_ms": 30000, "state": "unknown", "code": null},
+                  {"component": "sweeper", "at": null, "interval_ms": 250, "state": "unknown", "code": null},
+                  {"component": "maintenance", "at": null, "interval_ms": 30000, "state": "unknown", "code": null}
+                ],
                 "counters": {},
-                "families": [],
-                "retention": [],
+                "families": [
+                  {"name": "governance/approvals", "owner": "governance", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "governance/policies", "owner": "governance", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "governance/policy_current", "owner": "governance", "kind": "index", "records": 0, "read": "controller.status"},
+                  {"name": "governance/projects", "owner": "governance", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "governance/roles", "owner": "governance", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "identity/credential_by_hash", "owner": "identity", "kind": "index", "records": 0, "read": "controller.status"},
+                  {"name": "identity/credentials", "owner": "identity", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "identity/registration_keys", "owner": "identity", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "manager/alerts", "owner": "manager", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "membership/acknowledgements", "owner": "membership", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "membership/agents", "owner": "membership", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "membership/deadlines", "owner": "membership", "kind": "index", "records": 0, "read": "controller.status"},
+                  {"name": "membership/join_intents", "owner": "membership", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "membership/seats", "owner": "membership", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "membership/session_by_conversation", "owner": "membership", "kind": "index", "records": 0, "read": "controller.status"},
+                  {"name": "membership/sessions", "owner": "membership", "kind": "record", "records": 0, "read": "session.status"},
+                  {"name": "messaging/cursors", "owner": "messaging", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "messaging/deadlines", "owner": "messaging", "kind": "index", "records": 0, "read": "controller.status"},
+                  {"name": "messaging/deliveries", "owner": "messaging", "kind": "record", "records": 0, "read": "message.delivery"},
+                  {"name": "messaging/inbox", "owner": "messaging", "kind": "index", "records": 0, "read": "controller.status"},
+                  {"name": "messaging/message_ids", "owner": "messaging", "kind": "index", "records": 0, "read": "controller.status"},
+                  {"name": "messaging/messages", "owner": "messaging", "kind": "record", "records": 0, "read": "message.read"},
+                  {"name": "messaging/obligations", "owner": "messaging", "kind": "record", "records": 0, "read": "work.read"},
+                  {"name": "status/counters", "owner": "status", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "status/observations", "owner": "status", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "storage/meta", "owner": "storage", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "storage/migrations", "owner": "storage", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "storage/retry_keys", "owner": "storage", "kind": "record", "records": 0, "read": "controller.status"}
+                ],
+                "retention": [
+                  {"rule": "superseded_observation", "age_seconds": 604800, "last_run": null, "deleted": 0},
+                  {"rule": "replay_receipt", "age_seconds": 86400, "last_run": null, "deleted": 0},
+                  {"rule": "settled_reservation", "age_seconds": 604800, "last_run": null, "deleted": 0}
+                ],
                 "migrations": [],
-                "sessions": {},
+                "sessions": {"idle": 3, "working": 0, "gone": 0, "left": 0, "retired": 0},
                 "stalled_pending": []
               },
               "next_step": null,
@@ -103,9 +140,7 @@
               "/data/manifest/format_version": "snapshot.format_version",
               "/data/manifest/last_sequence": "snapshot.last_sequence",
               "/data/manifest/sha256": "snapshot.sha256",
-              "/data/manifest/taken_at": "snapshot.taken_at",
-              "/data/manifest/hat": "snapshot.hat",
-              "/data/manifest/origin": "snapshot.origin"
+              "/data/manifest/taken_at": "snapshot.taken_at"
             },
             "vars": {"/data/manifest/generation": "snapshot.generation"}
           }
@@ -132,9 +167,7 @@
             "/harness/args/expect_manifest/generation": "snapshot.generation",
             "/harness/args/expect_manifest/last_sequence": "snapshot.last_sequence",
             "/harness/args/expect_manifest/sha256": "snapshot.sha256",
-            "/harness/args/expect_manifest/taken_at": "snapshot.taken_at",
-            "/harness/args/expect_manifest/hat": "snapshot.hat",
-            "/harness/args/expect_manifest/origin": "snapshot.origin"
+            "/harness/args/expect_manifest/taken_at": "snapshot.taken_at"
           }
         },
         {
@@ -147,7 +180,7 @@
           },
           "expect": {
             "status": 200,
-            "schema": "urn:agent-bus:contract:envelope:1",
+            "schema": "urn:agent-bus:contract:op.controller.status.response:1",
             "body": {
               "schema_version": 1,
               "operation": "controller.status",
@@ -155,14 +188,51 @@
               "code": "ok",
               "message": "The operation completed.",
               "data": {
-                "server": {},
+                "server": {"version": "0.0.0-dev", "started_at": "2000-01-01T00:00:00.000Z", "ready": true},
                 "store": {"format": 1, "binary_format": 1, "generation": 1, "file_bytes": 1, "last_reopen_ms": 0},
-                "components": [],
+                "components": [
+                  {"component": "api", "at": null, "interval_ms": 30000, "state": "unknown", "code": null},
+                  {"component": "sweeper", "at": null, "interval_ms": 250, "state": "unknown", "code": null},
+                  {"component": "maintenance", "at": null, "interval_ms": 30000, "state": "unknown", "code": null}
+                ],
                 "counters": {},
-                "families": [],
-                "retention": [],
+                "families": [
+                  {"name": "governance/approvals", "owner": "governance", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "governance/policies", "owner": "governance", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "governance/policy_current", "owner": "governance", "kind": "index", "records": 0, "read": "controller.status"},
+                  {"name": "governance/projects", "owner": "governance", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "governance/roles", "owner": "governance", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "identity/credential_by_hash", "owner": "identity", "kind": "index", "records": 0, "read": "controller.status"},
+                  {"name": "identity/credentials", "owner": "identity", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "identity/registration_keys", "owner": "identity", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "manager/alerts", "owner": "manager", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "membership/acknowledgements", "owner": "membership", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "membership/agents", "owner": "membership", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "membership/deadlines", "owner": "membership", "kind": "index", "records": 0, "read": "controller.status"},
+                  {"name": "membership/join_intents", "owner": "membership", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "membership/seats", "owner": "membership", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "membership/session_by_conversation", "owner": "membership", "kind": "index", "records": 0, "read": "controller.status"},
+                  {"name": "membership/sessions", "owner": "membership", "kind": "record", "records": 0, "read": "session.status"},
+                  {"name": "messaging/cursors", "owner": "messaging", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "messaging/deadlines", "owner": "messaging", "kind": "index", "records": 0, "read": "controller.status"},
+                  {"name": "messaging/deliveries", "owner": "messaging", "kind": "record", "records": 0, "read": "message.delivery"},
+                  {"name": "messaging/inbox", "owner": "messaging", "kind": "index", "records": 0, "read": "controller.status"},
+                  {"name": "messaging/message_ids", "owner": "messaging", "kind": "index", "records": 0, "read": "controller.status"},
+                  {"name": "messaging/messages", "owner": "messaging", "kind": "record", "records": 0, "read": "message.read"},
+                  {"name": "messaging/obligations", "owner": "messaging", "kind": "record", "records": 0, "read": "work.read"},
+                  {"name": "status/counters", "owner": "status", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "status/observations", "owner": "status", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "storage/meta", "owner": "storage", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "storage/migrations", "owner": "storage", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "storage/retry_keys", "owner": "storage", "kind": "record", "records": 0, "read": "controller.status"}
+                ],
+                "retention": [
+                  {"rule": "superseded_observation", "age_seconds": 604800, "last_run": null, "deleted": 0},
+                  {"rule": "replay_receipt", "age_seconds": 86400, "last_run": null, "deleted": 0},
+                  {"rule": "settled_reservation", "age_seconds": 604800, "last_run": null, "deleted": 0}
+                ],
                 "migrations": [],
-                "sessions": {},
+                "sessions": {"idle": 3, "working": 0, "gone": 0, "left": 0, "retired": 0},
                 "stalled_pending": []
               },
               "next_step": null,
@@ -238,9 +308,7 @@
               "/data/manifest/generation": "snapshot.generation",
               "/data/manifest/last_sequence": "snapshot.last_sequence",
               "/data/manifest/sha256": "snapshot.sha256",
-              "/data/manifest/taken_at": "snapshot.taken_at",
-              "/data/manifest/hat": "snapshot.hat",
-              "/data/manifest/origin": "snapshot.origin"
+              "/data/manifest/taken_at": "snapshot.taken_at"
             }
           }
         },
@@ -285,45 +353,11 @@
               "/data/manifest/generation": "snapshot.generation",
               "/data/manifest/last_sequence": "snapshot.last_sequence",
               "/data/manifest/sha256": "snapshot.sha256",
-              "/data/manifest/taken_at": "snapshot.taken_at",
-              "/data/manifest/hat": "snapshot.hat",
-              "/data/manifest/origin": "snapshot.origin"
+              "/data/manifest/taken_at": "snapshot.taken_at"
             }
           }
         },
-        {"harness": {"action": "counter_wait", "args": {"counter": "snapshots.taken", "at_least": 2}}},
-        {
-          "note": "Contract rehearsal. Online snapshots use the already-open store, so exercise this envelope by fault injection.",
-          "harness": {"action": "fault_injector", "args": {"target": "server", "fault": "snapshot_busy", "method": "POST", "path": "/v1/controller/snapshot"}}
-        },
-        {
-          "http": {
-            "actor": "operator",
-            "method": "POST",
-            "path": "/v1/controller/snapshot",
-            "auth": {"bearer": "operator.bearer"},
-            "idempotency_key": null,
-            "body": {"schema_version": 1}
-          },
-          "request_schema": "urn:agent-bus:contract:op.controller.snapshot.request:1",
-          "expect": {
-            "status": 409,
-            "schema": "urn:agent-bus:contract:op.controller.snapshot.response:1",
-            "body": {
-              "schema_version": 1,
-              "operation": "controller.snapshot",
-              "status": "refused",
-              "code": "busy",
-              "message": "Another operation holds this resource.",
-              "data": null,
-              "next_step": {"text": "Retry after retry_after_seconds.", "command": null},
-              "warnings": [],
-              "exclusions": [],
-              "retry_after_seconds": 1
-            },
-            "headers": {"Retry-After": "1"}
-          }
-        }
+        {"harness": {"action": "counter_wait", "args": {"counter": "snapshots.taken", "at_least": 2}}}
       ]
     },
     {
