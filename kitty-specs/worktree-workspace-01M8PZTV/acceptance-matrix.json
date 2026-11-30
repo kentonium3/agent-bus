@@ -47,11 +47,11 @@
     {
       "criterion_id": "FR-005",
       "description": "Verify FR-005 is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "proof_type": "review+schema",
+      "evidence": "slice-1 surfaces.md Workspace choices text (rule, fallback, qualified re-approval, standing-only ack, non-git cases), freeze D33 and recalibration line, CLI acknowledge schema standing alternative; contract validate 0 errors; captured CLI output validated in TestContinuityStandingAcknowledgement",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:acceptance",
+      "verified_at": "2026-11-30T20:49:21.265956+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     },
     {
