@@ -95,8 +95,12 @@ func (s *Service) Approval(tx *storage.Tx, id string) (core.ApprovalView, bool, 
 	if err != nil || !exists {
 		return core.ApprovalView{}, false, err
 	}
-	return core.ApprovalView{ID: record.ID, Kind: record.Kind, BoundTo: record.BoundTo, ApprovedBy: record.ApprovedBy,
-		ApprovedAt: record.ApprovedAt, State: record.State, Project: record.Project, Role: record.Role}, true, nil
+	return record.view(), true, nil
+}
+
+func (r approvalRecord) view() core.ApprovalView {
+	return core.ApprovalView{ID: r.ID, Kind: r.Kind, BoundTo: r.BoundTo, ApprovedBy: r.ApprovedBy,
+		ApprovedAt: r.ApprovedAt, State: r.State, Project: r.Project, Role: r.Role}
 }
 
 func (s *Service) ConsumeApproval(tx *storage.Tx, id string) error {

@@ -78,7 +78,7 @@ func (s *Service) acknowledge(c *op.Call) (contract.Result, error) {
 		return contract.Result{}, cancelledJoin(r)
 	}
 	if r.State == intentApproval {
-		return contract.Result{}, choiceRequired(r, r.Choices)
+		return contract.Result{}, choiceRequired(r, approvalChoices(r))
 	}
 	if r.State != intentAck || r.PresentedDigest == nil || *r.PresentedDigest != body.Digest {
 		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
@@ -87,13 +87,30 @@ func (s *Service) acknowledge(c *op.Call) (contract.Result, error) {
 	if err != nil {
 		return contract.Result{}, err
 	}
-	if r.Session == nil && (r.Workspace == nil || r.Workspace.MappingID == nil) {
+	if r.Session == nil && !r.workspaceMapped() {
 		r.State, r.PresentedDigest = intentWorkspace, nil
 		r.Choices = workspaceChoices(r)
 		if err := s.saveIntent(c.Tx, &r); err != nil {
 			return contract.Result{}, err
 		}
 		return contract.Result{}, choiceRequired(r, r.Choices).Committing()
+	}
+	var approvalID string
+	// A referenced grant is rechecked even when the presented policy changed.
+	// The mint guard also covers an absent grant once the current digest is accepted.
+	if r.Approval != nil || policy.Digest == *r.PresentedDigest {
+		id, needsApproval, err := s.requiredApproval(c.Tx, r, policy)
+		if err != nil {
+			return contract.Result{}, err
+		}
+		if needsApproval {
+			r.waitForApproval()
+			if err := s.saveIntent(c.Tx, &r); err != nil {
+				return contract.Result{}, err
+			}
+			return contract.Result{}, choiceRequired(r, r.Choices).Committing()
+		}
+		approvalID = id
 	}
 	if policy.Digest != *r.PresentedDigest {
 		if err := r.present(policy); err != nil {
@@ -108,17 +125,6 @@ func (s *Service) acknowledge(c *op.Call) (contract.Result, error) {
 	if r.Session != nil {
 		return s.acknowledgeContinuity(c, r, body.Digest)
 	}
-	var approval core.ApprovalView
-	if policy.Role.NeedsApproval {
-		var ok bool
-		approval, ok, err = s.deps.Policies.Approval(c.Tx, r.ID)
-		if err != nil {
-			return contract.Result{}, err
-		}
-		if !ok || approval.State != "approved" || approval.BoundTo != r.ID || r.Approval == nil || *r.Approval != approval.ID {
-			return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
-		}
-	}
 	if err := s.checkJoinHash(c.Tx, r.BearerSHA256); err != nil {
 		return contract.Result{}, err
 	}
@@ -129,7 +135,7 @@ func (s *Service) acknowledge(c *op.Call) (contract.Result, error) {
 	if occupied[*r.Scope] >= policy.Role.Limit {
 		return contract.Result{}, s.returnToMenu(c.Tx, &r)
 	}
-	return s.mint(c, &r, approval.ID)
+	return s.mint(c, &r, approvalID)
 }
 
 func (s *Service) returnToMenu(tx *storage.Tx, r *intentRecord) error {

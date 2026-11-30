@@ -35,7 +35,8 @@ func mustAcknowledge(t *testing.T, s *Service, store *storage.Store, p op.Princi
 
 func enableApproval(t *testing.T, s *Service, store *storage.Store, id string) *core.ApprovalView {
 	t.Helper()
-	approval := core.ApprovalView{ID: exampleID('p', 1), BoundTo: id, State: "approved"}
+	approval := core.ApprovalView{ID: exampleID('p', 1), Kind: "intent", BoundTo: id, State: "approved",
+		Project: exampleProject, Role: "lead"}
 	mustUpdate(t, store, exampleTime.Add(2*time.Second), func(tx *storage.Tx) error {
 		_, err := s.ApproveIntent(tx, exampleProject, id, approval.ID)
 		return err
@@ -78,6 +79,7 @@ func TestAcknowledgeGuards(t *testing.T) {
 				s.deps.Policies.(*fakePolicies).ApprovalFunc = nil
 			case "approval":
 				approval.State, s.deps.Credentials = "consumed", nil
+				code = contract.CodeChoiceRequired
 			case "hash":
 				s.deps.Credentials.(*fakeCredentials).HashTakenFunc = func(*storage.Tx, string) (bool, error) { return true, nil }
 				seedSession(t, s, store, 1, "gone", "lead", exampleTime.Add(time.Minute))
@@ -91,12 +93,14 @@ func TestAcknowledgeGuards(t *testing.T) {
 					t.Fatalf("pending join after role filled: %#v", repeat)
 				}
 			}
-			r := refuseMembership(t, store, p, s.acknowledge, body, code, "", name == "slot")
+			r := refuseMembership(t, store, p, s.acknowledge, body, code, "", name == "slot" || name == "approval")
 			switch name {
 			case "awaiting approval":
 				if !reflect.DeepEqual(r.Data, map[string]any{"intent": intent.Intent, "choices": intent.Choices}) {
 					t.Fatalf("approval refusal data = %#v", r.Data)
 				}
+			case "approval":
+				assertApprovalWait(t, s, store, intent.Intent.ID, r.Data.(map[string]any)["choices"].([]intentChoice))
 			case "slot":
 				mustView(t, store, func(tx *storage.Tx) error {
 					stored := readIntent(t, s, tx, intent.Intent.ID)
@@ -307,7 +311,7 @@ func TestLegacyUnmappedIntentCannotMint(t *testing.T) {
 	refuseMembership(t, store, p, s.acknowledge, ackRequest(intent.Intent.ID), contract.CodeChoiceRequired, "", true)
 }
 
-func TestLegacyApprovedIntentRequiresWorkspace(t *testing.T) {
+func TestScopedApprovalStillRequiresWorkspace(t *testing.T) {
 	for _, reference := range []string{"", "example-unmapped"} {
 		t.Run(reference, func(t *testing.T) {
 			s, store, p := joinStore(t)

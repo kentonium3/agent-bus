@@ -73,6 +73,9 @@ func readPolicyChoice(r intentRecord) intentChoice {
 }
 
 func staleChoices(r intentRecord) []intentChoice {
+	if r.State == intentApproval {
+		return approvalChoices(r)
+	}
 	if r.State != intentAck {
 		return r.Choices
 	}

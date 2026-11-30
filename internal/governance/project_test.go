@@ -27,7 +27,8 @@ func TestConfigureAndConsumeApproval(t *testing.T) {
 			}
 			moves++
 			intent.State = "awaiting_acknowledgement"
-			return intent, nil
+			intent = intent.WithApprovalReference(approval)
+			return intent.WithApprovalReference(""), nil
 		},
 	}
 	service := New(store.Owner("governance"), nil, Deps{Intents: fake})
@@ -66,7 +67,7 @@ func TestConfigureAndConsumeApproval(t *testing.T) {
 	}
 	if err := store.View(func(tx *storage.Tx) error {
 		got, exists, err := service.Approval(tx, intentID)
-		if err == nil && (!exists || got.ID != approvalID || got.State != "consumed" || got.ApprovedBy != "c-"+strings.Repeat("0", 26)) {
+		if err == nil && (!exists || got.ID != approvalID || got.State != "consumed" || got.Project != project || got.Role != "lead" || got.ApprovedBy != "c-"+strings.Repeat("0", 26)) {
 			t.Errorf("unexpected approval: %+v", got)
 		}
 		return err
