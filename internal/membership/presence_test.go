@@ -78,6 +78,41 @@ func TestActivityAndIdleSince(t *testing.T) {
 	})
 }
 
+func TestLiveLeadAtPublication(t *testing.T) {
+	s, store := sessionStore(t)
+	at := exampleTime.Add(time.Minute)
+	seedSession(t, s, store, 3, "working", "lead", at.Add(time.Minute))
+	first := seedSession(t, s, store, 2, "idle", "lead", at.Add(time.Second))
+	seedSession(t, s, store, 1, "idle", "lead", at)
+	lookupErr := errors.New("example policy lookup failure")
+	for _, step := range []struct {
+		name, want string
+		published  bool
+		err        error
+	}{
+		{"published", first, true, nil},
+		{"removed", "", false, nil},
+		{"restored", first, true, nil},
+		{"lookup failure", "", false, lookupErr},
+	} {
+		calls := 0
+		s.deps.Policies.(*fakePolicies).RoleFunc = func(_ *storage.Tx, project, role string) (core.RoleEntry, bool, error) {
+			if project != exampleProject || role != "lead" {
+				t.Fatalf("policy lookup = %q/%q", project, role)
+			}
+			calls++
+			return core.RoleEntry{}, step.published, step.err
+		}
+		mustView(t, store, func(tx *storage.Tx) error {
+			got, found, err := s.LiveLeadAt(tx, exampleProject, at)
+			if got != step.want || found != (step.want != "") || !errors.Is(err, step.err) || calls != 1 {
+				t.Errorf("%s: LiveLeadAt = %q, %t, %v (%d lookups), want %q, %v (1 lookup)", step.name, got, found, err, calls, step.want, step.err)
+			}
+			return nil
+		})
+	}
+}
+
 func TestLiveLeadAndRetireAgentSessions(t *testing.T) {
 	s, store := sessionStore(t)
 	at := exampleTime.Add(time.Minute)

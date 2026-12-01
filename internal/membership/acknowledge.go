@@ -212,7 +212,11 @@ func (s *Service) startSessionLease(c *op.Call, r *sessionRecord) error {
 }
 
 func (s *Service) arrived(c *op.Call, r *sessionRecord) (core.SessionView, error) {
-	if r.Role == "lead" {
+	lead, err := s.CurrentLead(c.Tx, r.ID, r.Project, c.Now)
+	if err != nil {
+		return core.SessionView{}, err
+	}
+	if lead {
 		if err := s.deps.LeadHook.LeadArrived(c.Tx, r.Project, r.ID, c.Now); err != nil {
 			return core.SessionView{}, err
 		}

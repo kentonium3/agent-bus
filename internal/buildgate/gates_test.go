@@ -33,7 +33,7 @@ var budgets = []budget{
 	{"storage", 3250, []string{"internal/storage"}}, // lead recalibration 2026-12-01 (2): storage at 3,149 after Tx.Scratch
 	{"identity", 1700, []string{"internal/identity"}},
 	{"governance", 1600, []string{"internal/governance"}},
-	{"membership", 3350, []string{"internal/membership"}}, // lead recalibration 2026-12-01 (2): S3 round-2 same-tx index fix (+63)
+	{"membership", 3400, []string{"internal/membership"}}, // lead recalibration 2026-12-01 (3): #50 estimate 3,324-3,344 after the post-plan review
 	{"messaging", 3200, []string{"internal/messaging"}},
 	{"roster", 500, []string{"internal/roster"}},
 	{"manager", 700, []string{"internal/manager"}},

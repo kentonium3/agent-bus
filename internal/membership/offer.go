@@ -84,28 +84,18 @@ func (s *Service) offerCaller(c *op.Call, project string) (string, error) {
 	if c.Principal.Kind == op.Operator {
 		return "operator", nil
 	}
-	r, ok, err := s.loadSession(c.Tx, c.Principal.SessionID)
+	standing, err := s.LeadStanding(c.Tx, c.Principal.SessionID, project, c.Now)
 	if err != nil {
 		return "", err
 	}
-	if !ok || !r.live() || r.Role != "lead" || r.Project != project {
-		return "", contract.Refuse(contract.CodeForbidden)
-	}
-	deadline, err := contract.ParseTime(r.LeaseDeadline)
-	if err != nil {
-		return "", err
-	}
-	if !deadline.After(c.Now) {
-		return "", contract.Refuse(contract.CodeForbidden)
-	}
-	_, published, err := s.deps.Policies.Role(c.Tx, project, "lead")
-	if err != nil {
-		return "", err
-	}
-	if !published {
+	switch standing {
+	case currentLead:
+		return c.Principal.SessionID, nil
+	case leadUnpublished:
 		return "", contract.Refuse(contract.CodeForbidden).WithData(map[string]string{"capability": "lead"})
+	default:
+		return "", contract.Refuse(contract.CodeForbidden)
 	}
-	return r.ID, nil
 }
 
 func (s *Service) offerRetryScope(c *op.Call) ([]any, error) {
