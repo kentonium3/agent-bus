@@ -2682,7 +2682,7 @@
                   {
                     "number": 1,
                     "label": "Operator approves this join",
-                    "command": "agent-bus project configure --project example-project --approve-intent j-example",
+                    "command": "agent-bus project configure --project example-project --approve-intent j-example --role lead",
                     "approver": "operator"
                   },
                   {"number": 2, "label": "Wait for approval", "command": null, "approver": "agent"}
@@ -2696,7 +2696,7 @@
             },
             "ignore": ["/data/intent/deadline"],
             "bind": {"/data/intent/id": "new.lead.intent"},
-            "templates": {"/data/choices/0/command": "agent-bus project configure --project example-project --approve-intent {new.lead.intent}"}
+            "templates": {"/data/choices/0/command": "agent-bus project configure --project example-project --approve-intent {new.lead.intent} --role lead"}
           }
         },
         {
@@ -2706,7 +2706,7 @@
             "path": "/v1/project/configure",
             "auth": {"bearer": "restored.operator.bearer"},
             "idempotency_key": "example-wp03-rejoin-lead-1",
-            "body": {"schema_version": 1, "action": "approve_intent", "project": "example-project", "intent": "j-example0000000000000000018"}
+            "body": {"schema_version": 1, "action": "approve_intent", "project": "example-project", "role": "lead", "intent": "j-example0000000000000000018"}
           },
           "request_schema": "urn:agent-bus:contract:op.project.configure.request:1",
           "subst": {"/http/body/intent": "new.lead.intent"},
@@ -3293,7 +3293,7 @@
                   {
                     "number": 1,
                     "label": "Operator approves this join",
-                    "command": "agent-bus project configure --project example-project --approve-intent j-example",
+                    "command": "agent-bus project configure --project example-project --approve-intent j-example --role lead",
                     "approver": "operator"
                   },
                   {"number": 2, "label": "Wait for approval", "command": null, "approver": "agent"}
@@ -3307,7 +3307,7 @@
             },
             "ignore": ["/data/intent/deadline"],
             "bind": {"/data/intent/id": "new.lead.intent"},
-            "templates": {"/data/choices/0/command": "agent-bus project configure --project example-project --approve-intent {new.lead.intent}"}
+            "templates": {"/data/choices/0/command": "agent-bus project configure --project example-project --approve-intent {new.lead.intent} --role lead"}
           }
         },
         {
@@ -3317,7 +3317,7 @@
             "path": "/v1/project/configure",
             "auth": {"bearer": "restored.operator.bearer"},
             "idempotency_key": "example-wp03-rejoin-lead-1",
-            "body": {"schema_version": 1, "action": "approve_intent", "project": "example-project", "intent": "j-example0000000000000000018"}
+            "body": {"schema_version": 1, "action": "approve_intent", "project": "example-project", "role": "lead", "intent": "j-example0000000000000000018"}
           },
           "request_schema": "urn:agent-bus:contract:op.project.configure.request:1",
           "subst": {"/http/body/intent": "new.lead.intent"},

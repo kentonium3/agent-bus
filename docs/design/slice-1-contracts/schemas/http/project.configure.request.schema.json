@@ -37,13 +37,17 @@
         },
         "intent": {
           "$ref": "urn:agent-bus:contract:common:1#/$defs/intent_id"
+        },
+        "role": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
         }
       },
       "required": [
         "schema_version",
         "action",
         "project",
-        "intent"
+        "intent",
+        "role"
       ],
       "additionalProperties": false
     },

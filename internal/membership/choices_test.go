@@ -97,7 +97,7 @@ func TestChoiceCommandsVerbatim(t *testing.T) {
 		{menu.Choices[1], 2, "Join example-project as reviewer", fmt.Sprintf(menuCommand, "reviewer"), "agent"},
 		{menu.Choices[2], 3, "Join example-project as worker", fmt.Sprintf(menuCommand, "worker"), "agent"},
 		{menu.Choices[3], 4, "Wait to be assigned", "", "agent"},
-		{approval.Choices[0], 1, "Operator approves this join", "agent-bus project configure --project example-project --approve-intent " + approval.Intent.ID, "operator"},
+		{approval.Choices[0], 1, "Operator approves this join", "agent-bus project configure --project example-project --approve-intent " + approval.Intent.ID + " --role lead", "operator"},
 		{approval.Choices[1], 2, "Wait for approval", "", "agent"},
 		{ack.Choices[0], 1, "Acknowledge the presented instructions", ackCommand, "agent"},
 		{stale[0], 1, "Read the presented instructions", "agent-bus session join --conversation example-conversation --project example-project --role worker", "agent"},
@@ -116,7 +116,7 @@ func TestChoiceCommandsVerbatim(t *testing.T) {
 		flags := flag.NewFlagSet(command, flag.ContinueOnError)
 		for _, name := range map[string][]string{
 			"agent-bus session join":           {"conversation", "project", "role", "from-intent"},
-			"agent-bus project configure":      {"project", "approve-intent"},
+			"agent-bus project configure":      {"project", "approve-intent", "role"},
 			"agent-bus governance acknowledge": {"conversation", "intent", "digest"},
 		}[command] {
 			flags.String(name, "", "")

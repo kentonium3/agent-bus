@@ -24,7 +24,7 @@ func TestCommandTable(t *testing.T) {
 		"identity.revoke agent registration-key",
 		"governance.plan export-file",
 		"governance.publish export-file digest expected-revision",
-		"project.configure project create approve-intent approve-workspace",
+		"project.configure project create approve-intent approve-workspace role",
 		"session.join conversation project role from-intent choice launch-id workspace-ref",
 		"governance.acknowledge conversation intent digest scope channel-nonce",
 		"session.refresh conversation presence",
@@ -127,7 +127,10 @@ func TestRequestMembers(t *testing.T) {
 
 	for _, tc := range []struct{ args, want string }{
 		{"project configure --project p --approve-workspace j", `{"action":"approve_workspace","intent":"j","project":"p","schema_version":1}`},
+		{"project configure --project p --approve-intent j --role lead", `{"action":"approve_intent","intent":"j","project":"p","role":"lead","schema_version":1}`},
 		{"project configure --project p --approve-intent j", `{"action":"approve_intent","intent":"j","project":"p","schema_version":1}`},
+		{"project configure --project p --approve-workspace j --role lead", `{"action":"approve_workspace","intent":"j","project":"p","role":"lead","schema_version":1}`},
+		{"project configure --project p --create --role lead", `{"action":"create","project":"p","role":"lead","schema_version":1}`},
 		{"project configure --project p --create", `{"action":"create","project":"p","schema_version":1}`},
 		{"governance acknowledge --conversation c --intent j --digest d", `{"digest":"d","intent":"j","schema_version":1}`},
 		{"governance acknowledge --conversation c --digest d --scope program:p", `{"digest":"d","schema_version":1,"scope":"program:p"}`},

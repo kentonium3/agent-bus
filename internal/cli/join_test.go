@@ -298,17 +298,238 @@ func TestJoinWorkspaceReference(t *testing.T) {
 				}
 			}
 			t.Chdir(tc.cwd)
-			hash := sha256.Sum256([]byte(tc.root))
-			want := base64.RawURLEncoding.EncodeToString(hash[:])
-			client := NewClient(wpFake(t, func(r *http.Request) (int, []byte) {
-				if got := fieldString(wpBody(t, r), "workspace_ref"); got != want {
-					t.Errorf("workspace_ref = %q, want %q", got, want)
+			assertJoinWorkspaceReference(t, tc.root)
+		})
+	}
+}
+
+func joinWorkspaceReference(t *testing.T) string {
+	t.Helper()
+	request, err := joinRequest(wpConversation, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var body map[string]json.RawMessage
+	if err := json.Unmarshal(request.Body, &body); err != nil {
+		t.Fatal(err)
+	}
+	return fieldString(body, "workspace_ref")
+}
+
+func assertJoinWorkspaceReference(t *testing.T, root string) {
+	t.Helper()
+	hash := sha256.Sum256([]byte(root))
+	want := base64.RawURLEncoding.EncodeToString(hash[:])
+	if got := joinWorkspaceReference(t); got != want {
+		t.Fatalf("workspace_ref = %q, want %q", got, want)
+	}
+}
+
+func TestJoinLinkedWorktreeWorkspaceReference(t *testing.T) {
+	for _, tc := range []struct {
+		name, config, worktreeConfig, fallback string
+		relative, crlf                         bool
+	}{
+		{name: "absolute paths and spaces"},
+		{name: "relative paths and CRLF", relative: true, crlf: true},
+		{name: "separate git dir or submodule", fallback: "missing commondir"},
+		{name: "common target deleted", fallback: "deleted"},
+		{name: "main marker replaced by file", fallback: "replaced"},
+		{name: "bare uppercase", config: "[CORE]\n  BARE = TRUE  # example\n", fallback: "config"},
+		{name: "bare valueless", config: "[core]\n  bare  ; example\n", fallback: "config"},
+		{name: "bare yes", config: "[core]\n  bare = yes\n", fallback: "config"},
+		{name: "bare on", config: "[core]\n  bare = \"On\"\n", fallback: "config"},
+		{name: "bare one", config: "[core]\n  bare = 1\n", fallback: "config"},
+		{name: "redirected", config: "[core]\n\tWoRkTrEe = ../other\n", fallback: "config"},
+		{name: "worktree config redirects", worktreeConfig: "[core]\n  worktree = ../other\n", fallback: "config.worktree"},
+		{name: "worktree config sets bare", worktreeConfig: "[core]\n  bare = false\n", fallback: "config.worktree"},
+		{name: "worktree config unrelated", worktreeConfig: "[core]\n  filemode = true\n"},
+		{name: "worktree config includes another file", worktreeConfig: "[includeIf \"gitdir:example/\"]\n  path = more-config\n", fallback: "config.worktree"},
+		{name: "ambiguous bare", config: "[core]\n  bare = maybe\n", fallback: "config"},
+		{name: "unreadable config", fallback: "missing config"},
+		{name: "wrong back reference", fallback: "wrong back reference"},
+		{name: "malformed marker", fallback: "malformed marker"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			parent, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			main := filepath.Join(parent, "main clone")
+			common := filepath.Join(main, ".git")
+			linked := filepath.Join(parent, "linked tree")
+			gitdir := filepath.Join(common, "worktrees", "linked")
+			if tc.fallback == "deleted" || tc.fallback == "replaced" {
+				// Keep the per-worktree metadata readable when the common target breaks.
+				gitdir = filepath.Join(parent, "retained metadata")
+			}
+			write := func(path, data string) {
+				t.Helper()
+				if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+					t.Fatal(err)
 				}
-				return 200, wpOK("session.join", wpJoinResult("awaiting_acknowledgement", nil, nil, nil))
-			}).local, nil)
-			wpSetBase(t, client.local, false)
-			if reply, err := client.Join(t.Context(), wpConversation, nil); err != nil || reply.Code != contract.CodeOK {
-				t.Fatalf("join: %s, %v", reply.Code, err)
+				if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			config := tc.config
+			if config == "" {
+				config = "[core]\n\tbare = false\n[remote \"example\"]\n\tworktree = ../ignored\n"
+			}
+			write(filepath.Join(common, "config"), config)
+			if tc.worktreeConfig != "" {
+				write(filepath.Join(common, "config.worktree"), tc.worktreeConfig)
+			}
+
+			linkWorktree := func(root, metadata string) {
+				t.Helper()
+				marker := filepath.Join(root, ".git")
+				adminPath, commonPath, backPath := metadata, common, marker
+				if tc.relative {
+					adminPath, err = filepath.Rel(root, metadata)
+					if err != nil {
+						t.Fatal(err)
+					}
+					commonPath = filepath.Join("..", "..")
+					backPath, err = filepath.Rel(metadata, marker)
+					if err != nil {
+						t.Fatal(err)
+					}
+				}
+				if tc.fallback == "wrong back reference" {
+					backPath = filepath.Join(main, ".git")
+				}
+				lineEnd := "\n"
+				if tc.crlf {
+					lineEnd = "\r\n"
+				}
+				if tc.fallback == "malformed marker" {
+					write(marker, "invalid: "+adminPath+lineEnd)
+				} else {
+					write(marker, "gitdir: "+adminPath+lineEnd)
+				}
+				write(filepath.Join(metadata, "gitdir"), backPath+lineEnd)
+				if tc.fallback != "missing commondir" {
+					write(filepath.Join(metadata, "commondir"), commonPath+lineEnd)
+				}
+			}
+			linkWorktree(linked, gitdir)
+			if tc.fallback == "deleted" || tc.fallback == "replaced" {
+				if err := os.RemoveAll(common); err != nil {
+					t.Fatal(err)
+				}
+				if tc.fallback == "replaced" {
+					write(common, "")
+				}
+			}
+			if tc.fallback == "missing config" {
+				if err := os.Remove(filepath.Join(common, "config")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.worktreeConfig != "" {
+				var reads int
+				got, err := findWorkspaceRoot(linked, os.Stat, func(path string) ([]byte, error) {
+					reads++
+					return os.ReadFile(path)
+				}, filepath.EvalSymlinks)
+				want := main
+				if tc.fallback != "" {
+					want = linked
+				}
+				if err != nil || got != want || reads != 5 {
+					t.Fatalf("workspace root = %q with %d reads and error %v, want %q with 5 reads", got, reads, err, want)
+				}
+			}
+			if tc.fallback != "" {
+				t.Chdir(linked)
+				assertJoinWorkspaceReference(t, linked)
+				return
+			}
+
+			t.Chdir(main)
+			assertJoinWorkspaceReference(t, main)
+			want := joinWorkspaceReference(t)
+			// A worktree created from the linked worktree still uses the same common dir.
+			second := filepath.Join(linked, "nested worktree")
+			linkWorktree(second, filepath.Join(common, "worktrees", "second"))
+			for _, root := range []string{linked, second} {
+				t.Chdir(root)
+				if got := joinWorkspaceReference(t); got != want {
+					t.Fatalf("workspace_ref for %q = %q, want main reference %q", root, got, want)
+				}
+			}
+		})
+	}
+}
+
+func TestFindWorkspaceRootWindowsPaths(t *testing.T) {
+	temp := t.TempDir()
+	dirInfo, err := os.Stat(temp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(temp, "marker")
+	if err := os.WriteFile(file, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	fileInfo, err := os.Stat(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, prefix := range []string{`C:\example`, `\\server\share\example`} {
+		t.Run(prefix, func(t *testing.T) {
+			linked, main := filepath.Join(prefix, "linked"), filepath.Join(prefix, "main")
+			marker, common := filepath.Join(linked, ".git"), filepath.Join(main, ".git")
+			gitdir := filepath.Join(common, "worktrees", "linked")
+			adminPath, backPath := gitdir, marker
+			adminInput, backInput := gitdir, marker
+			if !filepath.IsAbs(prefix) {
+				// On Unix the fake returns Windows-form roots for relative metadata.
+				adminPath, backPath = "admin", "marker"
+				adminInput, backInput = filepath.Join(linked, adminPath), filepath.Join(gitdir, backPath)
+			}
+			// The fake distinguishes the uncleaned path from a lexically collapsed one.
+			commonPath := filepath.FromSlash("alias/../../..")
+			files := map[string]string{
+				marker:                             "gitdir: " + adminPath + "\r\n",
+				filepath.Join(gitdir, "commondir"): commonPath + "\r\n",
+				filepath.Join(gitdir, "gitdir"):    backPath + "\r\n",
+				filepath.Join(common, "config"):    "[core]\n\tbare = false\n",
+			}
+			realPaths := map[string]string{
+				adminInput: gitdir,
+				gitdir + string(filepath.Separator) + commonPath: common,
+				backInput: marker,
+				common:    common,
+				main:      main,
+			}
+			stat := func(path string) (os.FileInfo, error) {
+				switch path {
+				case marker:
+					return fileInfo, nil
+				case common, main:
+					return dirInfo, nil
+				default:
+					return nil, os.ErrNotExist
+				}
+			}
+			read := func(path string) ([]byte, error) {
+				value, ok := files[path]
+				if !ok {
+					return nil, os.ErrNotExist
+				}
+				return []byte(value), nil
+			}
+			realpath := func(path string) (string, error) {
+				resolved, ok := realPaths[path]
+				if !ok {
+					return "", os.ErrNotExist
+				}
+				return resolved, nil
+			}
+			if got, err := findWorkspaceRoot(linked, stat, read, realpath); err != nil || got != main {
+				t.Fatalf("workspace root = %q, error = %v, want %q", got, err, main)
 			}
 		})
 	}
@@ -318,7 +539,7 @@ func TestFindWorkspaceRootFallsBackToCWD(t *testing.T) {
 	cwd := t.TempDir()
 	// A test's temp directory may itself sit inside a checkout.
 	stat := func(string) (os.FileInfo, error) { return nil, os.ErrNotExist }
-	if root, err := findWorkspaceRoot(cwd, stat); err != nil || root != cwd {
+	if root, err := findWorkspaceRoot(cwd, stat, nil, nil); err != nil || root != cwd {
 		t.Fatalf("workspace root = %q, error = %v, want cwd %q", root, err, cwd)
 	}
 }

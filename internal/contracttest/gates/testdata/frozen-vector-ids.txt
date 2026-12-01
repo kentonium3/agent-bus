@@ -130,6 +130,17 @@ identity-renew-session-lost-reply
 join-ack-unknown
 join-approval-gate
 join-approval-kept-on-slot-failure
+join-approval-legacy-ack
+join-approval-legacy-read
+join-approval-no-longer-required
+join-approval-reoffer-project
+join-approval-reoffer-project-http
+join-approval-reoffer-role
+join-approval-reoffer-role-http
+join-approval-required-ack
+join-approval-required-ack-http
+join-approval-required-read
+join-approval-required-read-http
 join-bad-params
 join-conversation-per-agent
 join-hash-taken
@@ -205,6 +216,9 @@ msg-wait-empty
 obs-forbidden
 obs-older
 obs-replay
+prj-approve-replaces-scope
+prj-approve-stale-role
+prj-approve-stale-role-http
 prj-approve-unknown
 prj-approve-wrong-state
 prj-create-unchanged
@@ -250,6 +264,7 @@ session-offer-removed-lead-replay
 session-offer-stale-lead
 st-a1
 st-a2
+st-approval-scope-reopen
 st-b
 st-c1
 st-corrupt

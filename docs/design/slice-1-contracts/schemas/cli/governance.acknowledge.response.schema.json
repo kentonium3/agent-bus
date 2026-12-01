@@ -99,6 +99,30 @@
                 "additionalProperties": false
               },
               {
+                "type": "object",
+                "properties": {
+                  "scope": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/acknowledgement_scope"
+                  },
+                  "digest": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+                  },
+                  "state": {
+                    "const": "current"
+                  },
+                  "acknowledged_at": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+                  }
+                },
+                "required": [
+                  "scope",
+                  "digest",
+                  "state",
+                  "acknowledged_at"
+                ],
+                "additionalProperties": false
+              },
+              {
                 "$ref": "urn:agent-bus:contract:common:1#/$defs/discard_result"
               }
             ]

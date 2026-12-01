@@ -247,6 +247,120 @@ type frozenVectorStep struct {
 	index int
 }
 
+const frozenApprovalRequestRole = "/http/body/role"
+const frozenApprovalChoiceTemplate = "/expect/templates/~1data~1choices~10~1command"
+const frozenApprovalChoiceSample = "/expect/body/data/choices/0/command"
+
+type frozenApprovalChoice struct {
+	index           int
+	project, intent string
+	sample          bool
+}
+
+// D36 records the exact steps and values for the scoped approval wire and store changes.
+var frozenApprovalChanges = map[string]struct {
+	requests []int
+	role     string
+	choices  []frozenApprovalChoice
+	records  []int
+}{
+	"frozen vector join-stale-choice": {
+		choices: []frozenApprovalChoice{
+			{1, "example-project", "{worker.intent2}", false},
+			{2, "example-project", "{worker.intent2}", false},
+		},
+	},
+	"frozen vector join-approval-gate": {
+		requests: []int{2, 3}, role: "lead",
+		choices: []frozenApprovalChoice{
+			{0, "example-project", "{lead.intent}", true},
+			{1, "example-project", "{lead.intent}", true},
+		},
+	},
+	"frozen vector join-approval-kept-on-slot-failure": {
+		requests: []int{1, 3}, role: "lead",
+		choices: []frozenApprovalChoice{
+			{0, "example-project", "{worker.intent}", true},
+			{2, "example-project", "{lead.intent}", true},
+		},
+		records: []int{8, 9},
+	},
+	"frozen vector prj-approve-unknown":     {requests: []int{0}, role: "worker"},
+	"frozen vector prj-approve-wrong-state": {requests: []int{1}, role: "worker"},
+	"frozen vector msg-delivery-other-project": {
+		requests: []int{6}, role: "lead",
+		choices: []frozenApprovalChoice{{5, "example-other", "{lead2.intent}", false}},
+	},
+	"frozen vector msg-recipient-project-scope": {
+		requests: []int{6}, role: "lead",
+		choices: []frozenApprovalChoice{{5, "example-other", "{lead2.intent}", false}},
+	},
+	"frozen vector msg-send-membership-switch": {
+		requests: []int{6}, role: "lead",
+		choices: []frozenApprovalChoice{{5, "example-other", "{lead2.intent}", false}},
+	},
+	"frozen vector work-successor-lead": {
+		requests: []int{8}, role: "lead",
+		choices: []frozenApprovalChoice{{7, "example-project", "{lead2.intent}", false}},
+	},
+	"frozen fixture vectors/fixtures/team.json": {
+		requests: []int{1}, role: "lead",
+		choices: []frozenApprovalChoice{{0, "example-project", "{lead.intent}", true}},
+	},
+	"frozen vector rs-open-work-stalled": {
+		requests: []int{25}, role: "lead",
+		choices: []frozenApprovalChoice{{24, "example-project", "{new.lead.intent}", true}},
+	},
+	"frozen vector rs-old-attempt": {
+		requests: []int{20}, role: "lead",
+		choices: []frozenApprovalChoice{{19, "example-project", "{new.lead.intent}", true}},
+	},
+}
+
+func applyFrozenApprovalChanges(label string, old map[string]any) {
+	change := frozenApprovalChanges[label]
+	for _, index := range change.requests {
+		addFrozenField(old, index, frozenApprovalRequestRole, change.role)
+	}
+	const command = "agent-bus project configure --project %s --approve-intent %s"
+	const roleFlag = " --role lead"
+	for _, choice := range change.choices {
+		template := fmt.Sprintf(command, choice.project, choice.intent)
+		replaceFrozenField(old, choice.index, frozenApprovalChoiceTemplate, template, template+roleFlag)
+		if choice.sample {
+			sample := fmt.Sprintf(command, choice.project, "j-example")
+			replaceFrozenField(old, choice.index, frozenApprovalChoiceSample, sample, sample+roleFlag)
+		}
+	}
+	for _, index := range change.records {
+		addFrozenField(old, index, "/store/records/0/body/project", "example-project")
+		addFrozenField(old, index, "/store/records/0/body/role", "lead")
+	}
+}
+
+func TestFrozenApprovalScopeRejectsOtherChanges(t *testing.T) {
+	root, err := load.FindModuleRoot(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var failures []string
+	before, _ := frozenDocuments(filepath.Join(root, "internal", "contracttest", "gates", "testdata", "pre-slice-2"), true, &failures)
+	after, _ := frozenDocuments(filepath.Join(root, sliceOne), false, &failures)
+	if len(failures) != 0 {
+		t.Fatal(failures)
+	}
+	const id = "join-approval-kept-on-slot-failure"
+	const label = "frozen vector " + id
+	replaceFrozenField(after[id], 8, "/store/records/0/body/state", "approved", "consumed")
+	compareFrozenDocument(label, before[id], after[id], false, true, true, &failures)
+	want := []string{label + " step 8 /store/records/0/body/state: value changed"}
+	if !slices.Equal(failures, want) {
+		t.Fatalf("failures = %q, want %q", failures, want)
+	}
+
+	checkFrozenSliceFiveSibling(t, frozenVectorStep{"rs-old-attempt", 20}, frozenApprovalRequestRole, "lead", "worker")
+}
+
 // D27 carries D7's wording into these three warning messages.
 var sliceFiveWakeSteps = []frozenVectorStep{
 	{"rs-open-work-stalled", 21},
@@ -667,6 +781,13 @@ func replaceFrozenField(vector map[string]any, index int, path string, old, new 
 	}
 }
 
+func addFrozenField(vector map[string]any, index int, path string, value any) {
+	fields, key := frozenStepField(vector, index, path)
+	if _, exists := fields[key]; fields != nil && !exists {
+		fields[key] = value
+	}
+}
+
 func frozenStepField(vector map[string]any, index int, path string) (map[string]any, string) {
 	steps := frozenArray(vector["steps"])
 	if index >= len(steps) {
@@ -677,7 +798,7 @@ func frozenStepField(vector map[string]any, index int, path string) (map[string]
 	for key != "" {
 		switch value := node.(type) {
 		case map[string]any:
-			node = value[parent]
+			node = value[unescapeFrozenPointerSegment(parent)]
 		case []any:
 			i, err := strconv.Atoi(parent)
 			if err != nil || i < 0 || i >= len(value) {
@@ -689,7 +810,11 @@ func frozenStepField(vector map[string]any, index int, path string) (map[string]
 		}
 		parent, key, _ = strings.Cut(key, "/")
 	}
-	return frozenObject(node), parent
+	return frozenObject(node), unescapeFrozenPointerSegment(parent)
+}
+
+func unescapeFrozenPointerSegment(segment string) string {
+	return strings.ReplaceAll(strings.ReplaceAll(segment, "~1", "/"), "~0", "~")
 }
 
 func TestFrozenSliceFiveWakeRejectsOtherChanges(t *testing.T) {
@@ -848,6 +973,7 @@ func compareFrozenDocument(label string, old, current map[string]any, readiness,
 		applyFrozenCurrentFormat(id, old)
 		applyFrozenFormatThree(id, old)
 	}
+	applyFrozenApprovalChanges(label, old)
 	oldSteps := frozenArray(old["steps"])
 	currentSteps := frozenArray(current["steps"])
 	if len(oldSteps) != len(currentSteps) {

@@ -311,10 +311,13 @@ domain changes. A refusal transaction can commit
 the request-time lease expiry and retirement transitions due under
 [Expiry, rules and timing](#expiry-rules-and-timing), with their deadline
 updates and any resulting claim stalls. Those transitions include the stall
-alerts that their claim stalls raise under [Stall alerts](#stall-alerts). It can
-also return a join intent to
-`available` when `governance.acknowledge` refuses with `choice_required`
-because the slot filled. It writes no other domain changes.
+alerts that their claim stalls raise under [Stall alerts](#stall-alerts).
+A `choice_required` refusal from `session.join` can return an offer to
+`available` if the slot filled. From `governance.acknowledge` it can also
+return an intent to `available` on slot loss, move it to `choosing_workspace`
+or `awaiting_approval` with its presented digest cleared, or save a
+replacement digest in `awaiting_acknowledgement`. These intent transitions
+create no session and consume no approval. It writes no other domain changes.
 
 ## Expiry, rules and timing
 
@@ -515,17 +518,36 @@ transaction. The subject is `Instructions changed`. The body is
 Run "agent-bus governance inspect" to read them, then acknowledge with
 "agent-bus governance acknowledge".` Existing leases and deliveries are kept.
 
-**`project.configure`** (operator). `action: create`: creates the project
-(`enabled: true`); an existing project is `unchanged`. `action:
-approve_intent`: the intent must exist in that project (`not_found`); if it is
-`awaiting_approval` it gets an approval bound to it and moves to
-`awaiting_acknowledgement`; if it already has an approval and is
-`awaiting_acknowledgement` the result is `unchanged` with the same approval;
-any other state is `state_conflict`. An approval stays `approved` until the mint
-that consumes it (OI-31). Workspace approval is bound to the named intent
-and records a separate `workspace_mapping` approval for the reference
-shown on that intent. A mapping matches only the authenticated base, project
-and client-supplied workspace reference.
+**`project.configure`** (operator). `action: create` creates the project with
+`enabled: true`. An existing project is `unchanged`.
+
+`action: approve_intent` requires `project`, `intent`, and the expected
+`role`. The intent must exist in the named project (`not_found`). If its
+current role differs from the request, the operation refuses with
+`state_conflict` before changing the intent or its approval. A missing
+`role` is `request_invalid`.
+
+An intent in `awaiting_approval` can receive a scoped approval. An intent
+in `awaiting_acknowledgement` returns `unchanged` with the existing approval
+only when the referenced approval ID matches an approved `intent` record
+bound to that intent and scoped to the requested project and role. A mapped
+fresh intent in `awaiting_acknowledgement` can receive a replacement if it
+already has an approval reference or a bound intent approval row. Other
+states and an ordinary acknowledgement wait without a prior approval
+return `state_conflict`.
+
+In one transaction, a new approval records the requested project and role,
+removes all prior intent approvals bound to that intent, and updates the
+intent's approval reference and current policy presentation in
+`awaiting_acknowledgement`. Workspace mappings remain intact. A
+role-bearing operator approve can replace a legacy or mismatched approval
+directly, even before the agent's first contact. A duplicate delivery with
+the same retry key replays the saved result.
+
+Workspace approval is bound to the named intent and records a separate
+`workspace_mapping` approval for the reference shown on that intent. A
+mapping matches only the authenticated base, project and client-supplied
+workspace reference.
 Machine labels are self-declared. Moving out of workspace choice proceeds
 to acknowledgement or to the separate per-intent approval, as the role
 requires.
@@ -598,7 +620,7 @@ left to the caller (WP17 D6-L-01).
 | Situation | Choices |
 |---|---|
 | Menu | One per open slot, projects by id then roles by name: label `Join <project> as <role>`, command `agent-bus session join --conversation <C> --project <project> --role <role> --from-intent <intent id>`, approver `agent`; then label `Wait to be assigned`, command null, approver `agent`. |
-| Awaiting approval | 1: label `Operator approves this join`, command `agent-bus project configure --project <project> --approve-intent <intent id>`, approver `operator`; 2: label `Wait for approval`, command null, approver `agent`. |
+| Awaiting approval | 1: label `Operator approves this join`, command `agent-bus project configure --project <project> --approve-intent <intent id> --role <role>`, approver `operator`; 2: label `Wait for approval`, command null, approver `agent`. |
 | Awaiting acknowledgement | 1: label `Acknowledge the presented instructions`, command `agent-bus governance acknowledge --conversation <C> --intent <intent id> --digest <role digest>`, approver `agent`. |
 | Stale answer, newest awaiting acknowledgement | 1: label `Read the presented instructions`, command `agent-bus session join --conversation <C> --project <project> --role <role>`, approver `agent`; 2: label `Acknowledge the presented instructions`, command `agent-bus governance acknowledge --conversation <C> --intent <intent id> --digest <role digest>`, approver `agent`. |
 
@@ -619,7 +641,7 @@ left to the caller (WP17 D6-L-01).
    When the newest intent is `awaiting_acknowledgement`, `data.choices` lists
    first the read choice: label `Read the presented instructions`, command
    `agent-bus session join --conversation <C> --project <project> --role <role>`
-   (a join for that scope returns the intent with its `policy`, step 5),
+   (a join for that scope reevaluates the intent, step 5),
    approver `agent`; then the acknowledge choice, numbered 2. An agent is
    never asked to acknowledge a policy it was not shown.
 3. The conversation already has a live session (any scope): `state_conflict`,
@@ -645,40 +667,78 @@ left to the caller (WP17 D6-L-01).
      undelivered open alert to it ([Stall alerts](#stall-alerts)). The result
      includes an intent in state `joined`, `choices` `[]`, `policy` null,
      and the `session`.
-5. The conversation has a non-terminal intent for the same scope: that intent
-   is returned in its current state with its choices and policy if the hash
-   matches. If the request's `bearer_sha256` differs from the intent's
-   prospective hash, the result is `state_conflict` with `data`
+5. The conversation has a non-terminal intent for the same scope. If the
+   request's `bearer_sha256` differs from the intent's prospective hash,
+   the result is `state_conflict` with `data`
    `{"intent": <that intent's view>}`, and nothing changes. The CLI reuses its
-   pending bearer, so a conforming CLI does not hit this.
+   pending bearer, so a conforming CLI does not hit this. With a matching hash,
+   a fresh read of a mapped intent awaiting acknowledgement for a fresh mint
+   checks the current approval requirement, even if the digest is unchanged.
+   If the current role requires approval and the intent lacks a matching
+   scoped approval, the read saves `awaiting_approval` and clears
+   `presented_digest`. It returns `ok` with the operator and wait choices
+   and `policy: null`. If a mapped
+   fresh intent is awaiting approval and the role no longer requires it,
+   the read saves `awaiting_acknowledgement` and presents the current policy
+   and digest. If the role was removed from the published policy, a read of
+   an intent awaiting approval or acknowledgement returns `state_conflict`.
+   To recover, start a new `session join` for the same conversation with a
+   published role that has an open slot. In other cases the read returns the
+   intent with its applicable choices and refreshes the policy presentation if
+   it is awaiting acknowledgement and its digest has changed. The pending read, a premature
+   acknowledgement and a stale menu answer all generate approval choices with
+   the expected role when returning an intent awaiting approval.
 6. Otherwise a new intent is created, and any other non-terminal intent of the
    conversation becomes `superseded`:
    - no `project` and `role`: state `available`, scope null, the menu;
    - `project` or `role` unknown, or the role has no open slot: `available`,
      scope null, the menu, and warning `scope_not_found`;
-   - the role `needs_approval`: `awaiting_approval` with its choices, policy
-     null;
-   - otherwise `awaiting_acknowledgement` with its choice and `policy`:
-     `{"digest": <role digest>, "policy": <role policy>}`.
+   - a scoped join first resolves the workspace. After mapping, the intent
+     moves to `awaiting_approval` with its choices and `policy: null` if the role
+     requires approval and there is no matching scoped approval. Otherwise
+     it moves to `awaiting_acknowledgement` with its choice and
+     `policy: {"digest": <role digest>, "policy": <role policy>}`. The same
+     approval check follows explicit workspace selection, operator workspace
+     approval and workspace resolution on offer acceptance.
 
 `session` is null until continuity rejoin succeeds in case 4. The intent's
 `deadline` is now plus the join intent expiry (the project's, or the default
 when the scope is null).
 
 **`governance.acknowledge` with an intent** (base bearer of the intent's agent;
-another agent's or an unknown intent is `not_found`). The mint guards, in order:
+another agent's or an unknown intent is `not_found`). For a continuity intent,
+the answer contains only project standing (`current` with the acknowledged
+digest), and the agent then rejoins to rotate the session bearer.
+
+The mint guards, in order:
 
 1. Intent state: `awaiting_approval` is `choice_required` with `data`
    `{"choices": <awaiting-approval choices>, "intent": <intent>}`; any state
    other than `awaiting_acknowledgement` is `state_conflict`.
 2. `digest` equals the digest presented; otherwise `state_conflict`.
-3. A role that needs approval has an approval bound to this intent in state
-   `approved`. It is consumed only by a successful mint, in the mint transaction.
-4. In the mint transaction, recheck the intent's prospective hash against
+3. For a fresh mint, an unmapped intent moves to `choosing_workspace`,
+   clears its presented digest and returns `choice_required` with the
+   workspace choices. For a mapped intent whose current role needs approval,
+   the intent's approval reference must identify an `intent` record in
+   state `approved` with the same bound intent, project and role. Legacy
+   approvals carry neither project nor role and cannot satisfy this check.
+   A valid acknowledgement on a missing, legacy or mismatched grant saves
+   `awaiting_approval`, clears `presented_digest`, and returns
+   `choice_required` with the operator and wait choices, even if the digest
+   is unchanged. A scoped join read makes the same recovery transition.
+4. At acknowledgement for mint or continuity rejoin, the server rechecks
+   the effective digest. If it changed since presentation and no fresh-mint
+   approval or workspace choice is required, the intent stays in
+   `awaiting_acknowledgement` with the replacement digest and keeps its
+   approvals. The `choice_required` refusal directs the caller to read the
+   replacement policy before acknowledging it. Continuity checks the
+   recorded and current digests along its existing session path and needs
+   no new intent approval.
+5. In the mint transaction, recheck the intent's prospective hash against
    the credential index, including revoked credentials. If it is taken,
    return `state_conflict` with `data` null before consuming approval or
    changing the intent or the existing mapping.
-5. The role still has an open slot. Otherwise no session is minted, the
+6. The role still has an open slot. Otherwise no session is minted, the
    intent returns to `available` with scope null, the result is
    `choice_required` with `data` `{"choices": <menu>, "intent": <intent>}`,
    and the approval stays `approved`.
@@ -686,19 +746,17 @@ another agent's or an unknown intent is `not_found`). The mint guards, in order:
 On success the session is minted: `state` and `presence` `idle`, incarnation
 1, `lease_deadline` now plus the lease, `retire_deadline` null, `seat` null,
 `last_notified_at` null. The acknowledgement is `current` for the digest.
-The intent becomes `joined`. Warning `wake_not_observed` is added:
+The intent becomes `joined`. The mint transaction consumes only the
+verified approval by ID (OI-31). When the current role needs no approval,
+the policy allows the mint and any retained approval stays unconsumed.
+Warning `wake_not_observed` is added:
 
 > No wake readiness has been observed for this session yet. Check project.roster for wake readiness before assigning wake-dependent work.
 
 `offered` and `choosing_workspace` are states of the join intent only. A
 rejoin without a project reuses the pending unscoped intent. A verified
 replacement join supersedes older pending intents for the same conversation
-according to the menu rules above. At acknowledgement for mint or continuity
-rejoin, the server rechecks the effective digest. If it has changed since
-the policy was presented, the intent keeps its approvals and stays in
-`awaiting_acknowledgement` with the replacement digest. The `choice_required`
-refusal directs the caller to read the replacement policy before
-acknowledging it.
+according to the menu rules above.
 
 **Workspace choices.** A scoped join may include an opaque `workspace_ref`.
 A matching approved mapping lets the join proceed. When the authenticated
@@ -712,10 +770,22 @@ label is never the binding.
 When no reference is supplied, a scoped join continuing a pending unscoped
 intent from the same authenticated base reuses that intent's recorded reference.
 The CLI sends a `workspace_ref` on every join, including new pinned attach
-polls. The default is the unpadded base64url encoding of the SHA-256 of the
-clone root's real path. Resolve symlinks and use the nearest ancestor
-(including the current directory) containing `.git`, or the real current
-directory if none exists. A moved clone is a new workspace. Continuity
+polls. By default, it sends the unpadded base64url encoding of the SHA-256 of
+the workspace root's real path. Use `--workspace-ref` to supply a reference
+explicitly. The nearest ancestor containing `.git`
+(including the current directory) is the workspace root by default. A linked
+Git worktree uses its main worktree root, found through the linked worktree's
+`commondir`. If the metadata is unreadable or ambiguous, the CLI uses the
+linked worktree's own root. With no `.git` at any level, the CLI uses the real
+current directory, so subdirectories have different references. An ancestor
+`.git`, such as a home-directory repository, gives all directories below it
+the same reference.
+
+A fresh scoped join from a linked worktree whose only mapping uses its older
+linked-worktree reference enters `choosing_workspace` for one-time approval.
+A gone-session continuity join with the new, unmapped reference answers
+`state_conflict` until that reference is approved. An existing main-root
+mapping already suffices. A moved clone is a new workspace. Continuity
 rejoin resolves a supplied reference again, including at acknowledgement.
 
 If an approved mapping already exists for the base and project, an
@@ -738,9 +808,11 @@ the join and reuses the intent's recorded workspace reference when the
 request omits it. The recipient can accept an already-issued offer after its
 issuer loses the lead role, provided the target role still exists and has an
 open slot. Acceptance does not reauthorize the issuer. Declining returns the
-same intent to `available` and keeps the reference for resolution against the
-next offered project. A lead of another project or any non-lead session is
-`forbidden`.
+same intent to `available` and keeps the workspace reference for resolution
+against the next offered project. Offering or declining a different scope
+keeps the earlier approval. A same-scope re-offer can use that approval
+when the full approval match still holds. A lead of another project or any
+non-lead session is `forbidden`.
 
 **`session.cancel`** (keyed, base bearer). The agent may cancel any own
 pending intent, including an offered one. The result is the intent in
@@ -809,13 +881,22 @@ conversation C answers `unauthenticated`, the CLI and a restarted
 `replaces_session` matches that session. They first replay that entry's
 attempt as `session join --attempt` does: try the retained request and retry
 key with the stored session bearer, then retry once with the base bearer if
-the first replay answers `unauthenticated`. The base-bearer replay returns the
-saved `joined` result for the same session. On a verified result, promote
-the pending bearer, settle the rotation attempt, and proceed with the
+the first replay answers `unauthenticated`. The base-bearer replay can return
+the saved `joined` result for the same session. On a verified `joined` result,
+promote the pending bearer, settle the rotation attempt, and proceed with the
 triggering command using the promoted bearer. If there is no matching
 pending entry or its replay is refused, a non-join command returns the
 original `unauthenticated` and keeps the stored entry. An explicit join
 can remove the stale entry and rejoin with the base bearer. Attach exits 2.
+
+Attach also accepts a verified `awaiting_acknowledgement` continuity reply
+with replacement policy and a null session, on expiry or on startup replay.
+It presents the replacement role instructions through its MCP channel,
+prints `agent-bus governance acknowledge --conversation C --intent J --digest D`
+with the receipt's values, and exits 2 with `acknowledgement_required`.
+Attach settles the join journal and keeps the stored session and pending
+bearer without promoting a session. After acknowledgement, restart attach to
+complete the rotation.
 
 ## Observations
 
@@ -1168,7 +1249,7 @@ any JSON, with or without `--json` (OI-47 retired, F12).
 | `agent-bus identity revoke` | `identity.revoke` | one of `--agent A`, `--registration-key K` |
 | `agent-bus governance plan` | `governance.plan` | `--export-file F` |
 | `agent-bus governance publish` | `governance.publish` | `--export-file F --digest D --expected-revision N` |
-| `agent-bus project configure` | `project.configure` | `--project P` and one of `--create`, `--approve-intent J`, `--approve-workspace J` |
+| `agent-bus project configure` | `project.configure` | `--project P` and one of `--create`, `--approve-intent J --role R`, `--approve-workspace J` |
 | `agent-bus session join` | `session.join` | `--conversation C [--project P --role R] [--from-intent J] [--choice accept_offer\|decline_offer] [--launch-id L] [--workspace-ref REF]` |
 | `agent-bus governance acknowledge` | `governance.acknowledge` | Join with `--conversation C --intent J --digest D [--channel-nonce N]`. Acknowledge as a session with `--conversation C --digest D [--scope SCOPE]`. |
 | `agent-bus session refresh` | `session.refresh` | `--conversation C [--presence idle\|working]` |
@@ -1437,7 +1518,14 @@ Diagnostics go to stderr.
      `joined` result. On `unauthenticated`, attach first applies the recovery
      rule in [Sessions](#sessions) and CLI attempts (R-05). A remaining
      `not_member` or `unauthenticated` ends attach with exit 2 and a
-     diagnostic on stderr.
+     diagnostic on stderr. If a retained rotation replayed at startup (before
+     the refresh), or the continuity rejoin after `session_expired`, answers
+     `awaiting_acknowledgement` with no session because the policy changed
+     while the session was gone, attach settles that waiting reply, sends the
+     role's replacement instructions in one channel notification (no channel
+     nonce), prints the `governance acknowledge` command with conversation,
+     intent and digest on stderr, and exits 2. After the agent acknowledges, a
+     restarted attach completes the continuity rejoin.
    - **Resume a join:** With a pending join and no session entry for `C`,
      attach uses the base bearer and a fresh retry key to join for the
      pending entry's scope and prospective secret hash, without

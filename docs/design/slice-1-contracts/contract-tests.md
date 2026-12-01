@@ -76,6 +76,9 @@ File `vectors/project.json`, surface `http`, setup `project`.
 | `prj-approve-wrong-state` | Approving an intent that is not awaiting approval | `ok`, `state_conflict` | SM-join |
 | `prj-forbidden` | Only the operator configures projects | `forbidden` | TD-governance |
 | `prj-key-reuse` | Same key, different project | `ok`, `retry_key_reused` | CS-RK |
+| `prj-approve-replaces-scope` | Approving the new scope replaces the only intent grant and mint consumes the replacement | `ok`, `choice_required` | D36, approval-scope-01M8Q5TG FR-001, approval-scope-01M8Q5TG FR-002, approval-scope-01M8Q5TG FR-003, approval-scope-01M8Q5TG FR-010 |
+| `prj-approve-stale-role` | An approve command naming the former role leaves the old grant and the new waiting scope intact | `ok`, `choice_required`, `state_conflict` | D36, approval-scope-01M8Q5TG FR-002, approval-scope-01M8Q5TG FR-003, approval-scope-01M8Q5TG FR-010 |
+| `prj-approve-stale-role-http` | A stale HTTP approval leaves the new role waiting and preserves the original approval | `ok`, `choice_required`, `state_conflict`, `unchanged` | D36, approval-scope-01M8Q5TG FR-002, approval-scope-01M8Q5TG FR-003, approval-scope-01M8Q5TG FR-010 |
 
 ## Controller-driven join flow, acknowledgement and mint guards
 
@@ -103,6 +106,17 @@ File `vectors/join.json`, surface `http`, setup `project`.
 | `join-conversation-per-agent` | Different agents can mint sessions for the same conversation reference | `ok`, `state_conflict` | SM-session, OI-32 |
 | `join-hash-taken` | A join with a hash already mapped to another credential is refused | `state_conflict`, `ok` | SM-join, OI-48 |
 | `join-rejoin-restored-digest` | Restoring the worker's acknowledged project digest while it is gone lets it resume the same session immediately | `ok` | SM-session, FR-004, R2-9 |
+| `join-approval-reoffer-role` | Re-offering only a different role keeps the losing intent and waits for scoped approval | `ok`, `choice_required` | D36, approval-scope-01M8Q5TG FR-002, approval-scope-01M8Q5TG FR-007 |
+| `join-approval-reoffer-role-http` | HTTP re-offer of an open approval-required role keeps the losing intent waiting | `ok`, `choice_required` | D36, approval-scope-01M8Q5TG FR-002, approval-scope-01M8Q5TG FR-007 |
+| `join-approval-reoffer-project` | Re-offering only a different project keeps the losing intent and waits for scoped approval | `ok`, `choice_required` | D36, approval-scope-01M8Q5TG FR-002, approval-scope-01M8Q5TG FR-007 |
+| `join-approval-reoffer-project-http` | HTTP re-offer of the same role in another project requires approval for the losing intent | `ok`, `choice_required` | D36, approval-scope-01M8Q5TG FR-002, approval-scope-01M8Q5TG FR-007 |
+| `join-approval-legacy-ack` | Acknowledging a legacy approval returns the intent to approval wait before a scoped replacement | `choice_required`, `ok` | D36, approval-scope-01M8Q5TG FR-005, approval-scope-01M8Q5TG FR-011 |
+| `join-approval-legacy-read` | Reading with an unchanged digest returns a legacy-approved intent to approval wait | `ok` | D36, approval-scope-01M8Q5TG FR-005, approval-scope-01M8Q5TG FR-011 |
+| `join-approval-required-ack` | Acknowledging the old digest after approval becomes required commits approval wait | `ok`, `choice_required` | D36, approval-scope-01M8Q5TG FR-007 |
+| `join-approval-required-ack-http` | HTTP acknowledgement of the old digest returns and persists approval wait | `ok`, `choice_required` | D36, approval-scope-01M8Q5TG FR-007 |
+| `join-approval-required-read` | A fresh join read after approval becomes required commits approval wait | `ok` | D36, approval-scope-01M8Q5TG FR-007 |
+| `join-approval-required-read-http` | A fresh HTTP join read returns operator and wait choices after approval becomes required | `ok`, `choice_required` | D36, approval-scope-01M8Q5TG FR-007 |
+| `join-approval-no-longer-required` | A fresh join read after approval becomes optional presents the current policy and saves its digest | `ok` | D36, approval-scope-01M8Q5TG FR-008 |
 
 ## Join from the command line
 
@@ -551,6 +565,7 @@ File `vectors/store.json`, surface `store`, default setup `team`.
 |---|---|---|---|
 | `st-program-record` | A governance/programs record survives strict reopen | none | D8, R1-1 |
 | `st-lockout-record` | A identity/lockouts record survives strict reopen | none | D8, R1-1 |
+| `st-approval-scope-reopen` | Strict reopen accepts mixed approval forms and refuses each half-scoped intent form | `record_corrupt` | D36, approval-scope-01M8Q5TG FR-001, approval-scope-01M8Q5TG FR-005, approval-scope-01M8Q5TG FR-006 |
 
 ### Offline migration of the slice-1 store
 

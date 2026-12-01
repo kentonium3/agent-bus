@@ -18,7 +18,7 @@ const (
 
 	readPolicyCommand  = "agent-bus session join --conversation %s --project %s --role %s"
 	menuJoinCommand    = readPolicyCommand + " --from-intent %s"
-	approveCommand     = "agent-bus project configure --project %s --approve-intent %s"
+	approveCommand     = "agent-bus project configure --project %s --approve-intent %s --role %s"
 	acknowledgeCommand = "agent-bus governance acknowledge --conversation %s --intent %s --digest %s"
 	leaveCommand       = "agent-bus session leave --conversation %s"
 )
@@ -55,7 +55,7 @@ func (s *Service) menuChoices(tx *storage.Tx, r intentRecord) ([]intentChoice, e
 }
 
 func approvalChoices(r intentRecord) []intentChoice {
-	command := fmt.Sprintf(approveCommand, r.Scope.Project, r.ID)
+	command := fmt.Sprintf(approveCommand, r.Scope.Project, r.ID, r.Scope.Role)
 	return []intentChoice{
 		{Number: 1, Label: approveLabel, Command: &command, Approver: "operator"},
 		{Number: 2, Label: waitApprovalLabel, Approver: "agent"},
@@ -73,6 +73,9 @@ func readPolicyChoice(r intentRecord) intentChoice {
 }
 
 func staleChoices(r intentRecord) []intentChoice {
+	if r.State == intentApproval {
+		return approvalChoices(r)
+	}
 	if r.State != intentAck {
 		return r.Choices
 	}
