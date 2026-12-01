@@ -116,7 +116,6 @@ func (s *supervisor) run(ctx context.Context) contract.Code {
 func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionView, cli.Reply, *expiry, string) {
 	var policy *expiry
 	var pollIntent, lastMenu, lastMenuIntent string
-	var nonce, presentedIntent, presentedDigest string
 	if state.Project == "" {
 		pollIntent = state.Intent
 	}
@@ -169,10 +168,11 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 			pollIntent = ""
 			continue
 		}
+		var nonce string
 		pollIntent = ""
 		switch joined.Intent.State {
 		case "joined":
-			return sessionView{}, reply, policy, ""
+			return sessionView{}, reply, policy, nonce
 		case "cancelled":
 			return sessionView{}, cli.Reply{}, nil, ""
 		case "available", "offered", "choosing_workspace":
@@ -198,23 +198,18 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 			if joined.Policy == nil {
 				return sessionView{}, cli.Reply{Code: contract.CodeResponseInvalid}, nil, ""
 			}
-			if joined.Intent.ID != presentedIntent || joined.Policy.Digest != presentedDigest {
-				nonce = s.instructions(ctx, joined)
-				presentedIntent, presentedDigest = joined.Intent.ID, joined.Policy.Digest
-			}
+			nonce = s.instructions(ctx, joined)
 		case "awaiting_approval":
 			// Poll the pending intent until the operator's decision is visible.
 		default:
 			return sessionView{}, cli.Reply{Code: contract.CodeStateConflict}, nil, ""
 		}
 		delay := s.second / 4
-		var rereadAt time.Time
 		if pollIntent != "" {
 			delay = s.second
-		} else {
-			// The policy and approval can change without touching local state.
-			rereadAt = time.Now().Add(s.cachedHeartbeat())
-			delay = min(delay, time.Until(rereadAt))
+		} else if joined.Intent.State == "awaiting_approval" {
+			// Approval is server-side. Bound those requests by the heartbeat.
+			delay = s.cachedHeartbeat()
 		}
 		for wait(ctx, delay) {
 			var err error
@@ -223,9 +218,6 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 				return sessionView{}, cli.Reply{Code: codeOf(cli.Reply{}, err)}, nil, ""
 			}
 			if state.Session != "" {
-				if joined.Intent.ID != presentedIntent {
-					nonce = ""
-				}
 				return sessionView{ID: state.Session}, cli.Reply{}, policy, nonce
 			}
 			if pollIntent != "" {
@@ -234,10 +226,9 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 				}
 				break
 			}
-			if !time.Now().Before(rereadAt) || state.Intent != joined.Intent.ID || !matchesScope(state, joined.Intent.Scope) {
+			if joined.Intent.State == "awaiting_approval" || state.Intent != joined.Intent.ID || !matchesScope(state, joined.Intent.Scope) {
 				break
 			}
-			delay = min(delay, time.Until(rereadAt))
 		}
 	}
 	return sessionView{}, cli.Reply{}, nil, ""
