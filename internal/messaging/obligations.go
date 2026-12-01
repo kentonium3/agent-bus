@@ -53,18 +53,26 @@ func (s *Service) readWork(c *op.Call) (contract.Result, error) {
 	if err != nil {
 		return contract.Result{}, err
 	}
+	assigned := c.Query["view"] == "assigned"
+	var currentLead bool
+	if !assigned {
+		currentLead, err = s.deps.Members.CurrentLead(c.Tx, caller.ID, caller.Project, c.Now)
+		if err != nil {
+			return contract.Result{}, err
+		}
+	}
 	type entry struct {
 		sequence uint64
 		view     data
 	}
 	var entries []entry
 	err = s.scanObligations(c.Tx, nil, func(o obligationRecord) error {
-		if c.Query["view"] == "assigned" {
+		if assigned {
 			if o.Assignee != caller.ID {
 				return nil
 			}
 		} else if o.Requester != caller.ID {
-			if caller.Role != "lead" || !liveSession(caller) {
+			if !currentLead {
 				return nil
 			}
 			request, ok, err := s.loadMessageByID(c.Tx, o.Request)

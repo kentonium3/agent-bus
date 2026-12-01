@@ -10226,6 +10226,2396 @@
           }
         }
       ]
+    },
+    {
+      "id": "work-requested-current-lead",
+      "title": "Removing and restoring lead changes the same session's requested view",
+      "cites": [
+        "#50",
+        "FR-002",
+        "FR-005"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/work/assign",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-key-wp17-lead-08",
+            "body": {
+              "schema_version": 1,
+              "assignee": "s-example0000000000000000023",
+              "subject": "Example task",
+              "body": "Example work.",
+              "work_ref": "example-work-ref"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.work.assign.request:1",
+          "subst": {
+            "/http/body/assignee": "worker.session"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.work.assign.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "work.assign",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000054",
+                  "sequence": 1,
+                  "conversation": "example-project",
+                  "kind": "request",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000005",
+                    "session": "s-example0000000000000000020",
+                    "role": "lead"
+                  },
+                  "to": [
+                    "s-example0000000000000000023"
+                  ],
+                  "subject": "Example task",
+                  "body": "Example work.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": "example-work-ref",
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "delivery": {
+                  "id": "d-example0000000000000000055",
+                  "recipient": "s-example0000000000000000023"
+                },
+                "obligation": {
+                  "request": "m-example0000000000000000054",
+                  "assignee": "s-example0000000000000000023",
+                  "requester": "s-example0000000000000000020",
+                  "state": "open",
+                  "reply": null,
+                  "delivery": {
+                    "id": "d-example0000000000000000055",
+                    "consumption": "pending",
+                    "handover": "not_handed"
+                  }
+                },
+                "effects": [
+                  {
+                    "kind": "message",
+                    "target": "m-example0000000000000000054",
+                    "result": "applied"
+                  },
+                  {
+                    "kind": "delivery",
+                    "target": "d-example0000000000000000055",
+                    "result": "applied"
+                  },
+                  {
+                    "kind": "obligation",
+                    "target": "m-example/s-example",
+                    "result": "applied"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/message/sequence",
+              "/data/message/created_at"
+            ],
+            "bind": {
+              "/data/message/id": "m.r",
+              "/data/delivery/id": "d.r"
+            },
+            "vars": {
+              "/data/message/sender/agent": "lead.agent",
+              "/data/message/sender/session": "lead.session",
+              "/data/message/to/0": "worker.session",
+              "/data/delivery/recipient": "worker.session",
+              "/data/obligation/request": "m.r",
+              "/data/obligation/assignee": "worker.session",
+              "/data/obligation/requester": "lead.session",
+              "/data/obligation/delivery/id": "d.r",
+              "/data/effects/0/target": "m.r",
+              "/data/effects/1/target": "d.r"
+            },
+            "templates": {
+              "/data/effects/2/target": "{m.r}/{worker.session}"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/session/leave",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-key-wp17-lead-10",
+            "body": {
+              "schema_version": 1
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.leave.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.leave.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.leave",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "session": {
+                  "id": "s-example0000000000000000020",
+                  "agent": "a-example0000000000000000005",
+                  "conversation_ref": "example-conv-lead",
+                  "project": "example-project",
+                  "role": "lead",
+                  "state": "left",
+                  "presence": "idle",
+                  "lease_deadline": "2000-01-01T00:00:00.000Z",
+                  "retire_deadline": null,
+                  "incarnation": 1,
+                  "seat": null,
+                  "last_notified_at": null
+                },
+                "effects": [
+                  {
+                    "kind": "session_record",
+                    "target": "s-example0000000000000000023",
+                    "result": "applied"
+                  },
+                  {
+                    "kind": "access",
+                    "target": "s-example0000000000000000023",
+                    "result": "applied"
+                  },
+                  {
+                    "kind": "addressed_mail",
+                    "target": "s-example0000000000000000023",
+                    "result": "kept"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/session/lease_deadline"
+            ],
+            "vars": {
+              "/data/session/id": "lead.session",
+              "/data/session/agent": "lead.agent",
+              "/data/effects/0/target": "lead.session",
+              "/data/effects/1/target": "lead.session",
+              "/data/effects/2/target": "lead.session"
+            }
+          },
+          "note": "The requesting lead leaves first; its open obligation stays open."
+        },
+        {
+          "http": {
+            "actor": "lead2",
+            "method": "POST",
+            "path": "/v1/identity/register",
+            "auth": {
+              "bearer": "reg.bearer"
+            },
+            "idempotency_key": "example-key-wp17-lead-15",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000052",
+              "machine": "example-machine-lead2",
+              "provider": "claude_code",
+              "model": "example-model",
+              "capabilities_declared": []
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.register.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:lead2.base_bearer"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.identity.register.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.register",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "agent": {
+                  "id": "a-example0000000000000000083",
+                  "machine": "example-machine-lead2",
+                  "provider": "claude_code",
+                  "model": "example-model",
+                  "capabilities_declared": [],
+                  "registered_at": "2000-01-01T00:00:00.000Z"
+                },
+                "base": {
+                  "id": "c-example0000000000000000084",
+                  "audience": {
+                    "origin": "https://bus.example.test:8443",
+                    "hat": "example-hat"
+                  }
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/agent/registered_at"
+            ],
+            "bind": {
+              "/data/agent/id": "lead2.agent",
+              "/data/base/id": "lead2.base"
+            }
+          },
+          "note": "A second lead agent registers on its own machine."
+        },
+        {
+          "http": {
+            "actor": "lead2",
+            "method": "POST",
+            "path": "/v1/session/join",
+            "auth": {
+              "bearer": "lead2.base_bearer"
+            },
+            "idempotency_key": "example-key-wp17-lead-12",
+            "body": {
+              "schema_version": 1,
+              "conversation_ref": "example-conv-lead2",
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000055",
+              "project": "example-project",
+              "role": "lead",
+              "workspace_ref": "example-workspace-lead2"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:lead2.session_bearer"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000086",
+                  "state": "awaiting_approval",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "lead"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Operator approves this join",
+                    "command": "x",
+                    "approver": "operator"
+                  },
+                  {
+                    "number": 2,
+                    "label": "Wait for approval",
+                    "command": null,
+                    "approver": "agent"
+                  }
+                ],
+                "policy": null,
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "bind": {
+              "/data/intent/id": "lead2.intent"
+            },
+            "templates": {
+              "/data/choices/0/command": "agent-bus project configure --project example-project --approve-intent {lead2.intent} --role lead"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/project/configure",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-wp17-lead-13",
+            "body": {
+              "schema_version": 1,
+              "action": "approve_intent",
+              "project": "example-project",
+              "role": "lead",
+              "intent": "j-example0000000000000000086"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.project.configure.request:1",
+          "subst": {
+            "/http/body/intent": "lead2.intent"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.project.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "project.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "approval": {
+                  "id": "p-example0000000000000000087",
+                  "intent": "j-example0000000000000000086",
+                  "state": "approved"
+                },
+                "intent": {
+                  "id": "j-example0000000000000000086",
+                  "state": "awaiting_acknowledgement",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "lead"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "bind": {
+              "/data/approval/id": "lead2.approval"
+            },
+            "vars": {
+              "/data/approval/intent": "lead2.intent",
+              "/data/intent/id": "lead2.intent"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead2",
+            "method": "POST",
+            "path": "/v1/governance/acknowledge",
+            "auth": {
+              "bearer": "lead2.base_bearer"
+            },
+            "idempotency_key": "example-key-wp17-lead-14",
+            "body": {
+              "schema_version": 1,
+              "intent": "j-example0000000000000000086",
+              "digest": "0000000000000000000000000000000000000000000000000000000000000051"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.acknowledge.request:1",
+          "subst": {
+            "/http/body/intent": "lead2.intent",
+            "/http/body/digest": "lead.digest"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.acknowledge.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.acknowledge",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000086",
+                  "state": "joined",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "lead"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "session": {
+                  "id": "s-example0000000000000000088",
+                  "agent": "a-example0000000000000000083",
+                  "conversation_ref": "example-conv-lead2",
+                  "project": "example-project",
+                  "role": "lead",
+                  "state": "idle",
+                  "presence": "idle",
+                  "lease_deadline": "2000-01-01T00:00:00.000Z",
+                  "retire_deadline": null,
+                  "incarnation": 1,
+                  "seat": null,
+                  "last_notified_at": null
+                },
+                "acknowledgement": {
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000051",
+                  "state": "current",
+                  "acknowledged_at": "2000-01-01T00:00:00.000Z"
+                }
+              },
+              "next_step": null,
+              "warnings": [
+                {
+                  "code": "wake_not_observed",
+                  "message": "No wake readiness has been observed for this session yet. Check project.roster for wake readiness before assigning wake-dependent work."
+                }
+              ],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline",
+              "/data/session/lease_deadline",
+              "/data/acknowledgement/acknowledged_at"
+            ],
+            "bind": {
+              "/data/session/id": "lead2.session"
+            },
+            "vars": {
+              "/data/intent/id": "lead2.intent",
+              "/data/session/agent": "lead2.agent",
+              "/data/acknowledgement/digest": "lead.digest"
+            }
+          },
+          "note": "The successor lead is minted; in the same transaction the undelivered open alert episode is published to it."
+        },
+        {
+          "http": {
+            "actor": "lead2",
+            "method": "POST",
+            "path": "/v1/work/assign",
+            "auth": {
+              "bearer": "lead2.session_bearer"
+            },
+            "idempotency_key": "example-key-current-lead-own",
+            "body": {
+              "schema_version": 1,
+              "assignee": "s-example0000000000000000023",
+              "subject": "Example task",
+              "body": "Example work.",
+              "work_ref": "example-work-ref",
+              "allow_not_wake_ready": true
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.work.assign.request:1",
+          "subst": {
+            "/http/body/assignee": "worker.session"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.work.assign.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "work.assign",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000054",
+                  "sequence": 1,
+                  "conversation": "example-project",
+                  "kind": "request",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000005",
+                    "session": "s-example0000000000000000020",
+                    "role": "lead"
+                  },
+                  "to": [
+                    "s-example0000000000000000023"
+                  ],
+                  "subject": "Example task",
+                  "body": "Example work.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": "example-work-ref",
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "delivery": {
+                  "id": "d-example0000000000000000055",
+                  "recipient": "s-example0000000000000000023"
+                },
+                "obligation": {
+                  "request": "m-example0000000000000000054",
+                  "assignee": "s-example0000000000000000023",
+                  "requester": "s-example0000000000000000020",
+                  "state": "open",
+                  "reply": null,
+                  "delivery": {
+                    "id": "d-example0000000000000000055",
+                    "consumption": "pending",
+                    "handover": "not_handed"
+                  }
+                },
+                "effects": [
+                  {
+                    "kind": "message",
+                    "target": "m-example0000000000000000054",
+                    "result": "applied"
+                  },
+                  {
+                    "kind": "delivery",
+                    "target": "d-example0000000000000000055",
+                    "result": "applied"
+                  },
+                  {
+                    "kind": "obligation",
+                    "target": "m-example/s-example",
+                    "result": "applied"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/message/sequence",
+              "/data/message/created_at"
+            ],
+            "bind": {
+              "/data/message/id": "m.own",
+              "/data/delivery/id": "d.own"
+            },
+            "vars": {
+              "/data/message/sender/agent": "lead2.agent",
+              "/data/message/sender/session": "lead2.session",
+              "/data/message/to/0": "worker.session",
+              "/data/delivery/recipient": "worker.session",
+              "/data/obligation/request": "m.own",
+              "/data/obligation/assignee": "worker.session",
+              "/data/obligation/requester": "lead2.session",
+              "/data/obligation/delivery/id": "d.own",
+              "/data/effects/0/target": "m.own",
+              "/data/effects/1/target": "d.own"
+            },
+            "templates": {
+              "/data/effects/2/target": "{m.own}/{worker.session}"
+            }
+          },
+          "note": "The successor assigns a request of its own."
+        },
+        {
+          "http": {
+            "actor": "lead2",
+            "method": "GET",
+            "path": "/v1/work/read",
+            "auth": {
+              "bearer": "lead2.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "view": "requested"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.work.read.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.work.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "work.read",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "obligations": [
+                  {
+                    "request": "m-example0000000000000000054",
+                    "assignee": "s-example0000000000000000023",
+                    "requester": "s-example0000000000000000020",
+                    "state": "open",
+                    "reply": null,
+                    "delivery": {
+                      "id": "d-example0000000000000000055",
+                      "consumption": "pending",
+                      "handover": "not_handed"
+                    }
+                  },
+                  {
+                    "request": "m-example0000000000000000054",
+                    "assignee": "s-example0000000000000000023",
+                    "requester": "s-example0000000000000000020",
+                    "state": "open",
+                    "reply": null,
+                    "delivery": {
+                      "id": "d-example0000000000000000055",
+                      "consumption": "pending",
+                      "handover": "not_handed"
+                    }
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000020"
+              }
+            },
+            "vars": {
+              "/scope/session": "lead2.session",
+              "/data/obligations/0/request": "m.r",
+              "/data/obligations/0/assignee": "worker.session",
+              "/data/obligations/0/requester": "lead.session",
+              "/data/obligations/0/delivery/id": "d.r",
+              "/data/obligations/1/request": "m.own",
+              "/data/obligations/1/assignee": "worker.session",
+              "/data/obligations/1/requester": "lead2.session",
+              "/data/obligations/1/delivery/id": "d.own"
+            }
+          },
+          "note": "The same view shows both the departed lead’s request and the caller’s own request."
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/governance/plan",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "body": {
+              "schema_version": 1,
+              "export": {
+                "schema_version": 1,
+                "source": {
+                  "name": "example-charter-export",
+                  "revision": "example-rev-1"
+                },
+                "project": "example-project",
+                "roles": [
+                  {
+                    "role": "reviewer",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": false,
+                    "instructions": "Example reviewer instructions.",
+                    "grants": []
+                  },
+                  {
+                    "role": "worker",
+                    "limit": 3,
+                    "capacity": 2,
+                    "needs_approval": false,
+                    "instructions": "Example worker instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "work",
+                      "observe",
+                      "wake",
+                      "reconcile"
+                    ]
+                  }
+                ],
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 8
+                }
+              }
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.plan.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.plan.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.plan",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-project",
+                "project_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+                "roles": [
+                  {
+                    "role": "reviewer",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "worker",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  }
+                ],
+                "expected_revision": 1
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/project_digest": "removed-lead.project_digest",
+              "/data/roles/0/digest": "removed-lead.reviewer.digest",
+              "/data/roles/1/digest": "removed-lead.worker.digest"
+            }
+          },
+          "note": "Plan the policy with lead removed."
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/governance/publish",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-publish-removed-lead",
+            "body": {
+              "schema_version": 1,
+              "export": {
+                "schema_version": 1,
+                "source": {
+                  "name": "example-charter-export",
+                  "revision": "example-rev-1"
+                },
+                "project": "example-project",
+                "roles": [
+                  {
+                    "role": "reviewer",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": false,
+                    "instructions": "Example reviewer instructions.",
+                    "grants": []
+                  },
+                  {
+                    "role": "worker",
+                    "limit": 3,
+                    "capacity": 2,
+                    "needs_approval": false,
+                    "instructions": "Example worker instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "work",
+                      "observe",
+                      "wake",
+                      "reconcile"
+                    ]
+                  }
+                ],
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 8
+                }
+              },
+              "approved_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+              "expected_revision": 1
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.publish.request:1",
+          "subst": {
+            "/http/body/approved_digest": "removed-lead.project_digest"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.publish.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.publish",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-project",
+                "revision": 2,
+                "project_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+                "roles": [
+                  {
+                    "role": "reviewer",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "worker",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/project_digest": "removed-lead.project_digest",
+              "/data/roles/0/digest": "removed-lead.reviewer.digest",
+              "/data/roles/1/digest": "removed-lead.worker.digest"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead2",
+            "method": "GET",
+            "path": "/v1/work/read",
+            "auth": {
+              "bearer": "lead2.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "view": "requested"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.work.read.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.work.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "work.read",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "obligations": [
+                  {
+                    "request": "m-example0000000000000000054",
+                    "assignee": "s-example0000000000000000023",
+                    "requester": "s-example0000000000000000020",
+                    "state": "open",
+                    "reply": null,
+                    "delivery": {
+                      "id": "d-example0000000000000000055",
+                      "consumption": "pending",
+                      "handover": "not_handed"
+                    }
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000020"
+              }
+            },
+            "vars": {
+              "/scope/session": "lead2.session",
+              "/data/obligations/0/request": "m.own",
+              "/data/obligations/0/assignee": "worker.session",
+              "/data/obligations/0/requester": "lead2.session",
+              "/data/obligations/0/delivery/id": "d.own"
+            }
+          },
+          "note": "The removed lead sees exactly its own request."
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/governance/plan",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "body": {
+              "schema_version": 1,
+              "export": {
+                "schema_version": 1,
+                "source": {
+                  "name": "example-charter-export",
+                  "revision": "example-rev-1"
+                },
+                "project": "example-project",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": true,
+                    "instructions": "Example lead instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "assign",
+                      "roster",
+                      "remove",
+                      "reconcile",
+                      "observe"
+                    ]
+                  },
+                  {
+                    "role": "reviewer",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": false,
+                    "instructions": "Example reviewer instructions.",
+                    "grants": []
+                  },
+                  {
+                    "role": "worker",
+                    "limit": 3,
+                    "capacity": 2,
+                    "needs_approval": false,
+                    "instructions": "Example worker instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "work",
+                      "observe",
+                      "wake",
+                      "reconcile"
+                    ]
+                  }
+                ],
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 8
+                }
+              }
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.plan.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.plan.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.plan",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-project",
+                "project_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "reviewer",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "worker",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  }
+                ],
+                "expected_revision": 2
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/project_digest": "restored-lead.project_digest",
+              "/data/roles/0/digest": "restored-lead.lead.digest",
+              "/data/roles/1/digest": "restored-lead.reviewer.digest",
+              "/data/roles/2/digest": "restored-lead.worker.digest"
+            }
+          },
+          "note": "Plan the policy with lead restored."
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/governance/publish",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-publish-restored-lead",
+            "body": {
+              "schema_version": 1,
+              "export": {
+                "schema_version": 1,
+                "source": {
+                  "name": "example-charter-export",
+                  "revision": "example-rev-1"
+                },
+                "project": "example-project",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": true,
+                    "instructions": "Example lead instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "assign",
+                      "roster",
+                      "remove",
+                      "reconcile",
+                      "observe"
+                    ]
+                  },
+                  {
+                    "role": "reviewer",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": false,
+                    "instructions": "Example reviewer instructions.",
+                    "grants": []
+                  },
+                  {
+                    "role": "worker",
+                    "limit": 3,
+                    "capacity": 2,
+                    "needs_approval": false,
+                    "instructions": "Example worker instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "work",
+                      "observe",
+                      "wake",
+                      "reconcile"
+                    ]
+                  }
+                ],
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 8
+                }
+              },
+              "approved_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+              "expected_revision": 2
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.publish.request:1",
+          "subst": {
+            "/http/body/approved_digest": "restored-lead.project_digest"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.publish.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.publish",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-project",
+                "revision": 3,
+                "project_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "reviewer",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "worker",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/project_digest": "restored-lead.project_digest",
+              "/data/roles/0/digest": "restored-lead.lead.digest",
+              "/data/roles/1/digest": "restored-lead.reviewer.digest",
+              "/data/roles/2/digest": "restored-lead.worker.digest"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead2",
+            "method": "GET",
+            "path": "/v1/work/read",
+            "auth": {
+              "bearer": "lead2.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "view": "requested"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.work.read.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.work.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "work.read",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "obligations": [
+                  {
+                    "request": "m-example0000000000000000054",
+                    "assignee": "s-example0000000000000000023",
+                    "requester": "s-example0000000000000000020",
+                    "state": "open",
+                    "reply": null,
+                    "delivery": {
+                      "id": "d-example0000000000000000055",
+                      "consumption": "pending",
+                      "handover": "not_handed"
+                    }
+                  },
+                  {
+                    "request": "m-example0000000000000000054",
+                    "assignee": "s-example0000000000000000023",
+                    "requester": "s-example0000000000000000020",
+                    "state": "open",
+                    "reply": null,
+                    "delivery": {
+                      "id": "d-example0000000000000000055",
+                      "consumption": "pending",
+                      "handover": "not_handed"
+                    }
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000020"
+              }
+            },
+            "vars": {
+              "/scope/session": "lead2.session",
+              "/data/obligations/0/request": "m.r",
+              "/data/obligations/0/assignee": "worker.session",
+              "/data/obligations/0/requester": "lead.session",
+              "/data/obligations/0/delivery/id": "d.r",
+              "/data/obligations/1/request": "m.own",
+              "/data/obligations/1/assignee": "worker.session",
+              "/data/obligations/1/requester": "lead2.session",
+              "/data/obligations/1/delivery/id": "d.own"
+            }
+          },
+          "note": "Both requests are visible again without a rejoin."
+        }
+      ]
+    },
+    {
+      "id": "work-stalled-alert-lead-unpublished",
+      "title": "A stall alert is held through lead restoration until a new lead mints",
+      "cites": [
+        "#50",
+        "FR-003",
+        "FR-006"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/work/assign",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-key-wp17-lead-08",
+            "body": {
+              "schema_version": 1,
+              "assignee": "s-example0000000000000000023",
+              "subject": "Example task",
+              "body": "Example work.",
+              "work_ref": "example-work-ref"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.work.assign.request:1",
+          "subst": {
+            "/http/body/assignee": "worker.session"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.work.assign.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "work.assign",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000054",
+                  "sequence": 1,
+                  "conversation": "example-project",
+                  "kind": "request",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000005",
+                    "session": "s-example0000000000000000020",
+                    "role": "lead"
+                  },
+                  "to": [
+                    "s-example0000000000000000023"
+                  ],
+                  "subject": "Example task",
+                  "body": "Example work.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": "example-work-ref",
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "delivery": {
+                  "id": "d-example0000000000000000055",
+                  "recipient": "s-example0000000000000000023"
+                },
+                "obligation": {
+                  "request": "m-example0000000000000000054",
+                  "assignee": "s-example0000000000000000023",
+                  "requester": "s-example0000000000000000020",
+                  "state": "open",
+                  "reply": null,
+                  "delivery": {
+                    "id": "d-example0000000000000000055",
+                    "consumption": "pending",
+                    "handover": "not_handed"
+                  }
+                },
+                "effects": [
+                  {
+                    "kind": "message",
+                    "target": "m-example0000000000000000054",
+                    "result": "applied"
+                  },
+                  {
+                    "kind": "delivery",
+                    "target": "d-example0000000000000000055",
+                    "result": "applied"
+                  },
+                  {
+                    "kind": "obligation",
+                    "target": "m-example/s-example",
+                    "result": "applied"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/message/sequence",
+              "/data/message/created_at"
+            ],
+            "bind": {
+              "/data/message/id": "m.r",
+              "/data/delivery/id": "d.r"
+            },
+            "vars": {
+              "/data/message/sender/agent": "lead.agent",
+              "/data/message/sender/session": "lead.session",
+              "/data/message/to/0": "worker.session",
+              "/data/delivery/recipient": "worker.session",
+              "/data/obligation/request": "m.r",
+              "/data/obligation/assignee": "worker.session",
+              "/data/obligation/requester": "lead.session",
+              "/data/obligation/delivery/id": "d.r",
+              "/data/effects/0/target": "m.r",
+              "/data/effects/1/target": "d.r"
+            },
+            "templates": {
+              "/data/effects/2/target": "{m.r}/{worker.session}"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/work/begin",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-wp17-lead-09",
+            "body": {
+              "schema_version": 1,
+              "delivery": "d-example0000000000000000055"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.work.begin.request:1",
+          "subst": {
+            "/http/body/delivery": "d.r"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.work.begin.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "work.begin",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "delivery": {
+                  "id": "d-example0000000000000000055",
+                  "message": "m-example0000000000000000054",
+                  "recipient": "s-example0000000000000000023",
+                  "consumption": "leased",
+                  "handover": "not_handed",
+                  "claim_epoch": 1,
+                  "handover_epoch": 0,
+                  "effect_key": "0000000000000000000000000000000000000000000000000000000000000038",
+                  "evidence": [],
+                  "external_effect": null,
+                  "updated_at": "2000-01-01T00:00:00.000Z"
+                },
+                "session": {
+                  "id": "s-example0000000000000000023",
+                  "agent": "a-example0000000000000000008",
+                  "conversation_ref": "example-conv-worker",
+                  "project": "example-project",
+                  "role": "worker",
+                  "state": "working",
+                  "presence": "working",
+                  "lease_deadline": "2000-01-01T00:00:00.000Z",
+                  "retire_deadline": null,
+                  "incarnation": 1,
+                  "seat": null,
+                  "last_notified_at": null
+                },
+                "current": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/delivery/effect_key",
+              "/data/delivery/updated_at",
+              "/data/session/lease_deadline"
+            ],
+            "vars": {
+              "/data/delivery/id": "d.r",
+              "/data/delivery/message": "m.r",
+              "/data/delivery/recipient": "worker.session",
+              "/data/session/id": "worker.session",
+              "/data/session/agent": "worker.agent"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/governance/plan",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "body": {
+              "schema_version": 1,
+              "export": {
+                "schema_version": 1,
+                "source": {
+                  "name": "example-charter-export",
+                  "revision": "example-rev-1"
+                },
+                "project": "example-project",
+                "roles": [
+                  {
+                    "role": "reviewer",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": false,
+                    "instructions": "Example reviewer instructions.",
+                    "grants": []
+                  },
+                  {
+                    "role": "worker",
+                    "limit": 3,
+                    "capacity": 2,
+                    "needs_approval": false,
+                    "instructions": "Example worker instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "work",
+                      "observe",
+                      "wake",
+                      "reconcile"
+                    ]
+                  }
+                ],
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 8
+                }
+              }
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.plan.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.plan.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.plan",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-project",
+                "project_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+                "roles": [
+                  {
+                    "role": "reviewer",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "worker",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  }
+                ],
+                "expected_revision": 1
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/project_digest": "removed-lead.project_digest",
+              "/data/roles/0/digest": "removed-lead.reviewer.digest",
+              "/data/roles/1/digest": "removed-lead.worker.digest"
+            }
+          },
+          "note": "Plan the policy with lead removed."
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/governance/publish",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-publish-removed-lead",
+            "body": {
+              "schema_version": 1,
+              "export": {
+                "schema_version": 1,
+                "source": {
+                  "name": "example-charter-export",
+                  "revision": "example-rev-1"
+                },
+                "project": "example-project",
+                "roles": [
+                  {
+                    "role": "reviewer",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": false,
+                    "instructions": "Example reviewer instructions.",
+                    "grants": []
+                  },
+                  {
+                    "role": "worker",
+                    "limit": 3,
+                    "capacity": 2,
+                    "needs_approval": false,
+                    "instructions": "Example worker instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "work",
+                      "observe",
+                      "wake",
+                      "reconcile"
+                    ]
+                  }
+                ],
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 8
+                }
+              },
+              "approved_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+              "expected_revision": 1
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.publish.request:1",
+          "subst": {
+            "/http/body/approved_digest": "removed-lead.project_digest"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.publish.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.publish",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-project",
+                "revision": 2,
+                "project_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+                "roles": [
+                  {
+                    "role": "reviewer",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "worker",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/project_digest": "removed-lead.project_digest",
+              "/data/roles/0/digest": "removed-lead.reviewer.digest",
+              "/data/roles/1/digest": "removed-lead.worker.digest"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/session/leave",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-wp17-lead-11",
+            "body": {
+              "schema_version": 1
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.leave.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.leave.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.leave",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "session": {
+                  "id": "s-example0000000000000000023",
+                  "agent": "a-example0000000000000000008",
+                  "conversation_ref": "example-conv-worker",
+                  "project": "example-project",
+                  "role": "worker",
+                  "state": "left",
+                  "presence": "working",
+                  "lease_deadline": "2000-01-01T00:00:00.000Z",
+                  "retire_deadline": null,
+                  "incarnation": 1,
+                  "seat": null,
+                  "last_notified_at": null
+                },
+                "effects": [
+                  {
+                    "kind": "session_record",
+                    "target": "s-example0000000000000000023",
+                    "result": "applied"
+                  },
+                  {
+                    "kind": "access",
+                    "target": "s-example0000000000000000023",
+                    "result": "applied"
+                  },
+                  {
+                    "kind": "addressed_mail",
+                    "target": "s-example0000000000000000023",
+                    "result": "kept"
+                  },
+                  {
+                    "kind": "work_claim",
+                    "target": "d-example0000000000000000055",
+                    "result": "applied"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/session/lease_deadline"
+            ],
+            "vars": {
+              "/data/session/id": "worker.session",
+              "/data/session/agent": "worker.agent",
+              "/data/effects/0/target": "worker.session",
+              "/data/effects/1/target": "worker.session",
+              "/data/effects/2/target": "worker.session",
+              "/data/effects/3/target": "d.r"
+            }
+          },
+          "note": "The worker leaves while holding the claim. The stalled episode has no current lead."
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "GET",
+            "path": "/v1/message/read",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "kind": "alert"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.read.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.message.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.read",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "cursor": 0,
+                "items": [],
+                "more": false
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000020"
+              }
+            },
+            "vars": {
+              "/scope/session": "lead.session"
+            }
+          },
+          "note": "The old lead has no stall alert while its role is unpublished."
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/governance/plan",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "body": {
+              "schema_version": 1,
+              "export": {
+                "schema_version": 1,
+                "source": {
+                  "name": "example-charter-export",
+                  "revision": "example-rev-1"
+                },
+                "project": "example-project",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "limit": 2,
+                    "capacity": 0,
+                    "needs_approval": true,
+                    "instructions": "Example lead instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "assign",
+                      "roster",
+                      "remove",
+                      "reconcile",
+                      "observe"
+                    ]
+                  },
+                  {
+                    "role": "reviewer",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": false,
+                    "instructions": "Example reviewer instructions.",
+                    "grants": []
+                  },
+                  {
+                    "role": "worker",
+                    "limit": 3,
+                    "capacity": 2,
+                    "needs_approval": false,
+                    "instructions": "Example worker instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "work",
+                      "observe",
+                      "wake",
+                      "reconcile"
+                    ]
+                  }
+                ],
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 8
+                }
+              }
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.plan.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.plan.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.plan",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-project",
+                "project_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "reviewer",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "worker",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  }
+                ],
+                "expected_revision": 2
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/project_digest": "restored-lead-two-slots.project_digest",
+              "/data/roles/0/digest": "restored-lead-two-slots.lead.digest",
+              "/data/roles/1/digest": "restored-lead-two-slots.reviewer.digest",
+              "/data/roles/2/digest": "restored-lead-two-slots.worker.digest"
+            }
+          },
+          "note": "Plan the policy with lead restored."
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/governance/publish",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-publish-restored-lead-two-slots",
+            "body": {
+              "schema_version": 1,
+              "export": {
+                "schema_version": 1,
+                "source": {
+                  "name": "example-charter-export",
+                  "revision": "example-rev-1"
+                },
+                "project": "example-project",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "limit": 2,
+                    "capacity": 0,
+                    "needs_approval": true,
+                    "instructions": "Example lead instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "assign",
+                      "roster",
+                      "remove",
+                      "reconcile",
+                      "observe"
+                    ]
+                  },
+                  {
+                    "role": "reviewer",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": false,
+                    "instructions": "Example reviewer instructions.",
+                    "grants": []
+                  },
+                  {
+                    "role": "worker",
+                    "limit": 3,
+                    "capacity": 2,
+                    "needs_approval": false,
+                    "instructions": "Example worker instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "work",
+                      "observe",
+                      "wake",
+                      "reconcile"
+                    ]
+                  }
+                ],
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 8
+                }
+              },
+              "approved_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+              "expected_revision": 2
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.publish.request:1",
+          "subst": {
+            "/http/body/approved_digest": "restored-lead-two-slots.project_digest"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.publish.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.publish",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-project",
+                "revision": 3,
+                "project_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "reviewer",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "worker",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/project_digest": "restored-lead-two-slots.project_digest",
+              "/data/roles/0/digest": "restored-lead-two-slots.lead.digest",
+              "/data/roles/1/digest": "restored-lead-two-slots.reviewer.digest",
+              "/data/roles/2/digest": "restored-lead-two-slots.worker.digest"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "GET",
+            "path": "/v1/message/read",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "kind": "alert"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.read.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.message.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.read",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "cursor": 0,
+                "items": [],
+                "more": false
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000020"
+              }
+            },
+            "vars": {
+              "/scope/session": "lead.session"
+            }
+          },
+          "note": "Republication alone has not delivered the held stall alert."
+        },
+        {
+          "http": {
+            "actor": "lead2",
+            "method": "POST",
+            "path": "/v1/identity/register",
+            "auth": {
+              "bearer": "reg.bearer"
+            },
+            "idempotency_key": "example-key-wp17-lead-15",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000052",
+              "machine": "example-machine-lead2",
+              "provider": "claude_code",
+              "model": "example-model",
+              "capabilities_declared": []
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.register.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:lead2.base_bearer"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.identity.register.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.register",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "agent": {
+                  "id": "a-example0000000000000000083",
+                  "machine": "example-machine-lead2",
+                  "provider": "claude_code",
+                  "model": "example-model",
+                  "capabilities_declared": [],
+                  "registered_at": "2000-01-01T00:00:00.000Z"
+                },
+                "base": {
+                  "id": "c-example0000000000000000084",
+                  "audience": {
+                    "origin": "https://bus.example.test:8443",
+                    "hat": "example-hat"
+                  }
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/agent/registered_at"
+            ],
+            "bind": {
+              "/data/agent/id": "lead2.agent",
+              "/data/base/id": "lead2.base"
+            }
+          },
+          "note": "A second lead agent registers on its own machine."
+        },
+        {
+          "http": {
+            "actor": "lead2",
+            "method": "POST",
+            "path": "/v1/session/join",
+            "auth": {
+              "bearer": "lead2.base_bearer"
+            },
+            "idempotency_key": "example-key-wp17-lead-12",
+            "body": {
+              "schema_version": 1,
+              "conversation_ref": "example-conv-lead2",
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000055",
+              "project": "example-project",
+              "role": "lead",
+              "workspace_ref": "example-workspace-lead2"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:lead2.session_bearer"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000086",
+                  "state": "awaiting_approval",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "lead"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Operator approves this join",
+                    "command": "x",
+                    "approver": "operator"
+                  },
+                  {
+                    "number": 2,
+                    "label": "Wait for approval",
+                    "command": null,
+                    "approver": "agent"
+                  }
+                ],
+                "policy": null,
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "bind": {
+              "/data/intent/id": "lead2.intent"
+            },
+            "templates": {
+              "/data/choices/0/command": "agent-bus project configure --project example-project --approve-intent {lead2.intent} --role lead"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/project/configure",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-wp17-lead-13",
+            "body": {
+              "schema_version": 1,
+              "action": "approve_intent",
+              "project": "example-project",
+              "role": "lead",
+              "intent": "j-example0000000000000000086"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.project.configure.request:1",
+          "subst": {
+            "/http/body/intent": "lead2.intent"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.project.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "project.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "approval": {
+                  "id": "p-example0000000000000000087",
+                  "intent": "j-example0000000000000000086",
+                  "state": "approved"
+                },
+                "intent": {
+                  "id": "j-example0000000000000000086",
+                  "state": "awaiting_acknowledgement",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "lead"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "bind": {
+              "/data/approval/id": "lead2.approval"
+            },
+            "vars": {
+              "/data/approval/intent": "lead2.intent",
+              "/data/intent/id": "lead2.intent"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead2",
+            "method": "POST",
+            "path": "/v1/governance/acknowledge",
+            "auth": {
+              "bearer": "lead2.base_bearer"
+            },
+            "idempotency_key": "example-key-wp17-lead-14",
+            "body": {
+              "schema_version": 1,
+              "intent": "j-example0000000000000000086",
+              "digest": "0000000000000000000000000000000000000000000000000000000000000051"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.acknowledge.request:1",
+          "subst": {
+            "/http/body/intent": "lead2.intent",
+            "/http/body/digest": "restored-lead-two-slots.lead.digest"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.acknowledge.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.acknowledge",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000086",
+                  "state": "joined",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "lead"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "session": {
+                  "id": "s-example0000000000000000088",
+                  "agent": "a-example0000000000000000083",
+                  "conversation_ref": "example-conv-lead2",
+                  "project": "example-project",
+                  "role": "lead",
+                  "state": "idle",
+                  "presence": "idle",
+                  "lease_deadline": "2000-01-01T00:00:00.000Z",
+                  "retire_deadline": null,
+                  "incarnation": 1,
+                  "seat": null,
+                  "last_notified_at": null
+                },
+                "acknowledgement": {
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000051",
+                  "state": "current",
+                  "acknowledged_at": "2000-01-01T00:00:00.000Z"
+                }
+              },
+              "next_step": null,
+              "warnings": [
+                {
+                  "code": "wake_not_observed",
+                  "message": "No wake readiness has been observed for this session yet. Check project.roster for wake readiness before assigning wake-dependent work."
+                }
+              ],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline",
+              "/data/session/lease_deadline",
+              "/data/acknowledgement/acknowledged_at"
+            ],
+            "bind": {
+              "/data/session/id": "lead2.session"
+            },
+            "vars": {
+              "/data/intent/id": "lead2.intent",
+              "/data/session/agent": "lead2.agent",
+              "/data/acknowledgement/digest": "restored-lead-two-slots.lead.digest"
+            }
+          },
+          "note": "The newcomer mints while the old session still occupies its slot."
+        },
+        {
+          "http": {
+            "actor": "lead2",
+            "method": "GET",
+            "path": "/v1/message/read",
+            "auth": {
+              "bearer": "lead2.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "kind": "alert"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.read.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.message.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.read",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "cursor": 0,
+                "items": [
+                  {
+                    "delivery": {
+                      "id": "d-example0000000000000000098",
+                      "consumption": "pending",
+                      "handover": "not_handed"
+                    },
+                    "message": {
+                      "id": "m-example0000000000000000099",
+                      "sequence": 1,
+                      "conversation": "example-project",
+                      "kind": "alert",
+                      "sender": {
+                        "kind": "system",
+                        "component": "manager"
+                      },
+                      "to": [
+                        "s-example0000000000000000085"
+                      ],
+                      "subject": "Stalled delivery",
+                      "body": "A work delivery stalled because its holder lost live authority. Let the assignee resume or finish it, reconcile it, or cancel the work.",
+                      "reply_to": null,
+                      "outcome": null,
+                      "work_ref": null,
+                      "alert": {
+                        "rule": "delivery_stalled",
+                        "delivery": "d-example0000000000000000055",
+                        "request": "m-example0000000000000000054",
+                        "episode": 1
+                      },
+                      "created_at": "2000-01-01T00:00:00.000Z"
+                    }
+                  }
+                ],
+                "more": false
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000020"
+              }
+            },
+            "ignore": [
+              "/data/items/0/message/sequence",
+              "/data/items/0/message/created_at"
+            ],
+            "bind": {
+              "/data/items/0/delivery/id": "d.al2",
+              "/data/items/0/message/id": "m.al2"
+            },
+            "vars": {
+              "/data/items/0/message/to/0": "lead2.session",
+              "/data/items/0/message/alert/delivery": "d.r",
+              "/data/items/0/message/alert/request": "m.r",
+              "/scope/session": "lead2.session"
+            }
+          },
+          "note": "The newcomer receives exactly one delivery_stalled alert for the bound delivery and episode 1."
+        }
+      ]
     }
   ]
 }

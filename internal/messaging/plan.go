@@ -39,8 +39,14 @@ func (s *Service) plan(c *op.Call) (contract.Result, error) {
 	if err != nil {
 		return contract.Result{}, err
 	}
-	if intent == "assign_work" && caller.Role != "lead" {
-		return contract.Result{}, contract.Refuse(contract.CodeForbidden).WithData(data{"capability": "lead"})
+	if intent == "assign_work" {
+		currentLead, err := s.deps.Members.CurrentLead(c.Tx, caller.ID, caller.Project, c.Now)
+		if err != nil {
+			return contract.Result{}, err
+		}
+		if !currentLead {
+			return contract.Result{}, contract.Refuse(contract.CodeForbidden).WithData(data{"capability": "lead"})
+		}
 	}
 	if !slices.Contains(c.Principal.Grants, plan.capability) {
 		return contract.Result{}, contract.Refuse(contract.CodeForbidden).WithData(data{"capability": plan.capability})

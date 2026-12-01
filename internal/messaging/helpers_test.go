@@ -24,9 +24,10 @@ func tempStore(t testing.TB, families []storage.Family, first func(*storage.Stor
 
 type fakeMembers struct {
 	Members
-	SessionFunc    func(tx *storage.Tx, id string) (core.SessionView, bool, error)
-	LiveInRoleFunc func(tx *storage.Tx, project, role string) ([]string, error)
-	ActivityFunc   func(tx *storage.Tx, sessionID string, presence *string, at time.Time) (core.SessionView, error)
+	SessionFunc     func(tx *storage.Tx, id string) (core.SessionView, bool, error)
+	CurrentLeadFunc func(tx *storage.Tx, sessionID, project string, at time.Time) (bool, error)
+	LiveInRoleFunc  func(tx *storage.Tx, project, role string) ([]string, error)
+	ActivityFunc    func(tx *storage.Tx, sessionID string, presence *string, at time.Time) (core.SessionView, error)
 }
 
 var _ Members = (*fakeMembers)(nil)
@@ -37,6 +38,17 @@ func (f *fakeMembers) Session(tx *storage.Tx, id string) (core.SessionView, bool
 	}
 	return f.Members.Session(tx, id)
 }
+func (f *fakeMembers) CurrentLead(tx *storage.Tx, sessionID, project string, at time.Time) (bool, error) {
+	if f.CurrentLeadFunc != nil {
+		return f.CurrentLeadFunc(tx, sessionID, project, at)
+	}
+	if f.Members != nil {
+		return f.Members.CurrentLead(tx, sessionID, project, at)
+	}
+	session, found, err := f.Session(tx, sessionID)
+	return found && session.Project == project && session.Role == "lead" && liveSession(session), err
+}
+
 func (f *fakeMembers) LiveInRole(tx *storage.Tx, project, role string) ([]string, error) {
 	if f.LiveInRoleFunc != nil {
 		return f.LiveInRoleFunc(tx, project, role)

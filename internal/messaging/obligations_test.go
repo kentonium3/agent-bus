@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -162,6 +163,18 @@ func TestWorkReadSuccessorLead(t *testing.T) {
 	}
 	if views := read(workerID); views == nil || len(views) != 0 {
 		t.Fatalf("worker's requested view = %+v, want empty array", views)
+	}
+
+	calls := 0
+	f.service.deps.Members.(*fakeMembers).CurrentLeadFunc = func(_ *storage.Tx, id, project string, _ time.Time) (bool, error) {
+		if id != successorID || project != exampleProject {
+			t.Fatalf("current lead checked for %s / %s", id, project)
+		}
+		calls++
+		return false, nil
+	}
+	if views := read(successorID); len(views) != 1 || views[0]["request"] != own.ID || calls != 1 {
+		t.Fatalf("removed lead's requested view = %+v, current-lead checks = %d", views, calls)
 	}
 }
 

@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
@@ -148,13 +149,27 @@ func TestSuccessorLeadMutationRedactsEvidence(t *testing.T) {
 			successor := f.sessions[otherID]
 			successor.Role = "lead"
 			f.sessions[otherID] = successor
+			current := false
+			f.service.deps.Members.(*fakeMembers).CurrentLeadFunc = func(_ *storage.Tx, id, project string, at time.Time) (bool, error) {
+				if id != otherID || project != exampleProject || !at.Equal(exampleTime) {
+					t.Fatalf("current lead checked for %s / %s at %v", id, project, at)
+				}
+				return current, nil
+			}
 			var result contract.Result
 			switch name {
 			case "work.cancel":
-				result = f.ok(name, otherID, data{"request": delivery.MessageID, "force": true})
+				body := data{"request": delivery.MessageID, "force": true}
+				f.refuse(name, otherID, body, contract.CodeNotFound, nil)
+				current = true
+				result = f.ok(name, otherID, body)
 			case "message.reconcile":
-				result = f.messagingTest.ok(name, principal(otherID, "reconcile"), reconcileBody(delivery.ID, "safe_to_retry",
-					data{"kind": "destination_idempotent", "effect_key": effectKey, "reference": "example-reference"}), nil)
+				caller := principal(otherID, "reconcile")
+				body := reconcileBody(delivery.ID, "safe_to_retry",
+					data{"kind": "destination_idempotent", "effect_key": effectKey, "reference": "example-reference"})
+				f.refused(name, caller, body, nil, contract.CodeForbidden, nil, "")
+				current = true
+				result = f.messagingTest.ok(name, caller, body, nil)
 			}
 			evidence, exists := result.Data.(data)["delivery"].(data)["evidence"]
 			if name == "work.cancel" {

@@ -197,6 +197,21 @@ func TestAssignGuards(t *testing.T) {
 	}
 }
 
+func TestAssignRequiresCurrentLead(t *testing.T) {
+	f := newWorkTest(t)
+	current := false
+	f.service.deps.Members.(*fakeMembers).CurrentLeadFunc = func(_ *storage.Tx, id, project string, at time.Time) (bool, error) {
+		if id != leadID || project != exampleProject || !at.Equal(exampleTime) {
+			t.Fatalf("current lead checked for %s / %s at %v", id, project, at)
+		}
+		return current, nil
+	}
+	body := data{"assignee": workerID, "subject": "Example task", "body": "Example request."}
+	f.refuse("work.assign", leadID, body, contract.CodeForbidden, data{"capability": "lead"})
+	current = true
+	f.ok("work.assign", leadID, body)
+}
+
 func TestAssignRecordsAndReceipt(t *testing.T) {
 	f := newWorkTest(t)
 	f.service.deps.Policy.(*fakePolicy).ExpiryFunc = func(_ *storage.Tx, project string) (core.Expiry, bool, error) {

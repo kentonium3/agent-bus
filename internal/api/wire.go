@@ -176,6 +176,7 @@ var (
 	_ membership.Programs         = programViews{}
 	_ membership.Effective        = (*governance.Service)(nil)
 	_ membership.Readiness        = (*status.Service)(nil)
+	_ messaging.Members           = (*membership.Service)(nil)
 	_ messaging.Standing          = messageStanding{}
 	_ roster.Standing             = (*membership.Service)(nil)
 	_ roster.Selections           = membershipViews{}
