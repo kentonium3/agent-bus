@@ -14,6 +14,7 @@ import (
 )
 
 func TestIssueAndRegister(t *testing.T) {
+	const epoch = 3
 	store := tempStore(t, Families(), nil)
 	agentID := "a-" + strings.Repeat("0", 26)
 	var spec core.AgentSpec
@@ -34,6 +35,9 @@ func TestIssueAndRegister(t *testing.T) {
 	}
 	var keyID string
 	write(t, store, "identity.issue", func(tx *storage.Tx) error {
+		if err := tx.SetIdentityEpoch(epoch); err != nil {
+			return err
+		}
 		result, err := service.issue(&op.Call{Tx: tx, Now: tx.Now(), Body: issueBody})
 		if err != nil {
 			return err
@@ -46,7 +50,7 @@ func TestIssueAndRegister(t *testing.T) {
 			t.Fatalf("unexpected issue result: %+v", result)
 		}
 		stored, found, err := getRecord[registrationKey](service.owned.In(tx), "registration_keys", keyID)
-		if err != nil || !found || stored.registrationView != view || stored.Hash != bearerHash("example-registration") {
+		if err != nil || !found || stored.registrationView != view || stored.Hash != bearerHash("example-registration") || stored.Epoch != epoch {
 			t.Fatal("registration record did not match issue result")
 		}
 		return nil
@@ -108,12 +112,12 @@ func TestIssueAndRegister(t *testing.T) {
 		}
 		bucket := service.owned.In(tx)
 		key, exists, err := getRecord[registrationKey](bucket, "registration_keys", keyID)
-		if err != nil || !exists || key.Uses != 1 {
+		if err != nil || !exists || key.Uses != 1 || key.Epoch != epoch {
 			t.Fatalf("registration use was not recorded: %v", err)
 		}
 		hash := bearerHash("example-base")
 		entry, exists, err := getRecord[credential](bucket, "credentials", id)
-		want := credential{ID: id, Kind: "base", Subject: agentID, Hash: hash,
+		want := credential{ID: id, Kind: "base", Subject: agentID, Hash: hash, Epoch: epoch,
 			Capabilities: []string{}, Audience: aud, IssuedAt: contract.FormatTime(sampleTime)}
 		if err != nil || !exists || !reflect.DeepEqual(entry, want) {
 			t.Fatalf("wrong base credential record: %v", err)
@@ -152,7 +156,7 @@ func TestRevokeKeyAndAgent(t *testing.T) {
 	}}
 	service := New(store.Owner("identity"), nil, Deps{Agents: fake})
 	write(t, store, "identity.issue", func(tx *storage.Tx) error {
-		entry := registrationKey{registrationView: registrationView{ID: key, Status: "active", ExpiresAt: contract.FormatTime(sampleTime.Add(time.Hour)), MaxRegistrations: 1}, Hash: bearerHash("example-registration")}
+		entry := registrationKey{registrationView: registrationView{ID: key, Status: "active", ExpiresAt: contract.FormatTime(sampleTime.Add(time.Hour)), MaxRegistrations: 1}, Hash: bearerHash("example-registration"), Epoch: 1}
 		if err := service.owned.In(tx).PutRecord("registration_keys", []any{key}, entry); err != nil {
 			return err
 		}

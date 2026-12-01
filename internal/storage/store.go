@@ -68,7 +68,7 @@ func (s *Store) create(meta Meta, ordered []Family, first func(*Store, *Tx) erro
 	tx.SetNow(platform.SystemClock{}.Now())
 	tx.Change(Change{By: "command", Name: "controller.configure", Actor: meta.LastChange.Actor})
 	meta.RecordMeta = tx.stamp(RecordMeta{ID: "meta"}, 1)
-	meta.FormatVersion = CurrentFormat
+	meta.FormatVersion, meta.IdentityEpoch = CurrentFormat, 1
 	if err := tx.writeMeta(meta); err != nil {
 		return err
 	}

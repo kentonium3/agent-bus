@@ -1,0 +1,294 @@
+package migrate
+
+import (
+	"encoding/json"
+	"regexp"
+	"slices"
+
+	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/storage"
+)
+
+// Format 1 is pinned to the store-slice1.db producer, commit 860db905.
+// Formats 2 and 3 replace only the definitions they change.
+// All three use the shared storage/keylayout codecs for the family names here.
+var (
+	format1        = format1Families()
+	format2        = widen(format1, format2Changes, format2Additions...)
+	frozenFamilies = [...][]storage.Family{nil, format1, format2, widen(format2, format3Changes)}
+)
+
+func widen(source []storage.Family, changes map[string]*contract.Shape, additions ...storage.Family) []storage.Family {
+	result := slices.Concat(source, additions)
+	for i, family := range result {
+		if shape := changes[family.Name]; shape != nil {
+			result[i].Shape = shape
+		}
+	}
+	return result
+}
+
+var (
+	record                                          = storage.MigrationRecordShape
+	invalid                                         = contract.Refuse(contract.CodeRecordCorrupt)
+	text                                            = &contract.Shape{Kind: contract.String}
+	boolean                                         = &contract.Shape{Kind: contract.Boolean}
+	integer                                         = &contract.Shape{Kind: contract.Integer}
+	positive                                        = number(1, 0)
+	nonnegative                                     = number(0, 0)
+	timestamp                                       = pattern(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$`)
+	slug                                            = pattern(`^[a-z][a-z0-9-]{0,47}$`)
+	hash                                            = pattern(`^[0-9a-f]{64}$`)
+	origin                                          = pattern(`^https://[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?$`)
+	program                                         = pattern(`^[a-z0-9][a-z0-9-]{0,63}$`)
+	workspaceRef                                    = pattern(`^[A-Za-z0-9_-]{1,64}$`)
+	conversation                                    = pattern(`^[A-Za-z0-9._:-]{1,128}$`)
+	agentID, credential, session, message, delivery = id("a"), id("c"), id("s"), id("m"), id("d")
+	launch, approval                                = id("l"), id("p")
+	grant                                           = enum("send", "respond", "assign", "roster", "remove", "work", "observe", "wake", "reconcile")
+	directives                                      = array(boundedText(1, 65536))
+	role                                            = object(req("role", slug), req("limit", number(1, 64)), req("capacity", number(0, 64)),
+		req("needs_approval", boolean), req("instructions", boundedText(1, 32768)),
+		req("grants", &contract.Shape{Kind: contract.Array, Items: grant, Unique: true}))
+	longTimer, shortTimer = number(1, 31536000), number(1, 3600)
+	expiry                = object(req("session_lease_seconds", longTimer), req("heartbeat_seconds", shortTimer), req("retirement_seconds", longTimer),
+		req("observation_interval_seconds", shortTimer), req("handover_lease_seconds", longTimer), req("join_intent_seconds", longTimer),
+		req("launch_join_seconds", longTimer), req("stall_not_begun_seconds", longTimer))
+	provider    = enum("claude_code", "codex")
+	reservation = object(req("launch_id", launch), req("conversation_ref", conversation), req("launcher", credential),
+		req("launch_proof_sha256", hash), req("mode", enum("new", "resume")), req("reserved_at", timestamp), req("join_deadline", timestamp),
+		req("dispatch", enum("outstanding", "completed", "abandoned", "unknown")), req("process", enum("alive", "absent", "unknown")))
+	intentStates = []string{"available", "awaiting_approval", "awaiting_acknowledgement", "joined", "cancelled", "expired", "superseded"}
+	choice       = object(req("number", positive), req("label", boundedText(0, 200)), req("command", nullable(boundedText(0, 400))),
+		req("approver", enum("agent", "operator")))
+	approval1 = record(req("kind", enum("intent")), req("bound_to", id("j")), req("approved_by", credential),
+		req("approved_at", timestamp), req("state", enum("approved", "consumed")))
+	export1 = versioned(req("source", object(req("name", pattern(`^[a-z][a-z0-9-]{0,63}$`)), req("revision", pattern(`^[A-Za-z0-9._-]{1,64}$`)))),
+		req("project", slug), req("roles", &contract.Shape{Kind: contract.Array, Items: role, HasMinLen: true, MinLen: 1, HasMaxLen: true, MaxLen: 16}), req("expiry", expiry))
+	policy1 = record(req("project", slug), req("project_digest", hash),
+		req("roles", array(object(req("role", slug), req("digest", hash)))), req("policy", export1))
+	credential1 = record(req("kind", enum("base", "session", "operator")), req("subject", text), req("hash", hash), req("capabilities", array(text)),
+		req("audience", object(req("origin", origin), req("hat", slug))), req("issued_at", timestamp),
+		req("expires_at", nullable(timestamp)), req("revoked_at", nullable(timestamp)))
+	key2 = record(req("hash", hash), req("status", enum("active", "revoked")), req("expires_at", timestamp),
+		req("max_registrations", integer), req("uses", nonnegative))
+	ack1    = record(req("session", session), req("scope", enum("project")), req("digest", hash), req("state", enum("current", "stale")), req("acknowledged_at", timestamp))
+	intent1 = record(req("state", enum(intentStates...)), req("principal", object(req("agent", agentID), req("base", credential))),
+		req("conversation_ref", conversation), req("hat", slug), req("origin", origin), req("scope", nullable(object(req("project", slug), req("role", slug)))),
+		req("presented_digest", nullable(hash)), req("approval", nullable(approval)), req("choices", array(choice)),
+		req("deadline", timestamp), req("launch_id", nullable(launch)), req("bearer_sha256", hash), req("session", nullable(session)))
+	credential2    = change(credential1, opt("renewed_at", nullable(timestamp)))
+	epoch          = req("epoch", number(1, storage.MaxIdentityEpoch))
+	format2Changes = map[string]*contract.Shape{
+		"identity/credentials":        credential2,
+		"governance/policies":         change(policy1, req("policy", format2Export())),
+		"governance/approvals":        format2Approval(),
+		"membership/acknowledgements": change(ack1, req("scope", pattern(`^(project|program:[a-z0-9][a-z0-9-]{0,63})$`))),
+		"membership/join_intents": change(intent1, req("state", enum(append(slices.Clone(intentStates), "offered", "choosing_workspace")...)),
+			opt("offer", nullable(object(req("by", pattern(`^(operator|s-[0-9a-z]{26})$`)), req("project", slug), req("role", slug)))),
+			opt("workspace", nullable(object(req("reference", workspaceRef), req("mapping_id", nullable(approval)))))),
+	}
+	format2Additions = []storage.Family{
+		indexFamily("identity/lockouts", req("failures", number(1, 5)), req("window_start", timestamp), req("until", nullable(timestamp))),
+		{Name: "governance/programs", Shape: change(record(req("projects", &contract.Shape{Kind: contract.Array, Items: slug, HasMinLen: true, MinLen: 1, Unique: true}),
+			req("directives", directives), req("digest", hash)), req("id", program))},
+	}
+	format3Changes = map[string]*contract.Shape{
+		"identity/credentials":       change(credential2, epoch),
+		"identity/registration_keys": change(key2, epoch),
+	}
+)
+
+func format1Families() []storage.Family {
+	return []storage.Family{
+		{Name: "identity/credentials", Shape: credential1},
+		indexFamily("identity/credential_by_hash", req("target", pattern(`^c-`))),
+		{Name: "identity/registration_keys", Shape: key2},
+		recordFamily("governance/projects", req("enabled", boolean)),
+		recordFamily("governance/roles", req("project", slug), req("role", role)),
+		{Name: "governance/policies", Shape: policy1},
+		indexFamily("governance/policy_current", req("target", positive)),
+		{Name: "governance/approvals", Shape: approval1},
+		recordFamily("membership/agents", req("machine", slug), req("provider", provider), req("model", text),
+			req("capabilities_declared", array(slug)), req("base", credential)),
+		{Name: "membership/join_intents", Shape: intent1},
+		{Name: "membership/acknowledgements", Shape: ack1},
+		recordFamily("membership/seats", req("project", slug), req("role", slug), req("machine", slug), req("backend", enum("terminal", "hosted")),
+			req("provider", provider), req("workspace", &contract.Shape{Kind: contract.String, Nullable: true, HasMaxLen: true, MaxLen: 4096, Pattern: regexp.MustCompile(`^/[^\r\n\x{2028}\x{2029}]*$`)}),
+			req("state", enum("vacant", "starting", "ready", "paused", "uncertain", "retired")), req("hold", boolean), req("hold_epoch", nonnegative),
+			req("reservation", nullable(reservation)), req("bound_session", nullable(session)), req("conversation_ref", nullable(conversation))),
+		recordFamily("membership/sessions", req("agent", agentID), req("conversation_ref", conversation), req("project", slug), req("role", slug),
+			req("state", enum("idle", "working", "gone", "left", "retired")), req("presence", enum("idle", "working")), req("restriction", enum("none")),
+			req("lease_deadline", timestamp), req("retire_deadline", nullable(timestamp)), req("incarnation", positive), req("seat", nullable(slug))),
+		indexFamily("membership/session_by_conversation", req("target", session)),
+		indexFamily("membership/deadlines"),
+		recordFamily("messaging/messages", req("sequence", positive), req("conversation", slug),
+			req("kind", enum("request", "question", "progress", "blocker", "reply", "note", "proposal", "decision", "alert", "instruction_changed")),
+			req("sender", senderShape()), req("to", array(pattern(`^(s-[0-9a-z]{26}|role:[a-z][a-z0-9-]{0,47})$`))), req("recipients", array(session)),
+			req("subject", nullable(boundedText(1, 200))), req("body", boundedText(1, 65536)), req("reply_to", nullable(message)),
+			req("outcome", nullable(enum("completed", "failed", "cancelled"))), req("work_ref", nullable(text)), req("alert", nullable(alertShape())),
+			req("intent_sha256", nullable(hash))),
+		indexFamily("messaging/message_ids", req("target", positive)),
+		recordFamily("messaging/deliveries", req("message", object(req("id", message), req("sequence", positive))), req("recipient", session),
+			req("consumption", enum("pending", "leased", "stalled", "acknowledged", "withdrawn")),
+			req("handover", enum("not_handed", "handing", "handed", "handover_uncertain")), req("effect_key", hash),
+			req("claim", nullable(object(req("holder", session), req("claim_epoch", nonnegative)))), req("claim_epoch", nonnegative),
+			req("handover_lease", nullable(object(req("holder", session), req("handover_epoch", nonnegative), req("deadline", timestamp)))),
+			req("handover_epoch", nonnegative), req("evidence", array(evidenceShape())), req("external_effect", nullable(enum("unknown")))),
+		indexFamily("messaging/inbox"),
+		recordFamily("messaging/cursors", req("sequence", nonnegative)),
+		recordFamily("messaging/obligations", req("request", message), req("assignee", session), req("requester", session),
+			req("state", enum("open", "completed", "failed", "cancelled")), req("delivery", delivery), req("cancel_requested", boolean), req("reply", nullable(message))),
+		indexFamily("messaging/deadlines"),
+		recordFamily("manager/alerts", req("rule", alertRules()), req("subject", delivery), req("episode", positive), req("raised_at", timestamp), req("message", nullable(message))),
+		{Name: "status/observations", Shape: observationsShape()},
+		recordFamily("status/counters", req("value", nonnegative)),
+	}
+}
+
+func format2Export() *contract.Shape {
+	shape := change(export1,
+		opt("exceptions", array(object(req("scope", pattern(`^(project|role:[a-z][a-z0-9-]{0,47}|base:c-[0-9a-z]{26})$`)),
+			req("name", slug), req("rule", object(req("grant", grant), req("effect", enum("allow", "deny")))), req("valid_until", timestamp)))),
+		opt("programs", array(object(req("program", program), req("directives", directives)))))
+	shape.Members = slices.Insert(shape.Members, 0, req("schema_version", integer))
+	shape.Version = false
+	shape.Check = func(obj *contract.Object) *contract.Refusal {
+		if version, _ := obj.Get("schema_version"); version == json.Number("1") && !obj.Has("exceptions") && !obj.Has("programs") || version == json.Number("2") {
+			return nil
+		}
+		return invalid
+	}
+	return shape
+}
+
+// Formats 2 and 3 both include S2's scoped intent approvals.
+func format2Approval() *contract.Shape {
+	shape := change(approval1, req("kind", enum("intent", "workspace_mapping")), req("approved_by", pattern(`^(c-[0-9a-z]{26}|first_use)$`)),
+		opt("base", credential), opt("project", slug), opt("role", slug), opt("workspace_ref", workspaceRef))
+	shape.Check = func(obj *contract.Object) *contract.Refusal {
+		kind, _ := obj.Get("kind")
+		state, _ := obj.Get("state")
+		switch kind {
+		case "intent":
+			if !obj.Has("base") && !obj.Has("workspace_ref") && obj.Has("project") == obj.Has("role") {
+				return nil
+			}
+		case "workspace_mapping":
+			if obj.Has("base") && obj.Has("project") && obj.Has("workspace_ref") && !obj.Has("role") && state == "approved" {
+				return nil
+			}
+		}
+		return invalid
+	}
+	return shape
+}
+
+func senderShape() *contract.Shape {
+	shape := object(req("kind", enum("session", "system")), opt("agent", agentID), opt("session", session), opt("role", slug),
+		opt("component", enum("manager", "governance")))
+	shape.Check = func(obj *contract.Object) *contract.Refusal {
+		kind, _ := obj.Get("kind")
+		if kind == "session" && obj.Has("agent") && obj.Has("session") && obj.Has("role") && !obj.Has("component") ||
+			kind == "system" && obj.Has("component") && !obj.Has("agent") && !obj.Has("session") && !obj.Has("role") {
+			return nil
+		}
+		return invalid
+	}
+	return shape
+}
+
+func alertRules() *contract.Shape { return enum("not_begun", "delivery_stalled", "handover_uncertain") }
+
+func alertShape() *contract.Shape {
+	return object(req("rule", alertRules()), req("delivery", delivery), req("request", nullable(message)), req("episode", positive))
+}
+
+func evidenceShape() *contract.Shape {
+	return object(req("kind", enum("provider_received", "provider_rejected", "provider_idempotent", "holder_no_effect",
+		"destination_absent", "destination_idempotent", "recovered_result")),
+		opt("effect_key", hash), opt("note", boundedText(0, 2000)), opt("reference", boundedText(1, 200)))
+}
+
+func observationsShape() *contract.Shape {
+	wake := func(subject, value *contract.Shape) *contract.Shape {
+		return record(req("source", session), req("subject", subject), req("observation_id", id("o")), req("observed_at", timestamp),
+			req("received_at", timestamp), req("interval_seconds", positive), req("value", value), req("content_sha256", hash))
+	}
+	shapes := map[string]*contract.Shape{
+		"wake_readiness":    wake(enum("wake_readiness"), enum("ready", "not_ready")),
+		"wake_notification": wake(enum("wake_notification"), enum("notified")),
+		"seat_report": record(req("source", pattern(`^seat:[a-z][a-z0-9-]{0,47}$`)), req("subject", enum("seat_report")),
+			req("received_at", timestamp), req("content_sha256", hash),
+			req("value", object(req("launch_id", launch), req("hold_epoch", nonnegative), req("applied", boolean),
+				req("dispatch", nullable(enum("outstanding", "completed", "abandoned"))), req("process", nullable(enum("alive", "absent", "unknown")))))),
+	}
+	return &contract.Shape{Kind: contract.ObjectKind, Open: true, Version: true, Check: func(obj *contract.Object) *contract.Refusal {
+		subject, _ := obj.Get("subject")
+		name, _ := subject.(string)
+		shape := shapes[name]
+		if shape == nil {
+			return invalid
+		}
+		raw, err := contract.Canonical(obj)
+		if err != nil {
+			return invalid
+		}
+		_, refusal := contract.Decode(raw, shape)
+		return refusal
+	}}
+}
+
+func req(name string, shape *contract.Shape) contract.Member {
+	return contract.Member{Name: name, Shape: shape, Required: true}
+}
+func opt(name string, shape *contract.Shape) contract.Member {
+	return contract.Member{Name: name, Shape: shape}
+}
+func pattern(expr string) *contract.Shape {
+	return &contract.Shape{Kind: contract.String, Pattern: regexp.MustCompile(expr)}
+}
+func id(prefix string) *contract.Shape { return pattern("^" + prefix + "-[0-9a-z]{26}$") }
+func enum(values ...string) *contract.Shape {
+	return &contract.Shape{Kind: contract.String, Enum: values}
+}
+func number(min, max int64) *contract.Shape {
+	return &contract.Shape{Kind: contract.Integer, HasMin: true, Min: min, HasMax: max != 0, Max: max}
+}
+func boundedText(min, max int64) *contract.Shape {
+	return &contract.Shape{Kind: contract.String, HasMinLen: min > 0, MinLen: min, HasMaxLen: true, MaxLen: max}
+}
+func array(items *contract.Shape) *contract.Shape {
+	return &contract.Shape{Kind: contract.Array, Items: items}
+}
+func nullable(shape *contract.Shape) *contract.Shape {
+	copy := *shape
+	copy.Nullable = true
+	return &copy
+}
+func object(fields ...contract.Member) *contract.Shape {
+	return &contract.Shape{Kind: contract.ObjectKind, Members: fields}
+}
+func versioned(fields ...contract.Member) *contract.Shape {
+	return &contract.Shape{Kind: contract.ObjectKind, Version: true, Members: fields}
+}
+func recordFamily(name string, fields ...contract.Member) storage.Family {
+	return storage.Family{Name: name, Kind: storage.Record, Shape: record(fields...)}
+}
+func indexFamily(name string, fields ...contract.Member) storage.Family {
+	return storage.Family{Name: name, Kind: storage.Index, Shape: versioned(fields...)}
+}
+
+func change(source *contract.Shape, fields ...contract.Member) *contract.Shape {
+	shape := *source
+	shape.Members = slices.Clone(source.Members)
+	for _, field := range fields {
+		i := slices.IndexFunc(shape.Members, func(member contract.Member) bool { return member.Name == field.Name })
+		if i >= 0 {
+			shape.Members[i] = field
+		} else {
+			shape.Members = append(shape.Members, field)
+		}
+	}
+	return &shape
+}

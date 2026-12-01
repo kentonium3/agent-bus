@@ -76,6 +76,11 @@ func assertFormat(t *testing.T, root string, want int) {
 
 func journal(t *testing.T, root string, count int) []storage.JournalRow {
 	t.Helper()
+	return journalStartingAt(t, root, 1, count)
+}
+
+func journalStartingAt(t *testing.T, root string, from, count int) []storage.JournalRow {
+	t.Helper()
 	db, err := stoppedstore.Open(root, stoppedstore.ReadOnly)
 	must(t, err)
 	defer func() { must(t, db.Close()) }()
@@ -87,8 +92,9 @@ func journal(t *testing.T, root string, count int) []storage.JournalRow {
 	decoded := make([]storage.JournalRow, count)
 	for i, row := range rows {
 		must(t, json.Unmarshal(row.Raw, &decoded[i]))
-		if !reflect.DeepEqual(row.Key, []any{uint64(i + 1)}) || decoded[i].ID != fmt.Sprint(i+1) ||
-			decoded[i].From != i+1 || decoded[i].To != i+2 || decoded[i].Result != "applied" ||
+		key := from + i
+		if !reflect.DeepEqual(row.Key, []any{uint64(key)}) || decoded[i].ID != fmt.Sprint(key) ||
+			decoded[i].From != key || decoded[i].To != key+1 || decoded[i].Result != "applied" ||
 			decoded[i].GenerationAfter != decoded[i].GenerationBefore+1 || decoded[i].StartedAt == "" || decoded[i].FinishedAt == "" {
 			t.Fatalf("invalid migration row: %s", row.Raw)
 		}
@@ -189,7 +195,6 @@ func TestInterruptedMigration(t *testing.T) {
 
 func TestExclusiveThroughSnapshotAndReopen(t *testing.T) {
 	root := format1Fixture(t, nil)
-	r := syntheticSteps(t, noOp(1), noOp(2))
 	checks := 0
 	busy := func() error {
 		checks++
@@ -202,7 +207,7 @@ func TestExclusiveThroughSnapshotAndReopen(t *testing.T) {
 		}
 		return nil
 	}
-	result, err := migrate(t.Context(), root, 3, filepath.Join(root, "snapshots"), 3, r,
+	result, err := migrate(t.Context(), root, 3, filepath.Join(root, "snapshots"), 3, registered(),
 		checkpoints{afterDatabase: busy, beforeCommit: busy, afterCommit: busy, beforeReopen: busy})
 	must(t, err)
 	if checks != 6 || len(result.Steps) != 2 {
@@ -213,7 +218,8 @@ func TestExclusiveThroughSnapshotAndReopen(t *testing.T) {
 
 func TestRegistryValidation(t *testing.T) {
 	must(t, Validate())
-	if steps := Steps(); len(steps) != 1 || steps[0].From != 1 || steps[0].To != 2 || steps[0].Name != "format-2" {
+	if steps := Steps(); len(steps) != 2 || steps[0].From != 1 || steps[0].To != 2 || steps[0].Name != "format-2" ||
+		steps[1].From != 2 || steps[1].To != 3 || steps[1].Name != "format-3" {
 		t.Fatalf("unexpected production registry: %+v", steps)
 	}
 	requireRegistry := func(err error) {
@@ -321,6 +327,9 @@ func TestFailureResumesAndSnapshotRestores(t *testing.T) {
 	}
 
 	step.Apply = func(tx *storage.Tx) error {
+		if err := tx.SetIdentityEpoch(1); err != nil {
+			return err
+		}
 		b, err := tx.MigrationBucket("messaging")
 		if err != nil {
 			return err
@@ -343,7 +352,12 @@ func TestFailureResumesAndSnapshotRestores(t *testing.T) {
 		t.Fatalf("resume = %+v", retry)
 	}
 	assertFormat(t, root, 3)
-	journal(t, root, 2)
+	rows = journal(t, root, 2)
+	retryManifest := manifestFor(t, *retry.Snapshot)
+	if retryManifest.FormatVersion != 2 || retryManifest.Generation != 2 ||
+		rows[0].Snapshot != *first.Snapshot || rows[1].Snapshot != *retry.Snapshot {
+		t.Fatalf("retry snapshot = %+v, journal = %+v", retryManifest, rows)
+	}
 
 	copySnapshot(t, *first.Snapshot, filepath.Join(root, "store.db"))
 	strictReopenFormat1(t, root, Families())
@@ -410,9 +424,11 @@ func TestRefusalsAndCurrentDoNotWrite(t *testing.T) {
 	}
 	assertAbsent(t, missing)
 
-	r := syntheticSteps(t, noOp(1), noOp(2))
-	upgrade, err := migrate(t.Context(), root, 3, filepath.Join(root, "elsewhere"), 3, r, checkpoints{})
+	manifest, err := Snapshot(root, filepath.Join(root, "elsewhere"))
 	must(t, err)
+	snapshotName, _ := SnapshotFiles(manifest)
+	snapshotPath := filepath.Join(root, "elsewhere", snapshotName)
+	rewriteFormat(t, root, 4)
 	// Restore the equivalent of a compact format-newer database, so a writable
 	// probe could change the file size even without running a step on Windows.
 	compact := filepath.Join(root, "compact.db")
@@ -428,22 +444,19 @@ func TestRefusalsAndCurrentDoNotWrite(t *testing.T) {
 	_, err = Migrate(root, storage.CurrentFormat, dest)
 	var typed *storage.FormatError
 	if r := refusal(t, err, contract.CodeMigrationRequired); !errors.As(err, &typed) ||
-		!reflect.DeepEqual(r.Data, map[string]any{"from_version": 3}) {
+		!reflect.DeepEqual(r.Data, map[string]any{"from_version": 4}) {
 		t.Fatalf("newer format = %v", err)
 	}
 	assertAbsent(t, dest)
 	if !bytes.Equal(read(t, path), original) {
 		t.Fatal("newer store was modified")
 	}
-	if upgrade.Snapshot == nil {
-		t.Fatal("missing original upgrade snapshot")
-	}
-	before := read(t, *upgrade.Snapshot)
-	_, err = Migrate(root, storage.CurrentFormat, filepath.Dir(*upgrade.Snapshot))
+	before := read(t, snapshotPath)
+	_, err = Migrate(root, storage.CurrentFormat, filepath.Dir(snapshotPath))
 	refusal(t, err, contract.CodeMigrationRequired)
-	entries, err := os.ReadDir(filepath.Dir(*upgrade.Snapshot))
+	entries, err := os.ReadDir(filepath.Dir(snapshotPath))
 	must(t, err)
-	if len(entries) != 2 || !bytes.Equal(read(t, *upgrade.Snapshot), before) {
+	if len(entries) != 2 || !bytes.Equal(read(t, snapshotPath), before) {
 		t.Fatal("refusal changed an existing snapshot destination")
 	}
 }
@@ -608,6 +621,9 @@ func TestMigrationValidatesOnlyFinalStepAndRollsItBack(t *testing.T) {
 		return b.PutRecord("messages", []any{sequence}, map[string]any{"id": requestID, "intermediate_body": "legacy"})
 	}
 	final.Apply = func(tx *storage.Tx) error {
+		if err := tx.SetIdentityEpoch(1); err != nil {
+			return err
+		}
 		b, err := tx.MigrationBucket("messaging")
 		if err != nil {
 			return err
@@ -615,16 +631,17 @@ func TestMigrationValidatesOnlyFinalStepAndRollsItBack(t *testing.T) {
 		return b.Delete("obligations", []any{requestID, assignee})
 	}
 	result, err := migrate(t.Context(), root, 3, dest, 3, syntheticSteps(t, first, final), checkpoints{})
-	refusal(t, err, contract.CodeStateConflict)
-	var failed *StepError
-	if !errors.As(err, &failed) || failed.Step.From != 2 || result.ToVersion != 2 {
+	corruption := refusal(t, err, contract.CodeRecordCorrupt)
+	if result.ToVersion != 2 || !reflect.DeepEqual(corruption.Data, map[string]any{"bucket": "messaging", "family": "messages"}) {
 		t.Fatalf("validation did not roll back only final step: %+v, %v", result, err)
 	}
-	refusal(t, failed.Err, contract.CodeRecordCorrupt)
 	assertFormat(t, root, 2)
 	journal(t, root, 1)
 
 	final.Apply = func(tx *storage.Tx) error {
+		if err := tx.SetIdentityEpoch(1); err != nil {
+			return err
+		}
 		b, err := tx.MigrationBucket("messaging")
 		if err != nil {
 			return err

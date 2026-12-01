@@ -44,7 +44,7 @@ func TestListCredentials(t *testing.T) {
 				return err
 			}
 		}
-		reg := registrationKey{Hash: registrationHash, registrationView: registrationView{
+		reg := registrationKey{Hash: registrationHash, Epoch: 1, registrationView: registrationView{
 			ID: "r-" + strings.Repeat("1", 26), ExpiresAt: expiry, Status: "active", MaxRegistrations: 1,
 		}}
 		return s.owned.In(tx).PutRecord("registration_keys", []any{reg.ID}, reg)

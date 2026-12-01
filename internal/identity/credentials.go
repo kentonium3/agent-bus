@@ -18,6 +18,7 @@ type credential struct {
 	Kind         string   `json:"kind"`
 	Subject      string   `json:"subject"`
 	Hash         string   `json:"hash"`
+	Epoch        uint64   `json:"epoch"`
 	Capabilities []string `json:"capabilities"`
 	Audience     audience `json:"audience"`
 	IssuedAt     string   `json:"issued_at"`
@@ -36,7 +37,8 @@ type registrationView struct {
 
 type registrationKey struct {
 	registrationView
-	Hash string `json:"hash"`
+	Hash  string `json:"hash"`
+	Epoch uint64 `json:"epoch"`
 }
 
 type credentialIndex struct {
@@ -93,7 +95,7 @@ func newCredential(tx *storage.Tx, id, kind, subject, hash, origin string) (cred
 	if origin == "" {
 		origin = meta.BusOrigin
 	}
-	return credential{ID: id, Kind: kind, Subject: subject, Hash: hash, Capabilities: []string{},
+	return credential{ID: id, Kind: kind, Subject: subject, Hash: hash, Epoch: meta.IdentityEpoch, Capabilities: []string{},
 		Audience: audience{Origin: origin, Hat: meta.Hat}, IssuedAt: contract.FormatTime(tx.Now())}, nil
 }
 
@@ -130,7 +132,13 @@ func (s *Service) CreateOperator(tx *storage.Tx, hash, origin string) (string, e
 }
 
 func (s *Service) OperatorID(tx *storage.Tx) (string, error) {
-	entry, err := s.findCredential(tx, func(entry credential) bool { return entry.Kind == "operator" && entry.RevokedAt == nil })
+	epoch, err := tx.IdentityEpoch()
+	if err != nil {
+		return "", err
+	}
+	entry, err := s.findCredential(tx, func(entry credential) bool {
+		return entry.Kind == "operator" && entry.Epoch == epoch && entry.RevokedAt == nil
+	})
 	if err == nil && entry.ID == "" {
 		err = errors.New("operator credential is missing")
 	}

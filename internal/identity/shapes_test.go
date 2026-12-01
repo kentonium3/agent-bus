@@ -28,9 +28,9 @@ func TestShapeConformance(t *testing.T) {
 		credentialID := "c-" + strings.Repeat("0", 26)
 		schemas := map[string]*contract.Shape{}
 		fields := map[string]map[string]any{
-			"credentials": {"id": credentialID, "kind": "operator", "subject": credentialID, "hash": digest, "capabilities": []string{},
+			"credentials": {"id": credentialID, "kind": "operator", "subject": credentialID, "hash": digest, "epoch": 1, "capabilities": []string{},
 				"audience": audience{Origin: "https://bus.example.test", Hat: "example"}, "issued_at": current, "expires_at": nil, "revoked_at": nil, "renewed_at": expiry},
-			"registration_keys":  {"id": "r-" + strings.Repeat("0", 26), "hash": digest, "status": "active", "max_registrations": 1, "uses": 0, "expires_at": expiry},
+			"registration_keys":  {"id": "r-" + strings.Repeat("0", 26), "hash": digest, "epoch": 1, "status": "active", "max_registrations": 1, "uses": 0, "expires_at": expiry},
 			"credential_by_hash": {"target": credentialID},
 			"lockouts":           {"failures": 5, "window_start": current, "until": expiry},
 		}

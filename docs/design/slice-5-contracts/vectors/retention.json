@@ -2326,7 +2326,7 @@
                   "schema_version": 1, "id": "meta", "revision": 1, "generation": 1,
                   "created_at": "2000-01-01T00:00:00.000Z", "updated_at": "2000-01-01T00:00:00.000Z",
                   "last_change": {"by": "command", "name": "controller.configure", "actor": null},
-                  "format_version": 2, "hat": "example-hat", "bus_origin": "https://bus.example.test:8443"
+                  "format_version": 2, "identity_epoch": 1, "hat": "example-hat", "bus_origin": "https://bus.example.test:8443"
                 },
                 "ignore": ["/revision", "/created_at", "/updated_at", "/last_change", "/hat", "/bus_origin"],
                 "bind": {"/generation": "idle.generation"}
@@ -2349,7 +2349,7 @@
                   "schema_version": 1, "id": "meta", "revision": 1, "generation": 1,
                   "created_at": "2000-01-01T00:00:00.000Z", "updated_at": "2000-01-01T00:00:00.000Z",
                   "last_change": {"by": "command", "name": "controller.configure", "actor": null},
-                  "format_version": 2, "hat": "example-hat", "bus_origin": "https://bus.example.test:8443"
+                  "format_version": 2, "identity_epoch": 1, "hat": "example-hat", "bus_origin": "https://bus.example.test:8443"
                 },
                 "ignore": ["/revision", "/created_at", "/updated_at", "/last_change", "/hat", "/bus_origin"],
                 "vars": {"/format_version": "current_format", "/generation": "idle.generation"}

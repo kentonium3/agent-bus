@@ -1,8 +1,10 @@
 package gates
 
 import (
+	_ "embed"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -63,6 +65,13 @@ var retiredFrozenIDs = []string{"gov-publish-key-reuse", "gov-publish-second", "
 const migrateCurrentLabel = "frozen vector cl-migrate-current"
 const rosterAvailableLabel = "frozen vector roster-available"
 const cliJoinMenuLabel = "frozen vector cli-join-menu-verbatim"
+const knownExpiredID = "identity-lockout-known-expired"
+
+// The vector was added after the pre-slice-2 baseline. Pin its pre-5b
+// body from ae3866ecdebcf26fc7d7a916b2cb4c81c591e7a6.
+//
+//go:embed testdata/identity-lockout-known-expired-pre-5b.json
+var knownExpiredBaseline []byte
 
 func TestFrozenFields(t *testing.T) {
 	checkRealTree(t, checkFrozenFields)
@@ -128,6 +137,39 @@ func TestFrozenRosterAvailableRejectsOtherChanges(t *testing.T) {
 	want := []string{rosterAvailableLabel + " step 2 /expect/body/data/role: value changed"}
 	if !slices.Equal(failures, want) {
 		t.Fatalf("failures = %q, want %q", failures, want)
+	}
+}
+
+func TestFrozenKnownExpiredRejectsOtherChanges(t *testing.T) {
+	root, err := load.FindModuleRoot(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var failures []string
+	current, _ := frozenDocuments(filepath.Join(root, sliceOne), false, &failures)
+	if len(failures) != 0 {
+		t.Fatal(failures)
+	}
+	const path = "/store_write/record/kind"
+	replaceFrozenField(current[knownExpiredID], 1, path, "base", "session")
+	compareFrozenKnownExpired(current[knownExpiredID], &failures)
+	want := []string{"frozen vector " + knownExpiredID + " step 1 " + path + ": value changed"}
+	if !slices.Equal(failures, want) {
+		t.Fatalf("failures = %q, want %q", failures, want)
+	}
+}
+
+func compareFrozenKnownExpired(current map[string]any, failures *[]string) {
+	label := "frozen vector " + knownExpiredID
+	pinned, err := match.Decode(knownExpiredBaseline)
+	old := frozenObject(pinned)
+	switch {
+	case err != nil || old["id"] != knownExpiredID:
+		*failures = append(*failures, label+": invalid pre-5b baseline")
+	case current == nil:
+		*failures = append(*failures, label+": missing")
+	default:
+		compareFrozenDocument(label, old, current, false, false, false, failures)
 	}
 }
 
@@ -878,6 +920,9 @@ func compareFrozenPackages(before, after string, afterIsSnapshot bool) []string 
 	var failures []string
 	oldVectors, oldFixtures := frozenDocuments(before, true, &failures)
 	newVectors, newFixtures := frozenDocuments(after, afterIsSnapshot, &failures)
+	if !afterIsSnapshot {
+		compareFrozenKnownExpired(newVectors[knownExpiredID], &failures)
+	}
 	checkFreshCLIJoinSetup(oldVectors["attach-wake-hint"], newVectors["cli-join-menu-verbatim"], &failures)
 	for id, old := range oldVectors {
 		label := "frozen vector " + id
@@ -926,6 +971,7 @@ func checkFreshCLIJoinSetup(attach, current map[string]any, failures *[]string) 
 func compareFrozenDocument(label string, old, current map[string]any, readiness, warning, workspace bool, failures *[]string) {
 	if id, ok := strings.CutPrefix(label, "frozen vector "); ok {
 		applyFrozenCurrentFormat(id, old)
+		applyFrozenFormatThree(id, old)
 	}
 	applyFrozenApprovalChanges(label, old)
 	oldSteps := frozenArray(old["steps"])
@@ -960,6 +1006,40 @@ func compareFrozenDocument(label string, old, current map[string]any, readiness,
 	delete(old, "steps")
 	delete(current, "steps")
 	diffFrozenJSON(label, "", old, current, failures)
+}
+
+// Slice 5b adds just these required members and one format-zero CLI check.
+func applyFrozenFormatThree(id string, vector map[string]any) {
+	epoch := json.Number("1")
+	switch id {
+	case "id-register-other-bearer":
+		replaceFrozenField(vector, 3, "/store/records/0/body/epoch", nil, epoch)
+	case knownExpiredID:
+		replaceFrozenField(vector, 1, "/store_write/record/epoch", nil, epoch)
+	case "ret-idle":
+		for _, step := range []int{7, 11} {
+			replaceFrozenField(vector, step, "/store/records/0/body/identity_epoch", nil, epoch)
+		}
+	case "st-older-format":
+		steps := frozenArray(vector["steps"])
+		if len(steps) != 3 {
+			return
+		}
+		run := frozenObject(steps[2])
+		migrate := maps.Clone(run)
+		cli := maps.Clone(frozenObject(run["cli"]))
+		argv := slices.Clone(frozenArray(cli["argv"]))
+		argv[2] = "migrate"
+		cli["argv"] = argv
+		migrate["cli"] = cli
+		expect := maps.Clone(frozenObject(run["expect"]))
+		expect["schema"] = "urn:agent-bus:contract:cli.controller.migrate.response:1"
+		body := maps.Clone(frozenObject(expect["body"]))
+		body["operation"] = "controller.migrate"
+		expect["body"] = body
+		migrate["expect"] = expect
+		vector["steps"] = append(steps, migrate)
+	}
 }
 
 // D17 binds the selection at this path on the initial and return-to-available reads.

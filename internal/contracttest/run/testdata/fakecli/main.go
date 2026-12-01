@@ -43,7 +43,7 @@ func main() {
 			if probeCountFile != "" && option(args, "--hat") == "format-probe" {
 				countProbe()
 			}
-			check(formatstore.Write(root, 2))
+			check(formatstore.Write(root))
 			configure(root, option(args, "--listen"))
 		} else {
 			serve(root)

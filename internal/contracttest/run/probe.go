@@ -12,6 +12,40 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contracttest/model"
 )
 
+const format2Selector = "format_2"
+
+func (x *executor) selectCLI(selector string) (string, error) {
+	switch selector {
+	case "":
+		return x.cli, nil
+	case format2Selector:
+		if x.format2 != nil {
+			return x.format2()
+		}
+		return "", errors.New("format_2 requires a secondary executable")
+	default:
+		return "", errors.New("invalid secondary executable selector")
+	}
+}
+
+func probeFormat2(ctx context.Context, cli string) (string, error) {
+	if cli == "" {
+		return "", errors.New("format_2 requires a secondary executable")
+	}
+	path, err := filepath.Abs(cli)
+	if err != nil {
+		return "", errors.New("cannot resolve format_2 executable path")
+	}
+	observed, err := probeCurrentFormat(ctx, path, os.RemoveAll)
+	if err != nil {
+		return "", fmt.Errorf("format_2 probe: %w", err)
+	}
+	if observed != 2 {
+		return "", fmt.Errorf("format_2 probe: expected store format 2, observed %d", observed)
+	}
+	return path, nil
+}
+
 func probeCurrentFormat(ctx context.Context, cli string, removeWorkspace func(string) error) (format int64, err error) {
 	tmp, err := makeWorkspace()
 	if err != nil {

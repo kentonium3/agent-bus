@@ -1,6 +1,6 @@
 {
   "$id": "urn:agent-bus:contract:store.storage.meta:1",
   "type": "object",
-  "properties": {"format_version": {"const": 2}},
-  "required": ["format_version"]
+  "properties": {"format_version": {"const": 3}, "identity_epoch": {"type": "integer", "minimum": 1}},
+  "required": ["format_version", "identity_epoch"]
 }

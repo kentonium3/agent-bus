@@ -92,10 +92,16 @@ func TestRenewAndReplay(t *testing.T) {
 			oldHash, newHash := bearerHash(oldBearer), bearerHash(newBearer)
 			var original, other credential
 			write(t, store, "identity.register", func(tx *storage.Tx) error {
+				if err := tx.SetIdentityEpoch(3); err != nil {
+					return err
+				}
 				var err error
 				original, err = newCredential(tx, id, tc.kind, subject, oldHash, "https://renew.example.test")
 				if err != nil {
 					return err
+				}
+				if original.Epoch != 3 {
+					t.Fatal("predecessor was not stamped with the current epoch")
 				}
 				expiry := contract.FormatTime(sampleTime.Add(time.Hour))
 				original.ExpiresAt = &expiry
@@ -248,7 +254,7 @@ func TestRetiredHashSurvivesStoreValidation(t *testing.T) {
 		key := registrationKey{registrationView: registrationView{
 			ID: registration, Status: "active", MaxRegistrations: 1,
 			ExpiresAt: contract.FormatTime(sampleTime.Add(time.Hour)),
-		}, Hash: bearerHash("example-registration")}
+		}, Hash: bearerHash("example-registration"), Epoch: 1}
 		return s.owned.In(tx).PutRecord("registration_keys", []any{registration}, key)
 	})
 	write(t, store, "identity.renew", func(tx *storage.Tx) error {
@@ -329,7 +335,7 @@ func testRenewRefusals(t *testing.T, kind string, principalKind op.BearerKind, s
 		reg := registrationKey{
 			registrationView: registrationView{ID: "r-" + strings.Repeat("1", 26), Status: "active", MaxRegistrations: 1,
 				ExpiresAt: contract.FormatTime(sampleTime.Add(time.Hour))},
-			Hash: bearerHash("example-registration"),
+			Hash: bearerHash("example-registration"), Epoch: 1,
 		}
 		return s.owned.In(tx).PutRecord("registration_keys", []any{reg.ID}, reg)
 	})

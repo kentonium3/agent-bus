@@ -217,7 +217,7 @@ func TestOpenRefusals(t *testing.T) {
 		data                            any
 	}{
 		{"st-older-format", "storage", "meta", "meta", `{"format_version":0}`, contract.CodeMigrationRequired, map[string]any{"from_version": 0}},
-		{"st-newer-format", "storage", "meta", "meta", `{"format_version":3}`, contract.CodeMigrationRequired, map[string]any{"from_version": 3}},
+		{"st-newer-format", "storage", "meta", "meta", `{"format_version":4}`, contract.CodeMigrationRequired, map[string]any{"from_version": 4}},
 		{"st-corrupt", "governance", "projects", "example", `{"schema_version":1,"id":"example","revision":1,"generation":1,"created_at":"2000-01-01T00:00:00Z","updated_at":"2000-01-01T00:00:00Z","last_change":{"by":"command","name":"project.configure","actor":null},"enabled":true,"example_extra":true}`, contract.CodeRecordCorrupt, projectData},
 		{"format-2 unknown member", "governance", "projects", "example", `{"schema_version":1,"id":"example","revision":1,"generation":1,"created_at":"2000-01-01T00:00:00.000Z","updated_at":"2000-01-01T00:00:00.000Z","last_change":{"by":"command","name":"project.configure","actor":null},"enabled":true,"example_extra":true}`, contract.CodeRecordCorrupt, projectData},
 		{"invalid key", "governance", "projects", "example\x00extra", "{}", contract.CodeRecordCorrupt, projectData},
@@ -228,7 +228,7 @@ func TestOpenRefusals(t *testing.T) {
 		{"negative overflow", "storage", "meta", "meta", `{"format_version":-9999999999999999999999999}`, contract.CodeRecordCorrupt, metaData},
 		{"fractional syntax", "storage", "meta", "meta", `{"format_version":1.0}`, contract.CodeRecordCorrupt, metaData},
 		{"string version", "storage", "meta", "meta", `{"format_version":"1"}`, contract.CodeRecordCorrupt, metaData},
-		{"bad current meta", "storage", "meta", "meta", `{"format_version":2}`, contract.CodeRecordCorrupt, metaData},
+		{"bad current meta", "storage", "meta", "meta", `{"format_version":3,"identity_epoch":1}`, contract.CodeRecordCorrupt, metaData},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()

@@ -2,6 +2,10 @@ package main
 
 import (
 	"bytes"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -9,6 +13,24 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contracttest/model"
 	"github.com/kentonium3/agent-bus/internal/contracttest/run"
 )
+
+func TestFakeProviderEntrypoint(t *testing.T) {
+	program := filepath.Join(t.TempDir(), "provider")
+	if runtime.GOOS == "windows" {
+		program += ".exe"
+	}
+	build := exec.CommandContext(t.Context(), "go", "build", "-o", program, ".")
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build vectorgate: %v\n%s", err, out)
+	}
+	if err := os.WriteFile(filepath.Join(filepath.Dir(program), "provider-state.json"), []byte(`{"version":"0.9.0"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	out, err := exec.CommandContext(t.Context(), program, "--version").CombinedOutput()
+	if err != nil || string(out) != "0.9.0\n" {
+		t.Fatalf("fake provider --version: got %q (%v), want 0.9.0", out, err)
+	}
+}
 
 func TestClassifySetupError(t *testing.T) {
 	report := run.Report{SetupError: "current_format probe: cannot start CLI"}

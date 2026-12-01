@@ -2,29 +2,39 @@
 package main
 
 import (
-	"encoding/json"
+	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"maps"
 	"os"
-	"os/exec"
+	"os/signal"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
+	"syscall"
 
+	"github.com/kentonium3/agent-bus/internal/contracttest/fakeprovider"
 	"github.com/kentonium3/agent-bus/internal/contracttest/load"
 	"github.com/kentonium3/agent-bus/internal/contracttest/model"
 	"github.com/kentonium3/agent-bus/internal/contracttest/run"
 )
 
-func main() { os.Exit(gate(os.Args[1:], os.Stdout, os.Stderr)) }
+func main() {
+	// The in-process runner installs this executable as the fake provider.
+	if strings.TrimSuffix(filepath.Base(os.Args[0]), ".exe") == fakeprovider.ProgramName {
+		os.Exit(fakeprovider.Main(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
+	}
+	os.Exit(gate(os.Args[1:], os.Stdout, os.Stderr))
+}
 
 func gate(args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("vectorgate", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	bin := flags.String("bin", "", "agent-bus executable")
+	secondary := flags.String("secondary-bin", "", "format-2 agent-bus executable for vectors that select it")
 	selection := flags.String("select", "all-ci", "http-only or all-ci")
 	zeroGaps := flags.Bool("require-zero-gaps", false, "fail if any harness gaps remain")
 	if err := flags.Parse(args); err != nil {
@@ -34,7 +44,7 @@ func gate(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	if *bin == "" || flags.NArg() != 1 || (*selection != "http-only" && *selection != "all-ci") {
-		fmt.Fprintln(stderr, "usage: vectorgate --bin PATH --select http-only|all-ci [--require-zero-gaps] PACKAGE")
+		fmt.Fprintln(stderr, "usage: vectorgate --bin PATH [--secondary-bin PATH] --select http-only|all-ci [--require-zero-gaps] PACKAGE")
 		return 2
 	}
 
@@ -53,17 +63,11 @@ func gate(args []string, stdout, stderr io.Writer) int {
 	}
 	ids := selectedIDs(expected, runtime.GOOS)
 
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	var report run.Report
-	var runErr error
 	if len(ids) > 0 {
-		cmd := exec.Command("go", "run", "./cmd/contract-test", "run", "--cli", *bin, "--json", "--only", strings.Join(ids, ","), dir)
-		cmd.Stderr = stderr
-		var data []byte
-		data, runErr = cmd.Output()
-		if err := json.Unmarshal(data, &report); err != nil {
-			fmt.Fprintf(stderr, "invalid runner report: %v (runner: %v)\n", err, runErr)
-			return 1
-		}
+		report = run.Run(ctx, pkg, run.Options{CLI: *bin, SecondaryCLI: *secondary, Only: ids})
 	}
 	out, err := classify(report, expected, runtime.GOOS)
 	if err != nil {
@@ -72,12 +76,9 @@ func gate(args []string, stdout, stderr io.Writer) int {
 	}
 	out.print(stdout)
 
-	if runErr != nil {
-		var exit *exec.ExitError
-		if !errors.As(runErr, &exit) || exit.ExitCode() != 1 || (len(out.gaps) == 0 && len(out.failures) == 0) {
-			fmt.Fprintf(stderr, "unexpected runner status: %v\n", runErr)
-			return 1
-		}
+	if ctx.Err() != nil {
+		fmt.Fprintln(stderr, "runner interrupted")
+		return 1
 	}
 	return out.exitCode(*zeroGaps)
 }

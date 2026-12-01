@@ -50,7 +50,7 @@ func TestStorageShapesMatchSchemas(t *testing.T) {
 		`"created_at":"2000-01-01T00:00:00.000Z","updated_at":"2000-01-01T00:00:00.000Z",` +
 		`"last_change":{"by":"command","name":"controller.configure","actor":null}`
 	assertShapesWithExamples(t,
-		shapeExample{"storage.meta", metaShape, `{` + common + `,"format_version":2,"hat":"example","bus_origin":"https://bus.example.test"}`},
+		shapeExample{"storage.meta", metaShape, `{` + common + `,"format_version":3,"identity_epoch":1,"hat":"example","bus_origin":"https://bus.example.test"}`},
 		shapeExample{"storage.migrations", migrationShape, `{` + common +
 			`,"from_version":0,"to_version":1,"snapshot":"example","generation_before":0,"generation_after":1,` +
 			`"started_at":"2000-01-01T00:00:00.000Z","finished_at":null,"result":"applied"}`},

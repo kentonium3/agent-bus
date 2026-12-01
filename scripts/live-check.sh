@@ -2,7 +2,7 @@
 set -eu
 
 usage() {
-    printf '%s\n' 'usage: live-check.sh --bin PATH --root DIR --hat NAME --port N [--guard PATH]... [--guard-port P]... [--dry-run]' >&2
+    printf '%s\n' 'usage: live-check.sh --bin PATH --root DIR --hat NAME --port N [--format2-bin PATH] [--guard PATH]... [--guard-port P]... [--dry-run]' >&2
     printf '%s\n' 'The root must not exist, including for --dry-run. In --dry-run, PATH may be a planned binary.' >&2
     exit 2
 }
@@ -48,7 +48,7 @@ physical_directory() {
     CDPATH= cd -P "$1" && pwd -P && printf '.'
 }
 
-bin= root= hat= port= dry_run=0 guards=0 guard_ports=0
+bin= format2_bin= root= hat= port= dry_run=0 guards=0 guard_ports=0
 # Move each guard pair to the end of the argument list for later checks.
 remaining=$#
 while [ "$remaining" -gt 0 ]; do
@@ -57,7 +57,7 @@ while [ "$remaining" -gt 0 ]; do
     remaining=$((remaining - 1))
     case $option in
         --dry-run) dry_run=1; continue ;;
-        --bin|--root|--hat|--port|--guard|--guard-port) ;;
+        --bin|--format2-bin|--root|--hat|--port|--guard|--guard-port) ;;
         *) usage ;;
     esac
     [ "$remaining" -gt 0 ] || usage
@@ -67,6 +67,7 @@ while [ "$remaining" -gt 0 ]; do
     case $value in ''|--*) usage ;; esac
     case $option in
         --bin) bin=$value ;;
+        --format2-bin) format2_bin=$value ;;
         --root) root=$value ;;
         --hat) hat=$value ;;
         --port) port=$(normalize_port "$value") || usage ;;
@@ -87,6 +88,13 @@ done
 case $bin in /*) ;; *) bin=./$bin ;; esac
 if [ "$dry_run" -eq 0 ] || [ -e "$bin" ] || [ -L "$bin" ]; then
     [ -f "$bin" ] && [ -x "$bin" ] || usage
+fi
+case $format2_bin in
+    ''|/*) ;;
+    *) format2_bin=./$format2_bin ;;
+esac
+if [ "$dry_run" -eq 0 ] && [ -n "$format2_bin" ]; then
+    [ -f "$format2_bin" ] && [ -x "$format2_bin" ] || refuse 'the format-2 binary is not executable'
 fi
 [ "$hat" != personal ] || refuse 'the personal hat is excluded'
 base_dir=$(physical_directory .) || refuse 'could not resolve the working directory'
@@ -177,6 +185,27 @@ Save each command's JSON in <work>/steps/NN-<name>.json.
    Start the controller, then install configure as in step 03 with the new operator bearer.
    Issue one registration key as in step 04, then stop the controller.
 19 validate every server stderr line as one JSON object and check for bearer or registration-key values.
+DRY_RUN
+    if [ -n "$format2_bin" ]; then
+        cat <<'DRY_RUN'
+For steps 20–33, use <root>/rollback/controller and <root>/rollback/work, the same port, and save JSON to <root>/rollback/work/steps/NN-<name>.json.
+20 format 2: controller configure in the new rollback root
+21 format 2: controller run (stop after step 25)
+22 format 2: install operator, lead and worker; issue keys, register agents and create the project
+23 format 2: plan and publish governance with assign, work and reconcile grants
+24 format 2: join, approve and acknowledge the lead and join and acknowledge the worker
+25 format 2: assign work and check the open obligation, pending delivery and effect key; stop
+26 format 3: controller migrate; verify one 2-to-3 step and its format-2 snapshot
+27 format 3: controller run (stop after step 28)
+28 format 3: worker begins the same delivery; verify it is leased with the same effect key; stop
+29 format 2: controller restore using the migration snapshot; preview and confirm
+30 format 2: controller run (stop after step 33)
+31 format 2: install the new operator bearer, register a fresh lead and join, approve and acknowledge it
+32 format 2: verify the original stalled delivery and effect key and one matching delivery_stalled alert
+33 format 2: reconcile under the fresh lead's authority; verify the delivery is pending again; stop
+DRY_RUN
+    fi
+    cat <<'DRY_RUN'
 Save controller stderr in <work>/controller.log and separate logs for the later runs.
 Write <work>/evidence/guards.before and guards.after with recursive mode, type and SHA-256 evidence.
 Write <work>/evidence/sockets.before and sockets.after with sorted listening sockets.
@@ -287,7 +316,7 @@ before_ready=1
 actor_cmd() {
     actor=$1
     shift
-    XDG_CONFIG_HOME="$work/$actor/config" XDG_STATE_HOME="$work/$actor/state" "$bin" "$@" --json
+    XDG_CONFIG_HOME="$run_work/$actor/config" XDG_STATE_HOME="$run_work/$actor/state" "$bin" "$@" --json
 }
 
 report_step() {
@@ -299,7 +328,7 @@ report_step() {
 capture_step() {
     step_number=$1 step_name=$2
     shift 2
-    last_step=$work/steps/$step_number-$step_name.json
+    last_step=$run_work/steps/$step_number-$step_name.json
     command_status=0
     actor_cmd "$@" > "$last_step" 2>/dev/null || command_status=$?
 }
@@ -322,8 +351,8 @@ field() {
 
 start_controller() {
     run_number=$1
-    run_reply=$work/steps/$run_number-run.json
-    XDG_CONFIG_HOME="$work/operator/config" XDG_STATE_HOME="$work/operator/state" \
+    run_reply=$run_work/steps/$run_number-run.json
+    XDG_CONFIG_HOME="$run_work/operator/config" XDG_STATE_HOME="$run_work/operator/state" \
         "$bin" controller run --root "$controller" --json > "$run_reply" 2> "$2" &
     pid=$!
     elapsed=0
@@ -347,38 +376,42 @@ stop_controller() {
     report_step "$run_number" run "$run_reply" && [ "$stop_status" -eq 0 ] || exit 1
 }
 
-origin=https://127.0.0.1:$port
-export_file=$work/export.json
-body_file=$work/body.txt
-step 01 configure operator controller configure --root "$controller" --hat "$hat" --origin "$origin" --listen "127.0.0.1:$port"
-start_controller 02 "$work/controller.log"
+install_actor() {
+    install_number=$1 install_member=$2
+    shift 2
+    step "$install_number" "install-$install_member" "$install_member" install configure \
+        --origin "$origin" --hat "$hat" --machine live-check --trust-root-file "$controller/trust-root.crt" "$@"
+}
 
-step 03 install-operator operator install configure --origin "$origin" --hat "$hat" --machine live-check \
-    --trust-root-file "$controller/trust-root.crt" --operator-bearer-file "$controller/operator.bearer"
-for member in lead worker; do
-    step 03 "install-$member" "$member" install configure --origin "$origin" --hat "$hat" --machine live-check \
-        --trust-root-file "$controller/trust-root.crt"
-done
-for member in lead worker; do
-    step 04 "issue-$member" operator identity issue --max-registrations 1 --expires-in-seconds 600 \
-        --secret-out "$work/$member/registration.secret"
-done
-for member in lead worker; do
-    step 05 "register-$member" "$member" identity register --registration-secret-file "$work/$member/registration.secret" \
+issue_registration() {
+    step "$1" "issue-$2" operator identity issue --max-registrations 1 --expires-in-seconds 600 \
+        --secret-out "$run_work/$2/registration.secret"
+}
+
+register_actor() {
+    step "$1" "register-$2" "$2" identity register --registration-secret-file "$run_work/$2/registration.secret" \
         --provider claude_code --model generic-model
-done
-step 06 create-project operator project configure --project live-check --create
+}
 
-cat > "$export_file" <<'EXPORT'
+seed_members() {
+    install_actor "$1" operator --operator-bearer-file "$controller/operator.bearer"
+    for member in lead worker; do install_actor "$1" "$member"; done
+    for member in lead worker; do issue_registration "$2" "$member"; done
+    for member in lead worker; do register_actor "$3" "$member"; done
+    step "$4" create-project operator project configure --project live-check --create
+}
+
+publish_policy() {
+    cat > "$export_file" <<EXPORT
 {
   "schema_version": 1,
   "source": {"name": "live-check", "revision": "1"},
   "project": "live-check",
   "roles": [
     {"role": "lead", "limit": 1, "capacity": 0, "needs_approval": true,
-     "instructions": "Coordinate the live check.", "grants": ["send"]},
+     "instructions": "Coordinate the live check.", "grants": [$2]},
     {"role": "worker", "limit": 1, "capacity": 1, "needs_approval": false,
-     "instructions": "Receive the live-check message.", "grants": ["respond"]}
+     "instructions": "Receive the live-check message.", "grants": [$3]}
   ],
   "expiry": {
     "session_lease_seconds": 300, "heartbeat_seconds": 30, "retirement_seconds": 600,
@@ -387,25 +420,48 @@ cat > "$export_file" <<'EXPORT'
   }
 }
 EXPORT
-step 07 plan operator governance plan --export-file "$export_file"
-project_digest=$(field 's/^.*"data":{[^}]*"project_digest":"\([0-9a-f]\{64\}\)".*/\1/p') || exit 1
-revision=$(field 's/^.*"data":{[^}]*"expected_revision":\([0-9][0-9]*\)[,}].*/\1/p') || exit 1
-step 07 publish operator governance publish --export-file "$export_file" --digest "$project_digest" --expected-revision "$revision"
+    step "$1" plan operator governance plan --export-file "$export_file"
+    project_digest=$(field 's/^.*"data":{[^}]*"project_digest":"\([0-9a-f]\{64\}\)".*/\1/p') || exit 1
+    revision=$(field 's/^.*"data":{[^}]*"expected_revision":\([0-9][0-9]*\)[,}].*/\1/p') || exit 1
+    step "$1" publish operator governance publish --export-file "$export_file" --digest "$project_digest" --expected-revision "$revision"
+}
 
 intent_pattern='s/^.*"data":{.*"intent":{[^}]*"id":"\(j-[a-z0-9]\{26\}\)".*/\1/p'
 digest_pattern='s/^.*"data":{.*"policy":{"digest":"\([0-9a-f]\{64\}\)".*/\1/p'
-step 08 lead-join lead session join --conversation live-check-lead --project live-check --role lead
-lead_intent=$(field "$intent_pattern") || exit 1
-step 08 lead-approve operator project configure --project live-check --approve-intent "$lead_intent" --role lead
-step 08 lead-policy lead session join --conversation live-check-lead --project live-check --role lead
-lead_intent=$(field "$intent_pattern") || exit 1
-lead_digest=$(field "$digest_pattern") || exit 1
-step 08 lead-acknowledge lead governance acknowledge --conversation live-check-lead --intent "$lead_intent" --digest "$lead_digest"
-step 09 worker-join worker session join --conversation live-check-worker --project live-check --role worker
-worker_intent=$(field "$intent_pattern") || exit 1
-worker_digest=$(field "$digest_pattern") || exit 1
-step 09 worker-acknowledge worker governance acknowledge --conversation live-check-worker --intent "$worker_intent" --digest "$worker_digest"
-worker_session=$(field 's/^.*"data":{.*"session":{[^}]*"id":"\(s-[a-z0-9]\{26\}\)".*/\1/p') || exit 1
+session_pattern='s/^.*"data":{.*"session":{[^}]*"id":"\(s-[a-z0-9]\{26\}\)".*/\1/p'
+
+join_lead() {
+    join_number=$1 lead_actor=$2
+    shift 2
+    step "$join_number" lead-join "$lead_actor" session join --conversation live-check-lead --project live-check --role lead "$@"
+    lead_intent=$(field "$intent_pattern") || exit 1
+    step "$join_number" lead-approve operator project configure --project live-check --approve-intent "$lead_intent" --role lead
+    step "$join_number" lead-policy "$lead_actor" session join --conversation live-check-lead --project live-check --role lead "$@"
+    lead_intent=$(field "$intent_pattern") || exit 1
+    lead_digest=$(field "$digest_pattern") || exit 1
+    step "$join_number" lead-acknowledge "$lead_actor" governance acknowledge --conversation live-check-lead --intent "$lead_intent" --digest "$lead_digest"
+}
+
+join_worker() {
+    join_number=$1
+    shift
+    step "$join_number" worker-join worker session join --conversation live-check-worker --project live-check --role worker "$@"
+    worker_intent=$(field "$intent_pattern") || exit 1
+    worker_digest=$(field "$digest_pattern") || exit 1
+    step "$join_number" worker-acknowledge worker governance acknowledge --conversation live-check-worker --intent "$worker_intent" --digest "$worker_digest"
+}
+
+origin=https://127.0.0.1:$port
+run_work=$work
+export_file=$work/export.json
+body_file=$work/body.txt
+step 01 configure operator controller configure --root "$controller" --hat "$hat" --origin "$origin" --listen "127.0.0.1:$port"
+start_controller 02 "$work/controller.log"
+seed_members 03 04 05 06
+publish_policy 07 '"send"' '"respond"'
+join_lead 08 lead
+join_worker 09
+worker_session=$(field "$session_pattern") || exit 1
 
 printf '%s\n' 'Can you acknowledge this live-check message?' > "$body_file"
 step 10 send lead message send --conversation live-check-lead --kind question --to "$worker_session" --body-file "$body_file"
@@ -475,13 +531,16 @@ bytes_after=$(stat -c '%s' -- "$controller/store.db") || exit 1
 # the original logical digest. Retain that checked digest in the reply.
 field 's/^.*"data":{[^}]*"digest":"\([0-9a-f]\{64\}\)".*/\1/p' > "$evidence/compact.digest" || exit 1
 
-capture_step 18 restore-preview operator controller restore --root "$controller" --snapshot "$snapshot"
-report_step 18 restore-preview "$last_step" confirmation_required && [ "$command_status" -eq 2 ] || exit 1
-confirm=$(field 's/^.*"data":{[^}]*"expected_digest":"\([0-9a-f]\{64\}\)".*/\1/p') || exit 1
-step 18 restore operator controller restore --root "$controller" --snapshot "$snapshot" --confirm "$confirm"
+restore_controller() {
+    capture_step "$1" restore-preview operator controller restore --root "$controller" --snapshot "$2"
+    report_step "$1" restore-preview "$last_step" confirmation_required && [ "$command_status" -eq 2 ] || exit 1
+    confirm=$(field 's/^.*"data":{[^}]*"expected_digest":"\([0-9a-f]\{64\}\)".*/\1/p') || exit 1
+    step "$1" restore operator controller restore --root "$controller" --snapshot "$2" --confirm "$confirm"
+}
+
+restore_controller 18 "$snapshot"
 start_controller 18 "$work/controller-restored.log"
-step 18 install-operator operator install configure --origin "$origin" --hat "$hat" --machine live-check \
-    --trust-root-file "$controller/trust-root.crt" --operator-bearer-file "$controller/operator.bearer"
+install_actor 18 operator --operator-bearer-file "$controller/operator.bearer"
 step 18 issue operator identity issue --max-registrations 1 --expires-in-seconds 600 \
     --secret-out "$work/operator/restored-registration.secret"
 stop_controller
@@ -527,3 +586,84 @@ check_logs() {
 check_logs || refuse 'server stderr contained invalid structured logs or credential material'
 printf '%s\n' '19 structured logs: ok' > "$evidence/structured-logs"
 printf '%s\n' '19 structured logs: ok'
+
+assert_rollback_delivery() {
+    state=$(field 's/^.*"'"$1"'"[^}]*"consumption":"\([a-z_]*\)".*/\1/p') || exit 1
+    actual_delivery=$(field 's/^.*"'"$1"'".*"id":"\(d-[a-z0-9]\{26\}\)".*/\1/p') || exit 1
+    actual_key=$(field 's/^.*"'"$1"'"[^}]*"effect_key":"\([0-9a-f]\{64\}\)".*/\1/p') || exit 1
+    [ "$state" = "$2" ] && [ "$actual_delivery" = "$delivery" ] && [ "$actual_key" = "$effect_key" ] ||
+        refuse "the rollback delivery did not keep its ID and effect key in state $2"
+}
+
+if [ -n "$format2_bin" ]; then
+    format3_bin=$bin
+    bin=$format2_bin
+    controller=$root/rollback/controller
+    run_work=$root/rollback/work
+    export_file=$run_work/export.json
+    body_file=$run_work/body.txt
+    mkdir -- "$root/rollback" "$controller" "$run_work"
+    mkdir -- "$run_work/steps" "$run_work/operator" "$run_work/lead" "$run_work/worker" "$run_work/restored-lead"
+
+    step 20 configure operator controller configure --root "$controller" --hat "$hat" --origin "$origin" --listen "127.0.0.1:$port"
+    start_controller 21 "$run_work/controller-format2.log"
+    seed_members 22 22 22 22
+    publish_policy 23 '"assign","reconcile"' '"work"'
+    join_lead 24 lead --workspace-ref live-check-rollback
+    lead_session=$(field "$session_pattern") || exit 1
+    join_worker 24 --workspace-ref live-check-rollback
+    worker_session=$(field "$session_pattern") || exit 1
+    printf '%s\n' 'Example rollback rehearsal assignment.' > "$body_file"
+    step 25 assign lead work assign --conversation live-check-lead --assignee "$worker_session" \
+        --subject 'Example rollback rehearsal' --body-file "$body_file" --allow-not-wake-ready
+    request=$(field 's/^.*"data":{.*"message":{[^}]*"id":"\(m-[a-z0-9]\{26\}\)".*/\1/p') || exit 1
+    delivery=$(field 's/^.*"data":{.*"delivery":{[^}]*"id":"\(d-[a-z0-9]\{26\}\)".*/\1/p') || exit 1
+    field 's/^.*"obligation":{.*"state":"\(open\)".*/\1/p' > /dev/null || exit 1
+    step 25 pending-delivery operator message delivery --message "$request"
+    effect_key=$(field 's/^.*"deliveries":\[{[^}]*"effect_key":"\([0-9a-f]\{64\}\)".*/\1/p') || exit 1
+    assert_rollback_delivery deliveries pending
+    stop_controller
+
+    bin=$format3_bin
+    step 26 migrate operator controller migrate --root "$controller"
+    field 's/^.*"from_version":2,"to_version":3,"steps":\[\({[^}]*"from":2,"to":3,[^}]*}\)\].*/\1/p' > /dev/null || exit 1
+    snapshot=$(field 's/^.*"snapshot":".*\/\(store-f2-g[0-9][0-9]*-[0-9a-f]\{12\}\.db\)".*/\1/p') || exit 1
+    [ -f "$controller/snapshots/$snapshot" ] && [ -f "$controller/snapshots/$snapshot.manifest.json" ] ||
+        refuse 'migration did not publish the format-2 snapshot and manifest'
+    start_controller 27 "$run_work/controller-format3.log"
+    step 28 begin worker work begin --conversation live-check-worker --delivery "$delivery"
+    assert_rollback_delivery delivery leased
+    stop_controller
+
+    bin=$format2_bin
+    restore_controller 29 "$snapshot"
+    start_controller 30 "$run_work/controller-restored.log"
+    install_actor 31 operator --operator-bearer-file "$controller/operator.bearer"
+    install_actor 31 restored-lead
+    issue_registration 31 restored-lead
+    register_actor 31 restored-lead
+    join_lead 31 restored-lead --workspace-ref live-check-rollback
+    restored_lead=$(field "$session_pattern") || exit 1
+    [ "$restored_lead" != "$lead_session" ] || refuse 'rollback reused the retired lead session'
+
+    step 32 stalled-delivery operator message delivery --message "$request"
+    assert_rollback_delivery deliveries stalled
+    step 32 stalled-alert restored-lead message read --conversation live-check-lead
+    awk -v delivery="$delivery" -v request="$request" '
+        {
+            while (match($0, /"alert":[{][^}]*[}]/)) {
+                alert = substr($0, RSTART, RLENGTH)
+                $0 = substr($0, RSTART + RLENGTH)
+                if (!index(alert, "\"rule\":\"delivery_stalled\"")) continue
+                count++
+                if (!index(alert, "\"delivery\":\"" delivery "\"") ||
+                    !index(alert, "\"request\":\"" request "\"")) wrong = 1
+            }
+        }
+        END { exit !(NR == 1 && count == 1 && !wrong) }
+    ' "$last_step" || refuse 'rollback did not deliver exactly one matching delivery_stalled alert'
+    step 33 reconcile restored-lead message reconcile --conversation live-check-lead --delivery "$delivery" \
+        --facet consumption --outcome safe_to_retry --evidence destination_absent --effect-key "$effect_key"
+    assert_rollback_delivery delivery pending
+    stop_controller
+fi

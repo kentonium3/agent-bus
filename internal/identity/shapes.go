@@ -66,11 +66,12 @@ func identityFamilies() []storage.Family {
 			required("kind", enumeration("base", "session", "operator")), required("subject", text), required("hash", hashShape),
 			required("capabilities", &contract.Shape{Kind: contract.Array, Items: text}), required("audience", audienceShape),
 			required("issued_at", timestamp), required("expires_at", nullableTime), required("revoked_at", nullableTime),
-			contract.Member{Name: "renewed_at", Shape: nullableTime})},
+			contract.Member{Name: "renewed_at", Shape: nullableTime}, required("epoch", integer(1, storage.MaxIdentityEpoch)))},
 		{Name: "identity/credential_by_hash", Kind: storage.Index, Shape: object(true, required("target", pattern(`^c-`)))},
 		{Name: "identity/registration_keys", Kind: storage.Record, Shape: record(
 			required("hash", hashShape), required("status", enumeration("active", "revoked")), required("expires_at", timestamp),
-			required("max_registrations", &contract.Shape{Kind: contract.Integer}), required("uses", integer(0, 0)))},
+			required("max_registrations", &contract.Shape{Kind: contract.Integer}), required("uses", integer(0, 0)),
+			required("epoch", integer(1, storage.MaxIdentityEpoch)))},
 		{Name: "identity/lockouts", Kind: storage.Index, Shape: object(true,
 			required("failures", integer(1, 5)), required("window_start", timestamp), required("until", nullableTime))},
 	}

@@ -334,7 +334,7 @@ File `vectors/cli-local.json`, surface `cli`, setup `root`.
 | `cl-configure` | controller configure: unchanged, conflict, unsafe root | `unchanged`, `ok`, `state_conflict`, `unsafe_location`, `usage_invalid` | CS-STATUS3 |
 | `cl-run` | controller run: second opener, missing root, clean stop | `busy`, `root_not_found`, `usage_invalid`, `ok` | TD-store-1, reopen |
 | `cl-migrate-busy` | controller migrate while the server holds the store | `busy` (exit 2) | TD-store-1, reopen |
-| `cl-migrate-current` | controller migrate after server stop on a format-2 store | `unchanged` (exit 0), empty steps, null snapshot | TD-store-1, reopen |
+| `cl-migrate-current` | controller migrate after server stop on a current-format (format-3) store | `unchanged` (exit 0), empty steps, null snapshot | TD-store-1, reopen |
 | `cl-install` | install configure: unchanged and unsafe configuration directory | `unchanged`, `unsafe_location`, `usage_invalid` | CS-STATUS3 |
 | `cl-provider-floor` | below, at and above the provider floor | `prerequisite_missing`, `ok` | FR-007, OI-63, K-19 |
 | `cl-install-conversation` | per-conversation wake configuration: minted reference, reused on repeat, distinct per destination | `ok`, `unchanged` | FR-017, F4, OI-32 |
@@ -385,7 +385,7 @@ File `vectors/store-reopen.json`, surface `store`, setup `project`.
 | Vector | What the test asserts | Codes asserted | Cites |
 |---|---|---|---|
 | `st-corrupt` | An unknown member in a record of the store's own version | `record_corrupt` | TD-store-6, reopen |
-| `st-older-format` | A store at an older format | `migration_required` | TD-store-6, reopen, CS-VER |
+| `st-older-format` | Server start and migration refuse format 0 | `migration_required` | TD-store-6, reopen, CS-VER |
 
 No vector here bounds the reopen time. A strict reopen-time bound is the pass
 criterion of the phase-4 load test, not a per-commit check (OI-56).
@@ -461,6 +461,11 @@ File `vectors/identity-lockout.json`, surface `http`, default setup `root`.
 | `identity-lockout-class-shared` | Five agent requests with unknown bearers lock the shared class. A valid operator bearer from the same peer still reaches an operator-only route, and agent and registration routes stay open. | `unauthenticated`, `busy`, `ok` | lockout-key-01M8PPBS#FR-001, FR-002, FR-007, FR-012, D32 |
 | `identity-lockout-class-registration` | Five registration failures lock registration. Operator, agent and shared routes still admit valid bearers from the peer. | `unauthenticated`, `busy`, `ok` | lockout-key-01M8PPBS#FR-001, FR-002, FR-007, FR-012, D32 |
 | `identity-lockout-known-expired` | An expired bearer presented after four failures returns 401. The next unknown bearer still receives 401 and locks the class. | `unauthenticated`, `busy` | lockout-key-01M8PPBS#FR-003, FR-012, D32 |
+| `id-epoch-stale-bearer` | An indexed stale base bearer is refused and the agent-class counter stays at one. | `unauthenticated` | CR-S5-7, D32 |
+| `id-epoch-stale-key-replay` | A stale registration key cannot replay its prior success, change its use count, mint a base or change the registration counter. | `ok`, `unauthenticated` | CR-S5-7, D32 |
+| `id-epoch-stale-renew` | A stale predecessor cannot renew or change the agent-class counter. | `unauthenticated` | CR-S5-7, D32 |
+| `id-epoch-stale-wrong-kind` | A stale base bearer on an operator route leaves the operator counter unchanged. | `unauthenticated` | CR-S5-7, D32 |
+| `id-epoch-stale-locked` | Lockout takes precedence over lookup of a stale bearer. | `unauthenticated`, `busy` | CR-S5-7, D32 |
 | `identity-lockout-known-renewed` | A renewed-away bearer presented after four failures returns 401. The next unknown bearer still receives 401 and locks the class. | `ok`, `unauthenticated`, `busy` | lockout-key-01M8PPBS#FR-003, FR-012, D32 |
 | `identity-lockout-retired-reissue` | After a real renewal, issuing a registration key with the predecessor hash is refused. | `ok`, `state_conflict` | lockout-key-01M8PPBS#FR-004, FR-012, D32 |
 | `identity-lockout-durable-clear` | An accepted operator bearer with an invalid query clears four failures. Four fresh failures then leave the operator class open for the valid probe. | `unauthenticated`, `request_invalid`, `ok` | lockout-key-01M8PPBS#FR-006, FR-012, D32 |
@@ -548,8 +553,9 @@ File `vectors/store-reopen.json`, surface `store`, default setup `project`.
 
 | Vector | What the test asserts | Codes asserted | Cites |
 |---|---|---|---|
-| `st-format-2-unknown-member` | Strict reopen refuses a format-2 record with only an unknown member | `record_corrupt` | D3, R1-19 |
-| `st-newer-format-3` | Server start and controller migrate refuse a future-format store | `migration_required` | D3, R1-19 |
+| `st-format-2-unknown-member` | Strict reopen refuses a current-format record with only an unknown member (historical ID) | `record_corrupt` | D3, R1-19 |
+| `st-newer-format-3` | Server start and controller migrate refuse a format-4 store (historical ID) | `migration_required` | D3, R1-19 |
+| `st-format-2-binary-refuses-format-3` | The pinned format-2 binary refuses a valid format-3 store before changing its bytes. | `migration_required` | CR-S5-7 |
 
 ### Persisted-record vectors (server stopped before every store assertion)
 
@@ -567,4 +573,9 @@ File `vectors/store-migrate.json`, surface `store`, default setup `root`.
 
 | Vector | What the test asserts | Codes asserted | Cites |
 |---|---|---|---|
-| `st-migrate-slice1` | Migrate the checksummed slice-1 store offline from format 1 to 2. After strict reopen, the pending delivery and open obligation are unchanged at their original keys. | `ok` | FR-021, R1-3, N2-5 |
+| `st-migrate-slice1` | Migrate the checksummed slice-1 store offline through formats 1, 2 and 3, with both journal rows referencing the format-1 snapshot. After strict reopen, the pending delivery and open obligation are unchanged at their original keys. | `ok` | FR-021, R1-3, N2-5 |
+| `st-migrate-format-2` | Migrate a genuine format-2 store and verify epoch 1, the snapshot, journal and strict reopen. | `ok` | CR-S5-7 |
+| `st-migrate-format-3-unchanged` | A current store needs no migration and leaves bytes and snapshots unchanged. | `unchanged` | CR-S5-7 |
+| `st-migrate-corrupt-identity-rollback` | A corrupt credential rolls back an earlier valid rewrite and preserves the original store, generation, journal and snapshot. After repair the retry starts at format 2. | `record_corrupt`, `ok` | CR-S5-7 |
+| `st-migrate-legacy-approval` | A legacy intent approval survives migration byte-for-byte. | `ok` | CR-S5-7 |
+| `st-migrate-scoped-approval` | Migration refuses a half-scoped intent approval. After repair, the legacy and scoped rows survive 2 to 3 byte-for-byte, with their revisions and generations intact, and the store strictly reopens. | `record_corrupt`, `ok` | CR-S5-7, D36, D37 |

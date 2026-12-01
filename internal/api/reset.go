@@ -9,6 +9,7 @@ type ResetInput = struct {
 	Origin, Hat string
 	Clock       platform.Clock
 	Previous    *storage.Store
+	LiveEpoch   uint64
 }
 type ResetResult = struct {
 	Credentials, RegistrationKeys, Sessions, StalledWork, Alerts int
@@ -28,6 +29,13 @@ func Reset(store *storage.Store, in ResetInput) (ResetResult, error) {
 		now := in.Clock.Now()
 		tx.SetNow(now)
 		tx.Change(storage.Change{By: "rule", Name: "restore"})
+		epoch, err := tx.IdentityEpoch()
+		if err != nil {
+			return err
+		}
+		if err := tx.SetIdentityEpoch(max(epoch, in.LiveEpoch) + 1); err != nil {
+			return err
+		}
 		counts, err := app.Identity.ResetAll(tx)
 		if err != nil {
 			return err

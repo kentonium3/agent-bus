@@ -259,6 +259,821 @@
           }
         }
       ]
+    },
+    {
+      "id": "mig-plan-format-1",
+      "title": "Migration planning at format 1 lists 2 named steps without writing",
+      "cites": [
+        "FR-015",
+        "CR-S5-7"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "harness": {
+            "action": "load_store_fixture",
+            "args": {
+              "fixture": "store-slice1.db",
+              "sha256": "9ee4101802e31d038d9c2ad9c231ce0185419c193a765d9a99e7b60c53838ba3"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "write_file",
+            "args": {
+              "path": "/example/root/store-path.fixture",
+              "content": "store.db"
+            }
+          },
+          "subst": {
+            "/harness/args/path": "template:{root}/store-path.fixture"
+          }
+        },
+        {
+          "harness": {
+            "action": "read_file",
+            "args": {
+              "path": "/example/root/store-path.fixture",
+              "into": "store.path"
+            }
+          },
+          "subst": {
+            "/harness/args/path": "template:{root}/store-path.fixture"
+          }
+        },
+        {
+          "harness": {
+            "action": "file_inspect",
+            "args": {
+              "path_var": "store.path",
+              "expect": {
+                "sha256_var": "live.sha256"
+              }
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "controller",
+              "migrate",
+              "--root",
+              "/example/path",
+              "--plan",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "root"
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.controller.migrate.response:2",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.migrate",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "root": "/example/path",
+                "from_version": 1,
+                "to_version": 3,
+                "pending": [
+                  {
+                    "from": 1,
+                    "to": 2,
+                    "name": "format-2"
+                  },
+                  {
+                    "from": 2,
+                    "to": 3,
+                    "name": "format-3"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/root": "root",
+              "/data/to_version": "current_format"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "file_inspect",
+            "args": {
+              "path_var": "store.path",
+              "expect": {
+                "sha256_var": "live.sha256"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "mig-plan-format-2",
+      "title": "Migration planning at format 2 lists 1 named steps without writing",
+      "cites": [
+        "FR-015",
+        "CR-S5-7"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "harness": {
+            "action": "configure_historical_store",
+            "args": {
+              "secondary_executable": "format_2",
+              "expect": {
+                "format_version": 2,
+                "generation": 1
+              }
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "write_file",
+            "args": {
+              "path": "/example/root/store-path.fixture",
+              "content": "store.db"
+            }
+          },
+          "subst": {
+            "/harness/args/path": "template:{root}/store-path.fixture"
+          }
+        },
+        {
+          "harness": {
+            "action": "read_file",
+            "args": {
+              "path": "/example/root/store-path.fixture",
+              "into": "store.path"
+            }
+          },
+          "subst": {
+            "/harness/args/path": "template:{root}/store-path.fixture"
+          }
+        },
+        {
+          "harness": {
+            "action": "file_inspect",
+            "args": {
+              "path_var": "store.path",
+              "expect": {
+                "sha256_var": "live.sha256"
+              }
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "controller",
+              "migrate",
+              "--root",
+              "/example/path",
+              "--plan",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "root"
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.controller.migrate.response:2",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.migrate",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "root": "/example/path",
+                "from_version": 2,
+                "to_version": 3,
+                "pending": [
+                  {
+                    "from": 2,
+                    "to": 3,
+                    "name": "format-3"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/root": "root",
+              "/data/to_version": "current_format"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "file_inspect",
+            "args": {
+              "path_var": "store.path",
+              "expect": {
+                "sha256_var": "live.sha256"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "mig-journal-applied",
+      "title": "A committed migration appears in the CLI journal and controller status",
+      "cites": [
+        "FR-015",
+        "CR-S5-7"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "harness": {
+            "action": "configure_historical_store",
+            "args": {
+              "secondary_executable": "format_2",
+              "expect": {
+                "format_version": 2,
+                "generation": 1
+              }
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "controller",
+              "migrate",
+              "--root",
+              "/example/path",
+              "--journal",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "root"
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.controller.migrate.response:2",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.migrate",
+              "status": "refused",
+              "code": "migration_required",
+              "message": "Stored records are at another version.",
+              "data": {
+                "from_version": 2
+              },
+              "next_step": {
+                "text": "Run the migration for data.from_version.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "controller",
+              "migrate",
+              "--root",
+              "/example/path",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "root"
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.controller.migrate.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.migrate",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "root": "/example/path",
+                "from_version": 2,
+                "to_version": 3,
+                "steps": [
+                  {
+                    "from": 2,
+                    "to": 3,
+                    "name": "format-3",
+                    "generation_before": 1,
+                    "generation_after": 2
+                  }
+                ],
+                "snapshot": "/example/path"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/root": "root",
+              "/data/to_version": "current_format"
+            },
+            "bind": {
+              "/data/snapshot": "migration.snapshot"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "write_file",
+            "args": {
+              "path": "/example/root/store-path.fixture",
+              "content": "store.db"
+            }
+          },
+          "subst": {
+            "/harness/args/path": "template:{root}/store-path.fixture"
+          }
+        },
+        {
+          "harness": {
+            "action": "read_file",
+            "args": {
+              "path": "/example/root/store-path.fixture",
+              "into": "store.path"
+            }
+          },
+          "subst": {
+            "/harness/args/path": "template:{root}/store-path.fixture"
+          }
+        },
+        {
+          "harness": {
+            "action": "file_inspect",
+            "args": {
+              "path_var": "store.path",
+              "expect": {
+                "sha256_var": "live.sha256"
+              }
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "controller",
+              "migrate",
+              "--root",
+              "/example/path",
+              "--journal",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "root"
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.controller.migrate.response:2",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.migrate",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "root": "/example/path",
+                "rows": [
+                  {
+                    "sequence": 2,
+                    "from_version": 2,
+                    "to_version": 3,
+                    "generation_before": 1,
+                    "generation_after": 2,
+                    "started_at": "2000-01-01T00:00:00.000Z",
+                    "finished_at": "2000-01-01T00:00:00.000Z",
+                    "result": "applied"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/root": "root"
+            },
+            "ignore": [
+              "/data/rows/0/started_at",
+              "/data/rows/0/finished_at"
+            ]
+          }
+        },
+        {
+          "harness": {
+            "action": "file_inspect",
+            "args": {
+              "path_var": "store.path",
+              "expect": {
+                "sha256_var": "live.sha256"
+              }
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "server_start",
+            "args": {}
+          }
+        },
+        {
+          "harness": {
+            "action": "read_file",
+            "args": {"path": "/example/path", "into": "historical.operator.bearer"}
+          },
+          "subst": {"/harness/args/path": "operator_bearer_file"}
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/controller/status",
+            "auth": {
+              "bearer": "historical.operator.bearer"
+            },
+            "idempotency_key": null
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.controller.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "server": {
+                  "version": "0.0.0-dev",
+                  "started_at": "2000-01-01T00:00:00.000Z",
+                  "ready": true
+                },
+                "store": {
+                  "format": 2,
+                  "binary_format": 2,
+                  "generation": 1,
+                  "file_bytes": 1,
+                  "last_reopen_ms": 0
+                },
+                "components": [
+                  {
+                    "component": "api",
+                    "at": null,
+                    "interval_ms": 30000,
+                    "state": "unknown",
+                    "code": null
+                  },
+                  {
+                    "component": "sweeper",
+                    "at": null,
+                    "interval_ms": 250,
+                    "state": "unknown",
+                    "code": null
+                  },
+                  {
+                    "component": "maintenance",
+                    "at": null,
+                    "interval_ms": 30000,
+                    "state": "unknown",
+                    "code": null
+                  }
+                ],
+                "counters": {},
+                "families": [
+                  {
+                    "name": "governance/approvals",
+                    "owner": "governance",
+                    "kind": "record",
+                    "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "governance/policies",
+                    "owner": "governance",
+                    "kind": "record",
+                    "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "governance/policy_current",
+                    "owner": "governance",
+                    "kind": "index",
+                    "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "governance/programs",
+                    "owner": "governance",
+                    "kind": "record",
+                    "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "governance/projects",
+                    "owner": "governance",
+                    "kind": "record",
+                    "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "governance/roles",
+                    "owner": "governance",
+                    "kind": "record",
+                    "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "identity/credential_by_hash",
+                    "owner": "identity",
+                    "kind": "index",
+                    "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "identity/credentials",
+                    "owner": "identity",
+                    "kind": "record",
+                    "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "identity/lockouts",
+                    "owner": "identity",
+                    "kind": "index",
+                    "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "identity/registration_keys",
+                    "owner": "identity",
+                    "kind": "record",
+                    "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "manager/alerts",
+                    "owner": "manager",
+                    "kind": "record",
+                    "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "membership/acknowledgements",
+                    "owner": "membership",
+                    "kind": "record",
+                    "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "membership/agents",
+                    "owner": "membership",
+                    "kind": "record",
+                    "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "membership/deadlines",
+                    "owner": "membership",
+                    "kind": "index",
+                    "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "membership/join_intents",
+                    "owner": "membership",
+                    "kind": "record",
+                    "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "membership/seats",
+                    "owner": "membership",
+                    "kind": "record",
+                    "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "membership/session_by_conversation",
+                    "owner": "membership",
+                    "kind": "index",
+                    "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "membership/sessions",
+                    "owner": "membership",
+                    "kind": "record",
+                    "records": 0,
+                    "read": "session.status"
+                  },
+                  {
+                    "name": "messaging/cursors",
+                    "owner": "messaging",
+                    "kind": "record",
+                    "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "messaging/deadlines",
+                    "owner": "messaging",
+                    "kind": "index",
+                    "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "messaging/deliveries",
+                    "owner": "messaging",
+                    "kind": "record",
+                    "records": 0,
+                    "read": "message.delivery"
+                  },
+                  {
+                    "name": "messaging/inbox",
+                    "owner": "messaging",
+                    "kind": "index",
+                    "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "messaging/message_ids",
+                    "owner": "messaging",
+                    "kind": "index",
+                    "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "messaging/messages",
+                    "owner": "messaging",
+                    "kind": "record",
+                    "records": 0,
+                    "read": "message.read"
+                  },
+                  {
+                    "name": "messaging/obligations",
+                    "owner": "messaging",
+                    "kind": "record",
+                    "records": 0,
+                    "read": "work.read"
+                  },
+                  {
+                    "name": "status/counters",
+                    "owner": "status",
+                    "kind": "record",
+                    "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "status/observations",
+                    "owner": "status",
+                    "kind": "record",
+                    "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "storage/meta",
+                    "owner": "storage",
+                    "kind": "record",
+                    "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "storage/migrations",
+                    "owner": "storage",
+                    "kind": "record",
+                    "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "storage/retry_keys",
+                    "owner": "storage",
+                    "kind": "record",
+                    "records": 0,
+                    "read": "controller.status"
+                  }
+                ],
+                "retention": [
+                  {
+                    "rule": "superseded_observation",
+                    "age_seconds": 604800,
+                    "last_run": null,
+                    "deleted": 0
+                  },
+                  {
+                    "rule": "replay_receipt",
+                    "age_seconds": 86400,
+                    "last_run": null,
+                    "deleted": 0
+                  },
+                  {
+                    "rule": "settled_reservation",
+                    "age_seconds": 604800,
+                    "last_run": null,
+                    "deleted": 0
+                  }
+                ],
+                "migrations": [
+                  {
+                    "sequence": 2,
+                    "from_version": 2,
+                    "to_version": 3,
+                    "generation_before": 1,
+                    "generation_after": 2,
+                    "started_at": "2000-01-01T00:00:00.000Z",
+                    "finished_at": "2000-01-01T00:00:00.000Z",
+                    "result": "applied"
+                  }
+                ],
+                "sessions": {
+                  "idle": 3,
+                  "working": 0,
+                  "gone": 0,
+                  "left": 0,
+                  "retired": 0
+                },
+                "stalled_pending": []
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443"
+              }
+            },
+            "ignore": [
+              "/data/server",
+              "/data/components",
+              "/data/counters",
+              "/data/families",
+              "/data/retention",
+              "/data/sessions",
+              "/data/stalled_pending",
+              "/data/store/binary_format",
+              "/data/store/generation",
+              "/data/store/file_bytes",
+              "/data/store/last_reopen_ms",
+              "/data/migrations/0/started_at",
+              "/data/migrations/0/finished_at"
+            ],
+            "vars": {
+              "/data/store/format": "current_format"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        }
+      ]
     }
   ]
 }

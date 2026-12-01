@@ -3,7 +3,6 @@ package formatstore
 
 import (
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 
@@ -11,7 +10,7 @@ import (
 	bolt "go.etcd.io/bbolt"
 )
 
-func Write(root string, format int) error {
+func Write(root string) error {
 	if root == "" {
 		return errors.New("missing store root")
 	}
@@ -35,7 +34,7 @@ func Write(root string, format int) error {
 		if err != nil {
 			return err
 		}
-		return meta.Put(key, fmt.Appendf(nil, `{"format_version":%d}`, format))
+		return meta.Put(key, []byte(`{"format_version":3,"identity_epoch":1}`))
 	})
 	return errors.Join(err, db.Close())
 }

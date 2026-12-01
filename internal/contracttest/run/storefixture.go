@@ -15,9 +15,12 @@ import (
 	"strings"
 
 	"github.com/kentonium3/agent-bus/internal/contracttest/model"
+	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
 const maxStoreFixtureBytes = 64 << 20
+
+var errFixtureMissing = errors.New("cannot inspect store fixture")
 
 type storeFixtureArgs struct {
 	Fixture string `json:"fixture"`
@@ -45,12 +48,8 @@ func handleLoadStoreFixture(_ context.Context, x *executor, step model.Step, _ [
 	// Keep server_start from racing the stopped check and database replacement.
 	x.serverMu.Lock()
 	defer x.serverMu.Unlock()
-	if x.server != nil {
-		select {
-		case <-x.server.done:
-		default:
-			return errors.New("server is running")
-		}
+	if x.serverRunningLocked() {
+		return errors.New("server is running")
 	}
 
 	outside := errors.New("store root is outside the vector workspace")
@@ -70,7 +69,7 @@ func handleLoadStoreFixture(_ context.Context, x *executor, step model.Step, _ [
 		return errors.New("store root is not a directory")
 	}
 
-	data, err := readStoreFixture(x.pkgRoot, args.Fixture)
+	data, err := readPackageStoreFixture(x.pkgRoot, args.Fixture)
 	if err != nil {
 		return err
 	}
@@ -87,11 +86,31 @@ func handleLoadStoreFixture(_ context.Context, x *executor, step model.Step, _ [
 	return replaceStoreFixture(target, data)
 }
 
+func readPackageStoreFixture(pkgRoot, name string) ([]byte, error) {
+	data, err := readStoreFixture(pkgRoot, name)
+	if !errors.Is(err, errFixtureMissing) {
+		return data, err
+	}
+	manifest, readErr := os.ReadFile(filepath.Join(pkgRoot, "package.json"))
+	var declaration struct{ Base string }
+	if readErr != nil || json.Unmarshal(manifest, &declaration) != nil {
+		return nil, err
+	}
+	parent, sibling := filepath.Split(filepath.FromSlash(declaration.Base))
+	if parent != ".."+string(filepath.Separator) || sibling == "." || !filepath.IsLocal(sibling) {
+		return nil, err
+	}
+	return readStoreFixture(filepath.Join(pkgRoot, parent, sibling), name)
+}
+
 func readStoreFixture(pkgRoot, name string) ([]byte, error) {
 	if !filepath.IsLocal(name) || strings.ContainsRune(name, '\\') {
 		return nil, errors.New("invalid store fixture path")
 	}
 	dir, err := os.OpenRoot(filepath.Join(pkgRoot, "vectors", "fixtures"))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, errFixtureMissing
+	}
 	if err != nil {
 		return nil, errors.New("cannot open store fixtures directory")
 	}
@@ -99,6 +118,9 @@ func readStoreFixture(pkgRoot, name string) ([]byte, error) {
 
 	// Check before opening to avoid blocking on a named pipe.
 	info, err := dir.Stat(name)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, errFixtureMissing
+	}
 	if err != nil {
 		return nil, errors.New("cannot inspect store fixture")
 	}
@@ -130,15 +152,12 @@ func readStoreFixture(pkgRoot, name string) ([]byte, error) {
 
 func replaceStoreFixture(root *os.Root, data []byte) error {
 	name := ".store-fixture-" + rand.Text()
-	file, err := root.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	file, err := platform.CreateOwnerOnly(filepath.Join(root.Name(), name))
 	if err != nil {
 		return errors.New("cannot create temporary store fixture")
 	}
 	defer root.Remove(name)
-	writeErr := file.Chmod(0600)
-	if writeErr == nil {
-		_, writeErr = file.Write(data)
-	}
+	_, writeErr := file.Write(data)
 	if writeErr == nil {
 		writeErr = file.Sync()
 	}

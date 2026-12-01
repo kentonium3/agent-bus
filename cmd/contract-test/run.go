@@ -14,20 +14,26 @@ import (
 	"syscall"
 
 	"github.com/kentonium3/agent-bus/internal/contracttest/load"
+	"github.com/kentonium3/agent-bus/internal/contracttest/model"
 	"github.com/kentonium3/agent-bus/internal/contracttest/run"
 )
 
-const runUsage = "run [(--cli PATH [--listen-host HOST] | --server URL)] [--only ID[,ID...]] [--json] <pkg>"
+const runUsage = "run [(--cli PATH [--listen-host HOST] [--secondary-bin PATH] | --server URL)] [--only ID[,ID...]] [--json] <pkg>"
 
 func init() {
 	register("run", command{Usage: runUsage, Run: runCommand})
 }
 
 func runCommand(args []string, stdout, stderr io.Writer) int {
+	return runCommandWithRunner(args, stdout, stderr, run.Run)
+}
+
+func runCommandWithRunner(args []string, stdout, stderr io.Writer, runner func(context.Context, *model.Package, run.Options) run.Report) int {
 	flags := flag.NewFlagSet("run", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	var opts run.Options
 	flags.StringVar(&opts.CLI, "cli", "", "")
+	flags.StringVar(&opts.SecondaryCLI, "secondary-bin", "", "")
 	flags.StringVar(&opts.ListenHost, "listen-host", "", "")
 	flags.StringVar(&opts.Server, "server", "", "")
 	only := flags.String("only", "", "")
@@ -49,8 +55,12 @@ func runCommand(args []string, stdout, stderr io.Writer) int {
 		return usage("--cli and --server are mutually exclusive")
 	case given["listen-host"] && !given["cli"]:
 		return usage("--listen-host requires --cli")
+	case given["secondary-bin"] && !given["cli"]:
+		return usage("--secondary-bin requires --cli")
 	case given["cli"] && opts.CLI == "":
 		return usage("--cli requires a path")
+	case given["secondary-bin"] && opts.SecondaryCLI == "":
+		return usage("--secondary-bin requires a path")
 	case given["server"] && !validServerURL(opts.Server):
 		return usage("--server requires an https URL with a host and port")
 	}
@@ -87,7 +97,7 @@ func runCommand(args []string, stdout, stderr io.Writer) int {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	report := run.Run(ctx, pkg, opts)
+	report := runner(ctx, pkg, opts)
 	if *asJSON {
 		_ = json.NewEncoder(stdout).Encode(report)
 	} else if report.SetupError != "" {

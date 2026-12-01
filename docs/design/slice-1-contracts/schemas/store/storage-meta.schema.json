@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:agent-bus:contract:store.storage.meta:1",
-  "title": "Stored record storage/meta, format version 1",
+  "title": "Stored record storage/meta, store format 3",
   "type": "object",
   "properties": {
     "schema_version": {
@@ -55,7 +55,12 @@
       "additionalProperties": false
     },
     "format_version": {
-      "const": 2
+      "const": 3
+    },
+    "identity_epoch": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
     },
     "hat": {
       "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
@@ -77,6 +82,7 @@
     "updated_at",
     "last_change",
     "format_version",
+    "identity_epoch",
     "hat",
     "bus_origin"
   ],

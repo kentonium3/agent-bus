@@ -26,6 +26,10 @@ type actorDirs struct {
 	home, config, state string
 }
 
+type cliSelection struct {
+	Secondary string `json:"secondary_executable"`
+}
+
 func (x *executor) actor(actor string) (actorDirs, error) {
 	if actor == "" || actor == "." || !filepath.IsLocal(actor) || strings.ContainsAny(actor, "/\\:") {
 		return actorDirs{}, errors.New("invalid actor")
@@ -41,7 +45,11 @@ func (x *executor) actor(actor string) (actorDirs, error) {
 }
 
 func (x *executor) command(ctx context.Context, actor string, args []string, extra map[string]string) (*exec.Cmd, error) {
-	if x.cli == "" {
+	return x.commandWithBinary(ctx, x.cli, actor, args, extra)
+}
+
+func (x *executor) commandWithBinary(ctx context.Context, binary, actor string, args []string, extra map[string]string) (*exec.Cmd, error) {
+	if binary == "" {
 		return nil, errors.New("CLI binary required")
 	}
 	dirs, err := x.actor(actor)
@@ -58,7 +66,7 @@ func (x *executor) command(ctx context.Context, actor string, args []string, ext
 			env = append(env, name+"="+value)
 		}
 	}
-	child := exec.CommandContext(ctx, x.cli, args...)
+	child := exec.CommandContext(ctx, binary, args...)
 	child.Dir, child.Env = dirs.home, env
 	child.WaitDelay = 2 * time.Second
 	return child, nil
@@ -71,6 +79,10 @@ type signalArgs struct {
 }
 
 func (x *executor) runCLI(ctx context.Context, step *model.CLIStep, label string) (match.CLIResult, error) {
+	return x.runCLIWithBinary(ctx, x.cli, step, label)
+}
+
+func (x *executor) runCLIWithBinary(ctx context.Context, binary string, step *model.CLIStep, label string) (match.CLIResult, error) {
 	var result match.CLIResult
 	if len(step.Argv) == 0 || step.Argv[0] != "agent-bus" {
 		return result, errors.New("argv[0] is not agent-bus")
@@ -83,7 +95,7 @@ func (x *executor) runCLI(ctx context.Context, step *model.CLIStep, label string
 	}
 	ctx, cancel := context.WithTimeout(ctx, httpTimeout)
 	defer cancel()
-	child, err := x.command(ctx, step.Actor, step.Argv[1:], step.Env)
+	child, err := x.commandWithBinary(ctx, binary, step.Actor, step.Argv[1:], step.Env)
 	if err != nil {
 		return result, err
 	}

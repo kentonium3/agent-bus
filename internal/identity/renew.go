@@ -24,6 +24,13 @@ func (s *Service) renew(c *op.Call) (contract.Result, error) {
 	if !exists || entry.RevokedAt != nil {
 		return contract.Result{}, unauthenticated()
 	}
+	epoch, err := c.Tx.IdentityEpoch()
+	if err != nil {
+		return contract.Result{}, err
+	}
+	if entry.Epoch != epoch {
+		return contract.Result{}, knownRefusal{unauthenticated()}
+	}
 	if err := s.requireAvailableHash(c.Tx, req.Hash); err != nil {
 		return contract.Result{}, err
 	}

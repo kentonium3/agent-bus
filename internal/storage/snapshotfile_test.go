@@ -16,6 +16,21 @@ import (
 	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
+type failingMetaRead struct {
+	EngineTx
+}
+
+func (failingMetaRead) Get(string, string, []byte) ([]byte, error) { return nil, io.ErrUnexpectedEOF }
+
+func TestMetaPreservesEngineReadError(t *testing.T) {
+	tx := &Tx{engine: failingMetaRead{}}
+	_, err := tx.Meta()
+	var refusal *contract.Refusal
+	if !errors.Is(err, io.ErrUnexpectedEOF) || errors.As(err, &refusal) {
+		t.Fatalf("Meta error = %v, want unclassified engine read error", err)
+	}
+}
+
 func TestOpenPinned(t *testing.T) {
 	root := t.TempDir()
 	s, err := Create(root, exampleMeta(), nil, nil)
