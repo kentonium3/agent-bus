@@ -1,0 +1,21 @@
+{
+  "create_return_branch": "feat/89-slice1-3os",
+  "created_at": "2026-12-01T19:45:00.650128+00:00",
+  "flattened": false,
+  "friendly_name": "Slice-1 vector gate on Windows, macOS and Linux (#89)",
+  "mid8": "01M8SJ76",
+  "mission_base_sha": "44e40cfc79bae1bf6607de6eca9db198fac63d77",
+  "mission_branch": "kitty/mission-slice1-gate-3os-01M8SJ76",
+  "mission_id": "01M8SJ766XY4H0G399GR2QDZG2",
+  "mission_number": null,
+  "mission_slug": "slice1-gate-3os-01M8SJ76",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "The slice-1 vector gate has only ever run on Ubuntu, so frozen client-side behaviour (attach, CLI setup, install configure, local state) is unproven on Windows and macOS; PR #87 showed real Windows gaps. This mission turns on the 3-OS gate, gathers the real failure list from CI, fixes the client gaps or declares justified OS exclusions, and makes the gate blocking.",
+  "purpose_tldr": "Prove the frozen slice-1 client-side contract on all three OSes in CI and fix the gaps it finds.",
+  "slug": "slice1-gate-3os-01M8SJ76",
+  "target_branch": "feat/89-slice1-3os",
+  "topology": "single_branch",
+  "topology_settled": false,
+  "topology_source": "default"
+}
