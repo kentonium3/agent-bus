@@ -37,11 +37,11 @@
     {
       "criterion_id": "FR-004",
       "description": "Verify FR-004 is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "proof_type": "unit tests per gated site (lead ruling)",
+      "evidence": "TestAssignRequiresCurrentLead, TestSuccessorLeadMutationRedactsEvidence (cancel, reconcile), TestMessagePlanAssign; grant proof in /home/kgale/agent-bus-work/da71c6be/p1fix/p50/postplan-r1.md",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:orchestrator",
+      "verified_at": "2026-12-01T08:33:12.179347+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     },
     {
