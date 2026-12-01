@@ -681,7 +681,7 @@
               "code": "request_invalid",
               "message": "The request does not match its schema.",
               "data": {
-                "pointer": "/session",
+                "pointer": "",
                 "reason": "unknown_member"
               },
               "next_step": {
@@ -923,7 +923,32 @@
         "CS-HTTP"
       ],
       "ci": true,
+      "setup": "team",
       "steps": [
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "lead"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "worker"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "reviewer"
+            }
+          }
+        },
         {
           "http": {
             "actor": "worker",
