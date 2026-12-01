@@ -30,7 +30,8 @@
       "last_transition_at": "2026-12-01T20:50:13.639191+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "WP01 implemented by Codex gpt-6.2-sol at 7fe179d: 3-OS slice-1 vector matrix (Ubuntu blocking; macOS/Windows continue-on-error for discovery), per-OS evidence summary, exact 13-pair exclusion pin guard (fail-first in scratch). Local evidence in the orchestrator's evidence dir."
+        "WP01 implemented by Codex gpt-6.2-sol at 7fe179d: 3-OS slice-1 vector matrix (Ubuntu blocking; macOS/Windows continue-on-error for discovery), per-OS evidence summary, exact 13-pair exclusion pin guard (fail-first in scratch). Local evidence in the orchestrator's evidence dir.",
+        "APPROVE (Codex gpt-6.2-astra, 2026-12-01): no blockers. ci.yml 3-OS matrix correct (Ubuntu blocking; macOS/Windows tolerated for discovery; native binaries; stdout+stderr, step outcomes, timings recorded); exclusion pin exact (13 pairs: Linux 0, macOS 1, Windows 12) via the gate's own fixture traversal and PendingReasons. Local evidence (orchestrator): go test ./... green; managed Linux slice-1 vectorgate 321 passed, 0 gaps, 0 failures. Hosted 3-OS evidence is mission-level (Check-in A) per lead ruling 20:21Z. Review: ~/agent-bus-work/da71c6be/p1fix/m89/wp01-review.md"
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
