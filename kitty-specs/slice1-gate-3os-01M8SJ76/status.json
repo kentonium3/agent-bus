@@ -52,7 +52,7 @@
     },
     "WP02": {
       "actor": "codex",
-      "agent": null,
+      "agent": "codex:gpt-6.2-sol:implementer",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 2,
@@ -66,7 +66,8 @@
         "REJECT (Codex gpt-6.2-astra): the event-driven delivery wait applies to every delivery-inclusion assertion and can falsely pass slice-4a wake-notify-cached-on; scope it to the restart assertions and add a regression.",
         "Review cycle 2: 674dbad scopes the 10 s delivery wait to the first delivery-inclusion assertion after a successful attach_restart handshake; all other assertions single-sample. Regressions: restart delayed delivery passes; cached-on late delivery fails (failed against e04fbe2); missing delivery fails.",
         "APPROVE round 2 (Codex gpt-6.2-astra, 2026-12-01): 674dbad closes the round-1 false green; only attach-restart/-expired get the 10 s wait, other 13 delivery-inclusion assertions single-sample. Dispositions per Check-in A; pin Linux 0/macOS 1/Windows 3. Local evidence at 674dbad: go test ./... green; managed vectorgates slice-1 321, 4a 28, 5 76, 6 37 passed, 0 gaps, 0 failures. Hosted proof at Check-in B. Reviews: p1fix/m89/wp02-review.md, wp02-review2.md.",
-        "Reopened by the orchestrator on hosted Check-in B evidence (PR #94 run 46753645680): Windows failures in the new harness file-mode code. Recorded under the reviewer of record."
+        "Reopened by the orchestrator on hosted Check-in B evidence (PR #94 run 46753645680): Windows failures in the new harness file-mode code. Recorded under the reviewer of record.",
+        "Cycle 3: 890704e repairs the Windows fixture DACL updates (verified-handle WRITE_DAC open, protected DACL, loose read ACE), diagnosable errors, Windows-only tests."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
