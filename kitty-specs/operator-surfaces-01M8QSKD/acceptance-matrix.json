@@ -17,11 +17,11 @@
     {
       "criterion_id": "FR-002",
       "description": "Verify FR-002 is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "proof_type": "contract vector + unit test",
+      "evidence": "vectors roster-project-guards, roster-operator-empty; TestRosterProjectRefusals; session path tests with Kind op.Session",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:orchestrator",
+      "verified_at": "2026-12-01T04:54:43.425139+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     },
     {
