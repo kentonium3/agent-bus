@@ -1,0 +1,69 @@
+## Intent Summary
+
+1. **Prove the frozen Slice-1 contract on three OSes.** At mission base `44e40cfc`, the `vectors` job in `.github/workflows/ci.yml` runs the 325-vector package in `docs/design/slice-1-contracts` only on Ubuntu. Windows and macOS lack CI evidence for CLI setup, `install configure`, attach, local state and retry files. PR #87 exposed two Windows gaps through Slice-4a fixtures copied from Slice-1 attach setup. D51 fixed #21's native wake path with `native_abs_path`. A test fixture also lacked the owner-only ACL.
+2. **Discover failures in the mission PR.** In WP01, run Slice-1 on `ubuntu-latest`, `macos-latest` and `windows-latest` with `continue-on-error`. The lead opens the PR. Its CI gives the failure list for each OS. Fix WPs are scope TBD from WP01 data, with a lead check-in after WP01. The final WP removes `continue-on-error`.
+3. **Fix gaps and pin genuine exceptions.** Prefer restoring the frozen behavior in the client or harness. Use a justified `os:<goos>` exclusion only where the vector cannot apply on that OS. Pin the exact vector/OS set, even if empty. The final gate blocks the PR on any product failure or harness gap on any of the three OSes.
+
+# Mission Specification: Slice-1 vector gate on Windows, macOS and Linux
+
+**Mission Branch** `kitty/mission-slice1-gate-3os-01M8SJ76` (target `feat/89-slice1-3os`)
+
+**Created** 2026-12-01 · **Status** Draft
+
+**Input** Agent-bus #89, PR #87 and lead ruling 2026-12-01 19:44Z (decision `01M8SJ7JZ7AMKM2TRBHXTJAYMK`).
+
+## User Scenarios & Testing *(mandatory)*
+
+### User Story 1 - A Windows operator provisions and attaches (Priority: P1)
+
+1. **Given** a fresh Windows fixture, **When** the operator runs CLI setup, configures the install and attaches, **Then** the applicable vectors verify the frozen results, including local state and retry files where exercised.
+2. **Given** a Windows vector that exercises a native wake path or owner-only state, **When** the fixture runs, **Then** it proves the expected path or access behavior on Windows.
+
+### User Story 2 - A macOS operator provisions and attaches (Priority: P1)
+
+1. **Given** a fresh macOS fixture, **When** the operator runs CLI setup, configures the install and attaches, **Then** the applicable vectors verify the frozen results, including local state and retry files where exercised.
+
+### User Story 3 - A maintainer sees an OS regression block the PR (Priority: P1)
+
+1. **Given** a final gate run with one OS-specific product failure or harness gap, **When** the other two OSes pass, **Then** the failing check blocks the PR and identifies the OS and vector.
+2. **Given** the same gate with the fault removed, **When** all applicable vectors pass and the exclusion set matches its pin, **Then** the Slice-1 checks pass on all three OSes.
+
+### Edge Cases
+
+- A failure on one OS still leaves results available from the other two. A job that fails before running vectors is incomplete discovery evidence.
+- An inherited fixture can introduce an exclusion. An `os:<goos>` reason cannot excuse a separate harness gap in the same fixture or vector.
+- A vector excluded on one OS still runs wherever it applies. An empty exclusion set still needs a pin.
+
+## Requirements *(mandatory)*
+
+### Functional Requirements
+
+| ID | Title | User Story | Priority | Status | Delivery | No-op passable? |
+|----|-------|------------|----------|--------|----------|-----------------|
+| FR-001 | Three-OS discovery | In WP01, run `vectors` independently on all three named runners with `continue-on-error` and keep the real outcome for each OS visible. Use the Slice-4a/5/6 matrix pattern. On each runner, build the candidate from the PR and the format-2 secondary binary from `FORMAT2_PIN`. Preserve `all-ci` selection and `--require-zero-gaps` so discovery records gaps. | High | Open | [build] | no |
+| FR-002 | Resolve discovery findings | Record the mission PR's WP01 CI results for the lead check-in, including any OS with zero findings. Scope the fix WPs from those results. Account for each failure by OS and vector ID, and prove each product or harness fix by rerunning the affected vector on that OS. Any remaining exclusion must satisfy FR-003. | High | Open | [build] | no |
+| FR-003 | Declare and pin exclusions | For a vector that genuinely cannot apply on an OS, declare the exclusion with its reason. Use the Slice-4a model for `wake-cli-interrupted` and `wake-prefs-cli-unsafe` on Windows. Check `run.PendingReasons` for `os:<goos>` across vectors and fixture chains, and pin the exact vector/OS set as `wantExclusions` does in `internal/contracttest/gates/active_ids_test.go`. The guard must reject an unpinned exclusion. | High | Open | [ratchet] | no |
+| FR-004 | Blocking final gate | In the final WP, remove `continue-on-error` so the Slice-1 job fails red on any of the three runners. Branch protection is out of scope: main has none (checked 2026-12-01), so "blocking" means a red required-by-convention check. Account for every `all-ci` vector per OS as passed or explicitly excluded. Verify that a single product failure and a single harness gap each fail the required check, and that the same check passes with the fault removed. | High | Open | [build] | no |
+
+### Non-Functional Requirements
+
+| ID | Title | Requirement | Category | Priority | Status | Delivery | No-op passable? |
+|----|-------|-------------|----------|----------|--------|----------|-----------------|
+| NFR-001 | Gate quality | Final PR CI reports zero harness gaps and zero product failures on each OS. Each OS report shows totals and lists any failures, gaps or declared exclusions by vector ID. | Quality | High | Open | [folded] | no |
+| NFR-002 | Size gates | Every component stays within its production line budget in `internal/buildgate/gates_test.go`. Record estimates for affected components after plan review. | Maintainability | High | Open | [ratchet] | yes — check the actual fix diff against the budgets |
+
+### Constraints
+
+| ID | Title | Constraint | Category | Priority | Status | Delivery | No-op passable? |
+|----|-------|------------|----------|----------|--------|----------|-----------------|
+| C-001 | Frozen expectations | Preserve vector expectations and format. Any frozen contract change requires a lead ruling, the next free freeze row after D52 in `docs/design/slice-1-contracts/freeze.md`, and regenerated pins. Never weaken a vector to make it pass. No format bump. | Contract | High | Open | [ratchet] | yes — review each contract diff and rerun the freeze guards |
+| C-002 | Mission boundaries | Windows and macOS server behavior is in scope only where a Slice-1 vector exercises it. Out of scope are Slice-4b seats and terminal launch, new client features, macOS/Windows packaging and install-update (Slice 6c), and changes to the other slice packages' gates. | Scope | High | Open | [ratchet] | yes — review the actual fix diff against these boundaries |
+| C-003 | Review roles | Codex implements and Codex Astra reviews each WP. Use one Sonnet final judgment under Kent's 2026-12-01 conserve-Claude ruling through the Dec 3 reset. | Process | High | Open | [ratchet] | no — verify the WP review records and final judgment |
+
+## Success Criteria *(mandatory)*
+
+### Measurable Outcomes
+
+- **SC-001**: Maintainers receive a discovery result for all three OSes and can trace every reported failure to its OS and contract case before the lead settles fix scope. — [build] · no-op passable: no
+- **SC-002**: On Linux, macOS and Windows, every `all-ci` frozen case per OS is accounted for, with zero harness gaps and zero product failures. Every excluded case has a documented OS-specific reason and appears in the exact approved exception set. — [build] · no-op passable: no
+- **SC-003**: A single contract failure or a single missing test capability on any one OS blocks the PR. The same check passes when the fault is removed and the other cases still pass. — [build] · no-op passable: no
