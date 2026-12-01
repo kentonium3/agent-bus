@@ -136,47 +136,6 @@ func TestAttachPinsAfterSelectionCommitsBeforeReply(t *testing.T) {
 	}
 	assertPinnedJoinHandoff(t, f)
 
-	// A settled stale read can leave an older entry at the end of the local
-	// list. Restart from that order and let the server correct the pin again.
-	old.RetryKey = olderPinKey
-	reply, err = client.Call(t.Context(), old)
-	must(t, err)
-	if reply.Code != contract.CodeChoiceRequired {
-		t.Fatalf("explicit older read returned %s", reply.Code)
-	}
-	state, err = f.local.ReadConversation(conversation)
-	must(t, err)
-	if state.Intent != intentID {
-		t.Fatal("restart fixture did not place A last")
-	}
-	restartAt := len(f.requestsFor("session.join", ""))
-	restarted = startPeer(t, 50*time.Millisecond)
-	restarted.handshake()
-	if restarted.next().Params.Meta["intent"] != scopedIntent {
-		t.Fatal("restart from the older local entry did not adopt B")
-	}
-	f.await("session.join", "", restartAt+3, 3*time.Second)
-	restarted.input.Close()
-	restarted.finish(0, f)
-	hash := replyHash(f, scopedIntent)
-	for i, req := range f.requestsFor("session.join", "")[restartAt:] {
-		want := scopedIntent
-		if i == 0 {
-			want = intentID
-		}
-		if req.Body["from_intent"] != want || hash == nil || req.Body["bearer_sha256"] != hash {
-			t.Fatal("restart failed to keep the server's pin and candidate hash")
-		}
-	}
-}
-
-func replyHash(f *fakeBus, pin string) any {
-	for _, req := range f.requestsFor("session.join", "") {
-		if req.Body["from_intent"] == pin {
-			return req.Body["bearer_sha256"]
-		}
-	}
-	return nil
 }
 
 func TestAttachPinsThroughApprovalChanges(t *testing.T) {

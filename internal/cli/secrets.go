@@ -181,9 +181,10 @@ func (run *writeRun) prepareSecret(w writeCommand, cfg Config, body map[string]j
 		if a.Operation == "identity.register" {
 			run.store.Base = st.Base
 		}
+		position := len(st.Pending)
 		if a.Operation == "session.join" {
 			fromIntent := optionalString(fieldString(body, "from_intent"))
-			for _, old := range st.Pending {
+			for i, old := range st.Pending {
 				matchesJoin := old.Kind == p.Kind && sameString(old.ConversationRef, p.ConversationRef) &&
 					sameString(old.ReplacesSession, p.ReplacesSession) && sameScope(old.Scope, p.Scope)
 				if fromIntent != nil {
@@ -191,18 +192,25 @@ func (run *writeRun) prepareSecret(w writeCommand, cfg Config, body map[string]j
 				}
 				if matchesJoin {
 					p.Bearer, p.Intent = old.Bearer, old.Intent
+					newScope := p.Scope != nil && !sameScope(old.Scope, p.Scope)
 					if p.Scope == nil {
 						p.Scope = old.Scope
 					}
-					// An unresolved attempt still needs its own reference.
-					if _, err := os.Lstat(l.attemptFile(old.Attempt)); errors.Is(err, os.ErrNotExist) {
-						st.dropPending(old.Attempt)
+					// A scoped selection starts a new candidate. Keep the old
+					// menu entry available until the selection has committed.
+					if !newScope {
+						position = i + 1
+						// An unresolved attempt still needs its own reference.
+						if _, err := os.Lstat(l.attemptFile(old.Attempt)); errors.Is(err, os.ErrNotExist) {
+							st.Pending = slices.Delete(st.Pending, i, i+1)
+							position = i
+						}
 					}
 					break
 				}
 			}
 		}
-		st.Pending = append(st.Pending, p)
+		st.Pending = slices.Insert(st.Pending, position, p)
 		return true, nil
 	}, func() error {
 		// Keep sweeps out until the record exists. After a crash, the next

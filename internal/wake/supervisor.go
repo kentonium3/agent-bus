@@ -159,16 +159,26 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 	for ctx.Err() == nil {
 		var localSession string
 		reply, retrySession := s.retryJoin(ctx, replayable(s.client, func(ctx context.Context) (cli.Reply, error) {
-			if pin == "" {
+			if pin == "" || menuCadence {
 				current, err := s.local.ReadConversation(s.conversation)
 				if err != nil {
 					return cli.Reply{}, err
 				}
-				localSession, pin = current.Session, current.Intent
+				localSession = current.Session
 				if localSession != "" {
 					return cli.Reply{}, nil
 				}
-				state = current
+				if pin == "" {
+					pin, state = current.Intent, current
+				} else if current.Intent != "" && current.Intent != pin && current.Project != "" && current.Role != "" {
+					adopted, err := s.local.AdoptJoinCandidate(s.conversation, current.Intent, "", pin)
+					if err != nil {
+						return cli.Reply{}, err
+					}
+					if adopted {
+						pin = current.Intent
+					}
+				}
 			}
 			if pin != "" {
 				return s.pollJoin(ctx, pin)
