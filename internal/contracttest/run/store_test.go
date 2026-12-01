@@ -480,9 +480,12 @@ func TestStoreRefusesRunningServer(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		child := exec.CommandContext(t.Context(), binary, "-test.run=^TestStoreChild$", "--", "store-child")
+		child := exec.Command(binary, "-test.run=^TestStoreChild$")
 		child.Dir = x.tmp
-		child.Env = []string{}
+		// The child gets only its marker, not the parent's environment.
+		child.Env = []string{storeChildEnv + "=1"}
+		var output bytes.Buffer
+		child.Stdout, child.Stderr = &output, &output
 		stdin, err := child.StdinPipe()
 		if err != nil {
 			t.Fatal(err)
@@ -492,25 +495,46 @@ func TestStoreRefusesRunningServer(t *testing.T) {
 			t.Fatal(err)
 		}
 		server := &serverProcess{child: child, done: make(chan struct{})}
-		x.server = server
+		t.Cleanup(func() {
+			_ = stdin.Close()
+			select {
+			case <-server.done:
+			case <-time.After(10 * time.Second):
+				_ = child.Process.Kill()
+				<-server.done
+			}
+			// done is closed after Wait, which finishes copying the output.
+			if code := child.ProcessState.ExitCode(); code != 0 {
+				t.Errorf("store child exited %d: %q", code, output.String())
+			}
+		})
 		go func() {
 			_ = child.Wait()
 			close(server.done)
 		}()
-		t.Cleanup(func() {
-			_ = stdin.Close()
-			<-server.done
-		})
+		x.server = server
 		cases.fail(t, x, "guards-read", "server is running")
 		cases.fail(t, x, "guards-write", "server is running")
+		select {
+		case <-server.done:
+			t.Fatal("store child exited before stdin closed")
+		default:
+		}
 	})
 }
 
+// storeChildEnv marks the re-executed test binary that stands in for a
+// running server in TestStoreRefusesRunningServer.
+const storeChildEnv = "AGENT_BUS_STORE_CHILD"
+
+func isStoreChild() bool { return os.Getenv(storeChildEnv) == "1" }
+
 func TestStoreChild(t *testing.T) {
-	if os.Args[len(os.Args)-1] == "store-child" {
-		if _, err := io.Copy(io.Discard, os.Stdin); err != nil {
-			t.Fatal(err)
-		}
+	if !isStoreChild() {
+		t.Skip("runs only as the live-child server stand-in")
+	}
+	if _, err := io.Copy(io.Discard, os.Stdin); err != nil {
+		t.Fatal(err)
 	}
 }
 
