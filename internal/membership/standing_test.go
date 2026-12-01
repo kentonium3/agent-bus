@@ -53,7 +53,7 @@ func TestMarkStaleAndAcknowledge(t *testing.T) {
 			return err
 		}
 		after, _, err := s.loadAcknowledgement(tx, worker, projectScope)
-		if err == nil && (!reflect.DeepEqual(changed, []string{worker}) || !reflect.DeepEqual(after, before)) {
+		if err == nil && (len(changed) != 0 || !reflect.DeepEqual(after, before)) {
 			t.Fatalf("second republication affected %v and wrote acknowledgement %v", changed, !reflect.DeepEqual(after, before))
 		}
 		return err
@@ -85,6 +85,55 @@ func TestMarkStaleAndAcknowledge(t *testing.T) {
 		}
 		return err
 	})
+}
+
+func TestMarkStaleEpisodeEndsOnDigestEquality(t *testing.T) {
+	s, store, _ := joinStore(t)
+	worker := seedSession(t, s, store, 1, "idle", "worker", exampleTime.Add(time.Minute))
+	mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error {
+		_, err := s.putAcknowledgement(tx, worker, projectScope, exampleOtherHash, exampleTime)
+		return err
+	})
+	const thirdDigest = "0000000000000000000000000000000000000000000000000000000000000017"
+	for i, step := range []struct {
+		outgoing, incoming, state string
+		notice, write             bool
+	}{
+		{exampleOtherHash, exampleOtherHash, "current", false, false},
+		{exampleOtherHash, exampleJoinHash, "stale", true, true},
+		{exampleOtherHash, thirdDigest, "stale", true, false},
+		{thirdDigest, exampleOtherHash, "current", false, true},
+		{exampleOtherHash, thirdDigest, "stale", true, true},
+		{thirdDigest, thirdDigest, "stale", false, false},
+	} {
+		at := exampleTime.Add(time.Duration(i+1) * time.Second)
+		mustUpdate(t, store, at, func(tx *storage.Tx) error {
+			before, _, err := s.loadAcknowledgement(tx, worker, projectScope)
+			if err != nil {
+				return err
+			}
+			ids, err := s.MarkStaleWithOutgoing(tx, exampleProject, projectScope, func(_, _ string) (string, string, error) {
+				return step.outgoing, step.incoming, nil
+			}, at)
+			if err != nil {
+				return err
+			}
+			if step.notice && !reflect.DeepEqual(ids, []string{worker}) || !step.notice && len(ids) != 0 {
+				t.Fatalf("step %d: notice recipients = %v, want notice %t", i, ids, step.notice)
+			}
+			ack, _, err := s.loadAcknowledgement(tx, worker, projectScope)
+			if err != nil {
+				return err
+			}
+			if wrote := ack.Revision != before.Revision; wrote != step.write {
+				t.Fatalf("step %d: wrote = %t, want %t", i, wrote, step.write)
+			}
+			if ack.State != step.state || ack.Digest != exampleOtherHash || ack.AcknowledgedAt != contract.FormatTime(exampleTime) {
+				t.Fatalf("step %d: acknowledgement = %+v", i, ack)
+			}
+			return nil
+		})
+	}
 }
 
 func TestMintRechecksPresentedDigest(t *testing.T) {

@@ -37,6 +37,14 @@ func (s *Service) saveAcknowledgement(tx *storage.Tx, ack *acknowledgementRecord
 	return s.owned.In(tx).PutRecord("acknowledgements", []any{ack.Session, ack.Scope}, ack)
 }
 
+func (s *Service) setAcknowledgementState(tx *storage.Tx, ack *acknowledgementRecord, state string) error {
+	if ack.State == state {
+		return nil
+	}
+	ack.State = state
+	return s.saveAcknowledgement(tx, ack)
+}
+
 type acknowledgementView struct {
 	Scope          string `json:"scope,omitempty"`
 	Digest         string `json:"digest"`
@@ -61,11 +69,20 @@ func (s *Service) Standing(tx *storage.Tx, sessionID, scope string) (state, dige
 }
 
 func (s *Service) MarkStale(tx *storage.Tx, project, scope string, digestFor func(session, role string) (string, error), at time.Time) ([]string, error) {
+	return s.MarkStaleWithOutgoing(tx, project, scope, func(session, role string) (string, string, error) {
+		incoming, err := digestFor(session, role)
+		return "", incoming, err
+	}, at)
+}
+
+// MarkStaleWithOutgoing compares both effective digests at publication time
+// and returns the sessions owed a notice.
+func (s *Service) MarkStaleWithOutgoing(tx *storage.Tx, project, scope string, digestFor func(session, role string) (outgoing, incoming string, err error), at time.Time) ([]string, error) {
 	sessions, err := s.sessions(tx, func(r sessionRecord) bool { return r.Project == project && r.live() })
 	if err != nil {
 		return nil, err
 	}
-	changed := []string{}
+	recipients := []string{}
 	for _, r := range sessions {
 		deadline, err := contract.ParseTime(r.LeaseDeadline)
 		if err != nil {
@@ -81,22 +98,25 @@ func (s *Service) MarkStale(tx *storage.Tx, project, scope string, digestFor fun
 		if !ok {
 			continue
 		}
-		digest, err := digestFor(r.ID, r.Role)
+		outgoing, incoming, err := digestFor(r.ID, r.Role)
 		if err != nil {
 			return nil, err
 		}
-		if digest == "" || ack.Digest == digest {
+		if incoming == "" {
 			continue
 		}
-		if ack.State != "stale" {
-			ack.State = "stale"
-			if err := s.saveAcknowledgement(tx, &ack); err != nil {
-				return nil, err
+		state := "current"
+		if ack.Digest != incoming {
+			state = "stale"
+			if ack.State != state || outgoing == ack.Digest {
+				recipients = append(recipients, r.ID)
 			}
 		}
-		changed = append(changed, r.ID)
+		if err := s.setAcknowledgementState(tx, &ack, state); err != nil {
+			return nil, err
+		}
 	}
-	return changed, nil
+	return recipients, nil
 }
 
 func (s *Service) programForProject(tx *storage.Tx, id, project string) (ProgramView, error) {

@@ -173,7 +173,7 @@ func TestEffectiveExceptionsAfterRestore(t *testing.T) {
 	compiled := compile(t, raw)
 	store := tempStore(t, Families(), nil)
 	service := New(store.Owner("governance"), nil, Deps{Source: SpecKittyExport{}})
-	service.SetAcknowledgements(fakeAcknowledgements(func(*storage.Tx, string, string, func(string, string) (string, error), time.Time) ([]string, error) {
+	service.SetAcknowledgements(fakePublicationAcknowledgements(func(*storage.Tx, string, string, func(string, string) (string, string, error), time.Time) ([]string, error) {
 		return nil, nil
 	}))
 	service.SetNotifier(fakeNotifier(func(*storage.Tx, string, string, string, string) (string, error) {
@@ -391,5 +391,88 @@ func TestRepublicationUsesEachMembersEffectiveDigest(t *testing.T) {
 			clear(notified)
 			check(nil)
 		})
+	}
+}
+
+func TestRepublicationStartsNewEpisodeAfterExpiryRestoresAcknowledgedDigest(t *testing.T) {
+	store := tempStore(t, slices.Concat(Families(), membership.Families()), nil)
+	service := New(store.Owner("governance"), nil, Deps{Source: SpecKittyExport{}})
+	owner := store.Owner("membership")
+	members := membership.New(owner, nil, membership.Deps{Effective: service})
+	service.SetSessions(membershipSessions{members})
+	service.SetAcknowledgements(members)
+	var notices []string
+	service.SetNotifier(fakeNotifier(func(_ *storage.Tx, _, session, _, digest string) (string, error) {
+		if session != readSessionID {
+			t.Fatalf("notification for %s, want %s", session, readSessionID)
+		}
+		notices = append(notices, digest)
+		return "example-notification", nil
+	}))
+
+	raw := fixtureExport(t)
+	var policy policyExport
+	if err := json.Unmarshal(raw, &policy); err != nil {
+		t.Fatal(err)
+	}
+	publish := func(at time.Time, export json.RawMessage, revision uint64) {
+		t.Helper()
+		invokeAt(t, store, at, "governance.publish", service.publish, publicationRequest{
+			Export: export, ApprovedDigest: compile(t, export).ProjectDigest, ExpectedRevision: revision,
+		}, contract.CodeOK, true)
+	}
+	invoke(t, store, "project.configure", service.configure, map[string]any{"action": "create", "project": policy.Project}, contract.CodeOK, true)
+	publish(sampleTime, raw, 0)
+	const base = "c-00000000000000000000000001"
+	var agent string
+	if err := store.Update(func(tx *storage.Tx) error {
+		tx.SetNow(sampleTime)
+		tx.Change(storage.Change{By: "command", Name: "identity.register"})
+		var err error
+		agent, err = members.CreateAgent(tx, core.AgentSpec{BaseID: base, Machine: "example", Provider: "codex", Model: "example"})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	seedLiveMember(t, store, owner, policy.Project, "worker", readSessionID, agent)
+	digestAt := func(at time.Time) string {
+		t.Helper()
+		var digest string
+		if err := store.View(func(tx *storage.Tx) error {
+			view, ok, err := service.EffectivePolicy(tx, policy.Project, "worker", base, at)
+			if err == nil && !ok {
+				t.Fatal("worker role is missing")
+			}
+			digest = view.Digest
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return digest
+	}
+	acknowledged := digestAt(sampleTime)
+	acknowledgeMember(t, store, members, readSessionID, "project", acknowledged)
+
+	expiry := sampleTime.Add(10 * time.Second)
+	withException := policy
+	withException.Version = 2
+	withException.Exceptions = []policyException{{
+		Name: "example-temporary-deny", Scope: "role:worker", Rule: exceptionRuleData{Grant: "send", Effect: "deny"},
+		ValidUntil: contract.FormatTime(expiry),
+	}}
+	publish(sampleTime, marshal(t, withException), 1)
+	first := digestAt(sampleTime)
+	if first == acknowledged || digestAt(expiry) != acknowledged || !slices.Equal(notices, []string{first}) {
+		t.Fatalf("expected one notice before the digest returned to the acknowledgement, got %v", notices)
+	}
+
+	worker := slices.IndexFunc(policy.Roles, func(role core.RoleEntry) bool { return role.Role == "worker" })
+	policy.Roles[worker].Instructions = "Example changed worker instructions."
+	updated := marshal(t, policy)
+	publish(expiry, updated, 2)
+	second := digestAt(expiry)
+	publish(expiry, updated, 3)
+	if second == acknowledged || !slices.Equal(notices, []string{first, second}) {
+		t.Fatalf("expected one notice in each episode, got %v", notices)
 	}
 }

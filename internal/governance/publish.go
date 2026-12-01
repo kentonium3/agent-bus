@@ -7,10 +7,11 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
-	"strings"
+	"time"
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
@@ -128,18 +129,8 @@ func (s *Service) publish(c *op.Call) (contract.Result, error) {
 	if err := bucket.PutIndex("policy_current", []any{project}, nextRevision); err != nil {
 		return contract.Result{}, err
 	}
-	changed := previous.ProjectDigest != compiled.ProjectDigest
-	if !changed && slices.ContainsFunc(previousPolicy.Exceptions, func(exception policyException) bool {
-		return exception.Rule.Effect == "allow" && strings.HasPrefix(exception.Scope, "base:")
-	}) {
-		restoreGeneration, err := c.Tx.LastRestoreGeneration()
-		if err != nil {
-			return contract.Result{}, err
-		}
-		changed = previous.Generation <= restoreGeneration
-	}
-	if revision != 0 && changed {
-		if err := s.notifyRepublication(c, project, previous.Roles); err != nil {
+	if revision != 0 {
+		if err := s.notifyRepublication(c, project, previous, previousPolicy); err != nil {
 			return contract.Result{}, err
 		}
 	}
@@ -147,35 +138,52 @@ func (s *Service) publish(c *op.Call) (contract.Result, error) {
 		"project_digest": compiled.ProjectDigest, "roles": compiled.RoleDigests}}, nil
 }
 
-func (s *Service) notifyRepublication(c *op.Call, project string, previous []RoleDigest) error {
-	if s.deps.Acknowledgements == nil || s.deps.Notifier == nil {
+type republicationAcknowledgements interface {
+	MarkStaleWithOutgoing(tx *storage.Tx, project, scope string, digestFor func(session, role string) (outgoing, incoming string, err error), at time.Time) ([]string, error)
+}
+
+func (s *Service) notifyRepublication(c *op.Call, project string, previous policyRecord, previousPolicy policyExport) error {
+	acknowledgements, ok := s.deps.Acknowledgements.(republicationAcknowledgements)
+	if !ok || s.deps.Notifier == nil {
 		return errors.New("governance republication owners are not wired")
+	}
+	restoreGeneration, err := c.Tx.LastRestoreGeneration()
+	if err != nil {
+		return err
 	}
 	const scope = "project"
 	digests := map[string]string{}
-	digestFor := func(session, role string) (string, error) {
+	digestFor := func(session, role string) (outgoing, incoming string, err error) {
 		if s.deps.Sessions == nil {
-			return "", errors.New("governance session owner is not wired")
+			return "", "", errors.New("governance session owner is not wired")
 		}
 		sessionProject, sessionRole, base, exists, err := s.deps.Sessions.SessionScope(c.Tx, session)
 		if err != nil {
-			return "", err
+			return "", "", err
 		}
 		if !exists || sessionProject != project || sessionRole != role {
-			return "", errors.New("affected session is outside the published policy scope")
+			return "", "", errors.New("affected session is outside the published policy scope")
+		}
+		outgoing = roleRemovedDigest
+		if i := slices.IndexFunc(previousPolicy.Roles, func(entry core.RoleEntry) bool { return entry.Role == role }); i >= 0 {
+			view, err := effective(previousPolicy, previousPolicy.Roles[i], base, c.Now, previous.Generation, restoreGeneration)
+			if err != nil {
+				return "", "", err
+			}
+			outgoing = view.Digest
 		}
 		view, hasRole, err := s.EffectivePolicy(c.Tx, project, role, base, c.Now)
 		if err != nil {
-			return "", err
+			return "", "", err
 		}
-		digest := view.Digest
-		if !hasRole && slices.ContainsFunc(previous, func(entry RoleDigest) bool { return entry.Role == role }) {
-			digest = roleRemovedDigest
+		incoming = view.Digest
+		if !hasRole {
+			incoming = roleRemovedDigest
 		}
-		digests[session] = digest
-		return digest, nil
+		digests[session] = incoming
+		return outgoing, incoming, nil
 	}
-	sessions, err := s.deps.Acknowledgements.MarkStale(c.Tx, project, scope, digestFor, c.Now)
+	sessions, err := acknowledgements.MarkStaleWithOutgoing(c.Tx, project, scope, digestFor, c.Now)
 	if err != nil {
 		return err
 	}

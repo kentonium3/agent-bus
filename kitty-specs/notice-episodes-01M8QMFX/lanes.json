@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "mission_slug": "notice-episodes-01M8QMFX",
+  "mission_id": "01M8QMFXGY5E5EDT4H63ZSYPDN",
+  "mission_branch": "kitty/mission-notice-episodes-01M8QMFX",
+  "target_branch": "fix/notice-episodes",
+  "lanes": [
+    {
+      "lane_id": "lane-planning",
+      "wp_ids": [
+        "WP01",
+        "WP02"
+      ],
+      "write_scope": [
+        "docs/design/slice-1-contracts/contract-tests.md",
+        "docs/design/slice-1-contracts/freeze.md",
+        "docs/design/slice-1-contracts/surfaces.md",
+        "docs/design/slice-1-contracts/vectors/governance-republish.json",
+        "internal/api/notice_episodes_test.go",
+        "internal/buildgate/gates_test.go",
+        "internal/contracttest/gates/frozen_fields_test.go",
+        "internal/contracttest/gates/testdata/frozen-vector-ids.txt",
+        "internal/contracttest/gates/testdata/gov-republish-key-reuse-pre-s3.json",
+        "internal/governance/exceptions_test.go",
+        "internal/governance/publish.go",
+        "internal/governance/publish_test.go",
+        "internal/membership/join.go",
+        "internal/membership/join_test.go",
+        "internal/membership/standing.go",
+        "internal/membership/standing_test.go"
+      ],
+      "predicted_surfaces": [],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    }
+  ],
+  "computed_at": "2026-12-01T01:51:26.367949+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [],
+  "planning_commit_sha": "68af58d4694286a22e0869e925e94c207425e4be"
+}

@@ -63,6 +63,9 @@ gov-export-invalid
 gov-export-v1-digest
 gov-export-v2-exceptions
 gov-forbidden-first
+gov-notice-episode-return
+gov-notice-expiry-identical
+gov-notice-removed-role
 gov-plan-forbidden
 gov-plan-unknown-project
 gov-publish-forbidden

@@ -400,7 +400,7 @@ func (s *Service) rejoin(c *op.Call, body joinBody, session *sessionRecord, inte
 	if err != nil {
 		return contract.Result{}, err
 	}
-	_, digest, acknowledged, err := s.Standing(c.Tx, session.ID, projectScope)
+	ack, acknowledged, err := s.loadAcknowledgement(c.Tx, session.ID, projectScope)
 	if err != nil {
 		return contract.Result{}, err
 	}
@@ -414,9 +414,12 @@ func (s *Service) rejoin(c *op.Call, body joinBody, session *sessionRecord, inte
 			r.Workspace.MappingID == nil || *r.Workspace.MappingID != *workspace.MappingID
 		r.Workspace = workspace
 	}
-	if !acknowledged || digest != policy.Digest {
+	if !acknowledged || ack.Digest != policy.Digest {
 		// Only a reference supplied during this rejoin is subject to a recheck at acknowledgement.
 		return s.presentContinuity(c, r, session.ID, workspaceChanged, policy, intents)
+	}
+	if err := s.setAcknowledgementState(c.Tx, &ack, "current"); err != nil {
+		return contract.Result{}, err
 	}
 	if r.Workspace == nil {
 		r.Workspace = previous.Workspace
