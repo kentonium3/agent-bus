@@ -286,3 +286,75 @@ Estimates carry the usual 2 to 4 times risk the lessons file records (feedback-e
 ## Decisions requested
 
 D-1 format 4 (A/B), D-2 gate numbers (cli 4,350, membership 3,500, status 1,700), D-3 `wakes_for` placement, D-4 meaning of `ci:false`, D-5 frozen ids for the 41, D-6 `unchanged` on configure, D-7 operator versus session precedence, D-8 excluded lifecycle tools, D-9 `retry_key` tool argument, D-10 `isError` for `unchanged`, D-11 "presented" for standing digests, D-12 #56 verify-and-close, D-13 cold-wait divisor and floor.
+
+## Post-plan review fold (Codex gpt-6.2-astra round 1, 2026-12-01: NOT READY, 9 blockers; lead rulings 09:51Z and 10:10Z)
+
+Report: `~/agent-bus-work/da71c6be/p1fix/s4a/postplan-r1.md`. **This section supersedes everything above where they conflict.**
+
+### Decisions as ruled
+- **D-1: (B), no format bump.**
+  - Widen the live session shape, the store JSON schema, and **only the frozen format-3 session definition**. Keep format parity.
+  - A digest-pinned pre-4a format-3 fixture proves three things: strict reopen; that a pending delivery and an open obligation are preserved (ARCH-12's fixture); and snapshot rollback.
+  - D43 and the upgrade note state that an older binary refuses the store once a preference is stored, and that the fix is to restore from the snapshot.
+- **Gates (D43, measured at the end):**
+  - membership **3,550**;
+  - cli **4,450**, shared with 6a, reason "lead recalibration 2026-12-01 (4): 6a and 4a estimates after plan";
+  - contract **1,200**, shared;
+  - status **1,700**.
+  - wake (1,900) and api (1,750) are unchanged.
+- **R1: contracts in a new live package, `docs/design/slice-4a-contracts`.** It is based on slice-1 exactly as slice-5 is (base `package.json`, live in CI, its own vectors and coverage).
+  - It holds the `wake.configure` and `wake.status` HTTP and CLI schemas, the MCP tool descriptors with input and output schemas and the dotted-to-underscore mapping, and the notify, preference and status vectors.
+  - The parked `slice-4-contracts` **stays deferred**, untouched, for 4b to reconcile. D-4 and D-5 (`ci:false` on the 41) are void.
+- **R2: `wakes_for` appears only in the `wake.status` and `wake.configure` results, plus attach's one-time stderr line at readiness.**
+  - The frozen `session.join` and `governance.acknowledge` responses are untouched. D-3 is void.
+- **R3: MCP acknowledgement.**
+  - `governance_acknowledge` takes `channel_nonce` as a **required argument**, which the agent copies from the notification meta. wake never supplies its own nonce.
+  - It is accepted only for the channel's **current** presentation `(intent, digest)`. Earlier presentations are void.
+  - It is refused locally while an acknowledgement is in flight or uncertain.
+  - It has no `attempt` argument. An uncertain outcome returns the manual CLI command.
+  - Every other tool's `attempt` replay is bound to the same tool, conversation and membership under the attempt lock.
+  - Through `tools/call`, these cases are tested with **zero outbound writes**: wrong tool, another channel, stale digest, no intent, and a wrong or absent nonce.
+  - The manual CLI path stays available. Continuity presentation carries no nonce, and fresh post-rotation confirmation is required (blocker 2).
+- **R4: notify uses the last-known preferences.**
+  - wake caches the last successful own `wake.status` read for the session. On a transient failure it decides with the cached values.
+  - With no cached read yet, it fails **closed** (no hint) and logs once per failure episode. It recovers on the next successful read.
+  - Tests: a `wake=off` session through a failure (stays silent); a `wake=on` session through a failure (still notifies); and no cache plus a failure (closed).
+- D-6, D-7, D-8, D-9 (as narrowed by R3), D-10, D-11 (strict), D-12 and D-13 stand. D-13 is revised below.
+
+### Folded blockers
+- **B3, MCP discoverability and wire identity.**
+  - `initialize` advertises `tools`, and `tools/list` publishes the descriptors with their input and output schemas. The pinned handshake test is updated deliberately.
+  - Tool requests go through the CLI's own invocation path, including keyed execution with its options. Byte identity is tested on actual traffic, comparing a CLI run and an MCP call with matched test keys: method, path and query, authorization, body bytes and the key header. Cases: a GET (no key), an uncertain write and its replay, and a refused grant.
+- **B4, #51 continuity.**
+  - Capture once: the original bound membership, its scope, the waiting intent and its deadline.
+  - Use attach-specific verification for fresh polls **and** retained replays. Preserve the candidate hash, and reuse a key only for its own uncertain attempt.
+  - Promote locally only after a verified `joined` for the original membership, then rebind from the parent context.
+  - Apply the original deadline to sleeps, in-flight calls and transport retries.
+  - Expiry, cancellation and membership replacement each have an explicit terminal outcome. The manual command is printed when the intent is no longer eligible.
+- **B5, the #73 rewrite (finding 5 loosened only to the contract).** The verified replay must precede the first refresh, and the original key, candidate hash and saved-receipt checks stay. In the manual window, filter by acknowledge **path**: exactly one such request, HTTP 200, `ok`, base bearer. So a failed old-bearer acknowledgement followed by a base retry still fails (finding 2). Unrelated reads are allowed. The automatic subtest holds the acknowledgement through two completed waiting polls, counts presentations through the final scanner drain, and keeps the same-process original session, the rotated-bearer refresh, fresh confirmation and readiness. Acknowledgement is exercised via both the CLI and MCP.
+- **B7, #56, test first (D-12).**
+  - The failing test reproduces the sequence on the **running** poller: the first poll started after B is locally committed selects B, with no unnecessary `choice_required`, allowing an already in-flight A to finish. A restart also selects B.
+  - Only if both hold on main is the outcome "verify and close". Otherwise the fix:
+    - a replacement keeps its original position;
+    - unresolved attempts keep separate entries;
+    - the running supervisor rereads the local intent when a newer scoped entry exists.
+  - `pin_test.go`'s stale-order expectation is revisited explicitly.
+- **B8, #65 (D-13 revised).** The nominal cadence is remaining/4. Near expiry, wake reserves a final bounded poll before the deadline and stops at the deadline. The floor never sleeps past a valid intent (a 1 s `join_intent_seconds` is legal), and the unconditional three-tries claim is dropped. Wake and server are driven by one shared test clock (a clock seam in wake), and the test asserts the approval was observed **before** server expiry. The deadline bound also applies with a warm cache (#51).
+- **B9 (status selectors).** `wake.status` with no selector reads the caller's own session. A project-only selector is a privileged listing for the operator or the current lead (`CurrentLead`). An explicit target is checked as same-project in the same transaction. Tests cover a worker, a removed lead, a current lead, the operator and a cross-project target.
+- **Notify implementation (NOTES).**
+  - Fetch the preferences once per candidate batch.
+  - Keep each candidate's `to` and kind until filtering. An explicit self address wins even in a mixed list. Otherwise the group rule applies: question, request and blocker always wake, and progress wakes only when opted in, in both lead-to-worker and worker-to-lead directions.
+  - Mark only the emitted ids. A suppressed-only batch waits a heartbeat.
+  - Tests: mixed eligible and suppressed pages, re-enable, bounded read and status counts, and negative assertions synchronised after an observed poll.
+  - The plan's claim that every non-transient refusal ends the poller is corrected: only the four membership and authentication codes do.
+
+### Work packages (four, revised ownership)
+
+| WP | Scope | Depends on |
+|---|---|---|
+| WP01 | The `slice-4a-contracts` package: wake.configure and wake.status schemas, MCP tool descriptors and schemas, executable notify, preference and status vectors, CI wiring, D43 text | — |
+| WP02 | Server: the session preferences (the format-3 widening, the pre-4a fixture and parity), `wake.configure` (membership), `wake.status` (status, with selectors and authorization), api wiring, CLI commands for both | WP01 |
+| WP03 | wake: notify gating with last-known preferences, the MCP tools (handshake, list, call, the R3 acknowledge rules, bound replay), the cli `ToolRequest` invocation path, and the readiness stderr `wakes_for` | WP02 |
+| WP04 | #51 (attach-specific continuity, deadline bounds, terminal outcomes), #56 (test first), #65 (cadence and the clock seam), the `continuity_acceptance_test.go` rewrite (B5), `pin_test.go`, `policy_wait_test.go` | WP03 |
+
+The live 4a vectors can only go green after WP02's routes and commands exist. WP01 lands them as executable vectors, and the gate is exercised from WP02 on (WP01's own gate uses `--only` on the 4a ids, which are expected to fail until WP02 — noted in WP01's prompt).
