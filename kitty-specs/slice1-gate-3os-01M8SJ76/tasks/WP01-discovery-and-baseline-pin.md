@@ -10,6 +10,7 @@ requirement_refs:
 - C-001
 - C-002
 - C-003
+- SC-001
 planning_base_branch: feat/89-slice1-3os
 merge_target_branch: feat/89-slice1-3os
 branch_strategy: Planning artifacts for this mission were generated on feat/89-slice1-3os. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/89-slice1-3os unless the human explicitly redirects the landing branch.
@@ -92,9 +93,10 @@ Extend the existing Slice-1 vectors job to three OSes with visible discovery out
 ### T004: Discovery handoff after approval
 
 - Hand the workflow, guard test result and baseline counts to the reviewer. WP01 approval is based on the wiring, summary and evidence capture, and exact baseline pin.
-- After approval the orchestrator resolves the WP01 lane from the finalized lane manifest and creates and publishes `discovery/89-slice1-3os` at the approved lane head SHA. The lead opens the draft PR from that dedicated branch with explicit base `main`. Hold discovery pushes during the evidence run.
+- After approval the orchestrator resolves the WP01 lane from the finalized lane manifest and creates `discovery/89-slice1-3os` at the approved lane head SHA. Before the initial push, the orchestrator runs `go run ./cmd/hygiene` and `go run ./cmd/hygiene --range origin/main..HEAD` on that revision and records both passing results. The lead opens the draft PR from that dedicated branch with explicit base `main`. Hold discovery pushes during the evidence run.
 - For SC-001, the orchestrator records the approved WP01 lane branch and SHA, discovery head SHA, base SHA, tested PR merge SHA, run ID and attempt. The research log receives each OS's step outcomes, build and gate minutes, and summary references, with explicit zero entries where applicable.
 - Reconcile `executed + excluded + failed + gaps = 321` on each OS. Executed counts passing vectors. The discovery baseline is 963 selected OS/vector pairs, 950 expected to execute and 13 expected exclusions before discovery findings. On each OS, record the successful secondary build and evidence that `st-migrate-format-2` invoked that binary, alongside the vector’s classified outcome. A genuine migration failure with invocation proved belongs in the WP02 findings. A missing build or invocation makes discovery evidence incomplete. Use actual timings for timeout and cost estimates.
+- If discovery is cancelled, empty or otherwise incomplete, including a setup failure before vectors on any OS, the orchestrator reruns failed or affected jobs and records each attempt. If a WP01 wiring defect caused the incomplete run, reopen WP01 through a review-cycle rejection, fix the wiring and obtain re-approval. Run both hygiene checks before publishing the replacement and repeat discovery against the new approved SHA. WP02 starts after the check-in with complete discovery evidence or a recorded lead waiver.
 - At the check-in, the lead rules KEEP or RUN NATIVELY on all 13 active and three out-of-selection pairs from the research inventory and sets WP02 scope. Keep the draft open through WP03 proof. The orchestrator records the check-in and adds the concrete findings and rulings to WP02.
 
 ## Context
@@ -127,4 +129,4 @@ Job-level tolerance can mask failures in the overall run conclusion. Inspect ste
 
 ## Reviewer guidance
 
-Codex Astra reviews the workflow and test before discovery. Check job naming and failure tolerance, both native builds, failure propagation through the summary capture, and exact exclusion equality across all three GOOS values. Check that SC-001 is assigned to the post-approval handoff and WP02 waits for lead dispositions.
+Codex Astra reviews the workflow and test before discovery. Check job naming and failure tolerance, both native builds, failure propagation through the summary capture, and exact exclusion equality across all three GOOS values. Check that SC-001 is assigned to the post-approval handoff, that both initial hygiene results are recorded, and that WP02 waits for lead dispositions and complete evidence or a recorded waiver.

@@ -6,18 +6,20 @@ dependencies:
 requirement_refs:
 - FR-002
 - FR-003
+- NFR-001
 - NFR-002
 - C-001
 - C-002
 - C-003
+- SC-002
 planning_base_branch: feat/89-slice1-3os
 merge_target_branch: feat/89-slice1-3os
 branch_strategy: Planning artifacts for this mission were generated on feat/89-slice1-3os. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/89-slice1-3os unless the human explicitly redirects the landing branch.
 subtasks:
 - T005
 - T006
-- T007
 - T008
+- T007
 history: []
 agent_profile: implementer-ivan
 agent: codex
@@ -69,10 +71,16 @@ Apply the exclusion-audit rulings, resolve every lead-scoped discovery failure o
 
 ### T005: Apply the exclusion-audit dispositions
 
-- Start after WP01 approval, complete SC-001 discovery evidence for all three OSes, and the lead check-in. Use the appended findings and rulings as the scope of work.
+- Start after WP01 approval and the lead check-in, with complete SC-001 discovery evidence for all three OSes or a recorded lead waiver. Use the appended findings and rulings as the scope of work.
 - Account for every pair in the audit inventory, including all 13 active pairs and the three declared pairs outside `all-ci`. Retain each lead-approved KEEP with the specific reason the contract cannot apply on that OS. Apply RUN NATIVELY with the frozen behavior intact. Keep the out-of-selection pairs in the audit and preserve the exact four `ci:false` IDs.
-- For any RUN NATIVELY vector that discovery excluded, capture the first native outcome after enabling it. Retain the OS, vector ID and outcome whether it passes or uncovers a failure. For a `ci:false` vector, use a targeted native managed run with `vectorgate --select <id>`, both binaries and `--require-zero-gaps`. Keep the result separate from the 321-ID `all-ci` reconciliation. The current CLI accepts only selection modes. If a ruling requires the ID selector, route the out-of-map vectorgate edit to the lead before implementation. Permit the exact ID to select its one vector even with `ci:false`. Keep the existing modes and the exact `ci:false` pin intact and reject unknown IDs.
+- For any RUN NATIVELY vector that discovery excluded, capture the first native outcome after enabling it. Retain the OS, vector ID and outcome whether it passes or uncovers a failure. For a `ci:false` vector, use a targeted native managed run with `vectorgate --select <id>`, both binaries and `--require-zero-gaps`. Keep the result separate from the 321-ID `all-ci` reconciliation. A `ci:false` RUN NATIVELY ruling activates the conditional subtask below.
 - Confirm that retained declarations affect only the intended vector/OS pairs and preserve any independent non-OS gap. Preserve owner-only permissions and contract expectations.
+
+#### Conditional subtask within T005 — Define and test the exact-ID selector first
+
+- Activate only when a lead ruling requires exact-ID selection. The current CLI accepts only `http-only` and `all-ci`. Coordinate the out-of-map files with the lead, and have the orchestrator record the contract through the mission workflow. [Flag inspection](../research.md#exact-id-selection)
+- Before implementing the selector, define the versioned JSON Schema for its CLI contract and add a black-box test that invokes the gate through its CLI and fails on the current baseline. Specify and test that `--select <id>` runs exactly the named vector even with `ci:false`, rejects unknown IDs, and preserves the behavior of `http-only`, `all-ci` and the existing `ci:false` pin.
+- Implement the selector only after the contract and fail-first test are in place. Verify the black-box test passes before collecting the targeted evidence.
 
 ### T006: Fix or exclude each discovery failure or gap by OS
 
@@ -91,11 +99,11 @@ Apply the exclusion-audit rulings, resolve every lead-scoped discovery failure o
 
 ### T007: Re-run the native managed gate on Ubuntu, macOS and Windows
 
-- After T008, provide the completed fixes and final pin to the orchestrator for native managed `all-ci` reruns on Ubuntu, macOS and Windows using the candidate and `FORMAT2_PIN` secondary, loopback and `--require-zero-gaps`.
+- After T008, hand the WP02 candidate lane head with its completed fixes and final pin to the orchestrator before approval. The orchestrator merges that candidate into `discovery/89-slice1-3os`, runs and records both passing hygiene checks from WP01 T004, then pushes it for native managed `all-ci` reruns on Ubuntu, macOS and Windows. Use the candidate and `FORMAT2_PIN` secondary, loopback and `--require-zero-gaps`. Verify the tested revision contains the exact candidate code and pin, and hold discovery pushes during the evidence run.
 - Reconcile all selected IDs exactly once for each OS. Report passes, exclusions, failures and gaps, including zeros, with vector IDs and reasons for non-passes. Match exclusions to authorized pairs and capture the passing format-2 migration probe.
-- Record CI run and attempt, tested SHAs and per-OS summaries through the orchestrator. Use the raw step outcomes to distinguish a successful gate from an allowed job failure. Complete all three native reruns even with zero discovery findings.
+- The orchestrator records the same fields as for WP01: candidate lane branch and SHA, discovery head SHA, base SHA, tested PR merge SHA, CI run ID and attempt, and per-OS step outcomes, build and gate minutes, ID reconciliation and summary references. Use the raw step outcomes to distinguish a successful gate from an allowed job failure. Complete all three native reruns even with zero discovery findings.
 - For any `ci:false` RUN NATIVELY ruling, also capture its targeted native result on the final pin and code using `vectorgate --select <id>`. Record it in the audit outside the `all-ci` totals.
-- Check that the reconciled evidence corresponds to the final WP02 code and exact pin. Refresh the relevant evidence if further fixes change that head.
+- Astra approves only the candidate lane SHA recorded against the complete passing evidence and exact pin. If the candidate changes, the orchestrator merges and publishes the replacement and repeats the evidence run, including all three native legs and any required targeted evidence.
 
 ## Context
 
@@ -133,4 +141,4 @@ Mode, ACL, path and process behavior may differ between systems. Verify the obse
 
 ## Reviewer guidance
 
-Codex Astra checks the appended list against SC-001 evidence and the lead's 16-pair audit. Trace findings to native before-and-after results or approved OS exclusions, then compare the final pin and all three native reruns. Verify recorded out-of-map edits, the freeze controls, component budgets and mission scope.
+Codex Astra checks the appended list against SC-001 evidence or the recorded lead waiver, and the lead's 16-pair audit. Trace findings to native before-and-after results or approved OS exclusions, then match the candidate SHA and final pin to all three native reruns before approving that SHA. If the selector was needed, check that its versioned contract and failing black-box test preceded implementation. Verify recorded out-of-map edits, the freeze controls, component budgets and mission scope.

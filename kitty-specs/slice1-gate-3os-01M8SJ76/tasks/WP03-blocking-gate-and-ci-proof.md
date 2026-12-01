@@ -10,6 +10,8 @@ requirement_refs:
 - C-001
 - C-002
 - C-003
+- SC-002
+- SC-003
 planning_base_branch: feat/89-slice1-3os
 merge_target_branch: feat/89-slice1-3os
 branch_strategy: Planning artifacts for this mission were generated on feat/89-slice1-3os. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/89-slice1-3os unless the human explicitly redirects the landing branch.
@@ -71,11 +73,11 @@ Make the Slice-1 gate blocking on all three runners. On the discovery draft PR, 
 - Remove job-level `continue-on-error` from the Slice-1 `vectors` job in `.github/workflows/ci.yml` as a recorded out-of-map edit. WP01 owns discovery wiring and WP03 removes tolerance once WP02 closes discovery.
 - Verify that each named OS check retains `fail-fast: false`, both native binary builds, `all-ci`, `--require-zero-gaps`, Bash pipeline failure propagation and the unconditional summary.
 - Leave branch protection outside the mission. Blocking means a named red check that maintainers honor by convention when the managed gate fails.
-- Hand off the unseeded WP03 lane revision for code review. The orchestrator uses the reviewer-approved WP02 and WP03 lane heads in order to prepare the discovery branch for hosted proof.
+- Hand off the unseeded WP03 lane revision for code review. The orchestrator verifies the discovery branch contains the WP02 SHA approved against its candidate evidence, then merges and publishes the approved WP03 head after both hygiene checks pass.
 
 ### T010: Product failure and clean recovery
 
-- On `discovery/89-slice1-3os` after the orchestrator merges the approved WP02 and WP03 lane heads, ask the orchestrator to run one isolated and reversible temporary harness or candidate-binary change. Use one applicable vector on one OS, so the managed gate records a real product failure by vector ID.
+- On `discovery/89-slice1-3os` after the orchestrator merges the approved WP03 lane head atop the approved WP02 evidence revision, ask the orchestrator to run one isolated and reversible temporary harness or candidate-binary change. Use one applicable vector on one OS, so the managed gate records a real product failure by vector ID.
 - Preserve the frozen package and effective selection during the experiment. A build or setup error does not qualify. Verify that the named check is red from the managed gate, the classification shows the intended single product failure, and both sibling checks are green.
 - Before each seed or recovery push, the orchestrator runs `go run ./cmd/hygiene` and `go run ./cmd/hygiene --range origin/main..HEAD` on the exact discovery revision and records both passing results.
 - Record the discovery head, base and tested PR merge SHAs, run ID and attempt, vector ID, reported classification, gate status and all three named check conclusions.
@@ -109,7 +111,7 @@ Read `kitty-specs/slice1-gate-3os-01M8SJ76/{spec.md,plan.md,research.md}`, espec
 
 ## Branch strategy
 
-The planning base and merge target are both `feat/89-slice1-3os`. The orchestrator allocates execution worktrees by computed lane in finalized `lanes.json` and supplies the assigned workspace. Never rebase. The orchestrator started `discovery/89-slice1-3os` at WP01’s approved lane SHA and merges only the reviewer-approved WP02 and WP03 lane heads into it in sequence. Record each approved lane branch and SHA and the resulting discovery head SHA. Commit both seeds and both recoveries only on discovery. Consolidation consumes the finalized lane branches as usual. The final PR uses `feat/89-slice1-3os` and targets `main`.
+The planning base and merge target are both `feat/89-slice1-3os`. The orchestrator allocates execution worktrees by computed lane in finalized `lanes.json` and supplies the assigned workspace. Never rebase. The orchestrator started `discovery/89-slice1-3os` at WP01’s approved lane SHA and merged the WP02 candidate before review. Verify that the WP02 candidate on discovery is the SHA Astra approved against its evidence run before merging the approved WP03 lane head. Record the approved lane branches and SHAs and the resulting discovery head SHA. Run and record both hygiene checks before pushing the WP03 integration. Commit both seeds and both recoveries only on discovery. Consolidation consumes the finalized lane branches as usual. The final PR uses `feat/89-slice1-3os` and targets `main`.
 
 ## Owned files
 

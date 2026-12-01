@@ -30,18 +30,20 @@
 
 ### Edge Cases
 
-- A failure on one OS still leaves results available from the other two. A job that fails before running vectors is incomplete discovery evidence.
+- A failure on one OS still leaves results available from the other two. A cancelled job, empty report or setup failure before vectors leaves discovery evidence incomplete. The orchestrator reruns the affected jobs. A WP01 wiring defect requires a review-cycle rejection, fix and re-approval before discovery is repeated. The lead may record a waiver allowing WP02 to start with incomplete evidence.
 - An inherited fixture can introduce an exclusion. An `os:<goos>` reason cannot excuse a separate harness gap in the same fixture or vector.
 - A vector excluded on one OS still runs wherever it applies. An empty exclusion set still needs a pin.
 
 ## Requirements *(mandatory)*
+
+Requirement references use the declared FR, NFR, C and SC IDs. SC IDs are declared under Measurable Outcomes.
 
 ### Functional Requirements
 
 | ID | Title | User Story | Priority | Status | Delivery | No-op passable? |
 |----|-------|------------|----------|--------|----------|-----------------|
 | FR-001 | Three-OS discovery | In WP01, wire `vectors` to run independently on all three named runners. Keep Ubuntu blocking, tolerate macOS and Windows failures during discovery and retain each leg’s actual outcome. Use the Slice-4a/5/6 matrix pattern. On each runner, build the candidate from the PR and the format-2 secondary binary from `FORMAT2_PIN`. Preserve `all-ci` selection and `--require-zero-gaps` so discovery records gaps. | High | Open | [build] | no |
-| FR-002 | Resolve discovery findings | At the lead check-in after WP01 approval, record complete draft PR discovery results for all three OSes, including zero findings and proof on each OS that the format-2 secondary was built and invoked. A reconciled migration failure with invocation proved is a finding. Rule KEEP or RUN NATIVELY on each existing exclusion. WP02 applies those rulings and fixes or obtains a lead-approved exclusion for each failure or gap by OS and vector ID. Prove fixes with native reruns on the affected OS and record clean rerun evidence on Ubuntu, macOS and Windows. Every retained or new exclusion must satisfy FR-003. | High | Open | [build] | no |
+| FR-002 | Resolve discovery findings | At the lead check-in after WP01 approval, record complete draft PR discovery results for all three OSes, including zero findings and proof on each OS that the format-2 secondary was built and invoked. A reconciled migration failure with invocation proved is a finding. Rule KEEP or RUN NATIVELY on each existing exclusion. WP02 applies those rulings and fixes or obtains a lead-approved exclusion for each failure or gap by OS and vector ID. Prove fixes with native reruns on the affected OS and record clean rerun evidence on Ubuntu, macOS and Windows against the exact WP02 candidate SHA before approving that candidate. Every retained or new exclusion must satisfy FR-003. | High | Open | [build] | no |
 | FR-003 | Declare and pin exclusions | For a vector that genuinely cannot apply on an OS, declare the exclusion with its reason. Use the Slice-4a model for `wake-cli-interrupted` and `wake-prefs-cli-unsafe` on Windows. Check `run.PendingReasons` for `os:<goos>` across `all-ci` vectors and their fixture chains, and pin the exact active vector/OS set as `wantExclusions` does in `internal/contracttest/gates/active_ids_test.go`. The guard must reject an unpinned exclusion. | High | Open | [ratchet] | no |
 | FR-004 | Blocking final gate | In WP03, remove `continue-on-error` so the Slice-1 job fails red on any of the three runners. Branch protection is out of scope: main has none (checked 2026-12-01), so "blocking" means a named red check that maintainers honor by convention. Account for every `all-ci` vector per OS as passed or explicitly excluded. Use separate seeded CI runs on the draft discovery PR to verify that a single product failure and a single non-OS harness gap each turn one named check red while its two siblings stay green. Verify all three checks pass after removing each seed. | High | Open | [build] | no |
 

@@ -7,7 +7,7 @@
 ## Work Package WP01: Three-OS discovery and baseline exclusion pin
 
 **Dependencies**: None
-**Requirement Refs**: FR-001, FR-002, FR-003, NFR-001, C-001, C-002, C-003
+**Requirement Refs**: FR-001, FR-002, FR-003, NFR-001, C-001, C-002, C-003, SC-001
 **Plan Concerns**: IC-01, IC-02
 **Owned Files**: .github/workflows/ci.yml, internal/buildgate/vectorgate/slice1_exclusions_test.go
 **Subtasks**: T001, T002, T003, T004
@@ -15,7 +15,7 @@
 
 **Summary**: P1. Expand discovery to all three runners and preserve the 13 active baseline exclusions.
 **Independent Test**: Review the matrix and summary wiring, and demonstrate that the exact-pair guard accepts the baseline and rejects an unpinned pair.
-**Implementation Sketch**: Wire both native builds and the managed gate, add outcome and timing evidence, pin the baseline, then hand off the approved lane SHA for the discovery branch and SC-001 lead check-in.
+**Implementation Sketch**: Wire both native builds and the managed gate, add outcome and timing evidence, pin the baseline, then hand off the approved lane SHA for the hygiene-checked discovery publication and SC-001 lead check-in. Rerun affected jobs for incomplete evidence and reopen WP01 through review-cycle rejection and re-approval for wiring defects.
 **Parallel Opportunities**: The workflow and guard can be developed independently. The work packages execute in sequence.
 **Risks**: Tolerated failures, incomplete logs and inherited or mixed pending reasons can obscure the actual result.
 
@@ -29,7 +29,7 @@ T004 Hand off the approved lane for the discovery run and lead check-in (WP01)
 ## Work Package WP02: OS client and harness gaps (all three OSes; Windows and macOS focus)
 
 **Dependencies**: WP01
-**Requirement Refs**: FR-002, FR-003, NFR-002, C-001, C-002, C-003
+**Requirement Refs**: FR-002, FR-003, NFR-001, NFR-002, C-001, C-002, C-003, SC-002
 **Plan Concerns**: IC-02, IC-03
 **Owned Files**: internal/contracttest/run/**, internal/platform/**, internal/install/**, internal/cli/**, internal/wake/**
 **Recorded out-of-map edits**: WP01’s `internal/buildgate/vectorgate/slice1_exclusions_test.go` after notifying the lead. Slice-1 vector or fixture JSON requires a lead ruling and freeze row, plus regenerated pins and passing freeze guards.
@@ -38,7 +38,7 @@ T004 Hand off the approved lane for the discovery run and lead check-in (WP01)
 
 **Summary**: P1. Resolve the lead-scoped discovery findings on Ubuntu, macOS and Windows and apply the exclusion audit.
 **Independent Test**: Verify all three native managed reruns and the exact approved pin against the lead's disposition record.
-**Implementation Sketch**: After the SC-001 check-in and orchestrator prompt update, apply the audit, resolve each failure or gap, and update the final pin before the evidentiary native reruns on all three OSes. Earlier runs are exploratory.
+**Implementation Sketch**: After the lead check-in with complete discovery evidence or a recorded lead waiver, apply the audit, resolve findings and update the final pin. If a ruling needs exact-ID selection, T005 defines the versioned contract and adds a failing black-box test before implementing it. The orchestrator merges and publishes the candidate on discovery before approval. Astra approves only the candidate SHA with matching passing evidence from all three OSes and requires a fresh run if the candidate changes.
 **Parallel Opportunities**: Sequential package. Shared harness changes can affect all three OSes.
 **Risks**: Premature fixes based on static predictions, weakening a frozen expectation, and exclusions that conceal harness gaps.
 
@@ -52,7 +52,7 @@ T007 Re-run the native managed gate on Ubuntu, macOS and Windows (WP02)
 ## Work Package WP03: Blocking gate and native CI proof
 
 **Dependencies**: WP02
-**Requirement Refs**: FR-004, NFR-001, NFR-002, C-001, C-002, C-003
+**Requirement Refs**: FR-004, NFR-001, NFR-002, C-001, C-002, C-003, SC-002, SC-003
 **Plan Concerns**: IC-01, IC-02
 **Owned Files**: docs/design/slice-1-contracts/README.md, internal/buildgate/vectorgate/slice1_seed_test.go
 **Recorded out-of-map edit**: WP01’s `.github/workflows/ci.yml` to remove Slice-1 tolerance after notifying the lead.
@@ -105,5 +105,5 @@ T013 Document OS coverage and hand off the discovery proof (WP03)
 | C-002 | WP01 T001, WP02 T006, WP03 T009–T011 | Slice-1 scope for workflow, findings and proof. |
 | C-003 | WP01 T004, WP02 T008 handoff and WP review, WP03 T013 | Sol implements, Astra reviews, and the orchestrator coordinates the single Sonnet judgment. |
 | SC-001 | WP01 T002 and T004, at the lead check-in | Complete three-OS discovery record after WP01 approval. |
-| SC-002 | WP02 T005 and T007–T008 | Final pin and clean native reconciliation on all three OSes. WP03 T013 supplies the handoff for the lead to repeat the check on the final PR. |
+| SC-002 | WP02 T005, T008 and T007, WP03 T013 | Final pin and clean native reconciliation on all three OSes. WP03 T013 supplies the handoff for the lead to repeat the check on the final PR. |
 | SC-003 | WP03 T009–T012 | Each seed turns one named check red and each recovery restores all three. |
