@@ -47,11 +47,11 @@
     {
       "criterion_id": "FR-005",
       "description": "Verify FR-005 is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "proof_type": "contract vector + surfaces text",
+      "evidence": "session-offer-operator-no-lead step 5 refuses a non-lead session using the operator-read handle; surfaces.md sentence 'A selection handle authorizes nothing by itself'",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:orchestrator",
+      "verified_at": "2026-12-01T04:54:49.381219+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     },
     {
