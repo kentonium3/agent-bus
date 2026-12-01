@@ -9,7 +9,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -52,6 +54,71 @@ func TestToolDescriptors(t *testing.T) {
 		t.Run(tool.Name, func(t *testing.T) {
 			for _, raw := range []json.RawMessage{tool.InputSchema, tool.OutputSchema} {
 				compileStandaloneToolSchema(t, raw)
+			}
+		})
+	}
+}
+
+func TestToolSchemaDefinitionsMatchContracts(t *testing.T) {
+	type sourceSchema struct {
+		path string
+		doc  map[string]any
+	}
+	sources := make(map[string]sourceSchema)
+	for _, root := range []string{
+		"../../docs/design/slice-1-contracts/schemas",
+		"../../docs/design/slice-4a-contracts/schemas",
+	} {
+		must(t, filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if !entry.Type().IsRegular() || !strings.HasSuffix(path, ".schema.json") {
+				return nil
+			}
+			raw, err := os.ReadFile(path)
+			must(t, err)
+			value, err := jsonschema.UnmarshalJSON(bytes.NewReader(raw))
+			must(t, err)
+			doc, _ := value.(map[string]any)
+			id, _ := doc["$id"].(string)
+			if id == "" {
+				t.Fatalf("%s has no schema ID", path)
+			}
+			if previous, exists := sources[id]; exists {
+				t.Fatalf("duplicate schema ID %s in %s and %s", id, previous.path, path)
+			}
+			sources[id] = sourceSchema{path, doc}
+			return nil
+		}))
+	}
+
+	for key, raw := range toolSchemaDefinitions {
+		t.Run(key, func(t *testing.T) {
+			id, name, isDefinition := strings.Cut(key, "#/$defs/")
+			source, ok := sources[id]
+			if !ok {
+				t.Fatalf("no contract schema with ID %s", id)
+			}
+			projection := "whole document without root $id and $schema"
+			var want any
+			if isDefinition {
+				projection = "$defs/" + name
+				defs, _ := source.doc["$defs"].(map[string]any)
+				want, ok = defs[name]
+				if !ok {
+					t.Fatalf("%s has no %s", source.path, projection)
+				}
+			} else {
+				doc := maps.Clone(source.doc)
+				delete(doc, "$id")
+				delete(doc, "$schema")
+				want = doc
+			}
+			got, err := jsonschema.UnmarshalJSON(strings.NewReader(raw))
+			must(t, err)
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("embedded schema differs from %s (%s)", source.path, projection)
 			}
 		})
 	}
