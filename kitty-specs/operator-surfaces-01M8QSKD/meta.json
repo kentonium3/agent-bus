@@ -1,0 +1,49 @@
+{
+  "accept_commit": "40d689bac90b00ee1626bd1e7561a004c4c045f3",
+  "acceptance_history": [
+    {
+      "accept_commit": "40d689bac90b00ee1626bd1e7561a004c4c045f3",
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-12-01T04:54:56.542053+00:00",
+      "accepted_by": "kgale",
+      "accepted_from_commit": "567c48dce4eba1212d68588b21b7305a76ef1622",
+      "path_conventions_waived": {
+        "reason": "Go repo: tests live beside the code (internal/*/..._test.go) and contracts in docs/design, per charter"
+      }
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-12-01T04:54:56.542053+00:00",
+  "accepted_by": "kgale",
+  "accepted_from_commit": "567c48dce4eba1212d68588b21b7305a76ef1622",
+  "contracts": "none",
+  "contracts_rationale": "Contract changes are to the existing slice-1 package (request schemas, surfaces, lockout table, freeze row, vectors), delivered in WP01/WP02.",
+  "create_return_branch": "fix/operator-surfaces",
+  "created_at": "2026-12-01T03:15:32.596216+00:00",
+  "flattened": false,
+  "friendly_name": "Operator roster selections and per-base governance inspect",
+  "mid8": "01M8QSKD",
+  "mission_base_sha": "1f5238094b1bfb56c35f3f6bae28a23f945cb401",
+  "mission_branch": "kitty/mission-operator-surfaces-01M8QSKD",
+  "mission_id": "01M8QSKDJEBM6RX39QFX00843M",
+  "mission_number": 8,
+  "mission_slug": "operator-surfaces-01M8QSKD",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "An operator cannot obtain the selection handle an offer needs because project.roster accepts only session bearers, so operator-driven offers need a live lead; and the operator form of governance.inspect cannot show a particular base's effective policy including exceptions (agent-bus #30: R1-13, J-12).",
+  "purpose_tldr": "Let the operator read a project's waiting-agent selections to offer them, and inspect one base's effective governance policy.",
+  "slug": "operator-surfaces-01M8QSKD",
+  "status_phase": "1",
+  "target_branch": "fix/operator-surfaces",
+  "topology": "single_branch",
+  "topology_decision": {
+    "code_lane_count": 2,
+    "from": "single_branch",
+    "rule": "wp_count_le_2",
+    "target_protected": false,
+    "to": "single_branch",
+    "wp_count": 2
+  },
+  "topology_settled": true,
+  "topology_source": "default"
+}

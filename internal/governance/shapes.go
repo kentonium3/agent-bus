@@ -111,6 +111,7 @@ var programConfigureShape = object(true, required("program", programID),
 var inspectShape = object(false,
 	contract.Member{Name: "project", Shape: slug},
 	contract.Member{Name: "role", Shape: slug},
+	contract.Member{Name: "base", Shape: bearerID},
 	contract.Member{Name: "scope", Shape: pattern(`^(project|program:[a-z0-9][a-z0-9-]{0,63})$`)})
 
 var statusShape = object(false, contract.Member{Name: "project", Shape: slug})

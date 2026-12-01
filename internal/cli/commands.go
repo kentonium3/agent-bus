@@ -211,11 +211,11 @@ var commands = slices.Concat([]command{
 	define(
 		"project.roster",
 		get,
-		sessionBearer,
+		sessionOrOperatorBearer,
 		200,
 		false,
-		"conversation:C role:R [machine:M] [provider:P] [capability:C]",
-		"",
+		"[conversation:C] [project:P] role:R [machine:M] [provider:P] [capability:C]",
+		"conversation project",
 	),
 }, slice2Commands)
 

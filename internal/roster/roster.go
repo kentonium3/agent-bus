@@ -17,6 +17,7 @@ var rosterShape = &contract.Shape{
 	Kind: contract.ObjectKind,
 	Members: []contract.Member{
 		{Name: "role", Shape: slugShape, Required: true},
+		{Name: "project", Shape: slugShape},
 		{Name: "machine", Shape: slugShape},
 		{Name: "provider", Shape: &contract.Shape{Kind: contract.String, Enum: []string{"claude_code", "codex"}}},
 		{Name: "capability", Shape: slugShape},
@@ -27,7 +28,7 @@ var slugShape = &contract.Shape{Kind: contract.String, Pattern: regexp.MustCompi
 
 func (s *Service) rosterOps() []op.Op {
 	return []op.Op{{
-		Name: "project.roster", Method: "GET", Bearers: op.Session, Owner: "roster",
+		Name: "project.roster", Method: "GET", Bearers: op.Session | op.Operator, Owner: "roster",
 		Grant: "roster", OK: 200, Shape: rosterShape, Handle: s.roster,
 		Policy: func(json.RawMessage, op.Principal) op.Policy {
 			return op.Policy{Header: op.HeaderForbidden, Key: op.KeyNone, Renew: op.RenewNever}
@@ -61,19 +62,33 @@ type waitingEntry struct {
 }
 
 func (s *Service) roster(c *op.Call) (contract.Result, error) {
-	// Session GETs renew during authorization. The resulting projection
-	// identifies the caller's project in the same transaction as this read.
-	caller := c.Renewed
-	if caller == nil || caller.ID != c.Principal.SessionID || caller.Project == "" {
-		return contract.Result{}, errors.New("authorized roster session projection missing")
+	project, hasProject := c.Query["project"]
+	operator := c.Principal.Kind == op.Operator
+	if operator {
+		if !hasProject {
+			return contract.Result{}, contract.Refuse(contract.CodeRequestInvalid).WithData(map[string]any{"pointer": "/project", "reason": "missing"})
+		}
+	} else {
+		if hasProject {
+			return contract.Result{}, contract.Refuse(contract.CodeRequestInvalid).WithData(map[string]any{"pointer": "/project", "reason": "not_allowed"})
+		}
+		// The renewed projection identifies the session's project in this transaction.
+		caller := c.Renewed
+		if caller == nil || caller.ID != c.Principal.SessionID || caller.Project == "" {
+			return contract.Result{}, errors.New("authorized roster session projection missing")
+		}
+		project = caller.Project
 	}
-	project, roleName := caller.Project, c.Query["role"]
+	roleName := c.Query["role"]
 	role, found, err := s.deps.Roles.Role(c.Tx, project, roleName)
 	if err != nil {
 		return contract.Result{}, err
 	}
 	if !found {
 		return contract.Result{}, contract.Refuse(contract.CodeNotFound)
+	}
+	if operator {
+		return s.waitingRoster(c, project, roleName)
 	}
 	sessions, err := s.deps.Sessions.Candidates(c.Tx, project, roleName)
 	if err != nil {
@@ -106,6 +121,19 @@ func (s *Service) roster(c *op.Call) (contract.Result, error) {
 	}
 	slices.SortFunc(eligible, compareCandidates)
 	slices.SortFunc(excluded, func(a, b exclusion) int { return cmp.Compare(a.Session, b.Session) })
+	result, err := s.waitingRoster(c, project, roleName)
+	if err != nil {
+		return contract.Result{}, err
+	}
+	data := result.Data.(map[string]any)
+	data["eligible"], data["excluded"] = eligible, excluded
+	if len(eligible) == 0 {
+		result.Warnings = []contract.Code{contract.WarnNoEligibleCandidate}
+	}
+	return result, nil
+}
+
+func (s *Service) waitingRoster(c *op.Call, project, role string) (contract.Result, error) {
 	if s.deps.Selections == nil {
 		return contract.Result{}, errors.New("selections not wired")
 	}
@@ -119,17 +147,13 @@ func (s *Service) roster(c *op.Call) (contract.Result, error) {
 			Agent: entry.Agent, WaitingSince: entry.WaitingSince, Selection: entry.Handle,
 		})
 	}
-	result := contract.Result{
+	return contract.Result{
 		Code: contract.CodeOK, Scope: &contract.Scope{Project: project},
 		Data: map[string]any{
-			"role": roleName, "revision": c.Tx.Generation(), "observed_at": contract.FormatTime(c.Now),
-			"eligible": eligible, "excluded": excluded, "available": available,
+			"role": role, "revision": c.Tx.Generation(), "observed_at": contract.FormatTime(c.Now),
+			"available": available,
 		},
-	}
-	if len(eligible) == 0 {
-		result.Warnings = []contract.Code{contract.WarnNoEligibleCandidate}
-	}
-	return result, nil
+	}, nil
 }
 
 func compareCandidates(a, b candidate) int {

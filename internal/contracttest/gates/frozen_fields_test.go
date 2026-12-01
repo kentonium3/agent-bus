@@ -101,6 +101,26 @@ func TestFrozenPinnedReadTwins(t *testing.T) {
 	checkRealTree(t, checkFrozenPinnedReadTwins)
 }
 
+func TestFrozenAgentLockoutRosterStep(t *testing.T) {
+	checkRealTree(t, func(root string) []string {
+		var failures []string
+		vectors, _ := frozenDocuments(filepath.Join(root, sliceOne), false, &failures)
+		const id = "identity-lockout-class-agent"
+		steps := frozenArray(vectors[id]["steps"])
+		// D40 pins the complete request and expectation for the operator roster
+		// success under the agent-class lock.
+		const step = 26
+		const want = "cf498a3ef2c2c2b328cc511dd95846e65b26251f37c6fd0b7972c4a094a7dc77"
+		if len(steps) > step {
+			raw, err := json.Marshal(steps[step])
+			if err == nil && fmt.Sprintf("%x", sha256.Sum256(raw)) == want {
+				return failures
+			}
+		}
+		return append(failures, "frozen vector "+id+" step 26 differs from the D40 operator roster probe")
+	})
+}
+
 func checkFrozenPinnedReadTwins(root string) []string {
 	var failures []string
 	vectors, _ := frozenDocuments(filepath.Join(root, sliceOne), false, &failures)

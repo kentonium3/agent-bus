@@ -259,6 +259,9 @@ File `vectors/roster.json`, surface `http`, setup `team`.
 | `roster-available` | Available agents are listed separately and are not assignable; waiting_since restarts when an intent returns to available | `ok`, `choice_required` | SEM-5, available-agents, OI-37 |
 | `roster-requirement` | A requirement the lead names excludes non-matching candidates | `ok` | SEM-5 |
 | `roster-guards` | Roster authority and role | `forbidden`, `not_found` | SEM-5 |
+| `roster-operator-waiting` | The operator gets exactly the waiting selection data with a waiting agent and an observed worker in the project | `ok` | D40, FR-001 |
+| `roster-operator-empty` | The operator roster has empty waiting, warning and exclusion arrays | `ok` | D40, FR-001 |
+| `roster-project-guards` | A live roster-granted session supplying its own project and an operator omitting the project receive the specified project refusals | `request_invalid` | D40, FR-002 |
 
 ## Wake readiness observations keyed by observation id
 
@@ -443,6 +446,9 @@ File `vectors/governance-republish.json`, surface `http`, default setup `team`.
 | `gov-export-v1-digest` | Version 1 keeps the independently calculated canonical project and role digests | `ok` | D9, R1-6 |
 | `gov-export-v2-exceptions` | Version 2 accepts a named scoped exception and program directives. Plan and publish refuse an invalid exception date at `/export/exceptions/0/valid_until`. | `ok`, `request_invalid` | D9, FR-013 |
 | `gov-scoped-reads-missing` | Inspect and status refuse an unknown project | `not_found` | FR-010 |
+| `gov-inspect-base` | Operator inspect matches the selected session's project digest and grants with a live base exception. The base-less and unaffected peer views retain their grants. Program scope retains its digest and directives alongside the base-effective grants. | `ok` | D40, FR-006 |
+| `gov-inspect-base-unknown` | Operator inspect refuses an unknown base in a known project and role. | `not_found` | D40, FR-006 |
+| `gov-inspect-base-session` | A live session supplying its own base is refused at `/base` with `not_allowed`. | `request_invalid` | D40, FR-006 |
 | `gov-stale-work-begin` | A stale worker cannot begin an existing assigned request | `ok`, `acknowledgement_required` | FR-008 |
 | `gov-stale-work-finish` | A stale worker cannot finish its begun request | `ok`, `acknowledgement_required` | FR-008 |
 | `gov-stale-message-reply` | A stale worker cannot reply to an existing question | `ok`, `acknowledgement_required` | FR-008 |
@@ -463,8 +469,9 @@ File `vectors/identity-lockout.json`, surface `http`, default setup `root`.
 | `identity-lockout-all-routes` | Five different invalid bearers across fresh connections lock every slice-1 operator-only route | `unauthenticated`, `busy` | FR-014, R1-7, N2-3, lockout-key-01M8PPBS#FR-002, D32 |
 | `identity-lockout-expiry` | A persisted operator-class lockout refuses the peer until it expires | `busy`, `ok` | FR-014, R1-7, lockout-key-01M8PPBS#FR-001, D32 |
 | `identity-lockout-class-operator` | Five operator-class failures lock operator routes. Agent, shared and registration routes still admit valid bearers from the peer. | `unauthenticated`, `busy`, `ok` | lockout-key-01M8PPBS#FR-001, FR-002, FR-007, FR-012, D32 |
-| `identity-lockout-class-agent` | Five agent-class failures lock agent routes. Operator, shared and registration routes still admit valid bearers from the peer. | `unauthenticated`, `busy`, `ok` | lockout-key-01M8PPBS#FR-001, FR-002, FR-007, FR-012, D32 |
+| `identity-lockout-class-agent` | Five agent-class failures lock agent routes. Operator, shared and registration routes still admit valid bearers from the peer. Zero-based step 26 verifies that an operator can read the shared roster. | `unauthenticated`, `busy`, `ok` | lockout-key-01M8PPBS#FR-001, FR-002, FR-007, FR-012, D32, D40 |
 | `identity-lockout-class-shared` | Five agent requests with unknown bearers lock the shared class. A valid operator bearer from the same peer still reaches an operator-only route, and agent and registration routes stay open. | `unauthenticated`, `busy`, `ok` | lockout-key-01M8PPBS#FR-001, FR-002, FR-007, FR-012, D32 |
+| `identity-lockout-roster-shared` | Five unknown bearers on roster cause `governance.status` and roster to return `busy` with `Retry-After`. The operator-only probe from the same peer succeeds. | `unauthenticated`, `busy`, `ok` | D40, FR-004 |
 | `identity-lockout-class-registration` | Five registration failures lock registration. Operator, agent and shared routes still admit valid bearers from the peer. | `unauthenticated`, `busy`, `ok` | lockout-key-01M8PPBS#FR-001, FR-002, FR-007, FR-012, D32 |
 | `identity-lockout-known-expired` | An expired bearer presented after four failures returns 401. The next unknown bearer still receives 401 and locks the class. | `unauthenticated`, `busy` | lockout-key-01M8PPBS#FR-003, FR-012, D32 |
 | `id-epoch-stale-bearer` | An indexed stale base bearer is refused and the agent-class counter stays at one. | `unauthenticated` | CR-S5-7, D32 |
@@ -535,6 +542,7 @@ File `vectors/session-offer.json`, surface `http`, default setup `team`.
 |---|---|---|---|
 | `session-offer-lead` | A live lead offers the intent selected from its roster, and acceptance without a workspace reference reuses the waiting intent’s reference | `ok`, `forbidden` | FR-004, N2-4 |
 | `session-offer-operator` | The waiting agent reads each of two offers with an ordinary CLI join and runs the command from its own reply to decline the first and accept the second | `ok` | FR-004, FR-004a |
+| `session-offer-operator-no-lead` | Without a joined lead, the operator reads a waiting selection. The non-lead is refused and the operator offers successfully with the same selection. | `ok`, `forbidden` | D40, FR-003, FR-005 |
 | `session-cancel-available` | After cancellation, a CLI join reusing the pending bearer returns the cancelled intent and a fresh join command. The next CLI join gets a new intent. | `ok`, `state_conflict` | FR-005 |
 | `session-cancel-offered` | Cancel an offered intent | `ok` | FR-005 |
 | `session-cancel-workspace` | Cancel a choosing_workspace intent | `ok` | FR-005 |

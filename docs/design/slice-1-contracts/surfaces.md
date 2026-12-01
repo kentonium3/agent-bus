@@ -110,7 +110,7 @@ Every CLI result under `--json` and every HTTP response body uses
 | `work.finish` | `POST /v1/work/finish` | session (grant `work`) | yes | 201 |
 | `work.cancel` | `POST /v1/work/cancel` | session (grant `assign`) | yes | 200 |
 | `work.read` | `GET /v1/work/read` | session | | 200 |
-| `project.roster` | `GET /v1/project/roster` | session (grant `roster`) | | 200 |
+| `project.roster` | `GET /v1/project/roster` | session (grant `roster`) or operator (requires `project`) | | 200 |
 | `identity.renew` | `POST /v1/identity/renew` | base or session (own credential) | yes | 200 |
 | `identity.list` | `GET /v1/identity/list` | operator |  | 200 |
 | `governance.inspect` | `GET /v1/governance/inspect` | session (own scope) or operator |  | 200 |
@@ -146,7 +146,7 @@ connections and independent of the bearer and request headers. The class
 comes from the accepted bearer kinds. The `operator` class accepts only
 operator bearers, `agent` accepts base and/or session bearers, `shared`
 accepts operator and at least one agent kind, and `registration` accepts
-only registration secrets.
+only registration secrets. `project.roster` belongs to the shared class.
 The 15-minute counting window starts at the first counted failure. Five
 counted authentication failures in that window lock the peer out of that
 class for 15 minutes. Every credential presented to a locked class gets
@@ -557,6 +557,17 @@ directives, grants and digest. A session reads its own scope. An operator
 selects the project and role in the query. `scope` names the origin and
 project, and the session when the caller is a session.
 
+With optional `base`, the operator reads that base's effective role grants
+and digest, including applicable exceptions. A known base is a stored
+credential id of kind base, including revoked bases. An absent credential
+id or an id of another kind returns `not_found`. A malformed id returns 400
+`request_invalid` at `/base` with reason `format`. A session supplying
+`base` receives 400 `request_invalid` at `/base` with reason `not_allowed`.
+Without `base`, the operator reads the role's effective policy without a
+base subject. For `scope=program:<id>`, the result carries the program digest
+and directives alongside the base-effective role grants. The CLI accepts
+`--base` for the operator read.
+
 **`governance.status`** (project member or operator read). Returns the
 published revision, the project digest and each session's project
 acknowledgement standing. Sessions are ordered by role, then session id.
@@ -813,7 +824,9 @@ mappings are cleared on restore, so the first join after a restore is first use 
 
 **`session.offer`** (keyed, operator or live lead of the target project).
 The caller selects a waiting intent using the opaque `selection` from the
-caller's own `project.roster` result. The intent becomes `offered` and the
+target project's roster. A selection handle authorizes nothing by itself;
+`session.offer` still requires the published lead role or the operator.
+The intent becomes `offered` and the
 waiting agent's join displays choice 1 accept and choice 2 decline with
 their commands. The CLI uses the pending bearer for the specified
 conversation and intent when running either command. Acceptance continues
@@ -1180,8 +1193,11 @@ order:
 | `requirement_unmet` | its role lacks the `work` grant, or a roster filter (`machine`, `provider`, `capability`) does not match its agent |
 | `acknowledgement_not_current` | its acknowledgement is missing or stale for the effective policy |
 
-**`project.roster`** (grant `roster`; `role` not in the policy is
-`not_found`). Candidates are the project's sessions in that role that are
+**`project.roster`** (session with grant `roster` or operator). Both forms
+require `role` and return `not_found` when the project policy has no such role.
+A session reads its own project. Supplying `project`, including its own
+project, returns 400 `request_invalid` at `/project` with reason `not_allowed`.
+A session's candidates are the project's sessions in that role that are
 `idle`, `working` or `gone`. `eligible` lists those with no reason, ordered by
 open obligations (fewest first), then `idle_since` (earliest first; working
 sessions after idle ones), then session id; `excluded` lists the others with
@@ -1195,6 +1211,13 @@ Each entry carries an opaque `selection` for use with `session.offer`.
 `available`: its creation in that state, or its return to it when a mint guard
 fails (OI-37). It restarts on every return. `revision` is the store generation and `observed_at` the server time. An empty `eligible` adds warning
 `no_eligible_candidate`. `scope`: origin, project.
+
+The operator supplies `project`. Omitting it returns 400 `request_invalid`
+at `/project` with reason `missing`. The operator response data contains
+`observed_at`, `revision`, `role` and `available`. Each waiting entry
+includes `agent`, `waiting_since` and `selection`. The waiting list can be
+empty, and the envelope's `warnings` and `exclusions` are always empty.
+`scope` carries the origin and project.
 
 `work.assign` applies the same rule in its own transaction ([Work](#work)).
 
@@ -1281,7 +1304,7 @@ any JSON, with or without `--json` (OI-47 retired, F12).
 | `agent-bus work finish` | `work.finish` | `--conversation C --request M --outcome O --body-file F\|- [--evidence K [--effect-key E] [--reference R] [--note-file F]]` |
 | `agent-bus work cancel` | `work.cancel` | `--conversation C --request M [--force]` |
 | `agent-bus work read` | `work.read` | `--conversation C --view requested\|assigned` |
-| `agent-bus project roster` | `project.roster` | `--conversation C --role R [--machine M] [--provider P] [--capability C]` |
+| `agent-bus project roster` | `project.roster` | `--role R [--machine M] [--provider P] [--capability C]` and one of `--conversation C`, `--project P` |
 
 `health.live`, `health.ready` and `observation.report` have no CLI command:
 the health reads serve probes and the service manager, and

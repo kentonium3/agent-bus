@@ -23,6 +23,55 @@ func write(t *testing.T, store *storage.Store, name string, fn func(*storage.Tx)
 	}
 }
 
+func TestBaseExists(t *testing.T) {
+	store := tempStore(t, Families(), nil)
+	service := New(store.Owner("identity"), nil, Deps{})
+	const agent = "a-00000000000000000000000001"
+	const active = "c-00000000000000000000000001"
+	const revoked = "c-00000000000000000000000002"
+	const absent = "c-00000000000000000000000003"
+	var operator string
+	write(t, store, "identity.register", func(tx *storage.Tx) error {
+		revokedAt := contract.FormatTime(sampleTime)
+		for _, id := range []string{active, revoked} {
+			entry, err := newCredential(tx, id, "base", agent, bearerHash(id), "")
+			if err != nil {
+				return err
+			}
+			if id == revoked {
+				entry.RevokedAt = &revokedAt
+			}
+			if err := service.putNewCredential(tx, entry); err != nil {
+				return err
+			}
+		}
+		var err error
+		operator, err = service.CreateOperator(tx, bearerHash("example-operator"), "")
+		return err
+	})
+	for _, tc := range []struct {
+		name, id string
+		want     bool
+	}{
+		{"active", active, true},
+		{"revoked", revoked, true},
+		{"wrong_kind", operator, false},
+		{"absent", absent, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := store.View(func(tx *storage.Tx) error {
+				got, err := service.BaseExists(tx, tc.id)
+				if err != nil || got != tc.want {
+					t.Errorf("BaseExists = %v, %v, want %v, nil", got, err, tc.want)
+				}
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
 func TestOperatorIDAndSessionRevocation(t *testing.T) {
 	var operatorID, sessionCredentialID string
 	var service *Service

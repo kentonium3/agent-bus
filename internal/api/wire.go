@@ -88,6 +88,7 @@ func wire(store *storage.Store, clock platform.Clock, origin, hat string, logger
 	managerService := manager.New(store.Owner("manager"), clock, manager.Deps{Publisher: messageService, Leads: memberService})
 	governanceService.SetIntents(memberService)
 	governanceService.SetSessions(membershipViews{memberService})
+	governanceService.SetBases(identityService)
 	governanceService.SetWorkspaceIntents(membershipViews{memberService})
 	governanceService.SetAcknowledgements(memberService)
 	governanceService.SetNotifier(messageService)
