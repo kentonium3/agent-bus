@@ -27,11 +27,11 @@
     {
       "criterion_id": "FR-003",
       "description": "Verify FR-003 is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "proof_type": "contract vector + CLI test",
+      "evidence": "vector session-offer-operator-no-lead (no lead; operator roster selection; operator offer ok); TestNonKeyedCommands operator case",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:orchestrator",
+      "verified_at": "2026-12-01T04:54:45.390343+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     },
     {
