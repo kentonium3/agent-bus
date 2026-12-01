@@ -37,23 +37,33 @@ func TestRestartedAttachPollUsesCurrentClone(t *testing.T) {
 		return base64.RawURLEncoding.EncodeToString(hash[:])
 	}
 	originalRef, currentRef := clone(), clone()
+	recorder := pinRecorder{known: true}
 	called := false
 	s := supervisor{local: local, conversation: conversation, second: time.Millisecond,
 		log: &diagnostic{out: io.Discard}, client: wakeTestClient{
+			join: func(string, *cli.JoinScope) (cli.Reply, error) {
+				recorder.attach(t, "")
+				return cli.Reply{Code: contract.CodeResponseInvalid}, nil
+			},
 			call: func(_ context.Context, req cli.Request) (cli.Reply, error) {
 				called = true
 				var body map[string]any
 				must(t, json.Unmarshal(req.Body, &body))
-				if req.Operation != "session.join" || body["conversation_ref"] != conversation || body["from_intent"] != intentID {
+				pin, _ := body["from_intent"].(string)
+				recorder.attach(t, pin)
+				if req.Operation != "session.join" || body["conversation_ref"] != conversation || pin != intentID {
 					t.Fatalf("restart did not poll the pending unscoped intent: %s", req.Operation)
 				}
 				if body["workspace_ref"] == originalRef || body["workspace_ref"] != currentRef {
 					t.Errorf("restart poll did not carry the current clone's workspace_ref")
 				}
-				return cli.Reply{Code: contract.CodeStateConflict}, nil
+				return fakeJoinReply(contract.CodeStateConflict, object{
+					"intent":  intentFixture(intentID, "awaiting_acknowledgement", scopeFixture),
+					"choices": staleAcknowledgementFixture(intentID),
+				})
 			},
 		}}
-	_, reply, _, _ := s.join(t.Context(), cli.Conversation{Intent: intentID, Pending: true})
+	_, reply, _, _ := s.join(t.Context(), cli.Conversation{Intent: intentID, Pending: true, Project: "stale", Role: "stale"})
 	if !called || reply.Code != contract.CodeStateConflict {
 		t.Fatalf("restart poll = %s, called=%t", reply.Code, called)
 	}
@@ -62,26 +72,31 @@ func TestRestartedAttachPollUsesCurrentClone(t *testing.T) {
 func TestRestartedAttachRecoversCancelledJoin(t *testing.T) {
 	local, _, _ := startLocal(t)
 	var stderr bytes.Buffer
+	recorder := pinRecorder{known: true}
 	polls, joins := 0, 0
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
 	s := supervisor{local: local, conversation: conversation, second: time.Millisecond,
 		log: &diagnostic{out: &stderr}, client: wakeTestClient{
 			call: func(context.Context, cli.Request) (cli.Reply, error) {
+				recorder.attach(t, intentID)
 				polls++
 				// The CLI has already removed the refused pending bearer.
-				raw, err := json.Marshal(object{"intent": intentFixture(intentID, "cancelled", nil)})
-				return cli.Reply{Code: contract.CodeStateConflict, Data: raw}, err
+				recorder.confirmedCancellation = true
+				return fakeJoinReply(contract.CodeStateConflict, object{"intent": intentFixture(intentID, "cancelled", nil)})
 			},
 			join: func(ref string, scope *cli.JoinScope) (cli.Reply, error) {
+				recorder.attach(t, "")
 				joins++
 				if ref != conversation || scope != nil {
 					t.Fatal("restart did not start a fresh unscoped join")
 				}
-				raw, err := json.Marshal(joinFixture(scopedIntent, "joined", nil, nil, nil, sessionFixture()))
-				return cli.Reply{Code: contract.CodeOK, Data: raw}, err
+				cancel()
+				return fakeJoinReply(contract.CodeOK, joinFixture(scopedIntent, "available", nil, menuFixture(), nil, nil))
 			},
 		}}
-	_, reply, _, _ := s.join(t.Context(), cli.Conversation{Intent: intentID, Pending: true})
-	if reply.Code != contract.CodeOK || polls != 1 || joins != 1 || !strings.Contains(stderr.String(), "cancelled") {
+	_, reply, _, _ := s.join(ctx, cli.Conversation{Intent: intentID, Pending: true})
+	if reply.Code != "" || recorder.confirmedCancellation || polls != 1 || joins != 1 || !strings.Contains(stderr.String(), "cancelled") {
 		t.Fatalf("restart reply %s, polls=%d, fresh joins=%d, stderr=%q", reply.Code, polls, joins, &stderr)
 	}
 }
@@ -93,16 +108,27 @@ func TestAttachPollsOffer(t *testing.T) {
 		t.Run(outcome, func(t *testing.T) {
 			local, _, _ := startLocal(t)
 			ctx, cancel := context.WithCancel(t.Context())
-			menu := []object{{"command": choiceCommand}, {"command": nil}}
-			offer := []object{{"command": accept}, {"command": decline}}
+			menu := menuFixture()
+			offer := []object{
+				{"number": 1, "label": "Accept the offer", "command": accept, "approver": "agent"},
+				{"number": 2, "label": "Decline the offer", "command": decline, "approver": "agent"},
+			}
 			policy := object{"digest": digest, "policy": object{"project": "example", "expiry": policyFixture(2, 4),
 				"role": object{"role": "worker", "instructions": instructionsText}}}
 			reply := func(code contract.Code, state string, scope any, choices []object, policy any) (cli.Reply, error) {
-				raw, err := json.Marshal(joinFixture(intentID, state, scope, choices, policy, nil))
-				return cli.Reply{Code: code, Data: raw}, err
+				data := joinFixture(intentID, state, scope, choices, policy, nil)
+				if code != contract.CodeOK {
+					delete(data, "policy")
+					delete(data, "session")
+				}
+				if state == "cancelled" {
+					delete(data, "choices")
+				}
+				return fakeJoinReply(code, data)
 			}
 			polled := make(chan struct{})
 			polls := 0
+			recorder := pinRecorder{}
 			s := supervisor{local: local, conversation: conversation, second: 5 * time.Millisecond,
 				peer: mcpPeer{out: make(chan outputLine)}, log: &diagnostic{out: io.Discard},
 				client: wakeTestClient{
@@ -110,13 +136,12 @@ func TestAttachPollsOffer(t *testing.T) {
 						if ref != conversation {
 							t.Error("join changed the conversation")
 						}
-						if scope == nil {
-							return reply(contract.CodeOK, "available", nil, menu, nil)
+						recorder.attach(t, "")
+						if scope != nil {
+							t.Error("initial join unexpectedly scoped")
 						}
-						if outcome != "accepted" || scope.Project != "example" || scope.Role != "worker" {
-							t.Errorf("unexpected scoped join: %+v", scope)
-						}
-						return reply(contract.CodeOK, "awaiting_acknowledgement", scopeFixture, nil, policy)
+						recorder.known = true
+						return reply(contract.CodeOK, "available", nil, menu, nil)
 					},
 					call: func(ctx context.Context, req cli.Request) (cli.Reply, error) {
 						var body map[string]any
@@ -124,19 +149,27 @@ func TestAttachPollsOffer(t *testing.T) {
 							json.Unmarshal(req.Body, &body) != nil || body["from_intent"] != intentID || body["choice"] != nil {
 							t.Error("poll is not pinned to the waiting intent")
 						}
+						recorder.attach(t, intentID)
 						polls++
-						if polls <= 2 {
+						if outcome == "accepted" {
+							switch polls {
+							case 1, 4:
+								return reply(contract.CodeOK, "awaiting_acknowledgement", scopeFixture, acknowledgementFixture(intentID), policy)
+							case 2:
+								return reply(contract.CodeOK, "available", nil, menu, nil)
+							case 3:
+								return reply(contract.CodeChoiceRequired, "offered", scopeFixture, offer, nil)
+							}
+						} else if polls <= 2 {
 							return reply(contract.CodeChoiceRequired, "offered", scopeFixture, offer, nil)
 						}
 						switch outcome {
-						case "accepted":
-							return reply(contract.CodeChoiceRequired, "awaiting_acknowledgement", scopeFixture, nil, nil)
 						case "declined":
 							if polls == 3 {
 								return reply(contract.CodeOK, "available", nil, menu, nil)
 							}
 						case "cancelled":
-							return reply(contract.CodeChoiceRequired, "cancelled", nil, nil, nil)
+							return reply(contract.CodeStateConflict, "cancelled", scopeFixture, nil, nil)
 						}
 						close(polled)
 						<-ctx.Done()
@@ -147,7 +180,12 @@ func TestAttachPollsOffer(t *testing.T) {
 			var code contract.Code
 			go func() {
 				defer close(done)
-				_, reply, _, _ := s.join(ctx, cli.Conversation{})
+				var state cli.Conversation
+				if outcome == "accepted" {
+					state = cli.Conversation{Intent: intentID, Pending: true, Project: "example", Role: "worker"}
+					recorder.known = true
+				}
+				_, reply, _, _ := s.join(ctx, state)
 				code = reply.Code
 			}()
 			t.Cleanup(func() {
@@ -165,6 +203,9 @@ func TestAttachPollsOffer(t *testing.T) {
 				}
 				return ""
 			}
+			if outcome == "accepted" && !strings.Contains(next(), instructionsText) {
+				t.Fatal("did not show the original policy before slot loss")
+			}
 			if _, commands, _ := strings.Cut(next(), "\n"); commands != choiceCommand {
 				t.Fatal("waiting menu changed its command")
 			}
@@ -173,10 +214,14 @@ func TestAttachPollsOffer(t *testing.T) {
 			}
 			switch outcome {
 			case "accepted":
-				if !strings.Contains(next(), instructionsText) {
-					t.Fatal("accepting the offer did not show the policy")
+				select {
+				case <-polled:
+					cancel()
+				case <-s.peer.out:
+					t.Fatal("accepting the offer repeated the original intent's policy")
+				case <-time.After(time.Second):
+					t.Fatal("attach stopped polling after offer acceptance")
 				}
-				cancel()
 			case "declined":
 				if _, commands, _ := strings.Cut(next(), "\n"); commands != choiceCommand {
 					t.Fatal("declining the offer did not restore the menu")
@@ -188,8 +233,12 @@ func TestAttachPollsOffer(t *testing.T) {
 			}
 			select {
 			case <-done:
-				if code != "" {
-					t.Fatalf("attach exited with %s", code)
+				want := contract.Code("")
+				if outcome == "cancelled" {
+					want = contract.CodeStateConflict
+				}
+				if code != want {
+					t.Fatalf("attach exited with %s, want %s", code, want)
 				}
 			case <-time.After(time.Second):
 				t.Fatal("attach kept polling after cancellation")
@@ -228,11 +277,6 @@ func TestFirstJoinResumesAfterInterleavedPoll(t *testing.T) {
 	client := cli.NewClient(f.local, nil)
 	ctx, cancel := context.WithTimeout(t.Context(), budget)
 	defer cancel()
-	reread, err := client.Join(ctx, conversation, nil)
-	must(t, err)
-	if reread.Code != contract.CodeOK {
-		t.Fatalf("CLI reread returned %s", reread.Code)
-	}
 	done := make(chan struct{})
 	t.Cleanup(func() {
 		releaseOnce()
@@ -284,36 +328,43 @@ func TestFirstJoinResumesAfterInterleavedPoll(t *testing.T) {
 		!strings.Contains(instructions.Params.Content, instructionsText) {
 		t.Fatal("interleaved poll did not lead to scoped join instructions")
 	}
-	assertScopedJoinResume(t, f)
+	assertPinnedJoinHandoff(t, f)
 	p.input.Close()
 	p.finish(0, f)
 }
 
-func assertScopedJoinResume(t *testing.T, f *fakeBus) {
+func assertPinnedJoinHandoff(t *testing.T, f *fakeBus) {
 	t.Helper()
-	var firstScoped busRequest
-	found := false
+	var selection busRequest
+	var adopted bool
+	recorder := pinRecorder{}
 	for _, req := range f.requestsFor("session.join", "") {
-		if !found {
-			if req.Body["project"] == "example" && req.Body["from_intent"] == intentID {
-				firstScoped = req
-				found = true
+		pin, _ := req.Body["from_intent"].(string)
+		switch {
+		case isRoleSelection(req):
+			selection = req
+		case req.Key == agentRereadKey || req.Key == retainedOldPinKey || req.Key == olderPinKey:
+			// Explicit agent-issued reads.
+		default:
+			recorder.attach(t, pin)
+			if pin == scopedIntent {
+				if selection.Key == "" || req.Key == selection.Key || req.Key == "" ||
+					req.Body["bearer_sha256"] != selection.Body["bearer_sha256"] || req.Bearer != baseBearer {
+					t.Fatal("B poll did not use the selected candidate hash, base bearer and a fresh key")
+				}
+				adopted = true
+			} else if adopted {
+				t.Fatal("attach returned to an older pin")
 			}
-			continue
+			recorder.known = true
 		}
-		if req.Body["project"] == nil && req.Body["from_intent"] != nil {
-			continue
-		}
-		hash, _ := firstScoped.Body["bearer_sha256"].(string)
-		if req.Body["project"] != "example" || req.Body["from_intent"] != nil ||
-			hash == "" || req.Body["bearer_sha256"] != hash || req.Bearer != baseBearer ||
-			req.Key == firstScoped.Key || req.Key == "" {
-			t.Fatal("resume did not reuse the pending secret with a fresh retry key and no menu reference")
-		}
-		return
 	}
-	t.Fatal("did not see a scoped join from the menu followed by a scoped resume")
+	if !adopted {
+		t.Fatal("never saw attach pinned to B")
+	}
 }
+
+const agentRereadKey = "agentreread123456"
 
 // joinBus serves the join menu and scoped policy. After a scoped join arrives,
 // stale menu polls receive choice_required with the scoped intent and its choices.
@@ -329,31 +380,56 @@ func joinBusWithResponseTimeout(t *testing.T, responseTimeoutSeconds int) (*fake
 	f := startBusWithResponseTimeout(t, false, responseTimeoutSeconds)
 	policy := object{"digest": digest, "policy": object{"schema_version": 1, "project": "example", "expiry": policyFixture(2, 4),
 		"role": object{"role": "worker", "instructions": instructionsText, "limit": 2, "capacity": 1, "needs_approval": false, "grants": []string{"observe", "wake"}}}}
-	var scopedArrived atomic.Bool
+	var mu sync.Mutex
+	var newest, hash string
+	var minted bool
 	f.setHandler(func(w http.ResponseWriter, r *http.Request, req busRequest) {
 		switch req.Operation {
 		case "session.join":
-			if req.Body["project"] == "example" {
-				scopedArrived.Store(true)
-				f.reply(w, req, contract.CodeOK, joinFixture(scopedIntent, "awaiting_acknowledgement", scopeFixture, []object{}, policy, nil))
-			} else if req.Body["project"] == nil && req.Body["from_intent"] != nil && scopedArrived.Load() {
+			mu.Lock()
+			defer mu.Unlock()
+			pin, _ := req.Body["from_intent"].(string)
+			gotHash, _ := req.Body["bearer_sha256"].(string)
+			scoped := req.Body["project"] == "example" && req.Body["role"] == "worker"
+			switch {
+			case req.Bearer != baseBearer:
+				f.reply(w, req, contract.CodeForbidden, object{"capability": "base"})
+			case minted && gotHash == hash:
+				f.reply(w, req, contract.CodeStateConflict, nil)
+			case minted && pin == scopedIntent:
 				f.reply(w, req, contract.CodeChoiceRequired, object{
-					"intent": intentFixture(scopedIntent, "awaiting_acknowledgement", scopeFixture),
-					"choices": []object{
-						{"number": 1, "label": "Read the presented instructions", "command": scopedJoinCommand, "approver": "agent"},
-						{"number": 2, "label": "Acknowledge the presented instructions", "command": "agent-bus governance acknowledge --conversation " + conversation + " --intent " + scopedIntent + " --digest " + digest, "approver": "agent"},
-					},
+					"intent": intentFixture(newest, "joined", scopeFixture), "choices": []object{},
 				})
-			} else {
-				f.reply(w, req, contract.CodeOK, joinFixture(intentID, "available", nil,
-					[]object{
-						{"number": 1, "label": "Choose worker", "command": choiceCommand, "approver": "agent"},
-						{"number": 2, "label": "Wait to be assigned", "command": nil, "approver": "agent"},
-					}, nil, nil))
+			case newest == "" && pin == "" && scoped, newest == intentID && isRoleSelection(req):
+				newest, hash = scopedIntent, gotHash
+				f.reply(w, req, contract.CodeOK, joinFixture(newest, "awaiting_acknowledgement", scopeFixture, acknowledgementFixture(newest), policy, nil))
+			case newest == scopedIntent && (pin == intentID || pin == scopedIntent && gotHash != hash):
+				f.reply(w, req, contract.CodeChoiceRequired, object{
+					"intent":  intentFixture(newest, "awaiting_acknowledgement", scopeFixture),
+					"choices": staleAcknowledgementFixture(newest),
+				})
+			case newest == scopedIntent && (pin == scopedIntent || pin == "" && scoped && gotHash == hash):
+				f.reply(w, req, contract.CodeOK, joinFixture(newest, "awaiting_acknowledgement", scopeFixture, acknowledgementFixture(newest), policy, nil))
+			case newest == scopedIntent && pin == "" && scoped:
+				f.reply(w, req, contract.CodeStateConflict, object{"intent": intentFixture(newest, "awaiting_acknowledgement", scopeFixture)})
+			case newest == "" && pin == "":
+				newest, hash = intentID, gotHash
+				f.reply(w, req, contract.CodeOK, joinFixture(newest, "available", nil, menuFixture(), nil, nil))
+			case newest == intentID && (pin == "" || pin == intentID) && gotHash == hash:
+				f.reply(w, req, contract.CodeOK, joinFixture(newest, "available", nil, menuFixture(), nil, nil))
+			case newest == intentID && (pin == "" || pin == intentID):
+				f.reply(w, req, contract.CodeStateConflict, object{"intent": intentFixture(newest, "available", nil)})
+			default:
+				f.reply(w, req, contract.CodeNotFound, nil)
 			}
 		case "governance.acknowledge":
+			mu.Lock()
+			defer mu.Unlock()
+			minted = true
 			f.reply(w, req, contract.CodeOK, object{"intent": intentFixture(scopedIntent, "joined", scopeFixture),
 				"session": sessionFixture(), "acknowledgement": object{"state": "current", "digest": digest, "acknowledged_at": wireTime}})
+		case "session.status":
+			f.reply(w, req, contract.CodeOK, object{"sessions": []object{sessionFixture()}})
 		default:
 			f.normal(w, r, req)
 		}
@@ -376,7 +452,8 @@ func TestFirstJoinAndResume(t *testing.T) {
 		t.Fatal("first join used incorrect scope or credentials")
 	}
 	client := cli.NewClient(f.local, nil)
-	reply, err := client.Join(t.Context(), conversation, nil)
+	reply, err := client.Call(t.Context(), cli.Request{Operation: "session.join", Conversation: conversation,
+		RetryKey: agentRereadKey, Body: []byte(`{"schema_version":1,"conversation_ref":"` + conversation + `"}`)})
 	must(t, err)
 	var reread joinResult
 	must(t, json.Unmarshal(reply.Data, &reread))
@@ -401,7 +478,7 @@ func TestFirstJoinAndResume(t *testing.T) {
 	if p.next().Params.Meta["intent"] != scopedIntent {
 		t.Fatal("scoped join did not trigger instructions")
 	}
-	assertScopedJoinResume(t, f)
+	assertPinnedJoinHandoff(t, f)
 	p.input.Close()
 	p.finish(0, f)
 }
