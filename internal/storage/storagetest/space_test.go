@@ -11,11 +11,12 @@ import (
 var testNow = time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 
 // TestReserveWriteSpaceAllowsWritesInsideRead writes three 1 MiB records
-// inside an open read, each in its own commit, the way tests that overtake a
-// read do. Three MiB is more than the memory map's slack after the reserving
-// put, so the writes fit only if the freed span is allocatable: without the
-// reservation, or without its third commit, a commit must grow the map,
-// which waits for the open read and deadlocks.
+// while a read transaction is open, each in its own commit, the way tests that
+// overtake a read do. bbolt keeps the three keys in one leaf and rewrites it
+// at about 1, 2 and then 3 MiB. Those growing allocations exhaust the map
+// slack the reserving put leaves, unless the freed pages are allocatable.
+// Without the reservation, or without its third commit, a commit must grow
+// the map, and the remap waits for the open read.
 func TestReserveWriteSpaceAllowsWritesInsideRead(t *testing.T) {
 	store, err := storage.Create(t.TempDir(), storage.Meta{Hat: "example", BusOrigin: "https://192.0.2.1"}, nil, nil)
 	if err != nil {
@@ -36,32 +37,53 @@ func TestReserveWriteSpaceAllowsWritesInsideRead(t *testing.T) {
 			return owner.In(tx).Put("retry_keys", key, make([]byte, 1<<20))
 		})
 	}
-	done := make(chan error, 1)
+
+	// The reader holds its transaction open until released, so a blocked
+	// writer can always be unblocked and both joined before the store closes.
+	opened, release, read := make(chan struct{}), make(chan struct{}), make(chan error, 1)
 	go func() {
-		done <- store.View(func(*storage.Tx) error {
-			for i := range 3 {
-				if err := write(i, false); err != nil {
-					return err
-				}
-			}
+		read <- store.View(func(*storage.Tx) error {
+			close(opened)
+			<-release
 			return nil
 		})
 	}()
-	select {
-	case err := <-done:
-		if err != nil {
-			t.Fatal(err)
+	<-opened
+	wrote := make(chan error, 1)
+	go func() {
+		for i := range 3 {
+			if err := write(i, false); err != nil {
+				wrote <- err
+				return
+			}
 		}
+		wrote <- nil
+	}()
+	var writeErr error
+	timedOut := false
+	select {
+	case writeErr = <-wrote:
 	case <-time.After(20 * time.Second):
-		// The read and its writer stay blocked; closing the store would too.
-		t.Fatal("a write inside the open read blocked: the reserved span was not allocatable")
+		timedOut = true
+	}
+	close(release)
+	if timedOut {
+		writeErr = <-wrote
+	}
+	if err := <-read; err != nil {
+		t.Error(err)
+	}
+	if timedOut {
+		t.Error("timed out: a write inside the open read waited for it to close (a remap)")
+	} else if writeErr != nil {
+		t.Error(writeErr)
 	}
 	for i := range 3 {
 		if err := write(i, true); err != nil {
-			t.Fatal(err)
+			t.Error(err)
 		}
 	}
 	if err := store.Close(); err != nil {
-		t.Fatal(err)
+		t.Error(err)
 	}
 }

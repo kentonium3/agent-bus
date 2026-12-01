@@ -9,8 +9,9 @@ import (
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
-// ReservedWriteSpace is the free span ReserveWriteSpace leaves on the
-// freelist: 256 pages of 16 KiB, ample for a few small overtaking writes.
+// ReservedWriteSpace is the payload ReserveWriteSpace writes and frees. The
+// freed pages, plus the map slack the write leaves, absorb a few small
+// overtaking writes on 4, 16 and 64 KiB pages.
 const ReservedWriteSpace = 4 << 20
 
 var reserveKey = []any{"test-reserved-write-space"}
@@ -21,13 +22,15 @@ var reserveKey = []any{"test-reserved-write-space"}
 // map, because the remap waits for every open read, the caller's included.
 //
 // It commits three writes with no read open:
-//  1. put a ReservedWriteSpace record, which grows the file and the map;
-//  2. delete it, which parks the span as pending under that transaction;
-//  3. commit a no-op write; beginning it releases the pending span to the
+//  1. put a ReservedWriteSpace record, which grows the file and the map
+//     (leaving slack past the high-water mark);
+//  2. delete it, which parks its pages as pending under that transaction;
+//  3. commit a no-op write; beginning it releases those pending pages to the
 //     free list, because no older read is open.
 //
-// Without the third commit, a read opened right after the delete would keep
-// the span pending, and the first write inside the read would still remap.
+// Without the third commit, a read opened right after the delete keeps the
+// pages pending, and writes inside the read can allocate only from the map
+// slack before they must remap.
 //
 // owner must be the store's "storage" owner, claimed by the caller, since an
 // owner can be claimed only once.

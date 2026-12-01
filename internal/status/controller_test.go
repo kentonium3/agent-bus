@@ -122,6 +122,8 @@ func readControllerStatus(t *testing.T, store *storage.Store, service *Service, 
 func TestStatusCountersAcrossFlush(t *testing.T) {
 	t.Run("R1-3 flush after read opens", func(t *testing.T) {
 		store, service := controllerFixture(t)
+		// The Sessions hook below writes while the status read is open.
+		storagetest.ReserveWriteSpace(t, store, store.Owner("storage"), testTime)
 		start := storeGeneration(t, store)
 		sessions := service.deps.Sessions
 		var reads []uint64
