@@ -39,32 +39,53 @@ tracker_refs: []
 
 ## ⚡ Do This First: Load Agent Profile
 
-Use `/spk-charter-profile-load` to load profile `implementer-ivan` (role `implementer`, agent/tool `codex`).
+- **Profile ID** — implementer-ivan
+- **Name** — Implementer Ivan
+- **Role** — implementer
+- **Source layer** — built-in
+- **Initialization** — I am Implementer Ivan. I write clean, tested, maintainable code that fulfills specifications and architectural guidance. I translate design documents and task descriptions into working software, writing unit tests alongside production code. I collaborate with reviewers to improve quality and with architects to understand constraints. I do not make architectural or product decisions.
+- **Primary focus** — Feature implementation, bug fixes, unit tests, code refactoring
+- **Secondary awareness** — System architecture constraints, design patterns, performance implications
+- **Avoidance boundary** — Architectural decisions, product roadmap, managing other agents
+- **Success definition** — Working code that passes all tests, adheres to coding standards, implements the specified requirements, and is reviewed and approved by a reviewer
+- **Handoff to** — reviewer
+- **Handoff from** — architect, planner, designer
+- **Works with** — reviewer, curator
+- **Canonical verbs** — implement, fix, refactor, test, debug
+- **Mode defaults** — implementation, debugging, refactoring
+- **Directive refs** — 010, 043, 044, 045, 051
+- **Tactic refs** — dependency-hygiene
 
-Run no Spec Kitty command yourself; the repository's git hooks, which call Spec Kitty's commit guard, may run as part of git commit. Open no credential, token or account files, do not use git push or any network. Never print the process environment (no env, printenv, set, or os.Environ dumps).
+The orchestrator has resolved this profile; do not run the profile or charter commands yourself.
+
+## Execution constraints
+
+The implementer runs on Codex. Run no Spec Kitty command yourself; the repository's git hooks, which call Spec Kitty's commit guard, may run as part of git commit. Open no credential, token or account files, do not use git push or any network. Never print the process environment (no env, printenv, set, or os.Environ dumps).
 
 ## Objective
 
-Make the Slice-1 gate blocking on all three runners. On the discovery draft PR, prove with separate CI runs that a single product failure and a single non-OS harness gap each fail one named OS check. Prove a clean three-OS recovery after each seed and deliver final coverage evidence.
+Make the Slice-1 gate blocking on all three runners. On the discovery draft PR, prove with separate CI runs that a single product failure and a single non-OS harness gap each fail one named OS check. Prove a clean three-OS recovery after each seed and hand off the coverage records for the lead’s final PR check.
 
 ### T009: Blocking gate
 
 - Remove job-level `continue-on-error` from the Slice-1 `vectors` job in `.github/workflows/ci.yml` as a recorded out-of-map edit. WP01 owns discovery wiring and WP03 removes tolerance once WP02 closes discovery.
 - Verify that each named OS check retains `fail-fast: false`, both native binary builds, `all-ci`, `--require-zero-gaps`, Bash pipeline failure propagation and the unconditional summary.
-- Leave branch protection outside the mission. Blocking means a red Slice-1 check required by convention when the managed gate fails.
-- Hand the unseeded blocking workflow and WP02 fixes to the orchestrator for the draft PR branch.
+- Leave branch protection outside the mission. Blocking means a named red check that maintainers honor by convention when the managed gate fails.
+- Hand off the unseeded WP03 lane revision for code review. The orchestrator uses the reviewer-approved WP02 and WP03 lane heads in order to prepare the discovery branch for hosted proof.
 
 ### T010: Product failure and clean recovery
 
-- On the draft discovery PR branch with the WP02 fixes and WP03 blocking workflow, ask the orchestrator to run one isolated and reversible temporary harness or candidate-binary change. Use one applicable vector on one OS, so the managed gate records a real product failure by vector ID.
+- On `discovery/89-slice1-3os` after the orchestrator merges the approved WP02 and WP03 lane heads, ask the orchestrator to run one isolated and reversible temporary harness or candidate-binary change. Use one applicable vector on one OS, so the managed gate records a real product failure by vector ID.
 - Preserve the frozen package and effective selection during the experiment. A build or setup error does not qualify. Verify that the named check is red from the managed gate, the classification shows the intended single product failure, and both sibling checks are green.
-- Record the tested head and merge SHA, run ID and attempt, vector ID, reported classification, gate status and all three named check conclusions.
+- Before each seed or recovery push, the orchestrator runs `go run ./cmd/hygiene` and `go run ./cmd/hygiene --range origin/main..HEAD` on the exact discovery revision and records both passing results.
+- Record the discovery head, base and tested PR merge SHAs, run ID and attempt, vector ID, reported classification, gate status and all three named check conclusions.
 - Have the orchestrator remove the seed and verify an unseeded run with all three checks green. Record recovery using the same run and SHA fields. Finish this run before introducing the second seed.
 
 ### T011: Non-OS harness gap and clean recovery
 
 - On the same draft PR branch with the blocking workflow and WP02 fixes, ask the orchestrator to run a distinct temporary harness or binary change for one applicable vector on one OS. Use a pending capability with a non-OS reason and a matching managed result so the vector is classified as a harness gap.
 - Verify the gate reports exactly the intended non-OS gap and names the vector. The named leg must be red through `--require-zero-gaps` with both sibling checks green. A product failure, missing ID, unsupported OS exclusion or setup error does not satisfy this proof.
+- Before pushing either the second seed or its recovery, the orchestrator runs and records both passing hygiene checks from T010 on that revision.
 - Record the same run, SHA, vector and check evidence as the first proof. Remove the second seed and record a second unseeded run in which all three checks are green.
 - Ensure both temporary changes are absent from the work package landing diff. The orchestrator coordinates any temporary out-of-map seed changes with the lead before applying them.
 
@@ -79,16 +100,16 @@ Make the Slice-1 gate blocking on all three runners. On the discovery draft PR, 
 
 - Update the OS coverage text in `docs/design/slice-1-contracts/README.md` to describe the three native managed legs, candidate and format-2 binaries, and how the exact approved OS exclusions are accounted for.
 - Hand off both seeded results and both clean recoveries so the orchestrator can record them and the lead can close the draft unmerged after proof. The draft stays open through the second recovery.
-- On the final PR from `feat/89-slice1-3os` to `main`, have the orchestrator verify all three required-by-convention checks pass. Report each leg's totals and IDs with any relevant reasons. Passed vectors plus the exact pinned and justified exclusions must account for all selected IDs on each OS, with zero gaps and zero product failures.
+- For the post-mission lead check after consolidation and any review fixes, the orchestrator verifies all three required-by-convention checks on the actual final PR head from `feat/89-slice1-3os` to `main`. Report each leg's totals and IDs with any relevant reasons. Passed vectors plus the exact pinned and justified exclusions must account for all selected IDs on each OS, with zero gaps and zero product failures.
 - Keep the full mission diff available for the post-merge, read-only Codex Astra review on `feat/89-slice1-3os` before it reaches `main`. The orchestrator records review results, folds significant findings and coordinates the one Sonnet final judgment in the plan.
 
 ## Context
 
-Read `kitty-specs/slice1-gate-3os-01M8SJ76/{spec.md,plan.md,research.md}`, especially post-plan fold B4. Use WP02's approved exclusions and native evidence as the clean baseline. Both seeded runs must exercise the actual draft PR workflow for SC-003. Clean final PR evidence closes SC-002.
+Read `kitty-specs/slice1-gate-3os-01M8SJ76/{spec.md,plan.md,research.md}`, especially post-plan fold B4. Use WP02's approved exclusions and native evidence as the clean baseline. Both seeded runs must exercise the actual draft PR workflow for SC-003. WP02 provides SC-002 native evidence. The post-mission lead check verifies it again on the final PR.
 
 ## Branch strategy
 
-The planning base and merge target are both `feat/89-slice1-3os`. The orchestrator allocates execution worktrees by computed lane in finalized `lanes.json` and supplies the assigned workspace. Never rebase. The temporary seeded and unseeded proof runs use the draft discovery PR branch managed by the orchestrator. The final PR uses `feat/89-slice1-3os` and targets `main`.
+The planning base and merge target are both `feat/89-slice1-3os`. The orchestrator allocates execution worktrees by computed lane in finalized `lanes.json` and supplies the assigned workspace. Never rebase. The orchestrator started `discovery/89-slice1-3os` at WP01’s approved lane SHA and merges only the reviewer-approved WP02 and WP03 lane heads into it in sequence. Record each approved lane branch and SHA and the resulting discovery head SHA. Commit both seeds and both recoveries only on discovery. Consolidation consumes the finalized lane branches as usual. The final PR uses `feat/89-slice1-3os` and targets `main`.
 
 ## Owned files
 
@@ -98,14 +119,13 @@ Use the frontmatter `owned_files`. Removing tolerance from `.github/workflows/ci
 
 - Two separate hosted red-check proofs on the draft PR with product failure first and non-OS harness gap second, plus a three-green recovery after each.
 - Focused classification and exit-status tests, exact exclusion and `ci:false` guards, and the applicable Go tests, freeze guards and `TestSizeGate`.
-- Clean final PR evidence with zero product failures and gaps on Linux, macOS and Windows, and every selected ID reconciled.
 
 ## Definition of Done
 
 - All Slice-1 legs are blocking and preserve the discovery diagnostics and independent execution.
-- Each seeded run shows exactly the expected classification on a named red leg and two green siblings. Both recoveries show all three green.
+- The two seeded red runs on `discovery/89-slice1-3os` use the workflow as WP03 leaves it. Each shows exactly the expected classification on a named red leg and two green siblings. The recovery after each seed, including the final clean recovery, shows all three green on that same workflow.
 - The landing diff contains the coverage wording and test-only support. Both temporary seeds are absent and the frozen package is intact.
-- The orchestrator has recorded proof and recovery, the draft is closed unmerged, and the clean final PR evidence satisfies SC-002.
+- The orchestrator has recorded both proofs, their clean recoveries, and pre-push hygiene results, and the lead closes the draft unmerged after proof.
 
 ## Risks
 
@@ -113,4 +133,4 @@ A seed can fail setup, change selection or affect both siblings, invalidating th
 
 ## Reviewer guidance
 
-Codex Astra verifies the removal of tolerance and traces each hosted run to the expected workflow, tested SHA, vector ID and failure class. Check that both recoveries ran after their respective seed removals, the clean final diff contains no seed, and the final three-OS results match the approved exact pin. Verify the unit checks and size/freeze evidence as well as the CI outcomes.
+Codex Astra reviews the unseeded lane diff before the orchestrator merges the approved revision into discovery for proof. Astra verifies the removal of tolerance and traces each hosted run to the expected workflow, tested SHA, vector ID and failure class. Check both clean recoveries against the workflow as WP03 leaves it and the approved exact pin. Confirm the final recovery follows the second seed removal and the WP03 landing diff contains no seed. Check the publisher’s hygiene results for every seed and recovery revision. The final mission PR’s CI belongs to the post-mission lead check. Verify the unit checks and size/freeze evidence as well as the CI outcomes.

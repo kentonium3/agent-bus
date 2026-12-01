@@ -2,7 +2,7 @@
 
 1. **Prove the frozen Slice-1 contract on three OSes.** At mission base `44e40cfc`, the `vectors` job in `.github/workflows/ci.yml` runs the 325-vector package in `docs/design/slice-1-contracts` only on Ubuntu. Windows and macOS lack CI evidence for CLI setup, `install configure`, attach, local state and retry files. PR #87 exposed two Windows gaps through Slice-4a fixtures copied from Slice-1 attach setup. D51 fixed #21's native wake path with `native_abs_path`. A test fixture also lacked the owner-only ACL.
 2. **Discover failures on a draft PR.** WP01 wires Slice-1 on `ubuntu-latest`, `macos-latest` and `windows-latest`, with `continue-on-error` on macOS and Windows. After WP01 approval, the lead opens the draft PR for discovery CI. At the check-in, the lead scopes WP02 from those results and the exclusion audit. WP03 makes all three legs blocking.
-3. **Fix gaps and pin genuine exceptions.** Prefer restoring the frozen behavior in the client or harness. Use a justified `os:<goos>` exclusion only where the vector cannot apply on that OS. Pin the exact vector/OS set, even if empty. The final gate blocks the PR on any product failure or harness gap on any of the three OSes.
+3. **Fix gaps and pin genuine exceptions.** Prefer restoring the frozen behavior in the client or harness. Use a justified `os:<goos>` exclusion only where the vector cannot apply on that OS. Pin the exact vector/OS set, even if empty. The final gate reports a named red check that maintainers honor by convention for any product failure or harness gap on any of the three OSes.
 
 # Mission Specification: Slice-1 vector gate on Windows, macOS and Linux
 
@@ -23,9 +23,9 @@
 
 1. **Given** a fresh macOS fixture, **When** the operator runs CLI setup, configures the install and attaches, **Then** the applicable vectors verify the frozen results, including local state and retry files where exercised.
 
-### User Story 3 - A maintainer sees an OS regression block the PR (Priority: P1)
+### User Story 3 - A maintainer sees a named red check for an OS regression (Priority: P1)
 
-1. **Given** a final gate run with one OS-specific product failure or harness gap, **When** the other two OSes pass, **Then** the failing check blocks the PR and identifies the OS and vector.
+1. **Given** a final gate run with one OS-specific product failure or harness gap, **When** the other two OSes pass, **Then** the gate reports a named red check that maintainers honor by convention and identifies the OS and vector.
 2. **Given** the same gate with the fault removed, **When** all applicable vectors pass and the exclusion set matches its pin, **Then** the Slice-1 checks pass on all three OSes.
 
 ### Edge Cases
@@ -41,9 +41,9 @@
 | ID | Title | User Story | Priority | Status | Delivery | No-op passable? |
 |----|-------|------------|----------|--------|----------|-----------------|
 | FR-001 | Three-OS discovery | In WP01, wire `vectors` to run independently on all three named runners. Keep Ubuntu blocking, tolerate macOS and Windows failures during discovery and retain each leg’s actual outcome. Use the Slice-4a/5/6 matrix pattern. On each runner, build the candidate from the PR and the format-2 secondary binary from `FORMAT2_PIN`. Preserve `all-ci` selection and `--require-zero-gaps` so discovery records gaps. | High | Open | [build] | no |
-| FR-002 | Resolve discovery findings | At the lead check-in after WP01 approval, record complete draft PR discovery results for all three OSes, including zero findings, and rule KEEP or RUN NATIVELY on each existing exclusion. WP02 applies those rulings and fixes or obtains a lead-approved exclusion for each failure or gap by OS and vector ID. Prove fixes with native reruns on the affected OS and record rerun evidence on both macOS and Windows. Every retained or new exclusion must satisfy FR-003. | High | Open | [build] | no |
+| FR-002 | Resolve discovery findings | At the lead check-in after WP01 approval, record complete draft PR discovery results for all three OSes, including zero findings and proof on each OS that the format-2 secondary was built and invoked. A reconciled migration failure with invocation proved is a finding. Rule KEEP or RUN NATIVELY on each existing exclusion. WP02 applies those rulings and fixes or obtains a lead-approved exclusion for each failure or gap by OS and vector ID. Prove fixes with native reruns on the affected OS and record clean rerun evidence on Ubuntu, macOS and Windows. Every retained or new exclusion must satisfy FR-003. | High | Open | [build] | no |
 | FR-003 | Declare and pin exclusions | For a vector that genuinely cannot apply on an OS, declare the exclusion with its reason. Use the Slice-4a model for `wake-cli-interrupted` and `wake-prefs-cli-unsafe` on Windows. Check `run.PendingReasons` for `os:<goos>` across `all-ci` vectors and their fixture chains, and pin the exact active vector/OS set as `wantExclusions` does in `internal/contracttest/gates/active_ids_test.go`. The guard must reject an unpinned exclusion. | High | Open | [ratchet] | no |
-| FR-004 | Blocking final gate | In WP03, remove `continue-on-error` so the Slice-1 job fails red on any of the three runners. Branch protection is out of scope: main has none (checked 2026-12-01), so "blocking" means a red required-by-convention check. Account for every `all-ci` vector per OS as passed or explicitly excluded. Use separate seeded CI runs on the draft discovery PR to verify that a single product failure and a single non-OS harness gap each turn one named check red while its two siblings stay green. Verify all three checks pass after removing each seed. | High | Open | [build] | no |
+| FR-004 | Blocking final gate | In WP03, remove `continue-on-error` so the Slice-1 job fails red on any of the three runners. Branch protection is out of scope: main has none (checked 2026-12-01), so "blocking" means a named red check that maintainers honor by convention. Account for every `all-ci` vector per OS as passed or explicitly excluded. Use separate seeded CI runs on the draft discovery PR to verify that a single product failure and a single non-OS harness gap each turn one named check red while its two siblings stay green. Verify all three checks pass after removing each seed. | High | Open | [build] | no |
 
 ### Non-Functional Requirements
 
@@ -64,6 +64,6 @@
 
 ### Measurable Outcomes
 
-- **SC-001**: At the lead check-in after WP01 approval, maintainers receive complete discovery results for all three OSes. Each leg reconciles all selected vector IDs and every failure or gap is traceable to its OS and contract case before the lead settles WP02 scope. — [build] · no-op passable: no
+- **SC-001**: At the lead check-in after WP01 approval, maintainers receive complete discovery results for all three OSes. Each leg proves the format-2 secondary was built and invoked and reconciles all selected vector IDs, including the classified outcome of `st-migrate-format-2`. Every failure or gap is traceable to its OS and contract case before the lead settles WP02 scope. — [build] · no-op passable: no
 - **SC-002**: On Linux, macOS and Windows, every `all-ci` frozen case per OS is accounted for, with zero harness gaps and zero product failures. Every excluded case has a documented OS-specific reason and appears in the exact approved exception set. — [build] · no-op passable: no
-- **SC-003**: A single contract failure or a single missing test capability on any one OS blocks the PR. The same check passes when the fault is removed and the other cases still pass. — [build] · no-op passable: no
+- **SC-003**: A single contract failure or a single missing test capability on any one OS produces a named red check that maintainers honor by convention. The other two checks stay green, and all three pass after the fault is removed. — [build] · no-op passable: no

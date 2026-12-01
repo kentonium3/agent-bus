@@ -4,6 +4,7 @@ title: Three-OS discovery and baseline exclusion pin
 dependencies: []
 requirement_refs:
 - FR-001
+- FR-002
 - FR-003
 - NFR-001
 - C-001
@@ -37,9 +38,28 @@ tracker_refs: []
 
 ## ⚡ Do This First: Load Agent Profile
 
-Use `/spk-charter-profile-load` to load profile `implementer-ivan` (role `implementer`, agent/tool `codex`).
+- **Profile ID** — implementer-ivan
+- **Name** — Implementer Ivan
+- **Role** — implementer
+- **Source layer** — built-in
+- **Initialization** — I am Implementer Ivan. I write clean, tested, maintainable code that fulfills specifications and architectural guidance. I translate design documents and task descriptions into working software, writing unit tests alongside production code. I collaborate with reviewers to improve quality and with architects to understand constraints. I do not make architectural or product decisions.
+- **Primary focus** — Feature implementation, bug fixes, unit tests, code refactoring
+- **Secondary awareness** — System architecture constraints, design patterns, performance implications
+- **Avoidance boundary** — Architectural decisions, product roadmap, managing other agents
+- **Success definition** — Working code that passes all tests, adheres to coding standards, implements the specified requirements, and is reviewed and approved by a reviewer
+- **Handoff to** — reviewer
+- **Handoff from** — architect, planner, designer
+- **Works with** — reviewer, curator
+- **Canonical verbs** — implement, fix, refactor, test, debug
+- **Mode defaults** — implementation, debugging, refactoring
+- **Directive refs** — 010, 043, 044, 045, 051
+- **Tactic refs** — dependency-hygiene
 
-Run no Spec Kitty command yourself; the repository's git hooks, which call Spec Kitty's commit guard, may run as part of git commit. Open no credential, token or account files, do not use git push or any network. Never print the process environment (no env, printenv, set, or os.Environ dumps).
+The orchestrator has resolved this profile; do not run the profile or charter commands yourself.
+
+## Execution constraints
+
+The implementer runs on Codex. Run no Spec Kitty command yourself; the repository's git hooks, which call Spec Kitty's commit guard, may run as part of git commit. Open no credential, token or account files, do not use git push or any network. Never print the process environment (no env, printenv, set, or os.Environ dumps).
 
 ## Objective
 
@@ -58,7 +78,7 @@ Extend the existing Slice-1 vectors job to three OSes with visible discovery out
 - Assign separate step IDs to the candidate build, format-2 build and managed gate. Emit their raw step outcomes in an `always()` summary keyed to the OS. Include skipped steps when an earlier build fails.
 - Run the gate with Bash pipeline failure propagation and capture both streams with `2>&1 | tee`. Include that captured output in the summary when available. Represent absent output explicitly so a skipped gate cannot resemble an empty success.
 - Capture candidate-build, secondary-build and gate durations, with build and gate minutes available by OS. Preserve the actual gate status while recording timing and writing the summary.
-- Include the passed, declared OS exclusion, product failure and harness gap counts and the corresponding IDs, with reasons where present. Provide enough output to reconcile each selected ID exactly once and trace the format-2 probe vector.
+- Include the passed, declared OS exclusion, product failure and harness gap counts and the corresponding IDs, with reasons where present. Provide enough output to reconcile each selected ID exactly once and trace the format-2 probe vector. Capture whether the built secondary was invoked for that vector, including when the vector fails.
 - A setup error, cancelled job, empty output or incomplete result reconciliation is incomplete discovery evidence. Keep raw errors and elapsed time available for that diagnosis.
 
 ### T003: Exact active exclusion pin
@@ -72,9 +92,9 @@ Extend the existing Slice-1 vectors job to three OSes with visible discovery out
 ### T004: Discovery handoff after approval
 
 - Hand the workflow, guard test result and baseline counts to the reviewer. WP01 approval is based on the wiring, summary and evidence capture, and exact baseline pin.
-- After approval the orchestrator resolves the WP01 lane from the finalized lane manifest and publishes its head. The lead opens a draft PR with explicit base `main`. Keep the branch head stable during the evidence run. Draft PR and CI operations belong to the lead and orchestrator.
-- For SC-001, the orchestrator records the lane branch and head SHA, base SHA, tested PR merge SHA, run ID and attempt. The research log receives each OS's step outcomes, build and gate minutes, and summary references, with explicit zero entries where applicable.
-- Reconcile `executed + excluded + failed + gaps = 321` on each OS. Executed counts passing vectors. The discovery baseline is 963 selected OS/vector pairs, 950 expected to execute and 13 expected exclusions before discovery findings. Capture a native `st-migrate-format-2` pass as evidence the secondary ran. Use actual timings for timeout and cost estimates.
+- After approval the orchestrator resolves the WP01 lane from the finalized lane manifest and creates and publishes `discovery/89-slice1-3os` at the approved lane head SHA. The lead opens the draft PR from that dedicated branch with explicit base `main`. Hold discovery pushes during the evidence run.
+- For SC-001, the orchestrator records the approved WP01 lane branch and SHA, discovery head SHA, base SHA, tested PR merge SHA, run ID and attempt. The research log receives each OS's step outcomes, build and gate minutes, and summary references, with explicit zero entries where applicable.
+- Reconcile `executed + excluded + failed + gaps = 321` on each OS. Executed counts passing vectors. The discovery baseline is 963 selected OS/vector pairs, 950 expected to execute and 13 expected exclusions before discovery findings. On each OS, record the successful secondary build and evidence that `st-migrate-format-2` invoked that binary, alongside the vector’s classified outcome. A genuine migration failure with invocation proved belongs in the WP02 findings. A missing build or invocation makes discovery evidence incomplete. Use actual timings for timeout and cost estimates.
 - At the check-in, the lead rules KEEP or RUN NATIVELY on all 13 active and three out-of-selection pairs from the research inventory and sets WP02 scope. Keep the draft open through WP03 proof. The orchestrator records the check-in and adds the concrete findings and rulings to WP02.
 
 ## Context
@@ -83,7 +103,7 @@ Read `kitty-specs/slice1-gate-3os-01M8SJ76/{spec.md,plan.md,research.md}`. The p
 
 ## Branch strategy
 
-The planning base and merge target are both `feat/89-slice1-3os`. The orchestrator allocates execution worktrees by computed lane in finalized `lanes.json` and supplies the assigned workspace. Never rebase. The discovery draft uses the approved WP01 lane as its head and `main` as its base.
+The planning base and merge target are both `feat/89-slice1-3os`. The orchestrator allocates execution worktrees by computed lane in finalized `lanes.json` and supplies the assigned workspace. Never rebase. The discovery draft uses `discovery/89-slice1-3os` as its head and `main` as its base. Consolidation uses the finalized lane branches as usual. Seeds and recovery commits belong only on the discovery branch.
 
 ## Owned files
 

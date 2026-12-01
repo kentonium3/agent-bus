@@ -6,7 +6,7 @@ Source baseline `44e40cfc`. Findings below come from static inspection.
 
 | Decision | Rationale | Alternatives considered |
 |---|---|---|
-| Wire discovery in WP01 under lead ruling `01M8SJ7JZ7AMKM2TRBHXTJAYMK` (2026-12-01 19:44Z). After WP01 approval, collect CI evidence from a draft PR on its finalized lane branch for the lead check-in. Keep Ubuntu blocking and tolerate failures on macOS and Windows until WP03. | The native runners identify actual failures before the lead scopes fixes. The existing Ubuntu gate stays effective. | A separate spike was rejected in the ruling. Assuming parity from the three-OS Go test job would leave the live vectors unproven (`.github/workflows/ci.yml:19-38,90-115`). |
+| Wire discovery in WP01 under lead ruling `01M8SJ7JZ7AMKM2TRBHXTJAYMK` (2026-12-01 19:44Z). After WP01 approval, collect CI evidence on the draft PR from `discovery/89-slice1-3os`, created by the orchestrator at the finalized WP01 lane’s approved head SHA for the lead check-in. Keep Ubuntu blocking and tolerate failures on macOS and Windows until WP03. | The native runners identify actual failures before the lead scopes fixes. The existing Ubuntu gate stays effective. | A separate spike was rejected in the ruling. Assuming parity from the three-OS Go test job would leave the live vectors unproven (`.github/workflows/ci.yml:19-38,90-115`). |
 | Use the managed runner and existing format-2 pin on every leg. | The Slice-4a/5/6 jobs already show both native builds, the Windows suffix and summary wiring (`.github/workflows/ci.yml:128-173,175-209,235-269`). | A second runner or a reduced vector selection would bypass existing coverage. |
 | Pin the 13 active preflight OS pairs in WP01. The lead audits every existing pair at check-in and WP02 applies the dispositions to the pin. Additional exclusions need lead approval and genuinely inapplicable behavior. | The existing Slice-4a guard pins vector/OS pairs (`internal/contracttest/gates/active_ids_test.go:46-99`). The live gate keeps mixed OS and harness reasons visible (`internal/buildgate/vectorgate/main.go:109-145,200-207`). | Broad OS skips and editing expectations to pass would hide failures. |
 | Prove both seeded failure classes in the WP03 blocking workflow on the draft discovery PR. | Each real CI run demonstrates a named red check and two green siblings. Unseeded runs prove recovery. | Classification and exit-status unit tests support the CI proof by verifying the underlying gate behavior (`internal/buildgate/vectorgate/main.go:72-90`). |
@@ -33,7 +33,7 @@ WP01 verifies the 13 active pairs with managed `run.PendingReasons`, including e
 | `cli-kill-after-send/darwin` | Relay-reply signal needs Linux socket ownership (`docs/design/slice-1-contracts/vectors/cli.json:4112-4114`, `internal/contracttest/run/relay.go:77-89`). | Pending |
 | `cli-kill-after-send/windows` | Relay-reply signal needs Linux socket ownership (`docs/design/slice-1-contracts/vectors/cli.json:4112-4114`, `internal/contracttest/run/relay.go:77-89`). | Pending |
 
-The package has three more declared OS pairs outside `all-ci`. Audit them at the same check-in and preserve the exact `ci:false` pin.
+The package has three more declared OS pairs outside `all-ci`. Audit them at the same check-in and preserve the exact `ci:false` pin. Record any RUN NATIVELY result from `vectorgate --select <id>` separately from the `all-ci` totals.
 
 | Vector/GOOS pair outside `all-ci` | Current reason and source | Lead disposition and rationale |
 |---|---|---|
@@ -59,7 +59,7 @@ Windows already creates owner-only directories for `make_dir` with `0700` (`inte
 
 ## Discovery results
 
-At the lead check-in after WP01 approval, record the draft PR (base `main`), approved lane branch from the finalized lane manifest, lane head SHA, base SHA, tested PR merge SHA, run ID and attempt. Hold pushes to that branch during the evidence run. Use the native managed gate for SC-001. The stub conformance suite allows `managed-only` pending outside Linux (`internal/contracttest/run/conformance_test.go:182`). A native pass for `st-migrate-format-2` proves the format-2 secondary ran and passed its format probe (`docs/design/slice-1-contracts/vectors/store-migrate.json:319`, `internal/contracttest/run/probe.go:39`).
+At the lead check-in after WP01 approval, record the draft PR (base `main`), approved WP01 lane branch from the finalized lane manifest and its head SHA, `discovery/89-slice1-3os` head SHA, base SHA, tested PR merge SHA, run ID and attempt. Hold pushes to discovery during the evidence run. Use the native managed gate for SC-001. The stub conformance suite allows `managed-only` pending outside Linux (`internal/contracttest/run/conformance_test.go:182`). On each leg, record the successful format-2 build and evidence that its binary was invoked for `st-migrate-format-2` (`docs/design/slice-1-contracts/vectors/store-migrate.json:319`, `internal/contracttest/run/probe.go:39`). A pass proves invocation. A genuine failure with invocation proved and a reconciled report goes to WP02. A missing build or invocation leaves discovery incomplete. Clean reruns require a passing probe.
 
 For each OS, record the raw outcomes of both build steps and the gate step, build and gate minutes, and a reference to the summary with both gate output streams. Reconcile the IDs with `executed + excluded + failed + gaps = 321`, counting passing executions in the executed bucket. Record every exclusion, failure and gap by ID and reason, and enter explicit zeros for empty categories. An empty, cancelled or unreconciled run is incomplete. Vectors execute serially within each leg (`internal/contracttest/run/run.go:50`). Hosted timing and cost remain pending the measured runs.
 
@@ -69,4 +69,4 @@ For each OS, record the raw outcomes of both build steps and the gate step, buil
 | macOS | Pending | Pending |
 | Windows | Pending | Pending |
 
-Record the lead’s exclusion rulings and WP02 scope at the check-in. Record WP02’s native reruns on both OSes and WP03’s two seeded runs and clean recoveries before closing the draft PR unmerged.
+Record the lead’s exclusion rulings and WP02 scope at the check-in. Record WP02’s native reruns on all three OSes against the final pin. Record the approved WP02 and WP03 lane heads and the resulting discovery merge heads, then record WP03’s two seeded runs and both clean recoveries on discovery, with the same SHA and CI fields, before closing the draft unmerged.
