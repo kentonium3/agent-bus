@@ -37,7 +37,7 @@
       "wp": "WP04"
     },
     "#65": {
-      "evidence_ref": "<link or commit>",
+      "evidence_ref": "WP04 scope (plan folds B2/B5/B7/B8); contracts staged in WP01 f8b13b9",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -45,8 +45,8 @@
       "scope": null,
       "source_file": "spec.md",
       "title": "<fill at WP-implementation time>",
-      "verdict": "unknown",
-      "wp": null
+      "verdict": "in-mission",
+      "wp": "WP04"
     },
     "#73": {
       "evidence_ref": "<link or commit>",
