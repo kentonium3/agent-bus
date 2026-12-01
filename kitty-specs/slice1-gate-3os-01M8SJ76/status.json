@@ -1,7 +1,7 @@
 {
-  "event_count": 3,
-  "last_event_id": "01M8SKAJHC8XHD4H1KHSMPC14Q",
-  "materialized_at": "2026-12-01T20:04:20.140546+00:00",
+  "event_count": 5,
+  "last_event_id": "01M8SMV6PBQE26G4AZT7PW4ZT8",
+  "materialized_at": "2026-12-01T20:30:53.528611+00:00",
   "mission_number": "",
   "mission_slug": "slice1-gate-3os-01M8SJ76",
   "mission_type": "software-dev",
@@ -13,17 +13,26 @@
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 0,
+    "in_progress": 1,
     "in_review": 0,
-    "planned": 3
+    "planned": 2
   },
   "work_packages": {
     "WP01": {
-      "actor": "finalize-tasks",
+      "actor": "codex",
+      "agent": "codex:gpt-6.2-sol:implementer",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
-      "lane": "planned",
-      "last_event_id": "01M8SKAGM1J6Y1SF8VJY37R282",
-      "last_transition_at": "2026-12-01T20:04:18.177977+00:00"
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer",
+      "lane": "in_progress",
+      "last_event_id": "01M8SMV6PBQE26G4AZT7PW4ZT8",
+      "last_transition_at": "2026-12-01T20:30:53.528611+00:00",
+      "model": "__resolved_model_absent__",
+      "provider": "__resolved_provider_absent__",
+      "role": "implementer",
+      "shell_pid": 488481,
+      "shell_pid_created_at": "1796157049.5"
     },
     "WP02": {
       "actor": "finalize-tasks",
