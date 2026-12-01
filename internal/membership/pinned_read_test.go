@@ -105,6 +105,30 @@ func TestPinnedReadAfterPersistedDemotion(t *testing.T) {
 	}
 }
 
+func TestPinnedReadWithoutRecordedWorkspace(t *testing.T) {
+	s, store, base := joinStore(t)
+	var id string
+	mustUpdate(t, store, exampleTime.Add(time.Second), func(tx *storage.Tx) error {
+		call := &op.Call{Tx: tx, Now: tx.Now(), Principal: base}
+		r, err := s.newIntent(call, joinBody{ConversationRef: exampleConversation, BearerSHA256: exampleJoinHash})
+		if err != nil {
+			return err
+		}
+		r.Scope = &core.IntentScope{Project: exampleProject, Role: "lead"}
+		r.waitForApproval()
+		id = r.ID
+		return s.createIntent(call, &r, core.PolicyView{})
+	})
+
+	read := pinnedJoinRequest(id)
+	read["workspace_ref"] = "example-workspace"
+	got, _ := mustJoin(t, s, store, base, 3, read)
+	if got.Intent.ID != id || got.Intent.State != intentApproval || got.Policy != nil || got.Session != nil {
+		t.Fatalf("pinned read without recorded workspace = %+v", got)
+	}
+	assertApprovalWait(t, s, store, id, got.Choices)
+}
+
 func TestPinnedReadKeepsOriginalMenuAfterSlotLoss(t *testing.T) {
 	s, store, base := joinStore(t)
 	initial, _ := mustJoin(t, s, store, base, 1, joinRequest("lead"))

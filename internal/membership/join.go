@@ -116,7 +116,7 @@ func (s *Service) join(c *op.Call) (contract.Result, error) {
 				if newest.ID == body.FromIntent && newest.Principal.Base == c.Principal.CredentialID &&
 					newest.Session == nil && newest.BearerSHA256 == body.BearerSHA256 &&
 					(newest.State == intentAck || newest.State == intentApproval) {
-					if body.WorkspaceRef != "" && (newest.Workspace == nil || newest.Workspace.Reference != body.WorkspaceRef) {
+					if body.WorkspaceRef != "" && newest.Workspace != nil && newest.Workspace.Reference != body.WorkspaceRef {
 						return contract.Result{}, choiceConflict(newest)
 					}
 					return s.pendingJoinResult(c, newest)
