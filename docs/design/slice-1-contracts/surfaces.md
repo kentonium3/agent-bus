@@ -272,6 +272,7 @@ One registry serves every keyed write. A reservation is keyed by the caller's
 | Session bearer | `["session", <session id>]`: one membership. A rejoin with continuity keeps the session id, so its retries share the scope; any later session of the conversation, in this project or another, is a new scope and never sees an earlier session's reservation |
 | Base bearer, or a gone session's bearer on `session.join` | `["base", <agent id>, <conversation ref of the request or of the intent>]` |
 | Operator bearer | `["operator", <operator credential id>]` |
+| Base or session bearer on `identity.renew` | `["credential", <credential id>]` |
 | Registration secret | `["registration", <registration key id>]` |
 
 **The intent** is the operation name and the request body after
@@ -480,20 +481,25 @@ then id. The response omits secrets, hashes and registration keys.
 
 ## Governance and project operations
 
-**Digests.** A role's **policy** is `{"schema_version": 1, "project": <id>,
-"role": <role entry>, "expiry": <expiry>}`; its **digest** is the lowercase hex
-SHA-256 of that object's RFC 8785 form. The **project digest** is the SHA-256
+**Digests.** In the v1 canonical form, a role's **policy** is
+`{"schema_version": 1, "project": <id>, "role": <role entry>, "expiry": <expiry>}`.
+Its **digest** is the lowercase hex SHA-256 of that object's RFC 8785 form.
+The **project digest** is the SHA-256
 of the RFC 8785 form of `{"schema_version": 1, "project": <id>, "roles":
 <role entries sorted by role>, "expiry": <expiry>}`. Roles are listed by role
-name everywhere. Both export versions are accepted. Version 2 adds scoped
-exceptions and program directives. An export's `programs` entries contribute
-only to the published project digest and each published role digest. Effective
-role policy excludes them, so they do not affect member standing or roster
+name everywhere. Both export versions are accepted, and the unchanged v1
+canonical form keeps its digest. For a version 2 export, the hashed objects
+for the project digest and each role digest use the same fields as their
+respective v1 forms, with `"schema_version": 2`. Each object also includes
+`"exceptions": <exceptions as exported, including expired ones>` when that
+array is non-empty and `"programs": <programs as exported>` when that array
+is non-empty. Empty or absent arrays are omitted. An export's `programs`
+entries contribute only to the published project digest and each published role
+digest. Effective role policy excludes them, so they do not affect member standing or roster
 eligibility. `governance.publish` never writes a program record. Use
 `program.configure` to create a program or change the directives members see.
-The unchanged v1 canonical form keeps its digest. Exceptions are stored only
-in the published policy. An exception names its scope (project, role or
-authenticated base), rule and `valid_until`.
+Exceptions are stored only in the published policy. An exception names its
+scope (project, role or authenticated base), rule and `valid_until`.
 Authorization and roster eligibility use effective grants after applying
 active allow and deny exceptions. A live deny that applies removes its grant
 even when a live allow of the same grant also applies, whatever their order
