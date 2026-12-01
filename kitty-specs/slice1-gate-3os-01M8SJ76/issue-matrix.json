@@ -12,6 +12,18 @@
       "verdict": "not-applicable",
       "wp": null
     },
+    "#85": {
+      "evidence_ref": "Cited for context only: WP02 classified the Windows slice-1 flakes (msg-role, attach-restart, attach-restart-expired) as HARNESS TIMING, not product latency (wp02-evidence/attach-root-cause.md), so they do not explain #85's Go-test flakes; #85 stays open separately",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "Windows CI flakes in wake attach tests",
+      "verdict": "not-applicable",
+      "wp": null
+    },
     "#87": {
       "evidence_ref": "<auto-classified: no action required>",
       "fr": null,
