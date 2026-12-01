@@ -33,7 +33,7 @@ var budgets = []budget{
 	{"storage", 3250, []string{"internal/storage"}}, // lead recalibration 2026-12-01 (2): storage at 3,149 after Tx.Scratch
 	{"identity", 1700, []string{"internal/identity"}},
 	{"governance", 1600, []string{"internal/governance"}},
-	{"membership", 3550, []string{"internal/membership"}}, // lead recalibration 2026-12-01 (4): 6a and 4a estimates after plan
+	{"membership", 3650, []string{"internal/membership"}}, // lead recalibration 2026-12-01 (6): 4a after WP02, measured 3,507
 	{"messaging", 3200, []string{"internal/messaging"}},
 	{"roster", 500, []string{"internal/roster"}},
 	{"manager", 700, []string{"internal/manager"}},
