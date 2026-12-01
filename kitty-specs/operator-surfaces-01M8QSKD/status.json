@@ -30,7 +30,8 @@
       "last_transition_at": "2026-12-01T04:24:59.468191+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Codex: operator roster (waiting selections only), CLI --project, shared lockout class, D40, 5 new HTTP vectors, lockout step 26 pinned. roster 324/500, cli +0."
+        "Codex: operator roster (waiting selections only), CLI --project, shared lockout class, D40, 5 new HTTP vectors, lockout step 26 pinned. roster 324/500, cli +0.",
+        "WP01 review round 1 (Claude Sonnet 5.5 reviewing Codex gpt-6.2-sol), 2026-11-30. Verdict: APPROVE, 0 findings.\nGates: go test -count=1 ./... all ok (loopback); go vet linux/darwin/windows ok; gofmt/hygiene clean; contract validate slice-1 (errors=0) and slice-5 (errors=0); vectorgate all-ci --require-zero-gaps with FORMAT2_PIN secondary-bin: slice-1 and slice-5 0 gaps, 0 product failures; TestSizeGate ok (roster 324/500, cli 4187/4250 +0, gov 1255, identity 971, membership 3176, api 1689).\nRevert evidence (revert-evidence.txt, vectorgate-base-revert.txt): roster.go revert fails TestOperatorRoster, TestRosterProjectRefusals, TestRosterRequestShape; commands.go revert fails TestNonKeyedCommands, TestCommandTable, TestRosterSelectors; response schema revert fails TestOperatorRoster, TestNonKeyedCommands; lockout vector revert fails TestFrozenAgentLockoutRosterStep; base-built binary fails 4 new vectors plus identity-lockout-class-agent step 26.\nChecks: D40 used (no D39 remaining); file list matches posted list exactly; no Spec Kitty command by Codex."
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
