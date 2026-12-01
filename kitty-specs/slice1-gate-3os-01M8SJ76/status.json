@@ -1,7 +1,7 @@
 {
-  "event_count": 28,
-  "last_event_id": "01M8SYHKSQ683670ZPW6QK4VN9",
-  "materialized_at": "2026-12-01T23:20:25.143604+00:00",
+  "event_count": 29,
+  "last_event_id": "01M8SYHQXG30EZ5A42R26QM3HA",
+  "materialized_at": "2026-12-01T23:20:29.360404+00:00",
   "mission_number": "",
   "mission_slug": "slice1-gate-3os-01M8SJ76",
   "mission_type": "software-dev",
@@ -12,9 +12,9 @@
     "canceled": 0,
     "claimed": 0,
     "done": 0,
-    "for_review": 1,
+    "for_review": 0,
     "in_progress": 0,
-    "in_review": 0,
+    "in_review": 1,
     "planned": 1
   },
   "work_packages": {
@@ -52,14 +52,14 @@
     },
     "WP02": {
       "actor": "codex",
-      "agent": "codex:gpt-6.2-sol:implementer",
+      "agent": "codex:gpt-6.2-astra:reviewer",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 3,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer",
-      "lane": "for_review",
-      "last_event_id": "01M8SYHKSQ683670ZPW6QK4VN9",
-      "last_transition_at": "2026-12-01T23:20:25.143604+00:00",
+      "lane": "in_review",
+      "last_event_id": "01M8SYHQXG30EZ5A42R26QM3HA",
+      "last_transition_at": "2026-12-01T23:20:29.360404+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "WP02 implemented by Codex gpt-6.2-sol: bfe235f (Check-in A dispositions: 9 Windows pairs native, pin Linux 0/macOS 1/Windows 3; msg-role root cause = harness timing, heartbeat started after ~7 s setup vs 6 s lease) and e04fbe2 (attach-restart/-expired root cause = harness timing, single 3 s sample replaced by an event-driven wait for the exact delivery, 10 s bound). No vector changes. Hosted 3-OS proof at Check-in B.",
@@ -80,9 +80,9 @@
         "reviewer": "codex:gpt-6.2-astra:reviewer",
         "verdict": "changes_requested"
       },
-      "role": "implementer",
-      "shell_pid": null,
-      "shell_pid_created_at": null,
+      "role": "reviewer",
+      "shell_pid": 1711776,
+      "shell_pid_created_at": "1796167218.44",
       "subtasks": {
         "T005": "done",
         "T006": "done",
