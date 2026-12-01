@@ -25,7 +25,7 @@
       "wp": null
     },
     "#67": {
-      "evidence_ref": "<link or commit>",
+      "evidence_ref": "context-only citation (other mission's PR: freeze-row numbering / base commit); no change in this mission",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -33,7 +33,7 @@
       "scope": null,
       "source_file": "spec.md",
       "title": "<fill at WP-implementation time>",
-      "verdict": "unknown",
+      "verdict": "not-applicable",
       "wp": null
     }
   },
