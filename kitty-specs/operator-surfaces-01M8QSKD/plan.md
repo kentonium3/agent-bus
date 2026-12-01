@@ -125,3 +125,17 @@ Report: `~/agent-bus-work/da71c6be/p1fix/p30/postplan-r1.md`. These supersede al
   - WP01 covers roster: server, CLI `--project`, vectors, lockout, surfaces.
   - WP02 covers inspect: identity `BaseExists`, governance, API wiring, CLI `--base`, vectors.
   - Both touch `internal/cli` (different commands) and shared contract docs (different sections).
+
+## Post-plan review round 2 folds (Codex gpt-6.2-astra, 2026-12-01; final round)
+
+Report: `~/agent-bus-work/da71c6be/p1fix/p30/postplan-r2.md`. B1, B3 and B4 are CLOSED. B2 stays OPEN on one point, folded here.
+
+- **Wire format.**
+  - Both roster response schemas (HTTP and CLI) put a direct `oneOf` under success `data`, with two closed objects. Both objects require `observed_at`, `revision`, `role` and `available`, with origin and project in the envelope `scope`.
+  - The session object also requires `eligible` and `excluded`; the operator object omits both.
+  - Every operator `available` row requires `agent`, `waiting_since` and `selection`. Do not reuse the shared `available_agent` definition, where `selection` is optional.
+- **Operator empty case.** With nobody waiting, a known project and role return `available: []`, `warnings: []` and envelope `exclusions: []`. The `no_eligible_candidate` warning is never emitted to the operator.
+- **CLI acceptance (WP01, closes B2).** An operator case in `TestNonKeyedCommands` receives the narrow 200, exits 0 and emits the exact JSON. The CLI reads its own embedded CLI schema, so updating only the HTTP schema would make `project roster --project … --json` fail with `response_invalid`. The server vector includes a waiting agent and an observed peer, and compares the exact operator body.
+- **Frozen compatibility.** Every existing roster success keeps the session branch. The one deliberate change is lockout step 26, recorded in the freeze row and pinned by a targeted assertion.
+- **Test fixtures.** `TestRosterSelectionPassThrough` also sets `Kind: op.Session`.
+- **Sizes after integrating #66 and #67 plus this mission (to be re-measured):** roster 325–350 of 500, governance 1,287–1,300 of 1,600, identity 976–983 of 1,700, membership 3,243 of 3,300, api 1,690–1,692 of 1,750, cli 4,187–4,195 of 4,250.
