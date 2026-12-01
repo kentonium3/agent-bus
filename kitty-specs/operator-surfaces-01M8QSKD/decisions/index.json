@@ -1,0 +1,29 @@
+{
+  "entries": [
+    {
+      "created_at": "2026-12-01T03:15:34.578995Z",
+      "decision_id": "01M8QSKFHJ4SQKRHSDJVYMVETY",
+      "final_answer": "Confirmed as ruled by the agent-bus-go lead 2026-12-01 03:15Z (A/A: operator roster with required project, shared-class lockout note and vector; operator inspect with optional base, unknown base not_found; surfaces: a selection handle authorizes nothing by itself). Kent may override.",
+      "input_key": "confirmed_design",
+      "mission_id": "01M8QSKDJEBM6RX39QFX00843M",
+      "mission_slug": "operator-surfaces-01M8QSKD",
+      "opened_by": "cli",
+      "options": [
+        "Confirmed as ruled",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "Is #30 option A/A with the lead's conditions the confirmed intent?",
+      "rationale": null,
+      "resolved_at": "2026-12-01T03:15:35.950849Z",
+      "resolved_by": null,
+      "slot_key": "specify.scope.confirmed-design",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    }
+  ],
+  "mission_id": "01M8QSKDJEBM6RX39QFX00843M",
+  "version": 1
+}
