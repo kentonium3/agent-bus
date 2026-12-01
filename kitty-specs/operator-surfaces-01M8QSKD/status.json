@@ -29,6 +29,9 @@
       "last_event_id": "01M8QXGKJXFP3Z3ZFTVS14YWKE",
       "last_transition_at": "2026-12-01T04:23:54.717388+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "Codex: operator roster (waiting selections only), CLI --project, shared lockout class, D40, 5 new HTTP vectors, lockout step 26 pinned. roster 324/500, cli +0."
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 2140128,
