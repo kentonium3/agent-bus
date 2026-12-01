@@ -452,7 +452,7 @@ func TestToolWireIdentityAndBoundReplay(t *testing.T) {
 		switch r.URL.Path {
 		case "/v1/message/read":
 			raw = contract.Envelope("message.read", contract.Result{Code: contract.CodeOK,
-				Data: object{"items": []object{}, "more": false}})
+				Data: object{"cursor": 0, "items": []object{}, "more": false}})
 		case "/v1/wake/configure":
 			if writes.Add(1) <= 3 {
 				loseToolReply(t, w)
