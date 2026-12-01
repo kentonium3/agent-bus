@@ -3,6 +3,7 @@ package run
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contracttest/fakeprovider"
@@ -597,6 +599,106 @@ func waitAttachExited(t *testing.T, x *executor, cursor int) {
 		if event.Kind == "attach_exited" {
 			return
 		}
+	}
+}
+
+func TestAttachRestartWaitsForDelivery(t *testing.T) {
+	pkg := providerLoad(t, frozenProviderPackage())
+	for _, id := range []string{"attach-restart", "attach-restart-expired"} {
+		t.Run(id, func(t *testing.T) {
+			for _, suite := range pkg.Suites {
+				for _, vector := range suite.Vectors {
+					if vector.ID == id {
+						testDelayedRestartDelivery(t, vector.Steps[10:12], vector.Pointer)
+						return
+					}
+				}
+			}
+			t.Fatal("missing frozen vector")
+		})
+	}
+}
+
+func testDelayedRestartDelivery(t *testing.T, steps []model.Step, pointer string) {
+	t.Helper()
+	const delivery = "d-synthetic00000000000000001"
+	synctest.Test(t, func(t *testing.T) {
+		x := &executor{}
+		x.vars.seed(map[string]match.Value{"d.w": {V: delivery}})
+		p := &providerInstance{changed: make(chan struct{})}
+		x.provider().latest = p
+		input, output := io.Pipe()
+		defer input.Close()
+		readDone := make(chan struct{})
+		go func() {
+			defer close(readDone)
+			p.readEvents(input, &x.vars, nil)
+		}()
+		defer func() { <-readDone }()
+		go func() {
+			defer output.Close()
+			wire := json.NewEncoder(output)
+			_ = wire.Encode(fakeprovider.Event{Kind: "handshake_done"})
+			time.Sleep(3500 * time.Millisecond)
+			_ = wire.Encode(fakeprovider.Event{Kind: "notification", Params: json.RawMessage(
+				`{"meta":{"deliveries":["d-other00000000000000000001"]}}`)})
+			time.Sleep(500 * time.Millisecond)
+			_ = wire.Encode(fakeprovider.Event{Kind: "notification", Params: json.RawMessage(
+				`{"meta":{"deliveries":["` + delivery + `"]}}`)})
+		}()
+		start := time.Now()
+		err := x.runSteps(t.Context(), steps, nil, pointer)
+		elapsed := time.Since(start)
+		t.Logf("matching provider event scheduled at 4s, assertion returned at %s", elapsed)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if elapsed != 4*time.Second {
+			t.Fatalf("assertion should return when the matching event arrives, got %s", elapsed)
+		}
+	})
+}
+
+func TestFakeProviderAssertDeliveryWaitBounds(t *testing.T) {
+	delivery := "d-synthetic00000000000000001"
+	for _, tc := range []struct {
+		name    string
+		args    providerAssertArgs
+		events  []fakeprovider.Event
+		elapsed time.Duration
+		want    string
+	}{
+		{
+			name: "missing delivery", args: providerAssertArgs{Include: &delivery},
+			elapsed: promiseWait, want: "fake_provider_assert: notification_deliveries_include not found",
+		},
+		{
+			name: "attach exited", args: providerAssertArgs{Include: &delivery},
+			events: []fakeprovider.Event{{Kind: "attach_exited"}},
+			want:   "fake_provider_assert: notification_deliveries_include not found",
+		},
+		{
+			name: "exclude checks immediately", args: providerAssertArgs{Exclude: &delivery},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				x := &executor{}
+				x.provider().latest = &providerInstance{changed: make(chan struct{}), events: tc.events}
+				start := time.Now()
+				err := handleFakeProviderAssert(t.Context(), x, tc.args)
+				if elapsed := time.Since(start); elapsed != tc.elapsed {
+					t.Fatalf("assertion waited %s, want %s", elapsed, tc.elapsed)
+				}
+				got := ""
+				if err != nil {
+					got = err.Error()
+				}
+				if got != tc.want {
+					t.Fatalf("assertion got %q, want %q", got, tc.want)
+				}
+			})
+		})
 	}
 }
 

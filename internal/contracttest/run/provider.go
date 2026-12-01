@@ -24,10 +24,11 @@ import (
 const wakeSchema = "urn:agent-bus:contract:local.wake-config:1"
 
 var (
-	providerLauncher = os.Executable
-	channelIntent    = regexp.MustCompile(`^j-[0-9a-z]{26}$`)
-	channelDigest    = regexp.MustCompile(`^[0-9a-f]{64}$`)
-	errHandshake     = errors.New("fake provider did not complete the MCP handshake")
+	providerLauncher    = os.Executable
+	channelIntent       = regexp.MustCompile(`^j-[0-9a-z]{26}$`)
+	channelDigest       = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	errHandshake        = errors.New("fake provider did not complete the MCP handshake")
+	errDeliveryNotFound = errors.New("fake_provider_assert: notification_deliveries_include not found")
 )
 
 func init() {
@@ -486,16 +487,41 @@ type providerAssertArgs struct {
 	Exclude     *string  `json:"notification_deliveries_exclude"`
 }
 
-func handleFakeProviderAssert(_ context.Context, x *executor, args providerAssertArgs) error {
+func handleFakeProviderAssert(ctx context.Context, x *executor, args providerAssertArgs) error {
 	state := x.provider()
 	state.mu.Lock()
-	defer state.mu.Unlock()
 	p := state.latest
+	state.mu.Unlock()
 	if p == nil {
 		return errors.New("no fake provider started")
 	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
+
+	// The MCP handshake can complete before attach has recovered its session
+	// and started polling. Use the same bound as other provider event captures.
+	if args.Include != nil {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, promiseWait)
+		defer cancel()
+	}
+	for {
+		p.mu.Lock()
+		err := x.assertProviderEvents(p, args)
+		changed := p.changed
+		stopped := p.closed || (len(p.events) > 0 && p.events[len(p.events)-1].Kind == "attach_exited")
+		p.mu.Unlock()
+		if err != errDeliveryNotFound || stopped {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return err
+		case <-changed:
+		}
+	}
+}
+
+// The caller holds p.mu while checking the recorded events.
+func (x *executor) assertProviderEvents(p *providerInstance, args providerAssertArgs) error {
 	var initialized, menu, included, excluded bool
 	var configured []string
 	for _, event := range p.events {
@@ -527,7 +553,7 @@ func handleFakeProviderAssert(_ context.Context, x *executor, args providerAsser
 		return errors.New("fake_provider_assert: notification_menu_choice not found")
 	}
 	if args.Include != nil && !included {
-		return errors.New("fake_provider_assert: notification_deliveries_include not found")
+		return errDeliveryNotFound
 	}
 	if args.Exclude != nil && excluded {
 		return errors.New("fake_provider_assert: notification_deliveries_exclude found")
