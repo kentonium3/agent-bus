@@ -67,11 +67,11 @@
     {
       "criterion_id": "FR-007",
       "description": "Verify FR-007 is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "proof_type": "wire tests + unit tests",
+      "evidence": "TestToolWireIdentityAndBoundReplay, TestToolDescriptors, TestToolEnvelopeStatus, TestHandshake; cli TestReplayToolOperationBindingSendsNothing; /home/kgale/agent-bus-work/da71c6be/p1fix/s4a/wp03",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:orchestrator",
+      "verified_at": "2026-12-01T13:29:09.416316+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     },
     {
