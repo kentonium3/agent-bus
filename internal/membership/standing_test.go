@@ -2,6 +2,7 @@ package membership
 
 import (
 	"encoding/json"
+	"errors"
 	"reflect"
 	"testing"
 	"time"
@@ -87,14 +88,21 @@ func TestMarkStaleAndAcknowledge(t *testing.T) {
 	})
 }
 
-func TestMarkStaleNotifiesSessionJoinedAfterRestartFloor(t *testing.T) {
+func TestMarkStaleNotifiesSessionJoinedInRestartFloorTransaction(t *testing.T) {
 	s, store, base := joinStore(t)
-	mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error {
-		return s.RestartFloor(tx, exampleTime)
-	})
 	intent, _ := mustJoin(t, s, store, base, 1, joinRequest("worker"))
 	enableMint(s)
-	session := mustAcknowledge(t, s, store, base, intent.Intent.ID).Data.(map[string]any)["session"].(core.SessionView)
+	var session string
+	mustUpdate(t, store, exampleTime.Add(2*time.Second), func(tx *storage.Tx) error {
+		if err := s.RestartFloor(tx, tx.Now()); err != nil {
+			return err
+		}
+		session = finishNoticeJoin(t, s, tx, base, intent.Intent.ID)
+		if s.liveByProject != nil {
+			t.Fatal("restart floor installed the live-session index before commit")
+		}
+		return nil
+	})
 
 	at := exampleTime.Add(3 * time.Second)
 	mustUpdate(t, store, at, func(tx *storage.Tx) error {
@@ -109,12 +117,77 @@ func TestMarkStaleNotifiesSessionJoinedAfterRestartFloor(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		want := []string{session.ID}
+		want := []string{session}
 		if !reflect.DeepEqual(evaluated, want) || !reflect.DeepEqual(recipients, want) {
 			t.Fatalf("republication evaluated %v and notified %v, want %v for both", evaluated, recipients, want)
 		}
 		return nil
 	})
+}
+
+func TestMarkStaleSeesJoinInPublicationTransaction(t *testing.T) {
+	for _, name := range []string{"commit", "rollback"} {
+		t.Run(name, func(t *testing.T) {
+			s, store, base := joinStore(t)
+			intent, _ := mustJoin(t, s, store, base, 1, joinRequest("worker"))
+			enableMint(s)
+			mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error {
+				return s.RestartFloor(tx, tx.Now())
+			})
+			var session string
+			rollback := errors.New("example rollback")
+			err := runUpdate(store, exampleTime.Add(2*time.Second), func(tx *storage.Tx) error {
+				session = finishNoticeJoin(t, s, tx, base, intent.Intent.ID)
+				ids, err := s.MarkStale(tx, exampleProject, projectScope, digestsByRole(map[string]string{"worker": exampleOtherHash}), tx.Now())
+				if err != nil {
+					return err
+				}
+				if !reflect.DeepEqual(ids, []string{session}) {
+					t.Fatalf("publication notified %v, want [%s]", ids, session)
+				}
+				if len(s.liveByProject) != 0 {
+					t.Fatal("publication changed the committed index before commit")
+				}
+				if name == "rollback" {
+					return rollback
+				}
+				return nil
+			})
+			if name == "rollback" {
+				if !errors.Is(err, rollback) || len(s.liveByProject) != 0 {
+					t.Fatalf("rollback left index %v with error %v", s.liveByProject, err)
+				}
+				mustView(t, store, func(tx *storage.Tx) error {
+					_, _, found, err := s.Standing(tx, session, projectScope)
+					if found {
+						t.Fatalf("rollback left standing for %s", session)
+					}
+					_, found, sessionErr := s.State(tx, session)
+					if found {
+						t.Fatalf("rollback left session %s", session)
+					}
+					return errors.Join(err, sessionErr)
+				})
+				return
+			}
+			if _, indexed := s.liveByProject[exampleProject][session]; err != nil || !indexed {
+				t.Fatalf("commit indexed session = %v, error = %v", indexed, err)
+			}
+		})
+	}
+}
+
+func finishNoticeJoin(t *testing.T, s *Service, tx *storage.Tx, base op.Principal, intent string) string {
+	t.Helper()
+	body, err := json.Marshal(ackRequest(intent))
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := s.acknowledge(&op.Call{Tx: tx, Now: tx.Now(), Principal: base, Body: body})
+	if err != nil || result.Code != contract.CodeOK {
+		t.Fatalf("acknowledge = %#v, %v", result, err)
+	}
+	return result.Data.(map[string]any)["session"].(core.SessionView).ID
 }
 
 func TestMarkStaleTracksNotifiedDigest(t *testing.T) {

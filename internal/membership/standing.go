@@ -72,17 +72,12 @@ func (s *Service) Standing(tx *storage.Tx, sessionID, scope string) (state, dige
 
 // MarkStale updates project standing and records the digest for each notice owed.
 func (s *Service) MarkStale(tx *storage.Tx, project, scope string, digestFor func(session, role string) (string, error), at time.Time) ([]string, error) {
-	index := s.liveByProject
-	if index == nil {
-		// Direct callers may use the service before the controller runs the restart floor.
-		records, err := s.sessions(tx, sessionRecord.live)
-		if err != nil {
-			return nil, err
-		}
-		index = s.indexLiveSessions(tx, records)
+	ids, err := s.liveSessionsInProject(tx, project)
+	if err != nil {
+		return nil, err
 	}
 	recipients := []string{}
-	for _, id := range slices.Sorted(maps.Keys(index[project])) {
+	for _, id := range slices.Sorted(maps.Keys(ids)) {
 		r, ok, err := s.loadSession(tx, id)
 		if err != nil {
 			return nil, err

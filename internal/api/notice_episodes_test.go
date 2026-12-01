@@ -54,7 +54,84 @@ func TestNoticeAfterLeaseLapse(t *testing.T) {
 }
 
 func TestPreS3Format3AcknowledgementStrictlyReopensAndNotifies(t *testing.T) {
+	f, root := preS3NoticeFixture(t)
+	const bearer = "example-legacy-session"
+	f.mint(f.join(bearer, "example-workspace"), bearer)
+	f = reopenNoticeFixture(f, root)
+	digestB := f.publish(1)
+	assertNoticeEpisodeInbox(f, bearer, digestB)
+}
+
+func TestPreS3Format3StaleAcknowledgementResendsOnceAfterReopen(t *testing.T) {
+	f, root := preS3NoticeFixture(t)
+	const bearer = "example-legacy-stale-session"
+	session := f.mint(f.join(bearer, "example-workspace"), bearer)
+	body, digestB := f.publication(1)
+	f.h.app.Governance.SetAcknowledgements(legacyNoticeRecipient(session))
+	f.ok(f.post("governance/publish", wiringOperator, "legacy-publish-b", body), http.StatusOK, nil)
+	assertNoticeEpisodeInbox(f, bearer, digestB)
+
+	// Open the old schema without wiring so the fixture can claim the membership owner.
+	if err := f.store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	legacy, err := storage.Open(root, preS3NoticeFamilies(), storage.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = legacy.Close() })
+	owner := legacy.Owner("membership")
+	if err := legacy.Update(func(tx *storage.Tx) error {
+		tx.SetNow(f.h.clock.Now())
+		tx.Change(storage.Change{By: "command", Name: "test.seed"})
+		bucket := owner.In(tx)
+		key := []any{session, "project"}
+		raw, found, err := bucket.Get("acknowledgements", key)
+		if err != nil || !found {
+			return fmt.Errorf("legacy acknowledgement found %v, error %v", found, err)
+		}
+		var ack map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &ack); err != nil {
+			return err
+		}
+		if _, present := ack["notified_digest"]; present {
+			return errors.New("legacy acknowledgement already has a notified digest")
+		}
+		ack["state"] = json.RawMessage(`"stale"`)
+		return bucket.PutRecord("acknowledgements", key, ack)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	f.store = legacy
+	f = reopenNoticeFixture(f, root)
+	assertNoticeEpisodeMark(f, session, "stale")
+	assertNoticeEpisodeInbox(f, bearer, digestB)
+	for _, revision := range []int{2, 3} {
+		body["expected_revision"] = revision
+		f.ok(f.post("governance/publish", wiringOperator, fmt.Sprintf("legacy-republish-b-%d", revision), body), http.StatusOK, nil)
+		assertNoticeEpisodeInbox(f, bearer, digestB, digestB)
+	}
+}
+
+type legacyNoticeRecipient string
+
+func (session legacyNoticeRecipient) MarkStale(_ *storage.Tx, _, _ string, digestFor func(string, string) (string, error), _ time.Time) ([]string, error) {
+	_, err := digestFor(string(session), "worker")
+	return []string{string(session)}, err
+}
+
+func preS3NoticeFixture(t *testing.T) (wiringFixture, string) {
+	t.Helper()
 	root := t.TempDir()
+	store, err := storage.Create(root, storage.Meta{Hat: "example", BusOrigin: testOrigin}, preS3NoticeFamilies(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	return newWiringFixtureOnStore(t, store), root
+}
+
+func preS3NoticeFamilies() []storage.Family {
 	legacy := Families()
 	for i, family := range legacy {
 		if family.Name == "membership/acknowledgements" {
@@ -65,27 +142,23 @@ func TestPreS3Format3AcknowledgementStrictlyReopensAndNotifies(t *testing.T) {
 			legacy[i].Shape = &shape
 		}
 	}
-	store, err := storage.Create(root, storage.Meta{Hat: "example", BusOrigin: testOrigin}, legacy, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = store.Close() })
-	f := newWiringFixtureOnStore(t, store)
-	const bearer = "example-legacy-session"
-	f.mint(f.join(bearer, "example-workspace"), bearer)
-	if err := store.Close(); err != nil {
-		t.Fatal(err)
+	return legacy
+}
+
+func reopenNoticeFixture(f wiringFixture, root string) wiringFixture {
+	f.t.Helper()
+	if err := f.store.Close(); err != nil {
+		f.t.Fatal(err)
 	}
 
-	f.store = openRestoreStore(t, root)
+	f.store = openRestoreStore(f.t, root)
 	clock := f.h.clock
 	app := wire(f.store, clock, testOrigin, "example", nil, root)
 	if err := app.start(f.store, clock); err != nil {
-		t.Fatal(err)
+		f.t.Fatal(err)
 	}
 	f.h = newHandler(f.store, testOrigin, clock, app).(*handler)
-	digestB := f.publish(1)
-	assertNoticeEpisodeInbox(f, bearer, digestB)
+	return f
 }
 
 func TestNoticeEpisodePublishRollsBackSecondDeliveryFailure(t *testing.T) {

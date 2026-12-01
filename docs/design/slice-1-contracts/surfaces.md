@@ -515,9 +515,14 @@ an identical one, evaluates the effective digest of each live session with a
 project acknowledgement, including members of removed roles. The session receives
 one `instruction_changed` system message when its effective digest differs from
 both its acknowledged digest and the optional `notified_digest` on that
-acknowledgement. An absent `notified_digest` means no digest has been notified
-since acknowledgement. The message, `notified_digest` set to the effective
-digest, stale mark, and policy commit in the same transaction.
+acknowledgement. For acknowledgements made with notice tracking, an absent
+`notified_digest` means no digest has been notified since acknowledgement. A record
+written before the field existed has unknown notice history. A session already
+notified and still stale at upgrade may receive the same notice once more at the
+first republication after reopening. Further identical republications suppress
+that notice.
+The message, `notified_digest` set to the effective digest, stale mark, and policy
+commit in the same transaction.
 A matching acknowledged digest clears the stale mark and leaves
 `notified_digest` alone. Explicit acknowledgement clears `notified_digest`.
 Gone sessions and sessions whose leases have lapsed are skipped. When a session
