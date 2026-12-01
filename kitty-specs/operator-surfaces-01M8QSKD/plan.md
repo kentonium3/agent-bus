@@ -78,3 +78,50 @@ Estimated after the post-plan review (lead rule). Baselines: roster 300/500, gov
 - **Affected surfaces**: `internal/governance/inspect.go`, possibly a narrow identity read, slice-1 schema, surfaces, vectors.
 - **Sequencing/depends-on**: none.
 - **Risks**: the unknown-base definition; cross-owner read.
+
+## Post-plan review folds (Codex gpt-6.2-astra round 1, 2026-12-01; lead ruling 03:29Z)
+
+Report: `~/agent-bus-work/da71c6be/p1fix/p30/postplan-r1.md`. These supersede alignment items 1–3 above where they conflict.
+
+- **B1 (ruled a).** The operator form of `project.roster` returns **waiting selections only**: agent view, `waiting_since` and `selection`, with no candidates and no exclusions, through an operator variant of the response schema. D6 (peer readiness only for roster-granted sessions) is unchanged. The descriptor keeps `Grant: "roster"`, which applies to sessions only. The handler branches on `op.Operator` before reading `c.Renewed`. The project comes from the query for the operator, and from the renewed projection for a session.
+- **B2: CLI.**
+  - `project roster` takes exactly one of `--conversation` or `--project`, and `--role` stays required. With `--project`, the mixed-bearer GET dispatcher selects the operator bearer.
+  - `governance inspect` gains `--base`.
+  - The pinned option lists are updated. The tests assert the outgoing query and bearer for both commands.
+- **B3: lockout.**
+  - Step 26 (zero-based) of the existing vector `identity-lockout-class-agent` changes: it becomes a well-formed operator roster success under the agent-class lock. This is a frozen-vector exception, recorded in `frozen_fields_test.go`.
+  - A new vector sends 5 countable unknown-bearer failures on roster. Then `governance.status` (another shared route) answers `busy` with Retry-After, and an operator-only route from the same peer succeeds.
+- **B4a: a real no-lead offer.**
+  - `session-offer-operator` stays as is (it keeps a live lead and the CLI decline/accept coverage).
+  - A new vector creates an available intent with no lead joined. The operator reads the roster with `project`, and the vector binds the selection returned. A non-lead session offering with that exact handle is refused, and the operator offer succeeds.
+- **B4b: per-base digest.**
+  - For the same project and role, bind the selected session's project-scope digest. Operator inspect with `base` must equal it exactly and carry the same grants.
+  - Controls: the base-less answer and an unaffected peer.
+- **Refusals.**
+  - A session passing `project` or `base` (even its own) gets 400 `request_invalid`, pointer `/project` or `/base`, reason `not_allowed`. The negative case uses a live, roster-granted session.
+  - An operator missing `project` (with a valid `role`) gets 400 at `/project` with `missing`.
+  - `roster-guards` keeps the missing-grant 403.
+- **Known base.**
+  - A known base is a stored credential id of kind base, revoked included. Identity owns the read `BaseExists(tx, id) (bool, error)`, exposed through a narrow governance interface and injected in API wiring.
+  - An absent id, or an id of another kind, gets 404 `not_found`. A malformed id gets 400 at `/base` with `format`.
+  - The unknown-base vector uses a known project and role.
+- **Program scope.** `scope=program:<id>` keeps the program digest and directives alongside the base-effective grants.
+- **Surfaces.**
+  - "caller's own roster" becomes "the target project's roster".
+  - Add the sentence: "A selection handle authorizes nothing by itself; `session.offer` still requires the published lead role or the operator."
+  - Record roster's change to the shared lockout class.
+- **Tests.**
+  - `TestRosterRequiresCallerProjection` sets `Kind: op.Session` explicitly.
+  - Add an operator success with `Renewed == nil`.
+  - Register the new vector ids in the frozen list.
+- **Sizes (estimated after the review notes, re-estimated after the main integration):**
+  - roster 325–350 of 500
+  - governance 1,270–1,283 of 1,600
+  - identity 976–983 of 1,700
+  - membership: no change
+  - api 1,690–1,692 of 1,750
+  - cli +0–8 (at most 4,195 of the 4,250 that #67 sets)
+- **WPs.**
+  - WP01 covers roster: server, CLI `--project`, vectors, lockout, surfaces.
+  - WP02 covers inspect: identity `BaseExists`, governance, API wiring, CLI `--base`, vectors.
+  - Both touch `internal/cli` (different commands) and shared contract docs (different sections).
