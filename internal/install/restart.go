@@ -12,5 +12,5 @@ func restartResult(installRoot, busRoot string) (contract.Code, error) {
 	}
 	command := restartCommand(installRoot, busRoot, runtime.GOOS == "windows")
 	return contract.CodeRestartRequired, contract.Refuse(contract.CodeRestartRequired).
-		WithData(map[string]any{"restart": map[string]string{"command": command}}).WithCommand(command)
+		WithData(map[string]any{"restart": map[string]string{"command": command}}).WithCommand(nextStepCommand(command))
 }

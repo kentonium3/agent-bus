@@ -36,11 +36,13 @@ func newResumeCommand(executable string, argv []string) resumeCommand {
 	}
 }
 
-func (r resumeCommand) nextStepCommand() string {
-	if utf8.RuneCountInString(r.Command) > 300 {
+func (r resumeCommand) nextStepCommand() string { return nextStepCommand(r.Command) }
+
+func nextStepCommand(command string) string {
+	if utf8.RuneCountInString(command) > 300 {
 		return ""
 	}
-	return r.Command
+	return command
 }
 
 func incompleteUpdate(operation string, effects []string, resume resumeCommand) *contract.Refusal {

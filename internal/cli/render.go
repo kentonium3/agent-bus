@@ -154,7 +154,7 @@ func render(w io.Writer, operation string, reply Reply, err error, asJSON bool) 
 		}
 	}
 	if decoded.NextStep != nil {
-		fmt.Fprintln(&human, contract.NextStepText(reply.Code))
+		fmt.Fprintln(&human, decoded.NextStep.Text)
 		if decoded.NextStep.Command != "" {
 			fmt.Fprintln(&human, decoded.NextStep.Command)
 		}

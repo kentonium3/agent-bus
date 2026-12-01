@@ -69,6 +69,35 @@ func writeRollbackCarry(t *testing.T, root string, data []byte) {
 	maintenanceOK(t, platform.WriteAtomicStrict(filepath.Join(root, rollbackCarry), data, 0600))
 }
 
+func TestAutomaticRollbackRejectsStoreOutsideUpdateScope(t *testing.T) {
+	root, bus := tempInstallRoot(t), applyStore(t, 3)
+	old, _ := rollbackApplyOptions(t, root, bus, "1.0.0", 3)
+	useApplyChild(t, applyFixtureChild)
+	applyFixture(t, old, contract.CodeRestartRequired)
+
+	options, next := rollbackApplyOptions(t, root, "", "1.1.0", 3)
+	useApplyChild(t, func(ctx context.Context, executable string, args ...string) ([]byte, error) {
+		if args[0] == "--help" {
+			active, err := readCurrentRelease(root)
+			if err != nil {
+				return nil, err
+			}
+			if active == next.Release.ID {
+				return nil, errors.New("new binary failed its health check")
+			}
+		}
+		return applyFixtureChild(ctx, executable, args...)
+	})
+
+	_, err := applyRelease(t.Context(), options, nil)
+	current, pointerErr := readCurrentRelease(root)
+	maintenanceOK(t, pointerErr)
+	if current != next.Release.ID {
+		t.Errorf("current release = %q, want %q", current, next.Release.ID)
+	}
+	assertReleaseRefusal(t, err, contract.CodeRollbackUnverified)
+}
+
 func TestRollbackFlipKeepsStoreAndQuarantinesCarry(t *testing.T) {
 	opts, _, old := rollbackFixture(t, 2, 2)
 	bus, root := opts["root"], opts["install-root"]

@@ -129,7 +129,7 @@ func rollbackRoot(root string) *string {
 }
 
 func (u *applySession) publishRollback(ctx context.Context, previous *recordedRelease, pending, pointerChange bool, pre *storeStamp) (err error) {
-	if pending && u.journal.Operation == rollbackOperation && previous != nil && previous.Root != nil &&
+	if previous != nil && previous.Root != nil &&
 		!equalScopeRoot(previous.Root, rollbackRoot(u.busRoot)) {
 		// rollback_unverified covers an existing target whose scoped store is outside
 		// the update's verified evidence. Never restore or repoint across that boundary.

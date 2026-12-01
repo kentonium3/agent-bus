@@ -2,16 +2,22 @@ package install
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/contracttest/load"
+	"github.com/kentonium3/agent-bus/internal/contracttest/match"
+	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
 func TestInstallRestartPowerShellQuoting(t *testing.T) {
@@ -35,6 +41,82 @@ func TestInstallRestartResult(t *testing.T) {
 	if code != contract.CodeRestartRequired || !reflect.DeepEqual(refusal.Data, want) ||
 		refusal.Command != command {
 		t.Fatalf("scoped restart result = %s, %+v", code, refusal)
+	}
+}
+
+func TestInstallRestartEnvelopeCommandBoundary(t *testing.T) {
+	pkg, findings := load.Load("../../docs/design/slice-6-contracts")
+	if len(findings) != 0 {
+		t.Fatalf("loading contract schemas: %v", findings)
+	}
+	compiler := load.NewCompiler(pkg)
+	for _, limit := range []int{300, 301} {
+		t.Run(strconv.Itoa(limit), func(t *testing.T) {
+			bus := applyStore(t, 3)
+			parent, err := filepath.EvalSymlinks(t.TempDir())
+			maintenanceOK(t, err)
+			root := filepath.Join(parent, "install")
+			windows := runtime.GOOS == "windows"
+			padding := limit - utf8.RuneCountInString(restartCommand(root, bus, windows))
+			if padding < 0 {
+				t.Fatal("test roots exceed the command length under test")
+			}
+			root += strings.Repeat("x", padding)
+			maintenanceOK(t, platform.CreateOwnerOnlyDir(root))
+			command := restartCommand(root, bus, windows)
+
+			check := func(args []string) {
+				t.Run(args[1], func(t *testing.T) {
+					var out bytes.Buffer
+					exit := cli.MainWithHandlers(append(args, "--json"), nil, &out, &out, Handlers())
+					var reply struct {
+						Code     contract.Code
+						Data     struct{ Restart struct{ Command string } }
+						NextStep *struct{ Command *string } `json:"next_step"`
+					}
+					maintenanceOK(t, json.Unmarshal(out.Bytes(), &reply))
+					if exit != 0 || reply.Code != contract.CodeRestartRequired {
+						t.Fatalf("exit = %d, code = %s", exit, reply.Code)
+					}
+					schema, err := compiler.Compile("urn:agent-bus:contract:cli.install." + args[1] + ".response:1")
+					maintenanceOK(t, err)
+					doc, err := match.Decode(out.Bytes())
+					maintenanceOK(t, err)
+					if err := schema.Validate(doc); err != nil {
+						t.Errorf("invalid restart envelope: %v", err)
+					}
+					if reply.Data.Restart.Command != command {
+						t.Error("data.restart.command differs from the full restart command")
+					}
+					if reply.NextStep == nil {
+						t.Fatal("missing next_step")
+					}
+					if cmd := reply.NextStep.Command; (limit == 300 && (cmd == nil || *cmd != command)) ||
+						(limit == 301 && cmd != nil) {
+						t.Errorf("unexpected next_step.command at %d characters", limit)
+					}
+				})
+			}
+
+			useApplyChild(t, applyFixtureChild)
+			old, _ := rollbackApplyOptions(t, root, bus, "1.0.0", 3)
+			applyFixture(t, old, contract.CodeRestartRequired)
+			update, _ := rollbackApplyOptions(t, root, bus, "1.1.0", 3)
+			args, err := applyArgs(root, update)
+			maintenanceOK(t, err)
+			check(args)
+
+			_, err = rollbackRelease(t.Context(), map[string]string{"install-root": root}, nil)
+			approval := assertReleaseRefusal(t, err, contract.CodeApprovalRequired)
+			data, err := json.Marshal(approval.Data)
+			maintenanceOK(t, err)
+			var proposal struct{ Choices []rollbackChoice }
+			maintenanceOK(t, json.Unmarshal(data, &proposal))
+			if len(proposal.Choices) != 1 {
+				t.Fatalf("rollback approval has %d choices", len(proposal.Choices))
+			}
+			check(rollbackArgs(root, proposal.Choices[0].Digest))
+		})
 	}
 }
 

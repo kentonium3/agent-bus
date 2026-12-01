@@ -1457,18 +1457,44 @@
             "const": "Applied and verified; it takes effect after a restart."
           },
           "next_step": {
-            "type": "object",
+            "type": "object"
+          }
+        },
+        "oneOf": [
+          {
             "properties": {
-              "text": {
-                "const": "Run the restart command in next_step.command."
+              "next_step": {
+                "properties": {
+                  "text": { "const": "Run the restart command in next_step.command." },
+                  "command": { "type": "string", "minLength": 1 }
+                }
+              }
+            }
+          },
+          {
+            "properties": {
+              "next_step": {
+                "properties": {
+                  "text": { "const": "Run the restart command in data.restart.command." },
+                  "command": { "type": "null" }
+                }
               },
-              "command": {
-                "type": "string",
-                "minLength": 1
+              "data": {
+                "type": "object",
+                "required": ["restart"],
+                "properties": {
+                  "restart": {
+                    "type": "object",
+                    "required": ["command"],
+                    "properties": {
+                      "command": { "type": "string", "minLength": 301 }
+                    }
+                  }
+                }
               }
             }
           }
-        }
+        ]
       }
     },
     {
