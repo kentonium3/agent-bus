@@ -56,6 +56,7 @@ type attachResult struct {
 
 type attachRequest struct {
 	method, path, key string
+	bearerHash        string
 	body              struct {
 		Pin     string `json:"from_intent"`
 		Hash    string `json:"bearer_sha256"`
@@ -68,6 +69,8 @@ type attachRequest struct {
 	status int
 	code   contract.Code
 	data   attachResult
+	raw    json.RawMessage
+	replay bool
 }
 
 func (r attachRequest) read() bool {
@@ -94,6 +97,7 @@ type attachAcceptance struct {
 	local     *cli.Local
 	client    *cli.Client
 	storeSeed map[string]any
+	intercept func(http.ResponseWriter, attachRequest) bool
 
 	mu       sync.Mutex
 	changed  chan struct{}
@@ -109,7 +113,12 @@ func attachMust(t *testing.T, err error) {
 
 func newAttachAcceptance(t *testing.T) *attachAcceptance {
 	t.Helper()
-	f := &attachAcceptance{wiringFixture: newWiringFixture(t), changed: make(chan struct{}, 1)}
+	return newAttachAcceptanceWithIntercept(t, nil)
+}
+
+func newAttachAcceptanceWithIntercept(t *testing.T, intercept func(http.ResponseWriter, attachRequest) bool) *attachAcceptance {
+	t.Helper()
+	f := &attachAcceptance{wiringFixture: newWiringFixture(t), changed: make(chan struct{}, 1), intercept: intercept}
 	f.clock = &attachClock{start: f.h.clock.Now()}
 	f.h.clock = f.clock
 	dir := physicalTempDir(t)
@@ -171,7 +180,10 @@ func (f *attachAcceptance) signal() {
 
 func (f *attachAcceptance) record(w http.ResponseWriter, r *http.Request) {
 	request := attachRequest{method: r.Method, path: r.URL.Path, key: r.Header.Get("Idempotency-Key")}
-	tracked := request.path == "/v1/session/join" || request.path == "/v1/observation/report"
+	bearer, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	request.bearerHash = wiringHash(bearer)
+	tracked := request.path == "/v1/session/join" || request.path == "/v1/observation/report" ||
+		request.path == "/v1/governance/acknowledge" || request.path == "/v1/session/refresh"
 	if tracked {
 		raw, err := io.ReadAll(r.Body)
 		if err != nil || json.Unmarshal(raw, &request.body) != nil {
@@ -192,17 +204,22 @@ func (f *attachAcceptance) record(w http.ResponseWriter, r *http.Request) {
 	f.h.ServeHTTP(result, r)
 	request.status = result.Code
 	var envelope struct {
-		Code contract.Code
-		Data attachResult
+		Code     contract.Code
+		Data     json.RawMessage
+		Replayed bool
 	}
-	if result.Body.Len() > 0 && json.Unmarshal(result.Body.Bytes(), &envelope) != nil {
+	if result.Body.Len() > 0 && (json.Unmarshal(result.Body.Bytes(), &envelope) != nil ||
+		len(envelope.Data) > 0 && json.Unmarshal(envelope.Data, &request.data) != nil) {
 		f.t.Error("could not decode attach HTTP response")
 	}
-	request.code, request.data = envelope.Code, envelope.Data
+	request.code, request.raw, request.replay = envelope.Code, envelope.Data, envelope.Replayed
 	f.mu.Lock()
 	f.requests[index] = request
 	f.mu.Unlock()
 	f.signal()
+	if f.intercept != nil && f.intercept(w, request) {
+		return
+	}
 	for key, values := range result.Header() {
 		w.Header()[key] = values
 	}
@@ -286,9 +303,15 @@ type runningAttach struct {
 	code     int
 	stop     func()
 	messages []attachMessage // guarded by f.mu
+	stderr   strings.Builder // guarded by f.mu
 }
 
 func (f *attachAcceptance) start() *runningAttach {
+	f.t.Helper()
+	return f.startExpecting(0)
+}
+
+func (f *attachAcceptance) startExpecting(exit int) *runningAttach {
 	f.t.Helper()
 	input, stdin := io.Pipe()
 	stdout, output := io.Pipe()
@@ -297,7 +320,7 @@ func (f *attachAcceptance) start() *runningAttach {
 	p.first = len(f.requests)
 	f.mu.Unlock()
 	go func() {
-		p.code = wake.Main([]string{"attach", "--conversation", attachConversation}, input, output, io.Discard)
+		p.code = wake.Main([]string{"attach", "--conversation", attachConversation}, input, output, p)
 		_ = output.Close()
 		close(p.exited)
 	}()
@@ -332,8 +355,8 @@ func (f *attachAcceptance) start() *runningAttach {
 				return
 			}
 		}
-		if p.code != 0 {
-			f.t.Errorf("wake.Main exited with code %d", p.code)
+		if p.code != exit {
+			f.t.Errorf("wake.Main exited with code %d, want %d\nstderr: %s", p.code, exit, p.stderr.String())
 		}
 	})
 	f.t.Cleanup(p.stop)
@@ -344,6 +367,14 @@ func (f *attachAcceptance) start() *runningAttach {
 	})
 	p.send(`{"jsonrpc":"2.0","method":"notifications/initialized"}`)
 	return p
+}
+
+func (p *runningAttach) Write(data []byte) (int, error) {
+	p.f.mu.Lock()
+	n, err := p.stderr.Write(data)
+	p.f.mu.Unlock()
+	p.f.signal()
+	return n, err
 }
 
 func (p *runningAttach) send(line string) {
@@ -373,7 +404,7 @@ func (p *runningAttach) await(what string, ready func() bool) {
 			return
 		}
 		if exited == nil {
-			p.f.t.Fatalf("wake.Main exited with code %d while waiting for %s", p.code, what)
+			p.f.t.Fatalf("wake.Main exited with code %d while waiting for %s\nstderr: %s", p.code, what, p.stderr.String())
 		}
 		select {
 		case <-p.f.changed:
