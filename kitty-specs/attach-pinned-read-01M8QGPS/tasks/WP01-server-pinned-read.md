@@ -12,6 +12,9 @@ requirement_refs:
 planning_base_branch: fix/attach-pinned-read
 merge_target_branch: fix/attach-pinned-read
 branch_strategy: Planning artifacts for this mission were generated on fix/attach-pinned-read. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into fix/attach-pinned-read unless the human explicitly redirects the landing branch.
+base_branch: kitty/mission-attach-pinned-read-01M8QGPS
+base_commit: b15b38a417fca26c15a6c3c8b86161cce7150b64
+created_at: '2026-12-01T01:02:52.854521+00:00'
 subtasks:
 - T001
 - T002

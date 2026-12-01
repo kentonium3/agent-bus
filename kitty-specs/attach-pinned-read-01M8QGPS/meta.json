@@ -28,5 +28,7 @@
     "wp_count": 3
   },
   "topology_settled": true,
-  "topology_source": "default"
+  "topology_source": "default",
+  "vcs": "git",
+  "vcs_locked_at": "2026-12-01T01:02:52.617516+00:00"
 }
