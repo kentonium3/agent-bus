@@ -152,6 +152,12 @@ join-live-conflict
 join-menu
 join-one-live-session
 join-pending-hash-conflict
+join-pinned-read-after-approval
+join-pinned-read-continuity
+join-pinned-read-older-id
+join-pinned-read-other-base
+join-pinned-read-requirement-drops
+join-pinned-read-slot-loss
 join-rejoin-restored-digest
 join-replay
 join-role-only

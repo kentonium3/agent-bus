@@ -192,8 +192,11 @@ func TestRefreshStoredApprovalChoices(t *testing.T) {
 				choices = got.Data.(map[string]any)["choices"].([]intentChoice)
 			case "stale menu":
 				body["from_intent"] = id
-				got := refuseMembership(t, store, p, s.join, body, contract.CodeChoiceRequired, "", false)
-				choices = got.Data.(map[string]any)["choices"].([]intentChoice)
+				got, _ := mustJoin(t, s, store, p, 3, body)
+				if got.Intent.ID != id || got.Intent.State != intentApproval || got.Policy != nil || got.Session != nil {
+					t.Fatalf("pinned approval read = %+v", got)
+				}
+				choices = got.Choices
 			}
 			assertApprovalChoices(t, id, "lead", choices)
 		})

@@ -8837,7 +8837,7 @@
       "id": "gov-notice-episode-return",
       "title": "B and C each produce one notice across a silent return to the acknowledged digest",
       "cites": [
-        "D38",
+        "D39",
         "R1-23"
       ],
       "steps": [
@@ -9869,7 +9869,7 @@
       "id": "gov-notice-expiry-identical",
       "title": "Expiry owes no notice and only the first identical republication notifies the stale session",
       "cites": [
-        "D38",
+        "D39",
         "R1-23",
         "R1-14"
       ],
@@ -10877,7 +10877,7 @@
       "id": "gov-notice-removed-role",
       "title": "Two publications without the worker role deliver one removal notice",
       "cites": [
-        "D38",
+        "D39",
         "R1-23"
       ],
       "steps": [

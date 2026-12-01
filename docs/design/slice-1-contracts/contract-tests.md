@@ -115,8 +115,14 @@ File `vectors/join.json`, surface `http`, setup `project`.
 | `join-approval-required-ack` | Acknowledging the old digest after approval becomes required commits approval wait | `ok`, `choice_required` | D36, approval-scope-01M8Q5TG FR-007 |
 | `join-approval-required-ack-http` | HTTP acknowledgement of the old digest returns and persists approval wait | `ok`, `choice_required` | D36, approval-scope-01M8Q5TG FR-007 |
 | `join-approval-required-read` | A fresh join read after approval becomes required commits approval wait | `ok` | D36, approval-scope-01M8Q5TG FR-007 |
-| `join-approval-required-read-http` | A fresh HTTP join read returns operator and wait choices after approval becomes required | `ok`, `choice_required` | D36, approval-scope-01M8Q5TG FR-007 |
+| `join-approval-required-read-http` | A scoped read and a pinned read return operator and wait choices after approval becomes required | `ok` | D36, approval-scope-01M8Q5TG FR-007 |
 | `join-approval-no-longer-required` | A fresh join read after approval becomes optional presents the current policy and saves its digest | `ok` | D36, approval-scope-01M8Q5TG FR-008 |
+| `join-pinned-read-after-approval` | A pinned read presents the current policy after the operator approves the demoted intent | `ok` | D38, attach-pinned-read-01M8QGPS FR-001, attach-pinned-read-01M8QGPS FR-006 |
+| `join-pinned-read-requirement-drops` | A pinned read presents the current policy when approval becomes optional | `ok` | D38, attach-pinned-read-01M8QGPS FR-001, attach-pinned-read-01M8QGPS FR-006 |
+| `join-pinned-read-slot-loss` | After slot loss a pinned read returns the original menu and the roster still has one waiting entry | `ok`, `choice_required` | D38, attach-pinned-read-01M8QGPS FR-001, attach-pinned-read-01M8QGPS FR-006 |
+| `join-pinned-read-other-base` | Another base sharing the conversation text gets not_found even with the target hash | `ok`, `not_found` | D38, attach-pinned-read-01M8QGPS FR-001, attach-pinned-read-01M8QGPS FR-002, attach-pinned-read-01M8QGPS FR-006 |
+| `join-pinned-read-older-id` | An older pin returns only the newest intent choices while a newest pin returns policy | `ok`, `choice_required` | D38, attach-pinned-read-01M8QGPS FR-001, attach-pinned-read-01M8QGPS FR-002, attach-pinned-read-01M8QGPS FR-006 |
+| `join-pinned-read-continuity` | A waiting continuity intent still returns choices without policy to either bearer | `ok`, `session_expired`, `choice_required` | D38, attach-pinned-read-01M8QGPS FR-001, attach-pinned-read-01M8QGPS FR-002, attach-pinned-read-01M8QGPS FR-006 |
 
 ## Join from the command line
 
@@ -445,9 +451,9 @@ File `vectors/governance-republish.json`, surface `http`, default setup `team`.
 | `gov-exception-expiry` | A live base-scoped deny blocks fresh sends and receipt replays until expiry. A live base-scoped allow permits both only for the selected base. When it expires, both are forbidden before and after re-acknowledgement. | `ok`, `forbidden` | FR-013, R1-14 |
 | `gov-exception-deny-first` | A base-scoped deny listed before a project allow blocks the selected worker's send. A worker on another base can send. | `ok`, `forbidden` | FR-013, R2-4 |
 | `gov-exception-allow-first` | A project allow listed before a base-scoped deny still permits a send only from the worker on the other base. | `ok`, `forbidden` | FR-013, R2-4 |
-| `gov-notice-episode-return` | The worker acknowledged A. Publishing A, B, A, then C delivers one instruction change notice at B and one at C. | `ok` | D38, R1-23 |
-| `gov-notice-expiry-identical` | After acknowledging the active exception and recording the inbox baseline, expiry adds zero notices, the first identical republication adds one, and the second adds zero. | `ok` | D38, R1-23, R1-14 |
-| `gov-notice-removed-role` | Removing the worker role and publishing the same export again leaves one notice containing the removed-role digest. | `ok` | D38, R1-23 |
+| `gov-notice-episode-return` | The worker acknowledged A. Publishing A, B, A, then C delivers one instruction change notice at B and one at C. | `ok` | D39, R1-23 |
+| `gov-notice-expiry-identical` | After acknowledging the active exception and recording the inbox baseline, expiry adds zero notices, the first identical republication adds one, and the second adds zero. | `ok` | D39, R1-23, R1-14 |
+| `gov-notice-removed-role` | Removing the worker role and publishing the same export again leaves one notice containing the removed-role digest. | `ok` | D39, R1-23 |
 
 ### Peer authentication lockout
 

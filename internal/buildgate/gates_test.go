@@ -39,7 +39,7 @@ var budgets = []budget{
 	{"manager", 700, []string{"internal/manager"}},
 	{"status", 1600, []string{"internal/status"}},
 	{"api", 1750, []string{"internal/api"}},
-	{"cli", 4200, []string{"internal/cli", "cmd/agent-bus"}},
+	{"cli", 4250, []string{"internal/cli", "cmd/agent-bus"}}, // lead recalibration 2026-12-01; #62 estimate after review: cli 4,163-4,183, membership 3,175-3,190
 	{"install", 5200, []string{"internal/install"}},
 	{"launcher", 2300, []string{"internal/launcher"}},
 	{"wake", 1900, []string{"internal/wake"}},
