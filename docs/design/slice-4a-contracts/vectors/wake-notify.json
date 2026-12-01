@@ -11,7 +11,7 @@
       "cites": [
         "FR-005"
       ],
-      "ci": false,
+      "ci": true,
       "steps": [
         {
           "http": {
@@ -128,7 +128,7 @@
       "cites": [
         "FR-005"
       ],
-      "ci": false,
+      "ci": true,
       "steps": [
         {
           "cli": {
@@ -663,7 +663,7 @@
       "cites": [
         "FR-005"
       ],
-      "ci": false,
+      "ci": true,
       "steps": [
         {
           "cli": {
@@ -907,7 +907,7 @@
         "FR-005",
         "R4"
       ],
-      "ci": false,
+      "ci": true,
       "steps": [
         {
           "cli": {
@@ -1309,7 +1309,7 @@
         "FR-005",
         "R4"
       ],
-      "ci": false,
+      "ci": true,
       "setup": "wake-notify-prepared",
       "steps": [
         {
@@ -1599,7 +1599,7 @@
         "FR-005",
         "R4"
       ],
-      "ci": false,
+      "ci": true,
       "steps": [
         {
           "cli": {
