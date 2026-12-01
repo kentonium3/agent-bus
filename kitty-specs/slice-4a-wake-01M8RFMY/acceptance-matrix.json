@@ -27,11 +27,11 @@
     {
       "criterion_id": "FR-003",
       "description": "Verify FR-003 is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "proof_type": "unit tests with shared clock",
+      "evidence": "TestApprovalPollingBeforeIntentDeadline (cold/warm), TestApprovalFinalPollStopsAtIntentDeadline, TestIntentPollDelay; reverts in /home/kgale/agent-bus-work/da71c6be/p1fix/s4a/wp04",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:orchestrator",
+      "verified_at": "2026-12-01T13:28:59.583076+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     },
     {
