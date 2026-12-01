@@ -1,0 +1,1176 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:local.mcp-tools:1",
+  "title": "MCP tool descriptors and their operation mapping",
+  "type": "object",
+  "properties": {
+    "tools": {
+      "const": [
+        {
+          "operation": "message.send",
+          "name": "message_send",
+          "description": "Send a message.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "question",
+                  "progress",
+                  "blocker",
+                  "blocked",
+                  "request",
+                  "reply",
+                  "response",
+                  "note",
+                  "proposal",
+                  "decision",
+                  "alert",
+                  "instruction_changed"
+                ]
+              },
+              "to": {
+                "type": "array",
+                "items": {
+                  "$ref": "urn:agent-bus:contract:common:1#/$defs/address"
+                },
+                "minItems": 1,
+                "maxItems": 32,
+                "uniqueItems": true
+              },
+              "subject": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/subject_text"
+              },
+              "body": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/text"
+              },
+              "attempt": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/attempt_ref"
+              }
+            },
+            "required": [],
+            "additionalProperties": false,
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "question",
+                      "progress",
+                      "blocker",
+                      "blocked",
+                      "request",
+                      "reply",
+                      "response",
+                      "note",
+                      "proposal",
+                      "decision",
+                      "alert",
+                      "instruction_changed"
+                    ]
+                  },
+                  "to": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "urn:agent-bus:contract:common:1#/$defs/address"
+                    },
+                    "minItems": 1,
+                    "maxItems": 32,
+                    "uniqueItems": true
+                  },
+                  "subject": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/subject_text"
+                  },
+                  "body": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/text"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "to",
+                  "body"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "attempt": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/attempt_ref"
+                  }
+                },
+                "required": [
+                  "attempt"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "outputSchema": {
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "urn:agent-bus:contract:cli.message.send.response:1"
+              }
+            ]
+          }
+        },
+        {
+          "operation": "message.reply",
+          "name": "message_reply",
+          "description": "Reply to a message.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "reply_to": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/message_id"
+              },
+              "body": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/text"
+              },
+              "attempt": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/attempt_ref"
+              }
+            },
+            "required": [],
+            "additionalProperties": false,
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "reply_to": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/message_id"
+                  },
+                  "body": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/text"
+                  }
+                },
+                "required": [
+                  "reply_to",
+                  "body"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "attempt": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/attempt_ref"
+                  }
+                },
+                "required": [
+                  "attempt"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "outputSchema": {
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "urn:agent-bus:contract:cli.message.reply.response:1"
+              }
+            ]
+          }
+        },
+        {
+          "operation": "message.read",
+          "name": "message_read",
+          "description": "Read the session inbox.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "request",
+                  "question",
+                  "progress",
+                  "blocker",
+                  "reply",
+                  "note",
+                  "proposal",
+                  "decision",
+                  "alert",
+                  "instruction_changed"
+                ]
+              },
+              "limit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 200
+              },
+              "wait_seconds": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 60
+              },
+              "after": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          },
+          "outputSchema": {
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "urn:agent-bus:contract:cli.message.read.response:1"
+              }
+            ]
+          }
+        },
+        {
+          "operation": "message.ack",
+          "name": "message_ack",
+          "description": "Acknowledge deliveries or advance the read cursor.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "deliveries": {
+                "type": "array",
+                "items": {
+                  "$ref": "urn:agent-bus:contract:common:1#/$defs/delivery_id"
+                },
+                "maxItems": 200,
+                "uniqueItems": true
+              },
+              "cursor": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "attempt": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/attempt_ref"
+              }
+            },
+            "required": [],
+            "additionalProperties": false,
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "deliveries": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "urn:agent-bus:contract:common:1#/$defs/delivery_id"
+                    },
+                    "maxItems": 200,
+                    "uniqueItems": true
+                  },
+                  "cursor": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [],
+                "additionalProperties": false,
+                "anyOf": [
+                  {
+                    "required": [
+                      "deliveries"
+                    ],
+                    "properties": {
+                      "deliveries": {
+                        "minItems": 1
+                      }
+                    }
+                  },
+                  {
+                    "required": [
+                      "cursor"
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "attempt": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/attempt_ref"
+                  }
+                },
+                "required": [
+                  "attempt"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "outputSchema": {
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "urn:agent-bus:contract:cli.message.ack.response:1"
+              }
+            ]
+          }
+        },
+        {
+          "operation": "message.plan",
+          "name": "message_plan",
+          "description": "Read the message plan for an intent.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "intent": {
+                "type": "string",
+                "maxLength": 64
+              }
+            },
+            "required": [
+              "intent"
+            ],
+            "additionalProperties": false
+          },
+          "outputSchema": {
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "urn:agent-bus:contract:cli.message.plan.response:1"
+              }
+            ]
+          }
+        },
+        {
+          "operation": "message.delivery",
+          "name": "message_delivery",
+          "description": "Read delivery state for a message.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "message": {
+                "type": "string",
+                "pattern": "^m-[0-9a-z]{26}$"
+              }
+            },
+            "required": [
+              "message"
+            ],
+            "additionalProperties": false
+          },
+          "outputSchema": {
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "urn:agent-bus:contract:cli.message.delivery.response:1"
+              }
+            ]
+          }
+        },
+        {
+          "operation": "message.reconcile",
+          "name": "message_reconcile",
+          "description": "Reconcile a delivery.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "delivery": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/delivery_id"
+              },
+              "facet": {
+                "enum": [
+                  "consumption"
+                ]
+              },
+              "outcome": {
+                "enum": [
+                  "done",
+                  "safe_to_retry"
+                ]
+              },
+              "evidence": {
+                "enum": [
+                  "provider_received",
+                  "provider_rejected",
+                  "provider_idempotent",
+                  "holder_no_effect",
+                  "destination_absent",
+                  "destination_idempotent",
+                  "recovered_result"
+                ]
+              },
+              "effect_key": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+              },
+              "reference": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "description": "The destination's own record under this effect key: its receipt or job id. Required with destination_idempotent (WP17 XV-16). With recovered_result on a work finish whose outcome is failed, the destination's failure receipt (R-11)."
+              },
+              "attempt": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/attempt_ref"
+              }
+            },
+            "required": [],
+            "additionalProperties": false,
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "delivery": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/delivery_id"
+                  },
+                  "facet": {
+                    "enum": [
+                      "consumption"
+                    ]
+                  },
+                  "outcome": {
+                    "enum": [
+                      "done",
+                      "safe_to_retry"
+                    ]
+                  },
+                  "evidence": {
+                    "enum": [
+                      "provider_received",
+                      "provider_rejected",
+                      "provider_idempotent",
+                      "holder_no_effect",
+                      "destination_absent",
+                      "destination_idempotent",
+                      "recovered_result"
+                    ]
+                  },
+                  "effect_key": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+                  },
+                  "reference": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "The destination's own record under this effect key: its receipt or job id. Required with destination_idempotent (WP17 XV-16). With recovered_result on a work finish whose outcome is failed, the destination's failure receipt (R-11)."
+                  }
+                },
+                "required": [
+                  "delivery",
+                  "facet",
+                  "outcome",
+                  "evidence"
+                ],
+                "additionalProperties": false,
+                "dependentRequired": {
+                  "effect_key": [
+                    "evidence"
+                  ],
+                  "reference": [
+                    "evidence"
+                  ]
+                }
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "attempt": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/attempt_ref"
+                  }
+                },
+                "required": [
+                  "attempt"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "outputSchema": {
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "urn:agent-bus:contract:cli.message.reconcile.response:1"
+              }
+            ]
+          }
+        },
+        {
+          "operation": "work.assign",
+          "name": "work_assign",
+          "description": "Assign work.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "assignee": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
+              },
+              "subject": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/subject_text"
+              },
+              "body": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/text"
+              },
+              "work_ref": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "allow_not_wake_ready": {
+                "type": "boolean",
+                "description": "When true, the wake-readiness reasons (wake_not_ready, wake_stale, wake_unknown) do not make the assignee ineligible. Every other check still applies. Absent means false."
+              },
+              "attempt": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/attempt_ref"
+              }
+            },
+            "required": [],
+            "additionalProperties": false,
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "assignee": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
+                  },
+                  "subject": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/subject_text"
+                  },
+                  "body": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/text"
+                  },
+                  "work_ref": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "allow_not_wake_ready": {
+                    "type": "boolean",
+                    "description": "When true, the wake-readiness reasons (wake_not_ready, wake_stale, wake_unknown) do not make the assignee ineligible. Every other check still applies. Absent means false."
+                  }
+                },
+                "required": [
+                  "assignee",
+                  "subject",
+                  "body"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "attempt": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/attempt_ref"
+                  }
+                },
+                "required": [
+                  "attempt"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "outputSchema": {
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "urn:agent-bus:contract:cli.work.assign.response:1"
+              }
+            ]
+          }
+        },
+        {
+          "operation": "work.begin",
+          "name": "work_begin",
+          "description": "Begin assigned work.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "delivery": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/delivery_id"
+              },
+              "evidence": {
+                "enum": [
+                  "provider_received",
+                  "provider_rejected",
+                  "provider_idempotent",
+                  "holder_no_effect",
+                  "destination_absent",
+                  "destination_idempotent",
+                  "recovered_result"
+                ]
+              },
+              "effect_key": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+              },
+              "reference": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "description": "The destination's own record under this effect key: its receipt or job id. Required with destination_idempotent (WP17 XV-16). With recovered_result on a work finish whose outcome is failed, the destination's failure receipt (R-11)."
+              },
+              "attempt": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/attempt_ref"
+              }
+            },
+            "required": [],
+            "additionalProperties": false,
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "delivery": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/delivery_id"
+                  },
+                  "evidence": {
+                    "enum": [
+                      "provider_received",
+                      "provider_rejected",
+                      "provider_idempotent",
+                      "holder_no_effect",
+                      "destination_absent",
+                      "destination_idempotent",
+                      "recovered_result"
+                    ]
+                  },
+                  "effect_key": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+                  },
+                  "reference": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "The destination's own record under this effect key: its receipt or job id. Required with destination_idempotent (WP17 XV-16). With recovered_result on a work finish whose outcome is failed, the destination's failure receipt (R-11)."
+                  }
+                },
+                "required": [
+                  "delivery"
+                ],
+                "additionalProperties": false,
+                "dependentRequired": {
+                  "effect_key": [
+                    "evidence"
+                  ],
+                  "reference": [
+                    "evidence"
+                  ]
+                }
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "attempt": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/attempt_ref"
+                  }
+                },
+                "required": [
+                  "attempt"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "outputSchema": {
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "urn:agent-bus:contract:cli.work.begin.response:1"
+              }
+            ]
+          }
+        },
+        {
+          "operation": "work.finish",
+          "name": "work_finish",
+          "description": "Finish assigned work.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "request": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/message_id"
+              },
+              "outcome": {
+                "enum": [
+                  "completed",
+                  "failed"
+                ]
+              },
+              "body": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/text"
+              },
+              "evidence": {
+                "enum": [
+                  "provider_received",
+                  "provider_rejected",
+                  "provider_idempotent",
+                  "holder_no_effect",
+                  "destination_absent",
+                  "destination_idempotent",
+                  "recovered_result"
+                ]
+              },
+              "effect_key": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+              },
+              "reference": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "description": "The destination's own record under this effect key: its receipt or job id. Required with destination_idempotent (WP17 XV-16). With recovered_result on a work finish whose outcome is failed, the destination's failure receipt (R-11)."
+              },
+              "attempt": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/attempt_ref"
+              }
+            },
+            "required": [],
+            "additionalProperties": false,
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "request": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/message_id"
+                  },
+                  "outcome": {
+                    "enum": [
+                      "completed",
+                      "failed"
+                    ]
+                  },
+                  "body": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/text"
+                  },
+                  "evidence": {
+                    "enum": [
+                      "provider_received",
+                      "provider_rejected",
+                      "provider_idempotent",
+                      "holder_no_effect",
+                      "destination_absent",
+                      "destination_idempotent",
+                      "recovered_result"
+                    ]
+                  },
+                  "effect_key": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+                  },
+                  "reference": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "The destination's own record under this effect key: its receipt or job id. Required with destination_idempotent (WP17 XV-16). With recovered_result on a work finish whose outcome is failed, the destination's failure receipt (R-11)."
+                  }
+                },
+                "required": [
+                  "request",
+                  "outcome",
+                  "body"
+                ],
+                "additionalProperties": false,
+                "dependentRequired": {
+                  "effect_key": [
+                    "evidence"
+                  ],
+                  "reference": [
+                    "evidence"
+                  ]
+                }
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "attempt": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/attempt_ref"
+                  }
+                },
+                "required": [
+                  "attempt"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "outputSchema": {
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "urn:agent-bus:contract:cli.work.finish.response:1"
+              }
+            ]
+          }
+        },
+        {
+          "operation": "work.cancel",
+          "name": "work_cancel",
+          "description": "Cancel a work request.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "request": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/message_id"
+              },
+              "force": {
+                "const": true,
+                "description": "Required unless the delivery is pending and was never begun (claim_epoch 0)."
+              },
+              "attempt": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/attempt_ref"
+              }
+            },
+            "required": [],
+            "additionalProperties": false,
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "request": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/message_id"
+                  },
+                  "force": {
+                    "const": true,
+                    "description": "Required unless the delivery is pending and was never begun (claim_epoch 0)."
+                  }
+                },
+                "required": [
+                  "request"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "attempt": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/attempt_ref"
+                  }
+                },
+                "required": [
+                  "attempt"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "outputSchema": {
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "urn:agent-bus:contract:cli.work.cancel.response:1"
+              }
+            ]
+          }
+        },
+        {
+          "operation": "work.read",
+          "name": "work_read",
+          "description": "Read requested or assigned work.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "view": {
+                "enum": [
+                  "requested",
+                  "assigned"
+                ]
+              }
+            },
+            "required": [
+              "view"
+            ],
+            "additionalProperties": false
+          },
+          "outputSchema": {
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "urn:agent-bus:contract:cli.work.read.response:1"
+              }
+            ]
+          }
+        },
+        {
+          "operation": "project.roster",
+          "name": "project_roster",
+          "description": "Read the current project roster for a role.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "role": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,47}$"
+              },
+              "machine": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,47}$"
+              },
+              "provider": {
+                "enum": [
+                  "claude_code",
+                  "codex"
+                ]
+              },
+              "capability": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,47}$"
+              }
+            },
+            "required": [
+              "role"
+            ],
+            "additionalProperties": false
+          },
+          "outputSchema": {
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "urn:agent-bus:contract:cli.project.roster.response:1"
+              }
+            ]
+          }
+        },
+        {
+          "operation": "session.status",
+          "name": "session_status",
+          "description": "Read session status.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "project": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+              },
+              "session": {
+                "type": "string",
+                "pattern": "^s-[0-9a-z]{26}$"
+              },
+              "include_departed": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "project"
+            ],
+            "additionalProperties": false
+          },
+          "outputSchema": {
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "urn:agent-bus:contract:cli.session.status.response:1"
+              }
+            ]
+          }
+        },
+        {
+          "operation": "governance.acknowledge",
+          "name": "governance_acknowledge",
+          "description": "Acknowledge the enrollment instructions presented on this channel.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "intent": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/intent_id"
+              },
+              "digest": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+              },
+              "channel_nonce": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{43}$"
+              }
+            },
+            "required": [
+              "intent",
+              "digest",
+              "channel_nonce"
+            ],
+            "additionalProperties": false
+          },
+          "outputSchema": {
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "urn:agent-bus:contract:cli.governance.acknowledge.response:1"
+              }
+            ]
+          }
+        },
+        {
+          "operation": "governance.inspect",
+          "name": "governance_inspect",
+          "description": "Inspect effective governance.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "project": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+              },
+              "role": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+              },
+              "scope": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/acknowledgement_scope"
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          },
+          "outputSchema": {
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "urn:agent-bus:contract:cli.governance.inspect.response:1"
+              }
+            ]
+          }
+        },
+        {
+          "operation": "governance.status",
+          "name": "governance_status",
+          "description": "Read governance status.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "project": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          },
+          "outputSchema": {
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "urn:agent-bus:contract:cli.governance.status.response:1"
+              }
+            ]
+          }
+        },
+        {
+          "operation": "program.status",
+          "name": "program_status",
+          "description": "Read program status.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "program": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/program_id"
+              }
+            },
+            "required": [
+              "program"
+            ],
+            "additionalProperties": false
+          },
+          "outputSchema": {
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "urn:agent-bus:contract:cli.program.status.response:1"
+              }
+            ]
+          }
+        },
+        {
+          "operation": "wake.configure",
+          "name": "wake_configure",
+          "description": "Declare wake preferences for the bound session.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "conduct": {
+                "enum": [
+                  "silent",
+                  "headlines",
+                  "commentary"
+                ]
+              },
+              "wake": {
+                "enum": [
+                  "on",
+                  "off"
+                ]
+              },
+              "wake_group_progress": {
+                "type": "boolean"
+              },
+              "attempt": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/attempt_ref"
+              }
+            },
+            "required": [],
+            "additionalProperties": false,
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "conduct": {
+                    "enum": [
+                      "silent",
+                      "headlines",
+                      "commentary"
+                    ]
+                  },
+                  "wake": {
+                    "enum": [
+                      "on",
+                      "off"
+                    ]
+                  },
+                  "wake_group_progress": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [],
+                "additionalProperties": false,
+                "minProperties": 1
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "attempt": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/attempt_ref"
+                  }
+                },
+                "required": [
+                  "attempt"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "outputSchema": {
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "urn:agent-bus:contract:cli.wake.configure.response:1"
+              }
+            ]
+          }
+        },
+        {
+          "operation": "wake.status",
+          "name": "wake_status",
+          "description": "Read wake preferences, presence and readiness.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "project": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+              },
+              "session": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
+              },
+              "include_departed": {
+                "type": "boolean"
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          },
+          "outputSchema": {
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "urn:agent-bus:contract:cli.wake.status.response:1"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "required": [
+    "tools"
+  ],
+  "additionalProperties": false
+}

@@ -1577,6 +1577,11 @@ belongs to, never which bus receives it.
 
 ## The wake channel: agent-bus attach
 
+The [slice-4a wake contract](../slice-4a-contracts/surfaces.md) adds wake
+preferences, status and agent-facing tools, and defines automatic resume
+after CLI continuity acknowledgement. This section records the slice-1
+channel baseline.
+
 The provider starts `agent-bus attach --conversation C` for one conversation
 from a per-conversation MCP configuration written by the operator or by
 `install configure`. The file validates against `local.wake-config`, with

@@ -1,0 +1,139 @@
+# Slice-4a contract surfaces
+
+Follow the [slice-1 envelope and request pipeline](../slice-1-contracts/surfaces.md#the-envelope-in-slice-1)
+and the [contract standard](../contract-standard.md). The package uses the
+inherited catalogue and adds the following routes.
+
+## Transport
+
+| Operation | Route | Bearer kind | Keyed | `ok` status |
+|---|---|---|---|---|
+| `wake.configure` | `POST /v1/wake/configure` | session | yes | 200 |
+| `wake.status` | `GET /v1/wake/status` | session or operator | no | 200 |
+
+## Wake preferences
+
+`agent-bus wake configure --conversation C [--conduct CONDUCT] [--wake MODE] [--wake-group-progress BOOL]`
+declares preferences for the authenticated session. The body is a closed
+object with `schema_version: 1` and at least one preference member.
+`conduct` accepts `silent`, `headlines` or `commentary`. `wake` accepts
+`on` or `off`. `wake_group_progress` is a boolean. Null is refused.
+An empty declaration returns `request_invalid` with pointer `""` and reason
+`missing`. Omitted preferences retain the stored value, or their default
+when no preferences are stored. The defaults are `headlines`, `on` and
+`true`, respectively. Configure is a session write for the caller's own
+membership. It follows the `session.refresh` retry and renewal policy.
+An operator bearer receives `forbidden` with capability `session`.
+
+The server stores all three preferences on the session record. Its first
+explicit declaration, including a declaration equal to the defaults,
+returns `ok` with `wakes_for.source: "membership"`. A later declaration
+under a fresh key that merges to the same stored values returns
+`unchanged`. The original retry key replays its saved result. A changed
+request under that key returns `retry_key_reused`.
+
+Both success codes return `session`, `preferences` and `wakes_for`.
+The write follows the standard POST envelope scope rule. `wakes_for` is derived at read time. It includes
+`wake`, `direct`, `group`, `source` and a human-readable `summary`.
+`source` is `membership` for a stored declaration and `default` otherwise.
+With wake on, `direct` is `"every kind"` and `group` contains `blocker`,
+`question`, `request` and, when enabled, `progress`, in lexicographic
+order. With wake off, both are empty arrays. The only operation results
+carrying `wakes_for` are `wake.status` and `wake.configure`. Attach also
+prints it once on stderr at readiness from its own status read.
+
+## Wake status
+
+`agent-bus wake status [--conversation C] [--project P] [--session S] [--include-departed]`
+uses an empty HTTP body. The optional query members are `project`, `session`
+and `include_departed`. As for `session.status`, the HTTP boolean is
+`true` or `false`, reads forbid a retry key, successful session reads
+renew their lease, and project listings sort by role then session id.
+A listing omits left and retired sessions unless `include_departed=true`.
+An unknown project on an operator listing returns `not_found`.
+
+Resolve the caller and target's project and check `CurrentLead` inside
+the same transaction. An explicit self read with a conflicting supplied
+project returns `not_member`, following the project-scope check on
+`session.status`.
+
+a) No selector: the caller's own session, ok.\
+b) An explicit session equal to the caller's own: ok.\
+c) An explicit session in the caller's project, caller not the current lead (a worker or a removed lead): forbidden, data {"capability":"lead"}.\
+d) An explicit session in another project, or a nonexistent session, caller is a session: not_found.\
+e) An explicit session, caller is the operator: ok if it exists, otherwise not_found. If the operator also passes a project and the session is in a different project: not_found.\
+f) A project-only listing, caller is that project's current lead: ok, listing the project's sessions.\
+g) A project-only listing, caller is a session that is not the current lead: for its own project, forbidden {"capability":"lead"}; for another project, not_member.\
+h) A project-only listing, caller is the operator: ok. The operator with no selector: request_invalid, pointer /project, reason missing.\
+i) A malformed session or project id: request_invalid with the field pointer, reason format.
+
+The result has `sessions` with one item per selected session and origin and
+project scope. Each item contains `session`, `role`, `state`, `presence`,
+`preferences`, `wakes_for`, `readiness` and `last_notified_at`.
+`readiness` is the slice-1 readiness observation view, or null when
+there is no observation. `last_notified_at` is nullable.
+
+Both routes use the shared pipeline, including opaque 401s, session expiry,
+method and size checks, and `busy` with the retry hint. Configure uses the
+session bearer lockout class, and status uses the shared class. Both CLI
+commands preserve server envelopes and use the existing CLI usage, credential,
+transport and uncertainty rules for a keyed write or unkeyed read.
+
+## Notifications
+
+Wake filters pending, unhinted deliveries using the bound session's
+preferences. `wake=off` suppresses all hints and inbox reads still work.
+With wake on, the session's explicit address in `to` wins even in a mixed
+address list. Group question, request and blocker wake in both directions
+between leads and workers. Group progress wakes when
+`wake_group_progress=true`. `conduct` has no effect on notifications.
+
+Read own `wake.status` once per batch with candidates. Cache the last
+successful read for the bound session. On a transient read failure, apply
+those last-known preferences. With no cached read, emit no hints. Log
+once per preference-read failure episode and recover on the next
+successful status read. Successful inbox polls do not reset that episode.
+Mark only the delivery ids actually hinted. When all candidates are
+suppressed, wait a heartbeat before checking again, so pending deliveries
+can be hinted after a preference update.
+
+## MCP tools and continuity
+
+Attach advertises the `tools` capability in `initialize` and publishes
+the [tool descriptors](schemas/local/mcp-tools.schema.json) from
+`tools/list`. Each descriptor maps an operation to a name by replacing
+dots and hyphens with underscores, and defines input and output schemas.
+The descriptor references resolve against this package and its base. Publish
+equivalent schemas with all referenced definitions available to the caller.
+Arguments use wire member names with underscores and native JSON
+booleans and numbers. Bodies are inline text. Wake provides the bound
+conversation and routes calls through the CLI request path with the same
+bearers, grants, gates and retry rules. The table contains agent tools
+only. It excludes lifecycle, observations, operator forms, path options,
+custom retry keys and discard. Except for enrollment acknowledge, a keyed
+tool can instead take an `attempt` alone. Replay is bound to that tool,
+conversation and membership under the attempt lock. A replay from another
+tool, channel or replaced membership is refused before any outbound write.
+
+A well-formed call returns one envelope in both text `content` and
+`structuredContent`. `isError` is true exactly when the envelope's
+`status` differs from `ok`, so `unchanged` is a success. Unknown tools and
+schema-mismatched calls return JSON-RPC error `-32602`. Before enrollment
+completes, the other tools return a local `not_member` envelope.
+
+`governance_acknowledge` applies to enrollment only. Its required
+`intent`, `digest` and caller-supplied `channel_nonce` must match the
+current presentation on that channel. The agent copies the nonce from
+notification metadata. The channel arms the presentation after successful
+output. A stale digest, absent intent, other channel, or wrong or absent
+nonce cannot write to the bus. The channel refuses duplicates locally
+while an acknowledgement is in flight or uncertain, and after success.
+The tool has no `attempt` argument. Uncertainty returns the manual CLI
+`--attempt` command.
+
+Continuity acknowledgement stays CLI-only in 4a. Attach shows the
+updated policy once, with the exact CLI command and no nonce. After
+acknowledgement it resumes automatically on a verified join of the
+original session and requires fresh channel confirmation before
+reporting readiness. The existing join and acknowledge result shapes
+remain frozen.
