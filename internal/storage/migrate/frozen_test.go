@@ -85,28 +85,25 @@ func TestFrozenFormat1RejectsFormat2JoinOffer(t *testing.T) {
 	journal(t, root, 0)
 }
 
-func TestFormat1SourceIgnoresCorruptFormat2OnlyRow(t *testing.T) {
+func TestFullMigrationRejectsCorruptFormat2OnlyRowBeforeStamp(t *testing.T) {
 	root := pinnedFormat1Store(t)
 	db, err := stoppedstore.Open(root, stoppedstore.ReadWrite)
 	must(t, err)
 	must(t, db.Put("governance", "programs", []any{"example"}, []byte("{}")))
 	must(t, db.Close())
 
-	must(t, offline(root, false, func(store *storage.MigrationStore, format int) error {
-		must(t, store.Validate(1))
-		manifest, snapshotPath, err := snapshot(store, filepath.Join(root, "snapshots"), nil)
-		must(t, err)
-		must(t, store.OpenWritable(format, manifest.Generation))
-		// Exercise the intermediate step's source validation independently of target validation.
-		_, err = store.Apply(1, 2, snapshotPath, applyFormat2, storage.MigrationStepOptions{})
-		must(t, err)
-		got := refusal(t, store.Validate(2), contract.CodeRecordCorrupt)
-		data, _ := got.Data.(map[string]any)
-		if data["bucket"] != "governance" || data["family"] != "programs" {
-			t.Fatalf("format 2 reported corruption in %v, want governance/programs", got.Data)
-		}
-		return nil
-	}))
+	strictReopenFormat1(t, root, Families())
+	result, err := Migrate(root, storage.CurrentFormat, filepath.Join(root, "snapshots"))
+	got := refusal(t, err, contract.CodeRecordCorrupt)
+	data, _ := got.Data.(map[string]any)
+	if data["bucket"] != "governance" || data["family"] != "programs" {
+		t.Fatalf("format 2 reported corruption in %v, want governance/programs", got.Data)
+	}
+	if result.FromVersion != 1 || result.ToVersion != 1 || len(result.Steps) != 0 {
+		t.Fatalf("corrupt intermediate target left an applied step: %+v", result)
+	}
+	assertFormat(t, root, 1)
+	journal(t, root, 0)
 }
 
 func TestFrozenFormat3IdentityRowsRequireBoundedEpoch(t *testing.T) {

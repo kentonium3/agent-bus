@@ -330,7 +330,7 @@ CR-S5-7 is approved. Format 3 requires positive integers in
 const advances to 3 and supplies the D33 anchor. Governance approvals
 retain the existing legacy intent and workspace-mapping forms. The scoped
 intent approval vector awaits S2 and its compatible format-2 producer.
-The restore result reports an unreadable-live fallback with
+The restore result reports an unreadable live epoch with
 `data.identity_epoch_fallback: true`. Controller status keeps its existing shape.
 
 Frozen-field allowances apply to these exact zero-based steps. Each member
@@ -350,21 +350,19 @@ only the title, the format in step 1's raw meta and the expected
 historical ID and updates its title to reflect the current store used by setup.
 `st-migrate-slice1` updates the title and step 2's expected report to end at
 the current format, asserts both step names and consecutive generations, and
-binds the snapshot path for two new keyed journal assertions. Snapshot manifest
-and journal membership checks, and the future-format file digest comparison,
-await the WP05 harness.
+binds the snapshot path for two new keyed journal assertions. The WP05
+harness checks the snapshot manifest and journal membership and compares the
+store file digest before and after the future-format refusals.
 The checked-in `store-slice1.db` retains SHA-256
 `9ee4101802e31d038d9c2ad9c231ce0185419c193a765d9a99e7b60c53838ba3`.
 The stopped-store format test includes an epoch in its synthesized current meta.
 
-Vectors awaiting the implementation use `"ci": false` and a note naming
-the dependency. They are enabled when the format-3 implementation and
-harness support land. The scoped approval placeholder stays outside CI
-until S2.
+The format-3 vectors run in CI. The scoped approval vector is deferred to S2.
 
 The two-binary vector selects the baseline with
-`cli.secondary_executable: "format_2"` (to be added with the harness). The harness supplies the separate executable
-and verifies that it writes format 2 without using the current-format probe.
+`cli.secondary_executable: "format_2"`. The harness supplies the separate
+executable and verifies that it writes format 2 without using the
+current-format probe.
 The format-2 fixture action configures the same endpoint with that binary
 and preserves matching operator authority for post-migration checks.
 `store_record_members`, `store_record_replace_member` and

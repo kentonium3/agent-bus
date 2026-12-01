@@ -228,6 +228,14 @@ func (tx *Tx) ValidateMigrationSource(ordered []Family) error {
 	return tx.migrationSource.validateFamilies(tx.engine, ordered)
 }
 
+// ValidateMigrationTarget checks the selected target families before the format stamp.
+func (tx *Tx) ValidateMigrationTarget(ordered []Family) error {
+	if !tx.migration {
+		return errors.New("target validation is available only during a migration step")
+	}
+	return tx.store.validateFamilies(tx.engine, ordered)
+}
+
 type JournalRow struct {
 	ID               string `json:"id"`
 	From             int    `json:"from_version"`

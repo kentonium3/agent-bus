@@ -42,8 +42,6 @@ const (
 var restoreCheckpoint = func(step int) error { return nil }
 var copyMaintenanceBytes = io.Copy
 
-var errLiveInspectionPanic = errors.New("live database inspection panicked")
-
 func ControllerRestore(families []storage.Family, reset func(*storage.Store, ResetInput) (ResetResult, error)) cli.Handler {
 	return func(_ context.Context, options map[string]string, _ io.Reader) (contract.Result, error) {
 		root, unlock, err := lockMaintenanceRoot(options["root"], unsafeLocation("root"))
@@ -142,10 +140,10 @@ func restore(root, name, confirm string, families []storage.Family, reset func(*
 
 	live := filepath.Join(root, maintenanceDB)
 	before, err := inspectLiveMaintenanceDB(live, families)
-	if err != nil {
-		if errors.Is(err, storage.ErrServerRunning) {
-			return contract.Result{}, err
-		}
+	if errors.Is(err, storage.ErrServerRunning) {
+		return contract.Result{}, err
+	}
+	if before.hash == "" {
 		// An unreadable database can still be backed up as owner-only bytes.
 		source, openErr := openMaintenanceSource(root, maintenanceDB)
 		if openErr != nil {
@@ -155,7 +153,7 @@ func restore(root, name, confirm string, families []storage.Family, reset func(*
 		if errors.Join(hashErr, source.Close()) != nil {
 			return contract.Result{}, err
 		}
-		before = maintenanceState{hash: rawHash}
+		before.hash = rawHash
 	}
 	confirmation, _ := json.Marshal([2]string{hash, before.hash})
 	expected := fmt.Sprintf("%x", sha256.Sum256(confirmation))
@@ -232,7 +230,7 @@ func restore(root, name, confirm string, families []storage.Family, reset func(*
 		"sessions_retired": resetResult.Sessions, "work_stalled": resetResult.StalledWork,
 		"alerts": resetResult.Alerts, "operator_bearer_file": operatorBearer,
 	}
-	if !before.readable {
+	if before.identityEpoch == 0 {
 		data["identity_epoch_fallback"] = true
 	}
 	return contract.Result{Code: contract.CodeOK, Data: data}, nil
@@ -369,45 +367,18 @@ type maintenanceState struct {
 	readable      bool
 }
 
-func inspectLiveMaintenanceDB(path string, families []storage.Family) (state maintenanceState, err error) {
+func inspectLiveMaintenanceDB(path string, families []storage.Family) (maintenanceState, error) {
 	root, err := platform.OpenOwnerRoot(filepath.Dir(path))
 	if err != nil {
 		return maintenanceState{}, err
 	}
 	defer root.Close()
 
-	var file *os.File
-	var st *storage.Store
-	defer func() {
-		if st != nil {
-			err = errors.Join(err, st.Close())
-		} else if err == errLiveInspectionPanic && file != nil {
-			// OpenPinned validates before returning a Store. Release the file
-			// lock if the validation panicked before handing it back.
-			_ = file.Close()
-		}
-	}()
-	defer func() {
-		if recover() != nil {
-			state, err = maintenanceState{}, errLiveInspectionPanic
-		}
-	}()
-
-	open := platform.VerifiedDatabase(root)
-	var hash string
-	st, hash, err = storage.OpenPinned(path, families, storage.Options{
-		ReadOnly: true,
-		OpenFile: func(path string, flags int, mode os.FileMode) (*os.File, error) {
-			file, err = open(path, flags, mode)
-			return file, err
-		},
-	})
-	if err != nil {
-		return maintenanceState{}, err
+	meta, hash, err := storage.InspectPinned(path, families, platform.VerifiedDatabase(root))
+	state := maintenanceState{hash: hash, identityEpoch: meta.IdentityEpoch}
+	if err == nil {
+		state.generation, state.readable = meta.Generation, true
 	}
-	state.hash = hash
-	err = state.read(st, false)
-	state.readable = err == nil
 	return state, err
 }
 

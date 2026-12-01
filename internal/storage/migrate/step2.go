@@ -23,5 +23,6 @@ func applyFormat2(tx *storage.Tx) error {
 			return err
 		}
 	}
-	return nil
+	// A newly registered family may already exist on disk and contain rows.
+	return tx.ValidateMigrationTarget(format2Additions)
 }

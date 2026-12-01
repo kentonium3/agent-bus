@@ -78,7 +78,7 @@
       "criterion_id": "FR-008",
       "description": "Verify FR-008 is satisfied",
       "proof_type": "automated_test",
-      "evidence": "storage gate 3,150 (lead recalibration); storage 3,069; contract 1,099/1,150 unchanged",
+      "evidence": "storage gate 3,150 (lead recalibration); storage 3,069; contract 1,099/1,100 unchanged",
       "pass_fail": "pass",
       "verified_by": "worker-b",
       "verified_at": "2026-12-01T00:28:10.339799+00:00",

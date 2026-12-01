@@ -41,6 +41,41 @@ func TestFrozenFormat3MatchesLiveFamilies(t *testing.T) {
 	}
 }
 
+func TestFrozenFormat2ObservationValidationMatchesLive(t *testing.T) {
+	const familyName = "status/observations"
+	frozen := frozenShape(t, 2, familyName)
+	live := Families()
+	index := slices.IndexFunc(live, func(family storage.Family) bool { return family.Name == familyName })
+	if index < 0 {
+		t.Fatalf("live families omit %s", familyName)
+	}
+
+	const timesAndHash = `"received_at":"2000-01-01T00:00:00.000Z","content_sha256":"0000000000000000000000000000000000000000000000000000000000000000",`
+	const wake = timesAndHash + `"source":"s-00000000000000000000000001","observation_id":"o-00000000000000000000000001","observed_at":"2000-01-01T00:00:00.000Z","interval_seconds":10,`
+	const seat = timesAndHash + `"source":"seat:example","subject":"seat_report","value":{"launch_id":"l-00000000000000000000000001","hold_epoch":0,"dispatch":"completed","process":null`
+	for _, tc := range []struct {
+		name, fields string
+		accepted     bool
+	}{
+		{"wake readiness", wake + `"subject":"wake_readiness","value":"ready"`, true},
+		{"wake readiness rejects notification value", wake + `"subject":"wake_readiness","value":"notified"`, false},
+		{"wake notification", wake + `"subject":"wake_notification","value":"notified"`, true},
+		{"wake notification rejects readiness value", wake + `"subject":"wake_notification","value":"ready"`, false},
+		{"seat report", seat + `,"applied":false}`, true},
+		{"seat report requires applied", seat + `}`, false},
+		{"unknown subject", wake + `"subject":"example","value":"ready"`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw := exampleRecord(tc.fields)
+			_, frozenRefusal := contract.Decode(raw, frozen)
+			_, liveRefusal := contract.Decode(raw, live[index].Shape)
+			if (frozenRefusal == nil) != tc.accepted || (liveRefusal == nil) != tc.accepted {
+				t.Errorf("want accepted=%t, frozen refusal=%v, live refusal=%v", tc.accepted, frozenRefusal, liveRefusal)
+			}
+		})
+	}
+}
+
 func assertSameShape(t *testing.T, path string, got, want *contract.Shape) {
 	t.Helper()
 	if got == nil || want == nil {

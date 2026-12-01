@@ -77,13 +77,23 @@ func (tx *Tx) WriteGeneration() uint64 {
 	return tx.generation + 1
 }
 
-func (tx *Tx) Meta() (Meta, error) {
-	var meta Meta
+func (tx *Tx) Meta() (Meta, error) { return tx.readMeta(nil) }
+
+func (tx *Tx) readMeta(shape *contract.Shape) (Meta, error) {
 	raw, err := tx.engine.Get("storage", "meta", []byte("meta"))
-	if err == nil {
-		err = json.Unmarshal(raw, &meta)
+	if err != nil {
+		return Meta{}, err
 	}
-	return meta, err
+	if shape != nil {
+		if _, refusal := contract.Decode(raw, shape); refusal != nil {
+			return Meta{}, corrupt("storage", "meta")
+		}
+	}
+	var meta Meta
+	if err := json.Unmarshal(raw, &meta); err != nil {
+		return Meta{}, corrupt("storage", "meta")
+	}
+	return meta, nil
 }
 
 func (tx *Tx) writeMeta(meta Meta) error {

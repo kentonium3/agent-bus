@@ -213,6 +213,7 @@ command exits 0.
 | Candidate bytes differ from the manifest hash | `record_corrupt` | `role` `snapshot`, `member` `sha256` |
 | Strictly opened store differs from the manifest | `record_corrupt` | `role` `snapshot`, `member` `format_version`, `generation`, `last_sequence`, `hat` or `origin`, as applicable |
 | Confirmation is absent or differs | `confirmation_required` | `expected_digest` |
+| The next identity epoch would exceed the maximum JSON safe integer | `internal_error` | None |
 
 Compute `expected_digest` under the lock as lowercase hex SHA-256 of the
 UTF-8 JSON array `["<manifest sha256>","<live store.db sha256>"]` with no
@@ -220,13 +221,14 @@ spaces. A refusal before publication leaves live `store.db` byte-for-byte
 unchanged.
 
 Restore performs an identity epoch reset in one transaction on the
-candidate. Set the epoch to `max(readable live epoch, snapshot epoch) + 1`
+candidate. Read the live epoch from `storage/meta` even if other live records
+are unreadable. Set the epoch to `max(readable live epoch, snapshot epoch) + 1`
 and retain that baseline if reset retries after corrupt live join intents.
 If the live epoch is unreadable, use the snapshot epoch plus one and report
-`data.identity_epoch_fallback: true` in the restore result (otherwise the member is absent). Credentials issued only on the lost
-live store are absent from the restored index. Refuse overflow with
-`internal_error` before publication (a check in the same table as the other
-restore refusals). Revoke every base, session and operator credential and every
+`data.identity_epoch_fallback: true` in the restore result (otherwise the
+member is absent). Credentials issued only on the lost live store are absent
+from the restored index. Refuse overflow with `internal_error` before
+publication. Revoke every base, session and operator credential and every
 registration key. Then stall every open obligation's delivery by rule
 `restore`, keeping its identity and effect key and raising a
 `delivery_stalled` alert for the next lead. Next retire every non-terminal
@@ -319,6 +321,9 @@ retired, all open work is stalled (alerts kept for the next lead), and a fresh o
 Restore discards the operator's retained `identity.issue` attempts on the machine where it runs, for the same OS user. On any other operator machine, or if restore ran as a different OS user, delete the retained issuance attempts by hand before using the CLI there.
 
 If the restore reported the live store unreadable, delete retained session candidates (pending joins) and issuance attempts by hand on every operator and agent machine, and in any other CLI state directory, before rejoining.
+When restore reports `identity_epoch_fallback: true`, the new epoch can equal
+or fall below the lost live epoch. Credentials issued only on the lost store
+are absent from the restored index.
 
 Accepted loss (charter item 15): everything written after the snapshot, all live membership and mail
 addressed to pre-restore sessions. Restore cancels pending join intents and offers and clears lockouts.

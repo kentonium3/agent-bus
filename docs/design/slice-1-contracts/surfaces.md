@@ -1534,8 +1534,11 @@ listens there. A different hat or origin is `state_conflict`.
 **`controller run`** (`--root` required). A path with no bus root is
 `root_not_found` (`scope.root_sha256`). Another process holding the store is `busy`
 (`retry_after_seconds`). The listen address comes from `endpoint.json`. The
-store is reopened strictly. A meta `format_version` other than 3, including 0
-or any value below 1, returns `migration_required` with `data.from_version`. Formats 1 and 2 require an
+store is reopened strictly. A nonnegative integer `format_version` other
+than 3, including 0, returns `migration_required` with `data.from_version`.
+A negative or non-integer `format_version` is corrupt metadata. Both
+`controller run` and `controller migrate` return `record_corrupt` with
+`data.bucket` `storage` and `data.family` `meta`. Formats 1 and 2 require an
 offline `controller migrate`. Format 4 and later are newer than this reader.
 Format 3 requires a positive `identity_epoch` in `storage/meta` and a
 positive `epoch` on every stored credential and registration key. Epochs

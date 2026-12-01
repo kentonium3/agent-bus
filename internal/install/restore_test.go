@@ -579,16 +579,57 @@ func TestRestoreIdentityEpoch(t *testing.T) {
 	}))
 }
 
+func TestRestoreReadsLiveEpochWithDamagedRecords(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	f := newRestoreFixture(t)
+	families := migrate.Families()
+	st, err := storage.Open(f.root, families, storage.Options{Clock: platform.SystemClock{}})
+	maintenanceOK(t, err)
+	messaging := st.Owner("messaging")
+	maintenanceOK(t, st.Update(func(tx *storage.Tx) error {
+		tx.Change(storage.Change{By: "rule", Name: "restore"})
+		if err := tx.SetIdentityEpoch(7); err != nil {
+			return err
+		}
+		return messaging.In(tx).Put("messages", []any{uint64(1)}, []byte("{}"))
+	}))
+	maintenanceOK(t, st.Close())
+	_, err = storage.Open(f.root, families, storage.Options{ReadOnly: true})
+	requireRefusal(t, err, contract.CodeRecordCorrupt, map[string]any{"bucket": "messaging", "family": "messages"})
+
+	handler := ControllerRestore(families, func(st *storage.Store, input ResetInput) (ResetResult, error) {
+		if input.Previous != nil || input.LiveEpoch != 7 {
+			t.Fatalf("reset received live epoch %d or damaged live records", input.LiveEpoch)
+		}
+		return api.Reset(st, input)
+	})
+	confirm := expectedConfirmation(f, snapshot(t, f.live()).data)
+	result, err := handler(t.Context(), f.opts(confirm), nil)
+	maintenanceOK(t, err)
+	_, fallback := result.Data.(map[string]any)["identity_epoch_fallback"]
+	if result.Code != contract.CodeOK || fallback {
+		t.Fatal("restore did not use the intact live epoch")
+	}
+	assertOperatorEpoch(t, f.root, 8)
+}
+
 func TestRestoreIdentityEpochOverflow(t *testing.T) {
-	for _, source := range []string{"live", "snapshot"} {
+	for _, source := range []string{"live", "live with damaged records", "snapshot"} {
 		t.Run(source, func(t *testing.T) {
 			f := newRestoreFixture(t)
 			families := migrate.Families()
 			st, err := storage.Open(f.root, families, storage.Options{Clock: platform.SystemClock{}})
 			maintenanceOK(t, err)
+			messaging := st.Owner("messaging")
 			maintenanceOK(t, st.Update(func(tx *storage.Tx) error {
 				tx.Change(storage.Change{By: "rule", Name: "restore"})
-				return tx.SetIdentityEpoch(storage.MaxIdentityEpoch)
+				if err := tx.SetIdentityEpoch(storage.MaxIdentityEpoch); err != nil {
+					return err
+				}
+				if source == "live with damaged records" {
+					return messaging.In(tx).Put("messages", []any{uint64(1)}, []byte("{}"))
+				}
+				return nil
 			}))
 			maintenanceOK(t, st.Close())
 			if source == "snapshot" {
@@ -1226,7 +1267,7 @@ func TestRestoreLiveInspectionPanic(t *testing.T) {
 	})
 	t.Run("recovered inspection is an error", func(t *testing.T) {
 		_, err := inspectLiveMaintenanceDB(f.live(), migrate.Families())
-		if !errors.Is(err, errLiveInspectionPanic) {
+		if !errors.Is(err, storage.ErrPinnedInspectionPanic) {
 			t.Fatalf("err = %v", err)
 		}
 	})

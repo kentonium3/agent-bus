@@ -2,14 +2,17 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/kentonium3/agent-bus/internal/contracttest/load"
+	"github.com/kentonium3/agent-bus/internal/contracttest/model"
 	"github.com/kentonium3/agent-bus/internal/contracttest/run"
 )
 
@@ -22,6 +25,9 @@ func TestRunUsageErrors(t *testing.T) {
 	}{
 		{"both targets", []string{"--cli", "agent-bus", "--server", "https://bus.example.test:1", pkg}, "mutually exclusive"},
 		{"standalone listen host", []string{"--listen-host", "localhost", pkg}, "requires --cli"},
+		{"standalone secondary", []string{"--secondary-bin", "format-2", pkg}, "--secondary-bin requires --cli"},
+		{"server with secondary", []string{"--server", "https://bus.example.test:8443", "--secondary-bin", "format-2", pkg}, "--secondary-bin requires --cli"},
+		{"empty secondary", []string{"--cli", "agent-bus", "--secondary-bin", "", pkg}, "--secondary-bin requires a path"},
 		{"two positionals", []string{pkg, pkg}, "usage:"},
 		{"unknown vector", []string{"--only", "missing-vector", pkg}, "missing-vector"},
 		{"not TLS", []string{"--server", "http://bus.example.test:1", pkg}, "https"},
@@ -37,6 +43,26 @@ func TestRunUsageErrors(t *testing.T) {
 				t.Errorf("unexpected stderr: %s", stderr.String())
 			}
 		})
+	}
+}
+
+func TestRunManagedSecondaryBinary(t *testing.T) {
+	dir := filepath.Join("..", "..", "docs", "design", "slice-1-contracts")
+	const id = "st-format-2-binary-refuses-format-3"
+	args := []string{"--cli", "agent-bus", "--secondary-bin", "agent-bus-format-2", "--only", id, dir}
+	runner := func(_ context.Context, pkg *model.Package, opts run.Options) run.Report {
+		if opts.CLI != "agent-bus" || opts.SecondaryCLI != "agent-bus-format-2" || !slices.Equal(opts.Only, []string{id}) {
+			t.Fatalf("runner options = %+v", opts)
+		}
+		if len(pkg.Index[id]) != 1 {
+			t.Fatalf("two-binary vector %q missing from loaded package", id)
+		}
+		return run.Report{Passed: 1, Total: 1, Results: []run.VectorResult{{ID: id, Outcome: "passed"}}}
+	}
+	var stdout, stderr bytes.Buffer
+	if code := runCommandWithRunner(args, &stdout, &stderr, runner); code != 0 ||
+		stdout.String() != "passed "+id+"\npassed=1 failed=0 pending=0 total=1\n" {
+		t.Fatalf("run exit = %d, stdout %q, stderr %q", code, &stdout, &stderr)
 	}
 }
 
