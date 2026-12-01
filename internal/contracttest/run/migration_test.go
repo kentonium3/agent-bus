@@ -10,7 +10,12 @@ import (
 )
 
 func TestMigrationRecordActions(t *testing.T) {
-	x := workspaceExecutor(t, t.TempDir())
+	// Use a physical workspace path, as the managed runner does.
+	tmp, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	x := workspaceExecutor(t, tmp)
 	x.pkgRoot = slice5Package(t, "slice-5-contracts").Root
 	root := filepath.Join(x.tmp, "bus")
 	if err := platform.CreateOwnerOnlyDir(root); err != nil {
