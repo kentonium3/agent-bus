@@ -262,19 +262,37 @@ func TestAttachNotifiesReofferAfterAcceptance(t *testing.T) {
 	offer := []object{{"number": 1, "label": "Accept the offer", "command": accept, "approver": "agent"}}
 	policy := object{"digest": digest, "policy": object{"project": "example", "expiry": policyFixture(1, 2),
 		"role": object{"role": "worker", "instructions": instructionsText}}}
+	initialRelease := make(chan struct{})
+	close(initialRelease)
+	recorder := &acknowledgeRecorder{entered: make(chan string, 2), release: initialRelease, code: contract.CodeOK}
+	reoffer := make(chan struct{})
+	resume := make(chan struct{})
 	polls := 0
 	s := supervisor{local: local, conversation: conversation, second: 5 * time.Millisecond,
-		peer: mcpPeer{out: make(chan outputLine)}, log: &diagnostic{out: io.Discard},
-		client: wakeTestClient{call: func(_ context.Context, _ cli.Request) (cli.Reply, error) {
+		peer: mcpPeer{out: make(chan outputLine), tools: &channelTools{client: recorder, conversation: conversation}},
+		log:  &diagnostic{out: io.Discard},
+		client: wakeTestClient{call: func(ctx context.Context, _ cli.Request) (cli.Reply, error) {
 			polls++
 			switch polls {
 			case 1, 3:
 				// The slot is lost and re-offered between polls 2 and 3.
+				if polls == 3 {
+					select {
+					case <-reoffer:
+					case <-ctx.Done():
+						return cli.Reply{}, ctx.Err()
+					}
+				}
 				return fakeJoinReply(contract.CodeChoiceRequired, joinFixture(intentID, "offered", scopeFixture, offer, nil, nil))
-			case 2:
+			case 2, 4, 5:
 				return fakeJoinReply(contract.CodeOK, joinFixture(intentID, "awaiting_acknowledgement",
 					scopeFixture, acknowledgementFixture(intentID), policy, nil))
 			default:
+				select {
+				case <-resume:
+				case <-ctx.Done():
+					return cli.Reply{}, ctx.Err()
+				}
 				return fakeJoinReply(contract.CodeOK, joinFixture(intentID, "joined", scopeFixture, nil, nil, sessionFixture()))
 			}
 		}},
@@ -285,25 +303,41 @@ func TestAttachNotifiesReofferAfterAcceptance(t *testing.T) {
 		s.join(ctx, cli.Conversation{Intent: intentID, Pending: true})
 	}()
 	var notifications []string
+	var first object
 	for {
 		select {
 		case line := <-s.peer.out:
 			params := line.message.Params.(object)
 			notifications = append(notifications, params["content"].(string))
-			if params["meta"].(object)["intent"] != intentID {
+			meta := params["meta"].(object)
+			if meta["intent"] != intentID {
 				t.Error("notification changed the intent ID")
 			}
 			close(line.written)
+			switch len(notifications) {
+			case 2:
+				first = meta
+				assertToolResult(t, readToolCall(t, s.peer, acknowledgeTool, first), contract.CodeOK)
+				assertToolResult(t, readToolCall(t, s.peer, acknowledgeTool, first), contract.CodeForbidden)
+				close(reoffer)
+			case 4:
+				if meta["digest"] != digest || meta["channel_nonce"] == first["channel_nonce"] {
+					t.Fatal("re-offer did not issue a fresh challenge for the same policy")
+				}
+				assertToolResult(t, readToolCall(t, s.peer, acknowledgeTool, first), contract.CodeForbidden)
+				assertToolResult(t, readToolCall(t, s.peer, acknowledgeTool, meta), contract.CodeOK)
+				close(resume)
+			}
 		case <-done:
 			if len(notifications) < 2 || notifications[0] != menu || !strings.Contains(notifications[1], instructionsText) {
 				t.Fatal("wake did not show the first offer followed by the accepted offer's policy")
 			}
-			if len(notifications) != 3 || notifications[2] != menu {
-				t.Fatalf("wake did not notify the identical re-offer once (got %d total notifications)", len(notifications))
+			if len(notifications) != 4 || notifications[2] != menu || recorder.count.Load() != 2 {
+				t.Fatalf("re-offer produced %d notifications and %d acknowledgement writes", len(notifications), recorder.count.Load())
 			}
 			return
 		case <-ctx.Done():
-			t.Fatal("wake did not finish observing the scripted polls")
+			t.Fatalf("wake did not finish observing the scripted polls (%d notifications)", len(notifications))
 		}
 	}
 }

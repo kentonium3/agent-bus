@@ -297,6 +297,19 @@ func TestEnrollmentToolPresentation(t *testing.T) {
 				t.Fatal("the immediate echo did not reach the write path")
 			}
 			assertToolResult(t, invokeTool(ctx, p, acknowledgeTool, args), contract.CodeForbidden)
+			p.tools.clearPresentation()
+			p.tools.present(scopedIntent, different, old)(true)
+			republished := object{"intent": scopedIntent, "digest": different, "channel_nonce": old}
+			duplicate := make(chan rpcMessage, 1)
+			go func() { duplicate <- invokeTool(ctx, p, acknowledgeTool, republished) }()
+			select {
+			case <-recorder.entered:
+				t.Fatal("republished digest sent a second acknowledgement while the first reply was held")
+			case reply := <-duplicate:
+				assertToolResult(t, reply, contract.CodeForbidden)
+			case <-ctx.Done():
+				t.Fatal("republished acknowledgement did not return")
+			}
 			close(recorder.release)
 			select {
 			case reply := <-replied:
@@ -304,9 +317,17 @@ func TestEnrollmentToolPresentation(t *testing.T) {
 			case <-ctx.Done():
 				t.Fatal("the accepted acknowledgement did not return")
 			}
-			assertToolResult(t, invokeTool(ctx, p, acknowledgeTool, args), contract.CodeForbidden)
+			if result == contract.CodeOutcomeUnknown {
+				assertToolResult(t, invokeTool(ctx, p, acknowledgeTool, republished), contract.CodeForbidden)
+			}
 			if recorder.count.Load() != 1 {
 				t.Fatal("duplicate acknowledgement reached the write path")
+			}
+			if result == contract.CodeOK {
+				assertToolResult(t, invokeTool(ctx, p, acknowledgeTool, republished), contract.CodeOK)
+				if recorder.count.Load() != 2 {
+					t.Fatal("republished acknowledgement did not reach the write path after acceptance")
+				}
 			}
 		})
 	}

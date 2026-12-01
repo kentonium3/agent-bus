@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io/fs"
+	"net/http"
 	"os"
 	"reflect"
 	"slices"
@@ -17,6 +18,52 @@ import (
 )
 
 const contractDir = "../../docs/design/slice-1-contracts"
+
+func TestWakeCLIResponseSchemas(t *testing.T) {
+	pkg, findings := load.Load("../../docs/design/slice-4a-contracts")
+	if len(findings) != 0 {
+		t.Fatal(findings)
+	}
+	compiler := load.NewCompiler(pkg)
+	requests := 0
+	fixture := wpFake(t, func(*http.Request) (int, []byte) {
+		requests++
+		return 0, nil
+	})
+	exit, raw, _ := wpMain(t, "", "wake", "configure", "--conversation", wpConversation, "--wake", "off")
+	if exit != contract.ExitCode(contract.CodeOutcomeUnknown) {
+		t.Fatalf("configure setup returned exit %d", exit)
+	}
+	attempt := wpAttempt(t, fixture.local, raw)
+
+	for _, tc := range []struct {
+		name, command string
+		args          []string
+		code          contract.Code
+	}{
+		{"discard", "configure", []string{"--attempt", attempt.Ref, "--discard"}, contract.CodeOK},
+		{"configure missing root", "configure", []string{"--root=", "--conversation", wpConversation, "--wake", "off"}, contract.CodeRootNotFound},
+		{"status missing root", "status", []string{"--root="}, contract.CodeRootNotFound},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			exit, raw, _ := wpMain(t, "", append([]string{"wake", tc.command}, tc.args...)...)
+			var reply map[string]any
+			if err := json.Unmarshal(raw, &reply); err != nil {
+				t.Fatal(err)
+			}
+			if exit != contract.ExitCode(tc.code) || reply["code"] != string(tc.code) || requests != 1 {
+				t.Fatalf("exit %d, code %v, writes %d", exit, reply["code"], requests)
+			}
+			schema, err := compiler.Compile("urn:agent-bus:contract:cli.wake." + tc.command + ".response:1")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := schema.Validate(reply); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
 
 func TestAcknowledgeResultForms(t *testing.T) {
 	const operation = "governance.acknowledge"

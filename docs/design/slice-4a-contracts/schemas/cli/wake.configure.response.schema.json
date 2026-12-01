@@ -29,6 +29,7 @@
             "usage_invalid",
             "credential_missing",
             "insecure_endpoint",
+            "root_not_found",
             "unsafe_location",
             "interrupted",
             "bus_unreachable",
@@ -51,7 +52,14 @@
       "then": {
         "properties": {
           "data": {
-            "$ref": "urn:agent-bus:contract:local.wake:1#/$defs/configure_result"
+            "oneOf": [
+              {
+                "$ref": "urn:agent-bus:contract:local.wake:1#/$defs/configure_result"
+              },
+              {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/discard_result"
+              }
+            ]
           }
         }
       },

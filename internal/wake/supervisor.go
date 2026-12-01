@@ -250,7 +250,6 @@ func (s *supervisor) continuityWait(ctx context.Context, reply cli.Reply) contra
 func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionView, cli.Reply, *expiry, string) {
 	var policy *expiry
 	var nonce, lastMenu, lastMenuIntent string
-	presented := make(map[[2]string]string)
 	var currentPresentation [2]string
 	defer s.peer.tools.clearPresentation()
 	pin := state.Intent
@@ -381,15 +380,9 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 				}
 				policy = &joined.Policy.Policy.Expiry
 				key := [2]string{id, joined.Policy.Digest}
-				if key != currentPresentation {
-					s.peer.tools.clearPresentation()
+				if key != currentPresentation || nonce == "" {
 					currentPresentation = key
-				}
-				// A previously printed policy stays deduplicated even after its tool presentation expires.
-				nonce = presented[key]
-				if nonce == "" {
 					nonce = s.instructions(ctx, joined)
-					presented[key] = nonce
 				}
 			case "awaiting_approval":
 			default:

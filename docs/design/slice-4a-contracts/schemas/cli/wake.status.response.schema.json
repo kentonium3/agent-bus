@@ -27,6 +27,7 @@
             "usage_invalid",
             "credential_missing",
             "insecure_endpoint",
+            "root_not_found",
             "unsafe_location",
             "interrupted",
             "bus_unreachable",

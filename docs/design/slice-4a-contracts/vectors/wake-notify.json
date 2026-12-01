@@ -28,6 +28,7 @@
               "project": "example-project",
               "kind": "progress",
               "to": [
+                "s-example0000000000000000023",
                 "role:worker"
               ],
               "body": "Example question."
@@ -35,6 +36,7 @@
           },
           "request_schema": "urn:agent-bus:contract:op.message.send.request:1",
           "subst": {
+            "/http/body/to/0": "worker.session",
             "/http/body/session": "lead.session"
           },
           "expect": {
@@ -59,6 +61,7 @@
                     "role": "lead"
                   },
                   "to": [
+                    "s-example0000000000000000023",
                     "role:worker"
                   ],
                   "subject": null,
@@ -96,6 +99,7 @@
             "vars": {
               "/data/message/sender/agent": "lead.agent",
               "/data/message/sender/session": "lead.session",
+              "/data/message/to/0": "worker.session",
               "/data/deliveries/0/recipient": "worker.session",
               "/data/deliveries/1/recipient": "worker3.session"
             }
@@ -202,6 +206,7 @@
               "project": "example-project",
               "kind": "progress",
               "to": [
+                "s-example0000000000000000023",
                 "role:worker"
               ],
               "body": "Example question."
@@ -209,6 +214,7 @@
           },
           "request_schema": "urn:agent-bus:contract:op.message.send.request:1",
           "subst": {
+            "/http/body/to/0": "worker.session",
             "/http/body/session": "lead.session"
           },
           "expect": {
@@ -233,6 +239,7 @@
                     "role": "lead"
                   },
                   "to": [
+                    "s-example0000000000000000023",
                     "role:worker"
                   ],
                   "subject": null,
@@ -270,6 +277,7 @@
             "vars": {
               "/data/message/sender/agent": "lead.agent",
               "/data/message/sender/session": "lead.session",
+              "/data/message/to/0": "worker.session",
               "/data/deliveries/0/recipient": "worker.session",
               "/data/deliveries/1/recipient": "worker3.session"
             }
@@ -290,6 +298,7 @@
               "project": "example-project",
               "kind": "question",
               "to": [
+                "s-example0000000000000000023",
                 "role:worker"
               ],
               "body": "Example question."
@@ -297,6 +306,7 @@
           },
           "request_schema": "urn:agent-bus:contract:op.message.send.request:1",
           "subst": {
+            "/http/body/to/0": "worker.session",
             "/http/body/session": "lead.session"
           },
           "expect": {
@@ -321,6 +331,7 @@
                     "role": "lead"
                   },
                   "to": [
+                    "s-example0000000000000000023",
                     "role:worker"
                   ],
                   "subject": null,
@@ -358,6 +369,7 @@
             "vars": {
               "/data/message/sender/agent": "lead.agent",
               "/data/message/sender/session": "lead.session",
+              "/data/message/to/0": "worker.session",
               "/data/deliveries/0/recipient": "worker.session",
               "/data/deliveries/1/recipient": "worker3.session"
             }
@@ -378,6 +390,7 @@
               "project": "example-project",
               "kind": "blocker",
               "to": [
+                "s-example0000000000000000023",
                 "role:worker"
               ],
               "body": "Example question."
@@ -385,6 +398,7 @@
           },
           "request_schema": "urn:agent-bus:contract:op.message.send.request:1",
           "subst": {
+            "/http/body/to/0": "worker.session",
             "/http/body/session": "lead.session"
           },
           "expect": {
@@ -409,6 +423,7 @@
                     "role": "lead"
                   },
                   "to": [
+                    "s-example0000000000000000023",
                     "role:worker"
                   ],
                   "subject": null,
@@ -446,6 +461,7 @@
             "vars": {
               "/data/message/sender/agent": "lead.agent",
               "/data/message/sender/session": "lead.session",
+              "/data/message/to/0": "worker.session",
               "/data/deliveries/0/recipient": "worker.session",
               "/data/deliveries/1/recipient": "worker3.session"
             }
@@ -1114,6 +1130,7 @@
               "project": "example-project",
               "kind": "progress",
               "to": [
+                "s-example0000000000000000023",
                 "role:worker"
               ],
               "body": "Example question."
@@ -1121,6 +1138,7 @@
           },
           "request_schema": "urn:agent-bus:contract:op.message.send.request:1",
           "subst": {
+            "/http/body/to/0": "worker.session",
             "/http/body/session": "lead.session"
           },
           "expect": {
@@ -1145,6 +1163,7 @@
                     "role": "lead"
                   },
                   "to": [
+                    "s-example0000000000000000023",
                     "role:worker"
                   ],
                   "subject": null,
@@ -1182,6 +1201,7 @@
             "vars": {
               "/data/message/sender/agent": "lead.agent",
               "/data/message/sender/session": "lead.session",
+              "/data/message/to/0": "worker.session",
               "/data/deliveries/0/recipient": "worker.session",
               "/data/deliveries/1/recipient": "worker3.session"
             }
@@ -1888,6 +1908,17 @@
           },
           "subst": {
             "/harness/args/notification_deliveries_exclude": "d.cached-mute-direct"
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider_assert",
+            "args": {
+              "notification_deliveries_exclude": "d-example0000000000000000125"
+            }
+          },
+          "subst": {
+            "/harness/args/notification_deliveries_exclude": "d.cached-mute-control"
           }
         },
         {
