@@ -1308,7 +1308,7 @@ any JSON, with or without `--json` (OI-47 retired, F12).
 
 The `project roster` filters `--machine`, `--provider`, and `--capability` apply
 only to session candidates. With `--project`, the operator receives every waiting
-selection for the requested project and role.
+selection for the requested project; the role is validated but does not narrow the list.
 
 `health.live`, `health.ready` and `observation.report` have no CLI command:
 the health reads serve probes and the service manager, and
