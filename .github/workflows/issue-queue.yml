@@ -25,7 +25,7 @@ jobs:
       contents: read
       issues: write
       id-token: write
-    uses: kentonium3/kg-automation/.github/workflows/issue-queue-reusable.yml@60b839a5994cbe01430e912b66c28a0450779267
+    uses: kentonium3/kg-automation/.github/workflows/issue-queue-reusable.yml@3323978fed32417575e0c80d12d068759bb23036
     with:
       mode: ${{ inputs.mode || 'catchup' }}
       issue: ${{ fromJSON(inputs.issue || '0') }}
