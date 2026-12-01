@@ -14,94 +14,52 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/launcher"
 	"github.com/kentonium3/agent-bus/internal/storage"
 	"github.com/kentonium3/agent-bus/internal/wake"
 )
 
-// TestAttachManualContinuityAfterPolicyChange covers the manual continuity
-// path (#29, #51). A gone session's continuity rejoin meets a republished
-// policy: attach presents it and exits with the exact acknowledge command;
-// the agent runs that command through the real CLI (base bearer, standing
-// only); the restarted attach rejoins as the original session and reaches
-// ready. The lost subtest drops the first waiting reply after the server
-// committed it, so startup replays the retained attempt first.
-// Automatic resume without the restart is slice-4 input (#51).
-func TestAttachManualContinuityAfterPolicyChange(t *testing.T) {
+const acknowledgePath = "/v1/governance/acknowledge"
+
+func TestAttachAutomaticContinuityAfterPolicyChange(t *testing.T) {
 	for _, scenario := range []struct {
-		name string
-		lost bool
+		name            string
+		lost, republish bool
 	}{
-		{"waiting_reply_delivered", false},
-		{"waiting_reply_lost", true},
+		{name: "waiting_reply_delivered"},
+		{name: "waiting_reply_lost", lost: true},
+		{name: "policy_republished", republish: true},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			var dropWait atomic.Bool
-			f := newAttachAcceptanceWithIntercept(t, func(w http.ResponseWriter, r attachRequest) bool {
-				if r.read() && r.code == contract.CodeOK && r.data.Intent.State == "awaiting_acknowledgement" &&
-					dropWait.CompareAndSwap(true, false) {
-					t.Log("dropping the first continuity wait after the real handler committed it")
-					conn, _, err := http.NewResponseController(w).Hijack()
-					if err != nil {
-						t.Error(err)
-						return false
-					}
-					if err := conn.Close(); err != nil {
-						t.Error(err)
-					}
-					return true
+			f := newAttachAcceptanceWithIntercept(t, func(w http.ResponseWriter, _ *http.Request, r attachRequest) bool {
+				if !r.read() || r.code != contract.CodeOK || r.data.Intent.State != "awaiting_acknowledgement" ||
+					!dropWait.CompareAndSwap(true, false) {
+					return false
 				}
-				return false
-			})
-			f.mapWorkspace()
-			oldDigest := f.publishRole(1, 4, false)
-			seed := f.agentJoin("seed", "", "")
-			command := func(intent, digest string) string {
-				return fmt.Sprintf("agent-bus governance acknowledge --conversation %s --intent %s --digest %s",
-					attachConversation, intent, digest)
-			}
-			var minted attachResult
-			attachMust(t, json.Unmarshal(continuityAcknowledge(t, command(seed.ID, oldDigest)), &minted))
-			original := minted.Session.ID
-			oldHash := f.agentRequest("seed").body.Hash
-			if original == "" || oldHash == "" {
-				t.Fatal("initial acknowledgement did not mint the original session and bearer")
-			}
-			t.Logf("original session=%s old_bearer_sha256=%s base_bearer_sha256=%s", original, oldHash, wiringHash(wiringBase))
-
-			f.clock.step.Add(int64(attachExpiry.SessionLeaseSeconds + 1))
-			ctx, cancel := context.WithTimeout(t.Context(), attachTimeout)
-			defer cancel()
-			expired, err := f.client.Call(ctx, cli.Request{
-				Operation: "session.refresh", Conversation: attachConversation, Body: json.RawMessage(`{"schema_version":1}`),
-			})
-			attachMust(t, err)
-			if expired.Code != contract.CodeSessionExpired {
-				t.Fatalf("expiring the original session returned %s, want session_expired", expired.Code)
-			}
-			digest := f.publishRole(2, 4, false)
-			t.Logf("republished policy after lease expiry: old digest=%s new digest=%s", oldDigest, digest)
-
-			assertJoin := func(r attachRequest) {
-				t.Helper()
-				if r.code != contract.CodeOK || r.status != http.StatusOK || r.bearerHash != oldHash ||
-					r.body.Pin != "" || r.body.Project != wiringProject || r.body.Role != attachRole ||
-					r.key == "" || r.body.Hash == "" || r.body.Hash == oldHash {
-					t.Fatalf("expected a successful scoped continuity join on the old bearer, got %+v", r)
+				conn, _, err := http.NewResponseController(w).Hijack()
+				if err != nil {
+					t.Error(err)
+					return false
 				}
-			}
+				if err := conn.Close(); err != nil {
+					t.Error(err)
+				}
+				return true
+			})
+			original, oldHash, digest := seedContinuity(t, f, attachExpiry)
 
 			var lost attachRequest
 			if scenario.lost {
-				// Leave enough time to stop the first attach after it journals the
-				// unknown outcome, before its next transport retry.
+				// Stop after the uncertain outcome is journaled, before its next transport retry.
 				slow := attachExpiry
 				slow.HeartbeatSeconds = 30
 				attachMust(t, f.local.WritePolicy(attachConversation, slow))
 				dropWait.Store(true)
 				first := f.start()
 				lost = first.joinRead(1)
-				assertJoin(lost)
+				assertContinuityJoin(t, lost, oldHash)
 				first.await("outcome_unknown after the dropped waiting reply", func() bool {
 					return strings.Contains(first.stderr.String(), "outcome_unknown, retrying")
 				})
@@ -109,160 +67,426 @@ func TestAttachManualContinuityAfterPolicyChange(t *testing.T) {
 				if t.Failed() {
 					t.FailNow()
 				}
-				t.Logf("interrupted attach exit=%d stderr=%q", first.code, first.stderr.String())
 			}
-			waiting := f.startExpecting(2)
-			wait := waiting.joinRead(1)
-			assertJoin(wait)
-			if scenario.lost {
-				// Recovery must replay the retained join before any other call.
-				f.mu.Lock()
-				firstPath := f.requests[waiting.first].path
-				f.mu.Unlock()
-				if firstPath != "/v1/session/join" {
-					t.Fatalf("restarted attach sent %s before replaying the retained join", firstPath)
-				}
-			}
-			var data struct{ Session json.RawMessage }
-			attachMust(t, json.Unmarshal(wait.raw, &data))
-			if wait.data.Intent.State != "awaiting_acknowledgement" || string(data.Session) != "null" ||
-				wait.data.Policy == nil || wait.data.Policy.Digest != digest || wait.replay != scenario.lost {
-				t.Fatalf("expected the replacement policy and a null session (replayed=%t), got %s", scenario.lost, wait.raw)
+
+			p := f.start()
+			wait := p.joinRead(1)
+			assertContinuityJoin(t, wait, oldHash)
+			assertContinuityWaiting(t, wait, digest)
+			if wait.replay != scenario.lost {
+				t.Fatalf("initial continuity reply replayed=%t, want %t", wait.replay, scenario.lost)
 			}
 			if scenario.lost && (wait.key != lost.key || wait.body.Hash != lost.body.Hash || !bytes.Equal(wait.raw, lost.raw)) {
 				t.Fatal("startup replay did not preserve the lost join key, candidate and saved receipt")
 			}
 			intent := wait.data.Intent.ID
-			select {
-			case <-waiting.exited:
-			case <-time.After(attachTimeout):
-				t.Fatal("attach did not exit after presenting continuity policy")
-			}
-			// Stopping joins the MCP scanner, so every notification is recorded.
-			waiting.stop()
-			if t.Failed() {
-				t.FailNow()
-			}
-			presented := 0
-			for _, msg := range waiting.messages {
-				if msg.Method == launcher.ClaudeChannelMethod && msg.Params.Meta.Intent == intent &&
-					msg.Params.Meta.Digest == digest && strings.Contains(msg.Params.Content, "Attach instructions for revision 3.") {
-					presented++
+			command := displayedContinuityCommand(t, p, intent, digest, 3)
+			assertMCPContinuityRefused(t, p, intent, digest)
+			presentation := [2]string{digest, "Attach instructions for revision 3."}
+
+			keys := map[string]bool{wait.key: true}
+			for n := 2; n <= 3; n++ {
+				poll := p.joinRead(n)
+				assertContinuityJoin(t, poll, oldHash)
+				assertContinuityWaiting(t, poll, digest)
+				if poll.replay || keys[poll.key] || poll.body.Hash != wait.body.Hash ||
+					poll.data.Intent.ID != intent || poll.data.Intent.Deadline != wait.data.Intent.Deadline {
+					t.Fatal("waiting poll did not preserve the captured intent, deadline and candidate under a fresh key")
 				}
-			}
-			if presented != 1 {
-				t.Fatalf("attach presented the replacement policy %d times, want once", presented)
-			}
-			log := waiting.stderr.String()
-			t.Logf("policy wait exit=%d stderr=%q", waiting.code, log)
-			var displayed string
-			for line := range strings.SplitSeq(log, "\n") {
-				if strings.HasPrefix(line, "agent-bus governance acknowledge ") {
-					displayed = line
-				}
-			}
-			if displayed != command(intent, digest) || !strings.Contains(log, "agent-bus: acknowledgement_required\n") {
-				t.Fatal("attach did not exit with the exact manual acknowledgement command")
+				keys[poll.key] = true
 			}
 
+			if scenario.republish {
+				newDigest := f.publishRole(3, 4, false)
+				// The presentation follows a completed poll of the new policy.
+				newCommand := displayedContinuityCommand(t, p, intent, newDigest, 4)
+				requests := requestWindow(f, p.first)
+				index := slices.IndexFunc(requests, func(r attachRequest) bool {
+					return r.read() && r.data.Policy != nil && r.data.Policy.Digest == newDigest
+				})
+				if index < 0 {
+					t.Fatal("republished policy was presented without a completed join poll")
+				}
+				poll := requests[index]
+				assertContinuityJoin(t, poll, oldHash)
+				assertContinuityWaiting(t, poll, newDigest)
+				if poll.data.Intent.ID != intent || poll.data.Intent.Deadline != wait.data.Intent.Deadline ||
+					poll.body.Hash != wait.body.Hash || poll.replay || keys[poll.key] {
+					t.Fatal("republished policy did not retain the original intent, deadline and candidate under a fresh key")
+				}
+				keys[poll.key] = true
+				before := requestCount(f)
+				continuityAcknowledge(t, command, contract.CodeStateConflict)
+				assertContinuityAcknowledgement(t, requestWindow(f, before), http.StatusConflict, contract.CodeStateConflict)
+				digest, command = newDigest, newCommand
+			}
+
+			before := requestCount(f)
 			var standing struct {
 				Scope, State, Digest string
 				AcknowledgedAt       string `json:"acknowledged_at"`
 				Session              json.RawMessage
 			}
-			f.mu.Lock()
-			before := len(f.requests)
-			f.mu.Unlock()
-			attachMust(t, json.Unmarshal(continuityAcknowledge(t, displayed), &standing))
+			attachMust(t, json.Unmarshal(continuityAcknowledge(t, command, contract.CodeOK), &standing))
 			if standing.Scope != "project" || standing.State != "current" || standing.Digest != digest ||
 				standing.AcknowledgedAt == "" || len(standing.Session) != 0 {
 				t.Fatalf("expected standing-only acknowledgement, got %+v", standing)
 			}
-			f.mu.Lock()
-			manual := slices.Clone(f.requests[before:])
-			f.mu.Unlock()
-			if len(manual) != 1 || manual[0].path != "/v1/governance/acknowledge" || manual[0].status != http.StatusOK ||
-				manual[0].bearerHash != wiringHash(wiringBase) {
-				t.Fatalf("the displayed command sent %d requests, want one acknowledgement on the base bearer", len(manual))
+			manual := requestWindow(f, before)
+			assertContinuityAcknowledgement(t, manual, http.StatusOK, contract.CodeOK)
+			manualEnd := before + len(manual)
+
+			var joined attachRequest
+			p.await("completed continuity rejoin", func() bool {
+				for _, r := range f.requests[before:] {
+					if r.read() && r.data.Intent.State == "joined" {
+						joined = r
+						return true
+					}
+				}
+				return false
+			})
+			assertContinuityJoin(t, joined, oldHash)
+			if joined.replay || keys[joined.key] || joined.body.Hash != wait.body.Hash ||
+				joined.data.Intent.ID != intent || joined.data.Session.ID != original {
+				t.Fatalf("attach did not freshly rejoin the original session on the captured intent and candidate: %s", joined.raw)
 			}
 
-			restarted := f.start()
-			joined := restarted.joinRead(1)
-			assertJoin(joined)
-			if joined.replay || joined.key == wait.key || joined.body.Hash != wait.body.Hash ||
-				joined.data.Intent.State != "joined" || joined.data.Intent.ID != intent || joined.data.Session.ID != original {
-				t.Fatalf("restart did not freshly rejoin the original session with the same candidate: %s", joined.raw)
-			}
-			challenge := restarted.notification("", "", "Confirm this wake channel by running:")
-			nonce := challenge.Params.Meta.Nonce
-			t.Log("responding to the restarted live channel's confirmation")
-			if nonce == "" || wake.Main([]string{"attach", "--conversation", attachConversation, "--channel-nonce", nonce},
-				nil, nil, nil) != 0 {
-				t.Fatal("live channel confirmation failed")
-			}
-			restarted.await("live refresh and wake_readiness=ready with the rotated candidate", func() bool {
-				var liveRefresh, ready bool
-				for _, r := range f.requests[restarted.first:] {
-					if r.code != contract.CodeOK || r.bearerHash != wait.body.Hash {
-						continue
-					}
-					liveRefresh = liveRefresh || r.path == "/v1/session/refresh" && r.data.Session.ID == original
-					ready = ready || r.path == "/v1/observation/report" && r.body.Subject == "wake_readiness" && r.body.Value == "ready"
-				}
-				return liveRefresh && ready
-			})
-			attachMust(t, f.store.View(func(tx *storage.Tx) error {
-				ready, err := f.h.app.Status.Readiness(tx, original, f.clock.Now())
-				if err != nil {
-					return err
-				}
-				if ready.Value == nil || *ready.Value != "ready" || !ready.Fresh {
-					return fmt.Errorf("session %s did not reach fresh wake_readiness=ready", original)
-				}
-				return nil
-			}))
-			restarted.stop()
+			assertContinuityReadiness(t, p, original, wait.body.Hash)
+			p.stop()
 			if t.Failed() {
 				t.FailNow()
 			}
+			if log := p.stderr.String(); strings.Contains(log, "acknowledgement_required") {
+				t.Errorf("attach still required acknowledgement after resuming: %s", log)
+			}
+			if scenario.lost {
+				requests := requestWindow(f, p.first)
+				replay := slices.IndexFunc(requests, func(r attachRequest) bool {
+					return r.path == "/v1/session/join" && r.replay && r.key == lost.key
+				})
+				refresh := slices.IndexFunc(requests, func(r attachRequest) bool { return r.path == "/v1/session/refresh" })
+				if replay < 0 || refresh >= 0 && replay >= refresh {
+					t.Fatalf("verified replay at position %d must precede first refresh at position %d", replay, refresh)
+				}
+			}
+
 			state, err := f.local.ReadConversation(attachConversation)
 			attachMust(t, err)
 			if state.Session != original {
-				t.Errorf("restart stored session %q, want original %q", state.Session, original)
+				t.Errorf("attach stored session %q, want original %q", state.Session, original)
 			}
-			f.mu.Lock()
-			for _, r := range f.requests[restarted.first:restarted.last] {
-				if r.path == "/v1/governance/acknowledge" {
-					t.Errorf("restart sent another acknowledgement: HTTP %d %s", r.status, r.code)
+			for _, r := range requestWindow(f, manualEnd) {
+				if r.path == acknowledgePath {
+					t.Errorf("attach sent another acknowledgement: HTTP %d %s", r.status, r.code)
 				}
 			}
-			f.mu.Unlock()
-			for _, msg := range restarted.messages {
-				if msg.Method == launcher.ClaudeChannelMethod && (msg.Params.Meta.Digest != "" ||
-					strings.Contains(msg.Params.Content, "governance acknowledge")) {
-					t.Errorf("restart requested further acknowledgement: %s", msg.Params.Content)
-				}
+			presentations := [][2]string{presentation}
+			if scenario.republish {
+				presentations = append(presentations, [2]string{digest, "Attach instructions for revision 4."})
 			}
-			if strings.Contains(restarted.stderr.String(), "acknowledgement_required") {
-				t.Errorf("restart still required acknowledgement: %s", restarted.stderr.String())
-			}
+			assertContinuityPresentations(t, p, intent, presentations...)
 		})
 	}
 }
 
-func continuityAcknowledge(t *testing.T, command string) json.RawMessage {
+func TestAttachContinuityIntentExpires(t *testing.T) {
+	const intentSeconds = 2
+	var waitingReplies atomic.Int32
+	cancelled := make(chan time.Time, 1)
+	var f *attachAcceptance
+	f = newAttachAcceptanceWithIntercept(t, func(_ http.ResponseWriter, request *http.Request, r attachRequest) bool {
+		if !r.read() || r.code != contract.CodeOK || r.data.Intent.State != "awaiting_acknowledgement" ||
+			waitingReplies.Add(1) != 2 {
+			return false
+		}
+		// The real handler has completed the final poll. Withhold its response
+		// so only cancellation of the HTTP request can release it.
+		select {
+		case <-request.Context().Done():
+			cancelled <- f.clock.Now()
+		case <-t.Context().Done():
+		}
+		return true
+	})
+	warm := attachExpiry
+	warm.HeartbeatSeconds = 30
+	warm.JoinIntentSeconds = intentSeconds
+	original, oldHash, digest := seedContinuity(t, f, warm)
+	attachMust(t, f.local.WritePolicy(attachConversation, warm))
+	wallStart := time.Now()
+	f.clock.wallStart.Store(&wallStart)
+	p := f.startExpecting(2)
+	wait := p.joinRead(1)
+	assertContinuityJoin(t, wait, oldHash)
+	assertContinuityWaiting(t, wait, digest)
+	intent := wait.data.Intent.ID
+	command := displayedContinuityCommand(t, p, intent, digest, 3)
+	deadline, err := contract.ParseTime(wait.data.Intent.Deadline)
+	attachMust(t, err)
+	poll := p.joinRead(2)
+	assertContinuityJoin(t, poll, oldHash)
+	assertContinuityWaiting(t, poll, digest)
+	if poll.data.Intent.ID != intent || poll.data.Intent.Deadline != wait.data.Intent.Deadline ||
+		poll.replay || poll.key == wait.key || poll.body.Hash != wait.body.Hash {
+		t.Fatal("final pre-deadline poll did not preserve the original intent and candidate under a fresh key")
+	}
+	// Allow scheduling slack while staying inside the CLI's 4-second HTTP timeout.
+	timeout := time.NewTimer(deadline.Sub(f.clock.Now()) + time.Second)
+	defer timeout.Stop()
+	select {
+	case <-p.exited:
+		if now := f.clock.Now(); now.Before(deadline) {
+			t.Fatalf("attach exited at %s before the original deadline %s", now, deadline)
+		}
+	case <-timeout.C:
+		t.Fatal("attach did not exit at the original deadline")
+	}
+	select {
+	case at := <-cancelled:
+		if at.Before(deadline) || at.After(deadline.Add(time.Second)) {
+			t.Fatalf("in-flight poll cancelled at %s, want original deadline %s", at, deadline)
+		}
+	case <-timeout.C:
+		t.Fatal("the original deadline did not cancel the in-flight poll")
+	}
+	p.stop()
+	log := p.stderr.String()
+	if !strings.Contains(log, "agent-bus: the continuity intent expired.\n"+command+"\n") ||
+		!strings.Contains(log, "agent-bus: session_expired\n") {
+		t.Fatalf("attach did not report expiry with the manual command: %s", log)
+	}
+	for _, r := range requestWindow(f, p.first) {
+		if r.bearerHash == wait.body.Hash || r.data.Intent.State == "joined" || r.path == acknowledgePath {
+			t.Errorf("attach continued with acknowledgement or promotion after expiry: %s %s", r.path, r.code)
+		}
+	}
+	if n := waitingReplies.Load(); n != 2 {
+		t.Errorf("attach made %d waiting decisions, want the initial reply and final bounded poll", n)
+	}
+	state, err := f.local.ReadConversation(attachConversation)
+	attachMust(t, err)
+	if state.Session != original {
+		t.Errorf("expiry stored session %q, want original %q", state.Session, original)
+	}
+	before := requestCount(f)
+	assertExpiredSession(t, f)
+	requests := requestWindow(f, before)
+	if len(requests) != 1 || requests[0].bearerHash != oldHash {
+		t.Fatal("expiry changed the locally stored bearer")
+	}
+	assertContinuityPresentations(t, p, intent, [2]string{digest, "Attach instructions for revision 3."})
+}
+
+func continuityCommand(intent, digest string) string {
+	return fmt.Sprintf("agent-bus governance acknowledge --conversation %s --intent %s --digest %s", attachConversation, intent, digest)
+}
+
+func seedContinuity(t *testing.T, f *attachAcceptance, expiry core.Expiry) (original, oldHash, digest string) {
+	t.Helper()
+	f.mapWorkspace()
+	oldDigest := f.publishRole(1, 4, false)
+	seed := f.agentJoin("seed", "", "")
+	var minted attachResult
+	attachMust(t, json.Unmarshal(continuityAcknowledge(t, continuityCommand(seed.ID, oldDigest), contract.CodeOK), &minted))
+	original, oldHash = minted.Session.ID, f.agentRequest("seed").body.Hash
+	if original == "" || oldHash == "" {
+		t.Fatal("initial acknowledgement did not mint the original session and bearer")
+	}
+	f.clock.step.Add(int64(attachExpiry.SessionLeaseSeconds + 1))
+	assertExpiredSession(t, f)
+	return original, oldHash, f.publishRoleWithExpiry(2, 4, false, expiry)
+}
+
+func assertExpiredSession(t *testing.T, f *attachAcceptance) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), attachTimeout)
+	defer cancel()
+	reply, err := f.client.Call(ctx, cli.Request{
+		Operation: "session.refresh", Conversation: attachConversation, Body: json.RawMessage(`{"schema_version":1}`),
+	})
+	attachMust(t, err)
+	if reply.Code != contract.CodeSessionExpired {
+		t.Fatalf("refreshing the expired session returned %s, want session_expired", reply.Code)
+	}
+}
+
+func assertContinuityJoin(t *testing.T, r attachRequest, oldHash string) {
+	t.Helper()
+	if r.code != contract.CodeOK || r.status != http.StatusOK || r.bearerHash != oldHash ||
+		r.body.Pin != "" || r.body.Project != wiringProject || r.body.Role != attachRole ||
+		r.key == "" || r.body.Hash == "" || r.body.Hash == oldHash {
+		t.Fatalf("expected a successful scoped continuity join on the old bearer, got %+v", r)
+	}
+}
+
+func assertContinuityWaiting(t *testing.T, r attachRequest, digest string) {
+	t.Helper()
+	var data struct{ Session json.RawMessage }
+	attachMust(t, json.Unmarshal(r.raw, &data))
+	if r.data.Intent.ID == "" || r.data.Intent.State != "awaiting_acknowledgement" || string(data.Session) != "null" ||
+		r.data.Policy == nil || r.data.Policy.Digest != digest {
+		t.Fatalf("expected the replacement policy and a null session, got %s", r.raw)
+	}
+}
+
+func displayedContinuityCommand(t *testing.T, p *runningAttach, intent, digest string, revision int) string {
+	t.Helper()
+	message := p.notification(intent, digest, fmt.Sprintf("Attach instructions for revision %d.", revision))
+	if message.Params.Meta.Nonce != "" {
+		t.Fatal("continuity policy carried an enrollment nonce")
+	}
+	expected := continuityCommand(intent, digest)
+	var displayed string
+	p.await("displayed continuity acknowledgement command", func() bool {
+		for line := range strings.SplitSeq(p.stderr.String(), "\n") {
+			if line == expected {
+				displayed = line
+				return true
+			}
+		}
+		return false
+	})
+	return displayed
+}
+
+func requestCount(f *attachAcceptance) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.requests)
+}
+
+func requestWindow(f *attachAcceptance, start int) []attachRequest {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.requests[start:])
+}
+
+func assertMCPContinuityRefused(t *testing.T, p *runningAttach, intent, digest string) {
+	t.Helper()
+	before := requestCount(p.f)
+	p.send(fmt.Sprintf(`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"governance_acknowledge","arguments":{"intent":%q,"digest":%q,"channel_nonce":%q}}}`,
+		intent, digest, strings.Repeat("a", 43)))
+	var response attachMessage
+	p.await("MCP continuity acknowledgement refusal", func() bool {
+		for _, msg := range p.messages {
+			if string(msg.ID) == "2" {
+				response = msg
+				return true
+			}
+		}
+		return false
+	})
+	if len(response.Error) != 0 || !response.Result.IsError || response.Result.StructuredContent.Code != contract.CodeForbidden {
+		t.Fatalf("MCP continuity acknowledgement did not return a local forbidden envelope: %+v", response)
+	}
+	for _, r := range requestWindow(p.f, before) {
+		// The attach supervisor can independently poll for continuity.
+		if r.method != http.MethodGet && r.method != http.MethodHead && !r.read() {
+			t.Fatalf("MCP continuity acknowledgement wrote to the bus: %s %s", r.method, r.path)
+		}
+	}
+}
+
+func assertContinuityAcknowledgement(t *testing.T, window []attachRequest, status int, code contract.Code) {
+	t.Helper()
+	var acknowledgements []attachRequest
+	for _, r := range window {
+		if r.path == acknowledgePath {
+			acknowledgements = append(acknowledgements, r)
+		}
+	}
+	if len(acknowledgements) != 1 || acknowledgements[0].status != status || acknowledgements[0].code != code ||
+		acknowledgements[0].bearerHash != wiringHash(wiringBase) {
+		t.Fatalf("want exactly one acknowledgement on the base bearer with HTTP %d %s, got %+v", status, code, acknowledgements)
+	}
+}
+
+func assertContinuityReadiness(t *testing.T, p *runningAttach, original, candidateHash string) {
+	t.Helper()
+	challenge := p.notification("", "", "Confirm this wake channel by running:")
+	if challenge.Params.Meta.Nonce == "" {
+		t.Fatal("rotated channel did not issue a fresh challenge")
+	}
+	afterChallenge := requestCount(p.f)
+	p.await("completed session refresh on the rotated bearer", func() bool {
+		for _, r := range p.f.requests[afterChallenge:] {
+			if r.path == "/v1/session/refresh" && r.bearerHash == candidateHash &&
+				r.status == http.StatusOK && r.code == contract.CodeOK && r.data.Session.ID == original {
+				return true
+			}
+		}
+		return false
+	})
+	isReadiness := func(r attachRequest) bool {
+		return r.path == "/v1/observation/report" && r.bearerHash == candidateHash && r.body.Subject == "wake_readiness"
+	}
+	beforeEcho := requestWindow(p.f, p.first)
+	if slices.ContainsFunc(beforeEcho, isReadiness) {
+		t.Fatal("attach reported readiness on the rotated bearer before fresh confirmation")
+	}
+	if wake.Main([]string{"attach", "--conversation", attachConversation, "--channel-nonce", challenge.Params.Meta.Nonce},
+		nil, nil, nil) != 0 {
+		t.Fatal("fresh channel confirmation failed")
+	}
+	p.await("later readiness report on the rotated bearer", func() bool {
+		for _, r := range p.f.requests[p.first+len(beforeEcho):] {
+			if isReadiness(r) && r.body.Value == "ready" && r.status == http.StatusOK && r.code == contract.CodeOK {
+				return true
+			}
+		}
+		return false
+	})
+	attachMust(t, p.f.store.View(func(tx *storage.Tx) error {
+		ready, err := p.f.h.app.Status.Readiness(tx, original, p.f.clock.Now())
+		if err != nil {
+			return err
+		}
+		if ready.Value == nil || *ready.Value != "ready" || !ready.Fresh {
+			return fmt.Errorf("session %s did not reach fresh wake_readiness=ready", original)
+		}
+		return nil
+	}))
+}
+
+func assertContinuityPresentations(t *testing.T, p *runningAttach, intent string, expected ...[2]string) {
+	t.Helper()
+	presented := make(map[string]int)
+	for _, msg := range p.messages {
+		if msg.Method != launcher.ClaudeChannelMethod || (msg.Params.Meta.Digest == "" &&
+			!strings.Contains(msg.Params.Content, "your instructions") &&
+			!strings.Contains(msg.Params.Content, "governance acknowledge")) {
+			continue
+		}
+		index := slices.IndexFunc(expected, func(want [2]string) bool {
+			return msg.Params.Meta.Intent == intent && msg.Params.Meta.Digest == want[0] && strings.Contains(msg.Params.Content, want[1])
+		})
+		if index < 0 {
+			t.Errorf("unexpected policy presentation or request for further acknowledgement: %s", msg.Params.Content)
+			continue
+		}
+		presented[expected[index][0]]++
+	}
+	for _, want := range expected {
+		if n := presented[want[0]]; n != 1 {
+			t.Errorf("attach presented policy %s %d times, want once", want[0], n)
+		}
+	}
+}
+
+func continuityAcknowledge(t *testing.T, command string, want contract.Code) json.RawMessage {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
 	args := append(strings.Fields(command)[1:], "--json")
 	exit := cli.Main(args, nil, &stdout, &stderr)
-	t.Logf("CLI %s -> exit=%d reply=%s stderr=%q", command, exit, bytes.TrimSpace(stdout.Bytes()), stderr.String())
 	var reply struct {
 		Code contract.Code
 		Data json.RawMessage
 	}
 	attachMust(t, json.Unmarshal(stdout.Bytes(), &reply))
-	if exit != 0 || reply.Code != contract.CodeOK {
-		t.Fatalf("acknowledgement failed with exit=%d code=%s", exit, reply.Code)
+	if exit != contract.ExitCode(want) || reply.Code != want {
+		t.Fatalf("acknowledgement returned exit=%d code=%s, want %d %s; stderr=%q",
+			exit, reply.Code, contract.ExitCode(want), want, stderr.String())
 	}
 	return reply.Data
 }
