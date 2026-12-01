@@ -468,9 +468,11 @@ revoked credentials, in the same transaction as the index swap and records
 The previous bearer stays known to the bus: it authenticates nothing, does
 not count toward lockout, and its hash cannot be issued again. To recover a lost
 reply, replay with the pending new bearer and the original key and body.
-The retry scope is the unchanged credential id. The CLI verifies the id in
-the saved result before promoting the pending bearer. This applies to both
-base and session credentials.
+The retry scope is the unchanged credential id. Before promoting the pending
+bearer, the CLI checks the returned `kind` for both credential kinds. For a
+base credential, it also requires a non-empty id equal to the stored base id.
+For a session credential, it relies on bearer continuity. The reply is bound
+to the session's current or pending bearer.
 
 **`identity.list`** (operator read). Returns each credential's id, kind,
 subject, issue, expiry, revocation and renewal times, ordered by issue time
@@ -484,9 +486,14 @@ SHA-256 of that object's RFC 8785 form. The **project digest** is the SHA-256
 of the RFC 8785 form of `{"schema_version": 1, "project": <id>, "roles":
 <role entries sorted by role>, "expiry": <expiry>}`. Roles are listed by role
 name everywhere. Both export versions are accepted. Version 2 adds scoped
-exceptions and program directives. The unchanged v1 canonical form keeps its
-digest. Exceptions are stored only in the published policy. An exception
-names its scope (project, role or authenticated base), rule and `valid_until`.
+exceptions and program directives. An export's `programs` entries contribute
+only to the published project digest and each published role digest. Effective
+role policy excludes them, so they do not affect member standing or roster
+eligibility. `governance.publish` never writes a program record. Use
+`program.configure` to create a program or change the directives members see.
+The unchanged v1 canonical form keeps its digest. Exceptions are stored only
+in the published policy. An exception names its scope (project, role or
+authenticated base), rule and `valid_until`.
 Authorization and roster eligibility use effective grants after applying
 active allow and deny exceptions. A live deny that applies removes its grant
 even when a live allow of the same grant also applies, whatever their order
@@ -593,7 +600,9 @@ acknowledgement standing. Sessions are ordered by role, then session id.
 with its member projects and directives. The digest covers the program id,
 the sorted project list and the directives. Identical input returns
 `unchanged`. A changed digest advances its revision and preserves existing
-acknowledgement records.
+acknowledgement records. The configured record is authoritative for
+`governance.inspect scope=program:<id>` and for program standing. An export's
+`programs` entry does not create, configure or change a program.
 
 **`program.status`** (program member or operator read). Returns the
 program and its member sessions' standing, ordered by project, role and
