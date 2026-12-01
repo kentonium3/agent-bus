@@ -218,3 +218,9 @@ func (l *Local) ReadConversation(conversation string) (Conversation, error) {
 	}
 	return found, nil
 }
+
+// matchesJoin identifies a candidate independently of its position in the store.
+func (p pendingEntry) matchesJoin(conversation, intent, predecessor *string) bool {
+	return p.Kind == "session" && sameString(p.ConversationRef, conversation) &&
+		sameString(p.Intent, intent) && sameString(p.ReplacesSession, predecessor)
+}

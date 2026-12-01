@@ -1,0 +1,69 @@
+{
+  "mission_slug": "attach-pinned-read-01M8QGPS",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Verify FR-001 is satisfied",
+      "proof_type": "go-test+vector",
+      "evidence": "TestPinnedReadReturnsCurrentPolicy, TestPinnedReadAfterPersistedDemotion; vectors join-pinned-read-after-approval/-requirement-drops; 9/12 fail on a 7e40c52 binary; go test -count=1 ./... green on lane-c 892e19f (WP01+WP02+WP03), orchestrator run 2026-12-01; per-WP gates in WP reports",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:acceptance",
+      "verified_at": "2026-12-01T02:13:19.065520+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Verify FR-002 is satisfied",
+      "proof_type": "go-test+vector",
+      "evidence": "TestPinnedReadKeepsMenuAnswers negatives; vectors join-pinned-read-other-base/-older-id/-continuity; go test -count=1 ./... green on lane-c 892e19f (WP01+WP02+WP03), orchestrator run 2026-12-01; per-WP gates in WP reports",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:acceptance",
+      "verified_at": "2026-12-01T02:13:21.516121+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Verify FR-003 is satisfied",
+      "proof_type": "go-test",
+      "evidence": "pinRecorder (no unpinned attach read once an intent id is known), TestAttachPinsAfterSelectionCommitsBeforeReply, TestFirstJoinResumesAfterInterleavedPoll, concurrent-mint tests; each fails on the base supervisor.go; go test -count=1 ./... green on lane-c 892e19f (WP01+WP02+WP03), orchestrator run 2026-12-01; per-WP gates in WP reports",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:acceptance",
+      "verified_at": "2026-12-01T02:13:24.011664+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Verify FR-004 is satisfied",
+      "proof_type": "go-test",
+      "evidence": "TestRestartedAttachPollUsesCurrentClone; acceptance (e) fails on both server and wake reverts; go test -count=1 ./... green on lane-c 892e19f (WP01+WP02+WP03), orchestrator run 2026-12-01; per-WP gates in WP reports",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:acceptance",
+      "verified_at": "2026-12-01T02:13:26.445611+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "Verify FR-005 is satisfied",
+      "proof_type": "go-test",
+      "evidence": "TestRunningAttachAcceptance (a)-(e): real wired handler over TLS, wake.Main via MCP, real CLI; every case fails on both the server revert and the wake revert; go test -count=1 ./... green on lane-c 892e19f (WP01+WP02+WP03), orchestrator run 2026-12-01; per-WP gates in WP reports",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:acceptance",
+      "verified_at": "2026-12-01T02:13:28.905379+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "Verify FR-006 is satisfied",
+      "proof_type": "review+gates",
+      "evidence": "surfaces text, freeze D37 (renumbered at integration), 6 new vectors + 3 changed twins with TestFrozenPinnedReadTwins exact exceptions; validate 0 errors; vectorgates 0 gaps (WP01 report)",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:acceptance",
+      "verified_at": "2026-12-01T02:13:31.310270+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    }
+  ],
+  "negative_invariants": []
+}

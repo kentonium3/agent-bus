@@ -553,3 +553,45 @@ func ownerOnly(path string, mode os.FileMode) error {
 	}
 	return err
 }
+
+func fakeJoinReply(code contract.Code, data object) (cli.Reply, error) {
+	if data == nil {
+		return cli.Reply{Code: code}, nil
+	}
+	raw, err := json.Marshal(data)
+	return cli.Reply{Code: code, Data: raw}, err
+}
+
+func isRoleSelection(req busRequest) bool {
+	return req.Operation == "session.join" && req.Body["from_intent"] == intentID &&
+		req.Body["project"] == "example" && req.Body["role"] == "worker" && req.Body["choice"] == nil
+}
+
+func menuFixture() []object {
+	return []object{
+		{"number": 1, "label": "Join example as worker", "command": choiceCommand, "approver": "agent"},
+		{"number": 2, "label": "Wait to be assigned", "command": nil, "approver": "agent"},
+	}
+}
+
+func acknowledgementFixture(id string) []object {
+	return []object{{"number": 1, "label": "Acknowledge the presented instructions", "approver": "agent",
+		"command": "agent-bus governance acknowledge --conversation " + conversation + " --intent " + id + " --digest " + digest}}
+}
+
+func staleAcknowledgementFixture(id string) []object {
+	acknowledgement := acknowledgementFixture(id)[0]
+	acknowledgement["number"] = 2
+	return []object{
+		{"number": 1, "label": "Read the presented instructions", "command": scopedJoinCommand, "approver": "agent"},
+		acknowledgement,
+	}
+}
+
+func approvalFixture(id string) []object {
+	return []object{
+		{"number": 1, "label": "Operator approves this join", "approver": "operator",
+			"command": "agent-bus project configure --project example --approve-intent " + id + " --role worker"},
+		{"number": 2, "label": "Wait for approval", "command": nil, "approver": "agent"},
+	}
+}

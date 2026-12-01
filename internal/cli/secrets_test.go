@@ -200,3 +200,57 @@ func TestWP12ConcurrentConversations(t *testing.T) {
 		}
 	}
 }
+
+func TestAdoptJoinCandidateMatchesExactBinding(t *testing.T) {
+	dir := t.TempDir()
+	l := NewLocal(filepath.Join(dir, "config"), filepath.Join(dir, "state"))
+	conversation, other := "conversation", "other"
+	a, b := "j-00000000000000000000000001", "j-00000000000000000000000002"
+	predecessor := "s-00000000000000000000000001"
+	entry := func(attempt string, ref, id, previous *string) pendingEntry {
+		return pendingEntry{Attempt: attempt, Kind: "session", ConversationRef: ref,
+			Intent: id, ReplacesSession: previous, Bearer: "example-candidate"}
+	}
+	pending := []pendingEntry{
+		entry("other1", &other, &b, nil),
+		entry("rejoin1", &conversation, &b, &predecessor),
+		entry("older11", &conversation, &a, nil),
+		entry("older22", &conversation, &a, nil),
+	}
+	if err := l.updateBearers(func(st *bearerStore) error {
+		st.Origin, st.Hat, st.TrustRootSHA256 = "https://bus.example.test", "example", strings.Repeat("0", 64)
+		st.Pending = pending
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(l.attemptFile("older22")), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := platform.WriteAtomic(l.attemptFile("older22"), []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if found, err := l.AdoptJoinCandidate(conversation, b, "", a); found || err != nil {
+		t.Fatalf("different conversation or predecessor matched: %t, %v", found, err)
+	}
+	if found, err := l.AdoptJoinCandidate(conversation, b, predecessor, a); !found || err != nil {
+		t.Fatalf("exact continuity candidate missing: %t, %v", found, err)
+	}
+	if err := l.updateBearers(func(st *bearerStore) error {
+		st.Pending = append(st.Pending, entry("newest1", &conversation, &b, nil))
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if found, err := l.AdoptJoinCandidate(conversation, b, "", a); !found || err != nil {
+		t.Fatalf("exact initial-join candidate missing: %t, %v", found, err)
+	}
+	st, err := l.loadBearers()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.pending("older11") != nil || st.pending("older22") == nil || st.pending("newest1") == nil ||
+		st.pending("other1") == nil || st.pending("rejoin1") == nil {
+		t.Fatal("retirement did not preserve candidates with a different binding or an unresolved attempt")
+	}
+}
