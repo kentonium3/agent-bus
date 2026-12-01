@@ -1,0 +1,29 @@
+{
+  "entries": [
+    {
+      "created_at": "2026-11-30T19:45:19.321389Z",
+      "decision_id": "01M8PZV1ES89ZEFXN5349H9J6J",
+      "final_answer": "Confirmed as ruled by the agent-bus-go lead 2026-11-30 19:44Z (Kent may override): option A; tests for relative gitdir, relative commondir, Windows drive-letter and UNC paths, moved/deleted main clone falls back; non-git cases documented, no behaviour change; R1-9 reviewer's simpler design with a live rebound-session test; scope J2-4 + R1-9 only; cli gate 4,100.",
+      "input_key": "confirmed_design",
+      "mission_id": "01M8PZTV5HP35F2SCR0WHFK5YM",
+      "mission_slug": "worktree-workspace-01M8PZTV",
+      "opened_by": "cli",
+      "options": [
+        "Confirmed as ruled",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "Is the #29 scope (J2-4 option A main-worktree derivation with listed tests, non-git cases documented only, R1-9 simpler design) the confirmed intent?",
+      "rationale": null,
+      "resolved_at": "2026-11-30T19:45:20.820769Z",
+      "resolved_by": null,
+      "slot_key": "specify.scope.confirmed-design",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    }
+  ],
+  "mission_id": "01M8PZTV5HP35F2SCR0WHFK5YM",
+  "version": 1
+}

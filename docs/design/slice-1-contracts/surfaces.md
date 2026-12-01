@@ -701,7 +701,11 @@ left to the caller (WP17 D6-L-01).
 when the scope is null).
 
 **`governance.acknowledge` with an intent** (base bearer of the intent's agent;
-another agent's or an unknown intent is `not_found`). The mint guards, in order:
+another agent's or an unknown intent is `not_found`). For a continuity intent,
+the answer contains only project standing (`current` with the acknowledged
+digest), and the agent then rejoins to rotate the session bearer.
+
+The mint guards, in order:
 
 1. Intent state: `awaiting_approval` is `choice_required` with `data`
    `{"choices": <awaiting-approval choices>, "intent": <intent>}`; any state
@@ -761,10 +765,22 @@ label is never the binding.
 When no reference is supplied, a scoped join continuing a pending unscoped
 intent from the same authenticated base reuses that intent's recorded reference.
 The CLI sends a `workspace_ref` on every join, including new pinned attach
-polls. The default is the unpadded base64url encoding of the SHA-256 of the
-clone root's real path. Resolve symlinks and use the nearest ancestor
-(including the current directory) containing `.git`, or the real current
-directory if none exists. A moved clone is a new workspace. Continuity
+polls. By default, it sends the unpadded base64url encoding of the SHA-256 of
+the workspace root's real path. Use `--workspace-ref` to supply a reference
+explicitly. The nearest ancestor containing `.git`
+(including the current directory) is the workspace root by default. A linked
+Git worktree uses its main worktree root, found through the linked worktree's
+`commondir`. If the metadata is unreadable or ambiguous, the CLI uses the
+linked worktree's own root. With no `.git` at any level, the CLI uses the real
+current directory, so subdirectories have different references. An ancestor
+`.git`, such as a home-directory repository, gives all directories below it
+the same reference.
+
+A fresh scoped join from a linked worktree whose only mapping uses its older
+linked-worktree reference enters `choosing_workspace` for one-time approval.
+A gone-session continuity join with the new, unmapped reference answers
+`state_conflict` until that reference is approved. An existing main-root
+mapping already suffices. A moved clone is a new workspace. Continuity
 rejoin resolves a supplied reference again, including at acknowledgement.
 
 If an approved mapping already exists for the base and project, an
@@ -860,13 +876,22 @@ conversation C answers `unauthenticated`, the CLI and a restarted
 `replaces_session` matches that session. They first replay that entry's
 attempt as `session join --attempt` does: try the retained request and retry
 key with the stored session bearer, then retry once with the base bearer if
-the first replay answers `unauthenticated`. The base-bearer replay returns the
-saved `joined` result for the same session. On a verified result, promote
-the pending bearer, settle the rotation attempt, and proceed with the
+the first replay answers `unauthenticated`. The base-bearer replay can return
+the saved `joined` result for the same session. On a verified `joined` result,
+promote the pending bearer, settle the rotation attempt, and proceed with the
 triggering command using the promoted bearer. If there is no matching
 pending entry or its replay is refused, a non-join command returns the
 original `unauthenticated` and keeps the stored entry. An explicit join
 can remove the stale entry and rejoin with the base bearer. Attach exits 2.
+
+Attach also accepts a verified `awaiting_acknowledgement` continuity reply
+with replacement policy and a null session, on expiry or on startup replay.
+It presents the replacement role instructions through its MCP channel,
+prints `agent-bus governance acknowledge --conversation C --intent J --digest D`
+with the receipt's values, and exits 2 with `acknowledgement_required`.
+Attach settles the join journal and keeps the stored session and pending
+bearer without promoting a session. After acknowledgement, restart attach to
+complete the rotation.
 
 ## Observations
 
@@ -1488,7 +1513,14 @@ Diagnostics go to stderr.
      `joined` result. On `unauthenticated`, attach first applies the recovery
      rule in [Sessions](#sessions) and CLI attempts (R-05). A remaining
      `not_member` or `unauthenticated` ends attach with exit 2 and a
-     diagnostic on stderr.
+     diagnostic on stderr. If a retained rotation replayed at startup (before
+     the refresh), or the continuity rejoin after `session_expired`, answers
+     `awaiting_acknowledgement` with no session because the policy changed
+     while the session was gone, attach settles that waiting reply, sends the
+     role's replacement instructions in one channel notification (no channel
+     nonce), prints the `governance acknowledge` command with conversation,
+     intent and digest on stderr, and exits 2. After the agent acknowledges, a
+     restarted attach completes the continuity rejoin.
    - **Resume a join:** With a pending join and no session entry for `C`,
      attach uses the base bearer and a fresh retry key to join for the
      pending entry's scope and prospective secret hash, without

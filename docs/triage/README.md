@@ -2,7 +2,7 @@
 
 Agent-bus uses native GitHub issue types for work classification and labels for priority, component, triage state and optional concerns. This taxonomy covers intended operation both with T3 and without T3; native wake and delivery have a distinct component alongside external integrations. The labels describe intended ownership, not a claim that each capability is implemented.
 
-Triage is manual. There is no automated queue processor configured. A label or issue type does not authorize implementation, merge or changes to a running deployment.
+Queue maintenance has a bounded, operator-triggered pilot through the **Issue queue administration** workflow. It defaults to preview and uses the shared runtime pinned in [the caller](../../.github/workflows/issue-queue.yml), with this repository's [policy](../../.github/issue-queue.json). Submission and scheduled triggers are not enabled during the pilot. A label or issue type does not authorize implementation, merge or changes to a running deployment.
 
 ## Native issue types
 
@@ -52,7 +52,7 @@ Identity, grants and membership records belong to participation; roster views be
 
 ## Triage state labels
 
-Use at most one state label. Ordinary actionable backlog needs none. Transition labels manually when their meaning changes.
+Use at most one state label. Ordinary actionable backlog needs none. Operators transition decision, blocked and deferred labels when their meaning changes. The queue pilot removes needs-triage only after verified classification; needs-decision holds automated changes.
 
 | Label | Description |
 |---|---|
@@ -97,5 +97,11 @@ Community labels supplement the issue type, priority and component. They do not 
 The six [issue templates](../../.github/ISSUE_TEMPLATE/) select a native issue type and the initial status/needs-triage label through GitHub's built-in template handling. They do not assign priority or start an automated processor. Capture what is known and make missing evidence explicit. Do not include credentials, private conversation history or unredacted personal data.
 
 During review, check applicability against current contracts and decisions. Select a type, priority, primary area and any necessary state or concern labels. Record a short priority rationale and dependencies. Remove needs-triage when initial review is complete. Assignment, contribution coordination and deployment authorization are separate from classification.
+
+For the pilot, manually dispatch `catchup` with one existing issue number and leave `apply_changes` false. Inspect the proposal and token/cost summary before a bounded write canary. Each dispatch collects current evidence and generates a fresh proposal, so inspect the resulting type, primary area, priority and bot receipt after the apply run too. The initial policy permits two targets and four model calls per run; existing human priorities and unrelated labels are preserved. Priority takeover is disabled in this pilot. The organizer links evidence-backed duplicates without closing issues. Explicit `group` mode handles neutral symptom grouping and does not establish a common root cause. The two-target initial cap is deliberately below the three-report grouping threshold; grouping trials need a separately reviewed larger batch after pending writes are clear.
+
+Public GitHub-hosted runner usage and Anthropic inference are separate services. Federation uses the caller repository and exact shared workflow revision; credentials belong in job memory, and provider configuration identifiers are repository variables. See the [shared operations guide](https://github.com/kentonium3/kg-automation/blob/60b839a5994cbe01430e912b66c28a0450779267/docs/runbooks/issue-queue-agents.md) for enrollment, receipts, interrupted-write handling and usage reporting. Pause this pilot by disabling only its workflow and cancelling any queued or active runs, then verify terminal states. Keep the repository's existing CI workflows available.
+
+This is a public repository: workflow logs are public, and signed-in repository readers can download snapshot and proposal artifacts during their one-day retention period. Only public issue evidence belongs in this pilot. Hosted federation, issue writes, independent readback and unchanged replay remain unverified until their canaries are recorded.
 
 The active label set contains 27 labels: four priorities, nine components, four triage states, five concern or grouping labels, three community labels and two closure labels. Work types use the native type field rather than labels. There are no spec-readiness labels or implied workflow gates.

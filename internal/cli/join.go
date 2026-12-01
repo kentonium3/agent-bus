@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 )
@@ -60,7 +61,7 @@ func workspaceReference() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	root, err := findWorkspaceRoot(cwd, os.Stat)
+	root, err := findWorkspaceRoot(cwd, os.Stat, os.ReadFile, filepath.EvalSymlinks)
 	if err != nil {
 		return "", err
 	}
@@ -68,19 +69,132 @@ func workspaceReference() (string, error) {
 	return base64.RawURLEncoding.EncodeToString(hash[:]), nil
 }
 
-func findWorkspaceRoot(cwd string, stat func(string) (os.FileInfo, error)) (string, error) {
+func findWorkspaceRoot(cwd string, stat func(string) (os.FileInfo, error), read func(string) ([]byte, error), realpath func(string) (string, error)) (string, error) {
 	for dir := cwd; ; dir = filepath.Dir(dir) {
 		marker, err := stat(filepath.Join(dir, ".git"))
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
 			return "", err
 		}
 		if err == nil && (marker.IsDir() || marker.Mode().IsRegular()) {
+			if marker.Mode().IsRegular() {
+				if main := mainWorktree(dir, stat, read, realpath); main != "" {
+					return main, nil
+				}
+			}
 			return dir, nil
 		}
 		if dir == filepath.Dir(dir) {
 			return cwd, nil
 		}
 	}
+}
+
+func mainWorktree(dir string, stat func(string) (os.FileInfo, error), read func(string) ([]byte, error), realpath func(string) (string, error)) string {
+	readPath := func(base, file, prefix string) string {
+		data, err := read(filepath.Join(base, file))
+		path, ok := strings.CutPrefix(string(data), prefix)
+		path = strings.TrimRight(path, "\r\n")
+		if err != nil || !ok || path == "" {
+			return ""
+		}
+		if !filepath.IsAbs(path) {
+			// Preserve symlink/.. components until the filesystem resolves them.
+			path = base + string(filepath.Separator) + path
+		}
+		resolved, err := realpath(path)
+		if err != nil {
+			return ""
+		}
+		return filepath.Clean(resolved)
+	}
+	gitdir := readPath(dir, ".git", "gitdir: ")
+	if gitdir == "" {
+		return ""
+	}
+	common := readPath(gitdir, "commondir", "")
+	if filepath.Base(common) != ".git" {
+		return ""
+	}
+	main := filepath.Dir(common)
+	for _, path := range []string{common, main} {
+		if info, err := stat(path); err != nil || !info.IsDir() {
+			return ""
+		}
+	}
+	marker, err := realpath(filepath.Join(main, ".git"))
+	if err != nil || filepath.Clean(marker) != common || readPath(gitdir, "gitdir", "") != filepath.Join(dir, ".git") {
+		return ""
+	}
+	config, err := read(filepath.Join(common, "config"))
+	if err != nil || !hasMainWorktreeConfig(string(config), false) {
+		return ""
+	}
+	config, err = read(filepath.Join(common, "config.worktree"))
+	if !errors.Is(err, os.ErrNotExist) && (err != nil || !hasMainWorktreeConfig(string(config), true)) {
+		return ""
+	}
+	resolved, err := realpath(main)
+	if err != nil {
+		return ""
+	}
+	return filepath.Clean(resolved)
+}
+
+func hasMainWorktreeConfig(config string, worktreeConfig bool) bool {
+	core := false
+	for line := range strings.SplitSeq(strings.TrimPrefix(config, "\ufeff"), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, ";") {
+			continue
+		}
+		// Includes and continued lines can hide settings from a plain line scan.
+		if strings.HasSuffix(line, "\\") || strings.ContainsRune(line, '\x00') {
+			return false
+		}
+		if strings.HasPrefix(line, "[") {
+			end := strings.IndexByte(line, ']')
+			if end < 0 {
+				return false
+			}
+			section := strings.ToLower(strings.TrimSpace(line[1:end]))
+			name := section
+			if suffix := strings.IndexAny(name, " \t."); suffix >= 0 {
+				name = name[:suffix]
+			}
+			if name == "include" || name == "includeif" {
+				return false
+			}
+			core = section == "core"
+			line = strings.TrimSpace(line[end+1:])
+		}
+		if comment := strings.IndexAny(line, "#;"); comment >= 0 {
+			line = line[:comment]
+		}
+		key, value, assigned := strings.Cut(line, "=")
+		key = strings.TrimSpace(key)
+		if core && strings.EqualFold(key, "worktree") {
+			return false
+		}
+		if core && strings.EqualFold(key, "bare") {
+			if !assigned || worktreeConfig {
+				return false
+			}
+			value = strings.TrimSpace(value)
+			if unquoted, ok := strings.CutPrefix(value, `"`); ok {
+				var closed bool
+				value, closed = strings.CutSuffix(unquoted, `"`)
+				if !closed {
+					return false
+				}
+			}
+			switch strings.ToLower(value) {
+			case "", "false", "no", "off", "0":
+			default:
+				return false
+			}
+		}
+	}
+	return true
 }
 
 type attachJoinMode uint8
@@ -104,7 +218,7 @@ func (c *Client) AttachRecover(ctx context.Context, conversation string) (Reply,
 		return Reply{}, err
 	}
 	old, _ := st.sessionFor(conversation)
-	reply, _, err := c.replayRotation(ctx, old, st.Pending)
+	reply, _, err := c.replayRotation(ctx, old, st.Pending, true)
 	return reply, err
 }
 

@@ -1,0 +1,87 @@
+{
+  "event_count": 14,
+  "last_event_id": "01M8Q3GX3GXQW1NN72J7QGN648",
+  "materialized_at": "2026-11-30T20:49:41.488241+00:00",
+  "mission_number": "5",
+  "mission_slug": "worktree-workspace-01M8PZTV",
+  "mission_type": "software-dev",
+  "schema_version": 2,
+  "summary": {
+    "approved": 0,
+    "blocked": 0,
+    "canceled": 0,
+    "claimed": 0,
+    "done": 2,
+    "for_review": 0,
+    "in_progress": 0,
+    "in_review": 0,
+    "planned": 0
+  },
+  "work_packages": {
+    "WP01": {
+      "actor": "merge",
+      "agent": "claude:sonnet:reviewer",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer",
+      "lane": "done",
+      "last_event_id": "01M8Q3GWBKS7PDH3JWP2FN2RNN",
+      "last_transition_at": "2026-11-30T20:49:40.723946+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Codex gpt-6.2-sol: main-worktree workspace derivation (join.go), tests asserting on-wire digest, cli gate 4,100, contract text + D33. d34250e. cli 4,056.",
+        "Review round 1 passed (claude:sonnet:reviewer, 2026-11-30). Diff d34250e vs each criterion: fallbacks return no error; only cwd/ancestor stat errors propagate; positive tests assert on-wire digest. Revert-test: with derivation disabled, TestJoinLinkedWorktreeWorkspaceReference and TestFindWorkspaceRootWindowsPaths fail. go test ./... green, vet linux/darwin/windows clean, gofmt clean, contract validate errors=0. cli 4,056 (gate 4,100; threshold 4,060). Residual: unreadable config falls back (conservative); native Windows run left to CI."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/agent-bus/kitty-specs/worktree-workspace-01M8PZTV/tasks/WP01-worktree-derivation/review-cycle-1.md",
+        "reference": "review-cycle://worktree-workspace-01M8PZTV/WP01-worktree-derivation/review-cycle-1.md",
+        "reviewer": "claude:sonnet:reviewer",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 1991120,
+      "shell_pid_created_at": "1796070083.49",
+      "subtasks": {
+        "T001": "done",
+        "T002": "done",
+        "T003": "done",
+        "T004": "done"
+      }
+    },
+    "WP02": {
+      "actor": "merge",
+      "agent": "claude:sonnet:reviewer",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer",
+      "lane": "done",
+      "last_event_id": "01M8Q3GX3GXQW1NN72J7QGN648",
+      "last_transition_at": "2026-11-30T20:49:41.488241+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Codex gpt-6.2-sol: attach recognizes and settles waiting continuity reply (attach-only allowance in recovery.go, join.go flag), supervisor exit-2 with displayed acknowledge command at both entry points, standing-only acknowledgement with replay (--attempt), CLI schema standing alternative, real-receipt tests; cli gate 4,200. 3c9f3bb, bc5980c. cli 4,113, wake 973.",
+        "Review round 1 passed (claude:sonnet:reviewer, 2026-11-30). 3c9f3bb+bc5980c vs each criterion. Revert-tests vs base e0d77e0: cli recovery/secrets/join reverted -> TestContinuityStandingAcknowledgement (outcome_unknown, journal unsettled) and TestWaitingReceiptRotationRecovery fail; secrets alone -> standing ack test fails; supervisor.go reverted -> TestAttachPolicyWait expiry and startup_replay fail (response_invalid, no command). Wake test asserts join/ack/join bearers session/base/session, fresh final key, same candidate hash, original session id kept, no replay of settled wait; ack test asserts single uncertain result then --attempt replay replayed:true with same standing, replay after rotation leaves rotated session intact, nonce published, schema-validated. go test -count=1 ./... green (loopback included), vet linux/darwin/windows clean, gofmt clean, contract validate errors=0, vectorgate slice-1 and slice-5 gaps 0 failures 0. cli 4,113 (gate 4,200; above plan threshold 4,060, under lead 4,200), wake 973. Residuals: conversation ref beginning with -- breaks the displayed command (pre-existing across all displayed commands, lead ruling d); test imports production policyDigest regex; native Windows left to CI."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/agent-bus/kitty-specs/worktree-workspace-01M8PZTV/tasks/WP02-manual-policy-recovery/review-cycle-1.md",
+        "reference": "review-cycle://worktree-workspace-01M8PZTV/WP02-manual-policy-recovery/review-cycle-1.md",
+        "reviewer": "claude:sonnet:reviewer",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 2282549,
+      "shell_pid_created_at": "1796071621.38",
+      "subtasks": {
+        "T005": "done",
+        "T006": "done",
+        "T007": "done",
+        "T008": "done",
+        "T009": "done"
+      }
+    }
+  }
+}
