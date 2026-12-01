@@ -1,0 +1,69 @@
+{
+  "mission_slug": "operator-surfaces-01M8QSKD",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Verify FR-001 is satisfied",
+      "proof_type": "contract vector + unit test",
+      "evidence": "vector roster-operator-waiting (exact narrow body, waiting agent + observed peer); TestOperatorRoster; reverts in /home/kgale/agent-bus-work/da71c6be/p1fix/p30/wp01/revert-evidence.txt",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:orchestrator",
+      "verified_at": "2026-12-01T04:54:41.490710+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Verify FR-002 is satisfied",
+      "proof_type": "contract vector + unit test",
+      "evidence": "vectors roster-project-guards, roster-operator-empty; TestRosterProjectRefusals; session path tests with Kind op.Session",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:orchestrator",
+      "verified_at": "2026-12-01T04:54:43.425139+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Verify FR-003 is satisfied",
+      "proof_type": "contract vector + CLI test",
+      "evidence": "vector session-offer-operator-no-lead (no lead; operator roster selection; operator offer ok); TestNonKeyedCommands operator case",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:orchestrator",
+      "verified_at": "2026-12-01T04:54:45.390343+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Verify FR-004 is satisfied",
+      "proof_type": "contract vector + frozen pin",
+      "evidence": "vector identity-lockout-roster-shared (roster failures -> governance.status busy+Retry-After; operator-only route ok); identity-lockout-class-agent step 26 pinned by TestFrozenAgentLockoutRosterStep",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:orchestrator",
+      "verified_at": "2026-12-01T04:54:47.475294+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "Verify FR-005 is satisfied",
+      "proof_type": "contract vector + surfaces text",
+      "evidence": "session-offer-operator-no-lead step 5 refuses a non-lead session using the operator-read handle; surfaces.md sentence 'A selection handle authorizes nothing by itself'",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:orchestrator",
+      "verified_at": "2026-12-01T04:54:49.381219+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "Verify FR-006 is satisfied",
+      "proof_type": "contract vectors + unit tests",
+      "evidence": "vectors gov-inspect-base (exact digest+grants equality, base-less/peer/program controls), gov-inspect-base-unknown, gov-inspect-base-session; TestInspectBase, TestBaseExists; reverts in /home/kgale/agent-bus-work/da71c6be/p1fix/p30/wp02/revert-evidence.txt",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:orchestrator",
+      "verified_at": "2026-12-01T04:54:51.304535+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    }
+  ],
+  "negative_invariants": []
+}

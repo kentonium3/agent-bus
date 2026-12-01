@@ -1,0 +1,70 @@
+work_packages:
+- id: WP01
+  title: Operator roster read (waiting selections only), CLI --project, shared lockout class, contract and vectors
+  dependencies: []
+  owned_files:
+  - internal/roster/roster.go
+  - internal/roster/roster_test.go
+  - internal/roster/selection_test.go
+  - internal/roster/operator_test.go
+  - internal/cli/commands.go
+  - internal/cli/commands_test.go
+  - internal/cli/client_test.go
+  - docs/design/slice-1-contracts/schemas/http/project.roster.request.schema.json
+  - docs/design/slice-1-contracts/schemas/http/project.roster.response.schema.json
+  - docs/design/slice-1-contracts/schemas/cli/project.roster.response.schema.json
+  - docs/design/slice-1-contracts/schemas/common.schema.json
+  - docs/design/slice-1-contracts/surfaces.md
+  - docs/design/slice-1-contracts/freeze.md
+  - docs/design/slice-1-contracts/contract-tests.md
+  - docs/design/slice-1-contracts/vectors/roster.json
+  - docs/design/slice-1-contracts/vectors/session-offer.json
+  - docs/design/slice-1-contracts/vectors/identity-lockout.json
+  - internal/contracttest/gates/testdata/frozen-vector-ids.txt
+  - internal/contracttest/gates/frozen_fields_test.go
+  requirement_refs:
+  - FR-001
+  - FR-002
+  - FR-003
+  - FR-004
+  - FR-005
+  - C-001
+  - C-002
+  - C-003
+  plan_concern_refs:
+  - IC-01
+  subtasks:
+  - T001
+  - T002
+  - T003
+  - T004
+  prompt_file: tasks/WP01-operator-roster.md
+- id: WP02
+  title: Operator governance inspect for one base (identity BaseExists, CLI --base), contract and vectors
+  dependencies:
+  - WP01
+  owned_files:
+  - internal/governance/inspect.go
+  - internal/governance/inspect_test.go
+  - internal/governance/api.go
+  - internal/governance/shapes.go
+  - internal/identity/credentials.go
+  - internal/identity/credentials_test.go
+  - internal/api/wire.go
+  - internal/cli/slice2.go
+  - internal/cli/slice2_test.go
+  - internal/buildgate/gates_test.go
+  - docs/design/slice-1-contracts/schemas/http/governance.inspect.request.schema.json
+  - docs/design/slice-1-contracts/vectors/governance-republish.json
+  requirement_refs:
+  - FR-006
+  - NFR-001
+  - NFR-002
+  plan_concern_refs:
+  - IC-02
+  subtasks:
+  - T005
+  - T006
+  - T007
+  - T008
+  prompt_file: tasks/WP02-operator-inspect-base.md

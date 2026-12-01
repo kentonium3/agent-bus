@@ -56,47 +56,83 @@
       "then": {
         "properties": {
           "data": {
-            "type": "object",
-            "properties": {
-              "observed_at": {
-                "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "observed_at": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+                  },
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "role": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+                  },
+                  "eligible": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "urn:agent-bus:contract:common:1#/$defs/candidate"
+                    }
+                  },
+                  "excluded": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "urn:agent-bus:contract:common:1#/$defs/exclusion"
+                    }
+                  },
+                  "available": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "urn:agent-bus:contract:common:1#/$defs/available_agent",
+                      "description": "Each waiting entry reports the selection handle accepted by session.offer."
+                    }
+                  }
+                },
+                "required": [
+                  "observed_at",
+                  "revision",
+                  "role",
+                  "eligible",
+                  "excluded",
+                  "available"
+                ],
+                "additionalProperties": false
               },
-              "revision": {
-                "type": "integer",
-                "minimum": 1
-              },
-              "role": {
-                "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
-              },
-              "eligible": {
-                "type": "array",
-                "items": {
-                  "$ref": "urn:agent-bus:contract:common:1#/$defs/candidate"
-                }
-              },
-              "excluded": {
-                "type": "array",
-                "items": {
-                  "$ref": "urn:agent-bus:contract:common:1#/$defs/exclusion"
-                }
-              },
-              "available": {
-                "type": "array",
-                "items": {
-                  "$ref": "urn:agent-bus:contract:common:1#/$defs/available_agent",
-                  "description": "Each waiting entry reports the selection handle accepted by session.offer."
-                }
+              {
+                "type": "object",
+                "properties": {
+                  "observed_at": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+                  },
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "role": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+                  },
+                  "available": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "urn:agent-bus:contract:common:1#/$defs/operator_waiting_agent",
+                      "description": "Each waiting entry reports the selection handle accepted by session.offer."
+                    }
+                  }
+                },
+                "required": [
+                  "observed_at",
+                  "revision",
+                  "role",
+                  "available"
+                ],
+                "additionalProperties": false
               }
-            },
-            "required": [
-              "observed_at",
-              "revision",
-              "role",
-              "eligible",
-              "excluded",
-              "available"
-            ],
-            "additionalProperties": false
+            ]
+          },
+          "scope": {
+            "required": ["origin", "project"]
           }
         },
         "required": [

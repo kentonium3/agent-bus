@@ -60,10 +60,10 @@ func slice2Cases() []slice2Case {
 		},
 		{
 			operation: "governance.inspect", method: get, path: "/v1/governance/inspect",
-			args:   "governance inspect --project project --role worker --scope program:example",
-			query:  "project=project&role=worker&scope=program%3Aexample",
+			args:   "governance inspect --project project --role worker --scope program:example --base " + wpBase,
+			query:  "base=" + wpBase + "&project=project&role=worker&scope=program%3Aexample",
 			bearer: sessionOrOperatorBearer, authorization: "Bearer example-operator",
-			helpOption: "--scope SCOPE",
+			helpOption: "--base C",
 			result:     `{"project":"project","role":"worker","scope":"program:example","digest":"` + digest + `","directives":[],"grants":[]}`,
 		},
 		{

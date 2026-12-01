@@ -34,7 +34,7 @@ func TestRosterSelectionPassThrough(t *testing.T) {
 		var available []waitingEntry
 		if err := store.View(func(tx *storage.Tx) error {
 			result, err := service.roster(&op.Call{Tx: tx, Now: rosterTime, Renewed: &caller,
-				Principal: op.Principal{SessionID: caller.ID}, Query: map[string]string{"role": "worker"}})
+				Principal: op.Principal{Kind: op.Session, SessionID: caller.ID}, Query: map[string]string{"role": "worker"}})
 			if err == nil {
 				assertRosterResponse(t, schema, result)
 				available = result.Data.(map[string]any)["available"].([]waitingEntry)

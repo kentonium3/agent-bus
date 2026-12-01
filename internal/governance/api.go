@@ -41,6 +41,10 @@ type SessionStanding struct {
 	Standing string `json:"standing"`
 }
 
+type Bases interface {
+	BaseExists(tx *storage.Tx, id string) (bool, error)
+}
+
 // Acknowledgements updates standing in the caller's transaction. The lookup
 // returns the effective digest for a live session, or empty to skip it.
 // MarkStale returns the sessions owed a notice and records their notified digests.
@@ -57,6 +61,7 @@ type Deps struct {
 	Intents          Intents
 	WorkspaceIntents WorkspaceIntents
 	Sessions         Sessions
+	Bases            Bases
 	Source           Source
 	Acknowledgements Acknowledgements
 	Notifier         Notifier
@@ -113,5 +118,6 @@ func (s *Service) SetIntents(intents Intents) { s.deps.Intents = intents }
 
 func (s *Service) SetWorkspaceIntents(intents WorkspaceIntents) { s.deps.WorkspaceIntents = intents }
 func (s *Service) SetSessions(sessions Sessions)                { s.deps.Sessions = sessions }
+func (s *Service) SetBases(bases Bases)                         { s.deps.Bases = bases }
 func (s *Service) SetAcknowledgements(acks Acknowledgements)    { s.deps.Acknowledgements = acks }
 func (s *Service) SetNotifier(notifier Notifier)                { s.deps.Notifier = notifier }
