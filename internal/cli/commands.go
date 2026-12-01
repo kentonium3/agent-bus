@@ -72,6 +72,10 @@ func define(operation, method string, bearer bearerKind, status int, keyed bool,
 			o.member = ""
 		case "approve-intent", "approve-workspace":
 			o.member = "intent"
+		case "role":
+			if operation == "project.configure" {
+				o.kind += " (required with --approve-intent)"
+			}
 		case "delivery":
 			if repeat {
 				o.member = "deliveries"
@@ -135,7 +139,7 @@ var commands = slices.Concat([]command{
 		operatorBearer,
 		200,
 		true,
-		"project:P [create] [approve-intent:J] [approve-workspace:J]",
+		"project:P [create] [approve-intent:J] [approve-workspace:J] [role:R]",
 		"create approve-intent approve-workspace",
 	),
 	define(

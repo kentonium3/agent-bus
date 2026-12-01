@@ -183,7 +183,7 @@ func (r *rehearsal) join(t *testing.T, key, role, ref string) rehearsalSession {
 	decodeData(t, runOK(t, a, "join "+role, "session", "join", "--project", project, "--role", role,
 		"--conversation", ref), &joined)
 	if role == "lead" {
-		runOK(t, r.operator, "approve lead", "project", "configure", "--project", project, "--approve-intent", joined.Intent.ID)
+		runOK(t, r.operator, "approve lead", "project", "configure", "--project", project, "--approve-intent", joined.Intent.ID, "--role", role)
 	}
 	var acknowledged struct{ Session struct{ ID, State string } }
 	decodeData(t, runOK(t, a, "acknowledge "+role, "governance", "acknowledge", "--conversation", ref,

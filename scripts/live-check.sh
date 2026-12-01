@@ -158,7 +158,7 @@ Save each command's JSON in <work>/steps/NN-<name>.json.
 07 write the two-role export, then operator: governance plan --export-file <work>/export.json --json
    operator: governance publish --export-file <work>/export.json --digest <project digest> --expected-revision <revision> --json
 08 lead: session join --conversation live-check-lead --project live-check --role lead --json
-   operator: project configure --project live-check --approve-intent <lead intent> --json
+   operator: project configure --project live-check --approve-intent <lead intent> --role lead --json
    lead: session join --conversation live-check-lead --project live-check --role lead --json
    lead: governance acknowledge --conversation live-check-lead --intent <lead intent> --digest <lead digest> --json
 09 worker: session join --conversation live-check-worker --project live-check --role worker --json
@@ -396,7 +396,7 @@ intent_pattern='s/^.*"data":{.*"intent":{[^}]*"id":"\(j-[a-z0-9]\{26\}\)".*/\1/p
 digest_pattern='s/^.*"data":{.*"policy":{"digest":"\([0-9a-f]\{64\}\)".*/\1/p'
 step 08 lead-join lead session join --conversation live-check-lead --project live-check --role lead
 lead_intent=$(field "$intent_pattern") || exit 1
-step 08 lead-approve operator project configure --project live-check --approve-intent "$lead_intent"
+step 08 lead-approve operator project configure --project live-check --approve-intent "$lead_intent" --role lead
 step 08 lead-policy lead session join --conversation live-check-lead --project live-check --role lead
 lead_intent=$(field "$intent_pattern") || exit 1
 lead_digest=$(field "$digest_pattern") || exit 1

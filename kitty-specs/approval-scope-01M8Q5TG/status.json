@@ -1,0 +1,89 @@
+{
+  "event_count": 14,
+  "last_event_id": "01M8QCCQ3E7XYWBX1W23E6Y4RJ",
+  "materialized_at": "2026-11-30T23:24:41.454253+00:00",
+  "mission_number": "6",
+  "mission_slug": "approval-scope-01M8Q5TG",
+  "mission_type": "software-dev",
+  "schema_version": 2,
+  "summary": {
+    "approved": 0,
+    "blocked": 0,
+    "canceled": 0,
+    "claimed": 0,
+    "done": 2,
+    "for_review": 0,
+    "in_progress": 0,
+    "in_review": 0,
+    "planned": 0
+  },
+  "work_packages": {
+    "WP01": {
+      "actor": "merge",
+      "agent": "claude:sonnet:reviewer",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer",
+      "lane": "done",
+      "last_event_id": "01M8QCCP7N27NX8Q24CYP01DZQ",
+      "last_transition_at": "2026-11-30T23:24:40.565552+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "T001-T007 done by Codex gpt-6.2-sol in 4 passes; full-match ownership: private in-process approval pointer on IntentView, governance replaces grant and pointer atomically; membership 3158/3200, governance 1245/1600, contract 1117/1150, cli 3978/4000",
+        "Round 1 review passed, no blockers. Mutation revert-tests in a scratch worktree all caught: stale-role guard removed (TestApprovalScopeAfterLosingSlot/role_only, TestConfigureAndConsumeApproval); old-key deletion removed and unchanged shortcut removed (TestConfigureScopedApprovalFullMatch, TestApprovalScopeAfterLosingSlot, TestLegacyIntentApprovalDeliveryIsIdempotent); mint guard ignoring scope (TestAcknowledgeGuards/approval); no read-time legacy recovery (TestInvalidApprovalFirstContact and 4 others). go test -count=1 ./... green except contracttest gates/validate (WP02 vectors lack role); vet linux/darwin/windows, gofmt, hygiene clean. Nits: (1) dead check intent.ID != id in approve; (2) pre-existing duplicate intent grants send a fresh join back to approval even when one row matches. Sizes: membership 3158/3200, governance 1245/1600, contract 1117/1150, cli 3978/4000."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/agent-bus/kitty-specs/approval-scope-01M8Q5TG/tasks/WP01-approval-scope-code/review-cycle-1.md",
+        "reference": "review-cycle://approval-scope-01M8Q5TG/WP01-approval-scope-code/review-cycle-1.md",
+        "reviewer": "claude:sonnet:reviewer",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 3158421,
+      "shell_pid_created_at": "1796078312.38",
+      "subtasks": {
+        "T001": "done",
+        "T002": "done",
+        "T003": "done",
+        "T004": "done",
+        "T005": "done",
+        "T006": "done",
+        "T007": "done"
+      }
+    },
+    "WP02": {
+      "actor": "merge",
+      "agent": "claude:sonnet:reviewer",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer",
+      "lane": "done",
+      "last_event_id": "01M8QCCQ3E7XYWBX1W23E6Y4RJ",
+      "last_transition_at": "2026-11-30T23:24:41.454253+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Codex gpt-6.2-sol, 5 passes: frozen footprint (13 requests, 13 templates, 7 samples, 4 store fields) with exact frozen-field exceptions; 10 new vectors + 5 HTTP-only managed twins, pinned, indexed; surfaces text, D36 row, pending snapshot (approved extra file registry_test.go)",
+        "Round 1 (one finding fixed: D36 row was split from the Phase-5 table by a blank line, fixed in 22e1cf1). Full go test -count=1 ./... green with loopback (contracttest/run 89s); vet linux/darwin/windows, gofmt, hygiene clean; both validates 0 errors; vectorgate all-ci --require-zero-gaps slices 1 and 5: 0 gaps, 0 product failures. Non-vacuity: 10 new vectors fail on c1c3f64 built with only the approve wire adapted (decisive steps), pass on head; 5 HTTP twins managed and absent from pending snapshot. Frozen exceptions exact per path/value, neighbour mutation test kept. Out-of-map edit: internal/contracttest/run/registry_test.go (lead-approved, pending snapshot 10 ids store, 33, 78)."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/agent-bus/kitty-specs/approval-scope-01M8Q5TG/tasks/WP02-contract-and-vectors/review-cycle-1.md",
+        "reference": "review-cycle://approval-scope-01M8Q5TG/WP02-contract-and-vectors/review-cycle-1.md",
+        "reviewer": "claude:sonnet:reviewer",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 3785422,
+      "shell_pid_created_at": "1796080892.88",
+      "subtasks": {
+        "T008": "done",
+        "T009": "done",
+        "T010": "done",
+        "T011": "done"
+      }
+    }
+  }
+}

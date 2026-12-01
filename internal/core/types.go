@@ -26,7 +26,24 @@ type IntentView struct {
 	Scope    *IntentScope `json:"scope"`
 	Deadline string       `json:"deadline"`
 	LaunchID *string      `json:"launch_id"`
+
+	approvalID string
 }
+
+// WithApprovalReference carries the membership-owned reference inside Go only.
+func (v IntentView) WithApprovalReference(id string) IntentView {
+	v.approvalID = id
+	return v
+}
+
+func (v IntentView) ApprovalReference() string { return v.approvalID }
+
+func (v IntentView) MatchesApproval(a ApprovalView) bool {
+	return v.approvalID != "" && v.approvalID == a.ID && a.Kind == "intent" &&
+		a.BoundTo == v.ID && a.State == "approved" && v.Scope != nil &&
+		a.Project == v.Scope.Project && a.Role == v.Scope.Role
+}
+
 type AgentView struct {
 	ID                   string   `json:"id"`
 	Machine              string   `json:"machine"`
@@ -69,6 +86,7 @@ type Expiry struct {
 }
 type ApprovalView struct {
 	ID, Kind, BoundTo, ApprovedBy, ApprovedAt, State string
+	Project, Role                                    string
 }
 type DeliveryRef struct {
 	ID, MessageID string
