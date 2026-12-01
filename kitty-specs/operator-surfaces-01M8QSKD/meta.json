@@ -33,6 +33,7 @@
   "purpose_context": "An operator cannot obtain the selection handle an offer needs because project.roster accepts only session bearers, so operator-driven offers need a live lead; and the operator form of governance.inspect cannot show a particular base's effective policy including exceptions (agent-bus #30: R1-13, J-12).",
   "purpose_tldr": "Let the operator read a project's waiting-agent selections to offer them, and inspect one base's effective governance policy.",
   "slug": "operator-surfaces-01M8QSKD",
+  "status_phase": "1",
   "target_branch": "fix/operator-surfaces",
   "topology": "single_branch",
   "topology_decision": {
