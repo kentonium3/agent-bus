@@ -61,6 +61,9 @@
       "last_event_id": "01M8RBPN0084KEBHEXBBA9ZXAA",
       "last_transition_at": "2026-12-01T08:31:52.832362+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "Codex gpt-6.2-sol: messaging sites on CurrentLead, AST guard, 2 vectors, surfaces, D42 + pins; round 2 fixed dangling anchors. Code commit 0864abe."
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 3805519,
