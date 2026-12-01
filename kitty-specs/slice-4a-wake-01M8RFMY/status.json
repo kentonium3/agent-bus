@@ -2,10 +2,9 @@
   "event_count": 28,
   "last_event_id": "01M8RWQXYG8YCPS8AYY27XWED8",
   "materialized_at": "2026-12-01T13:29:40.560705+00:00",
-  "mission_number": "10",
+  "mission_number": "",
   "mission_slug": "slice-4a-wake-01M8RFMY",
-  "mission_type": "software-dev",
-  "schema_version": 2,
+  "mission_type": "",
   "summary": {
     "approved": 0,
     "blocked": 0,
@@ -20,131 +19,71 @@
   "work_packages": {
     "WP01": {
       "actor": "merge",
-      "agent": "claude:sonnet:reviewer",
-      "agent_profile": "__resolved_profile_absent__",
-      "agent_profile_version": "__resolved_profile_version_absent__",
+      "agent": "codex:gpt-6.2-sol:implementer",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer",
       "lane": "done",
       "last_event_id": "01M8RWQQRB1XSY5PRMXCHY0NRZ",
       "last_transition_at": "2026-12-01T13:29:34.220024+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Codex: slice-4a-contracts package (28 staged ci:false vectors), format-3 sessions widening, CI/gates wiring, D43 + pins, gates membership 3550 status 1700 cli 4450 contract 1200",
-        "Review clean, round 1, no findings. Reviewer claude:sonnet:reviewer; implementer codex:gpt-6.2-sol. Verified: vet linux/darwin/windows, gofmt, go test -count=1 ./... (37 pkgs ok incl. loopback, TestSizeGate, hygiene), contract validate slice-1/4a/5 errors=0 and slice-4 deferred (348 known warnings), TestFreezeRows green (ADDED D43 only), revert test of membership-sessions widening fails TestRealPackages/slice-4a. 28 vectors all ci:false (staged; WP02/WP03 flip), no 4a live job. Gates: membership 3550, status 1700, cli 4450, contract 1200 (measured 3364/1490/4206/1117). Out-of-map edits: none. Precedent decisions (Codex): wake.configure follows session.refresh for keyed retries, renewal, POST envelope, session lockout class; empty declaration pointer '' reason missing; wrong bearer kind capability session. wake.status follows session.status for unkeyed GET, renewal, scope, sorting, departed filters, shared lockout class; explicit self with conflicting project not_member; unknown operator project listing not_found. MCP arg names follow wire members with native JSON types. D-6 ruling (first explicit declaration stored, ok, source membership; repeat unchanged) and selector table a-i per lead rulings 10:31Z/10:33Z. Residuals: notify vectors staged, WP03 owns decision synchronization, failure-log/poll-count assertions, group request kind and worker-to-lead default-progress coverage; live vector runs and runtime revert evidence for staged ids belong to WP02/WP03. Issue matrix: #51/#56/#65/#73 in-mission WP04, #221 N/A."
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/slice-4a-wake-01M8RFMY-coord/kitty-specs/slice-4a-wake-01M8RFMY/tasks/WP01-contracts/review-cycle-1.md",
         "reference": "review-cycle://slice-4a-wake-01M8RFMY/WP01-contracts/review-cycle-1.md",
         "reviewer": "claude:sonnet:reviewer",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 1867365,
-      "shell_pid_created_at": "1796122187.96",
-      "subtasks": {
-        "T001": "done",
-        "T002": "done",
-        "T003": "done",
-        "T004": "done"
-      }
+      "shell_pid": 1656506,
+      "shell_pid_created_at": "1796120910.95"
     },
     "WP02": {
       "actor": "merge",
-      "agent": "claude:sonnet:reviewer",
-      "agent_profile": "__resolved_profile_absent__",
-      "agent_profile_version": "__resolved_profile_version_absent__",
+      "agent": "codex:gpt-6.2-sol:implementer",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer",
       "lane": "done",
       "last_event_id": "01M8RWQSV46BDYC994HQ7WNB0D",
       "last_transition_at": "2026-12-01T13:29:36.356314+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Codex: preferences record + pre-4a fixture, wake.configure, wake.status selectors, CLI commands, 22 vectors ci:true, 4a live CI job; routes_test 38->40",
-        "Approved after review round 1 (head ff674d5). R1-1 (wake-prefs-invalid expected pointer /session; frozen slice-1 rule puts unknown_member at the containing object pointer, fixed to empty) and R1-2 (wake-prefs-busy lacked setup team and heartbeat_stop steps, copied from identity-lockout-class-agent) were vector errors, fixed in dc3f897. Gates: 4a vectorgate 22 pass, 0 gaps, 0 failures (--secondary-bin from FORMAT2_PIN 7e40c52c); slices 1 and 5 vectorgates clean; go test ./... 37 packages ok with loopback; vet on linux, darwin, windows; gofmt clean; contract validate clean; TestSizeGate pass. Sizes: membership 3,507/3,650, status 1,628/1,700, cli 4,243/4,450 (+37), contract 1,145/1,200. Out-of-map (approved): internal/api/routes_test.go 38->40 plus 2 route entries; surfaces.md and D43 wording (wake.status read ignores Idempotency-Key, as session.status); D43 membership 3,550->3,650 (lead recalibration (6)) in gates_test.go, freeze.md, freeze-rows.txt; .github/workflows/ci.yml vectors-slice4a job; ci flags in wake-prefs, wake-status, wake-cli vectors (wake-notify stay ci:false). Precedent decisions: configure follows session.refresh (key, replay, renewal, lockout class, operator forbidden capability session); status follows session.status (explicit-self not_member, departed filter, sort, renewal, ignores Idempotency-Key on GET); CLI boolean accepts true or false only. Revert evidence: CurrentLead removal fails TestWakeStatusSelectors; defaults-stored guard fails TestWakeConfigureMergeAndRenewal; empty-declaration check fails TestWakeConfigureRejectsEmptyAndNull; frozen widening removal fails TestFrozenFormat3MatchesLiveFamilies and TestPre4aFormat3StoreReopens; CLI boolean conversion fails TestWakeCommandGrammar. Residuals: no standalone keyed-GET wake.status test; exact heartbeat interleaving behind R1-2 not independently verified. Note: the recorded review range ends at 5a0f9e2, not the final head ff674d5."
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/slice-4a-wake-01M8RFMY-coord/kitty-specs/slice-4a-wake-01M8RFMY/tasks/WP02-server-preferences/review-cycle-1.md",
         "reference": "review-cycle://slice-4a-wake-01M8RFMY/WP02-server-preferences/review-cycle-1.md",
         "reviewer": "claude:sonnet:reviewer",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 2389058,
-      "shell_pid_created_at": "1796124642.07",
-      "subtasks": {
-        "T005": "done",
-        "T006": "done",
-        "T007": "done",
-        "T008": "done"
-      }
+      "shell_pid": 1883869,
+      "shell_pid_created_at": "1796122325.26"
     },
     "WP03": {
       "actor": "merge",
-      "agent": "claude:sonnet:reviewer",
-      "agent_profile": "__resolved_profile_absent__",
-      "agent_profile_version": "__resolved_profile_version_absent__",
+      "agent": "codex:gpt-6.2-sol:implementer",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer",
       "lane": "done",
       "last_event_id": "01M8RWQVYDV6G8ASX08HQJJYAZ",
       "last_transition_at": "2026-12-01T13:29:38.509926+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Codex: notify gating with last-known preferences (R4), MCP tools (20 descriptors, tools/list, tools/call via cli.ToolRequest), enrollment-only governance_acknowledge (R3), bound replay in recovery.go, readiness wakes_for, 6 notify vectors ci:true + 28-id active assertion. Sizes wake 1748, cli 4282, contract 1145.",
-        "Review clean after round 1 (head 880dc16, range 2e9c8cc135a5..880dc16bfbb7). Reviewer claude:sonnet:reviewer; implementer codex:gpt-6.2-sol. R1-1 (blocker, fixed in 880dc16): TestToolWireIdentityAndBoundReplay failed under loopback because the message.read fixture lacked the required cursor member (fixture bug only, product correct). Verified: go test -count=1 ./... 37 pkgs ok; vet linux/darwin/windows; gofmt; contract validate slice-1/4a/5 errors=0 and slice-4 deferred (348 known warnings); TestFreezeRows and TestSlice4aActiveVectors pass; vectorgate with --secondary-bin: 4a 28 live incl 6 wake-notify, slices 1 and 5 clean, 0 gaps, 0 failures. Sizes: wake 1748/1900, cli 4282/4450 (+39), contract 1145/1200, membership 3507/3650, status 1628/1700. Revert evidence (not committed): notify group-progress, wake=off and cache fallback reverts fail TestNotifyPreferences/TestPollPreferenceDecisions; ack nonce check and armed/duplicate guard reverts fail TestEnrollmentTool*; replay operation binding revert fails TestReplayToolOperationBindingSendsNothing and TestToolWireIdentityAndBoundReplay; session-binding revert fails the wire test only. Out-of-map (all posted): internal/wake/supervisor.go (readiness helper call, tools bind/unbind, enrollment arming, plus extra presentation clearing around join; continuity never armed), attach.go, fakes_test.go (default wake.status), internal/cli/recovery.go (tool replay binding after the locked journal read; CLI --attempt unchanged), recovery_test.go, vectors/wake-notify.json (six ci flags), internal/contracttest/gates/active_ids_test.go (new). No pinned-table edits except the deliberate handshake pin in mcp_test.go. Precedent decisions: assertion in active_ids_test.go pins 28 ids and the two declared Windows exclusions (wake-cli-interrupted, wake-prefs-cli-unsafe), no ci.yml change; missing required acknowledge arg is -32602 with zero writes, non-current presentation is local forbidden; replay of another operation is usage_invalid, channel/membership mismatch is not_member before dispatch; own-status GET unkeyed, cache fallback on bus_unreachable/outcome_unknown/internal_error/busy; minimal wake arg validator compared against the repo validator in tests. Residuals: recovery.go session-binding check covered by the wire test only (no cli unit test); no wakes_for line when the readiness status read fails."
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/slice-4a-wake-01M8RFMY-coord/kitty-specs/slice-4a-wake-01M8RFMY/tasks/WP03-wake-notify-mcp/review-cycle-1.md",
         "reference": "review-cycle://slice-4a-wake-01M8RFMY/WP03-wake-notify-mcp/review-cycle-1.md",
         "reviewer": "claude:sonnet:reviewer",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 3367345,
-      "shell_pid_created_at": "1796127882.87",
-      "subtasks": {
-        "T009": "done",
-        "T010": "done",
-        "T011": "done",
-        "T012": "done"
-      }
+      "shell_pid": 2422893,
+      "shell_pid_created_at": "1796124725.25"
     },
     "WP04": {
       "actor": "merge",
-      "agent": "claude:sonnet:reviewer",
-      "agent_profile": "__resolved_profile_absent__",
-      "agent_profile_version": "__resolved_profile_version_absent__",
+      "agent": "codex:gpt-6.2-sol:implementer",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer",
       "lane": "done",
       "last_event_id": "01M8RWQXYG8YCPS8AYY27XWED8",
       "last_transition_at": "2026-12-01T13:29:40.560705+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Codex: #56 fixed (test-first reproduced; poll copy keeps position), #65 cadence remaining/4 with final bounded poll and clock seam, #51 automatic continuity (CLI-only ack, verified promote, deadline bound, explicit expiry/cancel/replace outcomes), #73 rewrite with finding 5, wake gate 2100. wake 1938, cli 4347.",
-        "Review clean, round 1, no findings. Reviewer claude:sonnet:reviewer; implementer codex:gpt-6.2-sol. Verified: go test -count=1 ./... green with loopback incl TestSizeGate and hygiene; vet linux/darwin/windows; gofmt; contract validate slices 1/4a/5 errors=0, slice-4 deferred 348 known warnings; freeze pins CHANGED D43 only; -count=5 on continuity/expiry/policy-wait acceptance and wake package passed. Revert evidence: intent-id check (TestContinuityTerminalOutcomes wrong_intent, TestAttachContinuityVerifiesBeforePromotion x3), deadline bound (deadline_cold/warm/before_retry, final-poll in_flight, TestAttachContinuityIntentExpires), cadence (TestContinuityResumesOnOriginalBinding, TestApprovalPollingBeforeIntentDeadline, TestIntentPollDelay), #56 (TestPrepareMenuPollPreservesScopedCandidateOrder, TestRestartMenuPollSelectsLocallyCommittedScopedIntent). #56 real and fixed (test-first failed on baseline); #65 cold wait fixed (remaining/4, final bounded poll, clock seam); #51 automatic continuity CLI-only ack; #73 rewrite with finding 5. Gate wake 2100; measured wake 1938, cli 4347. No out-of-map edits. Precedent: expiry session_expired, cancellation state_conflict, replacement not_member. ANOMALY (pre-existing, WP03 head also flaky, to be fixed in the post-merge round): slice-4a vectorgate notify vectors intermittently fail with string differs (len 28 vs 28). Residuals: notify failure during continuity presentation proceeds as before WP04; server conflict without intent details keeps its code; slow request can consume final poll window; -count=5 only on acceptance and wake packages. Issue matrix: #51 fixed, #56 fixed, #65 deferred-with-followup, #73 fixed."
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/slice-4a-wake-01M8RFMY-coord/kitty-specs/slice-4a-wake-01M8RFMY/tasks/WP04-continuity-and-polling/review-cycle-1.md",
         "reference": "review-cycle://slice-4a-wake-01M8RFMY/WP04-continuity-and-polling/review-cycle-1.md",
         "reviewer": "claude:sonnet:reviewer",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 4068477,
-      "shell_pid_created_at": "1796131599.0",
-      "subtasks": {
-        "T013": "done",
-        "T014": "done",
-        "T015": "done",
-        "T016": "done"
-      }
+      "shell_pid": 3389710,
+      "shell_pid_created_at": "1796128003.15"
     }
   }
 }
