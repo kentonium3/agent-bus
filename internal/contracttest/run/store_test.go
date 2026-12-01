@@ -480,7 +480,7 @@ func TestStoreRefusesRunningServer(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		child := exec.Command(binary, "-test.run=^TestStoreChild$")
+		child := exec.Command(binary, "-test.run=^TestStoreChild$", "--", storeChildArg)
 		child.Dir = x.tmp
 		// The child gets only its marker, not the parent's environment.
 		child.Env = []string{storeChildEnv + "=1"}
@@ -500,12 +500,21 @@ func TestStoreRefusesRunningServer(t *testing.T) {
 			select {
 			case <-server.done:
 			case <-time.After(10 * time.Second):
-				_ = child.Process.Kill()
-				<-server.done
+				if err := child.Process.Kill(); err != nil {
+					t.Errorf("kill store child: %v", err)
+				}
+				select {
+				case <-server.done:
+				case <-time.After(10 * time.Second):
+					t.Error("store child did not exit after kill")
+					return
+				}
 			}
 			// done is closed after Wait, which finishes copying the output.
 			if code := child.ProcessState.ExitCode(); code != 0 {
 				t.Errorf("store child exited %d: %q", code, output.String())
+			} else if !strings.Contains(output.String(), storeChildAck) {
+				t.Errorf("store child did not receive the token after both checks: %q", output.String())
 			}
 		})
 		go func() {
@@ -515,26 +524,37 @@ func TestStoreRefusesRunningServer(t *testing.T) {
 		x.server = server
 		cases.fail(t, x, "guards-read", "server is running")
 		cases.fail(t, x, "guards-write", "server is running")
-		select {
-		case <-server.done:
-			t.Fatal("store child exited before stdin closed")
-		default:
+		// The child acknowledges this token only if it was still reading.
+		if _, err := io.WriteString(stdin, storeChildToken); err != nil {
+			t.Fatalf("store child exited before both checks finished: %v", err)
 		}
 	})
 }
 
-// storeChildEnv marks the re-executed test binary that stands in for a
-// running server in TestStoreRefusesRunningServer.
-const storeChildEnv = "AGENT_BUS_STORE_CHILD"
+// The re-executed test binary that stands in for a running server in
+// TestStoreRefusesRunningServer carries both the environment marker and
+// the trailing argument, so an exported marker alone changes nothing.
+const (
+	storeChildEnv   = "AGENT_BUS_STORE_CHILD"
+	storeChildArg   = "agent-bus-store-child"
+	storeChildToken = "checks-done"
+	storeChildAck   = "store child received checks-done"
+)
 
-func isStoreChild() bool { return os.Getenv(storeChildEnv) == "1" }
+func isStoreChild() bool {
+	return os.Getenv(storeChildEnv) == "1" && os.Args[len(os.Args)-1] == storeChildArg
+}
 
 func TestStoreChild(t *testing.T) {
 	if !isStoreChild() {
 		t.Skip("runs only as the live-child server stand-in")
 	}
-	if _, err := io.Copy(io.Discard, os.Stdin); err != nil {
+	input, err := io.ReadAll(os.Stdin)
+	if err != nil {
 		t.Fatal(err)
+	}
+	if string(input) == storeChildToken {
+		fmt.Println(storeChildAck)
 	}
 }
 
