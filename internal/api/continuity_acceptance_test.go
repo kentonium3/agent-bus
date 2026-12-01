@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -105,11 +106,23 @@ func TestAttachManualContinuityAfterPolicyChange(t *testing.T) {
 					return strings.Contains(first.stderr.String(), "outcome_unknown, retrying")
 				})
 				first.stop()
+				if t.Failed() {
+					t.FailNow()
+				}
 				t.Logf("interrupted attach exit=%d stderr=%q", first.code, first.stderr.String())
 			}
 			waiting := f.startExpecting(2)
 			wait := waiting.joinRead(1)
 			assertJoin(wait)
+			if scenario.lost {
+				// Recovery must replay the retained join before any other call.
+				f.mu.Lock()
+				firstPath := f.requests[waiting.first].path
+				f.mu.Unlock()
+				if firstPath != "/v1/session/join" {
+					t.Fatalf("restarted attach sent %s before replaying the retained join", firstPath)
+				}
+			}
 			var data struct{ Session json.RawMessage }
 			attachMust(t, json.Unmarshal(wait.raw, &data))
 			if wait.data.Intent.State != "awaiting_acknowledgement" || string(data.Session) != "null" ||
@@ -120,14 +133,26 @@ func TestAttachManualContinuityAfterPolicyChange(t *testing.T) {
 				t.Fatal("startup replay did not preserve the lost join key, candidate and saved receipt")
 			}
 			intent := wait.data.Intent.ID
-			presentation := waiting.notification(intent, digest, "Attach instructions for revision 3.")
-			t.Logf("MCP policy presentation: %s", presentation.Params.Content)
 			select {
 			case <-waiting.exited:
 			case <-time.After(attachTimeout):
 				t.Fatal("attach did not exit after presenting continuity policy")
 			}
+			// Stopping joins the MCP scanner, so every notification is recorded.
 			waiting.stop()
+			if t.Failed() {
+				t.FailNow()
+			}
+			presented := 0
+			for _, msg := range waiting.messages {
+				if msg.Method == launcher.ClaudeChannelMethod && msg.Params.Meta.Intent == intent &&
+					msg.Params.Meta.Digest == digest && strings.Contains(msg.Params.Content, "Attach instructions for revision 3.") {
+					presented++
+				}
+			}
+			if presented != 1 {
+				t.Fatalf("attach presented the replacement policy %d times, want once", presented)
+			}
 			log := waiting.stderr.String()
 			t.Logf("policy wait exit=%d stderr=%q", waiting.code, log)
 			var displayed string
@@ -145,16 +170,20 @@ func TestAttachManualContinuityAfterPolicyChange(t *testing.T) {
 				AcknowledgedAt       string `json:"acknowledged_at"`
 				Session              json.RawMessage
 			}
+			f.mu.Lock()
+			before := len(f.requests)
+			f.mu.Unlock()
 			attachMust(t, json.Unmarshal(continuityAcknowledge(t, displayed), &standing))
 			if standing.Scope != "project" || standing.State != "current" || standing.Digest != digest ||
 				standing.AcknowledgedAt == "" || len(standing.Session) != 0 {
 				t.Fatalf("expected standing-only acknowledgement, got %+v", standing)
 			}
 			f.mu.Lock()
-			ack := f.requests[len(f.requests)-1]
+			manual := slices.Clone(f.requests[before:])
 			f.mu.Unlock()
-			if ack.path != "/v1/governance/acknowledge" || ack.bearerHash != wiringHash(wiringBase) {
-				t.Fatal("the displayed command did not acknowledge with the base bearer")
+			if len(manual) != 1 || manual[0].path != "/v1/governance/acknowledge" || manual[0].status != http.StatusOK ||
+				manual[0].bearerHash != wiringHash(wiringBase) {
+				t.Fatalf("the displayed command sent %d requests, want one acknowledgement on the base bearer", len(manual))
 			}
 
 			restarted := f.start()
@@ -193,6 +222,9 @@ func TestAttachManualContinuityAfterPolicyChange(t *testing.T) {
 				return nil
 			}))
 			restarted.stop()
+			if t.Failed() {
+				t.FailNow()
+			}
 			state, err := f.local.ReadConversation(attachConversation)
 			attachMust(t, err)
 			if state.Session != original {
