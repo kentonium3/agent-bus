@@ -14,12 +14,6 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 )
 
-func init() {
-	const operation = "governance.acknowledge"
-	// The HTTP schema includes live-session standing as well as join minting.
-	resultShapes[operation] = resultDefs.forms(readResultSchema("http", operation), false)
-}
-
 func (c *Client) Join(ctx context.Context, conversation string, scope *JoinScope) (Reply, error) {
 	return c.join(ctx, conversation, scope, ordinaryWrite)
 }
