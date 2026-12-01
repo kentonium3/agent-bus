@@ -30,7 +30,8 @@
       "last_transition_at": "2026-12-01T08:00:08.927252+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Codex: LeadStanding/CurrentLead, offerCaller + LiveLeadAt + arrived on predicate, membership gate 3400 (measured 3364); fixture-only edits to api/run_test.go and install/restore_test.go (lead-authorized)"
+        "Codex: LeadStanding/CurrentLead, offerCaller + LiveLeadAt + arrived on predicate, membership gate 3400 (measured 3364); fixture-only edits to api/run_test.go and install/restore_test.go (lead-authorized)",
+        "Review passed, round 1, no findings. Implementer codex:gpt-6.2-sol; reviewer claude:sonnet (different vendor). Code commit 337f518. Checks run by reviewer on the final tree: gofmt clean; go vet clean on linux/darwin/windows; go test -count=1 ./... all ok with loopback (api, e2e, contracttest/run included); both managed vectorgates all-ci --require-zero-gaps (slices 1 and 5) with --secondary-bin built from FORMAT2_PIN 7e40c52: 0 gaps, 0 product failures; contract validate slices 1 and 5 errors=0; hygiene clean. Membership size 3,364/3,400 (36 headroom; 20 above plan upper estimate 3,344; no golf). Revert tests: presence.go revert fails TestLiveLeadAtPublication; acknowledge.go revert fails TestArrivedSkipsUnpublishedLead; offer.go revert passes as expected (behaviour-preserving refactor; existing offer vectors/tests cover both frozen refusal shapes). Out-of-map edits, lead-authorized fixture-only: internal/api/run_test.go (publish lead), internal/install/restore_test.go (policy dependency); assertions unchanged, lead confirmed restore test not a false green. Residual: membership headroom 36 lines; restore_test.go revert not tested by me."
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
