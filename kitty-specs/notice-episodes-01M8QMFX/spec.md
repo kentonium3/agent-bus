@@ -84,3 +84,7 @@ Brief-intake mode: the rulings and the handover are the brief. The operator is n
 ## Assumptions
 
 - Derived standing (S1) already reads the digests; this mission changes notice delivery and the persisted mark's lifecycle, not standing derivation.
+
+## Post-merge amendment (2026-12-01, lead ruling (a), 02:42Z)
+
+The post-merge review found that inferring episodes at publication misses notices across two expiries, and across a lease lapse. The lead replaced the Q1 episode mechanism (C-001; the Invariant above; FR-002 and FR-003 as worded): a live session is notified at a committed republication when its effective digest differs from both its acknowledged digest and its optional `notified_digest`, which is then set in the same transaction. A changed stale digest notifies again. Freeze row D38 and `surfaces.md` state the rule. The text above is kept as history.
