@@ -25,16 +25,16 @@
       "wp": null
     },
     "#89": {
-      "evidence_ref": "<link or commit>",
+      "evidence_ref": "This mission: WP01 3-OS discovery matrix + exclusion pin (7fe179d); WP02 gaps; WP03 blocking gate",
       "fr": null,
       "nfr": null,
       "repo": null,
       "sc": null,
       "scope": null,
       "source_file": "spec.md",
-      "title": "<fill at WP-implementation time>",
-      "verdict": "unknown",
-      "wp": null
+      "title": "Slice-1 vector gate runs on Linux only: frozen client-side behaviour unproven on Windows and macOS",
+      "verdict": "in-mission",
+      "wp": "WP01"
     }
   },
   "schema_version": 1
