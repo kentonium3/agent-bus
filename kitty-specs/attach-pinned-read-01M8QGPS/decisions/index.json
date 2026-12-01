@@ -1,0 +1,29 @@
+{
+  "entries": [
+    {
+      "created_at": "2026-12-01T00:40:12.638795Z",
+      "decision_id": "01M8QGQ02Y6X5FG7FZ4HFBQFRV",
+      "final_answer": "Confirmed as ruled by the agent-bus-go lead 2026-12-01 00:39Z (option A; real-server HTTP tests in internal/api for B1 and FR-008; negative ownership/newest vector; membership gate set from measurement after plan review). Kent may override.",
+      "input_key": "confirmed_design",
+      "mission_id": "01M8QGPSVGDXV4BVQFST9ZQW05",
+      "mission_slug": "attach-pinned-read-01M8QGPS",
+      "opened_by": "cli",
+      "options": [
+        "Confirmed as ruled",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "Is #62 option A with the lead's three conditions the confirmed intent?",
+      "rationale": null,
+      "resolved_at": "2026-12-01T00:40:14.175571Z",
+      "resolved_by": null,
+      "slot_key": "specify.scope.confirmed-design",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    }
+  ],
+  "mission_id": "01M8QGPSVGDXV4BVQFST9ZQW05",
+  "version": 1
+}

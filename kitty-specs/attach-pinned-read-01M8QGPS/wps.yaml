@@ -1,0 +1,77 @@
+work_packages:
+- id: WP01
+  title: Server pinned read of the caller's own newest waiting intent, contract and vectors
+  dependencies: []
+  owned_files:
+  - internal/membership/join.go
+  - internal/membership/join_test.go
+  - internal/membership/approval_scope_test.go
+  - internal/membership/pinned_read_test.go
+  - docs/design/slice-1-contracts/surfaces.md
+  - docs/design/slice-1-contracts/freeze.md
+  - docs/design/slice-1-contracts/contract-tests.md
+  - docs/design/slice-1-contracts/vectors/join.json
+  - docs/design/slice-1-contracts/vectors/project.json
+  - internal/contracttest/gates/testdata/frozen-vector-ids.txt
+  - internal/contracttest/gates/frozen_fields_test.go
+  - internal/contracttest/run/registry_test.go
+  requirement_refs:
+  - FR-001
+  - FR-002
+  - FR-006
+  - C-002
+  - C-003
+  - C-004
+  plan_concern_refs:
+  - IC-01
+  subtasks:
+  - T001
+  - T002
+  - T003
+  - T004
+  prompt_file: tasks/WP01-server-pinned-read.md
+- id: WP02
+  title: Attach pins every read, adopts the server's newest intent, reconciles concurrent mints
+  dependencies:
+  - WP01
+  owned_files:
+  - internal/wake/supervisor.go
+  - internal/wake/supervisor_test.go
+  - internal/wake/fakes_test.go
+  - internal/wake/pin_test.go
+  - internal/cli/secrets.go
+  - internal/cli/secrets_test.go
+  - internal/cli/bearers.go
+  - internal/buildgate/gates_test.go
+  requirement_refs:
+  - FR-003
+  - FR-004
+  - NFR-001
+  - NFR-003
+  plan_concern_refs:
+  - IC-02
+  subtasks:
+  - T005
+  - T006
+  - T007
+  - T008
+  prompt_file: tasks/WP02-attach-pinning.md
+- id: WP03
+  title: Running-attach acceptance tests against the real server over test TLS
+  dependencies:
+  - WP02
+  owned_files:
+  - internal/api/attach_acceptance_test.go
+  requirement_refs:
+  - FR-005
+  - C-001
+  - NFR-002
+  - SC-001
+  - SC-002
+  plan_concern_refs:
+  - IC-01
+  - IC-02
+  subtasks:
+  - T009
+  - T010
+  prompt_file: tasks/WP03-attach-acceptance.md

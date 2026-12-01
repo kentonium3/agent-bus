@@ -39,6 +39,7 @@ type joinResult struct {
 		Scope     *cli.JoinScope
 	}
 	Choices []struct{ Command *string }
+	Session *sessionView
 	Policy  *struct {
 		Digest string
 		Policy struct {
@@ -124,10 +125,7 @@ func (s *supervisor) continuityWait(ctx context.Context, reply cli.Reply) contra
 	if reply.Code != contract.CodeOK || reply.Status != "ok" || reply.Operation != "session.join" {
 		return ""
 	}
-	var joined struct {
-		joinResult
-		Session *sessionView
-	}
+	var joined joinResult
 	if json.Unmarshal(reply.Data, &joined) != nil || joined.Intent.State != "awaiting_acknowledgement" {
 		return ""
 	}
@@ -149,123 +147,214 @@ func (s *supervisor) continuityWait(ctx context.Context, reply cli.Reply) contra
 
 func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionView, cli.Reply, *expiry, string) {
 	var policy *expiry
-	var pollIntent, lastMenu, lastMenuIntent string
-	if state.Project == "" {
-		pollIntent = state.Intent
-	}
-	for first := true; ctx.Err() == nil; first = false {
-		var scope *cli.JoinScope
-		if state.Project != "" && state.Role != "" {
-			scope = &cli.JoinScope{Project: state.Project, Role: state.Role}
-		}
-		reply := s.retry(ctx, s.cachedHeartbeat(), replayable(s.client, func(ctx context.Context) (cli.Reply, error) {
-			if pollIntent != "" {
-				return s.pollJoin(ctx, pollIntent)
+	var nonce, lastMenu, lastMenuIntent string
+	presented := make(map[[2]string]string)
+	pin := state.Intent
+	cancellationRestart := state.Pending && pin != ""
+	menuCadence := false
+	for ctx.Err() == nil {
+		var localSession string
+		reply, retrySession := s.retryJoin(ctx, replayable(s.client, func(ctx context.Context) (cli.Reply, error) {
+			if pin == "" {
+				current, err := s.local.ReadConversation(s.conversation)
+				if err != nil {
+					return cli.Reply{}, err
+				}
+				localSession, pin = current.Session, current.Intent
+				if localSession != "" {
+					return cli.Reply{}, nil
+				}
+				state = current
+			}
+			if pin != "" {
+				return s.pollJoin(ctx, pin)
+			}
+			var scope *cli.JoinScope
+			if state.Project != "" && state.Role != "" {
+				scope = &cli.JoinScope{Project: state.Project, Role: state.Role}
 			}
 			return s.client.AttachJoin(ctx, s.conversation, scope)
 		}))
-		menuReply := pollIntent != "" && reply.Code == contract.CodeChoiceRequired
-		if reply.Code != contract.CodeOK && !menuReply {
-			if reply.Code == contract.CodeStateConflict {
-				// A concurrent acknowledgement may have published the session
-				// before the CLI could select a bearer for the pending join.
-				current, err := s.local.ReadConversation(s.conversation)
-				if err == nil && current.Session != "" {
-					return sessionView{ID: current.Session}, cli.Reply{}, policy, ""
-				}
-				var conflict joinResult
-				if json.Unmarshal(reply.Data, &conflict) == nil && conflict.Intent.State == "cancelled" &&
-					conflict.Intent.ID == state.Intent {
-					if first && state.Pending && err == nil && !current.Pending {
-						s.log.write("the previous join was cancelled. Starting a new join.")
-						state, pollIntent = current, ""
-						continue
-					}
-					s.log.write("the join was cancelled. Run session join to start a new join.")
-				}
-			}
-			return sessionView{}, reply, nil, ""
+		if retrySession != "" {
+			localSession = retrySession
+		}
+		if localSession != "" {
+			return sessionView{ID: localSession}, cli.Reply{}, policy, nonce
 		}
 		var joined joinResult
-		if json.Unmarshal(reply.Data, &joined) != nil {
-			return sessionView{}, cli.Reply{Code: contract.CodeResponseInvalid}, nil, ""
-		}
-		if joined.Policy != nil {
-			policy = &joined.Policy.Policy.Expiry
-		}
-		if menuReply && (joined.Intent.State == "awaiting_acknowledgement" || joined.Intent.State == "awaiting_approval") {
-			if joined.Intent.Scope == nil {
-				return sessionView{}, cli.Reply{Code: contract.CodeResponseInvalid}, nil, ""
+		decoded := json.Unmarshal(reply.Data, &joined) == nil
+		id := joined.Intent.ID
+		switch {
+		case reply.Code == contract.CodeStateConflict && id == pin && joined.Intent.State == "cancelled":
+			current, err := s.local.ReadConversation(s.conversation)
+			if err == nil && current.Session != "" {
+				return sessionView{ID: current.Session}, cli.Reply{}, policy, nonce
 			}
-			// The menu refusal carries the scope. Read the full join result for its policy.
-			state.Project, state.Role = joined.Intent.Scope.Project, joined.Intent.Scope.Role
-			pollIntent = ""
-			continue
-		}
-		var nonce string
-		pollIntent = ""
-		switch joined.Intent.State {
-		case "joined":
-			return sessionView{}, reply, policy, nonce
-		case "cancelled":
-			return sessionView{}, cli.Reply{}, nil, ""
-		case "available", "offered", "choosing_workspace":
-			title := "agent-bus: choose a role by running one of these commands."
-			switch joined.Intent.State {
-			case "offered":
-				title = "agent-bus: accept or decline the offer."
-			case "choosing_workspace":
-				title = "agent-bus: choose a workspace."
+			if cancellationRestart && err == nil && !current.Pending {
+				s.log.write("the previous join was cancelled. Starting a new join.")
+				pin, cancellationRestart = "", false
+				continue
 			}
-			lines := []string{title}
-			for _, choice := range joined.Choices {
-				if choice.Command != nil {
-					lines = append(lines, *choice.Command)
-				}
-			}
-			menu := strings.Join(lines, "\n")
-			if menu != lastMenu || joined.Intent.ID != lastMenuIntent {
-				s.peer.notify(ctx, menu, map[string]any{"intent": joined.Intent.ID})
-			}
-			lastMenu, lastMenuIntent, pollIntent = menu, joined.Intent.ID, joined.Intent.ID
-		case "awaiting_acknowledgement":
-			if joined.Policy == nil {
-				return sessionView{}, cli.Reply{Code: contract.CodeResponseInvalid}, nil, ""
-			}
-			nonce = s.instructions(ctx, joined)
-		case "awaiting_approval":
-			// Poll the pending intent until the operator's decision is visible.
-		default:
-			return sessionView{}, cli.Reply{Code: contract.CodeStateConflict}, nil, ""
-		}
-		delay := s.second / 4
-		if pollIntent != "" {
-			delay = s.second
-		} else if joined.Intent.State == "awaiting_approval" {
-			// Approval is server-side. Bound those requests by the heartbeat.
-			delay = s.cachedHeartbeat()
-		}
-		for wait(ctx, delay) {
-			var err error
-			state, err = s.local.ReadConversation(s.conversation)
+			s.log.write("the join was cancelled. Run session join to start a new join.")
+			return sessionView{}, reply, nil, ""
+		case mintConflict(reply, joined):
+			current, err := s.waitForMint(ctx, s.second)
 			if err != nil {
 				return sessionView{}, cli.Reply{Code: codeOf(cli.Reply{}, err)}, nil, ""
 			}
-			if state.Session != "" {
-				return sessionView{ID: state.Session}, cli.Reply{}, policy, nonce
+			if current != "" {
+				return sessionView{ID: current}, cli.Reply{}, policy, nonce
 			}
-			if pollIntent != "" {
-				if state.Project != "" && state.Intent != pollIntent {
-					pollIntent = ""
+			if id == "" || pin == "" || id == pin || joined.Intent.State == "joined" {
+				return sessionView{}, reply, nil, ""
+			}
+			fallthrough
+		case reply.Code == contract.CodeChoiceRequired && pin != "" && id != pin:
+			if !decoded || id == "" {
+				return sessionView{}, cli.Reply{Code: contract.CodeResponseInvalid}, nil, ""
+			}
+			adopted, err := s.local.AdoptJoinCandidate(s.conversation, id, "", pin)
+			if err != nil {
+				return sessionView{}, cli.Reply{Code: codeOf(cli.Reply{}, err)}, nil, ""
+			}
+			if adopted {
+				pin = id
+				menuCadence = isJoinMenu(joined.Intent.State)
+			}
+		case reply.Code == contract.CodeOK || reply.Code == contract.CodeChoiceRequired && pin != "":
+			if !decoded || id == "" || pin != "" && id != pin {
+				return sessionView{}, cli.Reply{Code: contract.CodeResponseInvalid}, nil, ""
+			}
+			pin = id
+			menuCadence = isJoinMenu(joined.Intent.State)
+			switch joined.Intent.State {
+			case "joined":
+				return sessionView{}, reply, policy, nonce
+			case "cancelled":
+				return sessionView{}, cli.Reply{}, nil, ""
+			case "available", "offered", "choosing_workspace":
+				menu := joinMenu(joined)
+				if menu != lastMenu || id != lastMenuIntent {
+					s.peer.notify(ctx, menu, map[string]any{"intent": id})
 				}
-				break
+				lastMenu, lastMenuIntent = menu, id
+			case "awaiting_acknowledgement":
+				if joined.Policy == nil {
+					if reply.Code == contract.CodeChoiceRequired {
+						return sessionView{}, reply, nil, ""
+					}
+					return sessionView{}, cli.Reply{Code: contract.CodeResponseInvalid}, nil, ""
+				}
+				policy = &joined.Policy.Policy.Expiry
+				key := [2]string{id, joined.Policy.Digest}
+				nonce = presented[key]
+				if nonce == "" {
+					nonce = s.instructions(ctx, joined)
+					presented[key] = nonce
+				}
+			case "awaiting_approval":
+			default:
+				return sessionView{}, cli.Reply{Code: contract.CodeStateConflict}, nil, ""
 			}
-			if joined.Intent.State == "awaiting_approval" || state.Intent != joined.Intent.ID || !matchesScope(state, joined.Intent.Scope) {
-				break
-			}
+		default:
+			return sessionView{}, reply, nil, ""
+		}
+		cancellationRestart = false
+		delay := s.cachedHeartbeat()
+		if menuCadence {
+			delay = s.second
+		}
+		session, err := s.waitForMint(ctx, delay)
+		if err != nil {
+			return sessionView{}, cli.Reply{Code: codeOf(cli.Reply{}, err)}, nil, ""
+		}
+		if session != "" {
+			return sessionView{ID: session}, cli.Reply{}, policy, nonce
 		}
 	}
 	return sessionView{}, cli.Reply{}, nil, ""
+}
+
+func isJoinMenu(state string) bool {
+	return state == "available" || state == "offered" || state == "choosing_workspace"
+}
+
+func joinMenu(joined joinResult) string {
+	title := "agent-bus: choose a role by running one of these commands."
+	switch joined.Intent.State {
+	case "offered":
+		title = "agent-bus: accept or decline the offer."
+	case "choosing_workspace":
+		title = "agent-bus: choose a workspace."
+	}
+	lines := []string{title}
+	for _, choice := range joined.Choices {
+		if choice.Command != nil {
+			lines = append(lines, *choice.Command)
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+func mintConflict(reply cli.Reply, joined joinResult) bool {
+	switch reply.Code {
+	case contract.CodeStateConflict:
+		return true
+	case contract.CodeChoiceRequired:
+		return joined.Intent.State == "joined" && joined.Session == nil
+	case contract.CodeForbidden:
+		var data struct{ Capability string }
+		return json.Unmarshal(reply.Data, &data) == nil && data.Capability == "base"
+	}
+	return false
+}
+
+func (s *supervisor) waitForMint(ctx context.Context, delay time.Duration) (string, error) {
+	deadline := time.NewTimer(delay)
+	defer deadline.Stop()
+	ticker := time.NewTicker(s.second / 4)
+	defer ticker.Stop()
+	for {
+		state, err := s.local.ReadConversation(s.conversation)
+		if err != nil || state.Session != "" {
+			return state.Session, err
+		}
+		select {
+		case <-ctx.Done():
+			return "", nil
+		case <-deadline.C:
+			state, err := s.local.ReadConversation(s.conversation)
+			return state.Session, err
+		case <-ticker.C:
+		}
+	}
+}
+
+func (s *supervisor) retryJoin(ctx context.Context, run call) (cli.Reply, string) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	done := make(chan cli.Reply, 1)
+	go func() {
+		defer close(done)
+		done <- s.retry(ctx, s.cachedHeartbeat(), run)
+	}()
+
+	// Local acknowledgement can finish while a heartbeat is still in flight.
+	ticker := time.NewTicker(s.second / 4)
+	defer ticker.Stop()
+	for {
+		select {
+		case reply := <-done:
+			return reply, ""
+		case <-ticker.C:
+			state, err := s.local.ReadConversation(s.conversation)
+			if err != nil || state.Session != "" {
+				cancel()
+				<-done
+				return cli.Reply{Code: codeOf(cli.Reply{}, err)}, state.Session
+			}
+		}
+	}
 }
 
 func (s *supervisor) pollJoin(ctx context.Context, intent string) (cli.Reply, error) {
@@ -275,13 +364,6 @@ func (s *supervisor) pollJoin(ctx context.Context, intent string) (cli.Reply, er
 		return cli.Reply{}, err
 	}
 	return s.client.Call(ctx, req)
-}
-
-func matchesScope(state cli.Conversation, scope *cli.JoinScope) bool {
-	if scope == nil {
-		return state.Project == "" && state.Role == ""
-	}
-	return state.Project == scope.Project && state.Role == scope.Role
 }
 
 func (s *supervisor) live(ctx context.Context, session sessionView, timing intervals, nonce string) contract.Code {

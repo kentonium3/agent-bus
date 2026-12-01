@@ -1,0 +1,52 @@
+{
+  "accept_commit": "9b01a3bf7cd210aa2ba1ee5907fba27deedff48f",
+  "acceptance_history": [
+    {
+      "accept_commit": "9b01a3bf7cd210aa2ba1ee5907fba27deedff48f",
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-12-01T02:13:34.463084+00:00",
+      "accepted_by": "kgale",
+      "accepted_from_commit": "bd0d5860cde33469151ae7e36e1dfee4b6b9e914",
+      "path_conventions_waived": {
+        "reason": "Go repo layout (internal/, cmd/) does not match the default src/ tests/ path conventions; known spec-kitty#2330"
+      }
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-12-01T02:13:34.463084+00:00",
+  "accepted_by": "kgale",
+  "accepted_from_commit": "bd0d5860cde33469151ae7e36e1dfee4b6b9e914",
+  "contracts": "none",
+  "contracts_rationale": "Contract changes are to the existing slice-1 package (surfaces text, freeze row, vectors) delivered in WP01, not a mission contracts/ directory.",
+  "coordination_branch": "kitty/mission-attach-pinned-read-01M8QGPS",
+  "create_return_branch": "fix/attach-pinned-read",
+  "created_at": "2026-12-01T00:40:06.270130+00:00",
+  "flattened": false,
+  "friendly_name": "Attach resumes reliably via a pinned read of the caller's own waiting intent",
+  "mid8": "01M8QGPS",
+  "mission_base_sha": "bd5d578fee9e06f8e8d6b745f845cbd026d03fb2",
+  "mission_branch": "kitty/mission-attach-pinned-read-01M8QGPS",
+  "mission_id": "01M8QGPSVGDXV4BVQFST9ZQW05",
+  "mission_number": 7,
+  "mission_slug": "attach-pinned-read-01M8QGPS",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "A running attach waiting for acknowledgement or approval does not notice server-side transitions (an operator approval after re-evaluation; an approval requirement that drops), a restart with a stale on-disk scope can supersede the approved intent, and attach does not follow a new intent the agent selected. This mission makes a pinned read of the caller's own newest waiting intent return its re-evaluated pending result and makes attach pin every read once an intent is known (agent-bus #62).",
+  "purpose_tldr": "Make a running or restarted attach follow server-side transitions of its waiting join without ever creating or superseding an intent.",
+  "slug": "attach-pinned-read-01M8QGPS",
+  "status_phase": "1",
+  "target_branch": "fix/attach-pinned-read",
+  "topology": "lanes_with_coord",
+  "topology_decision": {
+    "code_lane_count": 3,
+    "from": "single_branch",
+    "rule": "lanes_with_coord",
+    "target_protected": false,
+    "to": "lanes_with_coord",
+    "wp_count": 3
+  },
+  "topology_settled": true,
+  "topology_source": "default",
+  "vcs": "git",
+  "vcs_locked_at": "2026-12-01T01:02:52.617516+00:00"
+}

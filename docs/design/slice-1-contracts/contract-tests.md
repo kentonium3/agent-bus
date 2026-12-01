@@ -115,8 +115,14 @@ File `vectors/join.json`, surface `http`, setup `project`.
 | `join-approval-required-ack` | Acknowledging the old digest after approval becomes required commits approval wait | `ok`, `choice_required` | D36, approval-scope-01M8Q5TG FR-007 |
 | `join-approval-required-ack-http` | HTTP acknowledgement of the old digest returns and persists approval wait | `ok`, `choice_required` | D36, approval-scope-01M8Q5TG FR-007 |
 | `join-approval-required-read` | A fresh join read after approval becomes required commits approval wait | `ok` | D36, approval-scope-01M8Q5TG FR-007 |
-| `join-approval-required-read-http` | A fresh HTTP join read returns operator and wait choices after approval becomes required | `ok`, `choice_required` | D36, approval-scope-01M8Q5TG FR-007 |
+| `join-approval-required-read-http` | A scoped read and a pinned read return operator and wait choices after approval becomes required | `ok` | D36, approval-scope-01M8Q5TG FR-007 |
 | `join-approval-no-longer-required` | A fresh join read after approval becomes optional presents the current policy and saves its digest | `ok` | D36, approval-scope-01M8Q5TG FR-008 |
+| `join-pinned-read-after-approval` | A pinned read presents the current policy after the operator approves the demoted intent | `ok` | D37, attach-pinned-read-01M8QGPS FR-001, attach-pinned-read-01M8QGPS FR-006 |
+| `join-pinned-read-requirement-drops` | A pinned read presents the current policy when approval becomes optional | `ok` | D37, attach-pinned-read-01M8QGPS FR-001, attach-pinned-read-01M8QGPS FR-006 |
+| `join-pinned-read-slot-loss` | After slot loss a pinned read returns the original menu and the roster still has one waiting entry | `ok`, `choice_required` | D37, attach-pinned-read-01M8QGPS FR-001, attach-pinned-read-01M8QGPS FR-006 |
+| `join-pinned-read-other-base` | Another base sharing the conversation text gets not_found even with the target hash | `ok`, `not_found` | D37, attach-pinned-read-01M8QGPS FR-001, attach-pinned-read-01M8QGPS FR-002, attach-pinned-read-01M8QGPS FR-006 |
+| `join-pinned-read-older-id` | An older pin returns only the newest intent choices while a newest pin returns policy | `ok`, `choice_required` | D37, attach-pinned-read-01M8QGPS FR-001, attach-pinned-read-01M8QGPS FR-002, attach-pinned-read-01M8QGPS FR-006 |
+| `join-pinned-read-continuity` | A waiting continuity intent still returns choices without policy to either bearer | `ok`, `session_expired`, `choice_required` | D37, attach-pinned-read-01M8QGPS FR-001, attach-pinned-read-01M8QGPS FR-002, attach-pinned-read-01M8QGPS FR-006 |
 
 ## Join from the command line
 
