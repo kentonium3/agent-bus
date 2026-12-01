@@ -155,7 +155,7 @@ func (u *applySession) putBackStore(lock *storage.LockedRoot, restore rollbackSt
 		if err := applyCheckpoint("before put-back"); err != nil {
 			return err
 		}
-		if _, err := replaceMaintenanceDB(lock.Path(), restore.candidate, restore.snapshot.SHA256); err != nil {
+		if _, err := replaceMaintenanceDB(lock.Path(), restore.candidate, restore.snapshot.SHA256, platform.WriteAtomicStrict); err != nil {
 			return u.interrupted("interrupted")
 		}
 		if err := applyCheckpoint("after put-back"); err != nil {

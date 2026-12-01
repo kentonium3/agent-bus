@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/kentonium3/agent-bus/internal/contracttest/releasefixture"
 )
 
 func main() {
@@ -21,10 +23,7 @@ func main() {
 }
 
 func run(args []string) int {
-	executable, err := os.Executable()
-	if err == nil {
-		executable, err = filepath.EvalSymlinks(executable)
-	}
+	executable, err := releasefixture.Executable()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "cannot locate stall release")
 		return 1

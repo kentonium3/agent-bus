@@ -288,7 +288,7 @@ func publishRestore(live, candidate, hash, next, secret string) error {
 	if string(bearer) != secret+"\n" {
 		return contract.Refuse(contract.CodeInternalError)
 	}
-	if _, err := replaceMaintenanceDB(live, candidate, hash); err != nil {
+	if _, err := replaceMaintenanceDB(live, candidate, hash, platform.WriteAtomicStrict); err != nil {
 		return err
 	}
 	if err := restoreCheckpoint(7); err != nil {
@@ -473,7 +473,7 @@ func backupMaintenanceDB(root string, live maintenanceState, stamp time.Time) (s
 	}
 }
 
-func replaceMaintenanceDB(live, candidate, hash string) (int, error) {
+func replaceMaintenanceDB(live, candidate, hash string, write func(string, []byte, os.FileMode) error) (int, error) {
 	data, err := readOwnerFile(candidate)
 	if err != nil {
 		return 0, err
@@ -481,5 +481,5 @@ func replaceMaintenanceDB(live, candidate, hash string) (int, error) {
 	if fmt.Sprintf("%x", sha256.Sum256(data)) != hash {
 		return 0, contract.Refuse(contract.CodeInternalError)
 	}
-	return len(data), platform.WriteAtomicStrict(live, data, 0600)
+	return len(data), write(live, data, 0600)
 }

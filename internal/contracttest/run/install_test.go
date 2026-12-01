@@ -17,6 +17,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
 func installTestExecutor(t *testing.T) *executor {
@@ -244,7 +246,7 @@ func stagedInstallHelper(t *testing.T, x *executor, kind string, stage bool) str
 
 func TestInstallWrapperRelease(t *testing.T) {
 	x := installTestExecutor(t)
-	path := filepath.Join(stagedInstallHelper(t, x, "wrapper", true), releaseExecutable())
+	path := pointAtInstallHelper(t, stagedInstallHelper(t, x, "wrapper", true))
 	cmd := exec.CommandContext(t.Context(), path, "exit", "17")
 	out, err := cmd.CombinedOutput()
 	var exit *exec.ExitError
@@ -352,7 +354,7 @@ func TestInstallStallKeepsRollbackArmOutsideRelease(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer disarm()
-	entries, err := fs.ReadDir(x.workspace.FS(), dir)
+	entries, err := fs.ReadDir(x.workspace.FS(), filepath.ToSlash(dir))
 	if err != nil || len(entries) != 0 {
 		t.Fatalf("arming polluted the previous release: %v, %v", entries, err)
 	}
@@ -403,7 +405,6 @@ func testInstallMarker(t *testing.T, operation string) {
 	x := installTestExecutor(t)
 	useInstallTestCLI(t, x)
 	dir := stagedInstallHelper(t, x, "stall", operation == "rollback")
-	path := filepath.Join(dir, releaseExecutable())
 	source := installTestBinding(t, x, "helper.dir").(string)
 	flags := []string{"controller", "migrate", "--wp06-test-forward"}
 	if operation == "rollback" {
@@ -457,10 +458,11 @@ func testInstallMarker(t *testing.T, operation string) {
 		if err := os.MkdirAll(dir, 0700); err != nil {
 			t.Fatal(err)
 		}
-		if _, _, err := copyReleaseArtefact(filepath.Join(source, releaseExecutable()), path); err != nil {
+		if _, _, err := copyReleaseArtefact(filepath.Join(source, releaseExecutable()), filepath.Join(dir, releaseExecutable())); err != nil {
 			t.Fatal(err)
 		}
 	}
+	path := pointAtInstallHelper(t, dir)
 	// An armed invocation for the other phase must still forward.
 	otherFlags := []string{"controller", "migrate", "--wp06-test-forward"}
 	if operation == "apply" {
@@ -524,4 +526,13 @@ func testInstallMarker(t *testing.T, operation string) {
 		}
 	}
 	assertInstallStallForward(t, path, flags)
+}
+
+func pointAtInstallHelper(t *testing.T, release string) string {
+	t.Helper()
+	root := filepath.Dir(filepath.Dir(release))
+	if err := platform.SwapPointer(root, "current", filepath.Join("releases", filepath.Base(release))); err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Join(root, "current", releaseExecutable())
 }

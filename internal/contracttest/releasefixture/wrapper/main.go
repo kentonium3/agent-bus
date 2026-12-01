@@ -8,6 +8,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+
+	"github.com/kentonium3/agent-bus/internal/contracttest/releasefixture"
 )
 
 func main() {
@@ -19,10 +21,7 @@ func run(args []string) int {
 		fmt.Fprintln(os.Stderr, "strict-open probe refused by release fixture")
 		return 1
 	}
-	executable, err := os.Executable()
-	if err == nil {
-		executable, err = filepath.EvalSymlinks(executable)
-	}
+	executable, err := releasefixture.Executable()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "cannot locate wrapper release")
 		return 1

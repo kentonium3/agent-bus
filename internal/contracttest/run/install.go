@@ -643,24 +643,15 @@ func handleRunUntilMarker(ctx context.Context, x *executor, args runUntilMarkerA
 		return errors.New("stall connection did not confirm the recorded PID")
 	}
 
-	// Kill uses the platform implementation (SIGKILL or TerminateProcess).
-	// Only the installer is our child. The helper is observed via its socket.
+	// Only the installer is our child. The socket confirms the helper's PID
+	// before either process is terminated.
 	killErr := child.Process.Kill()
 	waitErr := <-done
 	waited = true
 	var exit *exec.ExitError
 	installerKilled := killErr == nil && errors.As(waitErr, &exit)
-	helper, err := os.FindProcess(pid)
-	if err != nil {
-		return errors.New("cannot open stall helper process")
-	}
-	defer helper.Release()
-	if err := helper.Kill(); err != nil {
-		return errors.New("cannot terminate stall helper")
-	}
-	var one [1]byte
-	if n, err := conn.Read(one[:]); n != 0 || err != io.EOF {
-		return errors.New("stall helper termination did not produce EOF")
+	if err := terminateStallHelper(pid, conn, confirmationDeadline); err != nil {
+		return err
 	}
 	if !installerKilled {
 		return errors.New("installer did not terminate from the requested kill")
