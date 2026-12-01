@@ -125,6 +125,9 @@
       "last_event_id": "01M8RWJ8PPGFKWNA466A4S8APC",
       "last_transition_at": "2026-12-01T13:26:34.966691+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "Codex: #56 fixed (test-first reproduced; poll copy keeps position), #65 cadence remaining/4 with final bounded poll and clock seam, #51 automatic continuity (CLI-only ack, verified promote, deadline bound, explicit expiry/cancel/replace outcomes), #73 rewrite with finding 5, wake gate 2100. wake 1938, cli 4347."
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 3389710,
