@@ -1,0 +1,800 @@
+package api
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"encoding/pem"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/kentonium3/agent-bus/internal/api/op"
+	"github.com/kentonium3/agent-bus/internal/cli"
+	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/launcher"
+	"github.com/kentonium3/agent-bus/internal/platform"
+	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/wake"
+)
+
+const (
+	attachConversation = "example-attach"
+	attachRole         = "worker"
+	attachAgentKey     = "example-attach-agent-"
+	attachTimeout      = 8 * time.Second
+)
+
+var attachExpiry = core.Expiry{
+	SessionLeaseSeconds: 60, HeartbeatSeconds: 1, RetirementSeconds: 120,
+	ObservationIntervalSeconds: 1, HandoverLeaseSeconds: 30, JoinIntentSeconds: 60,
+	LaunchJoinSeconds: 30, StallNotBegunSeconds: 20,
+}
+
+type attachClock struct {
+	start time.Time
+	step  atomic.Int64
+}
+
+func (c *attachClock) Now() time.Time { return c.start.Add(time.Duration(c.step.Load()) * time.Second) }
+
+type attachResult struct {
+	Intent  core.IntentView
+	Session core.SessionView
+	Policy  *struct{ Digest string }
+}
+
+type attachRequest struct {
+	method, path, key string
+	body              struct {
+		Pin     string `json:"from_intent"`
+		Hash    string `json:"bearer_sha256"`
+		Choice  string
+		Project string
+		Role    string
+		Subject string
+		Value   string
+	}
+	status int
+	code   contract.Code
+	data   attachResult
+}
+
+func (r attachRequest) read() bool {
+	return r.method == http.MethodPost && r.path == "/v1/session/join" && !strings.HasPrefix(r.key, attachAgentKey)
+}
+
+type attachMessage struct {
+	ID      json.RawMessage
+	Version string `json:"jsonrpc"`
+	Method  string
+	Error   json.RawMessage
+	Params  struct {
+		Content string
+		Meta    struct {
+			Intent, Digest string
+			Nonce          string `json:"channel_nonce"`
+		}
+	}
+}
+
+type attachAcceptance struct {
+	wiringFixture
+	clock     *attachClock
+	local     *cli.Local
+	client    *cli.Client
+	storeSeed map[string]any
+
+	mu       sync.Mutex
+	changed  chan struct{}
+	requests []attachRequest
+}
+
+func attachMust(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func newAttachAcceptance(t *testing.T) *attachAcceptance {
+	t.Helper()
+	f := &attachAcceptance{wiringFixture: newWiringFixture(t), changed: make(chan struct{}, 1)}
+	f.clock = &attachClock{start: f.h.clock.Now()}
+	f.h.clock = f.clock
+	dir := physicalTempDir(t)
+	t.Setenv("HOME", dir)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(dir, "config"))
+	t.Setenv("XDG_STATE_HOME", filepath.Join(dir, "state"))
+	t.Chdir(physicalTempDir(t))
+
+	cert := testCertificate(t)
+	_, address, _, _ := startServer(t, http.HandlerFunc(f.record), cert)
+	_, port, err := net.SplitHostPort(address)
+	attachMust(t, err)
+	if port == "0" {
+		t.Fatal("loopback listen unavailable for the real CLI TLS client")
+	}
+
+	f.local, err = cli.DefaultLocal()
+	attachMust(t, err)
+	root := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert.Certificate[0]})
+	cfg := cli.Config{SchemaVersion: 1, Origin: testOrigin, Hat: "example", Machine: "example",
+		Connect: &address, TrustRootFile: filepath.Join(dir, "attach-ca.pem"), ProviderProgram: "claude",
+		ResponseTimeoutSeconds: 4}
+	attachMust(t, platform.WriteAtomic(cfg.TrustRootFile, root, 0600))
+	attachMust(t, f.local.WriteConfig(cfg, root))
+	var base op.Principal
+	attachMust(t, f.store.View(func(tx *storage.Tx) error {
+		var err error
+		base, err = f.h.app.Authenticator.Lookup(tx, op.Base, wiringBase)
+		return err
+	}))
+	f.storeSeed = map[string]any{
+		"schema_version": 1, "origin": cfg.Origin, "hat": cfg.Hat, "trust_root_sha256": wiringHash(string(root)),
+		"operator": nil, "base": map[string]string{"id": base.CredentialID, "agent": base.AgentID, "bearer": wiringBase},
+		"sessions": []any{},
+	}
+	f.seedPending()
+	f.client = cli.NewClient(f.local, nil)
+	attachMust(t, f.local.WritePolicy(attachConversation, attachExpiry))
+	return f
+}
+
+func (f *attachAcceptance) seedPending(entries ...map[string]any) {
+	f.t.Helper()
+	if entries == nil {
+		entries = []map[string]any{}
+	}
+	f.storeSeed["pending"] = entries
+	raw, err := json.Marshal(f.storeSeed)
+	attachMust(f.t, err)
+	attachMust(f.t, platform.WriteAtomic(filepath.Join(filepath.Dir(f.local.ConfigFile()), "bearers.json"), raw, 0600))
+}
+
+func (f *attachAcceptance) signal() {
+	select {
+	case f.changed <- struct{}{}:
+	default:
+	}
+}
+
+func (f *attachAcceptance) record(w http.ResponseWriter, r *http.Request) {
+	request := attachRequest{method: r.Method, path: r.URL.Path, key: r.Header.Get("Idempotency-Key")}
+	tracked := request.path == "/v1/session/join" || request.path == "/v1/observation/report"
+	if tracked {
+		raw, err := io.ReadAll(r.Body)
+		if err != nil || json.Unmarshal(raw, &request.body) != nil {
+			f.t.Error("could not record attach HTTP request")
+		}
+		r.Body = io.NopCloser(bytes.NewReader(raw))
+	}
+	f.mu.Lock()
+	index := len(f.requests)
+	f.requests = append(f.requests, request)
+	f.mu.Unlock()
+	if !tracked {
+		f.h.ServeHTTP(w, r)
+		return
+	}
+
+	result := httptest.NewRecorder()
+	f.h.ServeHTTP(result, r)
+	request.status = result.Code
+	var envelope struct {
+		Code contract.Code
+		Data attachResult
+	}
+	if result.Body.Len() > 0 && json.Unmarshal(result.Body.Bytes(), &envelope) != nil {
+		f.t.Error("could not decode attach HTTP response")
+	}
+	request.code, request.data = envelope.Code, envelope.Data
+	f.mu.Lock()
+	f.requests[index] = request
+	f.mu.Unlock()
+	f.signal()
+	for key, values := range result.Header() {
+		w.Header()[key] = values
+	}
+	w.WriteHeader(result.Code)
+	_, _ = w.Write(result.Body.Bytes())
+}
+
+func (f *attachAcceptance) publishRole(previous, limit int, approval bool) string {
+	f.t.Helper()
+	export := map[string]any{
+		"schema_version": 1, "source": map[string]string{"name": "spec-kitty", "revision": fmt.Sprint(previous + 1)},
+		"project": wiringProject, "expiry": attachExpiry,
+		"roles": []core.RoleEntry{{Role: attachRole, Limit: limit, Capacity: 1, NeedsApproval: approval,
+			Instructions: fmt.Sprintf("Attach instructions for revision %d.", previous+1), Grants: []string{"send", "observe"}}},
+	}
+	var plan struct {
+		Digest string `json:"project_digest"`
+		Roles  []struct{ Digest string }
+	}
+	f.ok(f.post("governance/plan", wiringOperator, "", map[string]any{"export": export}), 200, &plan)
+	if len(plan.Roles) != 1 || plan.Roles[0].Digest == "" {
+		f.t.Fatal("fixture publication did not plan the worker role")
+	}
+	f.ok(f.post("governance/publish", wiringOperator, fmt.Sprintf("attach-publish-%d", previous),
+		map[string]any{"export": export, "approved_digest": plan.Digest, "expected_revision": previous}), 200, nil)
+	f.digest = plan.Roles[0].Digest
+	return f.digest
+}
+
+func (f *attachAcceptance) approve(id string) string {
+	f.t.Helper()
+	var data struct{ Approval struct{ ID string } }
+	f.ok(f.post("project/configure", wiringOperator, "attach-approve-"+id,
+		map[string]any{"action": "approve_intent", "project": wiringProject, "role": attachRole, "intent": id}), 200, &data)
+	if data.Approval.ID == "" {
+		f.t.Fatal("fixture did not create an approval grant")
+	}
+	return data.Approval.ID
+}
+
+func (f *attachAcceptance) joinRequest(pin string) (cli.Request, map[string]any) {
+	f.t.Helper()
+	req, err := cli.AttachPollRequest(attachConversation, pin)
+	attachMust(f.t, err)
+	var body map[string]any
+	attachMust(f.t, json.Unmarshal(req.Body, &body))
+	return req, body
+}
+
+func (f *attachAcceptance) agentJoin(key, pin, choice string) core.IntentView {
+	f.t.Helper()
+	req, body := f.joinRequest(pin)
+	if choice == "" {
+		body["project"], body["role"] = wiringProject, attachRole
+	} else {
+		body["choice"] = choice
+	}
+	var err error
+	req.Body, err = json.Marshal(body)
+	attachMust(f.t, err)
+	req.RetryKey = attachAgentKey + key
+	ctx, cancel := context.WithTimeout(f.t.Context(), attachTimeout)
+	defer cancel()
+	reply, err := f.client.Call(ctx, req)
+	attachMust(f.t, err)
+	if reply.Code != contract.CodeOK {
+		f.t.Fatalf("agent %s join returned %s", key, reply.Code)
+	}
+	var result attachResult
+	attachMust(f.t, json.Unmarshal(reply.Data, &result))
+	return result.Intent
+}
+
+type runningAttach struct {
+	f        *attachAcceptance
+	first    int
+	last     int
+	input    *io.PipeWriter
+	exited   chan struct{}
+	drained  chan struct{}
+	code     int
+	stop     func()
+	messages []attachMessage // guarded by f.mu
+}
+
+func (f *attachAcceptance) start() *runningAttach {
+	f.t.Helper()
+	input, stdin := io.Pipe()
+	stdout, output := io.Pipe()
+	p := &runningAttach{f: f, input: stdin, exited: make(chan struct{}), drained: make(chan struct{})}
+	f.mu.Lock()
+	p.first = len(f.requests)
+	f.mu.Unlock()
+	go func() {
+		p.code = wake.Main([]string{"attach", "--conversation", attachConversation}, input, output, io.Discard)
+		_ = output.Close()
+		close(p.exited)
+	}()
+	go func() {
+		defer close(p.drained)
+		scanner := bufio.NewScanner(stdout)
+		for scanner.Scan() {
+			var message attachMessage
+			if json.Unmarshal(scanner.Bytes(), &message) != nil || message.Version != "2.0" {
+				f.t.Error("invalid MCP output from attach")
+				continue
+			}
+			f.mu.Lock()
+			p.messages = append(p.messages, message)
+			f.mu.Unlock()
+			f.signal()
+		}
+	}()
+	p.stop = sync.OnceFunc(func() {
+		defer func() {
+			f.mu.Lock()
+			p.last = len(f.requests)
+			f.mu.Unlock()
+		}()
+		_ = stdin.Close() // EOF cancels wake.Main's context.
+		defer stdout.Close()
+		for _, done := range []<-chan struct{}{p.exited, p.drained} {
+			select {
+			case <-done:
+			case <-time.After(attachTimeout):
+				f.t.Error("timed out stopping attach and draining MCP")
+				return
+			}
+		}
+		if p.code != 0 {
+			f.t.Errorf("wake.Main exited with code %d", p.code)
+		}
+	})
+	f.t.Cleanup(p.stop)
+
+	p.send(`{"jsonrpc":"2.0","id":1,"method":"initialize"}`)
+	p.await("MCP initialize response", func() bool {
+		return len(p.messages) > 0 && string(p.messages[0].ID) == "1" && len(p.messages[0].Error) == 0
+	})
+	p.send(`{"jsonrpc":"2.0","method":"notifications/initialized"}`)
+	return p
+}
+
+func (p *runningAttach) send(line string) {
+	p.f.t.Helper()
+	done := make(chan error, 1)
+	go func() { _, err := fmt.Fprintln(p.input, line); done <- err }()
+	select {
+	case err := <-done:
+		attachMust(p.f.t, err)
+	case <-time.After(attachTimeout):
+		p.f.t.Fatal("timed out writing to attach MCP input")
+	}
+}
+
+// ready inspects the recorder while its mutex is held. Signals can coalesce
+// because the complete request and notification history remains available.
+func (p *runningAttach) await(what string, ready func() bool) {
+	p.f.t.Helper()
+	timeout := time.NewTimer(attachTimeout)
+	defer timeout.Stop()
+	exited := p.exited
+	for {
+		p.f.mu.Lock()
+		ok := ready()
+		p.f.mu.Unlock()
+		if ok {
+			return
+		}
+		if exited == nil {
+			p.f.t.Fatalf("wake.Main exited with code %d while waiting for %s", p.code, what)
+		}
+		select {
+		case <-p.f.changed:
+		case <-exited:
+			exited = nil
+		case <-timeout.C:
+			p.f.t.Fatalf("timed out waiting for %s", what)
+		}
+	}
+}
+
+func (p *runningAttach) joinRead(n int) attachRequest {
+	p.f.t.Helper()
+	var got attachRequest
+	p.await(fmt.Sprintf("completed attach join read %d", n), func() bool {
+		count := 0
+		for _, req := range p.f.requests[p.first:] {
+			if req.read() {
+				count++
+				if count == n {
+					got = req
+					return req.status != 0
+				}
+			}
+		}
+		return false
+	})
+	return got
+}
+
+// Two HTTP commands can overlap. Wait for a completed read of the new
+// state, allowing older responses already in flight to arrive first.
+func (p *runningAttach) joinState(start int, id, state string) int {
+	p.f.t.Helper()
+	var found int
+	p.await(state+" on attach intent "+id, func() bool {
+		n := 0
+		for _, req := range p.f.requests[p.first:] {
+			if req.read() {
+				n++
+				if n >= start && req.data.Intent.ID == id && req.data.Intent.State == state {
+					found = n
+					return true
+				}
+			}
+		}
+		return false
+	})
+	return found
+}
+
+func (p *runningAttach) notification(id, digest, text string) attachMessage {
+	p.f.t.Helper()
+	var got attachMessage
+	p.await(text+" for "+id, func() bool {
+		for _, msg := range p.messages {
+			if msg.Method == launcher.ClaudeChannelMethod && msg.Params.Meta.Intent == id &&
+				msg.Params.Meta.Digest == digest && strings.Contains(msg.Params.Content, text) {
+				got = msg
+				return true
+			}
+		}
+		return false
+	})
+	return got
+}
+
+func (p *runningAttach) instructions(id, digest string) string {
+	p.f.t.Helper()
+	msg := p.notification(id, digest, "your instructions")
+	nonce := msg.Params.Meta.Nonce
+	if nonce == "" || !strings.Contains(msg.Params.Content, "--channel-nonce "+nonce) {
+		p.f.t.Fatal("instructions did not display their acknowledgement nonce")
+	}
+	return nonce
+}
+
+func (p *runningAttach) acknowledge(id, digest, nonce string) cli.Reply {
+	p.f.t.Helper()
+	ctx, cancel := context.WithTimeout(p.f.t.Context(), attachTimeout)
+	defer cancel()
+	reply, err := p.f.client.Acknowledge(ctx, attachConversation, id, digest, &nonce)
+	attachMust(p.f.t, err)
+	return reply
+}
+
+func (p *runningAttach) mintReady(id, digest, nonce string) {
+	p.f.t.Helper()
+	reply := p.acknowledge(id, digest, nonce)
+	if reply.Code != contract.CodeOK {
+		p.f.t.Fatalf("acknowledging the displayed instructions returned %s", reply.Code)
+	}
+	var result attachResult
+	attachMust(p.f.t, json.Unmarshal(reply.Data, &result))
+	if result.Intent.ID != id || result.Session.ID == "" {
+		p.f.t.Fatal("acknowledgement did not mint the displayed intent")
+	}
+	var observation attachRequest
+	p.await("server response to wake_readiness=ready", func() bool {
+		for _, req := range p.f.requests[p.first:] {
+			if req.path == "/v1/observation/report" && req.body.Subject == "wake_readiness" &&
+				req.body.Value == "ready" && req.code != "" {
+				observation = req
+				return true
+			}
+		}
+		return false
+	})
+	if observation.status != http.StatusOK || observation.code != contract.CodeOK {
+		p.f.t.Fatalf("server refused wake_readiness=ready with HTTP %d and %s", observation.status, observation.code)
+	}
+	attachMust(p.f.t, p.f.store.View(func(tx *storage.Tx) error {
+		ready, err := p.f.h.app.Status.Readiness(tx, result.Session.ID, p.f.clock.Now())
+		if err != nil {
+			return err
+		}
+		if ready.Value == nil || *ready.Value != "ready" || !ready.Fresh {
+			return fmt.Errorf("server did not accept wake_readiness=ready for minted session %s", result.Session.ID)
+		}
+		return nil
+	}))
+}
+
+func (p *runningAttach) check(known bool, expected ...[2]string) {
+	p.f.t.Helper()
+	p.stop()
+	p.f.mu.Lock()
+	defer p.f.mu.Unlock()
+	for _, req := range p.f.requests[p.first:p.last] {
+		if req.read() {
+			if known && req.body.Pin == "" {
+				p.f.t.Error("unpinned attach read after the intent was known")
+			}
+			known = known || req.data.Intent.ID != "" || req.body.Pin != ""
+		}
+	}
+	counts := map[[2]string]int{}
+	for _, msg := range p.messages {
+		if msg.Method != launcher.ClaudeChannelMethod {
+			continue
+		}
+		meta := msg.Params.Meta
+		if meta.Digest != "" || strings.Contains(msg.Params.Content, "your instructions") {
+			counts[[2]string{meta.Intent, meta.Digest}]++
+		}
+		if meta.Intent == "" && meta.Nonce != "" {
+			p.f.t.Error("attach issued a separate confirmation instead of using the displayed nonce")
+		}
+	}
+	for _, want := range expected {
+		if counts[want] != 1 {
+			p.f.t.Errorf("presentations for intent %s and digest %s = %d, want 1", want[0], want[1], counts[want])
+		}
+		delete(counts, want)
+	}
+	if len(counts) != 0 {
+		p.f.t.Errorf("unexpected instruction presentations: %v", counts)
+	}
+}
+
+func (f *attachAcceptance) workspace() string {
+	f.t.Helper()
+	_, body := f.joinRequest("")
+	return body["workspace_ref"].(string)
+}
+
+func (f *attachAcceptance) mapWorkspace() {
+	f.t.Helper()
+	// The first clone for this project is mapped automatically.
+	if got := f.wiringFixture.join("example-attach-workspace-seed", f.workspace()); got.State != "awaiting_acknowledgement" {
+		f.t.Fatalf("fixture did not map the CLI workspace, got %s", got.State)
+	}
+}
+
+func (f *attachAcceptance) agentRequest(key string) attachRequest {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, req := range f.requests {
+		if req.key == attachAgentKey+key {
+			return req
+		}
+	}
+	return attachRequest{}
+}
+
+func TestRunningAttachAcceptance(t *testing.T) {
+	t.Run("approval_after_demotion", func(t *testing.T) {
+		f := newAttachAcceptance(t)
+		f.mapWorkspace()
+		before := f.publishRole(1, 4, false)
+		intent := f.agentJoin("seed", "", "")
+		p := f.start()
+		p.instructions(intent.ID, before)
+
+		after := f.publishRole(2, 4, true)
+		read := p.joinRead(p.joinState(2, intent.ID, "awaiting_approval"))
+		if read.code != contract.CodeOK || read.data.Policy != nil {
+			t.Fatalf("pinned attach read did not expose demotion without policy, got %s", read.code)
+		}
+		f.approve(intent.ID)
+		nonce := p.instructions(intent.ID, after)
+		p.mintReady(intent.ID, after, nonce)
+		p.check(true, [2]string{intent.ID, before}, [2]string{intent.ID, after})
+	})
+
+	t.Run("requirement_drop", func(t *testing.T) {
+		f := newAttachAcceptance(t)
+		f.mapWorkspace()
+		f.publishRole(1, 4, true)
+		intent := f.agentJoin("seed", "", "")
+		p := f.start()
+		keys := map[string]bool{}
+		checkRead := func(read attachRequest) {
+			t.Helper()
+			if read.body.Pin != intent.ID || read.key == "" || keys[read.key] {
+				t.Fatal("requirement-drop heartbeat must pin the original intent with a fresh idempotency key")
+			}
+			if read.code != contract.CodeOK || read.data.Intent.ID != intent.ID {
+				t.Fatalf("pinned heartbeat returned %s for %s", read.code, read.data.Intent.ID)
+			}
+			keys[read.key] = true
+		}
+		for n := 1; n <= 2; n++ {
+			read := p.joinRead(n)
+			if read.data.Intent.State != "awaiting_approval" || read.data.Policy != nil {
+				t.Fatal("intent was not waiting for approval before republication")
+			}
+		}
+
+		digest := f.publishRole(2, 4, false)
+		firstCurrent := p.joinState(3, intent.ID, "awaiting_acknowledgement")
+		for n := 1; n <= firstCurrent+1; n++ {
+			read := p.joinRead(n)
+			checkRead(read)
+			if n >= firstCurrent && (read.data.Intent.State != "awaiting_acknowledgement" ||
+				read.data.Policy == nil || read.data.Policy.Digest != digest) {
+				t.Fatal("pinned reads did not return the republished policy on the original intent")
+			}
+		}
+		nonce := p.instructions(intent.ID, digest)
+		p.mintReady(intent.ID, digest, nonce)
+		p.check(true, [2]string{intent.ID, digest})
+	})
+
+	t.Run("slot_loss_and_same_scope_offer", func(t *testing.T) {
+		f := newAttachAcceptance(t)
+		f.mapWorkspace()
+		digest := f.publishRole(1, 1, true)
+		intent := f.agentJoin("seed", "", "")
+		grantID := f.approve(intent.ID)
+		p := f.start()
+		nonce := p.instructions(intent.ID, digest)
+
+		const blocker = "example-attach-slot-blocker"
+		other := f.wiringFixture.join(blocker, f.workspace())
+		f.approve(other.ID)
+		f.mint(other, blocker)
+		refusal := p.acknowledge(intent.ID, digest, nonce)
+		var lost attachResult
+		attachMust(t, json.Unmarshal(refusal.Data, &lost))
+		if refusal.Code != contract.CodeChoiceRequired || lost.Intent.ID != intent.ID || lost.Intent.State != "available" {
+			t.Fatalf("slot loss did not return the original intent to the menu, got %s and %s", refusal.Code, lost.Intent.State)
+		}
+		p.notification(intent.ID, "", "choose a role")
+		f.ok(f.post("session/leave", blocker, "attach-blocker-leave", map[string]any{}), 200, nil)
+
+		var selection string
+		attachMust(t, f.store.View(func(tx *storage.Tx) error {
+			waiting, err := f.h.app.Membership.Waiting(tx, wiringProject)
+			if err == nil && len(waiting) == 1 {
+				selection = waiting[0].Handle
+			}
+			return err
+		}))
+		if selection == "" {
+			t.Fatal("original intent did not appear in the offerable menu")
+		}
+		f.ok(f.post("session/offer", wiringOperator, "attach-offer", map[string]any{
+			"selection": selection, "project": wiringProject, "role": attachRole,
+		}), 200, nil)
+		p.notification(intent.ID, "", "--from-intent "+intent.ID+" --choice accept_offer")
+		offered := p.joinState(2, intent.ID, "offered")
+		if got := f.agentJoin("offer", intent.ID, "accept_offer"); got.ID != intent.ID || got.State != "awaiting_acknowledgement" {
+			t.Fatalf("offer acceptance did not resume the original intent, got %s and %s", got.ID, got.State)
+		}
+		if accepted := f.agentRequest("offer"); accepted.body.Pin != intent.ID || accepted.body.Choice != "accept_offer" {
+			t.Fatal("agent did not accept the displayed offer on the original intent")
+		}
+		p.joinState(offered+1, intent.ID, "awaiting_acknowledgement")
+		p.mintReady(intent.ID, digest, nonce)
+		p.check(true, [2]string{intent.ID, digest})
+
+		attachMust(t, f.store.View(func(tx *storage.Tx) error {
+			grant, exists, err := f.h.app.Governance.Approval(tx, intent.ID)
+			if err != nil {
+				return err
+			}
+			if !exists || grant.ID != grantID || grant.State != "consumed" {
+				return fmt.Errorf("original grant was not consumed for intent %s", intent.ID)
+			}
+			var ids []string
+			for after := ""; ; {
+				page, err := tx.InspectRecords("membership/join_intents", after, 100)
+				if err != nil {
+					return err
+				}
+				for _, row := range page.Items {
+					_, conversation, found, err := f.h.app.Membership.ConversationOfIntent(tx, row.ID)
+					if err != nil {
+						return err
+					}
+					if !found {
+						return fmt.Errorf("listed join intent %s could not be loaded", row.ID)
+					}
+					if conversation == attachConversation {
+						ids = append(ids, row.ID)
+					}
+				}
+				if page.Next == "" {
+					break
+				}
+				after = page.Next
+			}
+			if len(ids) != 1 || ids[0] != intent.ID {
+				return fmt.Errorf("slot loss and offer created another intent: %v", ids)
+			}
+			return nil
+		}))
+	})
+
+	t.Run("role_selection_hands_off_pin", func(t *testing.T) {
+		f := newAttachAcceptance(t)
+		f.mapWorkspace()
+		digest := f.publishRole(1, 4, false)
+		p := f.start()
+		first := p.joinRead(1)
+		a := first.data.Intent.ID
+		if first.code != contract.CodeOK || a == "" || first.data.Intent.State != "available" {
+			t.Fatal("unscoped attach did not create intent A and return its role menu")
+		}
+		p.notification(a, "", "--role "+attachRole+" --from-intent "+a)
+		f.clock.step.Add(1) // The server orders newer intents by creation time, then ID.
+		b := f.agentJoin("select", a, "")
+		if b.ID == a || b.State != "awaiting_acknowledgement" {
+			t.Fatalf("role selection did not create waiting intent B, got %s and %s", b.ID, b.State)
+		}
+		selection := f.agentRequest("select")
+		if selection.body.Pin != a || selection.body.Project != wiringProject || selection.body.Role != attachRole ||
+			selection.data.Intent.ID != b.ID || selection.body.Hash == "" {
+			t.Fatal("recorder did not identify the agent's A-to-B role selection")
+		}
+
+		adopted := 0
+		for n := 2; n <= 8 && adopted < 2; n++ {
+			read := p.joinRead(n)
+			if adopted == 0 && read.body.Pin == a {
+				continue // A can be read until wake learns about B.
+			}
+			if read.body.Pin != b.ID || read.body.Hash != selection.body.Hash {
+				t.Fatalf("attach did not hand the pin and candidate to B, got from_intent=%q", read.body.Pin)
+			}
+			adopted++
+		}
+		if adopted != 2 {
+			t.Fatal("attach did not settle on B across two reads after role selection")
+		}
+		nonce := p.instructions(b.ID, digest)
+		p.mintReady(b.ID, digest, nonce)
+		p.check(false, [2]string{b.ID, digest})
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		seenB := false
+		for _, req := range f.requests[p.first:p.last] {
+			if req.read() {
+				seenB = seenB || req.body.Pin == b.ID
+				if seenB && req.body.Pin != b.ID {
+					t.Error("attach changed its pin after adopting B")
+				}
+			}
+		}
+	})
+
+	t.Run("restart_pins_despite_stale_scope", func(t *testing.T) {
+		f := newAttachAcceptance(t)
+		f.mapWorkspace()
+		digest := f.publishRole(1, 4, true)
+		candidate, err := cli.GenerateSecret()
+		attachMust(t, err)
+		var seeded attachResult
+		f.ok(f.post("session/join", wiringBase, "attach-restart-seed", map[string]any{
+			"conversation_ref": attachConversation, "project": wiringProject, "role": attachRole,
+			"workspace_ref": f.workspace(), "bearer_sha256": wiringHash(candidate),
+		}), 200, &seeded)
+		id := seeded.Intent.ID
+		if id == "" || seeded.Intent.State != "awaiting_approval" {
+			t.Fatal("restart fixture did not create a waiting intent")
+		}
+		pending := map[string]any{"attempt": "examplerestart", "kind": "session", "intent": id,
+			"conversation_ref": attachConversation, "scope": map[string]string{"project": wiringProject, "role": attachRole},
+			"bearer": candidate, "replaces_session": nil}
+		f.seedPending(pending)
+		first := f.start()
+		first.joinRead(1)
+		first.stop()
+
+		pending["scope"] = map[string]string{"project": "stale-project", "role": "stale-role"}
+		f.seedPending(pending)
+		state, err := f.local.ReadConversation(attachConversation)
+		attachMust(t, err)
+		if state.Intent != id || state.Project != "stale-project" || state.Role != "stale-role" {
+			t.Fatal("restart fixture did not persist the intent and nonempty stale scope")
+		}
+		p := f.start()
+		read := p.joinRead(1)
+		if read.body.Pin != id || read.body.Hash != wiringHash(candidate) {
+			t.Fatalf("first attach read after restart did not pin the stored intent and candidate, got from_intent=%q", read.body.Pin)
+		}
+		f.approve(id)
+		nonce := p.instructions(id, digest)
+		p.mintReady(id, digest, nonce)
+		p.check(true, [2]string{id, digest})
+		first.check(true)
+	})
+}

@@ -4007,14 +4007,14 @@
             "/http/body/from_intent": "worker.intent"
           },
           "expect": {
-            "status": 409,
+            "status": 200,
             "schema": "urn:agent-bus:contract:op.session.join.response:1",
             "body": {
               "schema_version": 1,
               "operation": "session.join",
-              "status": "refused",
-              "code": "choice_required",
-              "message": "A decision is needed before this can go ahead; no session or launch was created.",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
               "data": {
                 "choices": [
                   {
@@ -4039,12 +4039,11 @@
                   },
                   "deadline": "2000-01-01T00:00:00.000Z",
                   "launch_id": null
-                }
+                },
+                "policy": null,
+                "session": null
               },
-              "next_step": {
-                "text": "Re-run with one of the commands in data.choices.",
-                "command": null
-              },
+              "next_step": null,
               "warnings": [],
               "exclusions": []
             },

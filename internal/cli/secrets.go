@@ -36,6 +36,34 @@ func (st *bearerStore) dropPending(ref string) bool {
 	return len(st.Pending) != size
 }
 
+// AdoptJoinCandidate verifies the intent named by the server and retires the
+// superseded candidate only if no unresolved attempt still needs that entry.
+func (l *Local) AdoptJoinCandidate(conversation, intent, predecessor, superseded string) (bool, error) {
+	if !intentID.Pattern.MatchString(intent) || intent == superseded {
+		return false, nil
+	}
+	previous := optionalString(predecessor)
+	found := false
+	err := l.withBearersLocked(func(st *bearerStore) (bool, error) {
+		found = slices.ContainsFunc(st.Pending, func(p pendingEntry) bool {
+			return p.matchesJoin(&conversation, &intent, previous)
+		})
+		if !found {
+			return false, nil
+		}
+		size := len(st.Pending)
+		st.Pending = slices.DeleteFunc(st.Pending, func(p pendingEntry) bool {
+			if !p.matchesJoin(&conversation, &superseded, previous) {
+				return false
+			}
+			_, err := os.Lstat(l.attemptFile(p.Attempt))
+			return errors.Is(err, os.ErrNotExist)
+		})
+		return size != len(st.Pending), nil
+	})
+	return found && err == nil, err
+}
+
 func (l *Local) sweepPending(st *bearerStore) bool {
 	size := len(st.Pending)
 	st.Pending = slices.DeleteFunc(st.Pending, func(p pendingEntry) bool {
@@ -156,12 +184,12 @@ func (run *writeRun) prepareSecret(w writeCommand, cfg Config, body map[string]j
 		if a.Operation == "session.join" {
 			fromIntent := optionalString(fieldString(body, "from_intent"))
 			for _, old := range st.Pending {
-				matchesJoin := sameScope(old.Scope, p.Scope)
+				matchesJoin := old.Kind == p.Kind && sameString(old.ConversationRef, p.ConversationRef) &&
+					sameString(old.ReplacesSession, p.ReplacesSession) && sameScope(old.Scope, p.Scope)
 				if fromIntent != nil {
-					matchesJoin = sameString(old.Intent, fromIntent)
+					matchesJoin = old.matchesJoin(p.ConversationRef, fromIntent, p.ReplacesSession)
 				}
-				if old.Kind == p.Kind && sameString(old.ConversationRef, p.ConversationRef) &&
-					matchesJoin && sameString(old.ReplacesSession, p.ReplacesSession) {
+				if matchesJoin {
 					p.Bearer, p.Intent = old.Bearer, old.Intent
 					if p.Scope == nil {
 						p.Scope = old.Scope
