@@ -18,14 +18,16 @@
    - Defaults are `headlines`, `on` and `true` (Kent, 2026-11-12, local-agent-bus #221).
    - On a re-declare, an omitted preference keeps its stored value.
    - Wake honours `wake` and `wake_group_progress` when deciding whether to notify. `conduct` is stored and surfaced to the agent, with no gating.
-   - Join and `wake.status` show `wakes_for`.
+   - `wake.status` and the `wake.configure` result show `wakes_for`, and attach prints it once on stderr at readiness. The frozen join and acknowledge responses are unchanged.
+   - On a transient `wake.status` failure, wake decides with the last-known preferences for the bound session. With none cached, it fails closed.
    - `wake.status` reads the preferences together with the wake channel's presence and readiness.
-5. **MCP tools.** The wake channel exposes the agent-facing bus operations as MCP tools. Each returns the one envelope, with `isError` set exactly when the code is not `ok`.
+5. **MCP tools.** The wake channel exposes the agent-facing bus operations as MCP tools. Each returns the one envelope, with `isError` set exactly when the envelope status is not `ok` (so `unchanged` is not an error).
    - Tool names are the operation names with underscores, and the schema records the mapping.
    - An MCP write is the same request as the CLI's: the same retry-key rules, grants and gates. The tool layer adds no authority.
-   - `governance_acknowledge` is allowed only for the digest that was presented on the same channel.
+   - `governance_acknowledge` serves **enrollment only**: the caller supplies the `channel_nonce` from the notification, and only the channel's current presentation is accepted.
+   - **Deliberate 4a limit:** continuity acknowledgement stays CLI-only. Attach shows the exact command and resumes automatically once it succeeds.
    - There are no operator tools.
-6. **Contract.** The deferred `slice-4-contracts` package is un-deferred, and this mission's surfaces are added to it. Every change is recorded in a freeze row (the next free one after D42) and the pins are regenerated.
+6. **Contract.** A new live package, `docs/design/slice-4a-contracts`, is based on slice-1 as slice-5 is. The parked `slice-4-contracts` stays deferred for 4b. Every change is recorded in freeze row D43, and the pins are regenerated. The format-3 session definition is widened with no format bump (lead ruling D-1).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -40,7 +42,7 @@
 
 1. **Given** the defaults, **When** a worker sends progress to `role:lead`, **Then** the lead's wake channel notifies.
 2. **Given** `wake_group_progress=false`, **Then** group progress does not notify, but group question, request and blocker still do.
-3. **Given** `wake=off`, **Then** nothing notifies, and reads still work.
+3. **Given** `wake=off`, **Then** nothing notifies, and reads still work. A transient preference-read failure keeps the last-known setting.
 4. **Given** a re-declare that omits a preference, **Then** that preference keeps its stored value.
 
 ### User Story 3 - The agent works through MCP tools (Priority: P1)
@@ -87,7 +89,7 @@
 | ID | Title | Constraint | Category | Priority | Status |
 |----|-------|------------|----------|----------|--------|
 | C-001 | No new authority | The MCP layer adds no authority: there are no operator tools, and every write goes through the CLI request path. | Security | High | Open |
-| C-002 | Contract recorded | slice-4-contracts is un-deferred and amended, with a freeze row and regenerated pins. | Process | High | Open |
+| C-002 | Contract recorded | The new slice-4a-contracts package and freeze row D43, with regenerated pins. The parked slice-4 package stays deferred. | Process | High | Open |
 | C-003 | Agent safety | Codex runs sandboxed to the git dirs and runs no Spec Kitty commands. | Security | High | Open |
 | C-004 | No seats | Seats, `start`, `session.stop`, backends and `review run` stay out (4b and 4c). | Scope | High | Open |
 

@@ -358,3 +358,48 @@ Report: `~/agent-bus-work/da71c6be/p1fix/s4a/postplan-r1.md`. **This section sup
 | WP04 | #51 (attach-specific continuity, deadline bounds, terminal outcomes), #56 (test first), #65 (cadence and the clock seam), the `continuity_acceptance_test.go` rewrite (B5), `pin_test.go`, `policy_wait_test.go` | WP03 |
 
 The live 4a vectors can only go green after WP02's routes and commands exist. WP01 lands them as executable vectors, and the gate is exercised from WP02 on (WP01's own gate uses `--only` on the 4a ids, which are expected to fail until WP02 — noted in WP01's prompt).
+
+## Post-plan review round 2 fold (Codex gpt-6.2-astra, final round; lead ruling 10:25Z)
+
+Report: `~/agent-bus-work/da71c6be/p1fix/s4a/postplan-r2.md`. Blockers 1, 3, 6, 7, 8 and 9 are CLOSED. The four still open are resolved as follows. This section supersedes earlier text.
+
+- **Continuity acknowledgement over MCP.**
+  - MCP `governance_acknowledge` serves **enrollment only**, where the caller holds the nonce. Continuity acknowledgement stays **CLI-only** in 4a. This is a deliberate 4a limit, stated in the spec.
+  - Attach shows the policy once with the exact CLI acknowledge command, then resumes automatically once that acknowledgement succeeds, with no restart (#51).
+  - Enrollment-acknowledge tests:
+    - immediate echo;
+    - failed output, where the presentation is not armed;
+    - in-flight and post-success duplicates, refused locally with zero extra writes;
+    - a lost reply, which returns the CLI `--attempt <ref>` command;
+    - wrong-tool and replaced-membership replay controls, using a genuine journal.
+- **B2, continuity ordering.**
+  - On fresh and retained replies, compare the captured waiting intent id **before** `finish` can promote. A scoped rejoin that selects a new intent never promotes the original.
+  - Show the acknowledge command while the intent is eligible, and report expiry, cancellation or replacement at termination.
+  - In #73, withhold the fresh-challenge echo through the rotated-bearer refresh, assert zero readiness reports on that bearer, then echo and require a later report.
+- **B3, staged live gates** (vectorgate has no `--only`, and an empty CI selection errors):
+
+  | WP | Gate |
+  |---|---|
+  | WP01 | Executable vectors land, with implementation-dependent ids set to `ci:false`. Full static validation, index and freeze checks pass. The 4a live job is not yet enabled. A targeted red run counts as TDD evidence only. |
+  | WP02 | Flip the preference and status ids to `ci:true`, and enable the managed 4a `all-ci --require-zero-gaps` job (CI and local). |
+  | WP03 | Flip the notify ids, and add an assertion of the final runnable-id set and the declared OS exclusions, so disabling a case fails CI. |
+  | WP04 | Owns the real #51 acceptance. |
+
+  WP01 also adds the R1 package pieces Codex listed:
+  - `package.json` with its base, an additions-only `catalogue.json`, the local schemas, `surfaces.md` and the `contract-tests.md` rows;
+  - local check-7 coverage, including a CLI `internal_error` step;
+  - a strict 4a case in `TestRealPackages`, and 4a validation in CI;
+  - `frozenPackages`, `frozen-vector-ids.txt` and `copyPackages`;
+  - D43 with regenerated pins.
+  The format-3 store-schema widening stays in slice-1, which declares it.
+- **B4, R4 silence tests observe a completed decision.**
+  - Wait for the decision and drain output, or observe an eligible id from the same batch.
+  - With a forced status failure: a new direct delivery still notifies (cached `wake=on`) while group progress stays silent (cached `wake_group_progress=false`).
+  - With no cache: the same pending id notifies after recovery.
+  - Inbox and status counts stay bounded across heartbeats.
+  - Exactly one log per failure episode. An inbox success must not reset the preference-failure episode.
+  - The fallback applies to transient failures only, with the cache scoped to the bound session.
+- **Notes.**
+  - The spec is updated for R1, R2, D-10, R4 and the continuity limit.
+  - The R2 test uses a quiet, confirmed attach with non-default preferences, which prints `wakes_for` once, from an own-status read.
+- **Shared contract gate.** Our estimate is +15 to 30 on top of 6a's roughly 1,142, which should fit within 1,200. Report it to the lead if it does not.
