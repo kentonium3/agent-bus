@@ -10707,7 +10707,7 @@
               "/data/acknowledgement/digest": "lead.digest"
             }
           },
-          "note": "The successor lead is minted; in the same transaction the undelivered open alert episode is published to it."
+          "note": "The successor lead is minted and becomes the current lead. The requested work is now visible to it."
         },
         {
           "http": {
