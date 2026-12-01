@@ -326,3 +326,146 @@ func TestPrepareMenuPollPreservesScopedCandidateOrder(t *testing.T) {
 		})
 	}
 }
+
+func TestAttachContinuityVerifiesBeforePromotion(t *testing.T) {
+	for _, scenario := range []struct {
+		name           string
+		replay         bool
+		restart        bool
+		fallback       bool
+		replaceID      bool
+		replaceSession bool
+	}{
+		{name: "joined"},
+		{name: "lost_joined_base_recovery", replay: true, fallback: true},
+		{name: "fresh_replacement_intent", replaceID: true},
+		{name: "retained_replacement_intent", replay: true, replaceID: true},
+		{name: "startup_retained_replacement_intent", replay: true, restart: true, replaceID: true},
+		{name: "replacement_membership", replaceSession: true},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			scope := &JoinScope{Project: "project", Role: "worker"}
+			policy := map[string]any{"digest": strings.Repeat("a", 64), "policy": map[string]any{
+				"schema_version": 1, "project": scope.Project,
+				"expiry": core.Expiry{SessionLeaseSeconds: 90, HeartbeatSeconds: 2, RetirementSeconds: 300,
+					ObservationIntervalSeconds: 4, HandoverLeaseSeconds: 30, JoinIntentSeconds: 90,
+					LaunchJoinSeconds: 90, StallNotBegunSeconds: 180},
+				"role": core.RoleEntry{Role: scope.Role, Limit: 2, Capacity: 1, Instructions: "Read the example policy.",
+					Grants: []string{"observe"}},
+			}}
+			const oldBearer = "example-session"
+			var keys []string
+			var candidate string
+			f := wpFake(t, func(r *http.Request) (int, []byte) {
+				body := wpBody(t, r)
+				hash := fieldString(body, "bearer_sha256")
+				if len(keys) == 0 {
+					candidate = hash
+				}
+				wantBearer := oldBearer
+				if scenario.fallback && len(keys) == 6 {
+					wantBearer = "example-base"
+				}
+				if r.Header.Get("Authorization") != "Bearer "+wantBearer || r.URL.Path != "/v1/session/join" ||
+					fieldString(body, "project") != scope.Project || fieldString(body, "role") != scope.Role ||
+					!hexDigest.Pattern.MatchString(hash) || hash != candidate {
+					t.Error("attach changed the original bearer, scope, or candidate hash")
+				}
+				keys = append(keys, r.Header.Get("Idempotency-Key"))
+				switch len(keys) {
+				case 1, 4:
+					return 200, wpOK("session.join", wpJoinResult("awaiting_acknowledgement", scope, nil, policy))
+				case 2:
+					return 0, nil
+				case 3:
+					return 200, wpOK("session.join", wpJoinResult("awaiting_acknowledgement", scope, nil, policy))
+				case 5:
+					if scenario.replay {
+						return 0, nil
+					}
+				case 6:
+					if scenario.fallback {
+						return 401, wpRefused("session.join", contract.CodeUnauthenticated)
+					}
+				}
+				session := wpSessionView(wpSession, "idle")
+				if scenario.replaceSession {
+					session.ID = "s-" + strings.Repeat("5", 26)
+				}
+				result := wpJoinResult("joined", scope, &session, nil)
+				if scenario.replaceID {
+					intent := result["intent"].(core.IntentView)
+					intent.ID = "j-" + strings.Repeat("6", 26)
+					result["intent"] = intent
+				}
+				return 200, wpOK("session.join", result)
+			})
+			wpSetBase(t, f.local, true)
+			if err := f.local.mutateBearers(func(st *bearerStore) (bool, error) {
+				st.Sessions[0].Session = wpSession
+				return true, nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			c := NewClient(f.local, nil)
+			bound, err := c.BindSession(t.Context(), wpConversation, wpSession)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if reply, err := c.AttachRejoin(bound, wpConversation); err != nil || reply.Code != contract.CodeOK {
+				t.Fatalf("initial waiting attempt returned %s, %v", reply.Code, err)
+			}
+			pinned := WithAttachIntent(bound, wpIntent)
+			replay := func(ctx context.Context, reply Reply, err error) (Reply, error) {
+				t.Helper()
+				var ref string
+				if err != nil || reply.Code != contract.CodeOutcomeUnknown || json.Unmarshal(reply.Attempt, &ref) != nil || ref == "" {
+					t.Fatalf("expected a retained attempt, got %s, %v", reply.Code, err)
+				}
+				return c.ReplayAttempt(ctx, ref)
+			}
+			reply, err := c.AttachRejoin(pinned, wpConversation)
+			if reply, err = replay(pinned, reply, err); err != nil || reply.Code != contract.CodeOK {
+				t.Fatalf("waiting replay returned %s, %v", reply.Code, err)
+			}
+			if reply, err := c.AttachRejoin(pinned, wpConversation); err != nil || reply.Code != contract.CodeOK {
+				t.Fatalf("fresh waiting poll returned %s, %v", reply.Code, err)
+			}
+			reply, err = c.AttachRejoin(pinned, wpConversation)
+			if scenario.restart {
+				if err != nil || reply.Code != contract.CodeOutcomeUnknown {
+					t.Fatalf("lost attempt returned %s, %v", reply.Code, err)
+				}
+				reply, err = c.AttachRecover(bound, wpConversation)
+			} else if scenario.replay {
+				reply, err = replay(pinned, reply, err)
+			}
+			want := contract.CodeOK
+			if scenario.replaceID || scenario.replaceSession {
+				want = contract.CodeNotMember
+			}
+			if err != nil || reply.Code != want {
+				t.Errorf("final poll returned %s, %v, want %s", reply.Code, err, want)
+			}
+			wantKeys := 5
+			if scenario.replay {
+				wantKeys++
+			}
+			if scenario.fallback {
+				wantKeys++
+			}
+			if len(keys) != wantKeys || slices.Contains(keys, "") || keys[0] == keys[1] ||
+				keys[1] != keys[2] || keys[2] == keys[3] || keys[3] == keys[4] ||
+				scenario.replay && keys[4] != keys[5] || scenario.fallback && keys[5] != keys[6] {
+				t.Fatalf("unexpected key sequence across %d requests", len(keys))
+			}
+			st, err := f.local.loadBearers()
+			got, found := st.sessionFor(wpConversation)
+			if err != nil || !found || got.Session != wpSession ||
+				want == contract.CodeOK && sha256Hex([]byte(got.Bearer)) != candidate ||
+				want != contract.CodeOK && got.Bearer != oldBearer {
+				t.Fatal("local promotion did not match the verified result")
+			}
+		})
+	}
+}

@@ -183,6 +183,10 @@ func (run *writeRun) prepareSecret(w writeCommand, cfg Config, body map[string]j
 		}
 		position := len(st.Pending)
 		if a.Operation == "session.join" {
+			attachIntent := w.Options["attach-intent"]
+			if attachIntent != "" && !run.bound {
+				return false, contract.Refuse(contract.CodeNotMember)
+			}
 			fromIntent := optionalString(fieldString(body, "from_intent"))
 			for i, old := range st.Pending {
 				matchesJoin := old.Kind == p.Kind && sameString(old.ConversationRef, p.ConversationRef) &&
@@ -190,7 +194,7 @@ func (run *writeRun) prepareSecret(w writeCommand, cfg Config, body map[string]j
 				if fromIntent != nil {
 					matchesJoin = old.matchesJoin(p.ConversationRef, fromIntent, p.ReplacesSession)
 				}
-				if matchesJoin {
+				if matchesJoin && (attachIntent == "" || sameString(old.Intent, &attachIntent)) {
 					p.Bearer, p.Intent = old.Bearer, old.Intent
 					newScope := p.Scope != nil && !sameScope(old.Scope, p.Scope)
 					if p.Scope == nil {
@@ -208,6 +212,9 @@ func (run *writeRun) prepareSecret(w writeCommand, cfg Config, body map[string]j
 					}
 					break
 				}
+			}
+			if attachIntent != "" && !sameString(p.Intent, &attachIntent) {
+				return false, contract.Refuse(contract.CodeNotMember)
 			}
 		}
 		st.Pending = slices.Insert(st.Pending, position, p)

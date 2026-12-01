@@ -20,44 +20,6 @@ import (
 	"github.com/kentonium3/agent-bus/internal/launcher"
 )
 
-type policyWaitOutput struct {
-	mu     sync.Mutex
-	buffer bytes.Buffer
-}
-
-func (o *policyWaitOutput) Write(data []byte) (int, error) {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	return o.buffer.Write(data)
-}
-
-func runPolicyWait(t *testing.T) string {
-	t.Helper()
-	in, input := io.Pipe()
-	t.Cleanup(func() {
-		input.Close()
-		in.Close()
-	})
-	// Record MCP and diagnostics in one transcript to check their write order.
-	var output policyWaitOutput
-	exit := make(chan int, 1)
-	go func() {
-		exit <- attach([]string{"attach", "--conversation", conversation}, in, &output, &output, 40*time.Millisecond)
-	}()
-	p := testPeer{t: t, input: input}
-	p.send(`{"jsonrpc":"2.0","id":1,"method":"initialize"}`)
-	p.send(`{"jsonrpc":"2.0","method":"notifications/initialized"}`)
-	select {
-	case code := <-exit:
-		if code != 2 {
-			t.Fatalf("attach exit %d, want 2", code)
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("attach did not exit promptly")
-	}
-	return output.buffer.String()
-}
-
 func TestAttachPolicyWait(t *testing.T) {
 	for _, trigger := range []string{"expiry", "startup_replay"} {
 		t.Run(trigger, func(t *testing.T) {
@@ -174,45 +136,31 @@ func TestAttachPolicyWait(t *testing.T) {
 					t.Fatalf("dropped waiting reply returned %s", reply.Code)
 				}
 			}
-			log := runPolicyWait(t)
+			peer := startPeer(t, 40*time.Millisecond)
+			peer.handshake()
+			notice := peer.next()
 			want := "agent-bus governance acknowledge --conversation " + conversation + " --intent " + scopedIntent + " --digest " + digest
 			wantInstructions := "agent-bus: your instructions as worker in example follow. " + instructionsText
-			presented := false
-			var displayed string
-			for line := range strings.SplitSeq(log, "\n") {
-				var msg peerMessage
-				if strings.HasPrefix(line, "{") {
-					must(t, json.Unmarshal([]byte(line), &msg))
-					if msg.Method == launcher.ClaudeChannelMethod {
-						if msg.Params.Content != wantInstructions || len(msg.Params.Meta) != 2 ||
-							msg.Params.Meta["intent"] != scopedIntent || msg.Params.Meta["digest"] != digest {
-							t.Fatal("unexpected MCP instructions notification")
-						}
-						presented = true
-					}
-				}
-				if strings.HasPrefix(line, "agent-bus governance acknowledge ") {
-					if !presented {
-						t.Fatal("acknowledge command appeared before the MCP instructions")
-					}
-					displayed = line
-				}
+			if notice.Method != launcher.ClaudeChannelMethod || notice.Params.Content != wantInstructions ||
+				len(notice.Params.Meta) != 2 || notice.Params.Meta["intent"] != scopedIntent || notice.Params.Meta["digest"] != digest {
+				t.Fatal("unexpected MCP instructions notification")
 			}
-			if displayed != want || !strings.Contains(log, "project policy changed") ||
-				!strings.Contains(log, string(contract.CodeAcknowledgementRequired)) || strings.Contains(log, "outcome_unknown") {
-				t.Fatalf("attach did not exit with the manual recovery command: %s", log)
-			}
-			waitJoins := f.requestsFor("session.join", "")
+			initialJoins := 1
 			if trigger == "startup_replay" {
-				if len(waitJoins) != 2 || waitJoins[0].Key != waitJoins[1].Key || len(f.requestsFor("session.refresh", "")) != 0 {
+				initialJoins++
+			}
+			// The third fresh request starts only after the first two polls finish.
+			waitJoins := f.await("session.join", "", initialJoins+3, 2*time.Second)
+			if trigger == "startup_replay" {
+				if waitJoins[0].Key != waitJoins[1].Key || len(f.requestsFor("session.refresh", "")) != 0 {
 					t.Fatal("startup did not replay the waiting receipt before refresh")
 				}
-			} else if len(waitJoins) != 1 || len(f.requestsFor("session.refresh", "")) != 1 {
-				t.Fatal("expiry did not issue one continuity join after refresh")
+			} else if len(f.requestsFor("session.refresh", "")) != 1 {
+				t.Fatal("expiry did not start continuity after the failed refresh")
 			}
 
 			var stdout, stderr bytes.Buffer
-			args := append(strings.Fields(displayed)[1:], "--json")
+			args := append(strings.Fields(want)[1:], "--json")
 			if exit := cli.Main(args, nil, &stdout, &stderr); exit != 0 {
 				t.Fatalf("displayed command returned exit %d\nenvelope: %s\nstderr: %q", exit, stdout.String(), stderr.String())
 			}
@@ -224,20 +172,21 @@ func TestAttachPolicyWait(t *testing.T) {
 				t.Fatalf("displayed command did not return the standing receipt\nenvelope: %s\nstderr: %q", stdout.String(), stderr.String())
 			}
 
-			restarted := startPeer(t, 40*time.Millisecond)
-			restarted.handshake()
-			confirmation(t, restarted.next())
+			confirmation(t, peer.next())
 			select {
 			case <-liveRefresh:
 			case <-time.After(2 * time.Second):
-				t.Fatal("restarted attach never refreshed the original session with the candidate")
+				t.Fatal("attach never refreshed the original session with the candidate")
 			}
-			restarted.input.Close()
-			restarted.finish(0, f)
+			peer.input.Close()
+			log := peer.finish(0, f)
+			if strings.Count(log, want) != 1 || strings.Count(peer.stdout.String(), "your instructions as worker in example follow") != 1 {
+				t.Fatal("attach did not show the policy and exact command once")
+			}
 			state, err := f.local.ReadConversation(conversation)
 			must(t, err)
 			if state.Session != sessionID {
-				t.Fatal("restarted attach did not keep the original session id")
+				t.Fatal("attach did not keep the original session id")
 			}
 			var writes []busRequest
 			for _, req := range f.snapshot() {
@@ -245,14 +194,21 @@ func TestAttachPolicyWait(t *testing.T) {
 					writes = append(writes, req)
 				}
 			}
-			if len(writes) != len(waitJoins)+2 {
-				t.Fatal("restart replayed the settled waiting join or repeated the acknowledgement")
+			fresh := make(map[string]bool)
+			acks := 0
+			for _, req := range writes[initialJoins:] {
+				if req.Operation == "governance.acknowledge" {
+					acks++
+					continue
+				}
+				if req.Bearer != sessionBearer || req.Body["bearer_sha256"] != writes[0].Body["bearer_sha256"] ||
+					req.Key == writes[0].Key || fresh[req.Key] {
+					t.Fatal("continuity recovery changed the bearer or candidate, or reused a waiting key")
+				}
+				fresh[req.Key] = true
 			}
-			first, ack, last := writes[0], writes[len(writes)-2], writes[len(writes)-1]
-			if first.Operation != "session.join" || ack.Operation != "governance.acknowledge" || last.Operation != "session.join" ||
-				first.Bearer != sessionBearer || ack.Bearer != baseBearer || last.Bearer != sessionBearer ||
-				last.Key == first.Key || last.Body["bearer_sha256"] != first.Body["bearer_sha256"] {
-				t.Fatal("continuity recovery changed the bearer sequence, fresh key, or candidate hash")
+			if acks != 1 || writes[len(writes)-1].Operation != "session.join" {
+				t.Fatal("continuity did not join after exactly one acknowledgement")
 			}
 		})
 	}
@@ -305,6 +261,7 @@ func TestContinuityTerminalOutcomes(t *testing.T) {
 	}{
 		{"deadline_cold", "expired", contract.CodeSessionExpired, false},
 		{"deadline_warm", "expired", contract.CodeSessionExpired, true},
+		{"deadline_before_retry", "expired", contract.CodeSessionExpired, false},
 		{"server_expiry", "expired", contract.CodeSessionExpired, false},
 		{"cancelled", "cancelled", contract.CodeStateConflict, false},
 		{"fresh_wrong_intent", "replaced", contract.CodeNotMember, false},
@@ -321,8 +278,11 @@ func TestContinuityTerminalOutcomes(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				clock := wakeTestClock{start: time.Now(), second: time.Second}
 				deadline := clock.start.Add(time.Second)
+				if test.name == "replayed_wrong_intent" {
+					deadline = clock.start.Add(90 * time.Second)
+				}
 				waiting := continuityWaiting(t, deadline, digest)
-				ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+				ctx, cancel := context.WithTimeout(t.Context(), 2*(deadline.Sub(clock.start))+time.Second)
 				defer cancel()
 				var log bytes.Buffer
 				var pollAt, cancelledAt time.Time
@@ -347,7 +307,7 @@ func TestContinuityTerminalOutcomes(t *testing.T) {
 							return continuityReply(t, contract.CodeStateConflict, object{"intent": intentFixture(scopedIntent, "cancelled", scopeFixture)}), nil
 						case "fresh_wrong_intent":
 							return newIntent, nil
-						case "replayed_wrong_intent":
+						case "replayed_wrong_intent", "deadline_before_retry":
 							return cli.Reply{Code: contract.CodeOutcomeUnknown, Attempt: json.RawMessage(`"retained12"`)}, nil
 						case "wrong_session":
 							session := sessionFixture()
@@ -361,18 +321,8 @@ func TestContinuityTerminalOutcomes(t *testing.T) {
 						return newIntent, nil
 					},
 				}
-				// Leave time for the bounded retry to observe a retained reply.
-				if test.name == "replayed_wrong_intent" {
-					deadline = clock.start.Add(90 * time.Second)
-					waiting = continuityWaiting(t, deadline, digest)
-				}
 				s := supervisor{local: local, client: client, conversation: conversation, second: clock.second,
 					now: clock.Now, log: &diagnostic{out: &log}, peer: mcpPeer{out: make(chan outputLine)}}
-				if test.name == "replayed_wrong_intent" {
-					cancel()
-					ctx, cancel = context.WithTimeout(t.Context(), 2*time.Minute)
-					defer cancel()
-				}
 				writerDone := make(chan struct{})
 				go func() {
 					defer close(writerDone)
@@ -383,9 +333,13 @@ func TestContinuityTerminalOutcomes(t *testing.T) {
 					strings.Count(log.String(), "agent-bus governance acknowledge --conversation ") != 2 {
 					t.Fatalf("code %s, binds %d, diagnostics %s", code, binds, log.String())
 				}
-				if strings.HasPrefix(test.name, "deadline") && (!pollAt.Equal(clock.start.Add(500*time.Millisecond)) ||
-					!cancelledAt.Equal(deadline) || !clock.Now().Equal(deadline)) {
-					t.Fatalf("poll at %v, cancellation at %v, exit at %v, deadline %v", pollAt, cancelledAt, clock.Now(), deadline)
+				if strings.HasPrefix(test.name, "deadline") {
+					if !pollAt.Equal(clock.start.Add(500*time.Millisecond)) || !clock.Now().Equal(deadline) || replays != 0 {
+						t.Fatalf("poll at %v, exit at %v, deadline %v, replays %d", pollAt, clock.Now(), deadline, replays)
+					}
+					if test.name != "deadline_before_retry" && !cancelledAt.Equal(deadline) {
+						t.Fatalf("in-flight poll cancelled at %v, deadline %v", cancelledAt, deadline)
+					}
 				}
 				if test.name == "replayed_wrong_intent" && replays != 1 {
 					t.Fatalf("got %d retained replays, want one", replays)
@@ -415,6 +369,7 @@ func TestContinuityResumesOnOriginalBinding(t *testing.T) {
 				type boundKey struct{}
 				binds, rejoins := 0, 0
 				var polls []time.Duration
+				liveRead := make(chan struct{})
 				client := continuityTestClient{
 					bind: func(parent context.Context, id string) (context.Context, error) {
 						if parent != ctx || id != sessionID {
@@ -464,6 +419,7 @@ func TestContinuityResumesOnOriginalBinding(t *testing.T) {
 							if ctx.Value(boundKey{}) != 2 {
 								t.Error("live read did not use the rebound session")
 							}
+							close(liveRead)
 							<-ctx.Done()
 							return cli.Reply{}, ctx.Err()
 						}
@@ -487,6 +443,12 @@ func TestContinuityResumesOnOriginalBinding(t *testing.T) {
 						if nonce, confirmed := meta["channel_nonce"]; confirmed {
 							if !nonceForm.MatchString(nonce.(string)) {
 								t.Fatal("live challenge has an invalid nonce")
+							}
+							synctest.Wait()
+							select {
+							case <-liveRead:
+							default:
+								t.Fatal("attach sent a challenge without starting the live poll")
 							}
 							cancel()
 							if code := <-done; code != "" {
@@ -516,6 +478,12 @@ func TestContinuityResumesOnOriginalBinding(t *testing.T) {
 						digests = append(digests, got)
 						args := object{"intent": scopedIntent, "digest": got, "channel_nonce": strings.Repeat("a", 43)}
 						synctest.Wait()
+						s.peer.tools.mu.Lock()
+						presentation := s.peer.tools.presentation
+						s.peer.tools.mu.Unlock()
+						if presentation != nil {
+							t.Fatal("continuity armed an MCP acknowledge presentation")
+						}
 						assertToolResult(t, invokeTool(ctx, s.peer, acknowledgeTool, args), contract.CodeForbidden)
 						if recorder.count.Load() != 0 {
 							t.Fatal("continuity acknowledge reached the MCP write path")
