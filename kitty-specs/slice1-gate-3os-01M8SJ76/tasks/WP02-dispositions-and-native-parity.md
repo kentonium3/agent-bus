@@ -128,3 +128,16 @@ Mode, ACL, path and process behavior can differ by host. A broad preflight chang
 ## Reviewer guidance
 
 Codex Astra approves on code review and the local checks in the [evidence model](../plan.md#evidence-model). Match fixes and the exact pin to the appended rulings. Check any selector contract and fail-first test, out-of-map edits, freeze controls, component budgets and scope.
+
+## Check-in A: discovery results and lead rulings (appended by the orchestrator, 2026-12-01 21:07Z)
+
+Discovery: draft PR #94, run 46742343749 attempt 1, head 7fe179de, base main.
+- ubuntu: 321 passed. macOS: 320 passed + 1 excluded. Windows: 308 passed + 12 excluded + 1 failed. Zero harness gaps; st-migrate-format-2 passed on all three.
+- **The only failure:** windows `msg-role` (docs/design/slice-1-contracts/vectors/messaging.json, /vectors/8/steps/0) got HTTP 401 `session_expired` where 201 was expected, on the vector's first step. Fix the ROOT CAUSE: the fixture's session lease against the runner's speed (find where the lease is set and how long setup takes before step 0). NEVER weaken the vector. Changing a vector expectation needs a lead ruling and a freeze row (post it first). Prefer a harness or fixture-timing fix, or a product fix if the product is wrong.
+
+Lead dispositions (each change updates the exclusion pin in internal/buildgate/vectorgate/slice1_exclusions_test.go, with the reason recorded):
+- RUN NATIVELY on Windows: cl-provider-floor, cl-install-conversation, rec-attach-rotation-lost (explicit 0700 dirs; the harness already creates owner-only dirs on Windows, files.go:108, so narrow the explicit-mode preflight at internal/contracttest/run/registry.go:136); cli-discard, cli-retry-key-file, cli-register-wrong (explicit 0600 files; write owner-only through the platform ACL path, platform.WriteAtomic).
+- RUN NATIVELY on Windows: cl-configure and cl-install, mapping the harness's "loosen" (0775 or loosen_config_dir) to a non-owner-only DACL (for example, add a grant for another well-known SID such as Everyone or Users), so the product's Windows owner-only check is really exercised. This is a security property and in scope. If it turns out truly expensive, STOP and report: the lead decides KEEP.
+- KEEP (reason recorded in the pin): cl-run, cli-interrupted, rh-durable-publication (timed CLI signal; no portable Windows signal delivery); cli-kill-after-send and rh-power-loss on darwin and windows (the relay needs Linux socket ownership).
+- rec-ack-nonce-lost/windows: investigate the "nonce-aware channel candidate assertion" reason (internal/contracttest/run/provider.go:37-43). If a small harness change makes it portable, RUN NATIVELY; otherwise KEEP, with the reason.
+- Resulting expected pin: Linux 0; darwin 1 (cli-kill-after-send); Windows: cl-run, cli-interrupted, cli-kill-after-send, plus rec-ack-nonce-lost if kept (rh-* are outside all-ci and stay pinned in the ci:false-aware record as the plan describes).
