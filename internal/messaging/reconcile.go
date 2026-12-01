@@ -43,14 +43,14 @@ func (s *Service) reconcile(c *op.Call) (contract.Result, error) {
 		if !ok {
 			return contract.Result{}, errors.New("delivery message missing")
 		}
-		caller, err := s.caller(c)
+		currentLead, err := s.deps.Members.CurrentLead(c.Tx, id, m.Conversation, c.Now)
 		if err != nil {
 			return contract.Result{}, err
 		}
-		party = m.Sender.Session == id
-		if caller.Role != "lead" || caller.Project != m.Conversation {
+		if !currentLead {
 			return contract.Result{}, contract.Refuse(contract.CodeForbidden)
 		}
+		party = m.Sender.Session == id
 	}
 	conflict := contract.Refuse(contract.CodeStateConflict)
 	if d.Consumption != "stalled" || request.Outcome != "safe_to_retry" {

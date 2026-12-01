@@ -28,7 +28,10 @@ func TestOfferRoundTrip(t *testing.T) {
 	})
 	body := map[string]any{"schema_version": 1, "selection": handle, "project": exampleProject, "role": "worker"}
 	operator := op.Principal{Kind: op.Operator}
-	refuseMembership(t, store, op.Principal{Kind: op.Session, SessionID: seedSession(t, s, store, 1, "idle", "reviewer", exampleTime.AddDate(0, 0, 1)), Grants: []string{"lead"}}, s.offer, body, contract.CodeForbidden, "", false)
+	refusal := refuseMembership(t, store, op.Principal{Kind: op.Session, SessionID: seedSession(t, s, store, 1, "idle", "reviewer", exampleTime.AddDate(0, 0, 1)), Grants: []string{"lead"}}, s.offer, body, contract.CodeForbidden, "", false)
+	if refusal.Data != nil {
+		t.Fatalf("non-lead offer refusal data = %#v, want nil", refusal.Data)
+	}
 	lead := seedSession(t, s, store, 2, "idle", "lead", exampleTime.AddDate(0, 0, 1))
 	result, err := callMembership(t, store, op.Principal{Kind: op.Session, SessionID: lead}, exampleTime, s.offer, body)
 	if err != nil || result.Data.(map[string]any)["intent"].(core.IntentView).ID != menu.Intent.ID {

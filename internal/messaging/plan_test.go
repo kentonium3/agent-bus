@@ -3,8 +3,10 @@ package messaging
 import (
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
 func TestPlanShape(t *testing.T) {
@@ -40,6 +42,12 @@ func TestMessagePlan(t *testing.T) {
 func TestMessagePlanAssign(t *testing.T) {
 	f := newMessagingTest(t)
 	query := map[string]string{"intent": "assign_work"}
+	current := false
+	f.service.deps.Members.(*fakeMembers).CurrentLeadFunc = func(_ *storage.Tx, id, project string, _ time.Time) (bool, error) {
+		return current && id == leadID && project == exampleProject, nil
+	}
+	f.refused("message.plan", principal(leadID, "assign"), nil, query, contract.CodeForbidden, data{"capability": "lead"}, "")
+	current = true
 	for _, tc := range []struct {
 		name, session, missing string
 		grants                 []string

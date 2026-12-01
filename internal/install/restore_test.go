@@ -25,6 +25,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/contracttest/load"
 	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/governance"
 	"github.com/kentonium3/agent-bus/internal/identity"
 	"github.com/kentonium3/agent-bus/internal/manager"
 	"github.com/kentonium3/agent-bus/internal/membership"
@@ -1072,7 +1073,8 @@ func TestRestorePublishesStalledWorkAndPendingAlert(t *testing.T) {
 	// The restore-wide work scan and restore-specific alert wiring belong to WP13 and its dependencies.
 	reset := func(st *storage.Store, input ResetInput) (ResetResult, error) {
 		service := messaging.New(st.Owner("messaging"), clock, messaging.Deps{})
-		members := membership.New(st.Owner("membership"), clock, membership.Deps{})
+		policies := governance.New(st.Owner("governance"), clock, governance.Deps{})
+		members := membership.New(st.Owner("membership"), clock, membership.Deps{Policies: policies})
 		alerts := manager.New(st.Owner("manager"), clock, manager.Deps{Publisher: service, Leads: members})
 		service.SetStallHook(alerts)
 		r := ResetResult{OperatorSecret: id('c')}

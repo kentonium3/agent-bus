@@ -243,6 +243,8 @@ File `vectors/work.json`, surface `http`, setup `team`.
 | `work-assign-lead-only` | Only the project's lead assigns, never to itself; an assign grant alone is forbidden | `ok`, `forbidden`, `request_invalid` | TD-messaging, lead, ARCH-08, XV-06 |
 | `work-successor-lead` | A successor lead lists and force-cancels work orphaned by its requester and assignee, and receives the alert raised while no lead was live | `ok` | SM-obligation, lead, ARCH-09, XV-14 |
 | `work-lead-rejoin-alert` | A lead returning from a lapse by continuity rejoin receives the stall alert raised while it was gone | `ok` | SM-obligation, lead, FR-01, ARCH-09, D6-L-20, XV-33 |
+| `work-requested-current-lead` | Removing and restoring lead changes the same session's requested view | `ok` | #50, FR-002, FR-005 |
+| `work-stalled-alert-lead-unpublished` | A stall alert is held through lead restoration until a new lead mints | `ok` | #50, FR-003, FR-006 |
 | `work-cancel-pending` | A pending request nobody has begun is cancelled without force: withdrawn, no external effect | `ok`, `state_conflict` | K-18, OI-62, O6 |
 | `work-cancel-begun` | Once begun, a cancel without force is refused | `ok`, `state_conflict` | K-18, OI-62 |
 | `work-assign-override` | A poll-only worker is refused without the override and assigned with it | `ok`, `state_conflict` | F3, K-19, FR-007 |

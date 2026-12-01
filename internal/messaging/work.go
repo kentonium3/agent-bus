@@ -61,8 +61,16 @@ func (s *Service) assign(c *op.Call) (contract.Result, error) {
 	if err != nil {
 		return contract.Result{}, err
 	}
-	if !found || caller.Role != "lead" || !liveSession(caller) {
-		return contract.Result{}, contract.Refuse(contract.CodeForbidden).WithData(data{"capability": "lead"})
+	leadRequired := contract.Refuse(contract.CodeForbidden).WithData(data{"capability": "lead"})
+	if !found {
+		return contract.Result{}, leadRequired
+	}
+	currentLead, err := s.deps.Members.CurrentLead(c.Tx, caller.ID, caller.Project, c.Now)
+	if err != nil {
+		return contract.Result{}, err
+	}
+	if !currentLead {
+		return contract.Result{}, leadRequired
 	}
 	if err := s.requireStanding(c); err != nil {
 		return contract.Result{}, err
@@ -391,15 +399,18 @@ func (s *Service) cancel(c *op.Call) (contract.Result, error) {
 	}
 	id := c.Principal.SessionID
 	if id != o.Requester {
-		caller, err := s.caller(c)
-		if err != nil {
-			return contract.Result{}, err
-		}
 		target, found, err := s.loadMessageByID(c.Tx, request.Request)
 		if err != nil {
 			return contract.Result{}, err
 		}
-		if !found || caller.Project != target.Conversation || caller.Role != "lead" || !liveSession(caller) {
+		if !found {
+			return contract.Result{}, notFound
+		}
+		currentLead, err := s.deps.Members.CurrentLead(c.Tx, id, target.Conversation, c.Now)
+		if err != nil {
+			return contract.Result{}, err
+		}
+		if !currentLead {
 			return contract.Result{}, notFound
 		}
 	}

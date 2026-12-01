@@ -1,0 +1,29 @@
+{
+  "rows": {
+    "#50": {
+      "evidence_ref": "WP01 337f518 (LeadStanding, offer, LiveLeadAt, arrival) + WP02 0864abe (messaging sites, AST guard, vectors work-requested-current-lead and work-stalled-alert-lead-unpublished, D42)",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "<fill at WP-implementation time>",
+      "verdict": "fixed",
+      "wp": "WP02"
+    },
+    "#72": {
+      "evidence_ref": "context-only citation (base PR merged before this mission); no change here",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "<fill at WP-implementation time>",
+      "verdict": "not-applicable",
+      "wp": null
+    }
+  },
+  "schema_version": 1
+}

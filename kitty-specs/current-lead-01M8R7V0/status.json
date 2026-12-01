@@ -1,0 +1,86 @@
+{
+  "event_count": 14,
+  "last_event_id": "01M8RBSTBSDG49R58YE0T6JRMP",
+  "materialized_at": "2026-12-01T08:33:36.633462+00:00",
+  "mission_number": "9",
+  "mission_slug": "current-lead-01M8R7V0",
+  "mission_type": "software-dev",
+  "schema_version": 2,
+  "summary": {
+    "approved": 0,
+    "blocked": 0,
+    "canceled": 0,
+    "claimed": 0,
+    "done": 2,
+    "for_review": 0,
+    "in_progress": 0,
+    "in_review": 0,
+    "planned": 0
+  },
+  "work_packages": {
+    "WP01": {
+      "actor": "merge",
+      "agent": "claude:sonnet:reviewer",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer",
+      "lane": "done",
+      "last_event_id": "01M8RBSSM81EWPBHSZCY007XDC",
+      "last_transition_at": "2026-12-01T08:33:35.880963+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Codex: LeadStanding/CurrentLead, offerCaller + LiveLeadAt + arrived on predicate, membership gate 3400 (measured 3364); fixture-only edits to api/run_test.go and install/restore_test.go (lead-authorized)",
+        "Review passed, round 1, no findings. Implementer codex:gpt-6.2-sol; reviewer claude:sonnet (different vendor). Code commit 337f518. Checks run by reviewer on the final tree: gofmt clean; go vet clean on linux/darwin/windows; go test -count=1 ./... all ok with loopback (api, e2e, contracttest/run included); both managed vectorgates all-ci --require-zero-gaps (slices 1 and 5) with --secondary-bin built from FORMAT2_PIN 7e40c52: 0 gaps, 0 product failures; contract validate slices 1 and 5 errors=0; hygiene clean. Membership size 3,364/3,400 (36 headroom; 20 above plan upper estimate 3,344; no golf). Revert tests: presence.go revert fails TestLiveLeadAtPublication; acknowledge.go revert fails TestArrivedSkipsUnpublishedLead; offer.go revert passes as expected (behaviour-preserving refactor; existing offer vectors/tests cover both frozen refusal shapes). Out-of-map edits, lead-authorized fixture-only: internal/api/run_test.go (publish lead), internal/install/restore_test.go (policy dependency); assertions unchanged, lead confirmed restore test not a false green. Residual: membership headroom 36 lines; restore_test.go revert not tested by me."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/agent-bus/kitty-specs/current-lead-01M8R7V0/tasks/WP01-membership-lead-standing/review-cycle-1.md",
+        "reference": "review-cycle://current-lead-01M8R7V0/WP01-membership-lead-standing/review-cycle-1.md",
+        "reviewer": "claude:sonnet:reviewer",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 3803247,
+      "shell_pid_created_at": "1796111996.69",
+      "subtasks": {
+        "T001": "done",
+        "T002": "done",
+        "T003": "done",
+        "T004": "done"
+      }
+    },
+    "WP02": {
+      "actor": "merge",
+      "agent": "claude:sonnet:reviewer",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer",
+      "lane": "done",
+      "last_event_id": "01M8RBSTBSDG49R58YE0T6JRMP",
+      "last_transition_at": "2026-12-01T08:33:36.633462+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Codex gpt-6.2-sol: messaging sites on CurrentLead, AST guard, 2 vectors, surfaces, D42 + pins; round 2 fixed dangling anchors. Code commit 0864abe.",
+        "Approved. Codex gpt-6.2-sol implemented (code commit 0864abe); reviewed by claude:sonnet. Full go test ./... with loopback green (36 pkgs), vet linux/darwin/windows clean, validate slices 1 and 5 0 errors, both vectorgates (FORMAT2_PIN 7e40c52 secondary) 0 gaps 0 failures, TestSizeGate green: membership 3364/3400, messaging 2064/3200, api 1691/1750, manager 546/700. Revert evidence: reverting work/plan/reconcile/obligations fails the matching Go tests and TestLeadGuard; reverting obligations plus WP01 membership files fails exactly work-requested-current-lead and work-stalled-alert-lead-unpublished. Freeze: -update-freeze-rows ADDED D42 only, plain gate green. Round 1 finding R1-1 (blocker): TestLinks reported 8 dangling anchors in surfaces.md from an inline a-id anchor the gate does not recognise (anchors derive from headings only). Resolved in round 2 by Codex: inline anchor removed, single definition kept in the Grants bullet, eight links repointed to #transport (enclosing Transport heading); TestLinks, TestFreezeRows and the contracttest packages green afterwards with no pin drift. Anchor choice accepted by the orchestrator. No out-of-map edits. Residual: wire.go gained a compile-time Members assertion."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/agent-bus/kitty-specs/current-lead-01M8R7V0/tasks/WP02-messaging-sites-and-contract/review-cycle-1.md",
+        "reference": "review-cycle://current-lead-01M8R7V0/WP02-messaging-sites-and-contract/review-cycle-1.md",
+        "reviewer": "claude:sonnet:reviewer",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 1224068,
+      "shell_pid_created_at": "1796113950.92",
+      "subtasks": {
+        "T005": "done",
+        "T006": "done",
+        "T007": "done",
+        "T008": "done"
+      }
+    }
+  }
+}

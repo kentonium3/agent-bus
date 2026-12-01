@@ -158,16 +158,20 @@ func (s *Service) Candidates(tx *storage.Tx, project, role string) ([]core.Sessi
 }
 
 func (s *Service) LiveLeadAt(tx *storage.Tx, project string, at time.Time) (string, bool, error) {
-	records, err := s.sessions(tx, func(r sessionRecord) bool { return r.Project == project && r.Role == "lead" && r.live() })
+	published, err := s.leadPublished(tx, project)
+	if err != nil || !published {
+		return "", false, err
+	}
+	records, err := s.sessions(tx, func(r sessionRecord) bool { return leadCandidate(r, project) })
 	if err != nil {
 		return "", false, err
 	}
 	for _, r := range records {
-		deadline, err := contract.ParseTime(r.LeaseDeadline)
+		eligible, err := leadEligible(r, project, at)
 		if err != nil {
 			return "", false, err
 		}
-		if deadline.After(at) {
+		if eligible {
 			return r.ID, true, nil
 		}
 	}
