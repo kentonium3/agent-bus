@@ -10,6 +10,9 @@ import (
 )
 
 func TestInstallApplyTiming(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("OI-56 specifies the full-apply timing on Linux CI")
+	}
 	format2, format3, moduleRoot := installRehearsalBinaries(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Minute)
 	defer cancel()

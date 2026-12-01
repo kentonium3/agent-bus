@@ -234,7 +234,10 @@ jobs:
           grep -Fq -- '--- PASS: TestInstallRollbackRehearsal/a (' "$log" || { echo 'missing PASS for TestInstallRollbackRehearsal/a' >&2; exit 1; }
           grep -Fq -- '--- PASS: TestInstallRollbackRehearsal/b (' "$log" || { echo 'missing PASS for TestInstallRollbackRehearsal/b' >&2; exit 1; }
           grep -Fq -- '--- PASS: TestInstallRollbackRehearsal/negative_b (' "$log" || { echo 'missing PASS for TestInstallRollbackRehearsal/negative_b' >&2; exit 1; }
-          grep -Fq -- '--- PASS: TestInstallApplyTiming (' "$log" || { echo 'missing PASS for TestInstallApplyTiming' >&2; exit 1; }
+          # OI-56 specifies the apply timing on Linux CI only; it skips elsewhere.
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            grep -Fq -- '--- PASS: TestInstallApplyTiming (' "$log" || { echo 'missing PASS for TestInstallApplyTiming' >&2; exit 1; }
+          fi
       - name: Slice-6 vector and rehearsal summary
         if: always()
         shell: bash
