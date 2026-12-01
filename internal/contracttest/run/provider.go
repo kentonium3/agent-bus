@@ -231,10 +231,11 @@ type providerInstance struct {
 	control                 *json.Encoder
 	done                    chan struct{}
 
-	mu      sync.Mutex
-	changed chan struct{}
-	events  []fakeprovider.Event
-	closed  bool
+	mu                     sync.Mutex
+	changed                chan struct{}
+	events                 []fakeprovider.Event
+	closed                 bool
+	restartDeliveryPending bool
 }
 
 func (x *executor) launchProvider(args fakeProviderArgs, mode string, wakeArgs []string) (*providerInstance, error) {
@@ -423,6 +424,7 @@ func (p *providerInstance) start(ctx context.Context, x *executor, control fakep
 	if control.Op == "restart" {
 		p.mu.Lock()
 		cursor = len(p.events)
+		p.restartDeliveryPending = false
 		p.mu.Unlock()
 	}
 	ctx, cancel := context.WithTimeout(ctx, promiseWait+time.Duration(control.DownMS)*time.Millisecond)
@@ -470,6 +472,11 @@ func (p *providerInstance) start(ctx context.Context, x *executor, control fakep
 			}
 		case "handshake_done":
 			if configured {
+				if control.Op == "restart" {
+					p.mu.Lock()
+					p.restartDeliveryPending = true
+					p.mu.Unlock()
+				}
 				return nil
 			}
 			return errHandshake
@@ -496,13 +503,17 @@ func handleFakeProviderAssert(ctx context.Context, x *executor, args providerAss
 		return errors.New("no fake provider started")
 	}
 
-	// The MCP handshake can complete before attach has recovered its session
-	// and started polling. Use the same bound as other provider event captures.
-	if args.Include != nil {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, promiseWait)
-		defer cancel()
+	p.mu.Lock()
+	if args.Include == nil || !p.restartDeliveryPending {
+		defer p.mu.Unlock()
+		return x.assertProviderEvents(p, args)
 	}
+	// The replacement attach may still be recovering its session after the MCP
+	// handshake. Only its first delivery-inclusion assertion may wait for a hint.
+	p.restartDeliveryPending = false
+	p.mu.Unlock()
+	ctx, cancel := context.WithTimeout(ctx, promiseWait)
+	defer cancel()
 	for {
 		p.mu.Lock()
 		err := x.assertProviderEvents(p, args)
