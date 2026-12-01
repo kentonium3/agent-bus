@@ -20,6 +20,48 @@
               "agent-bus",
               "wake",
               "status",
+              "--root",
+              "/example/path",
+              "--conversation",
+              "example-conv-worker",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "missing.root"
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.wake.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wake.status",
+              "status": "refused",
+              "code": "root_not_found",
+              "message": "No bus root exists at the path examined.",
+              "data": null,
+              "next_step": {
+                "text": "Check --root against scope.root_sha256, the SHA-256 of the path given; initialise a new root with setup.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "root_sha256": "00000000000000000000000000000000000000000000000000000000000000e7"
+              }
+            },
+            "ignore": [
+              "/scope/root_sha256"
+            ]
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "wake",
+              "status",
               "--conversation",
               "example-conv-worker",
               "--json"
@@ -453,6 +495,50 @@
       ],
       "ci": true,
       "steps": [
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "wake",
+              "configure",
+              "--root",
+              "/example/path",
+              "--conversation",
+              "example-conv-worker",
+              "--wake",
+              "on",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "missing.root"
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.wake.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wake.configure",
+              "status": "refused",
+              "code": "root_not_found",
+              "message": "No bus root exists at the path examined.",
+              "data": null,
+              "next_step": {
+                "text": "Check --root against scope.root_sha256, the SHA-256 of the path given; initialise a new root with setup.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "root_sha256": "00000000000000000000000000000000000000000000000000000000000000e7"
+              }
+            },
+            "ignore": [
+              "/scope/root_sha256"
+            ]
+          }
+        },
         {
           "cli": {
             "actor": "worker",
