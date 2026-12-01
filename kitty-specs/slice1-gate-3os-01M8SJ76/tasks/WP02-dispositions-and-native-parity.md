@@ -1,0 +1,116 @@
+---
+work_package_id: WP02
+title: Discovery dispositions and native parity
+dependencies:
+- WP01
+requirement_refs:
+- FR-002
+- FR-003
+- NFR-002
+- C-001
+- C-002
+- C-003
+planning_base_branch: feat/89-slice1-3os
+merge_target_branch: feat/89-slice1-3os
+branch_strategy: Planning artifacts for this mission were generated on feat/89-slice1-3os. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/89-slice1-3os unless the human explicitly redirects the landing branch.
+subtasks:
+- T005
+- T006
+- T007
+- T008
+history: []
+agent_profile: implementer-ivan
+agent: codex
+authoritative_surface: internal/contracttest/run/
+create_intent: []
+execution_mode: code_change
+model: gpt-6.2-sol
+owned_files:
+- internal/contracttest/run/**
+- internal/platform/**
+- internal/install/**
+- internal/cli/**
+- internal/wake/**
+role: implementer
+tags: []
+tracker_refs: []
+---
+
+# Work Package Prompt: WP02 - Discovery dispositions and native parity
+
+## ⚡ Do This First: Load Agent Profile
+
+Use `/spk-charter-profile-load` to load profile `implementer-ivan` (role `implementer`, agent/tool `codex`).
+
+Run no Spec Kitty command yourself; the repository's git hooks, which call Spec Kitty's commit guard, may run as part of git commit. Open no credential, token or account files, do not use git push or any network. Never print the process environment (no env, printenv, set, or os.Environ dumps).
+
+## Objective
+
+Apply the exclusion-audit rulings, resolve every lead-scoped discovery failure or gap, and prove native Windows and macOS coverage with the exact approved active exclusions. The fix scope is TBD from WP01's discovery data. The orchestrator will append the concrete failure list and the lead's dispositions to this prompt before implementation.
+
+### T005: Apply the exclusion-audit dispositions
+
+- Start after WP01 approval, complete SC-001 discovery evidence for all three OSes, and the lead check-in. Use the appended findings and rulings as the scope of work.
+- Account for every pair in the audit inventory, including all 13 active pairs and the three declared pairs outside `all-ci`. Retain each lead-approved KEEP with the specific reason the contract cannot apply on that OS. Apply RUN NATIVELY with the frozen behavior intact. Keep the out-of-selection pairs in the audit and preserve the exact four `ci:false` IDs.
+- For any RUN NATIVELY vector that discovery excluded, capture the first native outcome after enabling it. Retain the OS, vector ID and outcome whether it passes or uncovers a failure.
+- Confirm that retained declarations affect only the intended vector/OS pairs and preserve any independent non-OS gap. Preserve owner-only permissions and contract expectations.
+
+### T006: Fix or exclude each discovery failure or gap by OS
+
+- For each appended finding, retain the OS, vector ID, observed failure class and fail-first evidence. Include any failures found when enabling a RUN NATIVELY case. Group findings only when a common cause has been confirmed, and retain all associated IDs.
+- Fix the narrowest existing harness, client or platform seam that owns the observed behavior. Keep server changes bounded to Slice-1 behavior exercised by a vector and route work outside the ownership map to the lead first.
+- For a case that genuinely cannot apply on the OS, obtain the lead's ruling for a specific `os:<goos>` exclusion and record the reason. Keep other OSes runnable and retain checks for non-OS gaps.
+- When an affected case is fixed, capture its native post-fix result on the affected OS and pair it with the prior evidence. Preserve the frozen format and expectations. Apply the freeze procedure in Owned files for any authorized JSON change.
+- If discovery has zero failures or gaps, record that explicitly and complete the audit and both reruns.
+
+### T007: Re-run the native managed gate on Windows and macOS
+
+- Provide the completed changes to the orchestrator for native managed `all-ci` reruns on Windows and macOS using the candidate and `FORMAT2_PIN` secondary, loopback and `--require-zero-gaps`.
+- Reconcile all selected IDs exactly once for each OS. Report passes, exclusions, failures and gaps, including zeros, with vector IDs and reasons for non-passes. Match exclusions to authorized pairs and capture the passing format-2 migration probe.
+- Record CI run and attempt, tested SHAs and per-OS summaries through the orchestrator. Use the raw step outcomes to distinguish a successful gate from an allowed job failure. Complete both native reruns even with zero discovery findings.
+- Check that the reconciled evidence corresponds to the final WP02 code and exact pin. Refresh the relevant evidence if further fixes change that head.
+
+### T008: Update the exact active exclusion pin
+
+- Update `internal/buildgate/vectorgate/slice1_exclusions_test.go` as a recorded out-of-map edit. Pin dispositions follow the lead check-in, so WP01 owns the baseline file and WP02 updates it after the rulings.
+- Pin the sorted exact set of retained and newly approved active `vector-id/goos` pairs, including an empty set if all active exclusions are retired. Keep the out-of-selection audit separate from the active pin.
+- Keep the guard strict. Validate equality and the rejection of an unpinned pair. Stage the approved pin alongside the fixes for native CI so the verified head includes both.
+- Hand off the approved pin diff, audit dispositions, and native evidence to WP03.
+
+## Context
+
+Read `kitty-specs/slice1-gate-3os-01M8SJ76/{spec.md,plan.md,research.md}`, especially post-plan folds B1 and B3, the audit inventory and the orchestrator's appended findings. The platform-risk table lists hypotheses. The native discovery results and lead rulings determine the work.
+
+Use the plan's component baselines and production-line estimates, refined at the check-in, to review the actual fix diff. Preserve D51's native executable-path contract and owner-only state or fixtures wherever the findings touch those behaviors.
+
+## Branch strategy
+
+The planning base and merge target are both `feat/89-slice1-3os`. The orchestrator allocates execution worktrees by computed lane in finalized `lanes.json` and supplies the assigned workspace. Never rebase. Start from the approved WP01 dependency state after the check-in.
+
+## Owned files
+
+Use the frontmatter `owned_files`. The WP01 exclusion pin is a recorded out-of-map edit because final pin dispositions follow the lead check-in. Post it to the lead before editing and record that rationale.
+
+Slice-1 vector or fixture JSON is out of map and may be edited only after posting the proposed change to the lead and receiving a ruling. A lead-approved change needs the next available freeze row after D52 in `docs/design/slice-1-contracts/freeze.md`, regenerated pins and passing freeze guards. Arrange the freeze-row and regenerated-pin edits with the lead before touching those files and record their rationale. Post any other out-of-map source edit to the lead before editing. The orchestrator records evidence in the research log.
+
+## Gates (per WP)
+
+- Native managed Windows and macOS reruns with zero product failures and gaps, plus the approved declared exceptions. Keep per-vector fail-first and post-fix results with their host OS.
+- Exact Slice-1 exclusion guard, the existing `ci:false` pin, and freeze guards. Preserve tests for mixed and nested pending reasons, unexpected pending and missing IDs.
+- Run the applicable Go tests and `TestSizeGate` on the actual diff. Keep production components within their budgets and report production deltas separately from test and CI changes.
+- Keep other slices' gates and the frozen format intact. Exclude Slice-4b seats and terminal launch, new client features, and Slice-6c packaging and install-update from the fix scope.
+
+## Definition of Done
+
+- Every audit pair has a recorded lead disposition and rationale. Every discovery failure or gap has a native fix or an approved OS-specific exclusion.
+- Windows and macOS native reruns are complete, use both binaries, and reconcile every selected ID with zero product failures or gaps.
+- The guard matches the exact approved active set. Any approved freeze changes have a ruling, freeze row and regenerated pins, with passing guards.
+- The actual diff passes the size gates and the orchestrator has the evidence for WP03.
+
+## Risks
+
+Mode, ACL, path and process behavior may differ between systems. Verify the observed cause on the affected host and check shared changes on both hosts. An allowed job conclusion alone can conceal failures. A broad preflight shortcut can remove multiple cases or hide a mixed-reason gap.
+
+## Reviewer guidance
+
+Codex Astra checks the appended list against SC-001 evidence and the lead's 16-pair audit. Trace findings to native before-and-after results or approved OS exclusions, then compare the final pin and both native reruns. Verify recorded out-of-map edits, the freeze controls, component budgets and mission scope.
