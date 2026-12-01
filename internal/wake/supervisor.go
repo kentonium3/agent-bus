@@ -132,6 +132,23 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 			}
 			return s.client.AttachJoin(ctx, s.conversation, scope)
 		}))
+		var joined joinResult
+		decodeErr := json.Unmarshal(reply.Data, &joined)
+		if pinnedWaiting && (reply.Code == contract.CodeChoiceRequired || reply.Code == contract.CodeOK) &&
+			decodeErr == nil && joined.Intent.ID == pollIntent && joined.Intent.State == "awaiting_acknowledgement" &&
+			scope != nil && joined.Intent.Scope != nil && *joined.Intent.Scope == *scope {
+			// The pinned reply identifies the intent but does not carry its policy.
+			scoped, err := s.client.AttachJoin(ctx, s.conversation, scope)
+			scoped.Code = codeOf(scoped, err)
+			if !transient(scoped.Code) {
+				reply = scoped
+				joined = joinResult{}
+				decodeErr = json.Unmarshal(reply.Data, &joined)
+				if reply.Code == contract.CodeOK && decodeErr == nil && joined.Intent.ID != pollIntent {
+					reply.Code = contract.CodeStateConflict
+				}
+			}
+		}
 		menuReply := pollIntent != "" && reply.Code == contract.CodeChoiceRequired
 		if reply.Code != contract.CodeOK && !menuReply {
 			if reply.Code == contract.CodeStateConflict {
@@ -154,8 +171,7 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 			}
 			return sessionView{}, reply, nil, ""
 		}
-		var joined joinResult
-		if json.Unmarshal(reply.Data, &joined) != nil {
+		if decodeErr != nil {
 			return sessionView{}, cli.Reply{Code: contract.CodeResponseInvalid}, nil, ""
 		}
 		if joined.Policy != nil {

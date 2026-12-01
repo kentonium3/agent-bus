@@ -5,7 +5,10 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -13,7 +16,20 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/platform"
 )
+
+func acknowledgementChoice(policyDigest string, number int) object {
+	return object{"number": number, "label": "Acknowledge the presented instructions", "approver": "agent",
+		"command": "agent-bus governance acknowledge --conversation " + conversation + " --intent " + scopedIntent + " --digest " + policyDigest}
+}
+
+func pinnedAcknowledgement(policyDigest string) object {
+	return object{"intent": intentFixture(scopedIntent, "awaiting_acknowledgement", scopeFixture), "choices": []object{
+		{"number": 1, "label": "Read the presented instructions", "command": scopedJoinCommand, "approver": "agent"},
+		acknowledgementChoice(policyDigest, 2),
+	}}
+}
 
 func TestRunningAttachResumesAfterApproval(t *testing.T) {
 	f, original := joinBus(t)
@@ -35,33 +51,57 @@ func TestRunningAttachResumesAfterApproval(t *testing.T) {
 		approved
 	)
 	var stage atomic.Int32
-	var joins atomic.Int32
+	var joinMu sync.Mutex
+	var joins, approvedScopedReads int
+	var previousPinnedAck bool
 	waitSeen := make(chan struct{}, 1)
 	f.setHandler(func(w http.ResponseWriter, r *http.Request, req busRequest) {
 		current := stage.Load()
 		switch req.Operation {
 		case "session.join":
-			if joins.Add(1) <= 2 {
-				// The CLI seeds the scoped intent, then attach enters from local state.
-				if req.Body["project"] != "example" || req.Body["role"] != "worker" || req.Body["from_intent"] != nil {
-					t.Error("initial join did not use the worker scope")
+			joinMu.Lock()
+			defer joinMu.Unlock()
+			joins++
+			pinned := req.Body["from_intent"] != nil
+			switch {
+			case pinned:
+				if joins <= 2 || req.Body["from_intent"] != scopedIntent || req.Body["project"] != nil || req.Body["role"] != nil {
+					t.Error("waiting attach did not poll the original intent by ID")
 				}
-			} else if req.Body["from_intent"] != scopedIntent || req.Body["project"] != nil || req.Body["role"] != nil {
-				t.Error("waiting attach did not poll the original intent by ID")
+			default:
+				// The CLI seeds the intent and attach enters the scope before waiting.
+				if req.Body["project"] != "example" || req.Body["role"] != "worker" || (joins > 2 && !previousPinnedAck) {
+					t.Error("scoped join lacked an immediately preceding pinned acknowledgement read in the local scope")
+				}
 			}
-			switch current {
-			case optional:
-				f.reply(w, req, contract.CodeOK, joinFixture(scopedIntent, "awaiting_acknowledgement", scopeFixture, []object{}, original, nil))
-			case requiresApproval:
-				f.reply(w, req, contract.CodeChoiceRequired, object{
-					"intent": intentFixture(scopedIntent, "awaiting_approval", scopeFixture), "choices": choices,
-				})
-				select {
-				case waitSeen <- struct{}{}:
-				default:
+			previousPinnedAck = false
+			if current == requiresApproval {
+				if pinned {
+					f.reply(w, req, contract.CodeChoiceRequired, object{
+						"intent": intentFixture(scopedIntent, "awaiting_approval", scopeFixture), "choices": choices,
+					})
+					select {
+					case waitSeen <- struct{}{}:
+					default:
+					}
+				} else {
+					f.reply(w, req, contract.CodeOK, joinFixture(scopedIntent, "awaiting_approval", scopeFixture, choices, nil, nil))
 				}
-			case approved:
-				f.reply(w, req, contract.CodeOK, joinFixture(scopedIntent, "awaiting_acknowledgement", scopeFixture, []object{}, replacement, nil))
+				return
+			}
+			view, policyDigest := original, digest
+			if current == approved {
+				view, policyDigest = replacement, replacementDigest
+			}
+			if pinned {
+				previousPinnedAck = req.Body["from_intent"] == scopedIntent
+				f.reply(w, req, contract.CodeChoiceRequired, pinnedAcknowledgement(policyDigest))
+				return
+			}
+			f.reply(w, req, contract.CodeOK, joinFixture(scopedIntent, "awaiting_acknowledgement", scopeFixture,
+				[]object{acknowledgementChoice(policyDigest, 1)}, view, nil))
+			if current == approved {
+				approvedScopedReads++
 			}
 		case "governance.acknowledge":
 			if current == requiresApproval && req.Body["digest"] == digest {
@@ -130,14 +170,31 @@ func TestRunningAttachResumesAfterApproval(t *testing.T) {
 	f.await("observation.report", "wake_readiness", 1, time.Second)
 	p.input.Close()
 	p.finish(0, f)
+	joinMu.Lock()
+	defer joinMu.Unlock()
+	if approvedScopedReads < 2 {
+		t.Fatalf("attach read the approved policy %d times, want at least two scoped reads", approvedScopedReads)
+	}
 	if count := strings.Count(p.stdout.String(), "Follow the new policy."); count != 1 {
 		t.Fatalf("attach presented the replacement policy %d times", count)
 	}
 }
 
 func TestRunningAttachKeepsApprovedIntentAfterSlotLoss(t *testing.T) {
-	local, _, state := startLocal(t)
+	local, configDir, state := startLocal(t)
 	(&fakeBus{t: t, state: state}).policy(2, 4)
+	// Model the local pending conversation retained across slot loss.
+	must(t, os.MkdirAll(configDir, 0700))
+	pending, err := json.Marshal(object{
+		"schema_version": 1, "origin": "https://bus.example.test", "hat": "example",
+		"trust_root_sha256": digest, "operator": nil, "base": nil, "sessions": []object{},
+		"pending": []object{{"attempt": "example123", "kind": "session", "intent": scopedIntent,
+			"conversation_ref": conversation, "scope": scopeFixture, "bearer": sessionBearer, "replaces_session": nil}},
+	})
+	must(t, err)
+	must(t, platform.WriteAtomic(filepath.Join(configDir, "bearers.json"), pending, 0600))
+	localState, err := local.ReadConversation(conversation)
+	must(t, err)
 	synctest.Test(t, func(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
@@ -147,49 +204,69 @@ func TestRunningAttachKeepsApprovedIntentAfterSlotLoss(t *testing.T) {
 			" --from-intent " + scopedIntent + " --choice accept_offer"}}
 		policy := object{"digest": digest, "policy": object{"project": "example",
 			"role": object{"role": "worker", "instructions": instructionsText}, "expiry": policyFixture(2, 4)}}
-		reply := func(code contract.Code, id, status string, scope any, choices []object, policy any) (cli.Reply, error) {
-			data, err := json.Marshal(joinFixture(id, status, scope, choices, policy, nil))
+		reply := func(code contract.Code, body object) (cli.Reply, error) {
+			data, err := json.Marshal(body)
 			return cli.Reply{Code: code, Data: data}, err
 		}
-		var requests []object
-		var created int
+		var joins []string
+		var availableReads, offeredReads, scopedRereads, created int
 		var accepted bool
+		scoped := func() (cli.Reply, error) {
+			return reply(contract.CodeOK, joinFixture(scopedIntent, "awaiting_acknowledgement", scopeFixture,
+				[]object{acknowledgementChoice(digest, 1)}, policy, nil))
+		}
 		client := wakeTestClient{
 			join: func(ref string, scope *cli.JoinScope) (cli.Reply, error) {
-				requests = append(requests, object{"conversation_ref": ref, "scope": scope})
-				if len(requests) == 1 {
-					return reply(contract.CodeOK, scopedIntent, "awaiting_acknowledgement", scopeFixture, nil, policy)
+				joins = append(joins, "scoped join")
+				if ref != conversation || scope == nil || *scope != (cli.JoinScope{Project: localState.Project, Role: localState.Role}) {
+					t.Error("scoped join did not use the local scope")
 				}
-				// A scoped join after slot loss would supersede the available intent.
+				if len(joins) == 1 {
+					return scoped()
+				}
+				if joins[len(joins)-2] == "awaiting_acknowledgement" {
+					scopedRereads++
+					return scoped()
+				}
+				t.Error("scoped join lacked an immediately preceding pinned acknowledgement read in the local scope")
+				// A scoped join during slot loss would supersede the available intent.
 				created++
-				return reply(contract.CodeStateConflict, intentID, "cancelled", nil, nil, nil)
+				return reply(contract.CodeStateConflict, object{"intent": intentFixture(intentID, "cancelled", nil)})
 			},
 			call: func(_ context.Context, req cli.Request) (cli.Reply, error) {
 				var body object
 				if err := json.Unmarshal(req.Body, &body); err != nil {
 					return cli.Reply{}, err
 				}
-				requests = append(requests, body)
+				if req.Operation != "session.join" || body["from_intent"] != scopedIntent || body["project"] != nil || body["role"] != nil {
+					t.Error("request did not poll or answer the original intent by ID")
+				}
 				if body["choice"] == "accept_offer" {
+					joins = append(joins, "accept_offer")
 					// The fake's existing approval grant belongs to this intent and scope.
-					if body["from_intent"] != scopedIntent || created != 0 {
-						return reply(contract.CodeStateConflict, intentID, "cancelled", nil, nil, nil)
+					if body["from_intent"] != scopedIntent || offeredReads == 0 || created != 0 {
+						return reply(contract.CodeStateConflict, object{"intent": intentFixture(intentID, "cancelled", nil)})
 					}
 					accepted = true
-					return reply(contract.CodeOK, scopedIntent, "awaiting_acknowledgement", scopeFixture, nil, policy)
+					return scoped()
 				}
 				if accepted {
-					return reply(contract.CodeChoiceRequired, scopedIntent, "awaiting_acknowledgement", scopeFixture, nil, nil)
+					joins = append(joins, "awaiting_acknowledgement")
+					return reply(contract.CodeChoiceRequired, pinnedAcknowledgement(digest))
 				}
-				if len(requests) <= 3 {
-					return reply(contract.CodeOK, scopedIntent, "available", nil, menu, nil)
+				if availableReads < 3 {
+					joins = append(joins, "available")
+					availableReads++
+					return reply(contract.CodeOK, joinFixture(scopedIntent, "available", nil, menu, nil, nil))
 				}
-				return reply(contract.CodeChoiceRequired, scopedIntent, "offered", scopeFixture, offer, nil)
+				joins = append(joins, "offered")
+				offeredReads++
+				return reply(contract.CodeChoiceRequired, object{"intent": intentFixture(scopedIntent, "offered", scopeFixture), "choices": offer})
 			},
 		}
 		s := supervisor{local: local, client: client, conversation: conversation, second: time.Second,
 			peer: peer, log: &diagnostic{out: io.Discard}}
-		go s.join(ctx, cli.Conversation{Project: "example", Role: "worker", Intent: scopedIntent})
+		go s.join(ctx, localState)
 		next := func(want string) {
 			t.Helper()
 			synctest.Wait()
@@ -207,14 +284,18 @@ func TestRunningAttachKeepsApprovedIntentAfterSlotLoss(t *testing.T) {
 		next(instructionsText)
 		time.Sleep(time.Second)
 		synctest.Wait()
-		if len(requests) != 1 {
+		if len(joins) != 1 {
 			t.Fatal("attach reread before the heartbeat")
 		}
 		time.Sleep(time.Second)
 		next(menu[0]["command"].(string))
-		time.Sleep(2 * time.Second)
+		time.Sleep(3 * time.Second)
 		next(offer[0]["command"].(string))
+		time.Sleep(time.Second)
 		synctest.Wait()
+		if len(peer.out) != 0 || availableReads != 3 || offeredReads != 2 {
+			t.Fatal("attach repeated a menu or stopped polling through slot loss and re-offer")
+		}
 
 		answer, err := cli.AttachPollRequest(conversation, scopedIntent)
 		must(t, err)
@@ -230,15 +311,10 @@ func TestRunningAttachKeepsApprovedIntentAfterSlotLoss(t *testing.T) {
 		if joined.Code != contract.CodeOK || result.Intent.ID != scopedIntent || result.Intent.State != "awaiting_acknowledgement" {
 			t.Fatal("same-scope re-offer did not use the original intent's grant")
 		}
-		time.Sleep(3 * time.Second)
+		time.Sleep(4 * time.Second)
 		synctest.Wait()
-		if len(peer.out) != 0 || len(requests) < 7 || created != 0 {
-			t.Fatal("attach repeated a notification, stopped polling, or created a new intent")
-		}
-		for _, req := range requests[1:] {
-			if req["from_intent"] != scopedIntent {
-				t.Error("session.join after waiting began did not pin the original intent")
-			}
+		if len(peer.out) != 0 || scopedRereads != 2 || created != 0 {
+			t.Fatal("attach repeated a notification, missed a guarded read, or created a new intent")
 		}
 	})
 }
