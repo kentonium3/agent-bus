@@ -7,11 +7,11 @@
     {
       "criterion_id": "FR-001",
       "description": "Verify FR-001 is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "proof_type": "real-server acceptance + unit tests",
+      "evidence": "api continuity_acceptance_test.go (automatic resume, CLI ack, rotated-bearer confirmation); TestContinuityResumesOnOriginalBinding, TestContinuityTerminalOutcomes; reverts in /home/kgale/agent-bus-work/da71c6be/p1fix/s4a/wp04",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:orchestrator",
+      "verified_at": "2026-12-01T13:28:54.677221+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     },
     {
