@@ -332,6 +332,7 @@ func TestRunPublishesMissedAlertAfterRestartFloor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	var lead string
 	root, _ := controllerFixture(t, func(store *storage.Store, tx *storage.Tx) error {
 		const project = "example-project"
 		source := governance.SpecKittyExport{}
@@ -362,7 +363,7 @@ func TestRunPublishesMissedAlertAfterRestartFloor(t *testing.T) {
 		if _, err := publish.Handle(&op.Call{Tx: tx, Now: tx.Now(), Body: body}); err != nil {
 			return err
 		}
-		lead := seedGateSession(t, tx, store.Owner("membership"), deadline.Add(-time.Second), agent,
+		lead = seedGateSession(t, tx, store.Owner("membership"), deadline.Add(-time.Second), agent,
 			"lead-conversation", "idle", core.RuleSessionLease)
 		bucket := store.Owner("messaging").In(tx)
 		if err := bucket.PutRecord("messages", []any{uint64(1)}, map[string]any{
@@ -388,34 +389,79 @@ func TestRunPublishesMissedAlertAfterRestartFloor(t *testing.T) {
 		}
 		return bucket.PutIndex("deadlines", []any{uint64(deadline.UnixMilli()), core.RuleNotBegun, deliveryID}, nil)
 	})
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	for range 2 {
-		if err := Run(ctx, Config{Root: root, Clock: fixedClock(restart)}); err != nil {
+	assertAlert := func(phase string) string {
+		t.Helper()
+		store, err := storage.Open(root, Families(), storage.Options{})
+		if err != nil {
 			t.Fatal(err)
 		}
+		defer store.Close()
+		alerts, messages := store.Owner("manager"), store.Owner("messaging")
+		var alert struct {
+			Message *string `json:"message"`
+		}
+		if err := store.View(func(tx *storage.Tx) error {
+			raw, found, err := alerts.In(tx).Get("alerts", []any{core.RuleNotBegun, deliveryID, uint64(1)})
+			if err != nil {
+				return err
+			}
+			if !found {
+				t.Fatalf("%s: the missed alert row is absent", phase)
+			}
+			if err := json.Unmarshal(raw, &alert); err != nil {
+				return err
+			}
+			if alert.Message == nil || *alert.Message == "" {
+				t.Fatalf("%s: the missed alert has no message after the floor", phase)
+			}
+
+			count := 0
+			delivered := false
+			err = messages.In(tx).Scan("messages", nil, func(_ []any, raw []byte) error {
+				count++
+				var message struct {
+					ID         string   `json:"id"`
+					Kind       string   `json:"kind"`
+					To         []string `json:"to"`
+					Recipients []string `json:"recipients"`
+				}
+				if err := json.Unmarshal(raw, &message); err != nil {
+					return err
+				}
+				if message.ID == *alert.Message {
+					delivered = message.Kind == "alert" && slices.Equal(message.To, []string{lead}) &&
+						slices.Equal(message.Recipients, []string{lead})
+				}
+				return nil
+			})
+			if err != nil {
+				return err
+			}
+			if count != 2 {
+				t.Fatalf("%s: expected one alert message, got %d total messages", phase, count)
+			}
+			if !delivered {
+				t.Fatalf("%s: alert message %q is missing or not addressed to lead session %q", phase, *alert.Message, lead)
+			}
+			return nil
+		}); err != nil {
+			t.Fatalf("%s: inspect alert delivery: %v", phase, err)
+		}
+		return *alert.Message
 	}
-	store, err := storage.Open(root, Families(), storage.Options{})
-	if err != nil {
-		t.Fatal(err)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	config := Config{Root: root, Clock: fixedClock(restart)}
+	if err := Run(ctx, config); err != nil {
+		t.Fatalf("first Run: %v", err)
 	}
-	defer store.Close()
-	alerts, messages := store.Owner("manager"), store.Owner("messaging")
-	if err := store.View(func(tx *storage.Tx) error {
-		raw, _, err := alerts.In(tx).Get("alerts", []any{core.RuleNotBegun, deliveryID, uint64(1)})
-		if err != nil {
-			return err
-		}
-		if len(raw) == 0 || strings.Contains(string(raw), `"message":null`) {
-			t.Fatal("the missed alert has no message after the floor")
-		}
-		count := 0
-		err = messages.In(tx).Scan("messages", nil, func([]any, []byte) error { count++; return nil })
-		if err == nil && count != 2 {
-			t.Fatalf("expected one alert message after two restarts, got %d total messages", count)
-		}
-		return err
-	}); err != nil {
-		t.Fatal(err)
+	firstMessage := assertAlert("after first Run")
+
+	if err := Run(ctx, config); err != nil {
+		t.Fatalf("second Run: %v", err)
+	}
+	if secondMessage := assertAlert("after second Run"); secondMessage != firstMessage {
+		t.Fatalf("second Run changed the alert message from %q to %q", firstMessage, secondMessage)
 	}
 }

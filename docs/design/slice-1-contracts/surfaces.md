@@ -1270,9 +1270,10 @@ current lead, the record is held undelivered (`manager/alerts` with
 
 On a current lead's mint or continuity rejoin, the same transaction
 delivers held alerts for episodes that are still open to that session.
-Startup also delivers held open alerts to the first current lead after
-catch-up applies the session lease floor. Republishing `lead` by itself
-delivers nothing.
+At startup, catch-up runs first, then the session lease floor is applied,
+then held open alerts are published to the first current lead.
+Republishing `lead` alone leaves held alerts undelivered and can send
+`instruction_changed` messages.
 
 There is one alert per rule, delivery and episode. An episode ends when
 the delivery leaves the condition, and the next episode's number is the

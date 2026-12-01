@@ -6,10 +6,14 @@ import (
 	"go/token"
 	"io/fs"
 	"os"
+	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 )
+
+const leadDecisionPath = "internal/membership/lead.go"
 
 func TestLeadGuard(t *testing.T) {
 	tree := os.DirFS(moduleRoot(t))
@@ -38,18 +42,18 @@ func TestLeadGuard(t *testing.T) {
 	}
 }
 
-func leadChecks(path string, source []byte) ([]token.Position, error) {
+func leadChecks(filename string, source []byte) ([]token.Position, error) {
 	files := token.NewFileSet()
-	file, err := parser.ParseFile(files, path, source, parser.SkipObjectResolution)
+	file, err := parser.ParseFile(files, filename, source, parser.SkipObjectResolution)
 	if err != nil {
 		return nil, err
 	}
+	inLeadDecisionFile := path.Clean(filename) == leadDecisionPath
 	var positions []token.Position
 	ast.Inspect(file, func(node ast.Node) bool {
 		switch node := node.(type) {
 		case *ast.FuncDecl:
-			switch node.Name.Name {
-			case "LeadStanding", "leadCandidate", "leadEligible", "leadPublished":
+			if inLeadDecisionFile && isLeadDecisionDeclaration(node) {
 				return false
 			}
 		case *ast.BinaryExpr:
@@ -74,6 +78,25 @@ func leadChecks(path string, source []byte) ([]token.Position, error) {
 		return true
 	})
 	return positions, nil
+}
+
+func isLeadDecisionDeclaration(decl *ast.FuncDecl) bool {
+	switch decl.Name.Name {
+	case "leadCandidate", "leadEligible":
+		return decl.Recv == nil
+	case "LeadStanding", "leadPublished":
+		if decl.Recv == nil || len(decl.Recv.List) != 1 {
+			return false
+		}
+		pointer, ok := ast.Unparen(decl.Recv.List[0].Type).(*ast.StarExpr)
+		if !ok {
+			return false
+		}
+		receiver, ok := ast.Unparen(pointer.X).(*ast.Ident)
+		return ok && receiver.Name == "Service"
+	default:
+		return false
+	}
 }
 
 func leadLiteral(expr ast.Expr) bool {
@@ -117,7 +140,7 @@ func bypass(tx any, project, role string) {
 	_ = map[string]string{"capability": "lead"}
 }
 `)
-	positions, err := leadChecks("control.go", source)
+	positions, err := leadChecks(leadDecisionPath, source)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,5 +152,46 @@ func bypass(tx any, project, role string) {
 		if positions[i].Line != want {
 			t.Errorf("guard hit %d = %v, want line %d", i, positions[i], want)
 		}
+	}
+}
+
+func TestLeadGuardExemptionScope(t *testing.T) {
+	const declarations = `type Service struct{}
+type Other struct{}
+func leadCandidate(role string) bool {
+	return role == "lead"
+}
+func (s *Other) leadCandidate(role string) bool {
+	return role == "lead"
+}
+func (s *Other) leadPublished(role string) bool {
+	return role == "lead"
+}
+func (s *Service) leadPublished(role string) bool {
+	return role == "lead"
+}
+`
+	for _, test := range []struct {
+		filename  string
+		pkg       string
+		wantLines []int
+	}{
+		{"internal/other/lead.go", "other", []int{5, 8, 11, 14}},
+		{leadDecisionPath, "membership", []int{8, 11}},
+	} {
+		t.Run(test.filename, func(t *testing.T) {
+			source := []byte("package " + test.pkg + "\n" + declarations)
+			positions, err := leadChecks(test.filename, source)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var lines []int
+			for _, pos := range positions {
+				lines = append(lines, pos.Line)
+			}
+			if !slices.Equal(lines, test.wantLines) {
+				t.Errorf("guard reported lines %v, want %v", lines, test.wantLines)
+			}
+		})
 	}
 }
