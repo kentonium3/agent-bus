@@ -4,97 +4,107 @@ artifact_type: spec-kitty.analysis-report
 command: /spec-kitty.analyze
 mission_slug: slice1-gate-3os-01M8SJ76
 mission_id: 01M8SJ766XY4H0G399GR2QDZG2
-generated_at: '2026-12-01T20:15:16.064462+00:00'
+generated_at: '2026-12-01T20:21:21.571081+00:00'
 analyzer_agent: unknown
 input_artifacts:
   spec.md:
     path: .worktrees/slice1-gate-3os-01M8SJ76-coord/kitty-specs/slice1-gate-3os-01M8SJ76/spec.md
-    sha256: a45479eb36b6c642be7c248828812a7827d31b18a2f087517765c5641744111a
+    sha256: d43d86aa2ffbbba1d266daa5b954d398d6c3d0ba2875bee17a688db842e99c6c
   plan.md:
     path: .worktrees/slice1-gate-3os-01M8SJ76-coord/kitty-specs/slice1-gate-3os-01M8SJ76/plan.md
-    sha256: db43a13110794896918f894dbd8aa8aca6b04b48d46ede868c6dc3d396f7e4a5
+    sha256: b65aecb709df82809006e3d0d249a68442fee5e8997de122f3ed727c51bc4b8a
   tasks.md:
     path: .worktrees/slice1-gate-3os-01M8SJ76-coord/kitty-specs/slice1-gate-3os-01M8SJ76/tasks.md
-    sha256: 603077a667cfad789aaf30c1447331b30e2823798068b9afff2d474d691f5164
+    sha256: 019bcfb5fa22928d0c2c8968ba17240efe937f6067634041150b0da689eae1f7
   charter:
     path: .kittify/charter/charter.yaml
     sha256: 3a47b6a5c540ca69c8052e6ace7d07666a3f5042e8eeda78794cb91f8ed75e79
 verdict: blocked
 issue_counts:
-  high: 2
+  high: 4
+  critical: 0
   medium: 3
-  critical: 1
-  low: 1
+  low: 2
   info: 0
 findings:
-- id: U1
-  severity: high
-  category: underspecification
-  summary: WP02 approval requires native CI evidence on its final candidate, but the only specified discovery PR accepts its lane head after approval.
-- id: U2
-  severity: high
-  category: underspecification
-  summary: A persistent incomplete WP01 discovery run blocks WP02 entry without an assigned correction and rerun path.
-- id: CH1
-  severity: critical
-  category: charter
-  summary: If an exclusion ruling activates exact-ID selection, WP02 changes the vectorgate CLI without the charter-required contract and black-box test before implementation.
 - id: I1
-  severity: medium
+  severity: high
   category: inconsistency
-  summary: WP02 frontmatter orders T007 before T008, reversing the required order of the final exclusion pin and evidentiary reruns.
+  summary: WP01 asks its pre-discovery reviewer to verify hygiene results that the orchestrator produces only after approval.
+- id: I2
+  severity: high
+  category: inconsistency
+  summary: FR-002 requires testing the exact WP02 candidate SHA, while T007 tests a discovery PR merge revision containing the candidate.
+- id: I3
+  severity: high
+  category: inconsistency
+  summary: WP03 requires approval before hosted proof and includes that proof in its definition of done, without identifying which verdict authorizes consolidation.
 - id: C1
-  severity: medium
+  severity: high
   category: coverage
-  summary: All three success criteria have subtasks but lack WP requirement_refs, and WP02 omits NFR-001 despite owning its native reruns.
-- id: CH2
+  summary: A waiver permits WP02 to start with SC-001 incomplete, but no task closes or formally disposes of the missing discovery evidence.
+- id: U1
   severity: medium
-  category: charter
-  summary: The initial discovery publication lacks the explicit publisher hygiene check specified for seed and recovery pushes.
-- id: CH3
+  category: underspecification
+  summary: Conditional exact-ID tests have no specified native execution path for collecting both the first outcome and the final candidate result.
+- id: U2
+  severity: medium
+  category: underspecification
+  summary: The final PR check has no rule for repeating a negative proof if review fixes change the behavior that proof exercised.
+- id: A1
+  severity: medium
+  category: ambiguity
+  summary: Both seeded failures may target Ubuntu, leaving the newly blocking macOS and Windows legs without a demonstrated red check.
+- id: I4
   severity: low
-  category: charter
-  summary: The deletion-budget statement overlooks the temporary CI tolerance and gives its removal milestone without a removal date.
+  category: inconsistency
+  summary: The metadata declares no new interface unconditionally, while T005 can introduce a versioned exact-ID CLI contract.
+- id: I5
+  severity: low
+  category: inconsistency
+  summary: The C-003 coverage row assigns the WP02 review handoff to T008, before T007 produces the evidence for approval.
 ---
 
 ## Specification Analysis Report
 
 | ID | Category | Severity | Location(s) | Summary | Recommendation |
-|---|---|---|---|---|---|
-| U1 | Underspecification | HIGH | `plan.md:71–73,90` · `WP02:94–98,118–128,134–136` · `WP03:112` | Astra needs three native reruns on the final WP02 code and pin to approve the package. The orchestrator owns those runs, but the only named CI route takes an already-approved WP02 head. WP03 explicitly separates code review from hosted evidence review. WP02 has no equivalent handoff. | Identify the pre-approval ref and CI trigger the orchestrator will use. Bind the tested revision and final pin to the candidate Astra approves, and repeat the evidence run if that candidate changes. |
-| U2 | Underspecification | HIGH | `spec.md:33,44,67` · `plan.md:71,75` · `WP01:92–98` · `WP02:68–74` | A reproducible native build failure or missing secondary invocation leaves SC-001 incomplete. WP01 has already been approved, and WP02 may start only after complete SC-001 evidence. A retry of the same revision cannot resolve a persistent fault. | Assign an owner and review path for correcting an incomplete discovery run. Identify the replacement revision and repeat discovery before the lead scopes WP02. Keep a reconciled migration failure with proven invocation on the existing WP02 path. |
-| CH1 | Charter alignment | CRITICAL | `charter.md:13–14` · `meta.json:2–3` · `plan.md:30,47,114,171` · `WP02:73–74,97` | A RUN NATIVELY ruling for a `ci:false` pair can activate a new input to `vectorgate --select`. WP02 says the current CLI accepts only modes. It specifies exact-ID selection and unknown-ID rejection, while metadata declares no interface change. The plan budgets the edit but assigns neither the versioned contract nor the prior black-box test required by P2. | Make the P2 gate conditional on that ruling. Before implementing the selector, cover exact-ID selection of a `ci:false` case, unknown-ID refusal and preservation of existing modes in the contract and black-box test. Reconcile the metadata if the path activates. |
-| I1 | Inconsistency | MEDIUM | `tasks.md:36,45–48` · `plan.md:72,165` · `WP02:16–20,85–98` | WP02 frontmatter lists T007 before T008. The plan, task index and prompt body require T008 to establish the final pin before T007. Following frontmatter order produces exploratory runs that must be repeated. | Align the frontmatter sequence with T005 → T006 → T008 → T007. |
-| C1 | Coverage | MEDIUM | `tasks.md:10,32,55,102,107–109` · `WP01:5–12` · `WP02:6–12` · `WP03:6–12` | The task index assigns all three SCs, but none appears in any WP’s `requirement_refs`. NFR-001 appears in WP01 and WP03, while WP02 omits it despite T007 supplying its clean native evidence. A frontmatter-only trace loses these links. | Align the WP reference lists and task-index headers with the coverage rows, including WP03’s final-PR handoff for SC-002. |
-| CH2 | Charter alignment | MEDIUM | `charter.md:69–73` · `plan.md:71–73,173` · `WP01:94–96,112–116` · `WP03:80,88` | WP01 includes repository hygiene as a general gate. Its post-approval handoff assigns the initial discovery push to the orchestrator without attaching a hygiene check to the revision being published. WP03 explicitly does so for all four seed and recovery pushes. | Attach the charter’s pre-push check to the publisher’s initial discovery handoff and any separately pushed lane integration. |
-| CH3 | Charter alignment | LOW | `charter.md:48–49` · `plan.md:63,155–157` · `WP01:70–71` · `WP03:69–74` | The plan says the mission introduces no transitional code. Discovery deliberately introduces temporary macOS and Windows failure tolerance. WP03 owns its removal and T009 supplies a milestone, but the P16 section gives no removal date. | Identify the temporary setting, its owner and removal date in the P16 accounting. Retain the zero-line predecessor deletion budget. |
+|----|----------|----------|-------------|---------|----------------|
+| I1 | Inconsistency | HIGH | WP01:L93–99, L130–132 | Astra reviews WP01 before discovery and must check that both initial hygiene results are recorded. The orchestrator selects the approved lane head and runs those checks after approval. The reviewer cannot verify both results at the specified time. | Have Astra verify the publication procedure at code review. Assign verification of the two recorded results to the orchestrator immediately before the first push. |
+| I2 | Inconsistency | HIGH | spec.md:L46; plan.md:L72; WP02:L100–106 | FR-002 names the exact WP02 candidate SHA as the revision to test. T007 builds from the tested PR checkout and records the candidate, discovery head and PR merge SHAs. A merge revision can contain the candidate and additional changes that affect the result. | Check out the recorded candidate SHA for the three native reruns. If integration evidence is the intended criterion, define which trees must match and verify that match before Astra approves the candidate. |
+| I3 | Inconsistency | HIGH | plan.md:L73, L91; WP03:L73–84, L120–138 | The plan distinguishes code review from evidence review. The orchestrator nevertheless needs an *approved* WP03 head before starting four hosted runs that Astra must verify for WP completion. Neither stage identifies the verdict that releases WP03 for consolidation if a proof fails. | Name the code sign-off that authorizes publication and the evidence verdict that authorizes consolidation. Specify how a corrected WP03 revision is reviewed and re-proved. |
+| C1 | Coverage | HIGH | spec.md:L33, L46, L69; plan.md:L71; WP01:L97–100; WP02:L74, L100–106 | The lead may authorize WP02 to start with incomplete discovery. The plan explicitly leaves SC-001 incomplete in that case. No later task owns the missing baseline evidence or its disposition at acceptance. Clean WP02 reruns exercise the repaired candidate. | Record the missing OS, vector or invocation evidence with the waiver. Assign an owner to recover it against the WP01 revision or obtain an explicit lead disposition for SC-001 at acceptance. |
+| U1 | Underspecification | MEDIUM | research.md:L40–46; WP01:L69–75; WP02:L65–83, L102–106 | Three known `ci:false` pairs can receive a RUN NATIVELY ruling. T005 defines the selector and requires the first native outcome. T007 requires a second result on the final candidate. The specified hosted job runs only `all-ci`, and the implementer has no network access. | If the ruling activates this path, identify who runs the exact-ID command on the affected native runner, at which two revisions, and where the results are recorded. |
+| U2 | Underspecification | MEDIUM | plan.md:L66, L73, L91; WP03:L101–110, L125–138 | The lead closes the discovery draft after the second recovery. Subsequent review fixes can change failure propagation or classification. The final all-green run can still pass if such a change causes the gate to tolerate a failure. | Reuse the hosted proof when the relevant workflow and gate behavior are unchanged. Assign a fresh affected seed and recovery if a later fix changes that behavior. |
+| A1 | Ambiguity | MEDIUM | spec.md:L28, L48, L71; WP01:L71–74; WP03:L78–91 | Each proof calls for “one OS.” Both may therefore run on Ubuntu, which was already blocking in WP01. That choice leaves the transition from tolerated failure to a named red check unexercised on both promoted legs. | Use one planned seed on Windows and the other on macOS. The existing two proofs can then exercise both newly blocking legs. |
+| I4 | Inconsistency | LOW | meta.json:L2–3; plan.md:L30, L47; WP02:L79–83 | `contracts: none` describes the baseline. Its rationale becomes stale if T005 activates the new CLI mode. T005 already assigns contract recording, schema authoring and a failing black-box test before implementation. | Include the metadata disposition in the orchestrator’s conditional contract-recording step. |
+| I5 | Inconsistency | LOW | tasks.md:L36, L103–108; WP02:L93–106 | The C-003 row credits the T008 handoff. T008 prepares the pin, while T007 runs afterward and supplies the evidence Astra uses to approve the candidate SHA. | Credit T007 and the WP02 review record for approval evidence. Keep T008 as the source of the pin. |
 
 **Coverage Summary Table:**
 
 | Requirement Key | Has Task? | Task IDs | Notes |
-|---|---|---|---|
-| FR-001 | Yes | WP01 T001, T002 | Explicit ref. Covers three independent runners, both native builds, selection and raw outcomes. |
-| FR-002 | Yes | WP01 T004 · WP02 T005, T006, T008, T007 | Explicit refs cover discovery, rulings, fixes and native reruns. U1 and U2 affect evidence collection. The deferred WP02 fix list follows lead decision `01M8SJ7JZ7AMKM2TRBHXTJAYMK`. |
-| FR-003 | Yes | WP01 T003, T004 · WP02 T005, T008 | Explicit refs. The initial guard pins 13 active pairs. The audit includes three additional pairs outside `all-ci`, and T008 pins the approved active set. |
-| FR-004 | Yes | WP03 T009–T013 | Explicit ref. Separate hosted runs exercise a product failure and a non-OS gap, each followed by a three-green recovery. |
-| NFR-001 | Yes | WP01 T002 · WP02 T007 · WP03 T013 | WP01 and WP03 carry the ref. WP02 supplies clean per-OS reconciliation but omits the ref. T013 hands off the actual final-PR check. |
-| NFR-002 | Yes | WP02 T006 and size gate · WP03 per-WP size gate | Both WPs carry the ref. The plan contains estimates. `tasks.md:103` also credits T013, but the explicit WP03 `TestSizeGate` instruction is at `WP03:121`. |
-| C-001 | Yes | WP01 T003 · WP02 T005, T006, T008 · WP03 T010–T012 | All three WPs carry the ref. Tasks preserve frozen expectations, govern authorized JSON changes and keep seeds outside the frozen package. |
-| C-002 | Yes | WP01 T001 · WP02 T006 · WP03 T009–T011 | All three WPs carry the ref. Matrix changes, fixes and proof are bounded to Slice-1. |
-| C-003 | Yes | WP01 T004 · WP02 T008 handoff and WP review · WP03 T013 | All three WPs carry the ref. Sol implements, Astra reviews each WP, and T013 assigns coordination of the single Sonnet final judgment. |
-| SC-001 | Yes | WP01 T002, T004 | Subtasks deliver the post-approval discovery record and lead check-in. WP01 omits the ref. U2 affects completion when a leg repeatedly yields incomplete evidence. |
-| SC-002 | Yes | WP02 T005, T008, T007 · WP03 T013 | Subtasks cover the approved pin, three native reconciliations and final-PR verification. Both WPs omit the ref. |
-| SC-003 | Yes | WP03 T009–T012 | T010 and T011 supply the hosted proofs and recoveries. T012 verifies classification and exit status. WP03 omits the ref. |
+|-----------------|-----------|----------|-------|
+| FR-001 | Yes | WP01 T001–T002 | Three native runners, both builds, discovery tolerance and raw outcomes. |
+| FR-002 | Yes | WP01 T004; WP02 T005, T006, T008, T007 | Discovery, dispositions, fixes and reruns are assigned. I2 affects candidate identity. C1 affects waived discovery evidence. |
+| FR-003 | Yes | WP01 T003–T004; WP02 T005, T008 | The baseline pin, audit, exact final set and rejection of an unpinned pair are covered. |
+| FR-004 | Yes | WP03 T009–T013 | Blocking configuration, two hosted failure classes and both recoveries are assigned. I3 affects proof acceptance. |
+| NFR-001 | Yes | WP01 T002; WP02 T007; WP03 T013 | Per-OS summaries and ID reconciliation carry through to the final PR check. |
+| NFR-002 | Yes | WP02 T006; WP03 T013 and per-WP size gates | The plan records component estimates. WP02 and WP03 require `TestSizeGate` on the actual changes. |
+| C-001 | Yes | WP01 T003; WP02 T005, T006, T008; WP03 T010–T012 | Freeze rulings, regenerated pins, guards and seed isolation have assigned checks. |
+| C-002 | Yes | WP01 T001; WP02 T006; WP03 T009–T011 | Workflow edits, platform fixes and proof runs are bounded to Slice-1. |
+| C-003 | Yes | WP01 T004; WP02 T008, T007 and review; WP03 T013 | Sol implementation, Astra review and the single Sonnet judgment are assigned. I5 identifies the handoff citation. |
+| SC-001 | Yes | WP01 T002, T004 | The normal path requires all three baseline reconciliations and secondary invocation evidence. C1 applies if the lead grants a waiver. |
+| SC-002 | Yes | WP02 T005, T008, T007; WP03 T013 | Native reruns and the final PR check reconcile every selected ID against the approved exclusions. |
+| SC-003 | Yes | WP03 T009–T012 | Two red runs and two clean recoveries are specified. A1 concerns OS choice. U2 concerns proof validity after later changes. |
 
 **Charter Alignment Issues:**
 
-CH1 applies if the lead activates the exact-ID selector. CH2 concerns the discovery publisher’s handoff. CH3 concerns the temporary tolerance’s removal record. The plan assigns implementation and WP review to different models and caps review rounds at two. No substantive duplicate requirement was found.
+No direct charter MUST violation was identified. The conditional selector follows P2’s schema-first and black-box-test requirements. I4 concerns the metadata if that work activates. I1 concerns when the reviewer can verify public-repository hygiene evidence. Both pre-push checks have an owner.
 
 **Metrics:**
 
-- Total Requirements — 12: 4 FR, 2 NFR, 3 constraints and 3 success criteria.
-- Total Tasks — 13 unique subtasks across 3 WPs. The plan, task index, WP dependencies and `meta.json:21–29` agree on WP01 → WP02 → WP03. The ownership maps agree on the two planned cross-WP edits.
-- Coverage % (requirements with ≥1 task) — **100% (12/12)**. Coverage through both a subtask and at least one WP `requirement_refs` entry is **75% (9/12)**. All 13 subtasks map to at least one requirement or success criterion.
-- Ambiguity Count — 0. U1 and U2 identify missing execution paths.
+- Total Requirements — 12, comprising 4 FRs, 2 NFRs, 3 constraints and 3 success criteria.
+- Total Tasks — 13 unique subtasks across 3 WPs. Metadata, task index and prompts agree on `WP01 → WP02 → WP03`. WP02 consistently places T008 before T007 so the native reruns exercise the final pin.
+- Coverage — 100% (12/12) have both a WP `requirement_refs` entry and at least one mapped subtask. All 13 subtasks map back to a requirement. The lead’s decision to scope WP02 after discovery is reflected consistently.
+- Ambiguity Count — 1.
 - Duplication Count — 0.
-- Critical Issues Count — 1.
+- Critical Issues Count — 0.
