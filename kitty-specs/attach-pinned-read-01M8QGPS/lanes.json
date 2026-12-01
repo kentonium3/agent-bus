@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "mission_slug": "attach-pinned-read-01M8QGPS",
+  "mission_id": "01M8QGPSVGDXV4BVQFST9ZQW05",
+  "mission_branch": "kitty/mission-attach-pinned-read-01M8QGPS",
+  "target_branch": "fix/attach-pinned-read",
+  "lanes": [
+    {
+      "lane_id": "lane-a",
+      "wp_ids": [
+        "WP01"
+      ],
+      "write_scope": [
+        "docs/design/slice-1-contracts/contract-tests.md",
+        "docs/design/slice-1-contracts/freeze.md",
+        "docs/design/slice-1-contracts/surfaces.md",
+        "docs/design/slice-1-contracts/vectors/join.json",
+        "docs/design/slice-1-contracts/vectors/project.json",
+        "internal/contracttest/gates/frozen_fields_test.go",
+        "internal/contracttest/gates/testdata/frozen-vector-ids.txt",
+        "internal/contracttest/run/registry_test.go",
+        "internal/membership/approval_scope_test.go",
+        "internal/membership/join.go",
+        "internal/membership/join_test.go",
+        "internal/membership/pinned_read_test.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup",
+        "workspace"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-b",
+      "wp_ids": [
+        "WP02"
+      ],
+      "write_scope": [
+        "internal/buildgate/gates_test.go",
+        "internal/cli/bearers.go",
+        "internal/cli/secrets.go",
+        "internal/cli/secrets_test.go",
+        "internal/wake/fakes_test.go",
+        "internal/wake/pin_test.go",
+        "internal/wake/supervisor.go",
+        "internal/wake/supervisor_test.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup",
+        "workspace"
+      ],
+      "depends_on_lanes": [
+        "lane-a"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-c",
+      "wp_ids": [
+        "WP03"
+      ],
+      "write_scope": [
+        "internal/api/attach_acceptance_test.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "workspace"
+      ],
+      "depends_on_lanes": [
+        "lane-b"
+      ],
+      "parallel_group": 2
+    }
+  ],
+  "computed_at": "2026-12-01T01:01:56.751381+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [],
+  "planning_commit_sha": "7e40c52ca0e811e298ecc13864478b6ed42851e0"
+}
