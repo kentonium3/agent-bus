@@ -23,7 +23,11 @@ func (c *Client) join(ctx context.Context, conversation string, scope *JoinScope
 	if err != nil {
 		return Reply{}, err
 	}
-	return c.executeWriteMode(ctx, writeCommand{Request: req}, mode)
+	w := writeCommand{Request: req}
+	if id, _ := ctx.Value(attachIntentKey{}).(string); mode == continuityAttachJoin && id != "" {
+		w.Options = map[string]string{"attach-intent": id}
+	}
+	return c.executeWriteMode(ctx, w, mode)
 }
 
 // AttachPollRequest builds a fresh join pinned to the waiting intent.
@@ -216,11 +220,20 @@ func (c *Client) AttachRecover(ctx context.Context, conversation string) (Reply,
 	return reply, err
 }
 
+type attachIntentKey struct{}
+
+// WithAttachIntent pins attach's continuity polls and their replays to the waiting intent.
+func WithAttachIntent(ctx context.Context, id string) context.Context {
+	return context.WithValue(ctx, attachIntentKey{}, id)
+}
+
 // AttachRejoin rotates the current session's bearer after expiry. The attach
 // path must preserve the stored membership if the server refuses continuity.
 func (c *Client) AttachRejoin(ctx context.Context, conversation string) (Reply, error) {
-	if reply, err := c.AttachRecover(ctx, conversation); err != nil || reply.Code != "" {
-		return reply, err
+	if ctx.Value(attachIntentKey{}) == nil {
+		if reply, err := c.AttachRecover(ctx, conversation); err != nil || reply.Code != "" {
+			return reply, err
+		}
 	}
 	return c.join(ctx, conversation, nil, continuityAttachJoin)
 }
@@ -269,7 +282,7 @@ func (run *writeRun) dispatch(ctx context.Context, replay bool) (Reply, bool) {
 	}
 	reply, sent := run.transmit(ctx, run.bearer)
 	if run.continuity {
-		return run.verifiedRotation(reply), sent
+		return run.verifiedRotation(run.verifyAttachIntent(ctx, reply)), sent
 	}
 	if run.session.Session == "" || run.bound && !replay {
 		return reply, sent

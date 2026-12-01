@@ -1,0 +1,55 @@
+{
+  "accept_commit": "6bcca5964674e07605ca84754cb73b20c814db39",
+  "acceptance_history": [
+    {
+      "accept_commit": "6bcca5964674e07605ca84754cb73b20c814db39",
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-12-01T13:29:15.040522+00:00",
+      "accepted_by": "kgale",
+      "accepted_from_commit": "7678dabf31f837d4fdbe1f8cb4cf5e4f60578509",
+      "path_conventions_waived": {
+        "reason": "Go repo: tests live beside the code (internal/*/..._test.go) and contracts in docs/design, per charter"
+      }
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-12-01T13:29:15.040522+00:00",
+  "accepted_by": "kgale",
+  "accepted_from_commit": "7678dabf31f837d4fdbe1f8cb4cf5e4f60578509",
+  "baseline_merge_commit": "fa4bdf7df6aa9c73d97f04cee836b2c226f2667f",
+  "contracts": "none",
+  "contracts_rationale": "Contract changes go into the un-deferred docs/design/slice-4-contracts package and the slice-1 join schemas, delivered in WP01 with a freeze row.",
+  "coordination_branch": "kitty/mission-slice-4a-wake-01M8RFMY",
+  "create_return_branch": "feat/slice-4a-wake",
+  "created_at": "2026-12-01T09:40:51.403610+00:00",
+  "flattened": false,
+  "friendly_name": "Slice 4a: wake channel, preferences and continuity",
+  "merged_at": "2026-12-01T13:29:42.375021+00:00",
+  "merged_commit": "007748ef9a2565d4037d7f03804e8302f1855040",
+  "mid8": "01M8RFMY",
+  "mission_base_sha": "b9140d5ea938813e80a745d0b94377e3f6d9a326",
+  "mission_branch": "kitty/mission-slice-4a-wake-01M8RFMY",
+  "mission_id": "01M8RFMYHYQAMQRTS3BKJ03Y6G",
+  "mission_number": 10,
+  "mission_slug": "slice-4a-wake-01M8RFMY",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "Slice 4 (lifecycle and wake) split by lead ruling; 4a covers the wake channel without seats: automatic continuity resume (#51), the menu-poll shadowing fix (#56), the cold approval poll (#65), wake preferences (wake.configure, wake.status, wakes_for) and the agent-facing MCP tools.",
+  "purpose_tldr": "Attach resumes continuity automatically, honours per-session wake preferences, polls sensibly while waiting, and exposes the agent's bus operations as MCP tools.",
+  "slug": "slice-4a-wake-01M8RFMY",
+  "status_phase": "1",
+  "target_branch": "feat/slice-4a-wake",
+  "topology": "lanes_with_coord",
+  "topology_decision": {
+    "code_lane_count": 4,
+    "from": "single_branch",
+    "rule": "lanes_with_coord",
+    "target_protected": false,
+    "to": "lanes_with_coord",
+    "wp_count": 4
+  },
+  "topology_settled": true,
+  "topology_source": "default",
+  "vcs": "git",
+  "vcs_locked_at": "2026-12-01T10:28:34.321364+00:00"
+}

@@ -148,12 +148,15 @@ func TestHoldLeavesDeliveryPending(t *testing.T) {
 		if req.Operation == "message.read" {
 			return cli.Reply{Code: contract.CodeOK, Data: inbox}, nil
 		}
+		if req.Operation == "wake.status" {
+			return cli.Reply{Code: contract.CodeOK, Data: json.RawMessage(`{"sessions":[{"session":"` + sessionID + `","preferences":{"wake":"on"}}]}`)}, nil
+		}
 		return cli.Reply{Code: contract.CodeOK}, nil
 	}}
 	peer := mcpPeer{out: make(chan outputLine)}
 	s := supervisor{client: client, conversation: conversation, peer: peer, log: &diagnostic{out: io.Discard}, hold: hold, hinted: make(map[string]bool)}
 	w := startWorker(ctx, func(ctx context.Context) {
-		s.poll(ctx, sessionView{ID: sessionID}, intervals{25 * time.Millisecond, time.Second, 1}, make(chan contract.Code))
+		s.poll(ctx, sessionView{ID: sessionID}, intervals{25 * time.Millisecond, time.Second, 1}, make(chan contract.Code), &preferenceCache{})
 	})
 	defer w.stop()
 	awaitSignal(t, hold.checked)

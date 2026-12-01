@@ -55,6 +55,8 @@ jobs:
         run: go run ./cmd/contract-test validate docs/design/slice-6-contracts
       - name: Validate slice-4 contracts (deferred)
         run: go run ./cmd/contract-test validate --deferred docs/design/slice-4-contracts
+      - name: Validate slice-4a contracts
+        run: go run ./cmd/contract-test validate docs/design/slice-4a-contracts
       - name: Check repository hygiene
         if: runner.os == 'Linux'
         env:
@@ -119,6 +121,53 @@ jobs:
             printf '%s\n' '```'
             if [[ -f "$RUNNER_TEMP/vectorgate.txt" ]]; then
               cat "$RUNNER_TEMP/vectorgate.txt"
+            fi
+            printf '%s\n' '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  vectors-slice4a:
+    name: Slice-4a vectors (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.FORMAT2_PIN }}
+          path: format2-source
+          persist-credentials: false
+      - name: Build agent-bus
+        shell: bash
+        run: |
+          EXE=
+          if [[ "$RUNNER_OS" == Windows ]]; then EXE=.exe; fi
+          printf 'EXE=%s\n' "$EXE" >> "$GITHUB_ENV"
+          go build -o "$RUNNER_TEMP/agent-bus$EXE" ./cmd/agent-bus
+      - name: Build pinned format-2 agent-bus
+        working-directory: format2-source
+        shell: bash
+        run: go build -o "$RUNNER_TEMP/agent-bus-format2$EXE" ./cmd/agent-bus
+      - name: Vector gate, slice 4a (require zero harness gaps)
+        shell: bash
+        run: |
+          set -o pipefail
+          go run ./internal/buildgate/vectorgate --bin "$RUNNER_TEMP/agent-bus$EXE" --secondary-bin "$RUNNER_TEMP/agent-bus-format2$EXE" --select all-ci --require-zero-gaps docs/design/slice-4a-contracts | tee "$RUNNER_TEMP/vectorgate-slice4a.txt"
+      - name: Slice-4a vector summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            printf '%s\n' '```'
+            if [[ -f "$RUNNER_TEMP/vectorgate-slice4a.txt" ]]; then
+              cat "$RUNNER_TEMP/vectorgate-slice4a.txt"
             fi
             printf '%s\n' '```'
           } >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:op.wake.status.request:1",
+  "title": "wake.status request query, version 1",
+  "type": "object",
+  "properties": {
+    "project": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+    },
+    "session": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
+    },
+    "include_departed": {
+      "enum": [
+        "true",
+        "false"
+      ]
+    }
+  },
+  "required": [],
+  "additionalProperties": false
+}

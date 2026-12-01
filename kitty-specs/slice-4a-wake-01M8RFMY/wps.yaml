@@ -1,0 +1,124 @@
+work_packages:
+- id: WP01
+  title: "slice-4a-contracts package (schemas, MCP tool descriptors, staged vectors), format-3 session schema widening, CI and gates wiring, D43 and pins"
+  dependencies: []
+  owned_files:
+  - docs/design/slice-4a-contracts/**
+  - docs/design/slice-1-contracts/freeze.md
+  - docs/design/slice-1-contracts/surfaces.md
+  - docs/design/slice-1-contracts/schemas/store/membership-sessions.schema.json
+  - .github/workflows/ci.yml
+  - internal/contracttest/validate/validate_test.go
+  - internal/contracttest/gates/**
+  - internal/buildgate/gates_test.go
+  requirement_refs:
+  - FR-004
+  - FR-006
+  - FR-007
+  - FR-008
+  - C-002
+  - C-004
+  plan_concern_refs:
+  - IC-01
+  subtasks:
+  - T001
+  - T002
+  - T003
+  - T004
+  prompt_file: tasks/WP01-contracts.md
+- id: WP02
+  title: "Server: session wake preferences (format-3 widening, pre-4a fixture), wake.configure, wake.status with selectors, api wiring, CLI commands; activate preference/status vectors and the 4a live job"
+  dependencies: [WP01]
+  owned_files:
+  - internal/membership/sessions.go
+  - internal/membership/shapes.go
+  - internal/membership/api.go
+  - internal/membership/wake.go
+  - internal/membership/wake_test.go
+  - internal/status/api.go
+  - internal/status/wake.go
+  - internal/status/wake_test.go
+  - internal/api/wire.go
+  - internal/core/types.go
+  - internal/storage/migrate/frozen.go
+  - internal/storage/migrate/families_test.go
+  - internal/storage/migrate/testdata/pre4a/**
+  - internal/cli/commands.go
+  - internal/cli/grammar.go
+  - internal/cli/commands_test.go
+  requirement_refs:
+  - FR-004
+  - FR-006
+  - NFR-001
+  plan_concern_refs:
+  - IC-02
+  subtasks:
+  - T005
+  - T006
+  - T007
+  - T008
+  prompt_file: tasks/WP02-server-preferences.md
+- id: WP03
+  title: "wake: notify gating with last-known preferences, MCP tools (advertised, listed, called; enrollment-only acknowledge rules; bound replay), cli ToolRequest, readiness wakes_for; activate notify vectors and the runnable-id assertion"
+  dependencies: [WP02]
+  owned_files:
+  - internal/wake/mcp.go
+  - internal/wake/mcp_test.go
+  - internal/wake/tools.go
+  - internal/wake/tools_test.go
+  - internal/wake/notify.go
+  - internal/wake/notify_test.go
+  - internal/wake/poller.go
+  - internal/wake/poller_test.go
+  - internal/wake/confirm.go
+  - internal/wake/confirm_test.go
+  - internal/cli/client.go
+  - internal/cli/tools.go
+  - internal/cli/tools_test.go
+  requirement_refs:
+  - FR-005
+  - FR-007
+  - FR-008
+  - C-001
+  - C-003
+  plan_concern_refs:
+  - IC-03
+  subtasks:
+  - T009
+  - T010
+  - T011
+  - T012
+  prompt_file: tasks/WP03-wake-notify-mcp.md
+- id: WP04
+  title: "#51 automatic continuity (CLI acknowledge, verified promote, deadline-bounded), #56 test-first, #65 cadence with a clock seam, #73 acceptance rewrite with finding 5"
+  dependencies: [WP03]
+  owned_files:
+  - internal/wake/supervisor.go
+  - internal/wake/supervisor_test.go
+  - internal/wake/timers.go
+  - internal/wake/timers_test.go
+  - internal/wake/attach.go
+  - internal/wake/attach_test.go
+  - internal/wake/pin_test.go
+  - internal/wake/policy_wait_test.go
+  - internal/wake/fakes_test.go
+  - internal/cli/secrets.go
+  - internal/cli/bearers.go
+  - internal/cli/join.go
+  - internal/cli/recovery.go
+  - internal/cli/secrets_test.go
+  - internal/api/continuity_acceptance_test.go
+  - internal/api/attach_acceptance_test.go
+  requirement_refs:
+  - FR-001
+  - FR-002
+  - FR-003
+  - NFR-002
+  plan_concern_refs:
+  - IC-04
+  subtasks:
+  - T013
+  - T014
+  - T015
+  - T016
+  prompt_file: tasks/WP04-continuity-and-polling.md

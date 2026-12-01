@@ -29,11 +29,15 @@ type endpoint struct {
 }
 
 var (
-	slugShape     = pattern(`^[a-z][a-z0-9-]{0,47}$`)
-	originShape   = pattern(`^https://[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?$`)
-	listenShape   = pattern(`^[A-Za-z0-9.-]+:[0-9]{1,5}$`)
-	pathShape     = &contract.Shape{Kind: contract.String, Pattern: regexp.MustCompile(`^/[^\r\n\x{2028}\x{2029}]*$`), HasMaxLen: true, MaxLen: 4096}
-	endpointShape = &contract.Shape{Kind: contract.ObjectKind, Version: true, Members: []contract.Member{
+	slugShape   = pattern(`^[a-z][a-z0-9-]{0,47}$`)
+	originShape = pattern(`^https://[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?$`)
+	listenShape = pattern(`^[A-Za-z0-9.-]+:[0-9]{1,5}$`)
+	pathShape   = &contract.Shape{Kind: contract.String, Pattern: regexp.MustCompile(`^/[^\r\n\x{2028}\x{2029}]*$`), HasMaxLen: true, MaxLen: 4096}
+	// nativePathShape is common.native_abs_path: an absolute path the OS or a
+	// provider consumes directly (POSIX, drive-letter or UNC form). Contract
+	// paths elsewhere stay slash-rooted (pathShape) via platform.ToContractPath.
+	nativePathShape = &contract.Shape{Kind: contract.String, Pattern: regexp.MustCompile(`^(/|[A-Za-z]:[\\/]|\\\\[^\\/\r\n\x{2028}\x{2029}]+[\\/])[^\r\n\x{2028}\x{2029}]*$`), HasMaxLen: true, MaxLen: 4096}
+	endpointShape   = &contract.Shape{Kind: contract.ObjectKind, Version: true, Members: []contract.Member{
 		required("schema_version", &contract.Shape{Kind: contract.Integer}),
 		required("hat", slugShape), required("origin", originShape), required("listen", listenShape),
 		required("trust_root_file", pathShape), required("tls_certificate_file", pathShape), required("tls_private_file", pathShape),

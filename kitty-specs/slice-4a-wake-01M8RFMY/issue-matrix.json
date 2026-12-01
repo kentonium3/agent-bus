@@ -1,0 +1,65 @@
+{
+  "rows": {
+    "#221": {
+      "evidence_ref": "context-only citation (local-agent-bus #221: wake_group_progress default true, adopted as the 4a default)",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "<fill at WP-implementation time>",
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#51": {
+      "evidence_ref": "WP04 9e803da: automatic continuity (CLI ack, verified promote, deadline-bounded); TestContinuityResumesOnOriginalBinding, TestContinuityTerminalOutcomes; api continuity acceptance",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "<fill at WP-implementation time>",
+      "verdict": "fixed",
+      "wp": "WP04"
+    },
+    "#56": {
+      "evidence_ref": "WP04 9e803da: test-first failed on baseline; poll copy keeps original position, running supervisor rereads; TestRunningMenuPollSelectsLocallyCommittedScopedIntent",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "<fill at WP-implementation time>",
+      "verdict": "fixed",
+      "wp": "WP04"
+    },
+    "#65": {
+      "evidence_ref": "WP04 9e803da fixes #65's cold approval wait (remaining/4 cadence, final bounded poll, clock seam; TestApprovalPollingBeforeIntentDeadline); B1, B2, B4 and notes remain tracked in #65",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "<fill at WP-implementation time>",
+      "verdict": "deferred-with-followup",
+      "wp": "WP04"
+    },
+    "#73": {
+      "evidence_ref": "WP04 9e803da: continuity_acceptance_test.go rewritten for automatic resume; finding 5 loosened to the contract only",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "<fill at WP-implementation time>",
+      "verdict": "fixed",
+      "wp": "WP04"
+    }
+  },
+  "schema_version": 1
+}
