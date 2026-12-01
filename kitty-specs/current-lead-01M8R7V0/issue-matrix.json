@@ -1,7 +1,7 @@
 {
   "rows": {
     "#50": {
-      "evidence_ref": "WP01 337f518 (LeadStanding, offer, LiveLeadAt, arrival); messaging sites land in WP02",
+      "evidence_ref": "WP01 337f518 (LeadStanding, offer, LiveLeadAt, arrival) + WP02 0864abe (messaging sites, AST guard, vectors work-requested-current-lead and work-stalled-alert-lead-unpublished, D42)",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -9,8 +9,8 @@
       "scope": null,
       "source_file": "spec.md",
       "title": "<fill at WP-implementation time>",
-      "verdict": "in-mission",
-      "wp": "WP01"
+      "verdict": "fixed",
+      "wp": "WP02"
     },
     "#72": {
       "evidence_ref": "context-only citation (base PR merged before this mission); no change here",
