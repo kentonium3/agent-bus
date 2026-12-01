@@ -11,6 +11,9 @@
     "role": {
       "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
     },
+    "base": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/bearer_id"
+    },
     "scope": {
       "$ref": "urn:agent-bus:contract:common:1#/$defs/acknowledgement_scope"
     }

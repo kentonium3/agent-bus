@@ -3,7 +3,7 @@ package cli
 var slice2Commands = []command{
 	define("session.offer", post, sessionOrOperatorBearer, 200, true, "[conversation:C] selection:HANDLE project:P role:R", ""),
 	define("session.cancel", post, baseBearer, 200, true, "intent:J", ""),
-	define("governance.inspect", get, sessionOrOperatorBearer, 200, false, "[conversation:C] [project:P] [role:R] [scope:SCOPE]", ""),
+	define("governance.inspect", get, sessionOrOperatorBearer, 200, false, "[conversation:C] [project:P] [role:R] [scope:SCOPE] [base:C]", ""),
 	define("governance.status", get, sessionOrOperatorBearer, 200, false, "[conversation:C] [project:P]", ""),
 	define("program.configure", post, operatorBearer, 200, true, "export-file:F", ""),
 	define("program.status", get, sessionOrOperatorBearer, 200, false, "[conversation:C] program:P", ""),

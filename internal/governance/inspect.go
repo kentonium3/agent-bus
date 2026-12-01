@@ -31,12 +31,29 @@ func (s *Service) readScope(c *op.Call) (project, role, base string, err error) 
 }
 
 func (s *Service) inspect(c *op.Call) (contract.Result, error) {
+	selectedBase, hasBase := c.Query["base"]
+	if hasBase && c.Principal.Kind != op.Operator {
+		return contract.Result{}, invalid("/base", "not_allowed")
+	}
 	project, role, base, err := s.readScope(c)
 	if err != nil {
 		return contract.Result{}, err
 	}
 	if role == "" {
 		return contract.Result{}, invalid("/role", "missing")
+	}
+	if hasBase {
+		if s.deps.Bases == nil {
+			return contract.Result{}, errors.New("governance base lookup is not wired")
+		}
+		exists, err := s.deps.Bases.BaseExists(c.Tx, selectedBase)
+		if err != nil {
+			return contract.Result{}, err
+		}
+		if !exists {
+			return contract.Result{}, contract.Refuse(contract.CodeNotFound)
+		}
+		base = selectedBase
 	}
 	view, exists, err := s.EffectivePolicy(c.Tx, project, role, base, c.Now)
 	if err != nil {

@@ -54,6 +54,14 @@ func getRecord[T any](bucket *storage.Bucket, family, key string) (T, bool, erro
 	return record, exists, err
 }
 
+// BaseExists reports whether the ID names a stored base, including revoked bases.
+func (s *Service) BaseExists(tx *storage.Tx, id string) (bool, error) {
+	record, exists, err := getRecord[struct {
+		Kind string `json:"kind"`
+	}](s.owned.In(tx), "credentials", id)
+	return exists && record.Kind == "base", err
+}
+
 func (s *Service) findCredential(tx *storage.Tx, match func(credential) bool) (credential, error) {
 	var found credential
 	err := s.owned.In(tx).Scan("credentials", nil, func(_ []any, raw []byte) error {

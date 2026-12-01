@@ -46,7 +46,7 @@ func TestCommandTable(t *testing.T) {
 		"project.roster conversation project role machine provider capability",
 		"session.offer conversation selection project role",
 		"session.cancel intent",
-		"governance.inspect conversation project role scope",
+		"governance.inspect conversation project role scope base",
 		"governance.status conversation project",
 		"program.configure export-file",
 		"program.status conversation program",

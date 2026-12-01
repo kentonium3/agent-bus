@@ -446,6 +446,9 @@ File `vectors/governance-republish.json`, surface `http`, default setup `team`.
 | `gov-export-v1-digest` | Version 1 keeps the independently calculated canonical project and role digests | `ok` | D9, R1-6 |
 | `gov-export-v2-exceptions` | Version 2 accepts a named scoped exception and program directives. Plan and publish refuse an invalid exception date at `/export/exceptions/0/valid_until`. | `ok`, `request_invalid` | D9, FR-013 |
 | `gov-scoped-reads-missing` | Inspect and status refuse an unknown project | `not_found` | FR-010 |
+| `gov-inspect-base` | Operator inspect matches the selected session's project digest and grants with a live base exception. The base-less and unaffected peer views retain their grants. Program scope retains its digest and directives alongside the base-effective grants. | `ok` | D40, FR-006 |
+| `gov-inspect-base-unknown` | Operator inspect refuses an unknown base in a known project and role. | `not_found` | D40, FR-006 |
+| `gov-inspect-base-session` | A live session supplying its own base is refused at `/base` with `not_allowed`. | `request_invalid` | D40, FR-006 |
 | `gov-stale-work-begin` | A stale worker cannot begin an existing assigned request | `ok`, `acknowledgement_required` | FR-008 |
 | `gov-stale-work-finish` | A stale worker cannot finish its begun request | `ok`, `acknowledgement_required` | FR-008 |
 | `gov-stale-message-reply` | A stale worker cannot reply to an existing question | `ok`, `acknowledgement_required` | FR-008 |

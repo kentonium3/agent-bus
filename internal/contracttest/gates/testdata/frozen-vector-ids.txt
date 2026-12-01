@@ -63,6 +63,9 @@ gov-export-invalid
 gov-export-v1-digest
 gov-export-v2-exceptions
 gov-forbidden-first
+gov-inspect-base
+gov-inspect-base-session
+gov-inspect-base-unknown
 gov-plan-forbidden
 gov-plan-unknown-project
 gov-publish-forbidden
