@@ -82,13 +82,24 @@ func TestFrozenPendingSnapshot(t *testing.T) {
 		"st-g":                               "store",
 		"st-format-2-unknown-member":         "store",
 		"st-lockout-record":                  "store",
-		"st-migrate-slice1":                  "store",
+		"st-migrate-slice1":                  "harness:migration_snapshot_inspect",
 		"st-newer-format-3":                  "store",
 		"st-program-record":                  "store",
 		"st-older-format":                    "store",
 		"st-request-expiry":                  "harness:rule_sweep_hold",
 		"work-destination-no-dedup":          "harness:provider_handover",
 		"work-reconcile-destination":         "harness:provider_handover",
+
+		"id-epoch-stale-bearer":                "harness:store_record_replace_member",
+		"id-epoch-stale-key-replay":            "harness:store_record_replace_member",
+		"id-epoch-stale-locked":                "harness:store_record_replace_member",
+		"id-epoch-stale-renew":                 "harness:store_record_replace_member",
+		"id-epoch-stale-wrong-kind":            "harness:store_record_replace_member",
+		"st-format-2-binary-refuses-format-3":  "store",
+		"st-migrate-corrupt-identity-rollback": "harness:configure_historical_store",
+		"st-migrate-format-2":                  "harness:configure_historical_store",
+		"st-migrate-format-3-unchanged":        "harness:file_inspect",
+		"st-migrate-legacy-approval":           "harness:configure_historical_store",
 	}
 	dir := filepath.Join("..", "..", "..", "docs", "design", "slice-1-contracts")
 	pkg, findings := load.Load(dir)
@@ -129,8 +140,10 @@ func TestFrozenPendingSnapshot(t *testing.T) {
 		"harness:relay": 21, "harness:relay_reset_count": 6, "harness:fake_provider": 12,
 		"store": 23, "harness:provider_handover": 2, "harness:proxy_start": 1,
 		"harness:rule_sweep_hold": 2, "harness:fault_injector": 1,
+		"harness:configure_historical_store": 3, "harness:file_inspect": 1,
+		"harness:migration_snapshot_inspect": 1, "harness:store_record_replace_member": 5,
 	}
-	if len(got) != 68 || !maps.Equal(histogram, wantHistogram) {
+	if len(got) != 78 || !maps.Equal(histogram, wantHistogram) {
 		t.Errorf("pending count %d, reason counts %v", len(got), histogram)
 	}
 }

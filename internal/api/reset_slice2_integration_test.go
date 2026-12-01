@@ -249,6 +249,8 @@ func TestRestoreSlice2ClearsIntentWorkspaceApproval(t *testing.T) {
 
 // Restore revokes the original base. Re-enable only this fixture credential
 // after checking revocation, so HTTP probes can address the same base-scoped rows.
+// Clearing revocation alone still leaves the credential stale, as shown by
+// identity.TestStaleEpochRefusals.
 func reenableSlice2TestBase(f *slice2RestoreHTTP, id string) {
 	f.t.Helper()
 	f.send("POST", "/v1/session/join", slice2Base, "example-revoked-base",
@@ -270,6 +272,15 @@ func reenableSlice2TestBase(f *slice2RestoreHTTP, id string) {
 			if err := json.Unmarshal(raw, &row); err != nil {
 				return err
 			}
+			epoch, err := tx.IdentityEpoch()
+			if err != nil {
+				return err
+			}
+			encodedEpoch, err := json.Marshal(epoch)
+			if err != nil {
+				return err
+			}
+			row["epoch"] = encodedEpoch
 			row["revoked_at"] = json.RawMessage("null")
 			return bucket.PutRecord("credentials", key, row)
 		})

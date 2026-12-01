@@ -1,0 +1,29 @@
+{
+  "rows": {
+    "#25": {
+      "evidence_ref": "Cited for context: delivered by #48 (D33); 5b only moves the anchor",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "Current-format binding",
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#32": {
+      "evidence_ref": "Cited for context: 5b uses #32's knownRefusal path",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "Lockout key",
+      "verdict": "not-applicable",
+      "wp": null
+    }
+  },
+  "schema_version": 1
+}

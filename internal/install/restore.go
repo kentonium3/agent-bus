@@ -24,6 +24,7 @@ type ResetInput = struct {
 	Origin, Hat string
 	Clock       platform.Clock
 	Previous    *storage.Store
+	LiveEpoch   uint64
 }
 
 type ResetResult = struct {
@@ -170,7 +171,7 @@ func restore(root, name, confirm string, families []storage.Family, reset func(*
 		return contract.Result{}, err
 	}
 
-	input := ResetInput{Origin: ep.Origin, Hat: ep.Hat, Clock: clock}
+	input := ResetInput{Origin: ep.Origin, Hat: ep.Hat, Clock: clock, LiveEpoch: before.identityEpoch}
 	if before.readable {
 		previous, hash, err := openMaintenanceDB(filepath.Join(root, backup), families, storage.Options{ReadOnly: true})
 		if err != nil || hash != before.hash {
@@ -225,12 +226,16 @@ func restore(root, name, confirm string, families []storage.Family, reset func(*
 	if err := publishRestore(live, candidate, resetHash, next, resetResult.OperatorSecret); err != nil {
 		return contract.Result{}, err
 	}
-	return contract.Result{Code: contract.CodeOK, Data: map[string]any{
+	data := map[string]any{
 		"root": platform.ToContractPath(root), "snapshot": name, "backup": backup,
 		"credentials_revoked": resetResult.Credentials, "registration_keys_revoked": resetResult.RegistrationKeys,
 		"sessions_retired": resetResult.Sessions, "work_stalled": resetResult.StalledWork,
 		"alerts": resetResult.Alerts, "operator_bearer_file": operatorBearer,
-	}}, nil
+	}
+	if !before.readable {
+		data["identity_epoch_fallback"] = true
+	}
+	return contract.Result{Code: contract.CodeOK, Data: data}, nil
 }
 
 func logSkippedJoinIntent(w io.Writer, clock platform.Clock) {
@@ -357,10 +362,11 @@ func maintenanceFileHash(file *os.File) (string, error) {
 }
 
 type maintenanceState struct {
-	generation uint64
-	hash       string
-	digest     string
-	readable   bool
+	generation    uint64
+	identityEpoch uint64
+	hash          string
+	digest        string
+	readable      bool
 }
 
 func inspectLiveMaintenanceDB(path string, families []storage.Family) (state maintenanceState, err error) {
@@ -417,9 +423,12 @@ func inspectMaintenanceDB(path string, families []storage.Family, digest bool) (
 
 func (state *maintenanceState) read(st *storage.Store, digest bool) error {
 	return st.View(func(tx *storage.Tx) error {
-		state.generation = tx.Generation()
+		meta, err := tx.Meta()
+		if err != nil {
+			return err
+		}
+		state.generation, state.identityEpoch = meta.Generation, meta.IdentityEpoch
 		if digest {
-			var err error
 			state.digest, err = tx.ContentDigest()
 			return err
 		}

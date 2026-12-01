@@ -41,7 +41,7 @@ func createStore(root, hat, origin string) error {
 			}
 		}
 		meta, seed := common("meta"), common(seedKey)
-		meta["format_version"], meta["hat"], meta["bus_origin"] = 2, hat, origin
+		meta["format_version"], meta["identity_epoch"], meta["hat"], meta["bus_origin"] = 3, 1, hat, origin
 		seed["enabled"] = true
 		if err := seedRecord(tx, "storage", "meta", "meta", meta); err != nil {
 			return err

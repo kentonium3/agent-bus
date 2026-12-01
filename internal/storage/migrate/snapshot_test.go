@@ -10,8 +10,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/stoppedstore"
 )
 
 func TestSnapshotStore(t *testing.T) {
@@ -23,6 +25,32 @@ func TestSnapshotStore(t *testing.T) {
 		t.Fatalf("snapshot generation = %d, want 2 after the first update", manifest.Generation)
 	}
 	checkSnapshotCounter(t, dest, manifest)
+}
+
+func TestOfflineSnapshotValidatesMetadataForTheProbedFormat(t *testing.T) {
+	root := pinnedFormat1Store(t)
+	dest := filepath.Join(root, "snapshots")
+	manifest, err := Snapshot(root, dest)
+	must(t, err)
+	if manifest.FormatVersion != 1 {
+		t.Fatalf("snapshot format = %d, want 1", manifest.FormatVersion)
+	}
+
+	metaKey := []any{"meta"}
+	var meta map[string]json.RawMessage
+	must(t, json.Unmarshal(stoppedRow(t, root, "storage", "meta", metaKey), &meta))
+	meta["last_restore_generation"] = json.RawMessage("1")
+	raw, err := json.Marshal(meta)
+	must(t, err)
+	db, err := stoppedstore.Open(root, stoppedstore.ReadWrite)
+	must(t, err)
+	must(t, db.Put("storage", "meta", metaKey, raw))
+	must(t, db.Close())
+
+	invalidDest := filepath.Join(root, "invalid-snapshot")
+	_, err = Snapshot(root, invalidDest)
+	refusal(t, err, contract.CodeRecordCorrupt)
+	assertAbsent(t, invalidDest)
 }
 
 func TestSnapshotDoesNotOverwriteHashedNames(t *testing.T) {

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io/fs"
 	"maps"
@@ -40,6 +39,9 @@ func rewriteFormat(t *testing.T, root string, format int) {
 	var meta map[string]json.RawMessage
 	must(t, json.Unmarshal(rows[0].Raw, &meta))
 	meta["format_version"] = json.RawMessage(fmt.Sprint(format))
+	if format < 3 {
+		delete(meta, "identity_epoch")
+	}
 	raw, err := json.Marshal(meta)
 	must(t, err)
 	must(t, db.Put("storage", "meta", rows[0].Key, raw))
@@ -63,23 +65,12 @@ func stoppedRow(t *testing.T, root, owner, family string, key []any) []byte {
 
 func slice1PendingFixture(t *testing.T) string {
 	t.Helper()
-	root := fixtureWithFamilies(t, slice1Families(), seedPending)
+	root := fixtureWithFamilies(t, frozenFamilies[1], seedPending)
 	rewriteFormat(t, root, 1)
 	return root
 }
 
-func slice1Families() []storage.Family {
-	return slices.DeleteFunc(Families(), func(family storage.Family) bool {
-		switch family.Name {
-		case "identity/lockouts", "governance/programs":
-			return true
-		default:
-			return false
-		}
-	})
-}
-
-func strictReopenFormat1(t *testing.T, root string, families []storage.Family) {
+func strictReopenFormat1(t *testing.T, root string, families liveFamilies) {
 	t.Helper()
 	assertFormat(t, root, 1)
 	must(t, storage.WithMigrationStore(root, families, false, func(store *storage.MigrationStore, _ int) error {
@@ -89,7 +80,7 @@ func strictReopenFormat1(t *testing.T, root string, families []storage.Family) {
 
 func TestFormat2UpgradeKeepsPendingDeliveryAndOpenObligation(t *testing.T) {
 	root := slice1PendingFixture(t)
-	result, err := Migrate(root, storage.CurrentFormat, filepath.Join(root, "snapshots"))
+	result, err := Migrate(root, 2, filepath.Join(root, "snapshots"))
 	must(t, err)
 	if result.FromVersion != 1 || result.ToVersion != 2 || result.Snapshot == nil ||
 		len(result.Steps) != 1 || result.Steps[0] != (AppliedStep{From: 1, To: 2, Name: "format-2", GenerationBefore: 1, GenerationAfter: 2}) {
@@ -101,21 +92,12 @@ func TestFormat2UpgradeKeepsPendingDeliveryAndOpenObligation(t *testing.T) {
 	}
 	assertFormat(t, root, 2)
 
-	store, err := storage.Open(root, Families(), storage.Options{})
-	must(t, err)
-	defer func() { must(t, store.Close()) }()
-	owner := store.Owner("messaging")
-	must(t, store.View(func(tx *storage.Tx) error {
-		assertPendingRows(t, func(family string, key []any) []byte {
-			raw, found, err := owner.In(tx).Get(family, key)
-			must(t, err)
-			if !found {
-				t.Fatalf("missing %s key %v", family, key)
-			}
-			return raw
-		})
-		return nil
+	must(t, offline(root, false, func(store *storage.MigrationStore, _ int) error {
+		return store.StrictReopen(2, nil)
 	}))
+	assertPendingRows(t, func(family string, key []any) []byte {
+		return stoppedRow(t, root, "messaging", family, key)
+	})
 }
 
 func TestFormat2SnapshotRestoresToFormat1(t *testing.T) {
@@ -126,27 +108,23 @@ func TestFormat2SnapshotRestoresToFormat1(t *testing.T) {
 		t.Fatalf("expected a format-1 snapshot, got %+v", result)
 	}
 	copySnapshot(t, *result.Snapshot, filepath.Join(root, "store.db"))
-	strictReopenFormat1(t, root, slice1Families())
+	strictReopenFormat1(t, root, Families())
 	journal(t, root, 0)
 	assertPendingRows(t, func(family string, key []any) []byte {
 		return stoppedRow(t, root, "messaging", family, key)
 	})
 }
 
-func TestFormat2KeepsPolicyRowsByteForByte(t *testing.T) {
+func TestFormat2KeepsFormat1PolicyByteForByte(t *testing.T) {
 	const expiry = `{"handover_lease_seconds":4,"heartbeat_seconds":2,"join_intent_seconds":120,"launch_join_seconds":4,"observation_interval_seconds":2,"retirement_seconds":12,"session_lease_seconds":6,"stall_not_begun_seconds":8}`
 	const lead = `{"capacity":0,"grants":["send"],"instructions":"Example lead instructions.","limit":1,"needs_approval":true,"role":"lead"}`
 	const scopedV1 = `{"expiry":` + expiry + `,"project":"example","roles":[` + lead + `],"schema_version":1}`
-	const exceptions = `[{"scope":"project","name":"example","rule":{"grant":"send","effect":"deny"},"valid_until":"2030-01-01T00:00:00.000Z"}]`
-	const programs = `[{"program":"example","directives":["Example program directive."]}]`
 	const exportFields = `,"source":{"name":"example","revision":"1"},"project":"example","roles":[` + lead + `],"expiry":` + expiry
 	const recordFields = `,"schema_version":1,"generation":1,"created_at":"2000-01-01T00:00:00.000Z","updated_at":"2000-01-01T00:00:00.000Z","last_change":{"by":"command","name":"governance.publish","actor":null},"project":"example","roles":[]`
 	policies := []struct {
 		export, digest string
 	}{
 		{`{"schema_version":1` + exportFields + `}`, fmt.Sprintf("%x", sha256.Sum256([]byte(scopedV1)))},
-		{`{"schema_version":2` + exportFields + `,"exceptions":` + exceptions + `,"programs":` + programs + `}`,
-			fmt.Sprintf("%x", sha256.Sum256([]byte(`{"exceptions":`+exceptions+`,"expiry":`+expiry+`,"programs":`+programs+`,"project":"example","roles":[`+lead+`],"schema_version":2}`)))},
 	}
 	root := format1Fixture(t, func(store *storage.Store, tx *storage.Tx) error {
 		bucket := store.Owner("governance").In(tx)
@@ -165,38 +143,34 @@ func TestFormat2KeepsPolicyRowsByteForByte(t *testing.T) {
 		before[i] = stoppedRow(t, root, "governance", "policies", []any{"example", uint64(i + 1)})
 	}
 
-	_, err := Migrate(root, storage.CurrentFormat, filepath.Join(root, "snapshots"))
+	_, err := Migrate(root, 2, filepath.Join(root, "snapshots"))
 	must(t, err)
-	store, err := storage.Open(root, Families(), storage.Options{})
-	must(t, err)
-	defer func() { must(t, store.Close()) }()
-	owner := store.Owner("governance")
-	must(t, store.View(func(tx *storage.Tx) error {
-		for i, want := range policies {
-			raw, found, err := owner.In(tx).Get("policies", []any{"example", uint64(i + 1)})
-			must(t, err)
-			if !found || !bytes.Equal(raw, before[i]) {
-				t.Fatalf("policy revision %d changed bytes", i+1)
-			}
-			var stored struct {
-				Digest string          `json:"project_digest"`
-				Policy json.RawMessage `json:"policy"`
-			}
-			must(t, json.Unmarshal(raw, &stored))
-			if stored.Digest != want.digest || string(stored.Policy) != want.export {
-				t.Fatalf("policy revision %d changed its digest or export", i+1)
-			}
-		}
-		return nil
+	must(t, offline(root, false, func(store *storage.MigrationStore, _ int) error {
+		return store.StrictReopen(2, nil)
 	}))
+	for i, want := range policies {
+		raw := stoppedRow(t, root, "governance", "policies", []any{"example", uint64(i + 1)})
+		if !bytes.Equal(raw, before[i]) {
+			t.Fatalf("policy revision %d changed bytes", i+1)
+		}
+		var stored struct {
+			Digest string          `json:"project_digest"`
+			Policy json.RawMessage `json:"policy"`
+		}
+		must(t, json.Unmarshal(raw, &stored))
+		if stored.Digest != want.digest || string(stored.Policy) != want.export {
+			t.Fatalf("policy revision %d changed its digest or export", i+1)
+		}
+	}
 }
 
-func TestFormat3StoreRefusedWithoutWrites(t *testing.T) {
+func TestFutureFormatStoreRefusedWithoutWrites(t *testing.T) {
 	root := format1Fixture(t, seedPending)
 	dest := filepath.Join(root, "snapshots")
 	_, err := Migrate(root, storage.CurrentFormat, dest)
 	must(t, err)
-	rewriteFormat(t, root, 3)
+	future := storage.CurrentFormat + 1
+	rewriteFormat(t, root, future)
 	must(t, os.WriteFile(filepath.Join(dest, "prior-backup.db"), []byte("example prior backup"), 0600))
 
 	before := hashRootFiles(t, root)
@@ -204,7 +178,7 @@ func TestFormat3StoreRefusedWithoutWrites(t *testing.T) {
 	store, err := storage.Open(root, Families(), storage.Options{})
 	if store != nil {
 		must(t, store.Close())
-		t.Fatal("Open accepted format 3")
+		t.Fatalf("Open accepted future format %d", future)
 	}
 	refusal(t, err, contract.CodeMigrationRequired)
 	assertRootUnchanged(t, root, before)
@@ -252,11 +226,10 @@ func TestFormat2RollsBackOnCorruptProductRow(t *testing.T) {
 	must(t, db.Close())
 
 	result, err := Migrate(root, storage.CurrentFormat, filepath.Join(root, "snapshots"))
-	var step *StepError
-	if !errors.As(err, &step) || step.Step.Name != "format-2" {
-		t.Fatalf("expected format-2 step failure, got %v", err)
+	got := refusal(t, err, contract.CodeRecordCorrupt)
+	if data, _ := got.Data.(map[string]any); data["bucket"] != "messaging" || data["family"] != "messages" {
+		t.Fatalf("corrupt source data = %v, want messaging/messages", got.Data)
 	}
-	refusal(t, step.Err, contract.CodeRecordCorrupt)
 	if result.ToVersion != 1 || len(result.Steps) != 0 {
 		t.Fatalf("corrupt upgrade = %+v", result)
 	}

@@ -35,8 +35,8 @@ func TestCurrentFormatProbeSetupErrors(t *testing.T) {
 		name, binary, reason string
 		format               json.Number
 	}{
-		{"missing binary", filepath.Join(t.TempDir(), "missing"), "cannot start CLI", "2"},
-		{"different format", fakeCLI, "differs from contract anchor 3", "3"},
+		{"missing binary", filepath.Join(t.TempDir(), "missing"), "cannot start CLI", "3"},
+		{"different format", fakeCLI, "differs from contract anchor 2", "2"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			pkg := formatPackage(t, tc.format)
@@ -122,7 +122,7 @@ func TestCurrentFormatProbeOnceForTwoVectors(t *testing.T) {
 	}
 	pkg := selfTestPackage(t)
 	const step = `{"cli":{"actor":"operator","argv":["agent-bus","echo-arg","format"]},
-		"subst":{"/cli/argv/2":"template:{current_format}"},"expect":{"exit":0,"body":{"value":"2"}}}`
+		"subst":{"/cli/argv/2":"template:{current_format}"},"expect":{"exit":0,"body":{"value":"3"}}}`
 	pkg.Suites = []*model.Suite{{Vectors: []model.Vector{
 		registryVector(t, "one", step), registryVector(t, "two", step),
 	}}}
@@ -172,11 +172,11 @@ func TestCurrentFormatStoppedStore(t *testing.T) {
 	const body = `{"schema_version":1,"id":"meta","revision":1,"generation":1,
 		"created_at":"2000-01-01T00:00:00.000Z","updated_at":"2000-01-01T00:00:00.000Z",
 		"last_change":{"by":"command","name":"controller.configure","actor":null},
-		"format_version":%s,"hat":"example-hat","bus_origin":"https://bus.example.test:8443"}`
+		"format_version":%s,"identity_epoch":1,"hat":"example-hat","bus_origin":"https://bus.example.test:8443"}`
 	step := fmt.Sprintf(`[{"store":{"bucket":"storage","family":"meta","count":1,"records":[{
 		"schema":"urn:agent-bus:contract:store.storage.meta:1","body":%s,
 		"vars":{"/format_version":"current_format"}
-	}]}}]`, fmt.Sprintf(body, "2"))
+	}]}}]`, fmt.Sprintf(body, "3"))
 	for _, format := range []json.Number{"2", "3"} {
 		t.Run(format.String(), func(t *testing.T) {
 			pkg := formatPackage(t, format)

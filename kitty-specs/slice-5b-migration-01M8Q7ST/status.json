@@ -1,0 +1,207 @@
+{
+  "event_count": 42,
+  "last_event_id": "01M8QG1N1JD2050R5C0SZKNCNC",
+  "materialized_at": "2026-12-01T00:28:33.202506+00:00",
+  "mission_number": "6",
+  "mission_slug": "slice-5b-migration-01M8Q7ST",
+  "mission_type": "software-dev",
+  "schema_version": 2,
+  "summary": {
+    "approved": 0,
+    "blocked": 0,
+    "canceled": 0,
+    "claimed": 0,
+    "done": 6,
+    "for_review": 0,
+    "in_progress": 0,
+    "in_review": 0,
+    "planned": 0
+  },
+  "work_packages": {
+    "WP01": {
+      "actor": "merge",
+      "agent": "claude:claude-sonnet-5-5:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M8QG1F0C3NBAMPHBXWN4R3Z5",
+      "last_transition_at": "2026-12-01T00:28:27.020288+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Contract text only (re-plan 22:27Z); schemas and vectors (T001 schemas, T004, T005) move to WP03-WP05 from the saved patch",
+        "Approved by Claude Sonnet 5.5: all required text present and accurate; 6 recommended fixes applied (CR-S5-7 status, stale renew, overflow row, format-1 rollback note, no WP jargon in freeze, format below 1)"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "reference": "review-cycle://slice-5b-migration-01M8Q7ST/WP01-contracts/review-cycle-1.md",
+        "reviewer": "claude:claude-sonnet-5-5:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 2823875,
+      "shell_pid_created_at": "1796076827.78",
+      "subtasks": {
+        "T001": "done",
+        "T002": "done",
+        "T003": "done",
+        "T004": "done",
+        "T005": "done",
+        "T006": "done"
+      }
+    },
+    "WP02": {
+      "actor": "merge",
+      "agent": "claude:claude-sonnet-5-5:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M8QG1G7AFHGMHC2E0TBC615A",
+      "last_transition_at": "2026-12-01T00:28:28.266704+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Frozen definitions and format-aware I/O; storage 2,993/3,150; suite green",
+        "Approved by Claude Sonnet 5.5 after fixes: F1 (frozen approvals legacy-only per R3) and F2 (frozen format 2 equals live registry test) applied; format 1 faithful to producer 860db905; mutation-checked (live Families in step2 and live shapes in snapshot validation both fail)"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "reference": "review-cycle://slice-5b-migration-01M8Q7ST/WP02-frozen-definitions/review-cycle-1.md",
+        "reviewer": "claude:claude-sonnet-5-5:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 3095334,
+      "shell_pid_created_at": "1796078067.72",
+      "subtasks": {
+        "T007": "done",
+        "T008": "done",
+        "T009": "done",
+        "T010": "done"
+      }
+    },
+    "WP03": {
+      "actor": "merge",
+      "agent": "claude:claude-sonnet-5-5:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M8QG1HCZR2NTR65KKFCMD0GZ",
+      "last_transition_at": "2026-12-01T00:28:29.471850+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Format 3 and step3; suite green; gates 276/0/0 and 68->70/0/0; storage 3,069/3,150",
+        "Approved by Claude Sonnet 5.5: cursor-safe rewrite; indexes and retired markers byte-identical; record_corrupt surfaced with the store unchanged; stamping on all mint paths; mutation-checked (skipping keys and dropping dangling markers both fail)"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "reference": "review-cycle://slice-5b-migration-01M8Q7ST/WP03-storage-format3/review-cycle-1.md",
+        "reviewer": "claude:claude-sonnet-5-5:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 3357700,
+      "shell_pid_created_at": "1796079168.71",
+      "subtasks": {
+        "T011": "done",
+        "T012": "done",
+        "T013": "done",
+        "T014": "done"
+      }
+    },
+    "WP04": {
+      "actor": "merge",
+      "agent": "claude:claude-sonnet-5-5:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M8QG1JM70Q9Y78YGXTF62YF8",
+      "last_transition_at": "2026-12-01T00:28:30.727833+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Epoch enforcement and restore increment; suite and gates green",
+        "Approved by Claude Sonnet 5.5 (security review): stale checks before side effects on every entry point; knownRefusal classification; restore max+1 under lock, fallback, overflow, retry; mutation-checked (Lookup check removed and live-epoch ignored both fail). Two low notes carried to post-merge."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "reference": "review-cycle://slice-5b-migration-01M8Q7ST/WP04-identity-epoch/review-cycle-1.md",
+        "reviewer": "claude:claude-sonnet-5-5:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 3773108,
+      "shell_pid_created_at": "1796080852.88",
+      "subtasks": {
+        "T015": "done",
+        "T016": "done",
+        "T017": "done",
+        "T018": "done"
+      }
+    },
+    "WP05": {
+      "actor": "merge",
+      "agent": "claude:claude-sonnet-5-5:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M8QG1KTM5ABKD179YN8RQGH8",
+      "last_transition_at": "2026-12-01T00:28:31.956028+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Two-binary harness; deferred vectors run; gates 286/0/0 and 76/0/0",
+        "Approved by Claude Sonnet 5.5: secondary executable cannot become an oracle; actions minimal and read-only where reading; every patch vector present except the S2-deferred scoped one; none weakened; CI pin in one variable. Gate regression (fake provider dispatch) found by the orchestrator's gate run and fixed with a test."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "reference": "review-cycle://slice-5b-migration-01M8Q7ST/WP05-harness/review-cycle-1.md",
+        "reviewer": "claude:claude-sonnet-5-5:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 4054834,
+      "shell_pid_created_at": "1796081963.69",
+      "subtasks": {
+        "T019": "done",
+        "T020": "done",
+        "T021": "done"
+      }
+    },
+    "WP06": {
+      "actor": "merge",
+      "agent": "claude:claude-sonnet-5-5:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M8QG1N1JD2050R5C0SZKNCNC",
+      "last_transition_at": "2026-12-01T00:28:33.202506+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Rollback rehearsal and OI-56 timing pass with the real format-2 binary",
+        "Approved by Claude Sonnet 5.5: every R1 element asserted non-vacuously (format-2 seed, format-2 restore of the pre-migration snapshot, stalled work, alert, fresh-authority reconcile); OI-56 bounds asserted. CI silent-skip guard added per its low note."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "reference": "review-cycle://slice-5b-migration-01M8Q7ST/WP06-rehearsal/review-cycle-1.md",
+        "reviewer": "claude:claude-sonnet-5-5:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 358314,
+      "shell_pid_created_at": "1796084245.32",
+      "subtasks": {
+        "T022": "done",
+        "T023": "done"
+      }
+    }
+  }
+}

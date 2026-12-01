@@ -324,6 +324,10 @@
               },
               "minItems": 1
             },
+            "secondary_executable": {
+              "const": "format_2",
+              "description": "Run the step with the separately supplied and independently probed format-2 binary."
+            },
             "stdin_text": {
               "type": "string"
             },
@@ -469,6 +473,12 @@
               "enum": [
                 "server_start",
                 "server_stop",
+                "configure_historical_store",
+                "store_record_members",
+                "store_record_replace_member",
+                "file_inspect",
+                "store_record_digest",
+                "migration_snapshot_inspect",
                 "load_store_fixture",
                 "server_restart_after",
                 "wait_ready",
@@ -511,6 +521,111 @@
             }
           },
           "allOf": [
+            {
+              "if": {"properties": {"action": {"const": "configure_historical_store"}}},
+              "then": {"properties": {"args": {
+                "type": "object", "additionalProperties": false,
+                "description": "With the server stopped, configure a real store with the selected binary for the fixture endpoint. Publish the database and operator credential, preserving the fixture endpoint and TLS settings.",
+                "required": ["secondary_executable", "expect"],
+                "properties": {
+                  "secondary_executable": {"const": "format_2"},
+                  "expect": {
+                    "type": "object", "additionalProperties": false,
+                    "required": ["format_version", "generation"],
+                    "properties": {"format_version": {"const": 2}, "generation": {"type": "integer", "minimum": 1}}
+                  }
+                }
+              }}}
+            },
+            {
+              "if": {"properties": {"action": {"const": "store_record_members"}}},
+              "then": {"properties": {"args": {
+                "type": "object", "additionalProperties": false,
+                "description": "From the stopped store, assert a raw record's named JSON members by key, or a filtered count with optional member assertions on matches. Supports historical records without applying the current schema.",
+                "required": ["bucket", "family"],
+                "oneOf": [{"required": ["key", "expect"]}, {"required": ["where", "count"]}],
+                "properties": {
+                  "bucket": {"type": "string"}, "family": {"type": "string"},
+                  "key": {"type": "array", "minItems": 1},
+                  "where": {"type": "object"}, "count": {"type": "integer", "minimum": 0},
+                  "expect": {"type": "object", "minProperties": 1}
+                }
+              }}}
+            },
+            {
+              "if": {"properties": {"action": {"const": "store_record_replace_member"}}},
+              "then": {"properties": {"args": {
+                "type": "object", "additionalProperties": false,
+                "description": "With the server stopped, require the old value and replace just the named JSON member at this key. Leave other members and owner indexes intact.",
+                "required": ["bucket", "family", "key", "member", "expect", "value"],
+                "properties": {
+                  "bucket": {"type": "string"}, "family": {"type": "string"},
+                  "key": {"type": "array", "minItems": 1}, "member": {"type": "string"},
+                  "expect": {}, "value": {}
+                }
+              }}}
+            },
+            {
+              "if": {"properties": {"action": {"const": "file_inspect"}}},
+              "then": {"properties": {"args": {
+                "type": "object", "additionalProperties": false,
+                "required": ["path_var", "expect"],
+                "properties": {
+                  "path_var": {"type": "string"},
+                  "expect": {
+                    "type": "object", "additionalProperties": false,
+                    "properties": {
+                      "exists": {"type": "boolean"}, "owner_only": {"type": "boolean"},
+                      "size_less_than_var": {"type": "string"}, "sha256_var": {"type": "string"}
+                    }
+                  }
+                }
+              }}}
+            },
+            {
+              "if": {"properties": {"action": {"const": "store_record_digest"}}},
+              "then": {"properties": {"args": {
+                "type": "object", "additionalProperties": false,
+                "description": "Bind or compare the SHA-256 of a stopped store's raw keyed value before decoding it.",
+                "required": ["bucket", "family", "key", "sha256_var"],
+                "properties": {
+                  "bucket": {"type": "string"}, "family": {"type": "string"},
+                  "key": {"type": "array", "minItems": 1}, "sha256_var": {"type": "string"}
+                }
+              }}}
+            },
+            {
+              "if": {"properties": {"action": {"const": "migration_snapshot_inspect"}}},
+              "then": {"properties": {"args": {
+                "type": "object", "additionalProperties": false,
+                "description": "Check the number of published snapshot database and manifest pairs. Check the named snapshot, or the unique pair if no path variable is supplied, against the source format, generation. Validate the name and matching manifest against the bytes, and check any listed source-record digests.",
+                "required": ["expect"],
+                "properties": {
+                  "path_var": {"type": "string"},
+                  "expect": {
+                    "type": "object", "additionalProperties": false, "required": ["count"],
+                    "properties": {
+                      "count": {"enum": [0, 1]},
+                      "format_version": {"enum": [1, 2]},
+                      "generation": {"type": "integer", "minimum": 1},
+                      "records": {
+                        "type": "array", "minItems": 1,
+                        "items": {
+                          "type": "object", "additionalProperties": false,
+                          "required": ["bucket", "family", "key", "sha256_var"],
+                          "properties": {
+                            "bucket": {"type": "string"}, "family": {"type": "string"},
+                            "key": {"type": "array", "minItems": 1}, "sha256_var": {"type": "string"}
+                          }
+                        }
+                      }
+                    },
+                    "if": {"properties": {"count": {"const": 1}}},
+                    "then": {"required": ["format_version", "generation"]}
+                  }
+                }
+              }}}
+            },
             {
               "if": {
                 "properties": {

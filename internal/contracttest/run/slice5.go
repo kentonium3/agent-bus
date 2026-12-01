@@ -190,16 +190,27 @@ func handleFileInspect(_ context.Context, x *executor, args fileInspectArgs) err
 	if err != nil {
 		return errors.New("cannot hash file")
 	}
+	return x.bindOrCompareDigest(expect.SHA256Var, digest, "file")
+}
+
+func (x *executor) bindOrCompareDigest(name, digest, subject string) error {
+	if name == "" {
+		return errors.New("missing digest binding name")
+	}
 	x.vars.mu.Lock()
-	bound, exists := x.vars.values[expect.SHA256Var]
-	x.vars.mu.Unlock()
+	defer x.vars.mu.Unlock()
+	bound, exists := x.vars.values[name]
 	if exists {
 		if bound.V != digest {
-			return errors.New("file digest differs")
+			return fmt.Errorf("%s digest differs", subject)
 		}
 		return nil
 	}
-	return x.bind(expect.SHA256Var, digest)
+	if name == match.CurrentFormat {
+		return errReservedFormat
+	}
+	x.vars.commitLocked(map[string]match.Value{name: {V: digest}})
+	return nil
 }
 
 func (x *executor) relativeFileVar(name string) (string, error) {

@@ -3,6 +3,7 @@ package gates
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -801,6 +802,7 @@ func checkFreshCLIJoinSetup(attach, current map[string]any, failures *[]string) 
 func compareFrozenDocument(label string, old, current map[string]any, readiness, warning, workspace bool, failures *[]string) {
 	if id, ok := strings.CutPrefix(label, "frozen vector "); ok {
 		applyFrozenCurrentFormat(id, old)
+		applyFrozenFormatThree(id, old)
 	}
 	oldSteps := frozenArray(old["steps"])
 	currentSteps := frozenArray(current["steps"])
@@ -834,6 +836,40 @@ func compareFrozenDocument(label string, old, current map[string]any, readiness,
 	delete(old, "steps")
 	delete(current, "steps")
 	diffFrozenJSON(label, "", old, current, failures)
+}
+
+// Slice 5b adds just these required members and one format-zero CLI check.
+func applyFrozenFormatThree(id string, vector map[string]any) {
+	epoch := json.Number("1")
+	switch id {
+	case "id-register-other-bearer":
+		replaceFrozenField(vector, 3, "/store/records/0/body/epoch", nil, epoch)
+	case "identity-lockout-known-expired":
+		replaceFrozenField(vector, 1, "/store_write/record/epoch", nil, epoch)
+	case "ret-idle":
+		for _, step := range []int{7, 11} {
+			replaceFrozenField(vector, step, "/store/records/0/body/identity_epoch", nil, epoch)
+		}
+	case "st-older-format":
+		steps := frozenArray(vector["steps"])
+		if len(steps) != 3 {
+			return
+		}
+		run := frozenObject(steps[2])
+		migrate := maps.Clone(run)
+		cli := maps.Clone(frozenObject(run["cli"]))
+		argv := slices.Clone(frozenArray(cli["argv"]))
+		argv[2] = "migrate"
+		cli["argv"] = argv
+		migrate["cli"] = cli
+		expect := maps.Clone(frozenObject(run["expect"]))
+		expect["schema"] = "urn:agent-bus:contract:cli.controller.migrate.response:1"
+		body := maps.Clone(frozenObject(expect["body"]))
+		body["operation"] = "controller.migrate"
+		expect["body"] = body
+		migrate["expect"] = expect
+		vector["steps"] = append(steps, migrate)
+	}
 }
 
 // D17 binds the selection at this path on the initial and return-to-available reads.

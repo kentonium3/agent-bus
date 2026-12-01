@@ -86,7 +86,7 @@
     },
     {
       "id": "st-format-2-unknown-member",
-      "title": "Strict reopen refuses a format-2 record with only an unknown member",
+      "title": "Strict reopen refuses a current-format record with only an unknown member",
       "cites": [
         "D3",
         "R1-19"
@@ -224,12 +224,48 @@
               "exclusions": []
             }
           }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "controller",
+              "migrate",
+              "--root",
+              "/example/path",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "root"
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.controller.migrate.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.migrate",
+              "status": "refused",
+              "code": "migration_required",
+              "message": "Stored records are at another version.",
+              "data": {
+                "from_version": 0
+              },
+              "next_step": {
+                "text": "Run the migration for data.from_version.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
         }
       ]
     },
     {
       "id": "st-newer-format-3",
-      "title": "Server start and controller migrate refuse a future-format store",
+      "title": "Server start and controller migrate refuse a format-4 store",
       "cites": [
         "D3",
         "R1-19"
@@ -248,7 +284,42 @@
             "key": [
               "meta"
             ],
-            "raw_text": "{\"bus_origin\":\"https://bus.example.test:8443\",\"created_at\":\"2000-01-01T00:00:00Z\",\"format_version\":3,\"generation\":1,\"hat\":\"example-hat\",\"id\":\"meta\",\"last_change\":{\"actor\":null,\"by\":\"command\",\"name\":\"controller.configure\"},\"revision\":1,\"schema_version\":1,\"updated_at\":\"2000-01-01T00:00:00Z\"}"
+            "raw_text": "{\"bus_origin\":\"https://bus.example.test:8443\",\"created_at\":\"2000-01-01T00:00:00Z\",\"format_version\":4,\"generation\":1,\"hat\":\"example-hat\",\"id\":\"meta\",\"last_change\":{\"actor\":null,\"by\":\"command\",\"name\":\"controller.configure\"},\"revision\":1,\"schema_version\":1,\"updated_at\":\"2000-01-01T00:00:00Z\"}"
+          }
+        },
+        {
+          "harness": {
+            "action": "write_file",
+            "args": {
+              "path": "/example/root/store-path.fixture",
+              "content": "store.db"
+            }
+          },
+          "subst": {
+            "/harness/args/path": "template:{root}/store-path.fixture"
+          }
+        },
+        {
+          "harness": {
+            "action": "read_file",
+            "args": {
+              "path": "/example/root/store-path.fixture",
+              "into": "store.path"
+            }
+          },
+          "subst": {
+            "/harness/args/path": "template:{root}/store-path.fixture"
+          }
+        },
+        {
+          "harness": {
+            "action": "file_inspect",
+            "args": {
+              "path_var": "store.path",
+              "expect": {
+                "sha256_var": "live.sha256"
+              }
+            }
           }
         },
         {
@@ -276,7 +347,7 @@
               "code": "migration_required",
               "message": "Stored records are at another version.",
               "data": {
-                "from_version": 3
+                "from_version": 4
               },
               "next_step": {
                 "text": "Run the migration for data.from_version.",
@@ -312,7 +383,7 @@
               "code": "migration_required",
               "message": "Stored records are at another version.",
               "data": {
-                "from_version": 3
+                "from_version": 4
               },
               "next_step": {
                 "text": "Run the migration for data.from_version.",
@@ -320,6 +391,17 @@
               },
               "warnings": [],
               "exclusions": []
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "file_inspect",
+            "args": {
+              "path_var": "store.path",
+              "expect": {
+                "sha256_var": "live.sha256"
+              }
             }
           }
         },
@@ -334,7 +416,166 @@
         }
       ],
       "ci": true,
-      "note": "The runner can assert the migration journal remains empty. Byte-for-byte source store and prior backup comparison requires a file comparison action."
+      "note": "Historical ID retained. Format 4 is the future format for the format-3 binary."
+    },
+    {
+      "id": "st-format-2-binary-refuses-format-3",
+      "title": "The pinned format-2 binary refuses a valid format-3 store without writing",
+      "cites": [
+        "CR-S5-7"
+      ],
+      "note": "Run the refusal using the independently probed secondary binary pinned at ae3866ecdebcf26fc7d7a916b2cb4c81c591e7a6. The normal binary supplies the store and the final strict reopen.",
+      "steps": [
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "store": {
+            "bucket": "storage",
+            "family": "meta",
+            "where": {},
+            "key_parts": [
+              "meta"
+            ],
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.storage.meta:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "meta",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "controller.configure",
+                    "actor": null
+                  },
+                  "format_version": 3,
+                  "identity_epoch": 1,
+                  "hat": "example-hat",
+                  "bus_origin": "https://bus.example.test:8443"
+                },
+                "vars": {
+                  "/format_version": "current_format"
+                },
+                "ignore": [
+                  "/revision",
+                  "/generation",
+                  "/created_at",
+                  "/updated_at",
+                  "/last_change",
+                  "/hat",
+                  "/bus_origin"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "harness": {
+            "action": "write_file",
+            "args": {
+              "path": "/example/root/store-path.fixture",
+              "content": "store.db"
+            }
+          },
+          "subst": {
+            "/harness/args/path": "template:{root}/store-path.fixture"
+          }
+        },
+        {
+          "harness": {
+            "action": "read_file",
+            "args": {
+              "path": "/example/root/store-path.fixture",
+              "into": "store.path"
+            }
+          },
+          "subst": {
+            "/harness/args/path": "template:{root}/store-path.fixture"
+          }
+        },
+        {
+          "harness": {
+            "action": "file_inspect",
+            "args": {
+              "path_var": "store.path",
+              "expect": {
+                "sha256_var": "live.sha256"
+              }
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "controller",
+              "run",
+              "--root",
+              "/example/path",
+              "--json"
+            ],
+            "secondary_executable": "format_2"
+          },
+          "subst": {
+            "/cli/argv/4": "root"
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.controller.run.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.run",
+              "status": "refused",
+              "code": "migration_required",
+              "message": "Stored records are at another version.",
+              "data": {
+                "from_version": 3
+              },
+              "next_step": {
+                "text": "Run the migration for data.from_version.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/from_version": "current_format"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "file_inspect",
+            "args": {
+              "path_var": "store.path",
+              "expect": {
+                "sha256_var": "live.sha256"
+              }
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "server_start",
+            "args": {}
+          }
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        }
+      ]
     }
   ]
 }

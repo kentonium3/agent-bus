@@ -15,27 +15,34 @@ import (
 // MigrationStore owns the lock across the format probe, writable open and
 // final physical reopen. The callback's handle is only valid during its call.
 type MigrationStore struct {
-	store   *Store
-	ordered []Family
-	path    string
-	open    databaseOpener
-	engine  *Bolt
+	store    *Store
+	ordered  []Family
+	families func(int) ([]Family, bool)
+	path     string
+	open     databaseOpener
+	engine   *Bolt
 }
 
 // WithMigrationStore opens an existing, verified store and probes its format
 // read-only. Shared mode is for ReadFormat. Only an exclusive session may upgrade.
-func WithMigrationStore(root string, families []Family, shared bool, fn func(*MigrationStore, int) error) (err error) {
+// Registrations may be a fixed []Family or a slice that supplies migration definitions by format.
+func WithMigrationStore(root string, registrations any, shared bool, fn func(*MigrationStore, int) error) (err error) {
 	dir, err := platform.OpenOwnerRoot(root)
 	if err != nil {
 		return err
 	}
 	defer dir.Close()
-	s, ordered, err := newStore(families)
-	if err != nil {
-		return err
-	}
 	path := filepath.Join(dir.Name(), storeFile)
-	m := &MigrationStore{store: s, ordered: ordered, path: path, open: platform.VerifiedDatabase(dir)}
+	m := &MigrationStore{path: path, open: platform.VerifiedDatabase(dir)}
+	switch families := registrations.(type) {
+	case interface{ MigrationFamilies(int) ([]Family, bool) }:
+		m.families = families.MigrationFamilies
+	case []Family:
+		m.families = func(int) ([]Family, bool) { return families, false }
+	case nil:
+	default:
+		return fmt.Errorf("invalid migration family registration %T", registrations)
+	}
 	unlock, err := lockRoot(dir.Name(), shared)
 	if err != nil {
 		return err
@@ -56,7 +63,28 @@ func (m *MigrationStore) withFormat(shared bool, fn func(*MigrationStore, int) e
 		// A shared probe lends no handle with which to reopen for writes.
 		return fn(nil, version)
 	}
+	m.store, m.ordered, err = m.definitions(version)
+	if err != nil {
+		return err
+	}
 	return fn(m, version)
+}
+
+func (m *MigrationStore) definitions(format int) (*Store, []Family, error) {
+	shape := metaShape
+	var families []Family
+	if m.families != nil {
+		var frozen bool
+		families, frozen = m.families(format)
+		if frozen {
+			shape = formatMetaShape(format)
+		}
+	}
+	s, ordered, err := newStoreWithMeta(families, shape)
+	if err == nil {
+		s.engine = m.engine
+	}
+	return s, ordered, err
 }
 
 func (m *MigrationStore) format() (int, error) {
@@ -73,7 +101,10 @@ func (m *MigrationStore) closeEngine() error {
 		return nil
 	}
 	err := m.engine.Close()
-	m.engine, m.store.engine = nil, nil
+	m.engine = nil
+	if m.store != nil {
+		m.store.engine = nil
+	}
 	return err
 }
 
@@ -85,7 +116,10 @@ func (m *MigrationStore) reopen(readOnly bool) error {
 	if err != nil {
 		return err
 	}
-	m.engine, m.store.engine = engine, engine
+	m.engine = engine
+	if m.store != nil {
+		m.store.engine = engine
+	}
 	return nil
 }
 
@@ -186,6 +220,14 @@ func (tx *Tx) CreateMigrationFamily(owner, family string) error {
 	return tx.write(func() error { return tx.engine.CreateFamily(owner, family) })
 }
 
+// ValidateMigrationSource checks rows against the step's source definitions.
+func (tx *Tx) ValidateMigrationSource(ordered []Family) error {
+	if tx.migrationSource == nil {
+		return errors.New("source definitions are available only during a migration step")
+	}
+	return tx.migrationSource.validateFamilies(tx.engine, ordered)
+}
+
 type JournalRow struct {
 	ID               string `json:"id"`
 	From             int    `json:"from_version"`
@@ -221,11 +263,15 @@ type MigrationStepOptions struct {
 func (m *MigrationStore) Apply(from, to int, snapshot string, apply func(*Tx) error, opts MigrationStepOptions) (JournalRow, error) {
 	var row JournalRow
 	s := m.store
+	target, ordered, err := m.definitions(to)
+	if err != nil {
+		return row, err
+	}
 	s.writerMu.Lock()
 	defer s.writerMu.Unlock()
 	commit := &migrationCommit{engineCommit: opts.Commit, validate: func(tx *Tx) error {
 		if opts.Final {
-			if err := s.validateFamilies(tx.engine, m.ordered); err != nil {
+			if err := target.validateFamilies(tx.engine, ordered); err != nil {
 				return err
 			}
 		}
@@ -234,7 +280,7 @@ func (m *MigrationStore) Apply(from, to int, snapshot string, apply func(*Tx) er
 		}
 		return nil
 	}}
-	err := s.transactWithPolicy(true, commit, func(tx *Tx) error {
+	err = target.transactWithPolicy(true, commit, func(tx *Tx) error {
 		meta, err := tx.Meta()
 		if err != nil {
 			return err
@@ -242,7 +288,7 @@ func (m *MigrationStore) Apply(from, to int, snapshot string, apply func(*Tx) er
 		if from < 1 || to <= from || to-from != 1 || meta.FormatVersion != from {
 			return fmt.Errorf("cannot migrate format %d with step %d to %d", meta.FormatVersion, from, to)
 		}
-		journal := &Bucket{&Owned{s, "storage"}, tx}
+		journal := &Bucket{&Owned{target, "storage"}, tx}
 		key := []any{uint64(from)}
 		if _, exists, err := journal.Get("migrations", key); err != nil || exists {
 			return errors.Join(err, errors.New("cannot establish unused migration journal sequence"))
@@ -251,6 +297,7 @@ func (m *MigrationStore) Apply(from, to int, snapshot string, apply func(*Tx) er
 		tx.SetNow(now)
 		tx.Change(Change{By: "command", Name: "controller.migrate"})
 		tx.migration = true
+		tx.migrationSource = s
 		if err := apply(tx); err != nil {
 			return err
 		}
@@ -269,8 +316,15 @@ func (m *MigrationStore) Apply(from, to int, snapshot string, apply func(*Tx) er
 			return err
 		}
 		meta.FormatVersion = to
+		if tx.migrationEpoch != 0 {
+			meta.IdentityEpoch = tx.migrationEpoch
+		}
+		tx.migrationSource = nil
 		return tx.writeMeta(meta)
 	})
+	if err == nil {
+		m.store, m.ordered = target, ordered
+	}
 	return row, err
 }
 

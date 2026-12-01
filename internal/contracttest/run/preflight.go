@@ -75,7 +75,16 @@ func (r *registry) pendingStep(step model.Step, mode Mode, goos string) string {
 			return r.reason(step.Kind, step, mode, goos)
 		}
 	case "cli":
-		if step.CLI == nil || len(step.CLI.Signal) == 0 || string(step.CLI.Signal) == "null" {
+		if step.CLI == nil {
+			return ""
+		}
+		if mode == External {
+			var doc struct{ CLI cliSelection }
+			if json.Unmarshal(step.Raw, &doc) == nil && doc.CLI.Secondary != "" {
+				return managedOnly(step, mode, goos)
+			}
+		}
+		if len(step.CLI.Signal) == 0 || string(step.CLI.Signal) == "null" {
 			return ""
 		}
 		var signal signalArgs

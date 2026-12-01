@@ -1,0 +1,89 @@
+{
+  "mission_slug": "slice-5b-migration-01M8Q7ST",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Verify FR-001 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP01 contract text plus format-3 schemas (anchor const 3, epoch members) landed in WP03; validate 0 errors and 0 advisories",
+      "pass_fail": "pass",
+      "verified_by": "worker-b",
+      "verified_at": "2026-12-01T00:27:54.011748+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Verify FR-002 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP02 frozen per-format definitions; frozen format 2 equals live (test); R1-21 and R1-24 tests; mutation-checked",
+      "pass_fail": "pass",
+      "verified_by": "worker-b",
+      "verified_at": "2026-12-01T00:27:56.377523+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Verify FR-003 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP03 step3: TestFormat3RewritesEveryIdentityRowAndPreservesIndexes; record_corrupt vector st-migrate-corrupt-identity-rollback",
+      "pass_fail": "pass",
+      "verified_by": "worker-b",
+      "verified_at": "2026-12-01T00:27:58.705043+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Verify FR-004 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP04: TestStaleEpochRefusals; id-epoch-stale-{bearer,key-replay,locked,renew,wrong-kind} vectors (counter exactly unchanged)",
+      "pass_fail": "pass",
+      "verified_by": "worker-b",
+      "verified_at": "2026-12-01T00:28:01.077574+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "Verify FR-005 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP04: TestRestoreIdentityEpoch (monotonic, fallback, overflow, cleared-revocation refusal); rs-epoch-* vectors",
+      "pass_fail": "pass",
+      "verified_by": "worker-b",
+      "verified_at": "2026-12-01T00:28:03.378144+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "Verify FR-006 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP05: st-migrate-*, st-format-2-binary-refuses-format-3, mig-plan-format-*, mig-journal-applied; gates slice-1 286/0/0, slice-5 76/0/0",
+      "pass_fail": "pass",
+      "verified_by": "worker-b",
+      "verified_at": "2026-12-01T00:28:05.636710+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "Verify FR-007 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP06 TestMigrationRollbackRehearsal with the pinned format-2 binary (frozen restore contract, R1)",
+      "pass_fail": "pass",
+      "verified_by": "worker-b",
+      "verified_at": "2026-12-01T00:28:08.003218+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "Verify FR-008 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "storage gate 3,150 (lead recalibration); storage 3,069; contract 1,099/1,150 unchanged",
+      "pass_fail": "pass",
+      "verified_by": "worker-b",
+      "verified_at": "2026-12-01T00:28:10.339799+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    }
+  ],
+  "negative_invariants": []
+}

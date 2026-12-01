@@ -213,7 +213,7 @@ The slice-1 contract stays frozen. Slice 5 supersedes no frozen vector.
 | CR-S5-4 | Restore retires sessions and stalls open work by rule `restore`, with `controller compact` added | Approved |
 | CR-S5-5 | Structured log lines on `controller run` stderr | Approved |
 | CR-S5-6 | Content-hash snapshot names | Approved, in the migration seam |
-| CR-S5-7 | Stored identity epoch member | Proposed for 5b |
+| CR-S5-7 | Stored identity epoch member | Approved for 5b |
 
 Seam check at `8df45d9f` matches the plan. `storage.LockRoot` is
 non-blocking and returns `ErrServerRunning` (`busy`, retry after 1 s) when
@@ -319,6 +319,58 @@ The four existing rehearsal vectors remain outside CI.
   from the shared embed package.
 - Allow CLI and contract imports of `docs/design/slice-1-contracts`, count it
   in the contract budget, and assert that the package imports only `embed`.
+
+### Slice 5b (store format 3)
+
+- Storage budget raised to 3,150 production Go lines (lead recalibration 2026-11-30; 5b measured 2,991 after WP02 (frozen per-format definitions 292); WP03 projected 3,070-3,120).
+
+CR-S5-7 is approved. Format 3 requires positive integers in
+`storage/meta.identity_epoch`, `identity/credentials.epoch` and
+`identity/registration_keys.epoch`. The meta schema's `format_version`
+const advances to 3 and supplies the D33 anchor. Governance approvals
+retain the existing legacy intent and workspace-mapping forms. The scoped
+intent approval vector awaits S2 and its compatible format-2 producer.
+The restore result reports an unreadable-live fallback with
+`data.identity_epoch_fallback: true`. Controller status keeps its existing shape.
+
+Frozen-field allowances apply to these exact zero-based steps. Each member
+is added with value 1 and every sibling remains subject to comparison.
+
+| Vector | Step | Member added |
+|---|---:|---|
+| `id-register-other-bearer` | 3 | `/store/records/0/body/epoch` |
+| `identity-lockout-known-expired` | 1 | `/store_write/record/epoch` |
+| `ret-idle` | 7 | `/store/records/0/body/identity_epoch` |
+| `ret-idle` | 11 | `/store/records/0/body/identity_epoch` |
+
+`st-older-format` adds one step, applying the existing format-0 refusal to
+`controller migrate`. `st-newer-format-3` keeps its historical ID and changes
+only the title, the format in step 1's raw meta and the expected
+`/data/from_version` in steps 2 and 3. `st-format-2-unknown-member` keeps its
+historical ID and updates its title to reflect the current store used by setup.
+`st-migrate-slice1` updates the title and step 2's expected report to end at
+the current format, asserts both step names and consecutive generations, and
+binds the snapshot path for two new keyed journal assertions. Snapshot manifest
+and journal membership checks, and the future-format file digest comparison,
+await the WP05 harness.
+The checked-in `store-slice1.db` retains SHA-256
+`9ee4101802e31d038d9c2ad9c231ce0185419c193a765d9a99e7b60c53838ba3`.
+The stopped-store format test includes an epoch in its synthesized current meta.
+
+Vectors awaiting the implementation use `"ci": false` and a note naming
+the dependency. They are enabled when the format-3 implementation and
+harness support land. The scoped approval placeholder stays outside CI
+until S2.
+
+The two-binary vector selects the baseline with
+`cli.secondary_executable: "format_2"` (to be added with the harness). The harness supplies the separate executable
+and verifies that it writes format 2 without using the current-format probe.
+The format-2 fixture action configures the same endpoint with that binary
+and preserves matching operator authority for post-migration checks.
+`store_record_members`, `store_record_replace_member` and
+`store_record_digest` operate on stopped-store records.
+`migration_snapshot_inspect` checks the manifest against the snapshot bytes
+and compares the specified source records inside the snapshot.
 
 ### Slice-5 format audit (D28)
 

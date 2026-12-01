@@ -413,14 +413,15 @@ func issueFixtureKey(tx *storage.Tx, service *identity.Service, principal op.Pri
 }
 
 func TestRestoreCorruptLiveDatabase(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	f := newRestoreFixture(t)
 	corrupt := []byte("corrupt database")
 	maintenanceOK(t, platform.WriteAtomic(f.live(), corrupt, 0600))
 	handler := ControllerRestore(migrate.Families(), func(st *storage.Store, input ResetInput) (ResetResult, error) {
-		if input.Previous != nil {
+		if input.Previous != nil || input.LiveEpoch != 0 {
 			t.Fatal("reset received the unreadable live database")
 		}
-		return resetFixtureOperator(st, input)
+		return api.Reset(st, input)
 	})
 	confirm := expectedConfirmation(f, corrupt)
 	_, err := handler(t.Context(), f.opts(""), nil)
@@ -431,15 +432,188 @@ func TestRestoreCorruptLiveDatabase(t *testing.T) {
 	if result.Code != contract.CodeOK {
 		t.Fatalf("restore result = %s", result.Code)
 	}
-	backup := result.Data.(map[string]any)["backup"].(string)
+	data := result.Data.(map[string]any)
+	if data["identity_epoch_fallback"] != true {
+		t.Fatal("restore did not report using the snapshot epoch")
+	}
+	backup := data["backup"].(string)
 	if !strings.HasPrefix(backup, maintenanceDB+".replaced-0-") ||
 		!bytes.Equal(snapshot(t, filepath.Join(f.root, backup)).data, corrupt) {
 		t.Fatal("backup does not preserve the corrupt live bytes at generation zero")
 	}
-	store, err := storage.Open(f.root, migrate.Families(), storage.Options{ReadOnly: true})
-	maintenanceOK(t, err)
-	maintenanceOK(t, store.Close())
+	assertOperatorEpoch(t, f.root, 2)
 	requireNoMaintenanceTemps(t, f.root)
+}
+
+func assertOperatorEpoch(t *testing.T, root string, want uint64) string {
+	t.Helper()
+	bearer := strings.TrimSpace(string(snapshot(t, filepath.Join(root, operatorBearer)).data))
+	st, err := storage.Open(root, migrate.Families(), storage.Options{ReadOnly: true})
+	maintenanceOK(t, err)
+	defer func() { maintenanceOK(t, st.Close()) }()
+	owner := st.Owner("identity")
+	service := identity.New(owner, nil, identity.Deps{})
+	var id string
+	maintenanceOK(t, st.View(func(tx *storage.Tx) error {
+		epoch, err := tx.IdentityEpoch()
+		if err != nil || epoch != want {
+			t.Fatalf("store epoch = %d, want %d: %v", epoch, want, err)
+		}
+		id, err = service.OperatorID(tx)
+		if err != nil {
+			return err
+		}
+		principal, err := service.Issuer().Lookup(tx, op.Operator, bearer)
+		if err != nil || principal.Kind != op.Operator || principal.CredentialID != id {
+			t.Fatal("published bearer did not authenticate as the current operator")
+		}
+		raw, found, err := owner.In(tx).Get("credentials", []any{id})
+		if err != nil || !found {
+			t.Fatalf("current operator record missing: %v", err)
+		}
+		var record struct{ Epoch uint64 }
+		if err := json.Unmarshal(raw, &record); err != nil || record.Epoch != want {
+			t.Fatalf("operator epoch = %d, want %d: %v", record.Epoch, want, err)
+		}
+		return nil
+	}))
+	return id
+}
+
+func TestRestoreIdentityEpoch(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	f := newRestoreFixture(t)
+	families := migrate.Families()
+	oldID := assertOperatorEpoch(t, f.root, 1)
+	oldBearer := strings.TrimSpace(string(snapshot(t, filepath.Join(f.root, operatorBearer)).data))
+	oldHash := fileSHA([]byte(oldBearer))
+	configure := ControllerConfigure(families)
+	assertRepeatConfigure := func(wantID string) {
+		t.Helper()
+		before := snapshot(t, f.live()).data
+		result, err := configure(t.Context(), controllerOptions(f.root), nil)
+		maintenanceOK(t, err)
+		if result.Code != contract.CodeUnchanged || result.Data.(map[string]string)["operator_id"] != wantID ||
+			!bytes.Equal(snapshot(t, f.live()).data, before) {
+			t.Fatal("repeat configure changed the store or returned the wrong operator")
+		}
+	}
+	assertRepeatConfigure(oldID)
+	handler := ControllerRestore(families, api.Reset)
+	restoreLive := func() {
+		t.Helper()
+		confirm := expectedConfirmation(f, snapshot(t, f.live()).data)
+		result, err := handler(t.Context(), f.opts(confirm), nil)
+		maintenanceOK(t, err)
+		if result.Code != contract.CodeOK || result.Data.(map[string]any)["identity_epoch_fallback"] != nil {
+			t.Fatal("restore did not use readable live metadata")
+		}
+	}
+	restoreLive()
+	firstID := assertOperatorEpoch(t, f.root, 2)
+	firstBearer := strings.TrimSpace(string(snapshot(t, filepath.Join(f.root, operatorBearer)).data))
+
+	// Clear only the revocation on the restored old credential, leaving its index intact.
+	st, err := storage.Open(f.root, families, storage.Options{Clock: platform.SystemClock{}})
+	maintenanceOK(t, err)
+	owner := st.Owner("identity")
+	service := identity.New(owner, nil, identity.Deps{})
+	maintenanceOK(t, st.Update(func(tx *storage.Tx) error {
+		tx.Change(storage.Change{By: "rule", Name: "restore"})
+		bucket := owner.In(tx)
+		index, found, err := bucket.Get("credential_by_hash", []any{oldHash})
+		if err != nil || !found {
+			t.Fatalf("old credential index missing: %v", err)
+		}
+		var entry struct{ Target string }
+		if err := json.Unmarshal(index, &entry); err != nil || entry.Target != oldID {
+			t.Fatalf("old hash does not index the old credential: %v", err)
+		}
+		raw, found, err := bucket.Get("credentials", []any{oldID})
+		if err != nil || !found {
+			t.Fatalf("old credential missing: %v", err)
+		}
+		var record map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &record); err != nil {
+			return err
+		}
+		if string(record["epoch"]) != "1" || len(record["revoked_at"]) == 0 || string(record["revoked_at"]) == "null" {
+			t.Fatal("restore did not preserve the old epoch and revoke its credential")
+		}
+		record["revoked_at"] = json.RawMessage("null")
+		if err := bucket.PutRecord("credentials", []any{oldID}, record); err != nil {
+			return err
+		}
+		_, err = service.Issuer().Lookup(tx, op.Operator, oldBearer)
+		requireRefusal(t, err, contract.CodeUnauthenticated, nil)
+		if !errors.Is(err, identity.ErrKnownCredential) {
+			t.Fatal("old indexed credential was not recognized")
+		}
+		return nil
+	}))
+	maintenanceOK(t, st.Close())
+	assertRepeatConfigure(firstID)
+
+	before, err := inspectMaintenanceDB(f.live(), families, true)
+	maintenanceOK(t, err)
+	compact, err := ControllerCompact(families)(t.Context(), map[string]string{"root": f.root}, nil)
+	maintenanceOK(t, err)
+	after, err := inspectMaintenanceDB(f.live(), families, true)
+	maintenanceOK(t, err)
+	if compact.Code != contract.CodeOK || after.digest != before.digest || after.identityEpoch != 2 {
+		t.Fatal("compact changed persisted records at a non-default epoch")
+	}
+
+	restoreLive()
+	assertOperatorEpoch(t, f.root, 3)
+	st, err = storage.Open(f.root, families, storage.Options{ReadOnly: true})
+	maintenanceOK(t, err)
+	defer func() { maintenanceOK(t, st.Close()) }()
+	service = identity.New(st.Owner("identity"), nil, identity.Deps{})
+	maintenanceOK(t, st.View(func(tx *storage.Tx) error {
+		for _, bearer := range []string{oldBearer, firstBearer} {
+			_, err := service.Issuer().Lookup(tx, op.Operator, bearer)
+			requireRefusal(t, err, contract.CodeUnauthenticated, nil)
+		}
+		return nil
+	}))
+}
+
+func TestRestoreIdentityEpochOverflow(t *testing.T) {
+	for _, source := range []string{"live", "snapshot"} {
+		t.Run(source, func(t *testing.T) {
+			f := newRestoreFixture(t)
+			families := migrate.Families()
+			st, err := storage.Open(f.root, families, storage.Options{Clock: platform.SystemClock{}})
+			maintenanceOK(t, err)
+			maintenanceOK(t, st.Update(func(tx *storage.Tx) error {
+				tx.Change(storage.Change{By: "rule", Name: "restore"})
+				return tx.SetIdentityEpoch(storage.MaxIdentityEpoch)
+			}))
+			maintenanceOK(t, st.Close())
+			if source == "snapshot" {
+				f = takeRestoreFixture(t, f.root, f.root)
+				st, err := storage.Open(f.root, families, storage.Options{Clock: platform.SystemClock{}})
+				maintenanceOK(t, err)
+				maintenanceOK(t, st.Update(func(tx *storage.Tx) error {
+					tx.Change(storage.Change{By: "rule", Name: "restore"})
+					return tx.SetIdentityEpoch(1)
+				}))
+				maintenanceOK(t, st.Close())
+			}
+			before := snapshot(t, f.live()).data
+			bearerPath := filepath.Join(f.root, operatorBearer)
+			published := snapshot(t, bearerPath).data
+			handler := ControllerRestore(families, api.Reset)
+			confirm := expectedConfirmation(f, before)
+			_, err = handler(t.Context(), f.opts(confirm), nil)
+			requireRefusal(t, err, contract.CodeInternalError, nil)
+			if !bytes.Equal(snapshot(t, f.live()).data, before) || !bytes.Equal(snapshot(t, bearerPath).data, published) {
+				t.Fatal("epoch overflow changed the live database or published bearer")
+			}
+			requireNoMaintenanceTemps(t, f.root)
+		})
+	}
 }
 
 func TestRestoreSkipsDamagedLiveJoinIntents(t *testing.T) {
@@ -454,6 +628,9 @@ func TestRestoreSkipsDamagedLiveJoinIntents(t *testing.T) {
 	owner := st.Owner("membership")
 	maintenanceOK(t, st.Update(func(tx *storage.Tx) error {
 		tx.Change(storage.Change{By: "command", Name: "session.join"})
+		if err := tx.SetIdentityEpoch(7); err != nil {
+			return err
+		}
 		bucket := owner.In(tx)
 		for _, pair := range [][2]string{{first, first}, {damagedKey, damagedID}} {
 			if err := bucket.PutRecord("join_intents", []any{pair[0]}, map[string]any{
@@ -474,7 +651,12 @@ func TestRestoreSkipsDamagedLiveJoinIntents(t *testing.T) {
 	var logs bytes.Buffer
 	result, err := restore(f.root, f.name, expectedConfirmation(f, before.data), families, api.Reset, &logs)
 	maintenanceOK(t, err)
-	backup := result.Data.(map[string]any)["backup"].(string)
+	data := result.Data.(map[string]any)
+	if data["identity_epoch_fallback"] != nil {
+		t.Fatal("restore discarded the readable live epoch after a join-intent failure")
+	}
+	assertOperatorEpoch(t, f.root, 8)
+	backup := data["backup"].(string)
 	if !bytes.Equal(snapshot(t, filepath.Join(f.root, backup)).data, before.data) {
 		t.Fatal("backup did not preserve the damaged live database")
 	}

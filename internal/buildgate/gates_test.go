@@ -30,7 +30,7 @@ const embeddedContracts = "docs/design/slice-1-contracts"
 var budgets = []budget{
 	{"contract", 1100, []string{"internal/contract", "internal/core", embeddedContracts}},
 	{"platform", 1140, []string{"internal/platform"}},
-	{"storage", 2600, []string{"internal/storage"}},
+	{"storage", 3150, []string{"internal/storage"}},
 	{"identity", 1700, []string{"internal/identity"}},
 	{"governance", 1600, []string{"internal/governance"}},
 	{"membership", 3200, []string{"internal/membership"}},

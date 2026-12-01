@@ -22,6 +22,7 @@ import (
 
 type Options struct {
 	CLI, ListenHost, Server string
+	SecondaryCLI            string
 	Only                    []string
 	Preset                  map[string]match.Value
 }
@@ -40,6 +41,9 @@ func runWithRegistry(ctx context.Context, pkg *model.Package, opts Options, reg 
 	}
 	var schemas schemaCheck
 	var format json.Number
+	format2 := sync.OnceValues(func() (string, error) {
+		return probeFormat2(ctx, opts.SecondaryCLI)
+	})
 	suites := slices.Clone(pkg.Suites)
 	slices.SortStableFunc(suites, func(a, b *model.Suite) int { return strings.Compare(a.File, b.File) })
 	report := Report{Results: []VectorResult{}}
@@ -60,7 +64,7 @@ func runWithRegistry(ctx context.Context, pkg *model.Package, opts Options, reg 
 					}
 					schemas = newSchemaCheck(pkg)
 				}
-				outcome, reason = runVector(ctx, pkg, v, i, chain, opts, format, schemas, reg)
+				outcome, reason = runVector(ctx, pkg, v, i, chain, opts, format, schemas, reg, format2)
 			}
 			switch outcome {
 			case "pending":
@@ -129,7 +133,7 @@ func vectorPointer(v *model.Vector, index int) string {
 	return fmt.Sprintf("/vectors/%d", index)
 }
 
-func runVector(ctx context.Context, pkg *model.Package, v *model.Vector, index int, chain []*model.Fixture, opts Options, format json.Number, schemas schemaCheck, reg *registry) (outcome, reason string) {
+func runVector(ctx context.Context, pkg *model.Package, v *model.Vector, index int, chain []*model.Fixture, opts Options, format json.Number, schemas schemaCheck, reg *registry, format2 func() (string, error)) (outcome, reason string) {
 	if ctx.Err() != nil {
 		return "failed", "execution canceled"
 	}
@@ -153,7 +157,7 @@ func runVector(ctx context.Context, pkg *model.Package, v *model.Vector, index i
 	defer cancel()
 	x := &executor{
 		ctx: ctx, cancel: cancel, tmp: tmp, workspace: workspace, cli: opts.CLI, schemas: schemas, reg: reg,
-		pkgRoot: pkg.Root, catalogue: pkg.Catalogue,
+		pkgRoot: pkg.Root, catalogue: pkg.Catalogue, format2: format2,
 		groups: make(map[string]*backgroundGroup), heartbeats: make(map[string]heartbeat),
 	}
 	x.vars.done = ctx.Done()
@@ -232,6 +236,7 @@ type executor struct {
 	pkgRoot   string
 	workspace *os.Root
 	cli       string
+	format2   func() (string, error)
 	vars      variables
 	pathVars  map[string]bool
 	clock     harnessClock
@@ -349,7 +354,10 @@ func (x *executor) runStep(ctx context.Context, step model.Step, original []byte
 	if err != nil || json.Unmarshal(wire, &step) != nil {
 		return errors.New("invalid substituted step")
 	}
-	var exp struct{ Expect match.Expectation }
+	var exp struct {
+		Expect match.Expectation
+		CLI    cliSelection
+	}
 	if json.Unmarshal(wire, &exp) != nil {
 		return errors.New("invalid expectation")
 	}
@@ -381,7 +389,11 @@ func (x *executor) runStep(ctx context.Context, step model.Step, original []byte
 		}
 		return bindings.matcherError(err)
 	case step.CLI != nil:
-		response, err := x.runCLI(ctx, step.CLI, step.Label)
+		binary, err := x.selectCLI(exp.CLI.Secondary)
+		if err != nil {
+			return err
+		}
+		response, err := x.runCLIWithBinary(ctx, binary, step.CLI, step.Label)
 		if err != nil {
 			return err
 		}

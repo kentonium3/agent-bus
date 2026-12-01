@@ -220,11 +220,17 @@ spaces. A refusal before publication leaves live `store.db` byte-for-byte
 unchanged.
 
 Restore performs an identity epoch reset in one transaction on the
-candidate. First revoke every base, session and operator credential and every
+candidate. Set the epoch to `max(readable live epoch, snapshot epoch) + 1`
+and retain that baseline if reset retries after corrupt live join intents.
+If the live epoch is unreadable, use the snapshot epoch plus one and report
+`data.identity_epoch_fallback: true` in the restore result (otherwise the member is absent). Credentials issued only on the lost
+live store are absent from the restored index. Refuse overflow with
+`internal_error` before publication (a check in the same table as the other
+restore refusals). Revoke every base, session and operator credential and every
 registration key. Then stall every open obligation's delivery by rule
 `restore`, keeping its identity and effect key and raising a
 `delivery_stalled` alert for the next lead. Next retire every non-terminal
-session. Finally mint a fresh operator credential. Every record written by
+session. Finally mint a fresh operator credential in the new epoch. Every record written by
 the reset carries rule `restore`. The secret is written only to owner-only
 `operator.bearer` via its publication file. The command result names the file.
 
@@ -269,6 +275,10 @@ flag preserves the migration seam's result, including each applied step's
 `from_version`, `to_version`, `generation_before`, `generation_after`,
 `started_at`, `finished_at` (nullable), and `result`. This projection
 excludes the stored snapshot path. The status result uses the same projection.
+`--journal` strictly opens the current store format and refuses any other
+format with `migration_required`. If an earlier step committed and a later
+step failed, use `--plan` to inspect what remains and rerun the migration
+before reading the journal with the current binary.
 
 ## Post-restore runbook (FR-014)
 
@@ -314,6 +324,23 @@ Accepted loss (charter item 15): everything written after the snapshot, all live
 addressed to pre-restore sessions. Restore cancels pending join intents and offers and clears lockouts.
 Never lost: a revocation (every credential is revoked anyway) and open work
 (it survives as stalled).
+
+### Roll back an upgrade
+
+Stop the controller and restore the snapshot of the initial source format
+with a binary of that format. A successful 1-to-3 migration leaves a
+format-1 snapshot, which requires the original binary's offline backup
+recovery procedure. Open work in a format-1 rollback is recovered by that
+procedure as the format-1 binary defines; a restore by a format-2 or later
+binary always stalls open work as described above. A migration starting at format 2 leaves a format-2
+snapshot. Use the format-2 binary to run the stopped, confirmed restore
+in step 2 above and then restart with that binary. If a 1-to-3 attempt
+committed 1 to 2 before failing, a retry takes a new format-2 snapshot.
+
+After a format-2 rollback restore, the original open delivery ID, effect
+key and single open obligation survive. The delivery is stalled, and
+the next lead receives the alert. Follow steps 4 through 8 to
+re-provision and reconcile explicitly under fresh authority.
 
 ## Stalled pending deliveries
 

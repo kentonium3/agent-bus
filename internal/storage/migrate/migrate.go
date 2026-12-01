@@ -124,6 +124,10 @@ func migrate(ctx context.Context, root string, target int, snapshotDest string, 
 			if err != nil {
 				var rollback *storage.MigrationRollbackError
 				if errors.As(err, &rollback) {
+					var refusal *contract.Refusal
+					if errors.As(rollback.Err, &refusal) && refusal.Code == contract.CodeRecordCorrupt {
+						return refusal
+					}
 					return &StepError{Step: step, Err: rollback.Err}
 				}
 				var commit *storage.MigrationCommitError

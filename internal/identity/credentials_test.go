@@ -77,6 +77,9 @@ func TestReplaceSession(t *testing.T) {
 		return err
 	})
 	write(t, store, "governance.acknowledge", func(tx *storage.Tx) error {
+		if err := tx.SetIdentityEpoch(2); err != nil {
+			return err
+		}
 		before := tx.Generation()
 		for _, attempt := range []func() (string, error){
 			func() (string, error) { return service.CreateSession(tx, oldHash, agent, session) },
@@ -98,7 +101,8 @@ func TestReplaceSession(t *testing.T) {
 		for _, want := range []struct {
 			hash, id string
 			revoked  bool
-		}{{oldHash, oldID, true}, {newHash, newID, false}} {
+			epoch    uint64
+		}{{oldHash, oldID, true, 1}, {newHash, newID, false, 2}} {
 			index, exists, err := getRecord[credentialIndex](bucket, "credential_by_hash", want.hash)
 			if err != nil || !exists || index.Target != want.id {
 				t.Fatalf("wrong session credential index: %+v, %v, %v", index, exists, err)
@@ -107,7 +111,7 @@ func TestReplaceSession(t *testing.T) {
 			if err != nil || !exists {
 				t.Fatalf("session credential missing: %v", err)
 			}
-			if entry.Kind != "session" || entry.Subject != agent+"/"+session || entry.Hash != want.hash ||
+			if entry.Kind != "session" || entry.Subject != agent+"/"+session || entry.Hash != want.hash || entry.Epoch != want.epoch ||
 				entry.ExpiresAt != nil || (entry.RevokedAt != nil) != want.revoked ||
 				entry.IssuedAt != contract.FormatTime(sampleTime) || !reflect.DeepEqual(entry.Capabilities, []string{}) ||
 				entry.Audience != (audience{Origin: "https://bus.example.test", Hat: "example"}) {
