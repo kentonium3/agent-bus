@@ -5,22 +5,27 @@ import (
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
+	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
 type Deps struct {
-	Sessions   func(*storage.Tx) (SessionCounts, error)
-	Ended      func(*storage.Tx) ([]string, error) // IDs of left or retired sessions.
-	Pending    func(tx *storage.Tx, before time.Time) ([]PendingGroup, error)
-	Migrations func(*storage.Tx) ([]storage.MigrationView, error)
-	Logger     *platform.Logger
-	Server     ServerInfo
-	Root       string
-	Snapshot   func(dest string) (Snapshot, error)
-	Ready      func() error
-	FileBytes  func() (int64, error)
-	ReopenTime func() time.Duration
+	Sessions      func(*storage.Tx) (SessionCounts, error)
+	Ended         func(*storage.Tx) ([]string, error) // IDs of left or retired sessions.
+	Pending       func(tx *storage.Tx, before time.Time) ([]PendingGroup, error)
+	Migrations    func(*storage.Tx) ([]storage.MigrationView, error)
+	Wake          func(*storage.Tx, string) (core.WakeSession, bool, error)
+	WakeProject   func(*storage.Tx, string) ([]core.WakeSession, error)
+	ProjectExists func(*storage.Tx, string) (bool, error)
+	CurrentLead   func(*storage.Tx, string, string, time.Time) (bool, error)
+	Logger        *platform.Logger
+	Server        ServerInfo
+	Root          string
+	Snapshot      func(dest string) (Snapshot, error)
+	Ready         func() error
+	FileBytes     func() (int64, error)
+	ReopenTime    func() time.Duration
 }
 
 type Service struct {
@@ -49,6 +54,6 @@ func New(owned *storage.Owned, clock platform.Clock, deps Deps) *Service {
 	s.intervals.Retention = 600 * time.Second
 	return s
 }
-func (s *Service) Ops() []op.Op               { return s.observationOps() }
+func (s *Service) Ops() []op.Op               { return append(s.observationOps(), s.wakeStatusOp()) }
 func Families() []storage.Family              { return statusFamilies() }
 func (s *Service) Families() []storage.Family { return Families() }

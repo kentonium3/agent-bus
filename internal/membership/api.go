@@ -88,7 +88,7 @@ func New(owned *storage.Owned, clock platform.Clock, deps Deps) *Service {
 	return &Service{owned: owned, clock: clock, deps: deps}
 }
 func (s *Service) Ops() []op.Op {
-	return slices.Concat(s.joinOps(), s.sessionOps(), s.offerOps(), s.cancelOps(), s.programOps())
+	return slices.Concat(s.joinOps(), s.sessionOps(), s.offerOps(), s.cancelOps(), s.programOps(), []op.Op{s.wakeConfigureOp()})
 }
 func Families() []storage.Family              { return membershipFamilies() }
 func (s *Service) Families() []storage.Family { return Families() }
@@ -146,17 +146,18 @@ type intentRecord struct {
 }
 type sessionRecord struct {
 	storage.RecordMeta
-	Agent           string  `json:"agent"`
-	ConversationRef string  `json:"conversation_ref"`
-	Project         string  `json:"project"`
-	Role            string  `json:"role"`
-	State           string  `json:"state"`
-	Presence        string  `json:"presence"`
-	Restriction     string  `json:"restriction"`
-	LeaseDeadline   string  `json:"lease_deadline"`
-	RetireDeadline  *string `json:"retire_deadline"`
-	Incarnation     uint64  `json:"incarnation"`
-	Seat            *string `json:"seat"`
+	Agent           string                `json:"agent"`
+	ConversationRef string                `json:"conversation_ref"`
+	Project         string                `json:"project"`
+	Role            string                `json:"role"`
+	State           string                `json:"state"`
+	Presence        string                `json:"presence"`
+	Restriction     string                `json:"restriction"`
+	LeaseDeadline   string                `json:"lease_deadline"`
+	RetireDeadline  *string               `json:"retire_deadline"`
+	Incarnation     uint64                `json:"incarnation"`
+	Seat            *string               `json:"seat"`
+	Wake            *core.WakePreferences `json:"wake,omitempty"`
 }
 type acknowledgementRecord struct {
 	storage.RecordMeta

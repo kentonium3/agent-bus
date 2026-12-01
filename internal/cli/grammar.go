@@ -74,6 +74,9 @@ func parseArgs(args []string) (invocation, *contract.Refusal) {
 				return inv, usage(inv.command)
 			}
 		}
+		if o.boolean() && value != "true" && value != "false" {
+			return inv, usage(inv.command)
+		}
 		if name == "choice" && !slices.Contains(strings.Split(o.kind, "|"), value) {
 			return inv, usage(inv.command)
 		}
@@ -128,6 +131,8 @@ func wantsJSON(args []string) bool {
 	return false
 }
 
+func (o option) boolean() bool { return o.kind == "BOOL" }
+
 func (o option) integer() bool { return o.kind == "N" || o.kind == "S" || o.kind == "SEQ" }
 
 func (inv invocation) request(stdin io.Reader) (Request, error) {
@@ -181,6 +186,8 @@ func (inv invocation) request(stdin io.Reader) (Request, error) {
 		switch {
 		case o.kind == "":
 			body[o.member] = true
+		case o.boolean():
+			body[o.member] = value == "true"
 		case o.repeat:
 			body[o.member] = values
 		case o.integer():
