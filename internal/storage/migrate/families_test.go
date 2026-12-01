@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"reflect"
@@ -195,7 +196,7 @@ func assertFrozenKeyLayout(t *testing.T, name, expected string) {
 	}
 }
 
-func TestPre4aFormat3StoreReopens(t *testing.T) {
+func TestPre4aFormat3StoreReopensAndRollsBack(t *testing.T) {
 	// Produced at 09628dd using the format-3 registry, with two sessions and seedPending.
 	fixture := read(t, filepath.Join("testdata", "pre4a", "store.db"))
 	const digest = "e04a08fa5b4e01bd4235799d4e18c82e83486085088575cf606ba5bf7a80b13c"
@@ -206,9 +207,13 @@ func TestPre4aFormat3StoreReopens(t *testing.T) {
 	must(t, err)
 	root := filepath.Join(parent, "controller")
 	must(t, platform.CreateOwnerOnlyDir(root))
-	must(t, platform.WriteAtomic(filepath.Join(root, "store.db"), fixture, 0600))
+	storePath := filepath.Join(root, "store.db")
+	must(t, platform.WriteAtomic(storePath, fixture, 0600))
 
-	store, err := storage.Open(root, Families(), storage.Options{})
+	// The frozen format-3 registry at 09628dd inherited the session shape unchanged.
+	oldFamilies := widen(frozenFamilies[3], map[string]*contract.Shape{"membership/sessions": session1})
+	readOnly := storage.Options{ReadOnly: true}
+	store, err := storage.Open(root, oldFamilies, readOnly)
 	must(t, err)
 	defer func() {
 		if store != nil {
@@ -228,7 +233,7 @@ func TestPre4aFormat3StoreReopens(t *testing.T) {
 		return get("deliveries", []any{deliveryID}), get("obligations", []any{requestID, assignee})
 	}
 	var delivery, obligation []byte
-	must(t, store.Update(func(tx *storage.Tx) error {
+	must(t, store.View(func(tx *storage.Tx) error {
 		delivery, obligation = pending(tx)
 		for _, check := range []struct {
 			raw          []byte
@@ -242,6 +247,23 @@ func TestPre4aFormat3StoreReopens(t *testing.T) {
 				t.Fatalf("pre-4a fixture %s = %v, want %s", check.field, row[check.field], check.value)
 			}
 		}
+		return nil
+	}))
+	must(t, store.Close())
+	store = nil
+
+	snapshotDir := filepath.Join(parent, "snapshots")
+	must(t, platform.CreateOwnerOnlyDir(snapshotDir))
+	manifest, err := Snapshot(root, snapshotDir)
+	must(t, err)
+	if manifest.FormatVersion != 3 {
+		t.Fatalf("snapshot format = %d, want 3", manifest.FormatVersion)
+	}
+	snapshotName, _ := SnapshotFiles(manifest)
+
+	store, err = storage.Open(root, Families(), storage.Options{})
+	must(t, err)
+	must(t, store.Update(func(tx *storage.Tx) error {
 		bucket := store.Owner("membership").In(tx)
 		raw, found, err := bucket.Get("sessions", []any{assignee})
 		must(t, err)
@@ -269,13 +291,32 @@ func TestPre4aFormat3StoreReopens(t *testing.T) {
 		}
 		return m.StrictReopen(format, nil)
 	}))
-	store, err = storage.Open(root, Families(), storage.Options{ReadOnly: true})
+	store, err = storage.Open(root, Families(), readOnly)
 	must(t, err)
-	must(t, store.View(func(tx *storage.Tx) error {
-		gotDelivery, gotObligation := pending(tx)
-		if !bytes.Equal(gotDelivery, delivery) || !bytes.Equal(gotObligation, obligation) {
-			t.Fatal("the pending delivery or open obligation changed across strict reopen")
-		}
-		return nil
-	}))
+	assertPending := func(phase string) {
+		must(t, store.View(func(tx *storage.Tx) error {
+			gotDelivery, gotObligation := pending(tx)
+			if !bytes.Equal(gotDelivery, delivery) || !bytes.Equal(gotObligation, obligation) {
+				t.Fatalf("the pending delivery or open obligation changed after %s", phase)
+			}
+			return nil
+		}))
+	}
+	assertPending("strict reopen")
+	must(t, store.Close())
+	store = nil
+
+	store, err = storage.Open(root, oldFamilies, readOnly)
+	var refusal *contract.Refusal
+	wantData := map[string]any{"bucket": "membership", "family": "sessions"}
+	if !errors.As(err, &refusal) || refusal.Code != contract.CodeRecordCorrupt || !reflect.DeepEqual(refusal.Data, wantData) {
+		t.Fatalf("old reader after declaration: got %+v, want record_corrupt for membership/sessions", err)
+	}
+
+	copySnapshot(t, filepath.Join(snapshotDir, snapshotName), storePath)
+	store, err = storage.Open(root, oldFamilies, readOnly)
+	if err != nil {
+		t.Fatalf("old reader after snapshot restore: %v", err)
+	}
+	assertPending("snapshot restore")
 }

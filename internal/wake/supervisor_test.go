@@ -215,14 +215,11 @@ func TestAttachPollsOffer(t *testing.T) {
 			}
 			switch outcome {
 			case "accepted":
-				select {
-				case <-polled:
-					cancel()
-				case <-s.peer.out:
-					t.Fatal("accepting the offer repeated the original intent's policy")
-				case <-time.After(time.Second):
-					t.Fatal("attach stopped polling after offer acceptance")
+				if !strings.Contains(next(), "--channel-nonce ") {
+					t.Fatal("accepting the offer did not reissue the acknowledgement challenge")
 				}
+				awaitSignal(t, polled)
+				cancel()
 			case "declined":
 				if _, commands, _ := strings.Cut(next(), "\n"); commands != choiceCommand {
 					t.Fatal("declining the offer did not restore the menu")
