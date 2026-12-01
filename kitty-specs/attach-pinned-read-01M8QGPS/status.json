@@ -30,7 +30,8 @@
       "last_transition_at": "2026-12-01T01:38:39.501462+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Server pinned read of own newest waiting intent (join.go), unit tests, D37 freeze row, 6 new vectors, 3 twin steps changed; membership 3,176; review R1-1 fixed"
+        "Server pinned read of own newest waiting intent (join.go), unit tests, D37 freeze row, 6 new vectors, 3 twin steps changed; membership 3,176; review R1-1 fixed",
+        "Round 1 (claude:sonnet:reviewer): R1-1 nil-workspace over-refusal found, fixed by Codex in 37a90fd, re-verified. Revert of join.go to 7e40c52 fails TestRefreshStoredApprovalChoices/stale_menu, TestPinnedReadReturnsCurrentPolicy, TestPinnedReadAfterPersistedDemotion, TestPinnedReadKeepsMenuAnswers/changed_clone. Base binary 7e40c52: 3 twins and 6 new vectors fail, originals pass; head 12/12. go test ./... green, vet 3 OS, gofmt, hygiene, both validates, both vectorgates 297/70 zero gaps. membership 3,176."
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
