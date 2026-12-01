@@ -106,7 +106,8 @@ func Configure(_ context.Context, options map[string]string, _ io.Reader) (contr
 		if err != nil {
 			return contract.Result{}, err
 		}
-		data["wake_config_file"], data["conversation_ref"] = wakePath, wakeFile.ref
+		// The response field is a contract path; the wake file itself names the native command.
+		data["wake_config_file"], data["conversation_ref"] = platform.ToContractPath(wakePath), wakeFile.ref
 	}
 
 	// InstallOperator rechecks the tuple under the CLI's store lock.

@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
 var uuidV4 = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
@@ -226,7 +227,11 @@ func TestInstallFreshWakeWritesNativeCommand(t *testing.T) {
 			opts, _ := installOptions(t)
 			opts["provider-program"] = versionProvider(t)
 			opts["wake-config"] = tc.path
-			ref := runConfigure(t, opts, contract.CodeOK)["conversation_ref"]
+			data := runConfigure(t, opts, contract.CodeOK)
+			ref := data["conversation_ref"]
+			if got := data["wake_config_file"]; got != platform.ToContractPath(tc.path) || !pathShape.Pattern.MatchString(got) {
+				t.Fatalf("wake_config_file = %q, want the contract path of %q", got, tc.path)
+			}
 			raw, err := readOwnerFile(tc.path)
 			if err != nil {
 				t.Fatal(err)
