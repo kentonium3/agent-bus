@@ -1,0 +1,4 @@
+{
+  "middle-contracts/package.json": {"base": "../other-contracts"},
+  "other-contracts/catalogue.json": {"codes": []}
+}

@@ -1,0 +1,13 @@
+{
+  "owner-contracts/vectors/check.json": {
+    "suite": "check",
+    "vectors": [
+      {"id": "ignore", "steps": [{"cli": {}, "expect": {"body": {"code": "sample"}, "ignore": ["/code"]}}]},
+      {"id": "bind", "steps": [{"cli": {}, "expect": {"body": {"code": "sample"}, "bind": {"/code": "code"}}}]},
+      {"id": "vars", "steps": [{"cli": {}, "expect": {"body": {"code": "sample"}, "vars": {"": "envelope"}}}]},
+      {"id": "template", "steps": [{"cli": {}, "expect": {"body": {"code": "sample"}, "templates": {"/code": "{code}"}}}]},
+      {"id": "differs", "steps": [{"cli": {}, "expect": {"body": {"code": "sample"}, "differs": {"/code": "other-code"}}}]},
+      {"id": "subst", "steps": [{"cli": {}, "expect": {"body": {"code": "sample"}}, "subst": {"/expect/body/code": "code"}}]}
+    ]
+  }
+}

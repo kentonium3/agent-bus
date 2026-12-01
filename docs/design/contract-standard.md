@@ -74,7 +74,7 @@ second result shape.
 | Member | Type | Required | Meaning |
 |---|---|---|---|
 | `schema_version` | integer | yes | Envelope version. This standard defines version 1. |
-| `operation` | string | yes | Dotted operation name, for example `message.send`, `session.join`, `update.apply`. Stable per operation. Two fixed identifiers cover input that names no operation: `cli.unresolved` (an unknown command token) and `http.unresolved` (an unknown route). Neither carries the unknown token. |
+| `operation` | string | yes | Dotted operation name, for example `message.send`, `session.join`, `install.apply`. Stable per operation. Two fixed identifiers cover input that names no operation: `cli.unresolved` (an unknown command token) and `http.unresolved` (an unknown route). Neither carries the unknown token. |
 | `status` | `ok` \| `refused` \| `uncertain` | yes | The closed status vocabulary. Decides the exit code. |
 | `code` | string | yes | A catalogue code. For `ok` an outcome code (`ok`, `unchanged`, ...). |
 | `message` | string | yes | The catalogue's fixed text for `code`. For humans; never parsed; never contains request values. |
@@ -310,8 +310,8 @@ can rely on:
 |---|---|---|---|
 | Staging failed before the switch | `staging_failed` or `staging_io_failed` | refused, 2 | The current release is untouched. |
 | Effects moved, then the operation stopped without rolling back | `update_incomplete` | uncertain, 3 | `data.effects` lists what moved. Re-running the identical command resumes it. |
-| The new release failed its check, and the restore was verified | `post_switch_check_failed` | refused, 2 | The previous release is active again. |
-| A rollback ran but did not finish or could not be verified | `rollback_unverified` | uncertain, 3 | Nothing; inspect before any other change. Re-running finishes the rollback. |
+| The new release failed its check, and the restore was verified | `post_switch_check_failed` | refused, 2 | The new release failed its check; the state before the update was restored and verified. |
+| A rollback ran but did not finish or could not be verified | `rollback_unverified` | uncertain, 3 | Inspect the active release. If `data.reason` is `interrupted` or `store_busy`, re-run the identical command to finish the rollback. If it is `snapshot_unusable`, repair the snapshot, then re-run. If it is `store_written`, apply a forward fix. |
 
 ## Streams
 
@@ -441,18 +441,25 @@ sessions), `credentials`, `install` (install, update, rollback), `lifecycle`
 | `no_previous_release` | refused | no | There is no previous release to roll back to. | none needed; the current release stays active. | install |
 | `previous_release_incomplete` | refused | no | The previous release is incomplete and cannot be restored. | Update to a complete release instead of rolling back. | install |
 | `release_invalid` | refused | no | The release package failed verification. | Fetch the release again from its source; do not bypass verification. | install |
-| `release_untrusted` | refused | no | The release failed a trust check: source, scheme or reference not allowed. | Use a release from the configured trusted source. | install |
+| `release_untrusted` | refused | no | The release's digest does not match the operator's pin. | Check the pin with the release's publisher out of band; do not bypass it. | install |
 | `source_denied` | refused | no | The release source refused access to this client. | Check the release source credential with the operator. | install |
 | `staging_failed` | refused | no | The staged release failed verification; the current release is untouched. | Report it; the incomplete release is kept aside for inspection. | install |
 | `staging_io_failed` | refused | yes | The new release could not be written while staging; the current release is untouched. | Fix the cause in `data.reason`, then update again. | install |
 | `update_incomplete` | uncertain | no | Part of the update was applied and the operation stopped. | Re-run the identical command; it resumes the operation in `data.operation_id`. | install |
-| `post_switch_check_failed` | refused | no | The new release failed its check; the previous release was restored and verified. | Report it; the failed release is kept aside for inspection. | install |
-| `rollback_unverified` | uncertain | no | A rollback ran but did not finish or could not be verified. | Inspect the active release, then re-run the identical command; it finishes the rollback. | install |
+| `post_switch_check_failed` | refused | no | The new release failed its check; the state before the update was restored and verified. | Report it; the failed release is kept aside for inspection. | install |
+| `rollback_unverified` | uncertain | no | A rollback ran but did not finish or could not be verified. | Inspect the active release. If `data.reason` is `interrupted` or `store_busy`, re-run the identical command to finish the rollback. If it is `snapshot_unusable`, repair the snapshot, then re-run. If it is `store_written`, apply a forward fix. | install |
 | `source_unreachable` | uncertain | yes | The release source could not be checked. | Check the source is reachable, then run the check again. | install |
 
 These codes have no HTTP status: install, update and rollback are local file
 operations behind one pointer (9.13). If a later surface exposes them over
 HTTP, the change rule assigns the status.
+
+#### Errata (slice 6a, 2026-12-01)
+
+- D6 changes the operation example to `install.apply`.
+- CR-2 gives `rollback_unverified` separate recovery guidance for an interrupted rollback, an unusable snapshot and a store that requires a forward fix.
+- CR-5 (lead ruling 10:25Z) makes the verified failure message cover first-install compensation.
+- R2-13 limits `release_untrusted` to a digest mismatch and directs the operator to check the pin out of band.
 
 ### Transport and uncertain outcomes (client side)
 

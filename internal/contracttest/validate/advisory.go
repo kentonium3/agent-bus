@@ -27,7 +27,7 @@ func (v *validation) checkFormatLiterals(files []string) []model.Finding {
 			}
 			checkStepFormatLiterals(step, group.steps[i+1:], func(doc any, field, path, role string) {
 				pointer := step.Pointer + path
-				if coversFormatField(pointer, nil, substitutions) {
+				if coversPointer(pointer, nil, substitutions) {
 					return
 				}
 				value, err := match.Get(doc, field)
@@ -45,7 +45,7 @@ func checkStepFormatLiterals(step model.Step, following []model.Step, check func
 	if expect := step.Expect; expect != nil && (step.HTTP != nil || step.CLI != nil) {
 		body := expectedBody(step)
 		checkEnvelopeFormatLiterals(body, func(field, role string) {
-			if !coversFormatField(field, expect.Ignore, expect.Bind, expect.Vars, expect.Templates, expect.Differs) {
+			if !coversPointer(field, expect.Ignore, expect.Bind, expect.Vars, expect.Templates, expect.Differs) {
 				check(body, field, "/expect/body"+field, role)
 			}
 		})
@@ -71,7 +71,7 @@ func checkStepFormatLiterals(step model.Step, following []model.Step, check func
 	if store := step.Store; store != nil && store.Bucket == "storage" && store.Family == "meta" {
 		const field = "/format_version"
 		for i, record := range store.Records {
-			if coversFormatField(field, record.Ignore, record.Bind, record.Vars, record.Templates, record.Differs) {
+			if coversPointer(field, record.Ignore, record.Bind, record.Vars, record.Templates, record.Differs) {
 				continue
 			}
 			if body, err := match.Decode(record.Body); err == nil {
@@ -141,7 +141,7 @@ func checkEnvelopeFormatLiterals(body map[string]any, check func(field, role str
 	}
 }
 
-func coversFormatField(field string, ignore []string, rules ...map[string]string) bool {
+func coversPointer(field string, ignore []string, rules ...map[string]string) bool {
 	covers := func(pointer string) bool {
 		return field == pointer || strings.HasPrefix(field, pointer+"/")
 	}

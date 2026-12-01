@@ -134,7 +134,9 @@ batch in memory. The first write transaction adds its counts, writes marker
 `carry.<batch>` with value 1 and removes any older carry marker in the same
 transaction. Remove the file after commit. If a start finds the batch's
 marker already committed, remove the file without applying its increments
-again.
+again. An older reader keeps known counters, drops unknown counter names and
+logs only their count in a `status` warning with event
+`carry_unknown_counters` (CR-3, kentonium3/agent-bus#38).
 
 ## Structured logs
 
@@ -147,7 +149,8 @@ required members are `schema_version` (1), `at` (RFC 3339 UTC), `level`
 
 Components are `api`, `sweeper`, `maintenance`, `storage` and `status`.
 Events are `start`, `ready`, `request`, `rule_applied`, `retention_run`,
-`snapshot`, `beat_failed`, `transport_error`, `request_panic` and `shutdown`.
+`snapshot`, `beat_failed`, `transport_error`, `request_panic`,
+`carry_unknown_counters` and `shutdown`.
 Operations, statuses, codes and rules come from their registered sets. The
 logger substitutes `unregistered` for an unregistered component, event,
 operation, code or rule. No secret, retry key, request value or path may

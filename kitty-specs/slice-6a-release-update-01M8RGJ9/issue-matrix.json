@@ -1,0 +1,77 @@
+{
+  "rows": {
+    "#21": {
+      "evidence_ref": "Follow-up: kentonium3/agent-bus#21 (slice 6b)",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "Windows ACL (slice 6b)",
+      "verdict": "deferred-with-followup",
+      "wp": null
+    },
+    "#24": {
+      "evidence_ref": "WP04 review: Windows atomic replace durability fixed in-mission",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "Windows atomic replace durability",
+      "verdict": "fixed",
+      "wp": "WP04"
+    },
+    "#38": {
+      "evidence_ref": "Item 1 (unknown counter name) fixed in-mission in WP05; items 2-5 deferred. Follow-up: kentonium3/agent-bus#38",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "Status counter follow-ups (item 1 fixed, items 2-5 deferred)",
+      "verdict": "deferred-with-followup",
+      "wp": "WP05"
+    },
+    "#75": {
+      "evidence_ref": "Follow-up: kentonium3/agent-bus#75",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "Release signing",
+      "verdict": "deferred-with-followup",
+      "wp": null
+    },
+    "#76": {
+      "evidence_ref": "Follow-up: kentonium3/agent-bus#76",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "release.json publishing",
+      "verdict": "deferred-with-followup",
+      "wp": null
+    },
+    "#77": {
+      "evidence_ref": "Follow-up: kentonium3/agent-bus#77",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "CR-4 newer-format advice",
+      "verdict": "deferred-with-followup",
+      "wp": null
+    }
+  },
+  "schema_version": 1
+}

@@ -32,7 +32,7 @@ func loadPackage(dir string, active map[string]bool) (*model.Package, []model.Fi
 		pkg.Files = append(pkg.Files, packageFile)
 		slices.Sort(pkg.Files)
 		var declaration packageDeclaration
-		if json.Unmarshal(manifest, &declaration) != nil || !validBasePath(declaration.Base) {
+		if !decodePackageDeclaration(manifest, &declaration) {
 			problem(packageFile, "expected a sibling base package path")
 			break
 		}
@@ -65,6 +65,27 @@ func loadPackage(dir string, active map[string]bool) (*model.Package, []model.Fi
 	}
 	checkFixtures(pkg.Fixtures, problem)
 	return pkg, findings
+}
+
+// BasePackageID returns the directory name of the declared sibling base, or
+// an empty string when the package has no base declaration.
+func BasePackageID(dir string) (string, error) {
+	data, err := os.ReadFile(filepath.Join(dir, packageFile))
+	if errors.Is(err, os.ErrNotExist) {
+		return "", nil
+	}
+	if err != nil {
+		return "", errors.New(fileProblem(err, "package declaration"))
+	}
+	var declaration packageDeclaration
+	if !decodePackageDeclaration(data, &declaration) {
+		return "", errors.New("expected a sibling base package path")
+	}
+	return filepath.Base(filepath.FromSlash(declaration.Base)), nil
+}
+
+func decodePackageDeclaration(data []byte, declaration *packageDeclaration) bool {
+	return json.Unmarshal(data, declaration) == nil && validBasePath(declaration.Base)
 }
 
 func validBasePath(path string) bool {

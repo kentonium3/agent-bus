@@ -269,6 +269,53 @@ func TestRunStartupAndCarry(t *testing.T) {
 	}
 }
 
+func TestRunWarnsOnceForUnknownCarryCounters(t *testing.T) {
+	root, _ := controllerFixture(t, nil)
+	const carry = `{"schema_version":1,"batch":"0123456789abcdef0123456789abcdef","counts":{"requests.ok":4,"example.future_one":7,"example.future_two":8}}`
+	requireStageB(t, platform.WriteAtomic(filepath.Join(root, "counters.carry.json"), []byte(carry), 0o600))
+	logFile, err := os.CreateTemp(t.TempDir(), "server-log-")
+	requireStageB(t, err)
+	defer logFile.Close()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	func() {
+		stderr := os.Stderr
+		os.Stderr = logFile
+		defer func() { os.Stderr = stderr }()
+		requireStageB(t, Run(ctx, Config{Root: root}))
+	}()
+
+	_, err = logFile.Seek(0, io.SeekStart)
+	requireStageB(t, err)
+	lines := bufio.NewScanner(logFile)
+	warnings := 0
+	for lines.Scan() {
+		var log struct {
+			Event, Level, Component string
+			Count                   int
+		}
+		requireStageB(t, json.Unmarshal(lines.Bytes(), &log))
+		if log.Level != "warn" {
+			continue
+		}
+		warnings++
+		checkControllerSchema(t, "local.log-line:1", lines.Bytes())
+		if log.Event != "carry_unknown_counters" || log.Component != "status" || log.Count != 2 {
+			t.Fatal("startup logged the wrong warning")
+		}
+		for _, name := range []string{"requests.ok", "example.future_one", "example.future_two"} {
+			if strings.Contains(lines.Text(), name) {
+				t.Fatal("startup warning contained a counter name")
+			}
+		}
+	}
+	requireStageB(t, lines.Err())
+	if warnings != 1 {
+		t.Fatalf("got %d startup warnings, want one", warnings)
+	}
+}
+
 func TestServeJoinsMaintenanceBeforeReturning(t *testing.T) {
 	listener := &pipeListener{incoming: make(chan net.Conn), closed: make(chan struct{})}
 	ctx, cancel := context.WithCancel(t.Context())

@@ -481,5 +481,5 @@ func replaceMaintenanceDB(live, candidate, hash string) (int, error) {
 	if fmt.Sprintf("%x", sha256.Sum256(data)) != hash {
 		return 0, contract.Refuse(contract.CodeInternalError)
 	}
-	return len(data), platform.WriteAtomic(live, data, 0600)
+	return len(data), platform.WriteAtomicStrict(live, data, 0600)
 }

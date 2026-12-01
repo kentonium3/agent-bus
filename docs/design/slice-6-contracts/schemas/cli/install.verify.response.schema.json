@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:cli.install.verify.response:1",
+  "title": "install verify response, version 1",
+  "allOf": [
+    {
+      "$ref": "urn:agent-bus:contract:envelope:1"
+    },
+    {
+      "properties": {
+        "operation": {
+          "const": "install.verify"
+        },
+        "code": {
+          "enum": [
+            "ok",
+            "release_invalid",
+            "update_incomplete",
+            "usage_invalid",
+            "busy",
+            "unsafe_location",
+            "internal_error"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "ok"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "current": {
+                "$ref": "urn:agent-bus:contract:local.install-pointer:1#/$defs/release"
+              }
+            },
+            "required": [
+              "current"
+            ],
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "update_incomplete"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "operation_id": {
+                "$ref": "urn:agent-bus:contract:local.install-pointer:1#/$defs/operation_id"
+              },
+              "effects": {
+                "$ref": "urn:agent-bus:contract:local.update-journal:1#/$defs/effects"
+              },
+              "resume": {
+                "$ref": "urn:agent-bus:contract:local.update-journal:1#/$defs/resume"
+              }
+            },
+            "required": [
+              "operation_id",
+              "effects",
+              "resume"
+            ],
+            "additionalProperties": false
+          }
+        }
+      }
+    }
+  ]
+}

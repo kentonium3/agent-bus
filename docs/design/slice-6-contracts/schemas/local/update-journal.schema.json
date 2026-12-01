@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:local.update-journal:1",
+  "title": "Install update journal, version 1",
+  "description": "One journal per operation. Effects reflect observed state, including during recovery.",
+  "type": "object",
+  "required": ["schema_version", "operation_id", "operation", "state", "result", "resume", "approval", "plan", "steps", "effects"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": 1},
+    "operation_id": {"$ref": "urn:agent-bus:contract:local.install-pointer:1#/$defs/operation_id"},
+    "operation": {"enum": ["install.apply", "install.rollback"]},
+    "state": {"enum": ["open", "closed"]},
+    "result": {
+      "enum": [null, "ok", "restart_required", "staging_failed", "staging_io_failed", "post_switch_check_failed", "rollback_unverified"]
+    },
+    "resume": {"$ref": "#/$defs/resume"},
+    "approval": {"$ref": "#/$defs/approval"},
+    "plan": {},
+    "steps": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/step"}},
+    "effects": {"$ref": "#/$defs/effects"},
+    "migration": {"$ref": "urn:agent-bus:contract:local.install-pointer:1#/$defs/migration"}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"state": {"const": "open"}}},
+      "then": {"properties": {"result": {"type": "null"}}},
+      "else": {"properties": {"result": {"type": "string"}}}
+    },
+    {
+      "if": {"properties": {"operation": {"const": "install.apply"}}},
+      "then": {"properties": {"plan": {"$ref": "urn:agent-bus:contract:cli.install.plan.response:1#/$defs/plan"}}},
+      "else": {"properties": {"plan": {"$ref": "#/$defs/rollback_plan"}}}
+    }
+  ],
+  "$defs": {
+    "resume": {
+      "type": "object",
+      "required": ["executable", "argv", "command"],
+      "additionalProperties": false,
+      "properties": {
+        "executable": {"$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"},
+        "argv": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+        "command": {"type": "string", "minLength": 1}
+      }
+    },
+    "effects": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {"enum": ["pointer", "store"]}
+    },
+    "approval": {
+      "type": "object",
+      "required": ["digest", "approved_at", "approver"],
+      "additionalProperties": false,
+      "properties": {
+        "digest": {"$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"},
+        "approved_at": {"$ref": "urn:agent-bus:contract:common:1#/$defs/time"},
+        "approver": {"const": "operator"}
+      }
+    },
+    "step": {
+      "type": "object",
+      "required": ["name", "at", "outcome", "code"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "enum": [
+            "approved", "staged", "switching", "switched", "migrating", "migrated", "checked",
+            "rolling_back", "restoring_store", "rollback_store_restored", "rollback_switched",
+            "rollback_verified", "current_removed", "pointer_record_removed"
+          ]
+        },
+        "at": {"$ref": "urn:agent-bus:contract:common:1#/$defs/time"},
+        "outcome": {"type": "string", "minLength": 1},
+        "code": {
+          "anyOf": [{"type": "null"}, {"$ref": "urn:agent-bus:contract:envelope:1#/properties/code"}]
+        },
+        "from": {"type": ["string", "null"]},
+        "to": {"type": ["string", "null"]},
+        "pre_stamp": {"$ref": "urn:agent-bus:contract:local.install-pointer:1#/$defs/stamp"},
+        "direction": {"enum": ["automatic", "requested"]},
+        "case": {"enum": ["a", "b"]}
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"name": {"const": "switching"}}},
+          "then": {"required": ["from", "to"]}
+        },
+        {
+          "if": {"properties": {"name": {"const": "migrating"}}},
+          "then": {"required": ["pre_stamp"]}
+        },
+        {
+          "if": {"properties": {"name": {"const": "rolling_back"}}},
+          "then": {"required": ["direction", "case"]}
+        }
+      ]
+    },
+    "rollback_plan": {
+      "type": "object",
+      "required": ["operation", "from", "to", "case", "root", "snapshot"],
+      "additionalProperties": false,
+      "properties": {
+        "operation": {"const": "install.rollback"},
+        "from": {"$ref": "urn:agent-bus:contract:cli.install.plan.response:1#/$defs/release_ref"},
+        "to": {"$ref": "urn:agent-bus:contract:cli.install.plan.response:1#/$defs/release_ref"},
+        "case": {"enum": ["a", "b"]},
+        "root": {"anyOf": [{"$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"}, {"type": "null"}]},
+        "snapshot": {"type": ["string", "null"]}
+      }
+    }
+  }
+}

@@ -176,8 +176,8 @@ func writeOutput(w io.Writer, data []byte, exit int) int {
 
 // LocalHandlers adapts the controller runner and defers server family wiring
 // until controller configure has passed grammar validation.
-func LocalHandlers(configure func() Handler, run func(context.Context, string) error, install, migrate, restore, compact Handler) Handlers {
-	return Handlers{
+func LocalHandlers(configure func() Handler, run func(context.Context, string) error, install, migrate, restore, compact Handler, additional ...Handlers) Handlers {
+	handlers := Handlers{
 		"controller.configure": func(
 			ctx context.Context,
 			opts map[string]string,
@@ -203,4 +203,10 @@ func LocalHandlers(configure func() Handler, run func(context.Context, string) e
 		"controller.compact": compact,
 		"install.configure":  install,
 	}
+	for _, group := range additional {
+		for operation, handler := range group {
+			handlers[operation] = handler
+		}
+	}
+	return handlers
 }

@@ -17,6 +17,7 @@ func init() {
 		install.ControllerMigrate(api.Migrate),
 		install.ControllerRestore(api.Families(), api.Reset),
 		install.ControllerCompact(api.Families()),
+		install.Handlers(),
 	))
 }
 

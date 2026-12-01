@@ -1,0 +1,10 @@
+{
+  "other-contracts/catalogue.json": {"codes": [{"code": "sample"}]},
+  "other-contracts/coverage-delegation.json": [{"code": "sample", "owner": "second-contracts"}],
+  "second-contracts/catalogue.json": {"codes": []},
+  "second-contracts/package.json": {"base": "../other-contracts"},
+  "second-contracts/vectors/check.json": {
+    "suite": "check",
+    "vectors": [{"id": "check", "steps": [{"cli": {"argv": ["check"]}, "expect": {"body": {"code": "sample"}}}]}]
+  }
+}

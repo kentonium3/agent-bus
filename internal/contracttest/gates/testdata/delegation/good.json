@@ -1,0 +1,12 @@
+{
+  "base-contracts/catalogue.json": {"codes": [{"code": "sample"}]},
+  "base-contracts/coverage-delegation.json": [{"code": "sample", "owner": "owner-contracts"}],
+  "middle-contracts/catalogue.json": {"codes": []},
+  "middle-contracts/package.json": {"base": "../base-contracts"},
+  "owner-contracts/catalogue.json": {"codes": []},
+  "owner-contracts/package.json": {"base": "../middle-contracts"},
+  "owner-contracts/vectors/check.json": {
+    "suite": "check",
+    "vectors": [{"id": "check", "steps": [{"cli": {"argv": ["check"]}, "expect": {"body": {"code": "sample"}}}]}]
+  }
+}

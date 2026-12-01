@@ -1,0 +1,188 @@
+package install
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"runtime"
+	"testing"
+
+	"github.com/kentonium3/agent-bus/internal/contract"
+)
+
+func stageTestOperation(t *testing.T) string {
+	t.Helper()
+	id, err := contract.NewID('o')
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+func stageTestRelease(t *testing.T) (root, dir string, release trustedRelease, binary []byte) {
+	t.Helper()
+	binary = []byte("release binary bytes")
+	dir, raw := directoryReleaseFixture(t, binary)
+	release, err := loadRelease(t.Context(), dir, releaseDigest(raw), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return t.TempDir(), dir, release, binary
+}
+
+func assertStageFile(t *testing.T, path string, want []byte) {
+	t.Helper()
+	got, err := os.ReadFile(path)
+	if err != nil || !bytes.Equal(got, want) {
+		t.Fatalf("read staged file = %q, %v, want %q", got, err, want)
+	}
+}
+
+func TestStagePublishAndReuse(t *testing.T) {
+	root, source, release, binary := stageTestRelease(t)
+	operation := stageTestOperation(t)
+	path, err := stageRelease(t.Context(), root, operation, release)
+	physical, resolveErr := filepath.EvalSymlinks(root)
+	if resolveErr != nil {
+		t.Fatal(resolveErr)
+	}
+	want := filepath.Join(physical, "releases", release.Manifest.Version+"-"+release.ManifestSHA256[:12])
+	if err != nil || path != want || !filepath.IsAbs(path) {
+		t.Fatalf("stage path = %q, %v, want %q", path, err, want)
+	}
+	assertStageFile(t, filepath.Join(path, installedBinaryName()), binary)
+	assertStageFile(t, filepath.Join(path, releaseManifestName), release.raw)
+	if runtime.GOOS != "windows" {
+		info, err := os.Stat(filepath.Join(path, installedBinaryName()))
+		if err != nil || info.Mode().Perm() != 0700 {
+			t.Fatalf("staged binary mode: %v, %v", info, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(root, "releases", ".staging-"+operation)); !os.IsNotExist(err) {
+		t.Fatalf("staging directory after publish: %v", err)
+	}
+
+	writeReleaseFixtureFile(t, filepath.Join(source, release.Artefact.File), []byte("changed source"))
+	path, err = stageRelease(t.Context(), root, stageTestOperation(t), release)
+	if err != nil || path != want {
+		t.Fatalf("reuse = %q, %v", path, err)
+	}
+}
+
+func TestStageReplacesShortIDCollisionOrDamagedBinary(t *testing.T) {
+	for _, name := range []string{releaseManifestName, installedBinaryName()} {
+		t.Run(name, func(t *testing.T) {
+			root, _, release, _ := stageTestRelease(t)
+			path, err := stageRelease(t.Context(), root, stageTestOperation(t), release)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// Keep the file length and short ID, but substitute the bytes.
+			data, err := os.ReadFile(filepath.Join(path, name))
+			if err != nil {
+				t.Fatal(err)
+			}
+			data[len(data)-1] ^= 1
+			writeReleaseFixtureFile(t, filepath.Join(path, name), data)
+			_, err = stageRelease(t.Context(), root, stageTestOperation(t), release)
+			if err != nil {
+				t.Fatal(err)
+			}
+			data[len(data)-1] ^= 1
+			assertStageFile(t, filepath.Join(path, name), data)
+		})
+	}
+}
+
+func TestStageVerificationQuarantinesBoundedBytes(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		edit func([]byte) []byte
+	}{
+		{"short", func(b []byte) []byte { return b[:len(b)-1] }},
+		{"digest mismatch", func(b []byte) []byte { b[0] ^= 1; return b }},
+		{"extra data", func(b []byte) []byte { return append(b, bytes.Repeat([]byte("x"), 128)...) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root, dir, release, binary := stageTestRelease(t)
+			binary = tc.edit(binary)
+			writeReleaseFixtureFile(t, filepath.Join(dir, release.Artefact.File), binary)
+			operation := stageTestOperation(t)
+			_, err := stageRelease(t.Context(), root, operation, release)
+			assertReleaseRefusal(t, err, contract.CodeStagingFailed)
+			releases := filepath.Join(root, "releases")
+			failed := filepath.Join(releases, ".failed-"+operation)
+			assertStageFile(t, filepath.Join(failed, installedBinaryName()), binary[:min(int64(len(binary)), release.Artefact.Size+1)])
+			assertStageFile(t, filepath.Join(failed, releaseManifestName), release.raw)
+			for _, name := range []string{release.ID(), ".staging-" + operation} {
+				if _, err := os.Lstat(filepath.Join(releases, name)); !os.IsNotExist(err) {
+					t.Fatalf("unexpected release entry %q: %v", name, err)
+				}
+			}
+		})
+	}
+}
+
+func TestStageIORefusal(t *testing.T) {
+	root, _, release, _ := stageTestRelease(t)
+	releases := filepath.Join(root, "releases")
+	writeReleaseFixtureFile(t, releases, []byte("blocked"))
+	_, err := stageRelease(t.Context(), root, stageTestOperation(t), release)
+	refusal := assertReleaseRefusal(t, err, contract.CodeStagingIOFailed)
+	if data, ok := refusal.Data.(map[string]string); !ok || data["reason"] != "cannot write staging" {
+		t.Fatalf("staging I/O data = %v", refusal.Data)
+	}
+	assertStageFile(t, releases, []byte("blocked"))
+}
+
+func TestStageDiscardsReleaseWithExtraEntries(t *testing.T) {
+	for _, subdirectory := range []bool{false, true} {
+		root, _, release, binary := stageTestRelease(t)
+		path, err := stageRelease(t.Context(), root, stageTestOperation(t), release)
+		if err != nil {
+			t.Fatal(err)
+		}
+		extra := filepath.Join(path, "extra.dll")
+		if subdirectory {
+			if err := os.Mkdir(extra, 0700); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			writeReleaseFixtureFile(t, extra, []byte("unexpected sidecar"))
+		}
+		got, err := stageRelease(t.Context(), root, stageTestOperation(t), release)
+		if err != nil || got != path {
+			t.Fatalf("re-stage = %q, %v", got, err)
+		}
+		if _, err := os.Lstat(extra); !os.IsNotExist(err) {
+			t.Fatalf("unexpected entry after re-stage: %v", err)
+		}
+		assertStageFile(t, filepath.Join(got, installedBinaryName()), binary)
+	}
+}
+
+func TestStageCannotDiscardRelease(t *testing.T) {
+	root, _, release, _ := stageTestRelease(t)
+	path, err := stageRelease(t.Context(), root, stageTestOperation(t), release)
+	if err != nil {
+		t.Fatal(err)
+	}
+	extra := filepath.Join(path, "extra.dll")
+	writeReleaseFixtureFile(t, extra, []byte("unexpected sidecar"))
+
+	saved := discardRelease
+	t.Cleanup(func() { discardRelease = saved })
+	discardRelease = func(_ *os.Root, name string) error {
+		if name != release.ID() {
+			t.Fatalf("discard target = %q", name)
+		}
+		return os.ErrPermission
+	}
+
+	_, err = stageRelease(t.Context(), root, stageTestOperation(t), release)
+	refusal := assertReleaseRefusal(t, err, contract.CodeStagingIOFailed)
+	if data, ok := refusal.Data.(map[string]string); !ok || data["reason"] != "cannot discard release directory" {
+		t.Fatalf("discard refusal data = %v", refusal.Data)
+	}
+	assertStageFile(t, extra, []byte("unexpected sidecar"))
+}

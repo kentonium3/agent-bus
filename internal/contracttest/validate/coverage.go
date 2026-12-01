@@ -43,8 +43,23 @@ func (v *validation) checkCoverage() []model.Finding {
 	if err != nil {
 		findings = append(findings, finding("catalogue.json", "", "7", err.Error()))
 	}
+	// Delegations are local to the declaring catalogue and never inherited.
+	delegations, _ := load.ReadCoverageDelegations(v.pkg.Root) // Load reports malformed metadata.
+	declared := make(map[string]bool, len(entries))
 	for _, entry := range entries {
-		if !anyCode[entry.Code] {
+		declared[entry.Code] = true
+	}
+	delegated := make(map[string]bool, len(delegations))
+	for i, entry := range delegations {
+		if !declared[entry.Code] {
+			message := fmt.Sprintf("delegated code %q is absent from the local catalogue (owner %q)", entry.Code, entry.Owner)
+			findings = append(findings, finding(load.CoverageDelegationFile, fmt.Sprintf("/%d/code", i), "7", message))
+			continue
+		}
+		delegated[entry.Code] = true
+	}
+	for _, entry := range entries {
+		if !anyCode[entry.Code] && !delegated[entry.Code] {
 			findings = append(findings, finding("catalogue.json", "/codes", "7", fmt.Sprintf("catalogue code %q is not covered", entry.Code)))
 		}
 	}
@@ -87,6 +102,37 @@ func (v *validation) checkCoverage() []model.Finding {
 		}
 	}
 	return findings
+}
+
+// LiteralCICodes reports response codes asserted literally by a package's own
+// CI vectors. Fixture steps and non-literal body match rules do not count.
+func LiteralCICodes(pkg *model.Package) map[string]bool {
+	codes := make(map[string]bool)
+	for _, suite := range pkg.Suites {
+		for _, vector := range suite.Vectors {
+			if vector.CI != nil && !*vector.CI {
+				continue
+			}
+			steps, _ := flatten(suite.File, vector.Steps, vector.Pointer, nil)
+			substitutions := make(map[string]string)
+			for _, step := range steps {
+				for pointer, source := range step.Subst {
+					substitutions[step.Pointer+pointer] = source
+				}
+				expect := step.Expect
+				if expect == nil || (step.HTTP == nil && step.CLI == nil) {
+					continue
+				}
+				code := str(expectedBody(step)["code"])
+				if code != "" &&
+					!coversPointer("/code", expect.Ignore, expect.Bind, expect.Vars, expect.Templates, expect.Differs) &&
+					!coversPointer(step.Pointer+"/expect/body/code", nil, substitutions) {
+					codes[code] = true
+				}
+			}
+		}
+	}
+	return codes
 }
 
 func responseCodes(schema *model.Schema) (string, []string) {
