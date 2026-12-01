@@ -34,6 +34,7 @@
   "purpose_context": "Slice 4 (lifecycle and wake) split by lead ruling; 4a covers the wake channel without seats: automatic continuity resume (#51), the menu-poll shadowing fix (#56), the cold approval poll (#65), wake preferences (wake.configure, wake.status, wakes_for) and the agent-facing MCP tools.",
   "purpose_tldr": "Attach resumes continuity automatically, honours per-session wake preferences, polls sensibly while waiting, and exposes the agent's bus operations as MCP tools.",
   "slug": "slice-4a-wake-01M8RFMY",
+  "status_phase": "1",
   "target_branch": "feat/slice-4a-wake",
   "topology": "lanes_with_coord",
   "topology_decision": {
