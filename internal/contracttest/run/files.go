@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"io/fs"
 	"math/big"
 	"os"
@@ -67,7 +68,10 @@ func (x *executor) workspaceMkdir(path string, mode os.FileMode) error {
 	if err != nil {
 		return err
 	}
-	return x.workspace.MkdirAll(relative, mode)
+	if err := x.workspace.MkdirAll(relative, mode); err != nil {
+		return x.fixtureFileError("create workspace directory", path, relative, err)
+	}
+	return nil
 }
 
 func (x *executor) readFile(path, into string) error {
@@ -96,22 +100,22 @@ func harnessFileMode(action, modeText string) (os.FileMode, error) {
 func (x *executor) changeFile(action, actor, path, content, modeText string) error {
 	mode, err := harnessFileMode(action, modeText)
 	if err != nil {
-		return err
+		return fmt.Errorf("%s: %w", action, err)
 	}
 	windows := runtime.GOOS == "windows"
 	if windows && !supportedWindowsFileMode(action, mode) {
-		return errors.New("unsupported Windows fixture mode")
+		return fmt.Errorf("%s: unsupported Windows fixture mode", action)
 	}
 	if action == "loosen_config_dir" {
 		dirs, err := x.actor(actor)
 		if err != nil {
-			return err
+			return fmt.Errorf("%s: %w", action, err)
 		}
 		path = filepath.Join(dirs.config, "agent-bus")
 	}
 	relative, err := x.workspacePath(path)
 	if err != nil {
-		return err
+		return fmt.Errorf("%s: %w", action, err)
 	}
 	switch action {
 	case "write_file":
@@ -126,9 +130,11 @@ func (x *executor) changeFile(action, actor, path, content, modeText string) err
 	case "make_dir":
 		if windows {
 			// Windows ignores the Unix mode when creating a directory.
-			if err = x.workspace.MkdirAll(filepath.Dir(relative), 0700); err == nil {
-				err = x.makePrivateWorkspaceDir(relative)
+			parent := filepath.Dir(relative)
+			if err := x.workspace.MkdirAll(parent, 0700); err != nil {
+				return x.fixtureFileError(action+" (create parent directories)", path, parent, err)
 			}
+			err = x.makePrivateWorkspaceDir(relative)
 			if err == nil && mode == 0775 {
 				err = x.workspaceChmod(relative, mode)
 			}
@@ -142,9 +148,31 @@ func (x *executor) changeFile(action, actor, path, content, modeText string) err
 		err = x.workspaceChmod(relative, mode)
 	}
 	if err != nil {
-		return errors.New("cannot perform " + action)
+		return x.fixtureFileError(action, path, relative, err)
 	}
 	return nil
+}
+
+func (x *executor) fixtureFileError(action, inputPath, relative string, err error) error {
+	path := filepath.ToSlash(relative)
+	// Rel and ToSlash may have changed the spelling of a secret binding.
+	if x.vars.redact(inputPath) != inputPath || x.vars.redact(relative) != relative || x.vars.redact(path) != path {
+		path = "<secret>"
+	}
+	return fmt.Errorf("%s %q: %w", action, path, fixtureFileCause(err))
+}
+
+// Keep the operation and underlying error without printing the OS paths,
+// which can include the absolute workspace or a randomly named staging file.
+func fixtureFileCause(err error) error {
+	switch err := err.(type) {
+	case *os.PathError:
+		return fmt.Errorf("%s: %w", err.Op, fixtureFileCause(err.Err))
+	case *os.LinkError:
+		return fmt.Errorf("%s: %w", err.Op, fixtureFileCause(err.Err))
+	default:
+		return err
+	}
 }
 
 func (x *executor) workspaceChmod(relative string, mode os.FileMode) error {
@@ -161,7 +189,7 @@ func (x *executor) writePrivateWorkspaceFile(relative string, data []byte) error
 	// Stage at the workspace root, then publish through the confined handle.
 	name := ".private-file-" + rand.Text()
 	if err := platform.WriteAtomic(filepath.Join(x.tmp, name), data, 0600); err != nil {
-		return err
+		return fmt.Errorf("stage owner-only file: %w", fixtureFileCause(err))
 	}
 	defer x.workspace.Remove(name)
 	return x.workspace.Rename(name, relative)
@@ -375,7 +403,7 @@ func (x *executor) makePrivateWorkspaceDir(dir string) error {
 	// a rooted rename to keep publication confined to the workspace.
 	name := ".private-dir-" + rand.Text()
 	if err := platform.CreateOwnerOnlyDir(filepath.Join(x.tmp, name)); err != nil {
-		return err
+		return fmt.Errorf("stage owner-only directory: %w", fixtureFileCause(err))
 	}
 	defer x.workspace.Remove(name)
 	return x.workspace.Rename(name, dir)

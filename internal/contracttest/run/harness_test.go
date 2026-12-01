@@ -355,6 +355,28 @@ func TestHarnessFixtureModes(t *testing.T) {
 	}
 }
 
+func TestHarnessFileError(t *testing.T) {
+	x := workspaceExecutor(t, t.TempDir())
+	path := filepath.Join(x.tmp, "missing", "fixture")
+	const content = "fixture contents must stay private"
+	err := x.changeFile("write_file", "", path, content, "0600")
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected a wrapped missing-parent error, got %v", err)
+	}
+	message := err.Error()
+	if !strings.Contains(message, `write_file "missing/fixture"`) ||
+		strings.Contains(message, x.tmp) || strings.Contains(message, content) {
+		t.Fatal("expected the action and workspace-relative path without absolute paths or contents")
+	}
+
+	x.vars.seed(map[string]match.Value{"fixture.path": {V: path, Secret: true}})
+	err = x.changeFile("write_file", "", path, content, "0600")
+	if !errors.Is(err, os.ErrNotExist) || !strings.Contains(err.Error(), `write_file "<secret>"`) ||
+		strings.Contains(err.Error(), "missing") {
+		t.Fatal("expected the wrapped error with the bound path redacted")
+	}
+}
+
 func TestCLIRequiresRequestedSignal(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("timed CLI signals are unsupported on Windows")
