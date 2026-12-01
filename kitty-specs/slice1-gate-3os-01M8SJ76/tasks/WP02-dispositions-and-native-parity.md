@@ -144,3 +144,11 @@ Lead dispositions (each change updates the exclusion pin in internal/buildgate/v
 - KEEP (reason recorded in the pin): cl-run, cli-interrupted, rh-durable-publication (timed CLI signal; no portable Windows signal delivery); cli-kill-after-send and rh-power-loss on darwin and windows (the relay needs Linux socket ownership).
 - rec-ack-nonce-lost/windows: investigate the "nonce-aware channel candidate assertion" reason (internal/contracttest/run/provider.go:37-43). If a small harness change makes it portable, RUN NATIVELY; otherwise KEEP, with the reason.
 - Resulting expected pin: Linux 0; darwin 1 (cli-kill-after-send); Windows: cl-run, cli-interrupted, cli-kill-after-send, plus rec-ack-nonce-lost if kept (rh-* are outside all-ci and stay pinned in the ci:false-aware record as the plan describes).
+
+## Windows re-run addendum (lead ruling 2026-12-01 21:20Z)
+
+The re-run (run 46742343749 attempt 2, job 142993030415) gave 307 passed, 12 excluded, 0 gaps, 2 failed. msg-role passed this time. The NEW failures were attach-restart and attach-restart-expired (docs/design/slice-1-contracts/vectors/cli-attach.json, step 11 in both): "fake_provider_assert: notification_deliveries_include not found". Both passed in attempt 1. Both are now in WP02 scope under the same root-cause rule as msg-role.
+- For EACH of msg-role, attach-restart and attach-restart-expired, classify the cause with evidence as either **harness timing** (a fixed wait or a lease too short for the runner) or **product latency** (a notification actually delivered late on Windows).
+- If it's product latency, fix the product and say so prominently in your final message. The lead must be told, because it would also explain the #85 Windows wake flakes.
+- Never weaken a vector. A vector change needs a lead ruling plus a freeze row.
+- Check-in B bar: 3 consecutive green Windows slice-1 runs on the same head, plus green Linux and macOS.
