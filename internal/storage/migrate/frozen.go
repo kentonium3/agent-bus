@@ -94,10 +94,15 @@ var (
 		{Name: "governance/programs", Shape: change(record(req("projects", &contract.Shape{Kind: contract.Array, Items: slug, HasMinLen: true, MinLen: 1, Unique: true}),
 			req("directives", directives), req("digest", hash)), req("id", program))},
 	}
+	session1 = record(req("agent", agentID), req("conversation_ref", conversation), req("project", slug), req("role", slug),
+		req("state", enum("idle", "working", "gone", "left", "retired")), req("presence", enum("idle", "working")), req("restriction", enum("none")),
+		req("lease_deadline", timestamp), req("retire_deadline", nullable(timestamp)), req("incarnation", positive), req("seat", nullable(slug)))
 	format3Changes = map[string]*contract.Shape{
 		"identity/credentials":        change(credential2, epoch),
 		"identity/registration_keys":  change(key2, epoch),
 		"membership/acknowledgements": change(ack2, opt("notified_digest", hash)),
+		"membership/sessions": change(session1, opt("wake", object(req("conduct", enum("silent", "headlines", "commentary")),
+			req("wake", enum("on", "off")), req("wake_group_progress", boolean)))),
 	}
 )
 
@@ -119,9 +124,7 @@ func format1Families() []storage.Family {
 			req("provider", provider), req("workspace", &contract.Shape{Kind: contract.String, Nullable: true, HasMaxLen: true, MaxLen: 4096, Pattern: regexp.MustCompile(`^/[^\r\n\x{2028}\x{2029}]*$`)}),
 			req("state", enum("vacant", "starting", "ready", "paused", "uncertain", "retired")), req("hold", boolean), req("hold_epoch", nonnegative),
 			req("reservation", nullable(reservation)), req("bound_session", nullable(session)), req("conversation_ref", nullable(conversation))),
-		recordFamily("membership/sessions", req("agent", agentID), req("conversation_ref", conversation), req("project", slug), req("role", slug),
-			req("state", enum("idle", "working", "gone", "left", "retired")), req("presence", enum("idle", "working")), req("restriction", enum("none")),
-			req("lease_deadline", timestamp), req("retire_deadline", nullable(timestamp)), req("incarnation", positive), req("seat", nullable(slug))),
+		{Name: "membership/sessions", Shape: session1},
 		indexFamily("membership/session_by_conversation", req("target", session)),
 		indexFamily("membership/deadlines"),
 		recordFamily("messaging/messages", req("sequence", positive), req("conversation", slug),

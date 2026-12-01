@@ -153,3 +153,31 @@ type MessageSender struct {
 	Role      string `json:"role,omitempty"`
 	Component string `json:"component,omitempty"`
 }
+
+type WakePreferences struct {
+	Conduct       string `json:"conduct"`
+	Wake          string `json:"wake"`
+	GroupProgress bool   `json:"wake_group_progress"`
+}
+
+type WakesFor struct {
+	Wake    string   `json:"wake"`
+	Direct  any      `json:"direct"` // "every kind" or an empty array.
+	Group   []string `json:"group"`
+	Source  string   `json:"source"`
+	Summary string   `json:"summary"`
+}
+
+type WakeConfiguration struct {
+	Session     string          `json:"session"`
+	Preferences WakePreferences `json:"preferences"`
+	WakesFor    WakesFor        `json:"wakes_for"`
+}
+
+type WakeSession struct {
+	WakeConfiguration
+	Project  string `json:"-"`
+	Role     string `json:"role"`
+	State    string `json:"state"`
+	Presence string `json:"presence"`
+}

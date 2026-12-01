@@ -2,6 +2,7 @@ package wake
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -35,6 +36,7 @@ type outputLine struct {
 type mcpPeer struct {
 	out   chan outputLine
 	ready chan struct{}
+	tools *channelTools
 }
 
 func (p mcpPeer) send(ctx context.Context, line outputLine) bool {
@@ -89,11 +91,13 @@ func (p mcpPeer) read(ctx context.Context, stdin io.Reader, exit func(int)) {
 		raw, oversized, err := readLine(reader)
 		if len(raw) != 0 || oversized {
 			var request rpcMessage
+			decoder := json.NewDecoder(bytes.NewReader(raw))
+			decoder.UseNumber()
 			switch {
 			case oversized || !json.Valid(raw):
 				p.send(ctx, outputLine{message: rpcMessage{Version: "2.0", ID: json.RawMessage("null"),
 					Error: &rpcError{-32700, "Parse error"}}})
-			case json.Unmarshal(raw, &request) != nil || request.Version != "2.0" || request.Method == "" || !validID(request.ID):
+			case decoder.Decode(&request) != nil || request.Version != "2.0" || request.Method == "" || !validID(request.ID):
 				p.send(ctx, outputLine{message: rpcMessage{Version: "2.0", ID: json.RawMessage("null"),
 					Error: &rpcError{-32600, "Invalid Request"}}})
 			case request.Method == "notifications/initialized" && request.ID == nil:
@@ -101,8 +105,10 @@ func (p mcpPeer) read(ctx context.Context, stdin io.Reader, exit func(int)) {
 					close(ready)
 					ready = nil
 				}
+			case request.ID != nil && request.Method == "tools/call":
+				go func() { p.send(ctx, outputLine{message: p.respond(ctx, request)}) }()
 			case request.ID != nil:
-				p.send(ctx, outputLine{message: respond(request)})
+				p.send(ctx, outputLine{message: p.respond(ctx, request)})
 			}
 		}
 		if err != nil {
@@ -137,19 +143,21 @@ func readLine(reader *bufio.Reader) ([]byte, bool, error) {
 	}
 }
 
-func respond(request rpcMessage) rpcMessage {
+func (p mcpPeer) respond(ctx context.Context, request rpcMessage) rpcMessage {
 	reply := rpcMessage{Version: "2.0", ID: request.ID}
 	switch request.Method {
 	case "initialize":
 		reply.Result = map[string]any{
 			"protocolVersion": "2025-06-18",
-			"capabilities":    map[string]any{"experimental": map[string]any{"claude/channel": struct{}{}}},
+			"capabilities":    map[string]any{"experimental": map[string]any{"claude/channel": struct{}{}}, "tools": struct{}{}},
 			"serverInfo":      map[string]string{"name": "agent-bus", "version": cli.Version},
 		}
 	case "ping":
 		reply.Result = struct{}{}
 	case "tools/list":
-		reply.Result = map[string]any{"tools": []any{}}
+		reply.Result = map[string]any{"tools": advertisedTools}
+	case "tools/call":
+		reply.Result, reply.Error = p.tools.call(ctx, request.Params)
 	default:
 		reply.Error = &rpcError{-32601, "Method not found"}
 	}

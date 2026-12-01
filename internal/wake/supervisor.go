@@ -31,6 +31,8 @@ type supervisor struct {
 	hold           holdCheck
 	hinted         map[string]bool
 	fallbackLogged bool
+
+	wakesForPrinted bool
 }
 
 type joinResult struct {
@@ -149,6 +151,8 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 	var policy *expiry
 	var nonce, lastMenu, lastMenuIntent string
 	presented := make(map[[2]string]string)
+	var currentPresentation [2]string
+	defer s.peer.tools.clearPresentation()
 	pin := state.Intent
 	cancellationRestart := state.Pending && pin != ""
 	menuCadence := false
@@ -184,8 +188,14 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 		var joined joinResult
 		decoded := json.Unmarshal(reply.Data, &joined) == nil
 		id := joined.Intent.ID
-		if decoded && id != "" && !isJoinMenu(joined.Intent.State) {
-			lastMenu, lastMenuIntent = "", ""
+		if decoded && id != "" {
+			if !isJoinMenu(joined.Intent.State) {
+				lastMenu, lastMenuIntent = "", ""
+			}
+			if currentPresentation[0] != "" && (joined.Intent.State != "awaiting_acknowledgement" || currentPresentation[0] != id) {
+				s.peer.tools.clearPresentation()
+				currentPresentation = [2]string{}
+			}
 		}
 		switch {
 		case reply.Code == contract.CodeStateConflict && id == pin && joined.Intent.State == "cancelled":
@@ -250,6 +260,11 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 				}
 				policy = &joined.Policy.Policy.Expiry
 				key := [2]string{id, joined.Policy.Digest}
+				if key != currentPresentation {
+					s.peer.tools.clearPresentation()
+					currentPresentation = key
+				}
+				// A previously printed policy stays deduplicated even after its tool presentation expires.
 				nonce = presented[key]
 				if nonce == "" {
 					nonce = s.instructions(ctx, joined)
@@ -371,6 +386,8 @@ func (s *supervisor) pollJoin(ctx context.Context, intent string) (cli.Reply, er
 
 func (s *supervisor) live(ctx context.Context, session sessionView, timing intervals, nonce string) contract.Code {
 	ctx, cancel := context.WithCancel(ctx)
+	s.peer.tools.bind(ctx)
+	defer s.peer.tools.bind(nil)
 	var workers sync.WaitGroup
 	defer func() {
 		cancel()
@@ -379,6 +396,7 @@ func (s *supervisor) live(ctx context.Context, session sessionView, timing inter
 	failures := make(chan contract.Code)
 	workers.Go(func() { s.heartbeat(ctx, timing, failures) })
 
+	var preferences preferenceCache
 	var readiness *worker
 	check := func(initial bool) {
 		candidate, found, err := s.local.TakeNonce(s.conversation)
@@ -388,7 +406,10 @@ func (s *supervisor) live(ctx context.Context, session sessionView, timing inter
 		if found && err == nil && matchesNonce(nonce, candidate) {
 			nonce = ""
 			if readiness == nil {
-				readiness = startWorker(ctx, func(ctx context.Context) { s.readiness(ctx, timing) })
+				readiness = startWorker(ctx, func(ctx context.Context) {
+					s.printWakesFor(ctx, session.ID, &preferences)
+					s.readiness(ctx, timing)
+				})
 			}
 		} else if initial || found {
 			if readiness != nil {
@@ -406,7 +427,7 @@ func (s *supervisor) live(ctx context.Context, session sessionView, timing inter
 	check(true)
 	pollCtx, stopPoll := context.WithCancel(ctx)
 	defer stopPoll()
-	workers.Go(func() { s.poll(pollCtx, session, timing, failures) })
+	workers.Go(func() { s.poll(pollCtx, session, timing, failures, &preferences) })
 	// Confirmation is a local file handoff and is independent of refresh.
 	ticker := time.NewTicker(s.second / 4)
 	defer ticker.Stop()

@@ -47,6 +47,16 @@ func wire(store *storage.Store, clock platform.Clock, origin, hat string, logger
 			summary, err := memberService.Summary(tx)
 			return status.SessionCounts(summary), err
 		},
+		Wake: func(tx *storage.Tx, id string) (core.WakeSession, bool, error) {
+			return memberService.Wake(tx, id)
+		},
+		WakeProject: func(tx *storage.Tx, project string) ([]core.WakeSession, error) {
+			return memberService.WakeProject(tx, project)
+		},
+		ProjectExists: governanceService.Project,
+		CurrentLead: func(tx *storage.Tx, id, project string, now time.Time) (bool, error) {
+			return memberService.CurrentLead(tx, id, project, now)
+		},
 		Ended: func(tx *storage.Tx) ([]string, error) { return memberService.EndedSessions(tx) },
 		Pending: func(tx *storage.Tx, before time.Time) ([]status.PendingGroup, error) {
 			groups, err := messageService.PendingBefore(tx, before)

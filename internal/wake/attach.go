@@ -56,7 +56,9 @@ func attach(args []string, stdin io.Reader, stdout, stderr io.Writer, second tim
 		})
 	}
 
-	peer := mcpPeer{out: make(chan outputLine), ready: make(chan struct{})}
+	client := cli.NewClient(local, nil)
+	peer := mcpPeer{out: make(chan outputLine), ready: make(chan struct{}),
+		tools: &channelTools{client: client, conversation: args[2]}}
 	var workers sync.WaitGroup
 	workers.Go(func() { peer.write(ctx, stdout, exit) })
 	readerDone := make(chan struct{})
@@ -65,7 +67,7 @@ func attach(args []string, stdin io.Reader, stdout, stderr io.Writer, second tim
 		peer.read(ctx, stdin, exit)
 	}()
 	s := supervisor{
-		local: local, client: cli.NewClient(local, nil), conversation: args[2],
+		local: local, client: client, conversation: args[2],
 		second: second, peer: peer, log: &log, hold: seatless{},
 		hinted: make(map[string]bool),
 	}

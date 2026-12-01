@@ -13,6 +13,7 @@ func matchesNonce(nonce, candidate string) bool {
 }
 
 func (s *supervisor) instructions(ctx context.Context, joined joinResult) string {
+	s.peer.tools.clearPresentation()
 	nonce, err := cli.GenerateSecret()
 	if err != nil {
 		s.log.write("could not generate a channel nonce.")
@@ -21,7 +22,12 @@ func (s *supervisor) instructions(ctx context.Context, joined joinResult) string
 	policy, digest := joined.Policy.Policy, joined.Policy.Digest
 	content := fmt.Sprintf("agent-bus: your instructions as %s in %s follow. %s Acknowledge them by running: agent-bus governance acknowledge --conversation %s --intent %s --digest %s --channel-nonce %s",
 		policy.Role.Role, policy.Project, policy.Role.Instructions, s.conversation, joined.Intent.ID, digest, nonce)
-	s.peer.notify(ctx, content, map[string]any{"intent": joined.Intent.ID, "digest": digest, "channel_nonce": nonce})
+	complete := s.peer.tools.present(joined.Intent.ID, digest, nonce)
+	written := s.peer.notify(ctx, content, map[string]any{"intent": joined.Intent.ID, "digest": digest, "channel_nonce": nonce})
+	complete(written)
+	if !written {
+		return ""
+	}
 	return nonce
 }
 

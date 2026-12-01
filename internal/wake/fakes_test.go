@@ -161,6 +161,11 @@ func (f *fakeBus) normal(w http.ResponseWriter, r *http.Request, req busRequest)
 		f.reply(w, req, contract.CodeOK, object{"session": sessionFixture()})
 	case "message.read":
 		<-r.Context().Done()
+	case "wake.status":
+		f.reply(w, req, contract.CodeOK, wakeStatusFixture("headlines", "on", true, object{
+			"wake": "on", "direct": "every kind", "group": []string{"blocker", "progress", "question", "request"},
+			"source": "default", "summary": "Example wake summary.",
+		}))
 	case "observation.report":
 		f.reply(w, req, contract.CodeOK, object{"observation": object{"id": req.Body["observation_id"], "applied": true}, "readiness": nil})
 	default:
@@ -176,7 +181,7 @@ func (f *fakeBus) reply(w http.ResponseWriter, req busRequest, code contract.Cod
 func (f *fakeBus) receipt(w http.ResponseWriter, req busRequest, result contract.Result) {
 	f.t.Helper()
 	code := result.Code
-	if req.Operation == "message.read" && code == contract.CodeOK {
+	if (req.Operation == "message.read" || req.Operation == "wake.status") && code == contract.CodeOK {
 		result.Scope = &contract.Scope{Origin: "https://bus.example.test", Project: "example", Session: sessionID}
 	}
 	raw := contract.Envelope(req.Operation, result)
