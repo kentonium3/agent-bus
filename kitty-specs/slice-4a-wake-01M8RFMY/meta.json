@@ -17,5 +17,7 @@
   "target_branch": "feat/slice-4a-wake",
   "topology": "single_branch",
   "topology_settled": false,
-  "topology_source": "default"
+  "topology_source": "default",
+  "contracts": "none",
+  "contracts_rationale": "Contract changes go into the un-deferred docs/design/slice-4-contracts package and the slice-1 join schemas, delivered in WP01 with a freeze row."
 }
