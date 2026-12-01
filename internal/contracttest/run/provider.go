@@ -18,6 +18,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contracttest/fakeprovider"
 	"github.com/kentonium3/agent-bus/internal/contracttest/match"
 	"github.com/kentonium3/agent-bus/internal/contracttest/model"
+	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
 const wakeSchema = "urn:agent-bus:contract:local.wake-config:1"
@@ -34,13 +35,7 @@ func init() {
 	register(registration{"fake_provider_assert", withProviderArgs(handleFakeProviderAssert), nil})
 	register(registration{"attach_restart", withProviderArgs(handleAttachRestart), managedOnly})
 	register(registration{programsKey, nil, nil})
-	register(registration{"channel_candidate_assert", withProviderArgs(handleChannelCandidateAssert),
-		func(step model.Step, mode Mode, goos string) string {
-			if hasHarnessArg(step, "nonce") {
-				return nonWindows(step, mode, goos)
-			}
-			return ""
-		}})
+	register(registration{"channel_candidate_assert", withProviderArgs(handleChannelCandidateAssert), nil})
 }
 
 func withProviderArgs[T any](handle func(context.Context, *executor, T) error) handlerFunc {
@@ -625,6 +620,9 @@ func handleChannelCandidateAssert(_ context.Context, x *executor, args candidate
 	if err != nil || !os.SameFile(info, opened) {
 		return errors.New("cannot inspect channel candidate file")
 	}
+	if err := platform.CheckOwnerOnlyFile(file); err != nil {
+		return errors.New("channel candidate file is not owner-only")
+	}
 	raw, err := io.ReadAll(file)
 	if err != nil {
 		return errors.New("cannot read channel candidate file")
@@ -633,9 +631,6 @@ func handleChannelCandidateAssert(_ context.Context, x *executor, args candidate
 	nonce, ok := value.V.(string)
 	if err != nil || !ok || strings.TrimSuffix(string(raw), "\n") != nonce {
 		return errors.New("channel candidate nonce differs")
-	}
-	if opened.Mode().Perm()&0077 != 0 {
-		return errors.New("channel candidate file is not owner-only")
 	}
 	return nil
 }

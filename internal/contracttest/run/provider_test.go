@@ -17,6 +17,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contracttest/load"
 	"github.com/kentonium3/agent-bus/internal/contracttest/match"
 	"github.com/kentonium3/agent-bus/internal/contracttest/model"
+	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
@@ -844,14 +845,11 @@ func TestProviderPreflight(t *testing.T) {
 	candidate := func(args providerStep) *model.Vector {
 		return &model.Vector{Steps: testSteps(t, string(providerJSON(t, []providerStep{providerCandidate(args)})))}
 	}
-	for _, tc := range []struct {
-		args providerStep
-		want string
-	}{
-		{providerStep{"nonce": "n"}, "os:windows"},
-		{providerStep{"absent": true}, ""},
+	for _, args := range []providerStep{
+		{"nonce": "n"},
+		{"absent": true},
 	} {
-		if reason, pending := Preflight(nil, candidate(tc.args), Managed, "windows"); reason != tc.want || pending != (tc.want != "") {
+		if reason, pending := Preflight(nil, candidate(args), Managed, "windows"); reason != "" || pending {
 			t.Fatalf("Windows candidate preflight: %q, %t", reason, pending)
 		}
 	}
@@ -905,6 +903,47 @@ func TestRecAckNonceLostWiring(t *testing.T) {
 		}
 	}
 	t.Fatal("missing rec-ack-nonce-lost replay")
+}
+
+func TestChannelCandidateAssertsOwnerAndNonce(t *testing.T) {
+	x := workspaceExecutor(t, t.TempDir())
+	x.vars.seed(map[string]match.Value{"worker.nonce": {V: providerSentinel, Secret: true}})
+	dirs, err := x.actor("worker")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(dirs.state, "agent-bus", "channel")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, providerConversation+".nonce")
+	args := candidateArgs{Actor: "worker", Conversation: providerConversation, Nonce: new("worker.nonce")}
+	check := func(want string) {
+		t.Helper()
+		err := handleChannelCandidateAssert(t.Context(), x, args)
+		if (err == nil && want != "") || (err != nil && err.Error() != want) {
+			t.Fatalf("candidate assertion = %v, want %q", err, want)
+		}
+	}
+	check("channel candidate file missing")
+	if err := x.changeFile("write_file", "", path, providerSentinel+"\n", "0640"); err != nil {
+		t.Fatal(err)
+	}
+	check("channel candidate file is not owner-only")
+	if err := platform.WriteAtomic(path, []byte("different\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	check("channel candidate nonce differs")
+	if err := platform.WriteAtomic(path, []byte(providerSentinel+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	check("")
+	args.Nonce, args.Absent = nil, new(true)
+	check("candidate file present")
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	check("")
 }
 
 func TestProviderCandidateSchema(t *testing.T) {

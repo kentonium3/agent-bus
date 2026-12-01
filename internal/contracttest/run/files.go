@@ -78,7 +78,7 @@ func (x *executor) readFile(path, into string) error {
 	return x.bind(into, string(bytes.TrimSuffix(data, []byte("\n"))))
 }
 
-func (x *executor) changeFile(action, actor, path, content, modeText string) error {
+func harnessFileMode(action, modeText string) (os.FileMode, error) {
 	mode := os.FileMode(0700)
 	if action == "write_file" {
 		mode = 0600
@@ -86,9 +86,21 @@ func (x *executor) changeFile(action, actor, path, content, modeText string) err
 	if modeText != "" {
 		bits, err := strconv.ParseUint(modeText, 8, 32)
 		if err != nil || bits > 0777 {
-			return errors.New("invalid file mode")
+			return 0, errors.New("invalid file mode")
 		}
 		mode = os.FileMode(bits)
+	}
+	return mode, nil
+}
+
+func (x *executor) changeFile(action, actor, path, content, modeText string) error {
+	mode, err := harnessFileMode(action, modeText)
+	if err != nil {
+		return err
+	}
+	windows := runtime.GOOS == "windows"
+	if windows && !supportedWindowsFileMode(action, mode) {
+		return errors.New("unsupported Windows fixture mode")
 	}
 	if action == "loosen_config_dir" {
 		dirs, err := x.actor(actor)
@@ -103,12 +115,22 @@ func (x *executor) changeFile(action, actor, path, content, modeText string) err
 	}
 	switch action {
 	case "write_file":
-		err = x.workspaceWrite(path, []byte(content), mode, modeText != "")
+		if windows && modeText != "" {
+			err = x.writePrivateWorkspaceFile(relative, []byte(content))
+			if err == nil && mode == 0640 {
+				err = x.workspaceChmod(relative, mode)
+			}
+		} else {
+			err = x.workspaceWrite(path, []byte(content), mode, modeText != "")
+		}
 	case "make_dir":
-		if runtime.GOOS == "windows" && mode == 0700 {
+		if windows {
 			// Windows ignores the Unix mode when creating a directory.
 			if err = x.workspace.MkdirAll(filepath.Dir(relative), 0700); err == nil {
 				err = x.makePrivateWorkspaceDir(relative)
+			}
+			if err == nil && mode == 0775 {
+				err = x.workspaceChmod(relative, mode)
 			}
 		} else {
 			err = x.workspace.MkdirAll(relative, mode)
@@ -132,7 +154,17 @@ func (x *executor) workspaceChmod(relative string, mode os.FileMode) error {
 		return err
 	}
 	defer file.Close()
-	return file.Chmod(mode)
+	return chmodFixture(file, mode)
+}
+
+func (x *executor) writePrivateWorkspaceFile(relative string, data []byte) error {
+	// Stage at the workspace root, then publish through the confined handle.
+	name := ".private-file-" + rand.Text()
+	if err := platform.WriteAtomic(filepath.Join(x.tmp, name), data, 0600); err != nil {
+		return err
+	}
+	defer x.workspace.Remove(name)
+	return x.workspace.Rename(name, relative)
 }
 
 type readAttemptArgs struct {

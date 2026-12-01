@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"os"
@@ -256,6 +257,9 @@ func TestHarnessWorkspaceConfinement(t *testing.T) {
 	if err := os.Symlink(target, fileLink); err != nil {
 		t.Fatal(err)
 	}
+	if err := x.writePrivateWorkspaceFile(filepath.Join("outside-dir", "data"), []byte("modified")); err == nil {
+		t.Error("private file publication escaped the workspace")
+	}
 	for _, path := range []string{target, "../data", fileLink, filepath.Join(parentLink, "data")} {
 		if err := x.readFile(path, "value"); err == nil {
 			t.Errorf("read escaped the workspace for %q", filepath.Base(path))
@@ -264,7 +268,7 @@ func TestHarnessWorkspaceConfinement(t *testing.T) {
 			t.Errorf("write escaped the workspace for %q", filepath.Base(path))
 		}
 	}
-	if err := x.changeFile("make_dir", "", parentLink, "", "777"); err == nil {
+	if err := x.changeFile("make_dir", "", parentLink, "", "0775"); err == nil {
 		t.Error("make_dir accepted an escaping symlink")
 	}
 	dirs, err := x.actor("worker")
@@ -274,7 +278,7 @@ func TestHarnessWorkspaceConfinement(t *testing.T) {
 	if err := os.Symlink(outside, filepath.Join(dirs.config, "agent-bus")); err != nil {
 		t.Fatal(err)
 	}
-	if err := x.changeFile("loosen_config_dir", "worker", "", "", "777"); err == nil {
+	if err := x.changeFile("loosen_config_dir", "worker", "", "", "0775"); err == nil {
 		t.Error("chmod escaped the workspace")
 	}
 	data, err := os.ReadFile(target)
@@ -286,6 +290,68 @@ func TestHarnessWorkspaceConfinement(t *testing.T) {
 	}
 	if err := x.readFile("inside", "value"); err != nil || x.vars.storedString("value") != "sample" {
 		t.Fatal("workspace file was not written and read")
+	}
+}
+
+func TestHarnessFixtureModes(t *testing.T) {
+	dir := t.TempDir()
+	x := workspaceExecutor(t, dir)
+	if err := x.changeFile("make_dir", "", "private", "", "0700"); err != nil {
+		t.Fatal(err)
+	}
+	if err := platform.CheckOwnerOnly(filepath.Join(dir, "private")); err != nil {
+		t.Fatal(err)
+	}
+	if err := x.changeFile("make_dir", "", "loose", "", "0775"); err != nil {
+		t.Fatal(err)
+	}
+	if err := platform.CheckOwnerOnly(filepath.Join(dir, "loose")); !errors.Is(err, os.ErrPermission) {
+		t.Fatalf("loose root should fail the product's owner check: %v", err)
+	}
+	if err := x.changeFile("write_file", "", "loose-file", "placeholder", "0640"); err != nil {
+		t.Fatal(err)
+	}
+	if file, err := platform.OpenOwnerOnly(filepath.Join(dir, "loose-file")); !errors.Is(err, os.ErrPermission) {
+		if file != nil {
+			file.Close()
+		}
+		t.Fatalf("loose file should fail the product's owner check: %v", err)
+	}
+	dirs, err := x.actor("worker")
+	if err != nil {
+		t.Fatal(err)
+	}
+	config := filepath.Join(dirs.config, "agent-bus")
+	if err := platform.CreateOwnerOnlyDir(config); err != nil {
+		t.Fatal(err)
+	}
+	if err := platform.CheckOwnerOnly(config); err != nil {
+		t.Fatal(err)
+	}
+	if err := x.changeFile("write_file", "", filepath.Join(config, "sample"), "first", "0600"); err != nil {
+		t.Fatal(err)
+	}
+	relative, err := x.workspacePath(filepath.Join(config, "sample"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := x.writePrivateWorkspaceFile(relative, []byte("updated")); err != nil {
+		t.Fatal(err)
+	}
+	if err := x.changeFile("loosen_config_dir", "worker", "", "", "0775"); err != nil {
+		t.Fatal(err)
+	}
+	if err := platform.CheckOwnerOnly(config); !errors.Is(err, os.ErrPermission) {
+		t.Fatalf("loose config should fail the product's owner check: %v", err)
+	}
+	file, err := platform.OpenOwnerOnly(filepath.Join(config, "sample"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	data, err := io.ReadAll(file)
+	if err != nil || string(data) != "updated" {
+		t.Fatalf("private file after replacement and directory chmod: %q, %v", data, err)
 	}
 }
 

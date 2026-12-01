@@ -110,6 +110,9 @@ func CheckOwnerOnly(path string) error {
 	return f.Close()
 }
 
+// CheckOwnerOnlyFile verifies an open regular file's ownership and permissions.
+func CheckOwnerOnlyFile(f *os.File) error { return checkOwnerHandle(windows.Handle(f.Fd()), false) }
+
 func openWindowsFile(path string, access, share, disposition, flags uint32, sa *windows.SecurityAttributes) (*os.File, error) {
 	p, err := windows.UTF16PtrFromString(path)
 	if err != nil {

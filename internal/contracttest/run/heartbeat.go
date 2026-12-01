@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contracttest/model"
@@ -21,6 +22,34 @@ type heartbeatArgs struct {
 type heartbeat struct {
 	stop chan struct{}
 	done chan struct{}
+}
+
+func teamFixtureSteps(steps []model.Step) []model.Step {
+	// The team fixture gives the lead a short lease and keeps it live with
+	// non-consuming reads. Start that read heartbeat once the lead has joined
+	// so enrolling the worker and reviewer cannot use up the initial lease.
+	afterAck := make(map[string]int)
+	for i, step := range steps {
+		if h := step.HTTP; h != nil && h.Actor != "" && h.Method == http.MethodPost && h.Path == "/v1/governance/acknowledge" {
+			afterAck[h.Actor] = i + 1
+		}
+		if step.Harness == nil || step.Harness.Action != "heartbeat" || len(step.Subst) != 0 {
+			continue
+		}
+		var args heartbeatArgs
+		if json.Unmarshal(step.Harness.Args, &args) != nil || !args.Read || args.Refresh || args.Readiness != nil {
+			continue
+		}
+		at := afterAck[args.Actor]
+		if at == 0 || at >= i {
+			continue
+		}
+		ordered := slices.Clone(steps)
+		copy(ordered[at+1:i+1], ordered[at:i])
+		ordered[at] = step
+		return ordered
+	}
+	return steps
 }
 
 func (x *executor) startHeartbeat(raw []byte) error {

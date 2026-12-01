@@ -202,8 +202,7 @@ func runVector(ctx context.Context, pkg *model.Package, v *model.Vector, index i
 		return "failed", err.Error()
 	}
 	for _, fixture := range chain {
-		fixtureCtx := context.WithValue(ctx, labelScopeKey{}, fixture.Name)
-		err = x.runSteps(fixtureCtx, fixture.Steps, nil, "fixture "+fixture.Name+" ")
+		err = x.runFixture(ctx, fixture)
 		if err != nil {
 			break
 		}
@@ -215,6 +214,15 @@ func runVector(ctx context.Context, pkg *model.Package, v *model.Vector, index i
 		return "failed", err.Error()
 	}
 	return "passed", ""
+}
+
+func (x *executor) runFixture(ctx context.Context, fixture *model.Fixture) error {
+	ctx = context.WithValue(ctx, labelScopeKey{}, fixture.Name)
+	steps := fixture.Steps
+	if x.cli != "" && fixture.Name == "team" {
+		steps = teamFixtureSteps(steps)
+	}
+	return x.runSteps(ctx, steps, nil, "fixture "+fixture.Name+" ")
 }
 
 func makeWorkspace() (string, error) {
