@@ -61,6 +61,9 @@
       "last_event_id": "01M8SR53MQJMSTRE7ZC5594K09",
       "last_transition_at": "2026-12-01T21:28:43.927379+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "WP02 implemented by Codex gpt-6.2-sol: bfe235f (Check-in A dispositions: 9 Windows pairs native, pin Linux 0/macOS 1/Windows 3; msg-role root cause = harness timing, heartbeat started after ~7 s setup vs 6 s lease) and e04fbe2 (attach-restart/-expired root cause = harness timing, single 3 s sample replaced by an event-driven wait for the exact delivery, 10 s bound). No vector changes. Hosted 3-OS proof at Check-in B."
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 892942,
