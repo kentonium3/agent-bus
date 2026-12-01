@@ -61,6 +61,9 @@
       "last_event_id": "01M8QZ6Z9974XVR1T0396SKMRG",
       "last_transition_at": "2026-12-01T04:53:36.169845+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "T005-T008: BaseExists, operator inspect --base (governance, wiring, CLI), 3 vectors gov-inspect-base[-unknown|-session], D40 matches. Gates green, sizes gov 1279/1600 identity 979/1700 api 1690/1750 cli 4187/4250."
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 2416022,
