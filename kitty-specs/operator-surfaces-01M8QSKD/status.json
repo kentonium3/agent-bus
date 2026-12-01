@@ -1,0 +1,86 @@
+{
+  "event_count": 14,
+  "last_event_id": "01M8QZ9QZJWJB8FZZXAW1K1PQ4",
+  "materialized_at": "2026-12-01T04:55:06.994469+00:00",
+  "mission_number": "8",
+  "mission_slug": "operator-surfaces-01M8QSKD",
+  "mission_type": "software-dev",
+  "schema_version": 2,
+  "summary": {
+    "approved": 0,
+    "blocked": 0,
+    "canceled": 0,
+    "claimed": 0,
+    "done": 2,
+    "for_review": 0,
+    "in_progress": 0,
+    "in_review": 0,
+    "planned": 0
+  },
+  "work_packages": {
+    "WP01": {
+      "actor": "merge",
+      "agent": "claude:sonnet:reviewer",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer",
+      "lane": "done",
+      "last_event_id": "01M8QZ9Q7B07FFYTMDQNF564NW",
+      "last_transition_at": "2026-12-01T04:55:06.219940+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Codex: operator roster (waiting selections only), CLI --project, shared lockout class, D40, 5 new HTTP vectors, lockout step 26 pinned. roster 324/500, cli +0.",
+        "WP01 review round 1 (Claude Sonnet 5.5 reviewing Codex gpt-6.2-sol), 2026-11-30. Verdict: APPROVE, 0 findings.\nGates: go test -count=1 ./... all ok (loopback); go vet linux/darwin/windows ok; gofmt/hygiene clean; contract validate slice-1 (errors=0) and slice-5 (errors=0); vectorgate all-ci --require-zero-gaps with FORMAT2_PIN secondary-bin: slice-1 and slice-5 0 gaps, 0 product failures; TestSizeGate ok (roster 324/500, cli 4187/4250 +0, gov 1255, identity 971, membership 3176, api 1689).\nRevert evidence (revert-evidence.txt, vectorgate-base-revert.txt): roster.go revert fails TestOperatorRoster, TestRosterProjectRefusals, TestRosterRequestShape; commands.go revert fails TestNonKeyedCommands, TestCommandTable, TestRosterSelectors; response schema revert fails TestOperatorRoster, TestNonKeyedCommands; lockout vector revert fails TestFrozenAgentLockoutRosterStep; base-built binary fails 4 new vectors plus identity-lockout-class-agent step 26.\nChecks: D40 used (no D39 remaining); file list matches posted list exactly; no Spec Kitty command by Codex."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/agent-bus/kitty-specs/operator-surfaces-01M8QSKD/tasks/WP01-operator-roster/review-cycle-1.md",
+        "reference": "review-cycle://operator-surfaces-01M8QSKD/WP01-operator-roster/review-cycle-1.md",
+        "reviewer": "claude:sonnet:reviewer",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 2410382,
+      "shell_pid_created_at": "1796099032.68",
+      "subtasks": {
+        "T001": "done",
+        "T002": "done",
+        "T003": "done",
+        "T004": "done"
+      }
+    },
+    "WP02": {
+      "actor": "merge",
+      "agent": "claude:sonnet:reviewer",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer",
+      "lane": "done",
+      "last_event_id": "01M8QZ9QZJWJB8FZZXAW1K1PQ4",
+      "last_transition_at": "2026-12-01T04:55:06.994469+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "T005-T008: BaseExists, operator inspect --base (governance, wiring, CLI), 3 vectors gov-inspect-base[-unknown|-session], D40 matches. Gates green, sizes gov 1279/1600 identity 979/1700 api 1690/1750 cli 4187/4250.",
+        "Reviewer claude:sonnet (implementer Codex gpt-6.2-sol). No findings. Verified: vet linux/darwin/windows; go test -count=1 ./... with loopback (contracttest/run, api, e2e, buildgate TestSizeGate); gofmt, hygiene; contract validate slice-1 and slice-5; vectorgate all-ci require-zero-gaps both slices, 0 gaps 0 failures. Revert-tested: inspect.go revert fails TestInspectBase (project_scope, program_scope, unknown, session) and all 3 new vectors; credentials.go revert breaks the identity test build; slice2.go revert fails TestCommandTable, TestRequestMembers, TestSlice2Commands. D40 inspect sentences match shipped behaviour. Sizes: governance 1279/1600, identity 979/1700, api 1690/1750, cli 4187/4250. Out-of-map edits only the three posted files. Residuals: format-2 secondary binary reused from WP01 (source dir not a git checkout, SHA vs FORMAT2_PIN not re-verified); base check runs after role check."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/agent-bus/kitty-specs/operator-surfaces-01M8QSKD/tasks/WP02-operator-inspect-base/review-cycle-1.md",
+        "reference": "review-cycle://operator-surfaces-01M8QSKD/WP02-operator-inspect-base/review-cycle-1.md",
+        "reviewer": "claude:sonnet:reviewer",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 2578684,
+      "shell_pid_created_at": "1796100814.04",
+      "subtasks": {
+        "T005": "done",
+        "T006": "done",
+        "T007": "done",
+        "T008": "done"
+      }
+    }
+  }
+}

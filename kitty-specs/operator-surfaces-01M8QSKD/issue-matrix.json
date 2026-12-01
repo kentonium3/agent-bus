@@ -1,0 +1,41 @@
+{
+  "rows": {
+    "#30": {
+      "evidence_ref": "WP01 ecc44a4 (R1-13 operator roster) + WP02 166affe (J-12 per-base inspect); vectors roster-operator-*, session-offer-operator-no-lead, identity-lockout-roster-shared, gov-inspect-base*",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "<fill at WP-implementation time>",
+      "verdict": "fixed",
+      "wp": "WP02"
+    },
+    "#66": {
+      "evidence_ref": "context-only citation (other mission's PR: freeze-row numbering / base commit); no change in this mission",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "<fill at WP-implementation time>",
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#67": {
+      "evidence_ref": "context-only citation (other mission's PR: freeze-row numbering / base commit); no change in this mission",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "<fill at WP-implementation time>",
+      "verdict": "not-applicable",
+      "wp": null
+    }
+  },
+  "schema_version": 1
+}

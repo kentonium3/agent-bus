@@ -1371,6 +1371,26 @@
       ],
       "additionalProperties": false
     },
+    "operator_waiting_agent": {
+      "type": "object",
+      "properties": {
+        "agent": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/agent_view"
+        },
+        "waiting_since": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+        },
+        "selection": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/roster_selection"
+        }
+      },
+      "required": [
+        "agent",
+        "waiting_since",
+        "selection"
+      ],
+      "additionalProperties": false
+    },
     "discard_result": {
       "type": "object",
       "properties": {

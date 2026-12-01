@@ -43,10 +43,10 @@ func TestCommandTable(t *testing.T) {
 		"work.finish conversation request outcome body-file evidence effect-key reference note-file",
 		"work.cancel conversation request force",
 		"work.read conversation view",
-		"project.roster conversation role machine provider capability",
+		"project.roster conversation project role machine provider capability",
 		"session.offer conversation selection project role",
 		"session.cancel intent",
-		"governance.inspect conversation project role scope",
+		"governance.inspect conversation project role scope base",
 		"governance.status conversation project",
 		"program.configure export-file",
 		"program.status conversation program",
@@ -77,6 +77,24 @@ func TestCommandTable(t *testing.T) {
 	}
 	if len(resultShapes) != 38 {
 		t.Errorf("got %d result shape rows, want 38", len(resultShapes))
+	}
+}
+
+func TestRosterSelectors(t *testing.T) {
+	for _, tc := range []struct {
+		options string
+		valid   bool
+	}{
+		{"--role worker --project target", true},
+		{"--role worker --conversation example", true},
+		{"--role worker --conversation example --project target", false},
+		{"--role worker", false},
+		{"--project target", false},
+		{"--conversation example", false},
+	} {
+		if _, refusal := parseArgs(strings.Fields("project roster " + tc.options)); (refusal == nil) != tc.valid {
+			t.Errorf("%s: refusal = %v, want valid = %t", tc.options, refusal, tc.valid)
+		}
 	}
 }
 
