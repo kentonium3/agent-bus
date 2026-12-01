@@ -37,11 +37,11 @@
     {
       "criterion_id": "FR-004",
       "description": "Verify FR-004 is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "proof_type": "contract vector + frozen pin",
+      "evidence": "vector identity-lockout-roster-shared (roster failures -> governance.status busy+Retry-After; operator-only route ok); identity-lockout-class-agent step 26 pinned by TestFrozenAgentLockoutRosterStep",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:orchestrator",
+      "verified_at": "2026-12-01T04:54:47.475294+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     },
     {
