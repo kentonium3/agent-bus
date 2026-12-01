@@ -27,7 +27,7 @@ var (
 	wakeShape         = &contract.Shape{Kind: contract.ObjectKind, Members: []contract.Member{
 		required("mcpServers", &contract.Shape{Kind: contract.ObjectKind, Members: []contract.Member{
 			required("agent-bus", &contract.Shape{Kind: contract.ObjectKind, Members: []contract.Member{
-				required("command", pathShape),
+				required("command", nativePathShape),
 				required("args", &contract.Shape{Kind: contract.Array, Items: conversationShape, HasMinLen: true, MinLen: 3, HasMaxLen: true, MaxLen: 3}),
 				required("env", &contract.Shape{Kind: contract.ObjectKind}),
 			}}),

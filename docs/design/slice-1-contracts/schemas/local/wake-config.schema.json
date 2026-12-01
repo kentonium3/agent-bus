@@ -11,7 +11,7 @@
           "type": "object",
           "properties": {
             "command": {
-              "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/native_abs_path"
             },
             "args": {
               "type": "array",

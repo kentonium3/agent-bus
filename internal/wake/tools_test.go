@@ -560,7 +560,8 @@ func TestToolWireIdentityAndBoundReplay(t *testing.T) {
 		"body": inline, "allow_not_wake_ready": true}), contract.CodeForbidden)
 	grant := take()
 	keyFile := filepath.Join(t.TempDir(), "example-key")
-	must(t, os.WriteFile(keyFile, []byte(grant.key+"\n"), 0600))
+	// platform.WriteAtomic gives Windows the owner-only DACL the CLI requires of a retry-key file.
+	must(t, platform.WriteAtomic(keyFile, []byte(grant.key+"\n"), 0600))
 	cliToolWire(t, inline, contract.CodeForbidden, "work", "assign", "--conversation", conversation, "--assignee", otherToolSession,
 		"--subject", "example", "--body-file", "-", "--allow-not-wake-ready", "--retry-key-file", keyFile)
 	equal("refused grant", take(), grant)
