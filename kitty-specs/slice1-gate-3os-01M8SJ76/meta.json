@@ -1,4 +1,6 @@
 {
+  "contracts": "none",
+  "contracts_rationale": "This mission expands CI coverage of the existing frozen Slice-1 contract and fixes confirmed platform gaps on existing seams. It defines no new interfaces.",
   "create_return_branch": "feat/89-slice1-3os",
   "created_at": "2026-12-01T19:45:00.650128+00:00",
   "flattened": false,
