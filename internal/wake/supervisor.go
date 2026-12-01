@@ -117,6 +117,7 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 	var policy *expiry
 	var pollIntent, lastMenu, lastMenuIntent string
 	var nonce, presentedIntent, presentedDigest string
+	var pinnedWaiting bool
 	if state.Project == "" {
 		pollIntent = state.Intent
 	}
@@ -160,16 +161,24 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 		if joined.Policy != nil {
 			policy = &joined.Policy.Policy.Expiry
 		}
-		if menuReply && (joined.Intent.State == "awaiting_acknowledgement" || joined.Intent.State == "awaiting_approval") {
+		awaiting := joined.Intent.State == "awaiting_acknowledgement" || joined.Intent.State == "awaiting_approval"
+		if menuReply && awaiting && !pinnedWaiting {
 			if joined.Intent.Scope == nil {
 				return sessionView{}, cli.Reply{Code: contract.CodeResponseInvalid}, nil, ""
 			}
-			// The menu refusal carries the scope. Read the full join result for its policy.
+			// Enter the selected scope for the first time after polling its menu.
 			state.Project, state.Role = joined.Intent.Scope.Project, joined.Intent.Scope.Role
 			pollIntent = ""
 			continue
 		}
-		pollIntent = ""
+		if !pinnedWaiting {
+			if joined.Intent.ID == "" {
+				return sessionView{}, cli.Reply{Code: contract.CodeResponseInvalid}, nil, ""
+			}
+			pollIntent = joined.Intent.ID
+		}
+		// Keep the same intent pinned even if slot loss sends it back to a menu.
+		pinnedWaiting = pinnedWaiting || awaiting
 		switch joined.Intent.State {
 		case "joined":
 			return sessionView{}, reply, policy, ""
@@ -193,12 +202,13 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 			if menu != lastMenu || joined.Intent.ID != lastMenuIntent {
 				s.peer.notify(ctx, menu, map[string]any{"intent": joined.Intent.ID})
 			}
-			lastMenu, lastMenuIntent, pollIntent = menu, joined.Intent.ID, joined.Intent.ID
+			lastMenu, lastMenuIntent = menu, joined.Intent.ID
 		case "awaiting_acknowledgement":
 			if joined.Policy == nil {
-				return sessionView{}, cli.Reply{Code: contract.CodeResponseInvalid}, nil, ""
-			}
-			if joined.Intent.ID != presentedIntent || joined.Policy.Digest != presentedDigest {
+				if !menuReply {
+					return sessionView{}, cli.Reply{Code: contract.CodeResponseInvalid}, nil, ""
+				}
+			} else if joined.Intent.ID != presentedIntent || joined.Policy.Digest != presentedDigest {
 				nonce = s.instructions(ctx, joined)
 				presentedIntent, presentedDigest = joined.Intent.ID, joined.Policy.Digest
 			}
@@ -207,14 +217,12 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 		default:
 			return sessionView{}, cli.Reply{Code: contract.CodeStateConflict}, nil, ""
 		}
-		delay := s.second / 4
+		delay := s.second
 		var rereadAt time.Time
-		if pollIntent != "" {
-			delay = s.second
-		} else {
+		if awaiting {
 			// The policy and approval can change without touching local state.
 			rereadAt = time.Now().Add(s.cachedHeartbeat())
-			delay = min(delay, time.Until(rereadAt))
+			delay = min(s.second/4, time.Until(rereadAt))
 		}
 		for wait(ctx, delay) {
 			var err error
@@ -228,13 +236,13 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 				}
 				return sessionView{ID: state.Session}, cli.Reply{}, policy, nonce
 			}
-			if pollIntent != "" {
-				if state.Project != "" && state.Intent != pollIntent {
+			if !awaiting {
+				if !pinnedWaiting && state.Project != "" && state.Intent != pollIntent {
 					pollIntent = ""
 				}
 				break
 			}
-			if !time.Now().Before(rereadAt) || state.Intent != joined.Intent.ID || !matchesScope(state, joined.Intent.Scope) {
+			if !time.Now().Before(rereadAt) {
 				break
 			}
 			delay = min(delay, time.Until(rereadAt))
@@ -250,13 +258,6 @@ func (s *supervisor) pollJoin(ctx context.Context, intent string) (cli.Reply, er
 		return cli.Reply{}, err
 	}
 	return s.client.Call(ctx, req)
-}
-
-func matchesScope(state cli.Conversation, scope *cli.JoinScope) bool {
-	if scope == nil {
-		return state.Project == "" && state.Role == ""
-	}
-	return state.Project == scope.Project && state.Role == scope.Role
 }
 
 func (s *supervisor) live(ctx context.Context, session sessionView, timing intervals, nonce string) contract.Code {
