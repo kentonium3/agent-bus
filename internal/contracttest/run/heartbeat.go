@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"slices"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contracttest/model"
@@ -24,32 +23,60 @@ type heartbeat struct {
 	done chan struct{}
 }
 
-func teamFixtureSteps(steps []model.Step) []model.Step {
-	// The team fixture gives the lead a short lease and keeps it live with
-	// non-consuming reads. Start that read heartbeat once the lead has joined
-	// so enrolling the worker and reviewer cannot use up the initial lease.
-	afterAck := make(map[string]int)
+func fixtureHeartbeatSteps(steps []model.Step) []model.Step {
+	// Start each statically declared lease heartbeat as soon as the fixture
+	// obtains the session. Keep readiness reports at their declared position
+	// so they cannot displace an observation seeded earlier in the fixture.
+	ack := make(map[string]int)
+	early := make(map[int][]model.Step)
+	moved := make(map[int]bool)
 	for i, step := range steps {
 		if h := step.HTTP; h != nil && h.Actor != "" && h.Method == http.MethodPost && h.Path == "/v1/governance/acknowledge" {
-			afterAck[h.Actor] = i + 1
+			ack[h.Actor] = i
+		}
+		if step.Harness != nil && step.Harness.Action == "heartbeat_stop" {
+			var args heartbeatArgs
+			if json.Unmarshal(step.Harness.Args, &args) == nil {
+				delete(ack, args.Actor)
+			}
 		}
 		if step.Harness == nil || step.Harness.Action != "heartbeat" || len(step.Subst) != 0 {
 			continue
 		}
 		var args heartbeatArgs
-		if json.Unmarshal(step.Harness.Args, &args) != nil || !args.Read || args.Refresh || args.Readiness != nil {
+		if json.Unmarshal(step.Harness.Args, &args) != nil {
 			continue
 		}
-		at := afterAck[args.Actor]
-		if at == 0 || at >= i {
+		at, found := ack[args.Actor]
+		delete(ack, args.Actor)
+		if !found || at+1 == i || (!args.Read && !args.Refresh) {
 			continue
 		}
-		ordered := slices.Clone(steps)
-		copy(ordered[at+1:i+1], ordered[at:i])
-		ordered[at] = step
-		return ordered
+		if args.Readiness == nil {
+			moved[i] = true
+		} else {
+			args.Readiness = nil
+			var pulse model.Step
+			wire, err := json.Marshal(map[string]any{"harness": map[string]any{"action": "heartbeat", "args": args}})
+			if err != nil || json.Unmarshal(wire, &pulse) != nil {
+				continue
+			}
+			pulse.Pointer = step.Pointer
+			step = pulse
+		}
+		early[at] = append(early[at], step)
 	}
-	return steps
+	if len(early) == 0 {
+		return steps
+	}
+	ordered := make([]model.Step, 0, len(steps))
+	for i, step := range steps {
+		if !moved[i] {
+			ordered = append(ordered, step)
+		}
+		ordered = append(ordered, early[i]...)
+	}
+	return ordered
 }
 
 func (x *executor) startHeartbeat(raw []byte) error {

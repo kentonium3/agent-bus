@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contracttest/load"
 	"github.com/kentonium3/agent-bus/internal/contracttest/match"
@@ -219,8 +220,8 @@ func runVector(ctx context.Context, pkg *model.Package, v *model.Vector, index i
 func (x *executor) runFixture(ctx context.Context, fixture *model.Fixture) error {
 	ctx = context.WithValue(ctx, labelScopeKey{}, fixture.Name)
 	steps := fixture.Steps
-	if x.cli != "" && fixture.Name == "team" {
-		steps = teamFixtureSteps(steps)
+	if x.cli != "" {
+		steps = fixtureHeartbeatSteps(steps)
 	}
 	return x.runSteps(ctx, steps, nil, "fixture "+fixture.Name+" ")
 }
@@ -314,7 +315,14 @@ func (x *executor) bindSecret(name string, value any) error {
 	return x.vars.bindSecret(name, value)
 }
 
+// stepDelayKey is only set by the opt-in stress test. The normal runner has
+// no option or environment variable that enables artificial delay.
+type stepDelayKey struct{}
+
 func (x *executor) runSteps(ctx context.Context, steps, originals []model.Step, base string) error {
+	delay, _ := ctx.Value(stepDelayKey{}).(func(model.Step, time.Duration, model.Step) time.Duration)
+	var previousWork time.Duration
+	var previousStep model.Step
 	for i, step := range steps {
 		if ctx.Err() != nil {
 			return errors.New("execution canceled")
@@ -326,11 +334,23 @@ func (x *executor) runSteps(ctx context.Context, steps, originals []model.Step, 
 				pointer = base + pointer
 			}
 		}
+		if delay != nil {
+			if err := pause(ctx, delay(previousStep, previousWork, step)); err != nil {
+				return fmt.Errorf("%s: %w", pointer, err)
+			}
+		}
 		original := step.Raw
 		if i < len(originals) {
 			original = originals[i].Raw
 		}
+		var started time.Time
+		if delay != nil {
+			started = time.Now()
+		}
 		err := x.runStep(ctx, step, original, pointer)
+		if delay != nil {
+			previousWork, previousStep = time.Since(started), step
+		}
 		if ctx.Err() != nil {
 			return errors.New("execution canceled")
 		}
