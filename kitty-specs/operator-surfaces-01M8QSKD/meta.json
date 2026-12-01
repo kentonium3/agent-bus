@@ -1,4 +1,19 @@
 {
+  "acceptance_history": [
+    {
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-12-01T04:54:56.542053+00:00",
+      "accepted_by": "kgale",
+      "accepted_from_commit": "567c48dce4eba1212d68588b21b7305a76ef1622",
+      "path_conventions_waived": {
+        "reason": "Go repo: tests live beside the code (internal/*/..._test.go) and contracts in docs/design, per charter"
+      }
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-12-01T04:54:56.542053+00:00",
+  "accepted_by": "kgale",
+  "accepted_from_commit": "567c48dce4eba1212d68588b21b7305a76ef1622",
   "contracts": "none",
   "contracts_rationale": "Contract changes are to the existing slice-1 package (request schemas, surfaces, lockout table, freeze row, vectors), delivered in WP01/WP02.",
   "create_return_branch": "fix/operator-surfaces",
