@@ -184,6 +184,9 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 		var joined joinResult
 		decoded := json.Unmarshal(reply.Data, &joined) == nil
 		id := joined.Intent.ID
+		if decoded && id != "" && !isJoinMenu(joined.Intent.State) {
+			lastMenu, lastMenuIntent = "", ""
+		}
 		switch {
 		case reply.Code == contract.CodeStateConflict && id == pin && joined.Intent.State == "cancelled":
 			current, err := s.local.ReadConversation(s.conversation)
