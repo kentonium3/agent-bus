@@ -2,13 +2,43 @@
 
 **Inputs** [spec.md](spec.md), [plan.md](plan.md), [research.md](research.md)
 
-## Work packages
+## Work Package WP01: Three-OS discovery and baseline pin
 
-| WP | Scope and prompt | Depends on |
-|---|---|---|
-| WP01 | [Three-OS discovery and baseline pin](tasks/WP01-discovery-and-baseline-pin.md). Wire the three native legs, capture raw step outcomes and pin the 13 active exclusions. | — |
-| WP02 | [Dispositions and native parity](tasks/WP02-dispositions-and-native-parity.md). Apply the appended lead rulings, fix the confirmed gaps and update the exact pin. | WP01 and Check-in A |
-| WP03 | [Blocking gate](tasks/WP03-blocking-gate-and-ci-proof.md). Remove job tolerance, test classification and exit status, and document coverage. | WP02 |
+**Prompt**: [tasks/WP01-discovery-and-baseline-pin.md](tasks/WP01-discovery-and-baseline-pin.md) · **Depends on**: —
+
+Wire the three native legs, capture raw step outcomes and pin the 13 active exclusions.
+
+**Subtasks**:
+
+T001 Wire the Slice-1 discovery matrix and native binary builds (WP01)
+T002 Expose per-OS gate outcomes, timings and vector evidence (WP01)
+T003 Pin the exact active exclusions and reject drift (WP01)
+T004 Collect local review evidence (WP01)
+
+## Work Package WP02: Dispositions and native parity
+
+**Prompt**: [tasks/WP02-dispositions-and-native-parity.md](tasks/WP02-dispositions-and-native-parity.md) · **Depends on**: WP01 and Check-in A
+
+Apply the appended lead rulings, fix the confirmed gaps and update the exact pin.
+
+**Subtasks**:
+
+T005 Apply the exclusion audit and implement exact-ID selection if the ruling requires it (WP02)
+T006 Fix or apply a lead-approved exclusion for each discovery failure or gap (WP02)
+T008 Update the exact active exclusion pin (WP02)
+T007 Collect local review evidence after the pin update (WP02)
+
+## Work Package WP03: Blocking gate
+
+**Prompt**: [tasks/WP03-blocking-gate-and-ci-proof.md](tasks/WP03-blocking-gate-and-ci-proof.md) · **Depends on**: WP02
+
+Remove job tolerance, test classification and exit status, and document coverage.
+
+**Subtasks**:
+
+T009 Make all three Slice-1 legs blocking (WP03)
+T012 Test classification and exit statuses (WP03)
+T013 Document OS coverage (WP03)
 
 The prompts carry file ownership and out-of-map edits. Astra approves each WP using the local checks in the [evidence model](plan.md#evidence-model). The lead’s hosted acceptance findings are recorded at mission accept.
 

@@ -77,6 +77,8 @@ The Windows executor already creates owner-only directories for `make_dir` with 
 
 If a review fix changes behavior a hosted proof already exercised, the orchestrator integrates the fix on discovery and reruns that proof before the next check-in, or before the final gate if A–C are complete. At mission accept, record the lead’s A–C decisions for FR-002, FR-004 and SC-001 through SC-003. After consolidation and review fixes, CI on the final PR from `feat/89-slice1-3os` to `main` is the last gate. Require three green Slice-1 checks, zero gaps and product failures, and per-OS reconciliation against the exact approved exclusions. Keep the draft available for reruns until the final gate passes, then close it unmerged.
 
+**Incomplete discovery (lead ruling 2026-12-01 20:21Z, waiver scope):** if a leg fails repeatably before any vector runs (setup, build or the format-2 probe), the orchestrator re-runs it once. If it still fails and the cause is WP01 wiring, WP01 is reopened through a review-cycle rejection. Otherwise, the lead rules at Check-in A whether to treat it as a WP02 finding.
+
 ## Work package design
 
 | WP | Scope | Owns | Depends on |
