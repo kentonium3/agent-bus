@@ -47,8 +47,10 @@ prints it once on stderr at readiness from its own status read.
 `agent-bus wake status [--conversation C] [--project P] [--session S] [--include-departed]`
 uses an empty HTTP body. The optional query members are `project`, `session`
 and `include_departed`. As for `session.status`, the HTTP boolean is
-`true` or `false`, reads forbid a retry key, successful session reads
-renew their lease, and project listings sort by role then session id.
+`true` or `false`, successful session reads renew their lease, and project
+listings sort by role then session id. A `wake.status` read ignores
+`Idempotency-Key`, as `session.status` does. Slice 1 defines the header rules
+only for writes.
 A listing omits left and retired sessions unless `include_departed=true`.
 An unknown project on an operator listing returns `not_found`.
 

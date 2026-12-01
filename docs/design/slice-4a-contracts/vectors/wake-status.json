@@ -12,7 +12,7 @@
         "FR-006",
         "B9"
       ],
-      "ci": false,
+      "ci": true,
       "steps": [
         {
           "http": {
@@ -210,7 +210,7 @@
         "FR-006",
         "B9"
       ],
-      "ci": false,
+      "ci": true,
       "setup": "wake-two-projects",
       "steps": [
         {
@@ -328,7 +328,7 @@
         "FR-006",
         "B9"
       ],
-      "ci": false,
+      "ci": true,
       "steps": [
         {
           "http": {
@@ -601,7 +601,7 @@
         "FR-006",
         "B9"
       ],
-      "ci": false,
+      "ci": true,
       "setup": "wake-two-projects",
       "steps": [
         {
@@ -682,7 +682,7 @@
         "FR-006",
         "B9"
       ],
-      "ci": false,
+      "ci": true,
       "steps": [
         {
           "http": {
@@ -900,7 +900,7 @@
         "FR-006",
         "B9"
       ],
-      "ci": false,
+      "ci": true,
       "setup": "wake-two-projects",
       "steps": [
         {
@@ -1255,7 +1255,7 @@
         "FR-006",
         "B9"
       ],
-      "ci": false,
+      "ci": true,
       "steps": [
         {
           "http": {
@@ -1336,7 +1336,7 @@
         "FR-006",
         "CS-HTTP"
       ],
-      "ci": false,
+      "ci": true,
       "steps": [
         {
           "harness": {
@@ -1396,7 +1396,7 @@
       "cites": [
         "CS-HTTP"
       ],
-      "ci": false,
+      "ci": true,
       "steps": [
         {
           "http": {

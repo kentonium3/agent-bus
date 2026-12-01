@@ -12,7 +12,7 @@
         "FR-004",
         "R2"
       ],
-      "ci": false,
+      "ci": true,
       "steps": [
         {
           "http": {
@@ -548,7 +548,7 @@
         "FR-004",
         "CS-HTTP"
       ],
-      "ci": false,
+      "ci": true,
       "steps": [
         {
           "http": {
@@ -735,7 +735,7 @@
         "FR-004",
         "CS-HTTP"
       ],
-      "ci": false,
+      "ci": true,
       "steps": [
         {
           "http": {
@@ -922,7 +922,7 @@
       "cites": [
         "CS-HTTP"
       ],
-      "ci": false,
+      "ci": true,
       "steps": [
         {
           "http": {

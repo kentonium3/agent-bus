@@ -11,7 +11,7 @@
       "cites": [
         "FR-006"
       ],
-      "ci": false,
+      "ci": true,
       "steps": [
         {
           "cli": {
@@ -127,7 +127,7 @@
         "FR-006",
         "CS-HTTP"
       ],
-      "ci": false,
+      "ci": true,
       "steps": [
         {
           "harness": {
@@ -178,7 +178,7 @@
       "cites": [
         "CS-HTTP"
       ],
-      "ci": false,
+      "ci": true,
       "steps": [
         {
           "harness": {
@@ -249,7 +249,7 @@
       "cites": [
         "CS-HTTP"
       ],
-      "ci": false,
+      "ci": true,
       "steps": [
         {
           "harness": {
@@ -451,7 +451,7 @@
       "cites": [
         "FR-004"
       ],
-      "ci": false,
+      "ci": true,
       "steps": [
         {
           "cli": {
@@ -517,7 +517,7 @@
         "FR-004",
         "CS-RETRY"
       ],
-      "ci": false,
+      "ci": true,
       "steps": [
         {
           "harness": {
@@ -581,7 +581,7 @@
       "cites": [
         "CS-HTTP"
       ],
-      "ci": false,
+      "ci": true,
       "steps": [
         {
           "harness": {
@@ -644,7 +644,7 @@
       "cites": [
         "CS-RETRY"
       ],
-      "ci": false,
+      "ci": true,
       "steps": [
         {
           "harness": {
@@ -707,7 +707,7 @@
       "cites": [
         "CS-HTTP"
       ],
-      "ci": false,
+      "ci": true,
       "steps": [
         {
           "harness": {
