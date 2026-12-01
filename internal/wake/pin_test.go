@@ -15,6 +15,7 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/core"
 )
 
 const (
@@ -370,7 +371,15 @@ func TestAttachMintRefusalsRetainDisplayedNonce(t *testing.T) {
 			mintRace := make(chan struct{})
 			var reads atomic.Int32
 			recorder := pinRecorder{known: true}
-			s := supervisor{local: local, conversation: conversation, second: 20 * time.Millisecond,
+			// The reconciliation window equals second, but the pause before the
+			// second read is the cached heartbeat (30 s by default) times second.
+			// A one-second heartbeat keeps that pause at one second-unit, so the
+			// window can be wide without lengthening any test wait.
+			must(t, local.WritePolicy(conversation, core.Expiry{SessionLeaseSeconds: 90, HeartbeatSeconds: 1,
+				RetirementSeconds: 300, ObservationIntervalSeconds: 2, HandoverLeaseSeconds: 30,
+				JoinIntentSeconds: 90, LaunchJoinSeconds: 90, StallNotBegunSeconds: 180}))
+			const second = 400 * time.Millisecond
+			s := supervisor{local: local, conversation: conversation, second: second,
 				peer: mcpPeer{out: make(chan outputLine)}, log: &diagnostic{out: io.Discard},
 				client: wakeTestClient{
 					join: func(string, *cli.JoinScope) (cli.Reply, error) {
@@ -419,8 +428,10 @@ func TestAttachMintRefusalsRetainDisplayedNonce(t *testing.T) {
 				t.Fatal("no policy notification")
 			}
 			awaitSignal(t, mintRace)
-			// Publish after at least one bounded local reread following the refusal.
-			if !wait(ctx, 8*time.Millisecond) {
+			// Publish after the immediate reread and at least one ticker reread
+			// (second/4), yet far inside the window (second): a scheduling delay
+			// of a full timer tick cannot push the publish past the deadline.
+			if !wait(ctx, second*3/8) {
 				t.Fatal("test cancelled before local mint")
 			}
 			writeConversationFixture(t, config, []object{}, []object{{
