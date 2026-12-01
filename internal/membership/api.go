@@ -79,6 +79,9 @@ type Service struct {
 	deps      Deps
 	idleMu    sync.RWMutex
 	idleSince map[string]time.Time
+
+	// Accessed only by the store's serialized writer and its commit hooks.
+	liveByProject map[string]map[string]struct{}
 }
 
 func New(owned *storage.Owned, clock platform.Clock, deps Deps) *Service {
@@ -160,6 +163,7 @@ type acknowledgementRecord struct {
 	Session        string `json:"session"`
 	Scope          string `json:"scope"`
 	Digest         string `json:"digest"`
+	NotifiedDigest string `json:"notified_digest,omitempty"`
 	State          string `json:"state"`
 	AcknowledgedAt string `json:"acknowledged_at"`
 }

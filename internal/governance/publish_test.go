@@ -3,18 +3,27 @@ package governance
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/membership"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
 var sampleTime = time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
 
-func invoke(t *testing.T, store *storage.Store, name string, handle func(*op.Call) (contract.Result, error), body any, want contract.Code, writes bool) contract.Result {
+func invoke(t testing.TB, store *storage.Store, name string, handle func(*op.Call) (contract.Result, error), body any, want contract.Code, writes bool) contract.Result {
+	t.Helper()
+	return invokeAt(t, store, sampleTime, name, handle, body, want, writes)
+}
+
+func invokeAt(t testing.TB, store *storage.Store, at time.Time, name string, handle func(*op.Call) (contract.Result, error), body any, want contract.Code, writes bool) contract.Result {
 	t.Helper()
 	var result contract.Result
 	var tx *storage.Tx
@@ -22,10 +31,10 @@ func invoke(t *testing.T, store *storage.Store, name string, handle func(*op.Cal
 	err := store.Update(func(inner *storage.Tx) error {
 		tx = inner
 		before = tx.Generation()
-		tx.SetNow(sampleTime)
+		tx.SetNow(at)
 		tx.Change(storage.Change{By: "command", Name: name})
 		var err error
-		result, err = handle(&op.Call{Tx: tx, Now: sampleTime, Principal: op.Principal{CredentialID: "c-" + strings.Repeat("0", 26)}, Body: marshal(t, body)})
+		result, err = handle(&op.Call{Tx: tx, Now: at, Principal: op.Principal{CredentialID: "c-" + strings.Repeat("0", 26)}, Body: marshal(t, body)})
 		if err != nil && tx.Generation() != before {
 			t.Error("refusal followed a write")
 		}
@@ -61,6 +70,12 @@ func invoke(t *testing.T, store *storage.Store, name string, handle func(*op.Cal
 func TestPlanAndPublish(t *testing.T) {
 	store := tempStore(t, Families(), nil)
 	service := New(store.Owner("governance"), nil, Deps{Source: SpecKittyExport{}})
+	service.SetAcknowledgements(fakeAcknowledgements(func(*storage.Tx, string, string, func(string, string) (string, error), time.Time) ([]string, error) {
+		return nil, nil
+	}))
+	service.SetNotifier(fakeNotifier(func(*storage.Tx, string, string, string, string) (string, error) {
+		return "", errors.New("publication without sessions sent a notification")
+	}))
 	export := fixtureExport(t)
 	compiled := compile(t, export)
 	plan := map[string]any{"schema_version": 1, "export": export}
@@ -214,22 +229,66 @@ func TestRepublishRetryAndRollback(t *testing.T) {
 	check(4, 4)
 }
 
+func TestRepublishKeepsRemovedRoleDigest(t *testing.T) {
+	store := tempStore(t, Families(), nil)
+	service := New(store.Owner("governance"), nil, Deps{Source: SpecKittyExport{}, Sessions: fakeSessions{}})
+	var scans int
+	service.SetAcknowledgements(fakeAcknowledgements(func(_ *storage.Tx, _, _ string, digestFor func(string, string) (string, error), _ time.Time) ([]string, error) {
+		scans++
+		digest, err := digestFor(readSessionID, "worker")
+		if err != nil || digest != roleRemovedDigest {
+			t.Fatalf("scan %d: effective digest = %q, %v", scans, digest, err)
+		}
+		return nil, nil
+	}))
+	service.SetNotifier(fakeNotifier(func(*storage.Tx, string, string, string, string) (string, error) {
+		return "", errors.New("publication sent a notification without an affected session")
+	}))
+	var policy policyExport
+	if err := json.Unmarshal(fixtureExport(t), &policy); err != nil {
+		t.Fatal(err)
+	}
+	invoke(t, store, "project.configure", service.configure, map[string]any{"action": "create", "project": policy.Project}, contract.CodeOK, true)
+	publish := func(revision uint64) {
+		t.Helper()
+		raw := marshal(t, policy)
+		invoke(t, store, "governance.publish", service.publish, publicationRequest{
+			Export: raw, ApprovedDigest: compile(t, raw).ProjectDigest, ExpectedRevision: revision,
+		}, contract.CodeOK, true)
+	}
+	publish(0)
+	policy.Roles = slices.DeleteFunc(policy.Roles, func(role core.RoleEntry) bool { return role.Role == "worker" })
+	publish(1)
+	publish(2)
+	if scans != 2 {
+		t.Fatalf("republication scans = %d, want 2", scans)
+	}
+}
+
 func TestRepublishRestoredBaseDenyDoesNotNotify(t *testing.T) {
+	const base = "c-00000000000000000000000001"
 	var policy policyExport
 	if err := json.Unmarshal(fixtureExport(t), &policy); err != nil {
 		t.Fatal(err)
 	}
 	policy.Version = 2
 	policy.Exceptions = []policyException{{
-		Name: "example-deny", Scope: "base:c-" + strings.Repeat("1", 26),
+		Name: "example-deny", Scope: "base:" + base,
 		Rule: exceptionRuleData{Grant: "send", Effect: "deny"}, ValidUntil: contract.FormatTime(sampleTime.Add(time.Hour)),
 	}}
 	raw := marshal(t, policy)
 	compiled := compile(t, raw)
 	store := tempStore(t, Families(), nil)
-	service := New(store.Owner("governance"), nil, Deps{Source: SpecKittyExport{}})
-	service.SetAcknowledgements(fakeAcknowledgements(func(*storage.Tx, string, string, func(string, string) (string, error), time.Time) ([]string, error) {
-		return nil, errors.New("unchanged base deny should not trigger acknowledgement invalidation")
+	service := New(store.Owner("governance"), nil, Deps{Source: SpecKittyExport{}, Sessions: fakeSessions{}})
+	var acknowledged string
+	var scans int
+	service.SetAcknowledgements(fakeAcknowledgements(func(_ *storage.Tx, _, _ string, digestFor func(string, string) (string, error), _ time.Time) ([]string, error) {
+		scans++
+		digest, err := digestFor(readSessionID, "worker")
+		if err != nil || digest != acknowledged {
+			t.Fatalf("effective digest = %q, %v, want %q", digest, err, acknowledged)
+		}
+		return nil, nil
 	}))
 	service.SetNotifier(fakeNotifier(func(*storage.Tx, string, string, string, string) (string, error) {
 		return "", errors.New("unchanged base deny should not trigger a notification")
@@ -248,8 +307,86 @@ func TestRepublishRestoredBaseDenyDoesNotNotify(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	if err := store.View(func(tx *storage.Tx) error {
+		view, ok, err := service.EffectivePolicy(tx, policy.Project, "worker", base, sampleTime)
+		if err == nil && (!ok || view.Digest == "" || slices.Contains(view.Role.Grants, "send")) {
+			t.Fatalf("invalid post-restore policy: %+v", view)
+		}
+		acknowledged = view.Digest
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
 	publication.ExpectedRevision = 1
 	invoke(t, store, "governance.publish", service.publish, publication, contract.CodeOK, true)
+	if scans != 1 {
+		t.Fatalf("republication scans = %d, want 1", scans)
+	}
+}
+
+func BenchmarkIdenticalRepublication(b *testing.B) {
+	const live = 1000
+	for _, historical := range []int{0, 10000} {
+		b.Run(fmt.Sprintf("live=%d/historical=%d", live, historical), func(b *testing.B) {
+			store := tempStore(b, slices.Concat(Families(), membership.Families()), nil)
+			owner := store.Owner("membership")
+			service := New(store.Owner("governance"), nil, Deps{Source: SpecKittyExport{}})
+			members := membership.New(owner, nil, membership.Deps{Policies: service})
+			service.SetAcknowledgements(members)
+			service.SetSessions(membershipSessions{members})
+			service.SetNotifier(fakeNotifier(func(*storage.Tx, string, string, string, string) (string, error) {
+				return "", errors.New("identical publication unexpectedly sent a notice")
+			}))
+			raw := fixtureExport(b)
+			policy := compile(b, raw)
+			invoke(b, store, "project.configure", service.configure, map[string]any{"action": "create", "project": policy.Project}, contract.CodeOK, true)
+			body := publicationRequest{Export: raw, ApprovedDigest: policy.ProjectDigest}
+			invoke(b, store, "governance.publish", service.publish, body, contract.CodeOK, true)
+			worker := slices.IndexFunc(policy.RoleDigests, func(role RoleDigest) bool { return role.Role == "worker" })
+			if err := store.Update(func(tx *storage.Tx) error {
+				tx.SetNow(sampleTime)
+				tx.Change(storage.Change{By: "command", Name: "test.seed"})
+				agent, err := members.CreateAgent(tx, core.AgentSpec{BaseID: "c-00000000000000000000000001", Machine: "example", Provider: "codex", Model: "example"})
+				if err != nil {
+					return err
+				}
+				bucket := owner.In(tx)
+				for n := range live + historical {
+					id := fmt.Sprintf("s-%026d", n)
+					project, state := policy.Project, "idle"
+					if n >= live {
+						project, state = "example-historical", "retired"
+					}
+					if err := bucket.PutRecord("sessions", []any{id}, map[string]any{
+						"id": id, "agent": agent, "project": project, "role": "worker", "conversation_ref": id,
+						"state": state, "presence": "idle", "restriction": "none", "incarnation": 1,
+						"lease_deadline": contract.FormatTime(sampleTime.Add(time.Minute)), "retire_deadline": nil, "seat": nil,
+					}); err != nil {
+						return err
+					}
+					if n < live {
+						if err := bucket.PutRecord("acknowledgements", []any{id, "project"}, map[string]any{
+							"id": id + "/project", "session": id, "scope": "project", "state": "current",
+							"digest": policy.RoleDigests[worker].Digest, "acknowledged_at": contract.FormatTime(sampleTime),
+						}); err != nil {
+							return err
+						}
+					}
+				}
+				return nil
+			}); err != nil {
+				b.Fatal(err)
+			}
+			// Warm the live-session index before measuring steady-state publication.
+			body.ExpectedRevision = 1
+			invoke(b, store, "governance.publish", service.publish, body, contract.CodeOK, true)
+			b.ReportAllocs()
+			for b.Loop() {
+				body.ExpectedRevision++
+				invoke(b, store, "governance.publish", service.publish, body, contract.CodeOK, true)
+			}
+		})
+	}
 }
 
 func TestPlanAndPublishRejectInvalidExceptionExpiry(t *testing.T) {

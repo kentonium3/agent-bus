@@ -69,6 +69,16 @@ func (tx *Tx) CurrentChange() Change { return tx.change }
 func (tx *Tx) Generation() uint64    { return tx.generation }
 func (tx *Tx) Wrote() bool           { return tx.committed && tx.wrote }
 
+// Scratch holds caller-owned state for the lifetime of this transaction.
+// It is not safe for concurrent use and is discarded with the transaction,
+// including on rollback.
+func (tx *Tx) Scratch() map[any]any {
+	if tx.scratch == nil {
+		tx.scratch = make(map[any]any)
+	}
+	return tx.scratch
+}
+
 // WriteGeneration is the generation a write in this transaction will have.
 func (tx *Tx) WriteGeneration() uint64 {
 	if tx.wrote {

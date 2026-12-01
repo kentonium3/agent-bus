@@ -457,6 +457,9 @@ File `vectors/governance-republish.json`, surface `http`, default setup `team`.
 | `gov-exception-expiry` | A live base-scoped deny blocks fresh sends and receipt replays until expiry. A live base-scoped allow permits both only for the selected base. When it expires, both are forbidden before and after re-acknowledgement. | `ok`, `forbidden` | FR-013, R1-14 |
 | `gov-exception-deny-first` | A base-scoped deny listed before a project allow blocks the selected worker's send. A worker on another base can send. | `ok`, `forbidden` | FR-013, R2-4 |
 | `gov-exception-allow-first` | A project allow listed before a base-scoped deny still permits a send only from the worker on the other base. | `ok`, `forbidden` | FR-013, R2-4 |
+| `gov-notice-episode-return` | The worker acknowledged A. Publishing A, B, A, then C delivers one instruction change notice at B and one at C. | `ok` | D39, R1-23 |
+| `gov-notice-expiry-identical` | After acknowledging the active exception and recording the inbox baseline, expiry adds zero notices, the first identical republication adds one, and the second adds zero. | `ok` | D39, R1-23, R1-14 |
+| `gov-notice-removed-role` | Removing the worker role and publishing the same export again leaves one notice containing the removed-role digest. | `ok` | D39, R1-23 |
 
 ### Peer authentication lockout
 

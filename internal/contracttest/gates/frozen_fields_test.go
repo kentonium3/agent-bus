@@ -74,6 +74,14 @@ const knownExpiredID = "identity-lockout-known-expired"
 //go:embed testdata/identity-lockout-known-expired-pre-5b.json
 var knownExpiredBaseline []byte
 
+const republishKeyReuseID = "gov-republish-key-reuse"
+const republishKeyReuseInboxStep = 11
+
+// Pin the later vector's pre-S3 body from 1f523809.
+//
+//go:embed testdata/gov-republish-key-reuse-pre-s3.json
+var republishKeyReuseBaseline []byte
+
 func TestFrozenFields(t *testing.T) {
 	checkRealTree(t, checkFrozenFields)
 	for _, control := range []struct {
@@ -243,6 +251,40 @@ func compareFrozenKnownExpired(current map[string]any, failures *[]string) {
 	default:
 		compareFrozenDocument(label, old, current, false, false, false, failures)
 	}
+}
+
+func TestFrozenRepublishKeyReuseRejectsOtherChanges(t *testing.T) {
+	root, err := load.FindModuleRoot(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var failures []string
+	current, _ := frozenDocuments(filepath.Join(root, sliceOne), false, &failures)
+	if len(failures) != 0 {
+		t.Fatal(failures)
+	}
+	const path = "/expect/body/data/items/0/message/subject"
+	replaceFrozenField(current[republishKeyReuseID], republishKeyReuseInboxStep, path, "Instructions changed", "Example changed subject")
+	compareFrozenRepublishKeyReuse(current[republishKeyReuseID], &failures)
+	want := []string{"frozen vector " + republishKeyReuseID + " step 11 " + path + ": value changed"}
+	if !slices.Equal(failures, want) {
+		t.Fatalf("failures = %q, want %q", failures, want)
+	}
+}
+
+func compareFrozenRepublishKeyReuse(current map[string]any, failures *[]string) {
+	label := "frozen vector " + republishKeyReuseID
+	pinned, err := match.Decode(republishKeyReuseBaseline)
+	old := frozenObject(pinned)
+	if err != nil || old["id"] != republishKeyReuseID {
+		*failures = append(*failures, label+": invalid pre-S3 baseline")
+		return
+	}
+	if current == nil {
+		*failures = append(*failures, label+": missing")
+		return
+	}
+	compareFrozenDocument(label, old, current, false, false, false, failures)
 }
 
 func checkFrozenFields(root string) []string {
@@ -994,6 +1036,7 @@ func compareFrozenPackages(before, after string, afterIsSnapshot bool) []string 
 	newVectors, newFixtures := frozenDocuments(after, afterIsSnapshot, &failures)
 	if !afterIsSnapshot {
 		compareFrozenKnownExpired(newVectors[knownExpiredID], &failures)
+		compareFrozenRepublishKeyReuse(newVectors[republishKeyReuseID], &failures)
 	}
 	checkFreshCLIJoinSetup(oldVectors["attach-wake-hint"], newVectors["cli-join-menu-verbatim"], &failures)
 	for id, old := range oldVectors {

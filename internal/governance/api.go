@@ -46,7 +46,8 @@ type Bases interface {
 }
 
 // Acknowledgements updates standing in the caller's transaction. The lookup
-// returns the digest for a live session in the project, or empty to skip it.
+// returns the effective digest for a live session, or empty to skip it.
+// MarkStale returns the sessions owed a notice and records their notified digests.
 type Acknowledgements interface {
 	MarkStale(tx *storage.Tx, project, scope string, digestFor func(session, role string) (string, error), at time.Time) ([]string, error)
 }

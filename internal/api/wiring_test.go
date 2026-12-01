@@ -32,8 +32,12 @@ func wiringHash(value string) string { return fmt.Sprintf("%x", sha256.Sum256([]
 
 func newWiringFixture(t *testing.T) wiringFixture {
 	t.Helper()
+	return newWiringFixtureOnStore(t, tempStore(t, Families(), nil))
+}
+
+func newWiringFixtureOnStore(t *testing.T, store *storage.Store) wiringFixture {
+	t.Helper()
 	clock := fixedClock(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
-	store := tempStore(t, Families(), nil)
 	app := wire(store, clock, testOrigin, "example", nil, t.TempDir())
 	if err := store.Update(func(tx *storage.Tx) error {
 		tx.SetNow(clock.Now())

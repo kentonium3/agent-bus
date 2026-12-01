@@ -3,6 +3,7 @@ package membership
 import (
 	"cmp"
 	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -37,6 +38,14 @@ func (s *Service) saveAcknowledgement(tx *storage.Tx, ack *acknowledgementRecord
 	return s.owned.In(tx).PutRecord("acknowledgements", []any{ack.Session, ack.Scope}, ack)
 }
 
+func (s *Service) setAcknowledgementState(tx *storage.Tx, ack *acknowledgementRecord, state string) error {
+	if ack.State == state {
+		return nil
+	}
+	ack.State = state
+	return s.saveAcknowledgement(tx, ack)
+}
+
 type acknowledgementView struct {
 	Scope          string `json:"scope,omitempty"`
 	Digest         string `json:"digest"`
@@ -45,6 +54,7 @@ type acknowledgementView struct {
 }
 
 func (s *Service) putAcknowledgement(tx *storage.Tx, sessionID, scope, digest string, at time.Time) (acknowledgementView, error) {
+	// An explicit acknowledgement starts tracking notices against the new acknowledgement.
 	ack := acknowledgementRecord{
 		RecordMeta: storage.RecordMeta{ID: sessionID + "/" + scope},
 		Session:    sessionID, Scope: scope, Digest: digest, State: "current", AcknowledgedAt: contract.FormatTime(at),
@@ -60,13 +70,21 @@ func (s *Service) Standing(tx *storage.Tx, sessionID, scope string) (state, dige
 	return ack.State, ack.Digest, ok, err
 }
 
+// MarkStale updates project standing and records the digest for each notice owed.
 func (s *Service) MarkStale(tx *storage.Tx, project, scope string, digestFor func(session, role string) (string, error), at time.Time) ([]string, error) {
-	sessions, err := s.sessions(tx, func(r sessionRecord) bool { return r.Project == project && r.live() })
+	ids, err := s.liveSessionsInProject(tx, project)
 	if err != nil {
 		return nil, err
 	}
-	changed := []string{}
-	for _, r := range sessions {
+	recipients := []string{}
+	for _, id := range slices.Sorted(maps.Keys(ids)) {
+		r, ok, err := s.loadSession(tx, id)
+		if err != nil {
+			return nil, err
+		}
+		if !ok || !r.live() || r.Project != project {
+			continue
+		}
 		deadline, err := contract.ParseTime(r.LeaseDeadline)
 		if err != nil {
 			return nil, err
@@ -85,18 +103,26 @@ func (s *Service) MarkStale(tx *storage.Tx, project, scope string, digestFor fun
 		if err != nil {
 			return nil, err
 		}
-		if digest == "" || ack.Digest == digest {
+		if digest == "" {
 			continue
 		}
-		if ack.State != "stale" {
-			ack.State = "stale"
+		state := "current"
+		notify := ack.Digest != digest && ack.NotifiedDigest != digest
+		if ack.Digest != digest {
+			state = "stale"
+		}
+		if notify {
+			ack.NotifiedDigest = digest
+			recipients = append(recipients, r.ID)
+		}
+		if notify || ack.State != state {
+			ack.State = state
 			if err := s.saveAcknowledgement(tx, &ack); err != nil {
 				return nil, err
 			}
 		}
-		changed = append(changed, r.ID)
 	}
-	return changed, nil
+	return recipients, nil
 }
 
 func (s *Service) programForProject(tx *storage.Tx, id, project string) (ProgramView, error) {

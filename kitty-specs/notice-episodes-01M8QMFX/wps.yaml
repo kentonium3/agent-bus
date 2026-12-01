@@ -1,0 +1,41 @@
+work_packages:
+- id: WP01
+  title: 'Notice episodes: mark dedup and episode end, every republication evaluated, removed-role sentinel, contract and frozen amendment'
+  dependencies: []
+  owned_files:
+  - internal/governance/publish.go
+  - internal/governance/publish_test.go
+  - internal/governance/exceptions_test.go
+  - internal/membership/standing.go
+  - internal/membership/standing_test.go
+  - internal/membership/join.go
+  - internal/membership/join_test.go
+  - docs/design/slice-1-contracts/surfaces.md
+  - docs/design/slice-1-contracts/freeze.md
+  - docs/design/slice-1-contracts/vectors/governance-republish.json
+  - internal/contracttest/gates/frozen_fields_test.go
+  - internal/contracttest/gates/testdata/gov-republish-key-reuse-pre-s3.json
+  - internal/buildgate/gates_test.go
+  requirement_refs: [FR-001, FR-002, FR-003, FR-004, FR-005, FR-006, NFR-001, C-001, C-002, C-003]
+  plan_concern_refs: [IC-01, IC-02, IC-03]
+  subtasks: [T001, T002, T003, T004, T005]
+  prompt_file: tasks/WP01-notice-episodes.md
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol
+- id: WP02
+  title: 'Public vectors and HTTP proofs for notice episodes'
+  dependencies: [WP01]
+  owned_files:
+  - docs/design/slice-1-contracts/contract-tests.md
+  - internal/contracttest/gates/testdata/frozen-vector-ids.txt
+  - internal/api/notice_episodes_test.go
+  requirement_refs: [NFR-002, NFR-003, SC-001, SC-002, SC-003]
+  plan_concern_refs: [IC-03]
+  subtasks: [T006, T007, T008]
+  prompt_file: tasks/WP02-proofs.md
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol

@@ -298,6 +298,12 @@ func TestRejoinWithRestoredDigest(t *testing.T) {
 	mustUpdate(t, store, lease, func(tx *storage.Tx) error {
 		return s.Apply(tx, core.Due{Deadline: lease, Rule: core.RuleSessionLease, Subject: session.ID})
 	})
+	var before acknowledgementRecord
+	mustView(t, store, func(tx *storage.Tx) error {
+		var err error
+		before, _, err = s.loadAcknowledgement(tx, session.ID, projectScope)
+		return err
+	})
 	policies.CurrentFunc = original
 	s.deps.Credentials.(*fakeCredentials).ReplaceSessionFunc = func(*storage.Tx, string, string) (string, error) {
 		return exampleID('c', 11), nil
@@ -310,6 +316,13 @@ func TestRejoinWithRestoredDigest(t *testing.T) {
 		got.Intent.State != intentJoined || got.Policy != nil || len(got.Choices) != 0 {
 		t.Fatalf("rejoin with restored digest = %#v", got)
 	}
+	mustView(t, store, func(tx *storage.Tx) error {
+		after, _, err := s.loadAcknowledgement(tx, session.ID, projectScope)
+		if err == nil && (after.State != "current" || after.Digest != before.Digest || after.AcknowledgedAt != before.AcknowledgedAt) {
+			t.Fatalf("rejoined acknowledgement = %+v, previously %+v", after, before)
+		}
+		return err
+	})
 }
 
 func TestJoinBadParams(t *testing.T) {

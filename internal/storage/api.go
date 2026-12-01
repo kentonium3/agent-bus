@@ -79,6 +79,7 @@ type Tx struct {
 	rolledBack      bool
 	onCommitting    []func(*Tx) error
 	onCommitted     []func()
+	scratch         map[any]any
 
 	skipEmptyCommit bool
 	migration       bool
