@@ -193,7 +193,7 @@ func TestRosterRequiresCallerProjection(t *testing.T) {
 	service := New(nil, nil, Deps{})
 	other := exampleSession(2, "idle")
 	for _, projection := range []*core.SessionView{nil, &other} {
-		_, err := service.roster(&op.Call{Principal: op.Principal{SessionID: exampleSession(1, "idle").ID}, Renewed: projection})
+		_, err := service.roster(&op.Call{Principal: op.Principal{Kind: op.Session, SessionID: exampleSession(1, "idle").ID}, Renewed: projection})
 		if err == nil {
 			t.Fatal("roster accepted an absent or mismatched caller")
 		}

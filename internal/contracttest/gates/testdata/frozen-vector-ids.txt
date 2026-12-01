@@ -120,6 +120,7 @@ identity-lockout-expiry
 identity-lockout-known-expired
 identity-lockout-known-renewed
 identity-lockout-retired-reissue
+identity-lockout-roster-shared
 identity-lockout-wrong-kind
 identity-renew-base
 identity-renew-base-lost-reply
@@ -246,6 +247,9 @@ rh-power-loss
 roster-available
 roster-eligible
 roster-guards
+roster-operator-empty
+roster-operator-waiting
+roster-project-guards
 roster-requirement
 ses-refresh
 ses-remove
@@ -265,6 +269,7 @@ session-offer-guards
 session-offer-issuer-removed-accept
 session-offer-lead
 session-offer-operator
+session-offer-operator-no-lead
 session-offer-removed-lead
 session-offer-removed-lead-replay
 session-offer-stale-lead

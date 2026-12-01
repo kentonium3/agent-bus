@@ -184,10 +184,18 @@ func TestNonKeyedCommands(t *testing.T) {
 		{"message.delivery", "--message example", get, "message=example", "example-operator", `{"message":{"id":"example","sequence":1,"conversation":"project","kind":"question","sender":{"kind":"system","component":"manager"},"to":[],"reply_to":null,"outcome":null,"work_ref":null,"alert":null,"created_at":"example"},"deliveries":[]}`},
 		{"work.read", "--conversation example-conversation --view assigned", get, "view=assigned", "example-session", `{"obligations":[]}`},
 		{"project.roster", "--conversation example-conversation --role worker --machine example --provider example --capability example", get, "capability=example&machine=example&provider=example&role=worker", "example-session", `{"observed_at":"example","revision":1,"role":"worker","eligible":[],"excluded":[],"available":[]}`},
+		{"project.roster", "--project target --role worker", get, "project=target&role=worker", "example-operator", `{"observed_at":"2000-01-01T00:00:00Z","revision":1,"role":"worker","available":[{"agent":{"id":"a-00000000000000000000000001","machine":"example","provider":"codex","model":"example","capabilities_declared":[],"registered_at":"2000-01-01T00:00:00Z"},"waiting_since":"2000-01-01T00:00:00Z","selection":"example"}]}`},
 		{"governance.plan", "", post, "", "example-operator", `{"project":"project","project_digest":"example","roles":[],"expected_revision":1}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			payload := contract.Envelope(tc.name, contract.Result{Code: contract.CodeOK, Data: json.RawMessage(tc.data)})
+			result := contract.Result{Code: contract.CodeOK, Data: json.RawMessage(tc.data)}
+			if tc.name == "project.roster" && tc.bearer == "example-operator" {
+				result.Scope = &contract.Scope{Origin: "https://bus.example.test", Project: "target"}
+				if !validResult(tc.name, []byte(tc.data)) {
+					t.Fatal("CLI response shape rejected the operator roster data")
+				}
+			}
+			payload := contract.Envelope(tc.name, result)
 			path := "/v1/" + strings.ReplaceAll(tc.name, ".", "/")
 			startTLSFixture(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.Method != tc.method || r.URL.Path != path || r.URL.RawQuery != tc.query || r.Header.Get("Authorization") != "Bearer "+tc.bearer ||
