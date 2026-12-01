@@ -15,6 +15,7 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/storagetest"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
@@ -121,6 +122,8 @@ func readControllerStatus(t *testing.T, store *storage.Store, service *Service, 
 func TestStatusCountersAcrossFlush(t *testing.T) {
 	t.Run("R1-3 flush after read opens", func(t *testing.T) {
 		store, service := controllerFixture(t)
+		// The Sessions hook below writes while the status read is open.
+		storagetest.ReserveWriteSpace(t, store, store.Owner("storage"), testTime)
 		start := storeGeneration(t, store)
 		sessions := service.deps.Sessions
 		var reads []uint64
@@ -171,6 +174,8 @@ func TestStatusCountersAcrossFlush(t *testing.T) {
 
 func TestCounterViewRefusesAfterThreeOvertakes(t *testing.T) {
 	store, service := controllerFixture(t)
+	// The overtaking writes below run while CounterView holds a read transaction.
+	storagetest.ReserveWriteSpace(t, store, store.Owner("storage"), testTime)
 	attempts := 0
 	err := CounterView(store)(func(tx *storage.Tx) error {
 		attempts++

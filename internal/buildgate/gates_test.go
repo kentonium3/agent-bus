@@ -46,7 +46,7 @@ var budgets = []budget{
 }
 
 var excluded = []string{
-	"internal/storage/stoppedstore", "internal/contract/shapetest", "internal/buildgate", "internal/e2e",
+	"internal/storage/stoppedstore", "internal/storage/storagetest", "internal/contract/shapetest", "internal/buildgate", "internal/e2e",
 }
 
 func moduleRoot(t *testing.T) string {
@@ -211,7 +211,7 @@ var serverComponents = []string{
 var serverEdges = []string{"internal/core", "internal/storage", "internal/contract", "internal/platform", "internal/api/op"}
 
 var forbidden = []string{
-	"internal/storage/stoppedstore", "internal/contracttest", "internal/schemacheck",
+	"internal/storage/stoppedstore", "internal/storage/storagetest", "internal/contracttest", "internal/schemacheck",
 	"internal/hygiene", "internal/contract/shapetest", "internal/buildgate", "internal/e2e",
 }
 
