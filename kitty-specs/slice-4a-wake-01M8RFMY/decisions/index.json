@@ -1,0 +1,29 @@
+{
+  "entries": [
+    {
+      "created_at": "2026-12-01T09:40:53.518807Z",
+      "decision_id": "01M8RFN0ME9T846JVAYGNSAY15",
+      "final_answer": "Confirmed as ruled by the agent-bus-go lead 2026-12-01 09:33-09:34Z (slice 4 D1-D6; 4a scope; wake preferences definition and behaviour; underscore tool names). Kent may override.",
+      "input_key": "confirmed_design",
+      "mission_id": "01M8RFMYHYQAMQRTS3BKJ03Y6G",
+      "mission_slug": "slice-4a-wake-01M8RFMY",
+      "opened_by": "cli",
+      "options": [
+        "Confirmed as ruled",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "Is the lead-ruled 4a scope the confirmed intent?",
+      "rationale": null,
+      "resolved_at": "2026-12-01T09:40:55.089399Z",
+      "resolved_by": null,
+      "slot_key": "specify.scope.confirmed-design",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    }
+  ],
+  "mission_id": "01M8RFMYHYQAMQRTS3BKJ03Y6G",
+  "version": 1
+}

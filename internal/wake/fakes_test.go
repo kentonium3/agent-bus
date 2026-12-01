@@ -67,6 +67,16 @@ func startLocal(t *testing.T) (*cli.Local, string, string) {
 	return local, filepath.Dir(local.ConfigFile()), filepath.Join(stateRoot, "agent-bus")
 }
 
+// wakeTestClock advances one server second per timer unit in wake.
+type wakeTestClock struct {
+	start  time.Time
+	second time.Duration
+}
+
+func (c wakeTestClock) Now() time.Time {
+	return c.start.Add(time.Duration(float64(time.Since(c.start)) * (float64(time.Second) / float64(c.second))))
+}
+
 type fakeBus struct {
 	local    *cli.Local
 	state    string
@@ -108,11 +118,17 @@ func startBusWithResponseTimeout(t *testing.T, withSession bool, responseTimeout
 		Connect: &address, TrustRootFile: filepath.Join(t.TempDir(), "test-ca.pem"), ProviderProgram: "claude", ResponseTimeoutSeconds: responseTimeoutSeconds}
 	must(t, os.WriteFile(cfg.TrustRootFile, root, 0600))
 	must(t, local.WriteConfig(cfg, root))
+	writeBusBearers(t, configDir, cfg.Origin, root, withSession)
+	return f
+}
+
+func writeBusBearers(t *testing.T, configDir, origin string, root []byte, withSession bool) {
+	t.Helper()
 	sessions := []object{}
 	if withSession {
 		sessions = append(sessions, object{"conversation_ref": conversation, "session": sessionID, "project": "example", "role": "worker", "bearer": sessionBearer})
 	}
-	bearers := object{"schema_version": 1, "origin": cfg.Origin, "hat": cfg.Hat, "trust_root_sha256": fmt.Sprintf("%x", sha256.Sum256(root)),
+	bearers := object{"schema_version": 1, "origin": origin, "hat": "example", "trust_root_sha256": fmt.Sprintf("%x", sha256.Sum256(root)),
 		"operator": nil, "base": object{"id": "c-" + zeroID, "agent": agentID, "bearer": baseBearer}, "sessions": sessions, "pending": []object{{
 			"attempt": "example123", "kind": "registration", "intent": nil, "conversation_ref": nil,
 			"scope": nil, "replaces_session": nil, "bearer": registrationSecret,
@@ -120,7 +136,6 @@ func startBusWithResponseTimeout(t *testing.T, withSession bool, responseTimeout
 	raw, err := json.Marshal(bearers)
 	must(t, err)
 	must(t, platform.WriteAtomic(filepath.Join(configDir, "bearers.json"), raw, 0600))
-	return f
 }
 
 func (f *fakeBus) setHandler(handler func(http.ResponseWriter, *http.Request, busRequest)) {
@@ -161,6 +176,11 @@ func (f *fakeBus) normal(w http.ResponseWriter, r *http.Request, req busRequest)
 		f.reply(w, req, contract.CodeOK, object{"session": sessionFixture()})
 	case "message.read":
 		<-r.Context().Done()
+	case "wake.status":
+		f.reply(w, req, contract.CodeOK, wakeStatusFixture("headlines", "on", true, object{
+			"wake": "on", "direct": "every kind", "group": []string{"blocker", "progress", "question", "request"},
+			"source": "default", "summary": "Example wake summary.",
+		}))
 	case "observation.report":
 		f.reply(w, req, contract.CodeOK, object{"observation": object{"id": req.Body["observation_id"], "applied": true}, "readiness": nil})
 	default:
@@ -176,7 +196,7 @@ func (f *fakeBus) reply(w http.ResponseWriter, req busRequest, code contract.Cod
 func (f *fakeBus) receipt(w http.ResponseWriter, req busRequest, result contract.Result) {
 	f.t.Helper()
 	code := result.Code
-	if req.Operation == "message.read" && code == contract.CodeOK {
+	if (req.Operation == "message.read" || req.Operation == "wake.status") && code == contract.CodeOK {
 		result.Scope = &contract.Scope{Origin: "https://bus.example.test", Project: "example", Session: sessionID}
 	}
 	raw := contract.Envelope(req.Operation, result)
@@ -316,7 +336,7 @@ func sessionFixture() object {
 }
 
 func intentFixture(id, state string, scope any) object {
-	return object{"id": id, "state": state, "scope": scope, "deadline": wireTime, "launch_id": nil}
+	return object{"id": id, "state": state, "scope": scope, "deadline": "2099-01-01T00:00:00.000Z", "launch_id": nil}
 }
 
 var scopeFixture = object{"project": "example", "role": "worker"}

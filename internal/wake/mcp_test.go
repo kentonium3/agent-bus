@@ -27,7 +27,7 @@ func TestHandshake(t *testing.T) {
 		var result any
 		must(t, json.Unmarshal(got.Result, &result))
 		want := object{"protocolVersion": "2025-06-18",
-			"capabilities": object{"experimental": object{"claude/channel": object{}}},
+			"capabilities": object{"experimental": object{"claude/channel": object{}}, "tools": object{}},
 			"serverInfo":   object{"name": "agent-bus", "version": cli.Version}}
 		if string(got.ID) != `"request<"` || !reflect.DeepEqual(result, want) {
 			t.Fatal("initialize response differs from the MCP contract")
@@ -35,8 +35,11 @@ func TestHandshake(t *testing.T) {
 	}
 	p.send(`{"jsonrpc":"2.0","method":"other/notification"}`)
 	p.send(`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`)
-	if got := p.next(); string(got.ID) != "2" || string(got.Result) != `{"tools":[]}` {
-		t.Fatal("tools/list did not return exactly an empty tool list")
+	got := p.next()
+	var list struct{ Tools []toolDescriptor }
+	must(t, json.Unmarshal(got.Result, &list))
+	if string(got.ID) != "2" || !reflect.DeepEqual(list.Tools, advertisedTools) {
+		t.Fatal("tools/list did not return the advertised schemas in order")
 	}
 	p.send(`{"jsonrpc":"2.0","id":3,"method":"other/request"}`)
 	if got := p.next(); string(got.ID) != "3" || got.Error == nil || got.Error.Code != -32601 {

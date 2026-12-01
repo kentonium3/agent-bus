@@ -349,3 +349,30 @@ func TestWaitingReceiptRotationRecovery(t *testing.T) {
 		})
 	}
 }
+
+func TestReplayToolOperationBindingSendsNothing(t *testing.T) {
+	var requests int
+	f := wpFake(t, func(*http.Request) (int, []byte) {
+		requests++
+		return 0, nil
+	})
+	exit, raw, _ := wpMain(t, "", "session", "refresh", "--conversation", wpConversation)
+	if exit != 3 {
+		t.Fatalf("wanted an uncertain refresh, exit %d", exit)
+	}
+	attempt := wpAttempt(t, f.local, raw)
+	c := NewClient(f.local, nil)
+	ctx, err := c.BindSession(t.Context(), wpConversation, *attempt.Scope.Session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = c.ReplayToolAttempt(ctx, attempt.Ref, "wake.configure", wpConversation)
+	refusal, _ := err.(*contract.Refusal)
+	if refusal == nil || refusal.Code != contract.CodeUsageInvalid || requests != 1 {
+		t.Fatal("a replay for another operation was not refused before dispatch")
+	}
+	exit, _, _ = wpMain(t, "", "session", "refresh", "--attempt", attempt.Ref)
+	if exit != 3 || requests != 2 {
+		t.Fatal("the named CLI replay did not dispatch the retained write")
+	}
+}

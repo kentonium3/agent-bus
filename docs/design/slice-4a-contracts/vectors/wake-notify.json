@@ -1,0 +1,1984 @@
+{
+  "schema_version": 1,
+  "suite": "wake-notify",
+  "title": "Wake notifications",
+  "surface": "cli",
+  "setup": "wake-notify-channel",
+  "vectors": [
+    {
+      "id": "wake-notify-default-progress",
+      "title": "An unconfigured channel hints role-addressed progress",
+      "cites": [
+        "FR-005"
+      ],
+      "ci": true,
+      "steps": [
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/message/send",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-wake-notify-default-progress-0001",
+            "body": {
+              "schema_version": 1,
+              "session": "s-example0000000000000000020",
+              "project": "example-project",
+              "kind": "progress",
+              "to": [
+                "role:worker"
+              ],
+              "body": "Example question."
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.send.request:1",
+          "subst": {
+            "/http/body/session": "lead.session"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000124",
+                  "sequence": 1,
+                  "conversation": "example-project",
+                  "kind": "progress",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000005",
+                    "session": "s-example0000000000000000020",
+                    "role": "lead"
+                  },
+                  "to": [
+                    "role:worker"
+                  ],
+                  "subject": null,
+                  "body": "Example question.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "deliveries": [
+                  {
+                    "id": "d-example0000000000000000126",
+                    "recipient": "s-example0000000000000000023"
+                  },
+                  {
+                    "id": "d-example0000000000000000125",
+                    "recipient": "s-example0000000000000000110"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/message/sequence",
+              "/data/message/created_at",
+              "/data/deliveries/0/id"
+            ],
+            "bind": {
+              "/data/message/id": "m.default-progress",
+              "/data/deliveries/1/id": "d.default-progress"
+            },
+            "vars": {
+              "/data/message/sender/agent": "lead.agent",
+              "/data/message/sender/session": "lead.session",
+              "/data/deliveries/0/recipient": "worker.session",
+              "/data/deliveries/1/recipient": "worker3.session"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "wait",
+            "args": {
+              "seconds": 4
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider_assert",
+            "args": {
+              "notification_deliveries_include": "d-example0000000000000000125"
+            }
+          },
+          "subst": {
+            "/harness/args/notification_deliveries_include": "d.default-progress"
+          }
+        }
+      ]
+    },
+    {
+      "id": "wake-notify-group-policy",
+      "title": "Group progress is suppressed while group question, blocker and direct progress are hinted",
+      "cites": [
+        "FR-005"
+      ],
+      "ci": true,
+      "steps": [
+        {
+          "cli": {
+            "actor": "worker3",
+            "argv": [
+              "agent-bus",
+              "wake",
+              "configure",
+              "--conversation",
+              "00000000-0000-4000-8000-000000000122",
+              "--wake-group-progress",
+              "false",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.wake.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wake.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "session": "s-example0000000000000000023",
+                "preferences": {
+                  "conduct": "headlines",
+                  "wake": "on",
+                  "wake_group_progress": false
+                },
+                "wakes_for": {
+                  "wake": "on",
+                  "direct": "every kind",
+                  "group": [
+                    "blocker",
+                    "question",
+                    "request"
+                  ],
+                  "source": "membership",
+                  "summary": "Example wake summary."
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/session": "worker3.session"
+            },
+            "ignore": [
+              "/data/wakes_for/summary"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "w3.conv"
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/message/send",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-wake-notify-group-progress-0001",
+            "body": {
+              "schema_version": 1,
+              "session": "s-example0000000000000000020",
+              "project": "example-project",
+              "kind": "progress",
+              "to": [
+                "role:worker"
+              ],
+              "body": "Example question."
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.send.request:1",
+          "subst": {
+            "/http/body/session": "lead.session"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000124",
+                  "sequence": 1,
+                  "conversation": "example-project",
+                  "kind": "progress",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000005",
+                    "session": "s-example0000000000000000020",
+                    "role": "lead"
+                  },
+                  "to": [
+                    "role:worker"
+                  ],
+                  "subject": null,
+                  "body": "Example question.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "deliveries": [
+                  {
+                    "id": "d-example0000000000000000126",
+                    "recipient": "s-example0000000000000000023"
+                  },
+                  {
+                    "id": "d-example0000000000000000125",
+                    "recipient": "s-example0000000000000000110"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/message/sequence",
+              "/data/message/created_at",
+              "/data/deliveries/0/id"
+            ],
+            "bind": {
+              "/data/message/id": "m.group-progress",
+              "/data/deliveries/1/id": "d.group-progress"
+            },
+            "vars": {
+              "/data/message/sender/agent": "lead.agent",
+              "/data/message/sender/session": "lead.session",
+              "/data/deliveries/0/recipient": "worker.session",
+              "/data/deliveries/1/recipient": "worker3.session"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/message/send",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-wake-notify-group-question-0001",
+            "body": {
+              "schema_version": 1,
+              "session": "s-example0000000000000000020",
+              "project": "example-project",
+              "kind": "question",
+              "to": [
+                "role:worker"
+              ],
+              "body": "Example question."
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.send.request:1",
+          "subst": {
+            "/http/body/session": "lead.session"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000124",
+                  "sequence": 1,
+                  "conversation": "example-project",
+                  "kind": "question",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000005",
+                    "session": "s-example0000000000000000020",
+                    "role": "lead"
+                  },
+                  "to": [
+                    "role:worker"
+                  ],
+                  "subject": null,
+                  "body": "Example question.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "deliveries": [
+                  {
+                    "id": "d-example0000000000000000126",
+                    "recipient": "s-example0000000000000000023"
+                  },
+                  {
+                    "id": "d-example0000000000000000125",
+                    "recipient": "s-example0000000000000000110"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/message/sequence",
+              "/data/message/created_at",
+              "/data/deliveries/0/id"
+            ],
+            "bind": {
+              "/data/message/id": "m.group-question",
+              "/data/deliveries/1/id": "d.group-question"
+            },
+            "vars": {
+              "/data/message/sender/agent": "lead.agent",
+              "/data/message/sender/session": "lead.session",
+              "/data/deliveries/0/recipient": "worker.session",
+              "/data/deliveries/1/recipient": "worker3.session"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/message/send",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-wake-notify-group-blocker-0001",
+            "body": {
+              "schema_version": 1,
+              "session": "s-example0000000000000000020",
+              "project": "example-project",
+              "kind": "blocker",
+              "to": [
+                "role:worker"
+              ],
+              "body": "Example question."
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.send.request:1",
+          "subst": {
+            "/http/body/session": "lead.session"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000124",
+                  "sequence": 1,
+                  "conversation": "example-project",
+                  "kind": "blocker",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000005",
+                    "session": "s-example0000000000000000020",
+                    "role": "lead"
+                  },
+                  "to": [
+                    "role:worker"
+                  ],
+                  "subject": null,
+                  "body": "Example question.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "deliveries": [
+                  {
+                    "id": "d-example0000000000000000126",
+                    "recipient": "s-example0000000000000000023"
+                  },
+                  {
+                    "id": "d-example0000000000000000125",
+                    "recipient": "s-example0000000000000000110"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/message/sequence",
+              "/data/message/created_at",
+              "/data/deliveries/0/id"
+            ],
+            "bind": {
+              "/data/message/id": "m.group-blocker",
+              "/data/deliveries/1/id": "d.group-blocker"
+            },
+            "vars": {
+              "/data/message/sender/agent": "lead.agent",
+              "/data/message/sender/session": "lead.session",
+              "/data/deliveries/0/recipient": "worker.session",
+              "/data/deliveries/1/recipient": "worker3.session"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/message/send",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-wake-notify-direct-progress-0001",
+            "body": {
+              "schema_version": 1,
+              "session": "s-example0000000000000000020",
+              "project": "example-project",
+              "kind": "progress",
+              "to": [
+                "s-example0000000000000000110"
+              ],
+              "body": "Example question."
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.send.request:1",
+          "subst": {
+            "/http/body/to/0": "worker3.session",
+            "/http/body/session": "lead.session"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000124",
+                  "sequence": 1,
+                  "conversation": "example-project",
+                  "kind": "progress",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000005",
+                    "session": "s-example0000000000000000020",
+                    "role": "lead"
+                  },
+                  "to": [
+                    "s-example0000000000000000110"
+                  ],
+                  "subject": null,
+                  "body": "Example question.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "deliveries": [
+                  {
+                    "id": "d-example0000000000000000125",
+                    "recipient": "s-example0000000000000000110"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/message/sequence",
+              "/data/message/created_at"
+            ],
+            "bind": {
+              "/data/message/id": "m.direct-progress",
+              "/data/deliveries/0/id": "d.direct-progress"
+            },
+            "vars": {
+              "/data/message/sender/agent": "lead.agent",
+              "/data/message/sender/session": "lead.session",
+              "/data/message/to/0": "worker3.session",
+              "/data/deliveries/0/recipient": "worker3.session"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "wait",
+            "args": {
+              "seconds": 4
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider_assert",
+            "args": {
+              "notification_deliveries_include": "d-example0000000000000000125",
+              "notification_deliveries_exclude": "d-example0000000000000000125"
+            }
+          },
+          "subst": {
+            "/harness/args/notification_deliveries_include": "d.group-question",
+            "/harness/args/notification_deliveries_exclude": "d.group-progress"
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider_assert",
+            "args": {
+              "notification_deliveries_include": "d-example0000000000000000125"
+            }
+          },
+          "subst": {
+            "/harness/args/notification_deliveries_include": "d.group-blocker"
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider_assert",
+            "args": {
+              "notification_deliveries_include": "d-example0000000000000000125"
+            }
+          },
+          "subst": {
+            "/harness/args/notification_deliveries_include": "d.direct-progress"
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker3",
+            "argv": [
+              "agent-bus",
+              "wake",
+              "configure",
+              "--conversation",
+              "00000000-0000-4000-8000-000000000122",
+              "--wake-group-progress",
+              "true",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.wake.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wake.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "session": "s-example0000000000000000023",
+                "preferences": {
+                  "conduct": "headlines",
+                  "wake": "on",
+                  "wake_group_progress": true
+                },
+                "wakes_for": {
+                  "wake": "on",
+                  "direct": "every kind",
+                  "group": [
+                    "blocker",
+                    "progress",
+                    "question",
+                    "request"
+                  ],
+                  "source": "membership",
+                  "summary": "Example wake summary."
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/session": "worker3.session"
+            },
+            "ignore": [
+              "/data/wakes_for/summary"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "w3.conv"
+          }
+        },
+        {
+          "harness": {
+            "action": "wait",
+            "args": {
+              "seconds": 4
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider_assert",
+            "args": {
+              "notification_deliveries_include": "d-example0000000000000000125"
+            }
+          },
+          "subst": {
+            "/harness/args/notification_deliveries_include": "d.group-progress"
+          }
+        }
+      ]
+    },
+    {
+      "id": "wake-notify-muted",
+      "title": "Muting suppresses a pending direct delivery and re-enabling hints it",
+      "cites": [
+        "FR-005"
+      ],
+      "ci": true,
+      "steps": [
+        {
+          "cli": {
+            "actor": "worker3",
+            "argv": [
+              "agent-bus",
+              "wake",
+              "configure",
+              "--conversation",
+              "00000000-0000-4000-8000-000000000122",
+              "--wake",
+              "off",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.wake.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wake.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "session": "s-example0000000000000000023",
+                "preferences": {
+                  "conduct": "headlines",
+                  "wake": "off",
+                  "wake_group_progress": true
+                },
+                "wakes_for": {
+                  "wake": "off",
+                  "direct": [],
+                  "group": [],
+                  "source": "membership",
+                  "summary": "Example wake summary."
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/session": "worker3.session"
+            },
+            "ignore": [
+              "/data/wakes_for/summary"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "w3.conv"
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/message/send",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-wake-notify-muted-direct-0001",
+            "body": {
+              "schema_version": 1,
+              "session": "s-example0000000000000000020",
+              "project": "example-project",
+              "kind": "progress",
+              "to": [
+                "s-example0000000000000000110"
+              ],
+              "body": "Example question."
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.send.request:1",
+          "subst": {
+            "/http/body/to/0": "worker3.session",
+            "/http/body/session": "lead.session"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000124",
+                  "sequence": 1,
+                  "conversation": "example-project",
+                  "kind": "progress",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000005",
+                    "session": "s-example0000000000000000020",
+                    "role": "lead"
+                  },
+                  "to": [
+                    "s-example0000000000000000110"
+                  ],
+                  "subject": null,
+                  "body": "Example question.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "deliveries": [
+                  {
+                    "id": "d-example0000000000000000125",
+                    "recipient": "s-example0000000000000000110"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/message/sequence",
+              "/data/message/created_at"
+            ],
+            "bind": {
+              "/data/message/id": "m.muted-direct",
+              "/data/deliveries/0/id": "d.muted-direct"
+            },
+            "vars": {
+              "/data/message/sender/agent": "lead.agent",
+              "/data/message/sender/session": "lead.session",
+              "/data/message/to/0": "worker3.session",
+              "/data/deliveries/0/recipient": "worker3.session"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "wait",
+            "args": {
+              "seconds": 4
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider_assert",
+            "args": {
+              "notification_deliveries_exclude": "d-example0000000000000000125"
+            }
+          },
+          "subst": {
+            "/harness/args/notification_deliveries_exclude": "d.muted-direct"
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker3",
+            "argv": [
+              "agent-bus",
+              "wake",
+              "configure",
+              "--conversation",
+              "00000000-0000-4000-8000-000000000122",
+              "--wake",
+              "on",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.wake.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wake.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "session": "s-example0000000000000000023",
+                "preferences": {
+                  "conduct": "headlines",
+                  "wake": "on",
+                  "wake_group_progress": true
+                },
+                "wakes_for": {
+                  "wake": "on",
+                  "direct": "every kind",
+                  "group": [
+                    "blocker",
+                    "progress",
+                    "question",
+                    "request"
+                  ],
+                  "source": "membership",
+                  "summary": "Example wake summary."
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/session": "worker3.session"
+            },
+            "ignore": [
+              "/data/wakes_for/summary"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "w3.conv"
+          }
+        },
+        {
+          "harness": {
+            "action": "wait",
+            "args": {
+              "seconds": 4
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider_assert",
+            "args": {
+              "notification_deliveries_include": "d-example0000000000000000125"
+            }
+          },
+          "subst": {
+            "/harness/args/notification_deliveries_include": "d.muted-direct"
+          }
+        }
+      ]
+    },
+    {
+      "id": "wake-notify-cached-on",
+      "title": "A transient read failure keeps cached direct and group preferences",
+      "cites": [
+        "FR-005",
+        "R4"
+      ],
+      "ci": true,
+      "steps": [
+        {
+          "cli": {
+            "actor": "worker3",
+            "argv": [
+              "agent-bus",
+              "wake",
+              "configure",
+              "--conversation",
+              "00000000-0000-4000-8000-000000000122",
+              "--wake-group-progress",
+              "false",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.wake.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wake.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "session": "s-example0000000000000000023",
+                "preferences": {
+                  "conduct": "headlines",
+                  "wake": "on",
+                  "wake_group_progress": false
+                },
+                "wakes_for": {
+                  "wake": "on",
+                  "direct": "every kind",
+                  "group": [
+                    "blocker",
+                    "question",
+                    "request"
+                  ],
+                  "source": "membership",
+                  "summary": "Example wake summary."
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/session": "worker3.session"
+            },
+            "ignore": [
+              "/data/wakes_for/summary"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "w3.conv"
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/message/send",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-wake-notify-warm-direct-0001",
+            "body": {
+              "schema_version": 1,
+              "session": "s-example0000000000000000020",
+              "project": "example-project",
+              "kind": "progress",
+              "to": [
+                "s-example0000000000000000110"
+              ],
+              "body": "Example question."
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.send.request:1",
+          "subst": {
+            "/http/body/to/0": "worker3.session",
+            "/http/body/session": "lead.session"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000124",
+                  "sequence": 1,
+                  "conversation": "example-project",
+                  "kind": "progress",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000005",
+                    "session": "s-example0000000000000000020",
+                    "role": "lead"
+                  },
+                  "to": [
+                    "s-example0000000000000000110"
+                  ],
+                  "subject": null,
+                  "body": "Example question.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "deliveries": [
+                  {
+                    "id": "d-example0000000000000000125",
+                    "recipient": "s-example0000000000000000110"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/message/sequence",
+              "/data/message/created_at"
+            ],
+            "bind": {
+              "/data/message/id": "m.warm-direct",
+              "/data/deliveries/0/id": "d.warm-direct"
+            },
+            "vars": {
+              "/data/message/sender/agent": "lead.agent",
+              "/data/message/sender/session": "lead.session",
+              "/data/message/to/0": "worker3.session",
+              "/data/deliveries/0/recipient": "worker3.session"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "wait",
+            "args": {
+              "seconds": 4
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider_assert",
+            "args": {
+              "notification_deliveries_include": "d-example0000000000000000125"
+            }
+          },
+          "subst": {
+            "/harness/args/notification_deliveries_include": "d.warm-direct"
+          }
+        },
+        {
+          "harness": {
+            "action": "relay",
+            "args": {
+              "mode": "respond",
+              "match": {
+                "method": "GET",
+                "path": "/v1/wake/status"
+              },
+              "times": 4,
+              "response": {
+                "status": 500,
+                "body": {
+                  "schema_version": 1,
+                  "operation": "wake.status",
+                  "status": "uncertain",
+                  "code": "internal_error",
+                  "message": "An internal fault interrupted the operation; its outcome is unverified.",
+                  "data": null,
+                  "next_step": {
+                    "text": "Inspect state before retrying any write; report with the operation.",
+                    "command": null
+                  },
+                  "warnings": [],
+                  "exclusions": []
+                }
+              }
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/message/send",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-wake-notify-unhinted-group-0001",
+            "body": {
+              "schema_version": 1,
+              "session": "s-example0000000000000000020",
+              "project": "example-project",
+              "kind": "progress",
+              "to": [
+                "role:worker"
+              ],
+              "body": "Example question."
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.send.request:1",
+          "subst": {
+            "/http/body/session": "lead.session"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000124",
+                  "sequence": 1,
+                  "conversation": "example-project",
+                  "kind": "progress",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000005",
+                    "session": "s-example0000000000000000020",
+                    "role": "lead"
+                  },
+                  "to": [
+                    "role:worker"
+                  ],
+                  "subject": null,
+                  "body": "Example question.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "deliveries": [
+                  {
+                    "id": "d-example0000000000000000126",
+                    "recipient": "s-example0000000000000000023"
+                  },
+                  {
+                    "id": "d-example0000000000000000125",
+                    "recipient": "s-example0000000000000000110"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/message/sequence",
+              "/data/message/created_at",
+              "/data/deliveries/0/id"
+            ],
+            "bind": {
+              "/data/message/id": "m.unhinted-group",
+              "/data/deliveries/1/id": "d.unhinted-group"
+            },
+            "vars": {
+              "/data/message/sender/agent": "lead.agent",
+              "/data/message/sender/session": "lead.session",
+              "/data/deliveries/0/recipient": "worker.session",
+              "/data/deliveries/1/recipient": "worker3.session"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/message/send",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-wake-notify-fault-direct-0001",
+            "body": {
+              "schema_version": 1,
+              "session": "s-example0000000000000000020",
+              "project": "example-project",
+              "kind": "progress",
+              "to": [
+                "s-example0000000000000000110"
+              ],
+              "body": "Example question."
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.send.request:1",
+          "subst": {
+            "/http/body/to/0": "worker3.session",
+            "/http/body/session": "lead.session"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000124",
+                  "sequence": 1,
+                  "conversation": "example-project",
+                  "kind": "progress",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000005",
+                    "session": "s-example0000000000000000020",
+                    "role": "lead"
+                  },
+                  "to": [
+                    "s-example0000000000000000110"
+                  ],
+                  "subject": null,
+                  "body": "Example question.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "deliveries": [
+                  {
+                    "id": "d-example0000000000000000125",
+                    "recipient": "s-example0000000000000000110"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/message/sequence",
+              "/data/message/created_at"
+            ],
+            "bind": {
+              "/data/message/id": "m.fault-direct",
+              "/data/deliveries/0/id": "d.fault-direct"
+            },
+            "vars": {
+              "/data/message/sender/agent": "lead.agent",
+              "/data/message/sender/session": "lead.session",
+              "/data/message/to/0": "worker3.session",
+              "/data/deliveries/0/recipient": "worker3.session"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "wait",
+            "args": {
+              "seconds": 4
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider_assert",
+            "args": {
+              "notification_deliveries_include": "d-example0000000000000000125",
+              "notification_deliveries_exclude": "d-example0000000000000000125"
+            }
+          },
+          "subst": {
+            "/harness/args/notification_deliveries_include": "d.fault-direct",
+            "/harness/args/notification_deliveries_exclude": "d.unhinted-group"
+          }
+        },
+        {
+          "harness": {
+            "action": "wait",
+            "args": {
+              "seconds": 5
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "wake-notify-no-cache",
+      "title": "A newly bound channel fails closed and later hints the same pending delivery",
+      "cites": [
+        "FR-005",
+        "R4"
+      ],
+      "ci": true,
+      "setup": "wake-notify-prepared",
+      "steps": [
+        {
+          "harness": {
+            "action": "relay",
+            "args": {
+              "mode": "respond",
+              "match": {
+                "method": "GET",
+                "path": "/v1/wake/status"
+              },
+              "times": 4,
+              "response": {
+                "status": 500,
+                "body": {
+                  "schema_version": 1,
+                  "operation": "wake.status",
+                  "status": "uncertain",
+                  "code": "internal_error",
+                  "message": "An internal fault interrupted the operation; its outcome is unverified.",
+                  "data": null,
+                  "next_step": {
+                    "text": "Inspect state before retrying any write; report with the operation.",
+                    "command": null
+                  },
+                  "warnings": [],
+                  "exclusions": []
+                }
+              }
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider",
+            "args": {
+              "actor": "worker3",
+              "wake_config": "/example/path",
+              "into": "w3"
+            }
+          },
+          "subst": {
+            "/harness/args/wake_config": "template:{root}.conv/worker3.json"
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider_assert",
+            "args": {
+              "mcp_initialized": true,
+              "wake_config_args": [
+                "attach",
+                "--conversation",
+                "00000000-0000-4000-8000-000000000122"
+              ]
+            }
+          },
+          "subst": {
+            "/harness/args/wake_config_args/2": "w3.conv"
+          }
+        },
+        {
+          "harness": {
+            "action": "wait",
+            "args": {
+              "seconds": 2
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker3",
+            "argv": [
+              "agent-bus",
+              "governance",
+              "acknowledge",
+              "--conversation",
+              "00000000-0000-4000-8000-000000000122",
+              "--intent",
+              "j-example0000000000000000022",
+              "--digest",
+              "0000000000000000000000000000000000000000000000000000000000000010",
+              "--channel-nonce",
+              "example-channel-nonce-wrong0000000000000000",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "w3.conv",
+            "/cli/argv/6": "w3.intent",
+            "/cli/argv/8": "worker.digest",
+            "/cli/argv/10": "w3.nonce"
+          },
+          "expect": {
+            "schema": "urn:agent-bus:contract:cli.governance.acknowledge.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.acknowledge",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000022",
+                  "state": "joined",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "worker"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "session": {
+                  "id": "s-example0000000000000000110",
+                  "agent": "a-example0000000000000000043",
+                  "conversation_ref": "00000000-0000-4000-8000-000000000122",
+                  "project": "example-project",
+                  "role": "worker",
+                  "state": "idle",
+                  "presence": "idle",
+                  "lease_deadline": "2000-01-01T00:00:00.000Z",
+                  "retire_deadline": null,
+                  "incarnation": 1,
+                  "seat": null,
+                  "last_notified_at": null
+                },
+                "acknowledgement": {
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000010",
+                  "state": "current",
+                  "acknowledged_at": "2000-01-01T00:00:00.000Z"
+                }
+              },
+              "next_step": null,
+              "warnings": [
+                {
+                  "code": "wake_not_observed",
+                  "message": "No wake readiness has been observed for this session yet. Check project.roster for wake readiness before assigning wake-dependent work."
+                }
+              ],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline",
+              "/data/session/lease_deadline",
+              "/data/acknowledgement/acknowledged_at"
+            ],
+            "bind": {
+              "/data/session/id": "worker3.session"
+            },
+            "vars": {
+              "/data/intent/id": "w3.intent",
+              "/data/session/agent": "worker3.agent",
+              "/data/session/conversation_ref": "w3.conv",
+              "/data/acknowledgement/digest": "worker.digest"
+            },
+            "exit": 0
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/message/send",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-wake-notify-cold-direct-0001",
+            "body": {
+              "schema_version": 1,
+              "session": "s-example0000000000000000020",
+              "project": "example-project",
+              "kind": "progress",
+              "to": [
+                "s-example0000000000000000110"
+              ],
+              "body": "Example question."
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.send.request:1",
+          "subst": {
+            "/http/body/to/0": "worker3.session",
+            "/http/body/session": "lead.session"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000124",
+                  "sequence": 1,
+                  "conversation": "example-project",
+                  "kind": "progress",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000005",
+                    "session": "s-example0000000000000000020",
+                    "role": "lead"
+                  },
+                  "to": [
+                    "s-example0000000000000000110"
+                  ],
+                  "subject": null,
+                  "body": "Example question.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "deliveries": [
+                  {
+                    "id": "d-example0000000000000000125",
+                    "recipient": "s-example0000000000000000110"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/message/sequence",
+              "/data/message/created_at"
+            ],
+            "bind": {
+              "/data/message/id": "m.cold-direct",
+              "/data/deliveries/0/id": "d.cold-direct"
+            },
+            "vars": {
+              "/data/message/sender/agent": "lead.agent",
+              "/data/message/sender/session": "lead.session",
+              "/data/message/to/0": "worker3.session",
+              "/data/deliveries/0/recipient": "worker3.session"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "wait",
+            "args": {
+              "seconds": 4
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider_assert",
+            "args": {
+              "notification_deliveries_exclude": "d-example0000000000000000125"
+            }
+          },
+          "subst": {
+            "/harness/args/notification_deliveries_exclude": "d.cold-direct"
+          }
+        },
+        {
+          "harness": {
+            "action": "wait",
+            "args": {
+              "seconds": 8
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider_assert",
+            "args": {
+              "notification_deliveries_include": "d-example0000000000000000125"
+            }
+          },
+          "subst": {
+            "/harness/args/notification_deliveries_include": "d.cold-direct"
+          }
+        }
+      ]
+    },
+    {
+      "id": "wake-notify-cached-off",
+      "title": "A transient read failure preserves a mute until a successful read observes re-enable",
+      "cites": [
+        "FR-005",
+        "R4"
+      ],
+      "ci": true,
+      "steps": [
+        {
+          "cli": {
+            "actor": "worker3",
+            "argv": [
+              "agent-bus",
+              "wake",
+              "configure",
+              "--conversation",
+              "00000000-0000-4000-8000-000000000122",
+              "--wake",
+              "off",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.wake.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wake.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "session": "s-example0000000000000000023",
+                "preferences": {
+                  "conduct": "headlines",
+                  "wake": "off",
+                  "wake_group_progress": true
+                },
+                "wakes_for": {
+                  "wake": "off",
+                  "direct": [],
+                  "group": [],
+                  "source": "membership",
+                  "summary": "Example wake summary."
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/session": "worker3.session"
+            },
+            "ignore": [
+              "/data/wakes_for/summary"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "w3.conv"
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/message/send",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-wake-notify-cached-mute-control-0001",
+            "body": {
+              "schema_version": 1,
+              "session": "s-example0000000000000000020",
+              "project": "example-project",
+              "kind": "progress",
+              "to": [
+                "s-example0000000000000000110"
+              ],
+              "body": "Example question."
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.send.request:1",
+          "subst": {
+            "/http/body/to/0": "worker3.session",
+            "/http/body/session": "lead.session"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000124",
+                  "sequence": 1,
+                  "conversation": "example-project",
+                  "kind": "progress",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000005",
+                    "session": "s-example0000000000000000020",
+                    "role": "lead"
+                  },
+                  "to": [
+                    "s-example0000000000000000110"
+                  ],
+                  "subject": null,
+                  "body": "Example question.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "deliveries": [
+                  {
+                    "id": "d-example0000000000000000125",
+                    "recipient": "s-example0000000000000000110"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/message/sequence",
+              "/data/message/created_at"
+            ],
+            "bind": {
+              "/data/message/id": "m.cached-mute-control",
+              "/data/deliveries/0/id": "d.cached-mute-control"
+            },
+            "vars": {
+              "/data/message/sender/agent": "lead.agent",
+              "/data/message/sender/session": "lead.session",
+              "/data/message/to/0": "worker3.session",
+              "/data/deliveries/0/recipient": "worker3.session"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "wait",
+            "args": {
+              "seconds": 4
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider_assert",
+            "args": {
+              "notification_deliveries_exclude": "d-example0000000000000000125"
+            }
+          },
+          "subst": {
+            "/harness/args/notification_deliveries_exclude": "d.cached-mute-control"
+          }
+        },
+        {
+          "harness": {
+            "action": "relay",
+            "args": {
+              "mode": "respond",
+              "match": {
+                "method": "GET",
+                "path": "/v1/wake/status"
+              },
+              "times": 1,
+              "response": {
+                "status": 500,
+                "body": {
+                  "schema_version": 1,
+                  "operation": "wake.status",
+                  "status": "uncertain",
+                  "code": "internal_error",
+                  "message": "An internal fault interrupted the operation; its outcome is unverified.",
+                  "data": null,
+                  "next_step": {
+                    "text": "Inspect state before retrying any write; report with the operation.",
+                    "command": null
+                  },
+                  "warnings": [],
+                  "exclusions": []
+                }
+              }
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/message/send",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-wake-notify-cached-mute-direct-0001",
+            "body": {
+              "schema_version": 1,
+              "session": "s-example0000000000000000020",
+              "project": "example-project",
+              "kind": "question",
+              "to": [
+                "s-example0000000000000000110"
+              ],
+              "body": "Example question."
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.send.request:1",
+          "subst": {
+            "/http/body/to/0": "worker3.session",
+            "/http/body/session": "lead.session"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000124",
+                  "sequence": 1,
+                  "conversation": "example-project",
+                  "kind": "question",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000005",
+                    "session": "s-example0000000000000000020",
+                    "role": "lead"
+                  },
+                  "to": [
+                    "s-example0000000000000000110"
+                  ],
+                  "subject": null,
+                  "body": "Example question.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "deliveries": [
+                  {
+                    "id": "d-example0000000000000000125",
+                    "recipient": "s-example0000000000000000110"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/message/sequence",
+              "/data/message/created_at"
+            ],
+            "bind": {
+              "/data/message/id": "m.cached-mute-direct",
+              "/data/deliveries/0/id": "d.cached-mute-direct"
+            },
+            "vars": {
+              "/data/message/sender/agent": "lead.agent",
+              "/data/message/sender/session": "lead.session",
+              "/data/message/to/0": "worker3.session",
+              "/data/deliveries/0/recipient": "worker3.session"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "wait",
+            "args": {
+              "seconds": 4
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider_assert",
+            "args": {
+              "notification_deliveries_exclude": "d-example0000000000000000125"
+            }
+          },
+          "subst": {
+            "/harness/args/notification_deliveries_exclude": "d.cached-mute-direct"
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker3",
+            "argv": [
+              "agent-bus",
+              "wake",
+              "configure",
+              "--conversation",
+              "00000000-0000-4000-8000-000000000122",
+              "--wake",
+              "on",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.wake.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wake.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "session": "s-example0000000000000000023",
+                "preferences": {
+                  "conduct": "headlines",
+                  "wake": "on",
+                  "wake_group_progress": true
+                },
+                "wakes_for": {
+                  "wake": "on",
+                  "direct": "every kind",
+                  "group": [
+                    "blocker",
+                    "progress",
+                    "question",
+                    "request"
+                  ],
+                  "source": "membership",
+                  "summary": "Example wake summary."
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/session": "worker3.session"
+            },
+            "ignore": [
+              "/data/wakes_for/summary"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "w3.conv"
+          }
+        },
+        {
+          "harness": {
+            "action": "wait",
+            "args": {
+              "seconds": 4
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider_assert",
+            "args": {
+              "notification_deliveries_include": "d-example0000000000000000125"
+            }
+          },
+          "subst": {
+            "/harness/args/notification_deliveries_include": "d.cached-mute-control"
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider_assert",
+            "args": {
+              "notification_deliveries_include": "d-example0000000000000000125"
+            }
+          },
+          "subst": {
+            "/harness/args/notification_deliveries_include": "d.cached-mute-direct"
+          }
+        }
+      ]
+    }
+  ]
+}

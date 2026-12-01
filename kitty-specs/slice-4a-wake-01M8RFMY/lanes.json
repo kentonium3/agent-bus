@@ -1,0 +1,129 @@
+{
+  "version": 1,
+  "mission_slug": "slice-4a-wake-01M8RFMY",
+  "mission_id": "01M8RFMYHYQAMQRTS3BKJ03Y6G",
+  "mission_branch": "kitty/mission-slice-4a-wake-01M8RFMY",
+  "target_branch": "feat/slice-4a-wake",
+  "lanes": [
+    {
+      "lane_id": "lane-a",
+      "wp_ids": [
+        "WP01"
+      ],
+      "write_scope": [
+        ".github/workflows/ci.yml",
+        "docs/design/slice-1-contracts/freeze.md",
+        "docs/design/slice-1-contracts/schemas/store/membership-sessions.schema.json",
+        "docs/design/slice-1-contracts/surfaces.md",
+        "docs/design/slice-4a-contracts/**",
+        "internal/buildgate/gates_test.go",
+        "internal/contracttest/gates/**",
+        "internal/contracttest/validate/validate_test.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "workspace"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-b",
+      "wp_ids": [
+        "WP02"
+      ],
+      "write_scope": [
+        "internal/api/wire.go",
+        "internal/cli/commands.go",
+        "internal/cli/commands_test.go",
+        "internal/cli/grammar.go",
+        "internal/core/types.go",
+        "internal/membership/api.go",
+        "internal/membership/sessions.go",
+        "internal/membership/shapes.go",
+        "internal/membership/wake.go",
+        "internal/membership/wake_test.go",
+        "internal/status/api.go",
+        "internal/status/wake.go",
+        "internal/status/wake_test.go",
+        "internal/storage/migrate/families_test.go",
+        "internal/storage/migrate/frozen.go",
+        "internal/storage/migrate/testdata/pre4a/**"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup",
+        "workspace"
+      ],
+      "depends_on_lanes": [
+        "lane-a"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-c",
+      "wp_ids": [
+        "WP03"
+      ],
+      "write_scope": [
+        "internal/cli/client.go",
+        "internal/cli/tools.go",
+        "internal/cli/tools_test.go",
+        "internal/wake/confirm.go",
+        "internal/wake/confirm_test.go",
+        "internal/wake/mcp.go",
+        "internal/wake/mcp_test.go",
+        "internal/wake/notify.go",
+        "internal/wake/notify_test.go",
+        "internal/wake/poller.go",
+        "internal/wake/poller_test.go",
+        "internal/wake/tools.go",
+        "internal/wake/tools_test.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "workspace"
+      ],
+      "depends_on_lanes": [
+        "lane-b"
+      ],
+      "parallel_group": 2
+    },
+    {
+      "lane_id": "lane-d",
+      "wp_ids": [
+        "WP04"
+      ],
+      "write_scope": [
+        "internal/api/attach_acceptance_test.go",
+        "internal/api/continuity_acceptance_test.go",
+        "internal/cli/bearers.go",
+        "internal/cli/join.go",
+        "internal/cli/recovery.go",
+        "internal/cli/secrets.go",
+        "internal/cli/secrets_test.go",
+        "internal/wake/attach.go",
+        "internal/wake/attach_test.go",
+        "internal/wake/fakes_test.go",
+        "internal/wake/pin_test.go",
+        "internal/wake/policy_wait_test.go",
+        "internal/wake/supervisor.go",
+        "internal/wake/supervisor_test.go",
+        "internal/wake/timers.go",
+        "internal/wake/timers_test.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "workspace"
+      ],
+      "depends_on_lanes": [
+        "lane-c"
+      ],
+      "parallel_group": 3
+    }
+  ],
+  "computed_at": "2026-12-01T10:27:15.349952+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [],
+  "planning_commit_sha": "fa4bdf7df6aa9c73d97f04cee836b2c226f2667f"
+}

@@ -42,11 +42,18 @@ var attachExpiry = core.Expiry{
 }
 
 type attachClock struct {
-	start time.Time
-	step  atomic.Int64
+	start     time.Time
+	step      atomic.Int64
+	wallStart atomic.Pointer[time.Time]
 }
 
-func (c *attachClock) Now() time.Time { return c.start.Add(time.Duration(c.step.Load()) * time.Second) }
+func (c *attachClock) Now() time.Time {
+	elapsed := time.Duration(c.step.Load()) * time.Second
+	if start := c.wallStart.Load(); start != nil {
+		elapsed += time.Since(*start)
+	}
+	return c.start.Add(elapsed)
+}
 
 type attachResult struct {
 	Intent  core.IntentView
@@ -82,7 +89,11 @@ type attachMessage struct {
 	Version string `json:"jsonrpc"`
 	Method  string
 	Error   json.RawMessage
-	Params  struct {
+	Result  struct {
+		IsError           bool                         `json:"isError"`
+		StructuredContent struct{ Code contract.Code } `json:"structuredContent"`
+	}
+	Params struct {
 		Content string
 		Meta    struct {
 			Intent, Digest string
@@ -97,7 +108,7 @@ type attachAcceptance struct {
 	local     *cli.Local
 	client    *cli.Client
 	storeSeed map[string]any
-	intercept func(http.ResponseWriter, attachRequest) bool
+	intercept func(http.ResponseWriter, *http.Request, attachRequest) bool
 
 	mu       sync.Mutex
 	changed  chan struct{}
@@ -116,7 +127,7 @@ func newAttachAcceptance(t *testing.T) *attachAcceptance {
 	return newAttachAcceptanceWithIntercept(t, nil)
 }
 
-func newAttachAcceptanceWithIntercept(t *testing.T, intercept func(http.ResponseWriter, attachRequest) bool) *attachAcceptance {
+func newAttachAcceptanceWithIntercept(t *testing.T, intercept func(http.ResponseWriter, *http.Request, attachRequest) bool) *attachAcceptance {
 	t.Helper()
 	f := &attachAcceptance{wiringFixture: newWiringFixture(t), changed: make(chan struct{}, 1), intercept: intercept}
 	f.clock = &attachClock{start: f.h.clock.Now()}
@@ -217,7 +228,7 @@ func (f *attachAcceptance) record(w http.ResponseWriter, r *http.Request) {
 	f.requests[index] = request
 	f.mu.Unlock()
 	f.signal()
-	if f.intercept != nil && f.intercept(w, request) {
+	if f.intercept != nil && f.intercept(w, r, request) {
 		return
 	}
 	for key, values := range result.Header() {
@@ -229,9 +240,14 @@ func (f *attachAcceptance) record(w http.ResponseWriter, r *http.Request) {
 
 func (f *attachAcceptance) publishRole(previous, limit int, approval bool) string {
 	f.t.Helper()
+	return f.publishRoleWithExpiry(previous, limit, approval, attachExpiry)
+}
+
+func (f *attachAcceptance) publishRoleWithExpiry(previous, limit int, approval bool, expiry core.Expiry) string {
+	f.t.Helper()
 	export := map[string]any{
 		"schema_version": 1, "source": map[string]string{"name": "spec-kitty", "revision": fmt.Sprint(previous + 1)},
-		"project": wiringProject, "expiry": attachExpiry,
+		"project": wiringProject, "expiry": expiry,
 		"roles": []core.RoleEntry{{Role: attachRole, Limit: limit, Capacity: 1, NeedsApproval: approval,
 			Instructions: fmt.Sprintf("Attach instructions for revision %d.", previous+1), Grants: []string{"send", "observe"}}},
 	}
@@ -320,7 +336,7 @@ func (f *attachAcceptance) startExpecting(exit int) *runningAttach {
 	p.first = len(f.requests)
 	f.mu.Unlock()
 	go func() {
-		p.code = wake.Main([]string{"attach", "--conversation", attachConversation}, input, output, p)
+		p.code = wake.MainWithClock([]string{"attach", "--conversation", attachConversation}, input, output, p, f.clock.Now)
 		_ = output.Close()
 		close(p.exited)
 	}()

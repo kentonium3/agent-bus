@@ -16,6 +16,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/cli"
@@ -699,4 +700,100 @@ func dropReply(t *testing.T, w http.ResponseWriter) {
 		return
 	}
 	conn.Close()
+}
+
+func TestApprovalPollingBeforeIntentDeadline(t *testing.T) {
+	for _, cache := range []string{"cold", "warm"} {
+		t.Run(cache, func(t *testing.T) {
+			local, _, state := startLocal(t)
+			if cache == "warm" {
+				f := fakeBus{t: t, state: state}
+				f.policy(5, 2)
+			}
+			synctest.Test(t, func(t *testing.T) {
+				const second = 20 * time.Millisecond
+				clock := wakeTestClock{start: time.Now(), second: second}
+				deadline := clock.start.Add(4 * time.Second)
+				approval := clock.start.Add(time.Second)
+				waiting := intentFixture(intentID, "awaiting_approval", scopeFixture)
+				waiting["deadline"] = contract.FormatTime(deadline)
+				policy := object{"digest": digest, "policy": object{"project": "example",
+					"role": object{"role": "worker", "instructions": instructionsText}}}
+				polls := 0
+				var observed time.Time
+				s := supervisor{local: local, conversation: conversation, second: second, now: clock.Now,
+					peer: mcpPeer{out: make(chan outputLine)}, log: &diagnostic{out: io.Discard},
+					client: wakeTestClient{call: func(_ context.Context, _ cli.Request) (cli.Reply, error) {
+						polls++
+						at := clock.Now()
+						switch {
+						case !at.Before(deadline):
+							return fakeJoinReply(contract.CodeStateConflict, nil)
+						case !at.Before(approval):
+							observed = at
+							data := joinFixture(intentID, "awaiting_acknowledgement", scopeFixture, nil, policy, nil)
+							data["intent"].(object)["deadline"] = contract.FormatTime(deadline)
+							return fakeJoinReply(contract.CodeOK, data)
+						default:
+							return fakeJoinReply(contract.CodeOK, object{"intent": waiting, "choices": approvalFixture(intentID)})
+						}
+					}}}
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				done := make(chan cli.Reply, 1)
+				go func() {
+					_, reply, _, _ := s.join(ctx, cli.Conversation{Pending: true, Intent: intentID})
+					done <- reply
+				}()
+				select {
+				case line := <-s.peer.out:
+					meta := line.message.Params.(object)["meta"].(object)
+					close(line.written)
+					cancel()
+					<-done
+					if meta["digest"] != digest || polls != 2 || observed.Before(approval) || !observed.Before(deadline) {
+						t.Fatalf("approval observed at %v after %d polls, want before %v on the second poll", observed, polls, deadline)
+					}
+				case reply := <-done:
+					t.Fatalf("attach ended with %s before presenting the approval", reply.Code)
+				}
+			})
+		})
+	}
+}
+
+func TestApprovalFinalPollStopsAtIntentDeadline(t *testing.T) {
+	for _, hold := range []bool{false, true} {
+		name := "completed"
+		if hold {
+			name = "in_flight"
+		}
+		t.Run(name, func(t *testing.T) {
+			local, _, _ := startLocal(t)
+			synctest.Test(t, func(t *testing.T) {
+				clock := wakeTestClock{start: time.Now(), second: time.Second}
+				deadline := clock.start.Add(time.Second)
+				waiting := intentFixture(intentID, "awaiting_approval", scopeFixture)
+				waiting["deadline"] = contract.FormatTime(deadline)
+				var polls []time.Time
+				ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+				defer cancel()
+				s := supervisor{local: local, conversation: conversation, second: time.Second, now: clock.Now,
+					log: &diagnostic{out: io.Discard}, client: wakeTestClient{
+						call: func(ctx context.Context, _ cli.Request) (cli.Reply, error) {
+							polls = append(polls, clock.Now())
+							if hold && len(polls) == 2 {
+								<-ctx.Done()
+								return cli.Reply{}, ctx.Err()
+							}
+							return fakeJoinReply(contract.CodeOK, object{"intent": waiting, "choices": approvalFixture(intentID)})
+						}}}
+				_, reply, _, _ := s.join(ctx, cli.Conversation{Pending: true, Intent: intentID})
+				if len(polls) != 2 || !polls[1].Equal(clock.start.Add(500*time.Millisecond)) ||
+					!clock.Now().Equal(deadline) || reply.Code != contract.CodeStateConflict {
+					t.Fatalf("poll times %v, ended at %v with %s, want one final poll and stop at %v", polls, clock.Now(), reply.Code, deadline)
+				}
+			})
+		})
+	}
 }

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
@@ -252,5 +253,219 @@ func TestAdoptJoinCandidateMatchesExactBinding(t *testing.T) {
 	if st.pending("older11") != nil || st.pending("older22") == nil || st.pending("newest1") == nil ||
 		st.pending("other1") == nil || st.pending("rejoin1") == nil {
 		t.Fatal("retirement did not preserve candidates with a different binding or an unresolved attempt")
+	}
+}
+
+func TestPrepareMenuPollPreservesScopedCandidateOrder(t *testing.T) {
+	for _, variant := range []string{"settled", "unresolved"} {
+		t.Run(variant, func(t *testing.T) {
+			l := localFixture(t)
+			t.Setenv("HOME", t.TempDir())
+			cfg := configFixture()
+			conversation := "example-conversation"
+			menu, scoped := "j-"+strings.Repeat("1", 26), "j-"+strings.Repeat("2", 26)
+			old := pendingEntry{Attempt: "exampleold", Kind: "session", ConversationRef: &conversation,
+				Intent: &menu, Bearer: "example-menu"}
+			newer := pendingEntry{Attempt: "examplenewer", Kind: "session", ConversationRef: &conversation,
+				Intent: &scoped, Scope: &JoinScope{Project: "example", Role: "worker"}, Bearer: "example-scoped"}
+			if err := l.updateBearers(func(st *bearerStore) error {
+				st.Origin, st.Hat, st.TrustRootSHA256 = cfg.Origin, cfg.Hat, strings.Repeat("0", 64)
+				st.Pending = []pendingEntry{old, newer}
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			st, err := l.loadBearers()
+			if err != nil {
+				t.Fatal(err)
+			}
+			cmd, _ := commandFor("session.join")
+			run := writeRun{client: NewClient(l, nil), cmd: cmd, store: st, attempt: attemptRecord{
+				Version: 1, Operation: cmd.operation, Key: "examplepoll12345",
+				Created: contract.FormatTime(time.Now()), Scope: attemptScope{Origin: cfg.Origin, Conversation: &conversation},
+			}}
+			run.attempt.Ref, err = l.newReference()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if variant == "unresolved" {
+				if err := platform.WriteAtomic(l.attemptFile(old.Attempt), []byte("{}"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			req, err := AttachPollRequest(conversation, menu)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var body map[string]json.RawMessage
+			if err := json.Unmarshal(req.Body, &body); err != nil {
+				t.Fatal(err)
+			}
+			if ok, err := run.prepareSecret(writeCommand{Request: req}, cfg, body); err != nil || !ok {
+				t.Fatalf("prepare menu poll returned %v, %v", ok, err)
+			}
+			st, err = l.loadBearers()
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := []string{run.attempt.Ref, newer.Attempt}
+			if variant == "unresolved" {
+				want = append([]string{old.Attempt}, want...)
+			}
+			var got []string
+			for _, p := range st.Pending {
+				got = append(got, p.Attempt)
+			}
+			if !slices.Equal(got, want) {
+				t.Fatal("poll preparation moved A behind B or lost an unresolved entry")
+			}
+			state, err := l.ReadConversation(conversation)
+			if err != nil || state.Intent != scoped {
+				t.Fatalf("restart selected %q, want B, error %v", state.Intent, err)
+			}
+		})
+	}
+}
+
+func TestAttachContinuityVerifiesBeforePromotion(t *testing.T) {
+	for _, scenario := range []struct {
+		name           string
+		replay         bool
+		restart        bool
+		fallback       bool
+		replaceID      bool
+		replaceSession bool
+	}{
+		{name: "joined"},
+		{name: "lost_joined_base_recovery", replay: true, fallback: true},
+		{name: "fresh_replacement_intent", replaceID: true},
+		{name: "retained_replacement_intent", replay: true, replaceID: true},
+		{name: "startup_retained_replacement_intent", replay: true, restart: true, replaceID: true},
+		{name: "replacement_membership", replaceSession: true},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			scope := &JoinScope{Project: "project", Role: "worker"}
+			policy := map[string]any{"digest": strings.Repeat("a", 64), "policy": map[string]any{
+				"schema_version": 1, "project": scope.Project,
+				"expiry": core.Expiry{SessionLeaseSeconds: 90, HeartbeatSeconds: 2, RetirementSeconds: 300,
+					ObservationIntervalSeconds: 4, HandoverLeaseSeconds: 30, JoinIntentSeconds: 90,
+					LaunchJoinSeconds: 90, StallNotBegunSeconds: 180},
+				"role": core.RoleEntry{Role: scope.Role, Limit: 2, Capacity: 1, Instructions: "Read the example policy.",
+					Grants: []string{"observe"}},
+			}}
+			const oldBearer = "example-session"
+			var keys []string
+			var candidate string
+			f := wpFake(t, func(r *http.Request) (int, []byte) {
+				body := wpBody(t, r)
+				hash := fieldString(body, "bearer_sha256")
+				if len(keys) == 0 {
+					candidate = hash
+				}
+				wantBearer := oldBearer
+				if scenario.fallback && len(keys) == 6 {
+					wantBearer = "example-base"
+				}
+				if r.Header.Get("Authorization") != "Bearer "+wantBearer || r.URL.Path != "/v1/session/join" ||
+					fieldString(body, "project") != scope.Project || fieldString(body, "role") != scope.Role ||
+					!hexDigest.Pattern.MatchString(hash) || hash != candidate {
+					t.Error("attach changed the original bearer, scope, or candidate hash")
+				}
+				keys = append(keys, r.Header.Get("Idempotency-Key"))
+				switch len(keys) {
+				case 1, 4:
+					return 200, wpOK("session.join", wpJoinResult("awaiting_acknowledgement", scope, nil, policy))
+				case 2:
+					return 0, nil
+				case 3:
+					return 200, wpOK("session.join", wpJoinResult("awaiting_acknowledgement", scope, nil, policy))
+				case 5:
+					if scenario.replay {
+						return 0, nil
+					}
+				case 6:
+					if scenario.fallback {
+						return 401, wpRefused("session.join", contract.CodeUnauthenticated)
+					}
+				}
+				session := wpSessionView(wpSession, "idle")
+				if scenario.replaceSession {
+					session.ID = "s-" + strings.Repeat("5", 26)
+				}
+				result := wpJoinResult("joined", scope, &session, nil)
+				if scenario.replaceID {
+					intent := result["intent"].(core.IntentView)
+					intent.ID = "j-" + strings.Repeat("6", 26)
+					result["intent"] = intent
+				}
+				return 200, wpOK("session.join", result)
+			})
+			wpSetBase(t, f.local, true)
+			if err := f.local.mutateBearers(func(st *bearerStore) (bool, error) {
+				st.Sessions[0].Session = wpSession
+				return true, nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			c := NewClient(f.local, nil)
+			bound, err := c.BindSession(t.Context(), wpConversation, wpSession)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if reply, err := c.AttachRejoin(bound, wpConversation); err != nil || reply.Code != contract.CodeOK {
+				t.Fatalf("initial waiting attempt returned %s, %v", reply.Code, err)
+			}
+			pinned := WithAttachIntent(bound, wpIntent)
+			replay := func(ctx context.Context, reply Reply, err error) (Reply, error) {
+				t.Helper()
+				var ref string
+				if err != nil || reply.Code != contract.CodeOutcomeUnknown || json.Unmarshal(reply.Attempt, &ref) != nil || ref == "" {
+					t.Fatalf("expected a retained attempt, got %s, %v", reply.Code, err)
+				}
+				return c.ReplayAttempt(ctx, ref)
+			}
+			reply, err := c.AttachRejoin(pinned, wpConversation)
+			if reply, err = replay(pinned, reply, err); err != nil || reply.Code != contract.CodeOK {
+				t.Fatalf("waiting replay returned %s, %v", reply.Code, err)
+			}
+			if reply, err := c.AttachRejoin(pinned, wpConversation); err != nil || reply.Code != contract.CodeOK {
+				t.Fatalf("fresh waiting poll returned %s, %v", reply.Code, err)
+			}
+			reply, err = c.AttachRejoin(pinned, wpConversation)
+			if scenario.restart {
+				if err != nil || reply.Code != contract.CodeOutcomeUnknown {
+					t.Fatalf("lost attempt returned %s, %v", reply.Code, err)
+				}
+				reply, err = c.AttachRecover(bound, wpConversation)
+			} else if scenario.replay {
+				reply, err = replay(pinned, reply, err)
+			}
+			want := contract.CodeOK
+			if scenario.replaceID || scenario.replaceSession {
+				want = contract.CodeNotMember
+			}
+			if err != nil || reply.Code != want {
+				t.Errorf("final poll returned %s, %v, want %s", reply.Code, err, want)
+			}
+			wantKeys := 5
+			if scenario.replay {
+				wantKeys++
+			}
+			if scenario.fallback {
+				wantKeys++
+			}
+			if len(keys) != wantKeys || slices.Contains(keys, "") || keys[0] == keys[1] ||
+				keys[1] != keys[2] || keys[2] == keys[3] || keys[3] == keys[4] ||
+				scenario.replay && keys[4] != keys[5] || scenario.fallback && keys[5] != keys[6] {
+				t.Fatalf("unexpected key sequence across %d requests", len(keys))
+			}
+			st, err := f.local.loadBearers()
+			got, found := st.sessionFor(wpConversation)
+			if err != nil || !found || got.Session != wpSession ||
+				want == contract.CodeOK && sha256Hex([]byte(got.Bearer)) != candidate ||
+				want != contract.CodeOK && got.Bearer != oldBearer {
+				t.Fatal("local promotion did not match the verified result")
+			}
+		})
 	}
 }
