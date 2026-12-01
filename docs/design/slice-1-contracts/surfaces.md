@@ -1306,6 +1306,10 @@ any JSON, with or without `--json` (OI-47 retired, F12).
 | `agent-bus work read` | `work.read` | `--conversation C --view requested\|assigned` |
 | `agent-bus project roster` | `project.roster` | `--role R [--machine M] [--provider P] [--capability C]` and one of `--conversation C`, `--project P` |
 
+The `project roster` filters `--machine`, `--provider`, and `--capability` apply
+only to session candidates. With `--project`, the operator receives every waiting
+selection for the requested project and role.
+
 `health.live`, `health.ready` and `observation.report` have no CLI command:
 the health reads serve probes and the service manager, and
 `observation.report` is the wake channel's own write.

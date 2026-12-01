@@ -183,19 +183,29 @@ func TestNonKeyedCommands(t *testing.T) {
 		{"message.plan", "--conversation example-conversation --intent ask", get, "intent=ask", "example-session", `{"intent":"ask","kind":"question","command":"agent-bus message send","scope_kind":"project"}`},
 		{"message.delivery", "--message example", get, "message=example", "example-operator", `{"message":{"id":"example","sequence":1,"conversation":"project","kind":"question","sender":{"kind":"system","component":"manager"},"to":[],"reply_to":null,"outcome":null,"work_ref":null,"alert":null,"created_at":"example"},"deliveries":[]}`},
 		{"work.read", "--conversation example-conversation --view assigned", get, "view=assigned", "example-session", `{"obligations":[]}`},
-		{"project.roster", "--conversation example-conversation --role worker --machine example --provider example --capability example", get, "capability=example&machine=example&provider=example&role=worker", "example-session", `{"observed_at":"example","revision":1,"role":"worker","eligible":[],"excluded":[],"available":[]}`},
-		{"project.roster", "--project target --role worker", get, "project=target&role=worker", "example-operator", `{"observed_at":"2000-01-01T00:00:00Z","revision":1,"role":"worker","available":[{"agent":{"id":"a-00000000000000000000000001","machine":"example","provider":"codex","model":"example","capabilities_declared":[],"registered_at":"2000-01-01T00:00:00Z"},"waiting_since":"2000-01-01T00:00:00Z","selection":"example"}]}`},
+		{"project.roster", "--conversation example-conversation --role worker --machine example --provider example --capability example", get, "capability=example&machine=example&provider=example&role=worker", "example-session", `{"observed_at":"2000-01-01T00:00:00.000Z","revision":1,"role":"worker","eligible":[],"excluded":[],"available":[]}`},
+		{"project.roster", "--project target --role worker", get, "project=target&role=worker", "example-operator", `{"observed_at":"2000-01-01T00:00:00.000Z","revision":1,"role":"worker","available":[{"agent":{"id":"a-00000000000000000000000001","machine":"example","provider":"codex","model":"example","capabilities_declared":[],"registered_at":"2000-01-01T00:00:00.000Z"},"waiting_since":"2000-01-01T00:00:00.000Z","selection":"example"}]}`},
 		{"governance.plan", "", post, "", "example-operator", `{"project":"project","project_digest":"example","roles":[],"expected_revision":1}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			cmd, _ := commandFor(tc.name)
 			result := contract.Result{Code: contract.CodeOK, Data: json.RawMessage(tc.data)}
-			if tc.name == "project.roster" && tc.bearer == "example-operator" {
-				result.Scope = &contract.Scope{Origin: "https://bus.example.test", Project: "target"}
-				if !validResult(tc.name, []byte(tc.data)) {
-					t.Fatal("CLI response shape rejected the operator roster data")
+			if tc.name == "project.roster" {
+				result.Scope = &contract.Scope{Origin: "https://bus.example.test", Project: "project"}
+				if tc.bearer == "example-operator" {
+					cmd.bearer = operatorBearer
+					result.Scope.Project = "target"
+				} else {
+					cmd.bearer = sessionBearer
+					result.Scope.Session = "s-" + strings.Repeat("0", 26)
 				}
 			}
 			payload := contract.Envelope(tc.name, result)
+			if tc.name == "project.roster" {
+				if _, err := acceptReply(cmd, transportReply{status: 200, body: payload}); err != nil {
+					t.Fatalf("CLI rejected the roster reply: %v", err)
+				}
+			}
 			path := "/v1/" + strings.ReplaceAll(tc.name, ".", "/")
 			startTLSFixture(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.Method != tc.method || r.URL.Path != path || r.URL.RawQuery != tc.query || r.Header.Get("Authorization") != "Bearer "+tc.bearer ||
@@ -228,6 +238,33 @@ func TestNonKeyedCommands(t *testing.T) {
 				!bytes.Equal(stdout.Bytes(), append(bytes.Clone(payload), '\n')) {
 				t.Fatalf("exit %d: %s", exit, stdout.Bytes())
 			}
+		})
+	}
+}
+
+func TestRosterRejectsWrongBearerForm(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		bearer bearerKind
+		fields string
+	}{
+		{"session missing excluded", sessionBearer, `,"eligible":[]`},
+		{"session missing eligible", sessionBearer, `,"excluded":[]`},
+		{"operator with eligible", operatorBearer, `,"eligible":[]`},
+		{"operator with excluded", operatorBearer, `,"excluded":[]`},
+		{"operator with both", operatorBearer, `,"eligible":[],"excluded":[]`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cmd, _ := commandFor("project.roster")
+			cmd.bearer = tc.bearer
+			data := `{"observed_at":"2000-01-01T00:00:00.000Z","revision":1,"role":"worker","available":[]` + tc.fields + "}"
+			body := contract.Envelope(cmd.operation, contract.Result{
+				Code:  contract.CodeOK,
+				Data:  json.RawMessage(data),
+				Scope: &contract.Scope{Origin: "https://bus.example.test", Project: "project"},
+			})
+			_, err := acceptReply(cmd, transportReply{status: 200, body: body})
+			wantRefusal(t, err, contract.CodeResponseInvalid, "")
 		})
 	}
 }

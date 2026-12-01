@@ -212,13 +212,25 @@ func acceptReply(cmd command, raw transportReply) (Reply, error) {
 	}
 	if decoded.Status == "ok" {
 		if decoded.NextStep != nil || raw.status != contract.HTTPStatus(decoded.Code, cmd.okStatus) ||
-			!validResult(cmd.operation, decoded.Data) {
+			!cmd.validResult(decoded.Data) {
 			return Reply{}, failure
 		}
 	} else if decoded.NextStep == nil || decoded.NextStep.Text != contract.NextStepText(decoded.Code) {
 		return Reply{}, failure
 	}
 	return decoded.reply(bytes.TrimRight(raw.body, " \t\r\n")), nil
+}
+
+func (cmd command) validResult(data []byte) bool {
+	if cmd.operation != "project.roster" {
+		return validResult(cmd.operation, data)
+	}
+	shape, ok := rosterResultShapes[cmd.bearer]
+	if !ok {
+		return false
+	}
+	_, invalid := contract.Decode(data, shape)
+	return invalid == nil
 }
 
 // A result may have distinct wire forms. Each form validates its required
