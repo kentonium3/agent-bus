@@ -11,7 +11,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
-func fixtureExport(t *testing.T) json.RawMessage {
+func fixtureExport(t testing.TB) json.RawMessage {
 	t.Helper()
 	raw, err := os.ReadFile("../../docs/design/slice-1-contracts/vectors/fixtures/project.json")
 	if err != nil {
@@ -51,7 +51,7 @@ func TestCompileDuplicateRole(t *testing.T) {
 	}
 }
 
-func marshal(t *testing.T, v any) json.RawMessage {
+func marshal(t testing.TB, v any) json.RawMessage {
 	t.Helper()
 	raw, err := json.Marshal(v)
 	if err != nil {
@@ -60,7 +60,7 @@ func marshal(t *testing.T, v any) json.RawMessage {
 	return raw
 }
 
-func compile(t *testing.T, raw json.RawMessage) Compiled {
+func compile(t testing.TB, raw json.RawMessage) Compiled {
 	t.Helper()
 	compiled, err := (SpecKittyExport{}).Compile(raw)
 	if err != nil {

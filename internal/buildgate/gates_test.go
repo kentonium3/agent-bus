@@ -30,10 +30,10 @@ const embeddedContracts = "docs/design/slice-1-contracts"
 var budgets = []budget{
 	{"contract", 1150, []string{"internal/contract", "internal/core", embeddedContracts}}, // lead recalibration 2026-11-30
 	{"platform", 1140, []string{"internal/platform"}},
-	{"storage", 3150, []string{"internal/storage"}},
+	{"storage", 3250, []string{"internal/storage"}}, // lead recalibration 2026-12-01 (2): storage at 3,149 after Tx.Scratch
 	{"identity", 1700, []string{"internal/identity"}},
 	{"governance", 1600, []string{"internal/governance"}},
-	{"membership", 3300, []string{"internal/membership"}}, // lead recalibration 2026-12-01; #62 (+10-25) and S3 (+3-20) both on 3,165
+	{"membership", 3350, []string{"internal/membership"}}, // lead recalibration 2026-12-01 (2): S3 round-2 same-tx index fix (+63)
 	{"messaging", 3200, []string{"internal/messaging"}},
 	{"roster", 500, []string{"internal/roster"}},
 	{"manager", 700, []string{"internal/manager"}},

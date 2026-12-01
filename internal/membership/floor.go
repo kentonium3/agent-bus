@@ -13,6 +13,7 @@ func (s *Service) RestartFloor(tx *storage.Tx, at time.Time) error {
 	if err != nil {
 		return err
 	}
+	s.indexLiveSessions(tx, records)
 	defer ruleChange(tx, core.RuleSessionLeaseFloor)()
 	for _, r := range records {
 		if r.State == "idle" {

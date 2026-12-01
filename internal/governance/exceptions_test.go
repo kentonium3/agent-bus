@@ -393,3 +393,94 @@ func TestRepublicationUsesEachMembersEffectiveDigest(t *testing.T) {
 		})
 	}
 }
+
+func TestRepublicationNotifiesAfterTwoExceptionExpiries(t *testing.T) {
+	store := tempStore(t, slices.Concat(Families(), membership.Families()), nil)
+	service := New(store.Owner("governance"), nil, Deps{Source: SpecKittyExport{}})
+	owner := store.Owner("membership")
+	members := membership.New(owner, nil, membership.Deps{Effective: service})
+	service.SetSessions(membershipSessions{members})
+	service.SetAcknowledgements(members)
+	var notices []string
+	service.SetNotifier(fakeNotifier(func(_ *storage.Tx, _, session, _, digest string) (string, error) {
+		if session != readSessionID {
+			t.Fatalf("notification for %s, want %s", session, readSessionID)
+		}
+		notices = append(notices, digest)
+		return "example-notification", nil
+	}))
+
+	raw := fixtureExport(t)
+	var policy policyExport
+	if err := json.Unmarshal(raw, &policy); err != nil {
+		t.Fatal(err)
+	}
+	shortExpiry := sampleTime.Add(10 * time.Second)
+	longExpiry := sampleTime.Add(20 * time.Second)
+	policy.Version = 2
+	policy.Exceptions = []policyException{{
+		Name: "example-long-allow", Scope: "role:worker", Rule: exceptionRuleData{Grant: "roster", Effect: "allow"},
+		ValidUntil: contract.FormatTime(longExpiry),
+	}}
+	publish := func(at time.Time, export json.RawMessage, revision uint64) {
+		t.Helper()
+		invokeAt(t, store, at, "governance.publish", service.publish, publicationRequest{
+			Export: export, ApprovedDigest: compile(t, export).ProjectDigest, ExpectedRevision: revision,
+		}, contract.CodeOK, true)
+	}
+	invoke(t, store, "project.configure", service.configure, map[string]any{"action": "create", "project": policy.Project}, contract.CodeOK, true)
+	publish(sampleTime, marshal(t, policy), 0)
+	const base = "c-00000000000000000000000001"
+	var agent string
+	if err := store.Update(func(tx *storage.Tx) error {
+		tx.SetNow(sampleTime)
+		tx.Change(storage.Change{By: "command", Name: "identity.register"})
+		var err error
+		agent, err = members.CreateAgent(tx, core.AgentSpec{BaseID: base, Machine: "example", Provider: "codex", Model: "example"})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	seedLiveMember(t, store, owner, policy.Project, "worker", readSessionID, agent)
+	digestAt := func(at time.Time) string {
+		t.Helper()
+		var digest string
+		if err := store.View(func(tx *storage.Tx) error {
+			view, ok, err := service.EffectivePolicy(tx, policy.Project, "worker", base, at)
+			if err == nil && !ok {
+				t.Fatal("worker role is missing")
+			}
+			digest = view.Digest
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return digest
+	}
+	acknowledged := digestAt(sampleTime)
+	acknowledgeMember(t, store, members, readSessionID, "project", acknowledged)
+
+	policy.Exceptions = append(policy.Exceptions, policyException{
+		Name: "example-short-deny", Scope: "role:worker", Rule: exceptionRuleData{Grant: "send", Effect: "deny"},
+		ValidUntil: contract.FormatTime(shortExpiry),
+	})
+	export := marshal(t, policy)
+	publish(sampleTime, export, 1)
+	first := digestAt(sampleTime)
+	if first == acknowledged || !slices.Equal(notices, []string{first}) {
+		t.Fatalf("expected one notice for the added exception, got %v", notices)
+	}
+	if digestAt(shortExpiry) != acknowledged || !slices.Equal(notices, []string{first}) {
+		t.Fatalf("short expiry should silently restore the acknowledged digest, notices = %v", notices)
+	}
+	second := digestAt(longExpiry)
+	if second == acknowledged || second == first || !slices.Equal(notices, []string{first}) {
+		t.Fatalf("long expiry should silently change the effective digest again, notices = %v", notices)
+	}
+	for _, revision := range []uint64{2, 3} {
+		publish(longExpiry, export, revision)
+		if !slices.Equal(notices, []string{first, second}) {
+			t.Fatalf("after publication of revision %d: notices = %v, want %v", revision+1, notices, []string{first, second})
+		}
+	}
+}

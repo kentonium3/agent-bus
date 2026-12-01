@@ -3,6 +3,7 @@ package membership
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -26,7 +27,101 @@ func (s *Service) loadSession(tx *storage.Tx, id string) (sessionRecord, bool, e
 }
 
 func (s *Service) saveSession(tx *storage.Tx, record *sessionRecord) error {
-	return s.owned.In(tx).PutRecord("sessions", []any{record.ID}, record)
+	if err := s.owned.In(tx).PutRecord("sessions", []any{record.ID}, record); err != nil {
+		return err
+	}
+	project, id, live := record.Project, record.ID, record.live()
+	update, _ := tx.Scratch()[s].(*liveSessionUpdate)
+	if update != nil && update.rebuilt != nil {
+		indexLiveSession(update.rebuilt, project, id, live)
+	} else if s.liveByProject != nil {
+		_, indexed := s.liveByProject[project][id]
+		if indexed != live || update != nil {
+			update = s.stageLiveSessions(tx)
+			if update.changes[project] == nil {
+				update.changes[project] = make(map[string]bool)
+			}
+			update.changes[project][id] = live
+		}
+	}
+	return nil
+}
+
+type liveSessionUpdate struct {
+	rebuilt map[string]map[string]struct{}
+	changes map[string]map[string]bool
+}
+
+func (s *Service) stageLiveSessions(tx *storage.Tx) *liveSessionUpdate {
+	scratch := tx.Scratch()
+	if update, ok := scratch[s].(*liveSessionUpdate); ok {
+		return update
+	}
+	update := &liveSessionUpdate{changes: make(map[string]map[string]bool)}
+	scratch[s] = update
+	tx.OnCommitted(func() {
+		if update.rebuilt != nil {
+			s.liveByProject = update.rebuilt
+			return
+		}
+		for project, changes := range update.changes {
+			for id, live := range changes {
+				indexLiveSession(s.liveByProject, project, id, live)
+			}
+		}
+	})
+	return update
+}
+
+func (s *Service) indexLiveSessions(tx *storage.Tx, records []sessionRecord) map[string]map[string]struct{} {
+	index := make(map[string]map[string]struct{})
+	for _, r := range records {
+		indexLiveSession(index, r.Project, r.ID, true)
+	}
+	// The scan already includes any earlier session writes in this transaction.
+	update := s.stageLiveSessions(tx)
+	update.rebuilt, update.changes = index, nil
+	return index
+}
+
+func (s *Service) liveSessionsInProject(tx *storage.Tx, project string) (map[string]struct{}, error) {
+	update, _ := tx.Scratch()[s].(*liveSessionUpdate)
+	if update != nil && update.rebuilt != nil {
+		return update.rebuilt[project], nil
+	}
+	if s.liveByProject == nil {
+		// Direct callers may publish before the controller runs the restart floor.
+		records, err := s.sessions(tx, sessionRecord.live)
+		if err != nil {
+			return nil, err
+		}
+		return s.indexLiveSessions(tx, records)[project], nil
+	}
+	ids := s.liveByProject[project]
+	if update == nil || len(update.changes[project]) == 0 {
+		return ids, nil
+	}
+	staged := make(map[string]struct{}, len(ids))
+	maps.Copy(staged, ids)
+	for id, live := range update.changes[project] {
+		if live {
+			staged[id] = struct{}{}
+		} else {
+			delete(staged, id)
+		}
+	}
+	return staged, nil
+}
+
+func indexLiveSession(index map[string]map[string]struct{}, project, id string, live bool) {
+	if !live {
+		delete(index[project], id)
+		return
+	}
+	if index[project] == nil {
+		index[project] = make(map[string]struct{})
+	}
+	index[project][id] = struct{}{}
 }
 
 func (s *Service) putSessionByConversation(tx *storage.Tx, agent, conversation, sessionID string) error {

@@ -2,6 +2,7 @@ package membership
 
 import (
 	"encoding/json"
+	"errors"
 	"reflect"
 	"testing"
 	"time"
@@ -48,12 +49,12 @@ func TestMarkStaleAndAcknowledge(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		changed, err := s.MarkStale(tx, exampleProject, projectScope, digestsByRole(map[string]string{"worker": "0000000000000000000000000000000000000000000000000000000000000017"}), exampleTime.Add(time.Second))
+		changed, err := s.MarkStale(tx, exampleProject, projectScope, digestsByRole(map[string]string{"worker": exampleJoinHash}), exampleTime.Add(time.Second))
 		if err != nil {
 			return err
 		}
 		after, _, err := s.loadAcknowledgement(tx, worker, projectScope)
-		if err == nil && (!reflect.DeepEqual(changed, []string{worker}) || !reflect.DeepEqual(after, before)) {
+		if err == nil && (len(changed) != 0 || !reflect.DeepEqual(after, before)) {
 			t.Fatalf("second republication affected %v and wrote acknowledgement %v", changed, !reflect.DeepEqual(after, before))
 		}
 		return err
@@ -82,6 +83,168 @@ func TestMarkStaleAndAcknowledge(t *testing.T) {
 		state, digest, ok, err := s.Standing(tx, worker, programScope("project"))
 		if err == nil && (state != "none" || digest != "" || ok) {
 			t.Fatalf("missing standing = %s %s %t", state, digest, ok)
+		}
+		return err
+	})
+}
+
+func TestMarkStaleNotifiesSessionJoinedInRestartFloorTransaction(t *testing.T) {
+	s, store, base := joinStore(t)
+	intent, _ := mustJoin(t, s, store, base, 1, joinRequest("worker"))
+	enableMint(s)
+	var session string
+	mustUpdate(t, store, exampleTime.Add(2*time.Second), func(tx *storage.Tx) error {
+		if err := s.RestartFloor(tx, tx.Now()); err != nil {
+			return err
+		}
+		session = finishNoticeJoin(t, s, tx, base, intent.Intent.ID)
+		if s.liveByProject != nil {
+			t.Fatal("restart floor installed the live-session index before commit")
+		}
+		return nil
+	})
+
+	at := exampleTime.Add(3 * time.Second)
+	mustUpdate(t, store, at, func(tx *storage.Tx) error {
+		var evaluated []string
+		recipients, err := s.MarkStale(tx, exampleProject, projectScope, func(id, role string) (string, error) {
+			evaluated = append(evaluated, id)
+			if role != "worker" {
+				t.Errorf("evaluated role %q, want worker", role)
+			}
+			return exampleOtherHash, nil
+		}, at)
+		if err != nil {
+			return err
+		}
+		want := []string{session}
+		if !reflect.DeepEqual(evaluated, want) || !reflect.DeepEqual(recipients, want) {
+			t.Fatalf("republication evaluated %v and notified %v, want %v for both", evaluated, recipients, want)
+		}
+		return nil
+	})
+}
+
+func TestMarkStaleSeesJoinInPublicationTransaction(t *testing.T) {
+	for _, name := range []string{"commit", "rollback"} {
+		t.Run(name, func(t *testing.T) {
+			s, store, base := joinStore(t)
+			intent, _ := mustJoin(t, s, store, base, 1, joinRequest("worker"))
+			enableMint(s)
+			mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error {
+				return s.RestartFloor(tx, tx.Now())
+			})
+			var session string
+			rollback := errors.New("example rollback")
+			err := runUpdate(store, exampleTime.Add(2*time.Second), func(tx *storage.Tx) error {
+				session = finishNoticeJoin(t, s, tx, base, intent.Intent.ID)
+				ids, err := s.MarkStale(tx, exampleProject, projectScope, digestsByRole(map[string]string{"worker": exampleOtherHash}), tx.Now())
+				if err != nil {
+					return err
+				}
+				if !reflect.DeepEqual(ids, []string{session}) {
+					t.Fatalf("publication notified %v, want [%s]", ids, session)
+				}
+				if len(s.liveByProject) != 0 {
+					t.Fatal("publication changed the committed index before commit")
+				}
+				if name == "rollback" {
+					return rollback
+				}
+				return nil
+			})
+			if name == "rollback" {
+				if !errors.Is(err, rollback) || len(s.liveByProject) != 0 {
+					t.Fatalf("rollback left index %v with error %v", s.liveByProject, err)
+				}
+				mustView(t, store, func(tx *storage.Tx) error {
+					_, _, found, err := s.Standing(tx, session, projectScope)
+					if found {
+						t.Fatalf("rollback left standing for %s", session)
+					}
+					_, found, sessionErr := s.State(tx, session)
+					if found {
+						t.Fatalf("rollback left session %s", session)
+					}
+					return errors.Join(err, sessionErr)
+				})
+				return
+			}
+			if _, indexed := s.liveByProject[exampleProject][session]; err != nil || !indexed {
+				t.Fatalf("commit indexed session = %v, error = %v", indexed, err)
+			}
+		})
+	}
+}
+
+func finishNoticeJoin(t *testing.T, s *Service, tx *storage.Tx, base op.Principal, intent string) string {
+	t.Helper()
+	body, err := json.Marshal(ackRequest(intent))
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := s.acknowledge(&op.Call{Tx: tx, Now: tx.Now(), Principal: base, Body: body})
+	if err != nil || result.Code != contract.CodeOK {
+		t.Fatalf("acknowledge = %#v, %v", result, err)
+	}
+	return result.Data.(map[string]any)["session"].(core.SessionView).ID
+}
+
+func TestMarkStaleTracksNotifiedDigest(t *testing.T) {
+	s, store, _ := joinStore(t)
+	worker := seedSession(t, s, store, 1, "idle", "worker", exampleTime.Add(time.Minute))
+	mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error {
+		_, err := s.putAcknowledgement(tx, worker, projectScope, exampleOtherHash, exampleTime)
+		return err
+	})
+	const thirdDigest = "0000000000000000000000000000000000000000000000000000000000000017"
+	for i, step := range []struct {
+		effective, state, notified string
+		notice, write              bool
+	}{
+		{exampleOtherHash, "current", "", false, false},
+		{exampleJoinHash, "stale", exampleJoinHash, true, true},
+		{thirdDigest, "stale", thirdDigest, true, true},
+		{exampleOtherHash, "current", thirdDigest, false, true},
+		{thirdDigest, "stale", thirdDigest, false, true},
+		{thirdDigest, "stale", thirdDigest, false, false},
+	} {
+		at := exampleTime.Add(time.Duration(i+1) * time.Second)
+		mustUpdate(t, store, at, func(tx *storage.Tx) error {
+			before, _, err := s.loadAcknowledgement(tx, worker, projectScope)
+			if err != nil {
+				return err
+			}
+			ids, err := s.MarkStale(tx, exampleProject, projectScope, func(_, _ string) (string, error) {
+				return step.effective, nil
+			}, at)
+			if err != nil {
+				return err
+			}
+			if step.notice && !reflect.DeepEqual(ids, []string{worker}) || !step.notice && len(ids) != 0 {
+				t.Fatalf("step %d: notice recipients = %v, want notice %t", i, ids, step.notice)
+			}
+			ack, _, err := s.loadAcknowledgement(tx, worker, projectScope)
+			if err != nil {
+				return err
+			}
+			if wrote := ack.Revision != before.Revision; wrote != step.write {
+				t.Fatalf("step %d: wrote = %t, want %t", i, wrote, step.write)
+			}
+			if ack.State != step.state || ack.Digest != exampleOtherHash || ack.NotifiedDigest != step.notified || ack.AcknowledgedAt != contract.FormatTime(exampleTime) {
+				t.Fatalf("step %d: acknowledgement = %+v", i, ack)
+			}
+			return nil
+		})
+	}
+	at := exampleTime.Add(10 * time.Second)
+	mustUpdate(t, store, at, func(tx *storage.Tx) error {
+		if _, err := s.putAcknowledgement(tx, worker, projectScope, exampleOtherHash, at); err != nil {
+			return err
+		}
+		ids, err := s.MarkStale(tx, exampleProject, projectScope, digestsByRole(map[string]string{"worker": thirdDigest}), at)
+		if err == nil && !reflect.DeepEqual(ids, []string{worker}) {
+			t.Fatalf("after acknowledging A again, publication of C notified %v", ids)
 		}
 		return err
 	})

@@ -1,0 +1,17 @@
+{
+  "rows": {
+    "#62": {
+      "evidence_ref": "Cited for context: the shared membership gate value",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "Worker A's mission sharing the membership gate",
+      "verdict": "not-applicable",
+      "wp": null
+    }
+  },
+  "schema_version": 1
+}

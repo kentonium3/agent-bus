@@ -495,7 +495,7 @@ changes without a publish, and the effective grants may change too. A
 base-scoped allow becomes inert after a restore until republication. A
 base-scoped deny stays in force until expiry.
 A session is stale when its acknowledged digest differs from its own effective
-digest, which governs acknowledgement, notification and the authorization gate.
+digest.
 
 **`governance.plan`** (operator; not keyed; no effect). After decoding: two
 role entries with the same `role` are `request_invalid`, pointer
@@ -509,11 +509,27 @@ each role's digest and `expected_revision`, the project's current revision
 and exception-date rules from plan; project exists (`not_found`); the
 recompiled project digest equals `approved_digest`, else `approval_stale`;
 `expected_revision` equals the
-current revision, else `state_conflict`. Applies the next revision, updates
-the role records and current revision, marks affected acknowledgements
-`stale` and commits one `instruction_changed` system message for each
-affected live session, including members of removed roles, in the same
-transaction. The subject is `Instructions changed`. The body is
+current revision, else `state_conflict`. Applies the next revision and updates
+the role records and current revision. Every committed republication, including
+an identical one, evaluates the effective digest of each live session with a
+project acknowledgement, including members of removed roles. The session receives
+one `instruction_changed` system message when its effective digest differs from
+both its acknowledged digest and the optional `notified_digest` on that
+acknowledgement. For acknowledgements made with notice tracking, an absent
+`notified_digest` means no digest has been notified since acknowledgement. A record
+written before the field existed has unknown notice history. A session already
+notified and still stale at upgrade may receive the same notice once more at the
+first republication after reopening. Further identical republications suppress
+that notice.
+The message, `notified_digest` set to the effective digest, stale mark, and policy
+commit in the same transaction.
+A matching acknowledged digest clears the stale mark and leaves
+`notified_digest` alone. Explicit acknowledgement clears `notified_digest`.
+Gone sessions and sessions whose leases have lapsed are skipped. When a session
+is live at a later republication, the same comparison applies. Exception expiry
+alone sends no message. A different effective digest can qualify for a notice
+at the next republication even if the session is already marked stale.
+The subject is `Instructions changed`. The body is
 `The instructions for <scope> changed (digest <digest>).
 Run "agent-bus governance inspect" to read them, then acknowledge with
 "agent-bus governance acknowledge".` Existing leases and deliveries are kept.
@@ -584,9 +600,12 @@ An accepted session acknowledgement returns the scope, current digest,
 **Gated writes.** `message.send`, `message.reply`, `work.assign`, `work.begin`
 and `work.finish` check the effective grant before acknowledgement standing,
 including before releasing a saved receipt. A missing grant returns
-`forbidden` with the grant named by `data.capability`. A held grant with
-stale standing returns `acknowledgement_required` (HTTP 409, CLI exit 2)
-with this message and next step.
+`forbidden` with the grant named by `data.capability`. Standing and the write
+gate compare the acknowledged digest with the effective digest. Notice
+deduplication uses `notified_digest`. A held grant with stale standing returns
+`acknowledgement_required` (HTTP 409, CLI exit 2), including immediately after
+an exception expires while the mark still reads `current`. The response carries
+this message and next step.
 
 > The current instructions must be acknowledged before this write.
 >

@@ -63,6 +63,9 @@
     "digest": {
       "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
     },
+    "notified_digest": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+    },
     "state": {
       "enum": [
         "current",
