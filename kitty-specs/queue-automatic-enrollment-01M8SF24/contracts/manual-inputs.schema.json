@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:queue-manual-inputs:1",
+  "title": "Queue administration manual inputs",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "mode": {"enum": ["catchup", "group"], "default": "catchup"},
+    "issue": {"type": "integer", "minimum": 0, "default": 0},
+    "issues": {"type": "string", "default": "", "description": "Bounded distinct positive comma-separated issue numbers; shared mode cap applies."},
+    "apply_changes": {"type": "boolean", "default": false},
+    "expected_actions_digest": {"type": "string", "pattern": "^(?:|[a-f0-9]{64})$", "default": ""}
+  },
+  "not": {"required": ["issue", "issues"], "properties": {"issue": {"minimum": 1}, "issues": {"minLength": 1}}}
+}

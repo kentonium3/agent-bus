@@ -1,0 +1,16 @@
+work_packages:
+  - id: WP01
+    title: "Stage bounded queue enrollment"
+    dependencies: []
+    owned_files:
+      - ".github/issue-queue.json"
+      - ".github/workflows/issue-queue.yml"
+      - "docs/triage/README.md"
+    requirement_refs: [FR-001, FR-002, FR-003, FR-004, NFR-001, NFR-002, NFR-003, C-001, C-002, C-003, C-004, SC-001, SC-002, SC-003]
+    plan_concern_refs: [IC-01, IC-02]
+    subtasks: [T001, T002, T003, T004]
+    prompt_file: "tasks/WP01-stage-bounded-enrollment.md"
+    agent_profile: implementer-ivan
+    role: implementer
+    agent: codex
+    model: gpt-6.2-sol
