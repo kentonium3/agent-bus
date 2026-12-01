@@ -55,6 +55,18 @@ func (c *Client) replay(
 	}
 	defer unlock()
 	a, err := c.local.readAttempt(ref)
+	if binding, tool := ctx.Value(toolReplayBinding{}).(toolReplayBinding); tool && err == nil {
+		if a.Operation != binding.operation {
+			cmd, _ := commandFor(binding.operation)
+			return Reply{}, usage(cmd)
+		}
+		session, bound := ctx.Value(sessionBindingKey{}).(sessionBinding)
+		if !bound || session.entry.ConversationRef != binding.conversation ||
+			!sameString(a.Scope.Conversation, &binding.conversation) ||
+			!sameString(a.Scope.Session, &session.entry.Session) || !sameString(a.Scope.Project, &session.entry.Project) {
+			return Reply{}, contract.Refuse(contract.CodeNotMember)
+		}
+	}
 	if rotating.Session != "" {
 		if errors.Is(err, os.ErrNotExist) {
 			return Reply{}, nil
