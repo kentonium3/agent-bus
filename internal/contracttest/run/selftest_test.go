@@ -26,6 +26,11 @@ import (
 var fakeCLI string
 
 func TestMain(m *testing.M) {
+	if isStoreChild() {
+		// The live-child stand-in server needs no fake CLI, and its empty
+		// environment cannot build one.
+		os.Exit(m.Run())
+	}
 	dir, err := os.MkdirTemp("", "contract-test-double-")
 	if err != nil {
 		log.Print("cannot create fake CLI build directory")
