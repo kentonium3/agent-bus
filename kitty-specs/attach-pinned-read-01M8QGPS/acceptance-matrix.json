@@ -7,11 +7,11 @@
     {
       "criterion_id": "FR-001",
       "description": "Verify FR-001 is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "proof_type": "go-test+vector",
+      "evidence": "TestPinnedReadReturnsCurrentPolicy, TestPinnedReadAfterPersistedDemotion; vectors join-pinned-read-after-approval/-requirement-drops; 9/12 fail on a 7e40c52 binary; go test -count=1 ./... green on lane-c 892e19f (WP01+WP02+WP03), orchestrator run 2026-12-01; per-WP gates in WP reports",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:acceptance",
+      "verified_at": "2026-12-01T02:13:19.065520+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     },
     {
