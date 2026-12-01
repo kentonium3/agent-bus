@@ -93,6 +93,9 @@
       "last_event_id": "01M8QNWZM0EWCE1HRXY7C2WWAZ",
       "last_transition_at": "2026-12-01T02:10:51.648322+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "Codex: internal/api/attach_acceptance_test.go; 5 cases drive real wake.Main over MCP against the wired handler on test TLS; each case fails on both the base-server and base-wake reverts"
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 1235075,
