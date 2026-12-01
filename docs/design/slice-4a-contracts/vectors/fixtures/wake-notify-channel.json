@@ -1,0 +1,134 @@
+{
+  "schema_version": 1,
+  "fixture": "wake-notify-channel",
+  "title": "Enrolled worker with a confirmed fake-provider channel",
+  "extends": "wake-notify-prepared",
+  "steps": [
+    {
+      "harness": {
+        "action": "fake_provider",
+        "args": {
+          "actor": "worker3",
+          "wake_config": "/example/path",
+          "into": "w3"
+        }
+      },
+      "subst": {
+        "/harness/args/wake_config": "template:{root}.conv/worker3.json"
+      }
+    },
+    {
+      "harness": {
+        "action": "fake_provider_assert",
+        "args": {
+          "mcp_initialized": true,
+          "wake_config_args": [
+            "attach",
+            "--conversation",
+            "00000000-0000-4000-8000-000000000122"
+          ]
+        }
+      },
+      "subst": {
+        "/harness/args/wake_config_args/2": "w3.conv"
+      }
+    },
+    {
+      "harness": {
+        "action": "wait",
+        "args": {
+          "seconds": 2
+        }
+      }
+    },
+    {
+      "cli": {
+        "actor": "worker3",
+        "argv": [
+          "agent-bus",
+          "governance",
+          "acknowledge",
+          "--conversation",
+          "00000000-0000-4000-8000-000000000122",
+          "--intent",
+          "j-example0000000000000000022",
+          "--digest",
+          "0000000000000000000000000000000000000000000000000000000000000010",
+          "--channel-nonce",
+          "example-channel-nonce-wrong0000000000000000",
+          "--json"
+        ]
+      },
+      "subst": {
+        "/cli/argv/4": "w3.conv",
+        "/cli/argv/6": "w3.intent",
+        "/cli/argv/8": "worker.digest",
+        "/cli/argv/10": "w3.nonce"
+      },
+      "expect": {
+        "schema": "urn:agent-bus:contract:cli.governance.acknowledge.response:1",
+        "body": {
+          "schema_version": 1,
+          "operation": "governance.acknowledge",
+          "status": "ok",
+          "code": "ok",
+          "message": "The operation completed.",
+          "data": {
+            "intent": {
+              "id": "j-example0000000000000000022",
+              "state": "joined",
+              "scope": {
+                "project": "example-project",
+                "role": "worker"
+              },
+              "deadline": "2000-01-01T00:00:00.000Z",
+              "launch_id": null
+            },
+            "session": {
+              "id": "s-example0000000000000000110",
+              "agent": "a-example0000000000000000043",
+              "conversation_ref": "00000000-0000-4000-8000-000000000122",
+              "project": "example-project",
+              "role": "worker",
+              "state": "idle",
+              "presence": "idle",
+              "lease_deadline": "2000-01-01T00:00:00.000Z",
+              "retire_deadline": null,
+              "incarnation": 1,
+              "seat": null,
+              "last_notified_at": null
+            },
+            "acknowledgement": {
+              "digest": "0000000000000000000000000000000000000000000000000000000000000010",
+              "state": "current",
+              "acknowledged_at": "2000-01-01T00:00:00.000Z"
+            }
+          },
+          "next_step": null,
+          "warnings": [
+            {
+              "code": "wake_not_observed",
+              "message": "No wake readiness has been observed for this session yet. Check project.roster for wake readiness before assigning wake-dependent work."
+            }
+          ],
+          "exclusions": []
+        },
+        "ignore": [
+          "/data/intent/deadline",
+          "/data/session/lease_deadline",
+          "/data/acknowledgement/acknowledged_at"
+        ],
+        "bind": {
+          "/data/session/id": "worker3.session"
+        },
+        "vars": {
+          "/data/intent/id": "w3.intent",
+          "/data/session/agent": "worker3.agent",
+          "/data/session/conversation_ref": "w3.conv",
+          "/data/acknowledgement/digest": "worker.digest"
+        },
+        "exit": 0
+      }
+    }
+  ]
+}

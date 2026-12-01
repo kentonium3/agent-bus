@@ -1,0 +1,219 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:local.wake:1",
+  "title": "Wake preferences and status result data",
+  "$defs": {
+    "preferences": {
+      "type": "object",
+      "properties": {
+        "conduct": {
+          "enum": [
+            "silent",
+            "headlines",
+            "commentary"
+          ]
+        },
+        "wake": {
+          "enum": [
+            "on",
+            "off"
+          ]
+        },
+        "wake_group_progress": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "conduct",
+        "wake",
+        "wake_group_progress"
+      ],
+      "additionalProperties": false
+    },
+    "wakes_for": {
+      "type": "object",
+      "properties": {
+        "wake": {
+          "enum": [
+            "on",
+            "off"
+          ]
+        },
+        "direct": {
+          "enum": [
+            "every kind",
+            []
+          ]
+        },
+        "group": {
+          "enum": [
+            [],
+            [
+              "blocker",
+              "question",
+              "request"
+            ],
+            [
+              "blocker",
+              "progress",
+              "question",
+              "request"
+            ]
+          ]
+        },
+        "source": {
+          "enum": [
+            "membership",
+            "default"
+          ]
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "wake",
+        "direct",
+        "group",
+        "source",
+        "summary"
+      ],
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "wake": {
+            "const": "off"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "direct": {
+            "const": []
+          },
+          "group": {
+            "const": []
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "direct": {
+            "const": "every kind"
+          },
+          "group": {
+            "enum": [
+              [
+                "blocker",
+                "question",
+                "request"
+              ],
+              [
+                "blocker",
+                "progress",
+                "question",
+                "request"
+              ]
+            ]
+          }
+        }
+      }
+    },
+    "configure_result": {
+      "type": "object",
+      "properties": {
+        "session": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
+        },
+        "preferences": {
+          "$ref": "urn:agent-bus:contract:local.wake:1#/$defs/preferences"
+        },
+        "wakes_for": {
+          "$ref": "urn:agent-bus:contract:local.wake:1#/$defs/wakes_for"
+        }
+      },
+      "required": [
+        "session",
+        "preferences",
+        "wakes_for"
+      ],
+      "additionalProperties": false
+    },
+    "status_result": {
+      "type": "object",
+      "properties": {
+        "sessions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "session": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
+              },
+              "role": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+              },
+              "state": {
+                "enum": [
+                  "idle",
+                  "working",
+                  "gone",
+                  "left",
+                  "retired"
+                ]
+              },
+              "presence": {
+                "enum": [
+                  "idle",
+                  "working"
+                ]
+              },
+              "preferences": {
+                "$ref": "urn:agent-bus:contract:local.wake:1#/$defs/preferences"
+              },
+              "wakes_for": {
+                "$ref": "urn:agent-bus:contract:local.wake:1#/$defs/wakes_for"
+              },
+              "readiness": {
+                "oneOf": [
+                  {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/readiness_view"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "last_notified_at": {
+                "oneOf": [
+                  {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "session",
+              "role",
+              "state",
+              "presence",
+              "preferences",
+              "wakes_for",
+              "readiness",
+              "last_notified_at"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "sessions"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

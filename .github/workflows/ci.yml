@@ -52,6 +52,8 @@ jobs:
         run: go run ./cmd/contract-test validate docs/design/slice-5-contracts
       - name: Validate slice-4 contracts (deferred)
         run: go run ./cmd/contract-test validate --deferred docs/design/slice-4-contracts
+      - name: Validate slice-4a contracts
+        run: go run ./cmd/contract-test validate docs/design/slice-4a-contracts
       - name: Check repository hygiene
         if: runner.os == 'Linux'
         env:

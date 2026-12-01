@@ -1,0 +1,774 @@
+{
+  "schema_version": 1,
+  "suite": "wake-cli",
+  "title": "Wake commands and CLI transport",
+  "surface": "cli",
+  "setup": "team_cli",
+  "vectors": [
+    {
+      "id": "wake-status-cli",
+      "title": "The session CLI returns the same own-status envelope",
+      "cites": [
+        "FR-006"
+      ],
+      "ci": false,
+      "steps": [
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "wake",
+              "status",
+              "--conversation",
+              "example-conv-worker",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.wake.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wake.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "sessions": [
+                  {
+                    "session": "s-example0000000000000000023",
+                    "role": "worker",
+                    "state": "idle",
+                    "presence": "idle",
+                    "preferences": {
+                      "conduct": "headlines",
+                      "wake": "on",
+                      "wake_group_progress": true
+                    },
+                    "wakes_for": {
+                      "wake": "on",
+                      "direct": "every kind",
+                      "group": [
+                        "blocker",
+                        "progress",
+                        "question",
+                        "request"
+                      ],
+                      "source": "default",
+                      "summary": "Example wake summary."
+                    },
+                    "readiness": {
+                      "value": "ready",
+                      "observed_at": "2000-01-01T00:00:00.000Z",
+                      "received_at": "2000-01-01T00:00:00.000Z",
+                      "fresh": true
+                    },
+                    "last_notified_at": null
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
+              }
+            },
+            "vars": {
+              "/data/sessions/0/session": "worker.session"
+            },
+            "ignore": [
+              "/data/sessions/0/wakes_for/summary",
+              "/data/sessions/0/readiness/observed_at",
+              "/data/sessions/0/readiness/received_at"
+            ]
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "wake",
+              "status",
+              "--conversation",
+              "example-conv-worker",
+              "--example-extra",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.wake.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wake.status",
+              "status": "refused",
+              "code": "usage_invalid",
+              "message": "The command line is not valid for this command.",
+              "data": null,
+              "next_step": {
+                "text": "agent-bus <command> --help for a resolved command path; agent-bus --help when the command is unresolved.",
+                "command": "agent-bus wake status --help"
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "wake-status-cli-credential",
+      "title": "An unprovisioned conversation cannot read wake status",
+      "cites": [
+        "FR-006",
+        "CS-HTTP"
+      ],
+      "ci": false,
+      "steps": [
+        {
+          "harness": {
+            "action": "write_cli_state",
+            "args": {
+              "actor": "worker",
+              "conversation": "example-conv-worker",
+              "include": []
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "wake",
+              "status",
+              "--conversation",
+              "example-conv-worker",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.wake.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wake.status",
+              "status": "refused",
+              "code": "credential_missing",
+              "message": "No credential is provisioned for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator to provision a credential, then run setup.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "wake-status-cli-internal-error",
+      "title": "The CLI renders the server internal_error as uncertain",
+      "cites": [
+        "CS-HTTP"
+      ],
+      "ci": false,
+      "steps": [
+        {
+          "harness": {
+            "action": "relay",
+            "args": {
+              "mode": "respond",
+              "match": {
+                "method": "GET",
+                "path": "/v1/wake/status"
+              },
+              "times": 1,
+              "response": {
+                "status": 500,
+                "body": {
+                  "schema_version": 1,
+                  "operation": "wake.status",
+                  "status": "uncertain",
+                  "code": "internal_error",
+                  "message": "An internal fault interrupted the operation; its outcome is unverified.",
+                  "data": null,
+                  "next_step": {
+                    "text": "Inspect state before retrying any write; report with the operation.",
+                    "command": null
+                  },
+                  "warnings": [],
+                  "exclusions": []
+                }
+              }
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "wake",
+              "status",
+              "--conversation",
+              "example-conv-worker",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 3,
+            "schema": "urn:agent-bus:contract:cli.wake.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wake.status",
+              "status": "uncertain",
+              "code": "internal_error",
+              "message": "An internal fault interrupted the operation; its outcome is unverified.",
+              "data": null,
+              "next_step": {
+                "text": "Inspect state before retrying any write; report with the operation.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "wake-status-cli-transport",
+      "title": "An unkeyed status read reports invalid, redirected, oversized, and unreachable replies",
+      "cites": [
+        "CS-HTTP"
+      ],
+      "ci": false,
+      "steps": [
+        {
+          "harness": {
+            "action": "relay",
+            "args": {
+              "mode": "respond",
+              "match": {
+                "method": "GET",
+                "path": "/v1/wake/status"
+              },
+              "times": 1,
+              "response": {
+                "status": 200,
+                "body": {
+                  "invalid": true
+                }
+              }
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "wake",
+              "status",
+              "--conversation",
+              "example-conv-worker",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 3,
+            "schema": "urn:agent-bus:contract:cli.wake.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wake.status",
+              "status": "uncertain",
+              "code": "response_invalid",
+              "message": "The bus's reply was not a valid envelope.",
+              "data": null,
+              "next_step": {
+                "text": "Check that client and server are the same release; report if they are.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "relay",
+            "args": {
+              "mode": "respond",
+              "match": {
+                "method": "GET",
+                "path": "/v1/wake/status"
+              },
+              "times": 1,
+              "response": {
+                "status": 302,
+                "headers": {
+                  "Location": "https://elsewhere.example.test/"
+                },
+                "body": {}
+              }
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "wake",
+              "status",
+              "--conversation",
+              "example-conv-worker",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.wake.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wake.status",
+              "status": "refused",
+              "code": "redirect_refused",
+              "message": "The bus answered a read with a redirect, which the client never follows.",
+              "data": null,
+              "next_step": {
+                "text": "Check the configured origin.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "relay",
+            "args": {
+              "mode": "respond",
+              "match": {
+                "method": "GET",
+                "path": "/v1/wake/status"
+              },
+              "times": 1,
+              "response": {
+                "status": 200,
+                "body_bytes": 4194305
+              }
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "wake",
+              "status",
+              "--conversation",
+              "example-conv-worker",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.wake.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wake.status",
+              "status": "refused",
+              "code": "response_too_large",
+              "message": "The reply exceeds the client's read limit.",
+              "data": null,
+              "next_step": {
+                "text": "Narrow the read with --limit.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "set_cli_connect",
+            "args": {
+              "actor": "worker",
+              "connect": "localhost:1"
+            }
+          },
+          "subst": {
+            "/harness/args/connect": "closed.addr"
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "wake",
+              "status",
+              "--conversation",
+              "example-conv-worker",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 3,
+            "schema": "urn:agent-bus:contract:cli.wake.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wake.status",
+              "status": "uncertain",
+              "code": "bus_unreachable",
+              "message": "The bus could not be reached; nothing was checked.",
+              "data": null,
+              "next_step": {
+                "text": "Check the bus is running at the configured origin, then retry.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "wake-prefs-cli",
+      "title": "The session CLI can declare a preference using the keyed write",
+      "cites": [
+        "FR-004"
+      ],
+      "ci": false,
+      "steps": [
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "wake",
+              "configure",
+              "--conversation",
+              "example-conv-worker",
+              "--wake",
+              "on",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.wake.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wake.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "session": "s-example0000000000000000023",
+                "preferences": {
+                  "conduct": "headlines",
+                  "wake": "on",
+                  "wake_group_progress": true
+                },
+                "wakes_for": {
+                  "wake": "on",
+                  "direct": "every kind",
+                  "group": [
+                    "blocker",
+                    "progress",
+                    "question",
+                    "request"
+                  ],
+                  "source": "membership",
+                  "summary": "Example wake summary."
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/session": "worker.session"
+            },
+            "ignore": [
+              "/data/wakes_for/summary"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "wake-prefs-cli-uncertain",
+      "title": "A lost keyed-write reply provides its durable attempt reference",
+      "cites": [
+        "FR-004",
+        "CS-RETRY"
+      ],
+      "ci": false,
+      "steps": [
+        {
+          "harness": {
+            "action": "relay",
+            "args": {
+              "mode": "drop_reply",
+              "match": {
+                "method": "POST",
+                "path": "/v1/wake/configure",
+                "idempotency_key": "present"
+              },
+              "times": 1
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "wake",
+              "configure",
+              "--conversation",
+              "example-conv-worker",
+              "--wake",
+              "off",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 3,
+            "schema": "urn:agent-bus:contract:cli.wake.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wake.configure",
+              "status": "uncertain",
+              "code": "outcome_unknown",
+              "message": "The request was sent and its outcome is not known.",
+              "data": null,
+              "next_step": {
+                "text": "Re-run the same command with --attempt <attempt>.",
+                "command": "agent-bus wake configure --attempt exampleatt"
+              },
+              "warnings": [],
+              "exclusions": [],
+              "attempt": "exampleatt"
+            },
+            "bind": {
+              "/attempt": "wake.attempt"
+            },
+            "templates": {
+              "/next_step/command": "agent-bus wake configure --attempt {wake.attempt}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "wake-status-cli-trust",
+      "title": "An untrusted endpoint receives no wake status request",
+      "cites": [
+        "CS-HTTP"
+      ],
+      "ci": false,
+      "steps": [
+        {
+          "harness": {
+            "action": "replace_trust_root",
+            "args": {
+              "actor": "worker"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "relay_reset_count",
+            "args": {}
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "wake",
+              "status",
+              "--conversation",
+              "example-conv-worker",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.wake.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wake.status",
+              "status": "refused",
+              "code": "insecure_endpoint",
+              "message": "The bus origin failed TLS, trust-root or name checks; no credential was sent.",
+              "data": null,
+              "next_step": {
+                "text": "Check the configured origin and trust root with the operator.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "relay_assert",
+            "args": {
+              "requests": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "wake-prefs-cli-unsafe",
+      "title": "The write refuses an unsafe retry-key file through the standard CLI path",
+      "cites": [
+        "CS-RETRY"
+      ],
+      "ci": false,
+      "steps": [
+        {
+          "harness": {
+            "action": "write_file",
+            "args": {
+              "path": "/example/path",
+              "content": "example-retry-key-file-value-03",
+              "mode": "0640"
+            }
+          },
+          "subst": {
+            "/harness/args/path": "worker.keyfile2"
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "wake",
+              "configure",
+              "--conversation",
+              "example-conv-worker",
+              "--wake",
+              "on",
+              "--retry-key-file",
+              "/example/path",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.wake.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wake.configure",
+              "status": "refused",
+              "code": "unsafe_location",
+              "message": "A path is not safe to use: ownership, permissions, link or location.",
+              "data": {
+                "role": "retry_key_file"
+              },
+              "next_step": {
+                "text": "Repair or move data.path, then re-run.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "subst": {
+            "/cli/argv/8": "worker.keyfile2"
+          }
+        }
+      ]
+    },
+    {
+      "id": "wake-cli-interrupted",
+      "title": "The shared CLI cancellation path emits interrupted before any request",
+      "cites": [
+        "CS-HTTP"
+      ],
+      "ci": false,
+      "steps": [
+        {
+          "harness": {
+            "action": "relay_reset_count",
+            "args": {}
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "message",
+              "send",
+              "--conversation",
+              "example-conv-worker",
+              "--kind",
+              "question",
+              "--to",
+              "s-example0000000000000000020",
+              "--body-file",
+              "-",
+              "--json"
+            ],
+            "stdin_hold": true,
+            "signal": {
+              "name": "SIGINT",
+              "after_seconds": 1
+            }
+          },
+          "subst": {
+            "/cli/argv/8": "lead.session"
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "refused",
+              "code": "interrupted",
+              "message": "Interrupted before any request was sent; nothing changed.",
+              "data": null,
+              "next_step": {
+                "text": "Run the command again.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "relay_assert",
+            "args": {
+              "requests": 0
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

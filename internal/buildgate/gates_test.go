@@ -28,18 +28,18 @@ type budget struct {
 const embeddedContracts = "docs/design/slice-1-contracts"
 
 var budgets = []budget{
-	{"contract", 1150, []string{"internal/contract", "internal/core", embeddedContracts}}, // lead recalibration 2026-11-30
+	{"contract", 1200, []string{"internal/contract", "internal/core", embeddedContracts}}, // lead recalibration 2026-12-01 (4): 6a and 4a estimates after plan
 	{"platform", 1140, []string{"internal/platform"}},
 	{"storage", 3250, []string{"internal/storage"}}, // lead recalibration 2026-12-01 (2): storage at 3,149 after Tx.Scratch
 	{"identity", 1700, []string{"internal/identity"}},
 	{"governance", 1600, []string{"internal/governance"}},
-	{"membership", 3400, []string{"internal/membership"}}, // lead recalibration 2026-12-01 (3): #50 estimate 3,324-3,344 after the post-plan review
+	{"membership", 3550, []string{"internal/membership"}}, // lead recalibration 2026-12-01 (4): 6a and 4a estimates after plan
 	{"messaging", 3200, []string{"internal/messaging"}},
 	{"roster", 500, []string{"internal/roster"}},
 	{"manager", 700, []string{"internal/manager"}},
-	{"status", 1600, []string{"internal/status"}},
+	{"status", 1700, []string{"internal/status"}}, // lead recalibration 2026-12-01 (4): 6a and 4a estimates after plan
 	{"api", 1750, []string{"internal/api"}},
-	{"cli", 4250, []string{"internal/cli", "cmd/agent-bus"}}, // lead recalibration 2026-12-01; #62 estimate after review: cli 4,163-4,183, membership 3,175-3,190
+	{"cli", 4450, []string{"internal/cli", "cmd/agent-bus"}}, // lead recalibration 2026-12-01 (4): 6a and 4a estimates after plan
 	{"install", 5200, []string{"internal/install"}},
 	{"launcher", 2300, []string{"internal/launcher"}},
 	{"wake", 1900, []string{"internal/wake"}},
