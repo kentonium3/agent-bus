@@ -1,7 +1,7 @@
 {
-  "event_count": 10,
-  "last_event_id": "01M8RBPN0084KEBHEXBBA9ZXAA",
-  "materialized_at": "2026-12-01T08:31:52.832362+00:00",
+  "event_count": 11,
+  "last_event_id": "01M8RBQVX695DAFTXBSMPJ20X2",
+  "materialized_at": "2026-12-01T08:32:32.678313+00:00",
   "mission_number": "",
   "mission_slug": "current-lead-01M8R7V0",
   "mission_type": "software-dev",
@@ -12,9 +12,9 @@
     "canceled": 0,
     "claimed": 0,
     "done": 0,
-    "for_review": 1,
+    "for_review": 0,
     "in_progress": 0,
-    "in_review": 0,
+    "in_review": 1,
     "planned": 0
   },
   "work_packages": {
@@ -51,23 +51,23 @@
       }
     },
     "WP02": {
-      "actor": "codex",
-      "agent": "codex:gpt-6.2-sol:implementer",
+      "actor": "claude",
+      "agent": "claude:sonnet:reviewer",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer",
-      "lane": "for_review",
-      "last_event_id": "01M8RBPN0084KEBHEXBBA9ZXAA",
-      "last_transition_at": "2026-12-01T08:31:52.832362+00:00",
+      "lane": "in_review",
+      "last_event_id": "01M8RBQVX695DAFTXBSMPJ20X2",
+      "last_transition_at": "2026-12-01T08:32:32.678313+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "Codex gpt-6.2-sol: messaging sites on CurrentLead, AST guard, 2 vectors, surfaces, D42 + pins; round 2 fixed dangling anchors. Code commit 0864abe."
       ],
       "provider": "__resolved_provider_absent__",
-      "role": "implementer",
-      "shell_pid": 3805519,
-      "shell_pid_created_at": "1796112033.9",
+      "role": "reviewer",
+      "shell_pid": 1224068,
+      "shell_pid_created_at": "1796113950.92",
       "subtasks": {
         "T005": "done",
         "T006": "done",
