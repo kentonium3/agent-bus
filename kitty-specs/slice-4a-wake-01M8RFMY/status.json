@@ -93,6 +93,9 @@
       "last_event_id": "01M8RS0V0NHN6YECG6WFR8KXJY",
       "last_transition_at": "2026-12-01T12:24:38.165985+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "Codex: notify gating with last-known preferences (R4), MCP tools (20 descriptors, tools/list, tools/call via cli.ToolRequest), enrollment-only governance_acknowledge (R3), bound replay in recovery.go, readiness wakes_for, 6 notify vectors ci:true + 28-id active assertion. Sizes wake 1748, cli 4282, contract 1145."
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 2422893,
