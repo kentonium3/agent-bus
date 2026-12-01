@@ -29,6 +29,16 @@
       "owner": "any"
     },
     {
+      "code": "restart_required",
+      "status": "ok",
+      "exit": 0,
+      "http": null,
+      "retry": false,
+      "message": "Applied and verified; it takes effect after a restart.",
+      "next_step": "Run the restart command in next_step.command.",
+      "owner": "install"
+    },
+    {
       "code": "usage_invalid",
       "status": "refused",
       "exit": 2,
@@ -281,6 +291,18 @@
       "owner": "store"
     },
     {
+      "code": "approval_required",
+      "status": "refused",
+      "exit": 2,
+      "http": [
+        409
+      ],
+      "retry": false,
+      "message": "This plan needs operator approval.",
+      "next_step": "Ask the operator to approve the plan digest in data.plan.",
+      "owner": "install"
+    },
+    {
       "code": "approval_stale",
       "status": "refused",
       "exit": 2,
@@ -347,6 +369,116 @@
       "message": "Stored records are at another version.",
       "next_step": "Run the migration for data.from_version.",
       "owner": "store"
+    },
+    {
+      "code": "downgrade_refused",
+      "status": "refused",
+      "exit": 2,
+      "http": null,
+      "retry": false,
+      "message": "The target is older than the current release or its rollback floor.",
+      "next_step": "Choose a release at or above data.floor.",
+      "owner": "install"
+    },
+    {
+      "code": "no_previous_release",
+      "status": "refused",
+      "exit": 2,
+      "http": null,
+      "retry": false,
+      "message": "There is no previous release to roll back to.",
+      "next_step": "none needed; the current release stays active.",
+      "owner": "install"
+    },
+    {
+      "code": "previous_release_incomplete",
+      "status": "refused",
+      "exit": 2,
+      "http": null,
+      "retry": false,
+      "message": "The previous release is incomplete and cannot be restored.",
+      "next_step": "Update to a complete release instead of rolling back.",
+      "owner": "install"
+    },
+    {
+      "code": "release_invalid",
+      "status": "refused",
+      "exit": 2,
+      "http": null,
+      "retry": false,
+      "message": "The release package failed verification.",
+      "next_step": "Fetch the release again from its source; do not bypass verification.",
+      "owner": "install"
+    },
+    {
+      "code": "release_untrusted",
+      "status": "refused",
+      "exit": 2,
+      "http": null,
+      "retry": false,
+      "message": "The release's digest does not match the operator's pin.",
+      "next_step": "Check the pin with the release's publisher out of band; do not bypass it.",
+      "owner": "install"
+    },
+    {
+      "code": "staging_failed",
+      "status": "refused",
+      "exit": 2,
+      "http": null,
+      "retry": false,
+      "message": "The staged release failed verification; the current release is untouched.",
+      "next_step": "Report it; the incomplete release is kept aside for inspection.",
+      "owner": "install"
+    },
+    {
+      "code": "staging_io_failed",
+      "status": "refused",
+      "exit": 2,
+      "http": null,
+      "retry": true,
+      "message": "The new release could not be written while staging; the current release is untouched.",
+      "next_step": "Fix the cause in data.reason, then update again.",
+      "owner": "install"
+    },
+    {
+      "code": "update_incomplete",
+      "status": "uncertain",
+      "exit": 3,
+      "http": null,
+      "retry": false,
+      "message": "Part of the update was applied and the operation stopped.",
+      "next_step": "Re-run the identical command; it resumes the operation in data.operation_id.",
+      "owner": "install"
+    },
+    {
+      "code": "post_switch_check_failed",
+      "status": "refused",
+      "exit": 2,
+      "http": null,
+      "retry": false,
+      "message": "The new release failed its check; the state before the update was restored and verified.",
+      "next_step": "Report it; the failed release is kept aside for inspection.",
+      "owner": "install"
+    },
+    {
+      "code": "rollback_unverified",
+      "status": "uncertain",
+      "exit": 3,
+      "http": null,
+      "retry": false,
+      "message": "A rollback ran but did not finish or could not be verified.",
+      "next_step": "Inspect the active release. If data.reason is interrupted or store_busy, re-run the identical command to finish the rollback. If it is snapshot_unusable, repair the snapshot, then re-run. If it is store_written, apply a forward fix.",
+      "owner": "install"
+    },
+    {
+      "code": "source_unreachable",
+      "status": "uncertain",
+      "exit": 3,
+      "http": null,
+      "retry": true,
+      "message": "The release source could not be checked.",
+      "next_step": "Check the source is reachable, then run the check again.",
+      "owner": "install"
     },
     {
       "code": "choice_required",

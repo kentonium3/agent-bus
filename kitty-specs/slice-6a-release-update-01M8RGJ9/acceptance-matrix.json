@@ -1,0 +1,173 @@
+{
+  "mission_slug": "slice-6a-release-update-01M8RGJ9",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Slice-6 contract package (docs/design/slice-6-contracts) with install response schemas, release manifest, pointer and journal schemas, catalogue entries and vectors",
+      "proof_type": "automated_test",
+      "evidence": "WP01, WP02, WP03 reviews; WP approvals (all 12, WP01-WP12 reviews); per-id runner 27/27 (WP09-WP11 ids); vectorgate slice-1/5/6 all-ci --require-zero-gaps 0 gaps",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-01T14:02:20.407002+00:00",
+      "notes": "Verified 2026-12-01 before acceptance."
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Release manifest and sources: local directory or GitHub releases",
+      "proof_type": "automated_test",
+      "evidence": "WP07 review; WP approvals (all 12, WP01-WP12 reviews); per-id runner 27/27 (WP09-WP11 ids); vectorgate slice-1/5/6 all-ci --require-zero-gaps 0 gaps",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-01T14:02:22.884126+00:00",
+      "notes": "Verified 2026-12-01 before acceptance."
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Operator-pinned trust: approval_required, release_untrusted, staging mismatch",
+      "proof_type": "automated_test",
+      "evidence": "WP07 review; WP approvals (all 12, WP01-WP12 reviews); per-id runner 27/27 (WP09-WP11 ids); vectorgate slice-1/5/6 all-ci --require-zero-gaps 0 gaps",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-01T14:02:25.144787+00:00",
+      "notes": "Verified 2026-12-01 before acceptance."
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Plan and approval: install plan digest and choices; apply needs --approve digest --yes",
+      "proof_type": "automated_test",
+      "evidence": "WP08 review; WP approvals (all 12, WP01-WP12 reviews); per-id runner 27/27 (WP09-WP11 ids); vectorgate slice-1/5/6 all-ci --require-zero-gaps 0 gaps",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-01T14:02:27.470242+00:00",
+      "notes": "Verified 2026-12-01 before acceptance."
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "Staging and the pointer: verified staging, symlink pointer switched durably",
+      "proof_type": "automated_test",
+      "evidence": "WP04, WP07, WP08 reviews (Linux symlink run; Windows junction covered under 3-OS CI, pending); WP approvals (all 12, WP01-WP12 reviews); per-id runner 27/27 (WP09-WP11 ids); vectorgate slice-1/5/6 all-ci --require-zero-gaps 0 gaps",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-01T14:02:30.867080+00:00",
+      "notes": "Verified 2026-12-01 before acceptance."
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "Update journal and resume: journalled steps, identical command resumes, update_incomplete, install status",
+      "proof_type": "automated_test",
+      "evidence": "WP08, WP09 reviews; WP approvals (all 12, WP01-WP12 reviews); per-id runner 27/27 (WP09-WP11 ids); vectorgate slice-1/5/6 all-ci --require-zero-gaps 0 gaps",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-01T14:02:36.988486+00:00",
+      "notes": "Verified 2026-12-01 before acceptance."
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "Store migration in scope: snapshot and migrate, busy refusal before any effect",
+      "proof_type": "automated_test",
+      "evidence": "WP05, WP09 reviews; WP approvals (all 12, WP01-WP12 reviews); per-id runner 27/27 (WP09-WP11 ids); vectorgate slice-1/5/6 all-ci --require-zero-gaps 0 gaps",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-01T14:02:40.657080+00:00",
+      "notes": "Verified 2026-12-01 before acceptance."
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "Health check and the four failed-update results",
+      "proof_type": "automated_test",
+      "evidence": "WP09, WP10 reviews; WP approvals (all 12, WP01-WP12 reviews); per-id runner 27/27 (WP09-WP11 ids); vectorgate slice-1/5/6 all-ci --require-zero-gaps 0 gaps",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-01T14:02:43.415886+00:00",
+      "notes": "Verified 2026-12-01 before acceptance."
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "Rollback (D1): pointer flip when no migration; snapshot restore only while generation equals generation_after",
+      "proof_type": "automated_test",
+      "evidence": "WP09, WP10 reviews; XV-27 rehearsals a, b, negative_b PASS on Linux; WP approvals (all 12, WP01-WP12 reviews); per-id runner 27/27 (WP09-WP11 ids); vectorgate slice-1/5/6 all-ci --require-zero-gaps 0 gaps",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-01T14:02:45.845196+00:00",
+      "notes": "Verified 2026-12-01 before acceptance."
+    },
+    {
+      "criterion_id": "FR-010",
+      "description": "Status and verify: install status and install verify",
+      "proof_type": "automated_test",
+      "evidence": "WP08, WP10 reviews; WP approvals (all 12, WP01-WP12 reviews); per-id runner 27/27 (WP09-WP11 ids); vectorgate slice-1/5/6 all-ci --require-zero-gaps 0 gaps",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-01T14:02:48.191921+00:00",
+      "notes": "Verified 2026-12-01 before acceptance."
+    },
+    {
+      "criterion_id": "FR-011",
+      "description": "Restart seam: restart_required with restart command from one replaceable function",
+      "proof_type": "automated_test",
+      "evidence": "WP10 review; WP approvals (all 12, WP01-WP12 reviews); per-id runner 27/27 (WP09-WP11 ids); vectorgate slice-1/5/6 all-ci --require-zero-gaps 0 gaps",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-01T14:02:50.810455+00:00",
+      "notes": "Verified 2026-12-01 before acceptance."
+    },
+    {
+      "criterion_id": "FR-012",
+      "description": "Windows durability (agent-bus#24): machine files, pointer and restored store published with a confirmed durability barrier on Windows, failing closed",
+      "proof_type": "automated_test",
+      "evidence": "WP04 review (Windows read and cross-compiled, not run)",
+      "pass_fail": "deferred",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-01T14:03:09.078106+00:00",
+      "notes": "Verified 2026-12-01 before acceptance.",
+      "deferral_reason": "Windows code reviewed and cross-compiled (GOOS=windows build and vet) but not run on Windows; runtime proof awaits the 3-OS CI run on the PR",
+      "deferral_follow_up": "Follow-up: kentonium3/agent-bus#24 closes after the PR 3-OS CI run"
+    },
+    {
+      "criterion_id": "FR-013",
+      "description": "Unknown counter names (agent-bus#38 item 1): older binary starts, keeps known counters, logs dropped count",
+      "proof_type": "automated_test",
+      "evidence": "WP05 review; WP approvals (all 12, WP01-WP12 reviews); per-id runner 27/27 (WP09-WP11 ids); vectorgate slice-1/5/6 all-ci --require-zero-gaps 0 gaps",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-01T14:02:54.736501+00:00",
+      "notes": "Verified 2026-12-01 before acceptance."
+    },
+    {
+      "criterion_id": "FR-014",
+      "description": "XV-27 rehearsals (a), (b) and negative (b) with the pinned secondary binary",
+      "proof_type": "automated_test",
+      "evidence": "WP11 review; XV-27 rehearsals a, b, negative_b PASS on Linux; OI-56 TestInstallApplyTiming PASS (about 0.8 s vs 10 s); WP approvals (all 12, WP01-WP12 reviews); per-id runner 27/27 (WP09-WP11 ids); vectorgate slice-1/5/6 all-ci --require-zero-gaps 0 gaps",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-01T14:02:58.059630+00:00",
+      "notes": "Verified 2026-12-01 before acceptance."
+    },
+    {
+      "criterion_id": "FR-015",
+      "description": "Slice-6 vectors and rehearsals CI job on Linux, macOS and Windows with zero gaps and no silent skips",
+      "proof_type": "automated_test",
+      "evidence": "WP12 review; vectorgate slice-6 all-ci 0 gaps and rehearsals PASS on Linux",
+      "pass_fail": "deferred",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-01T14:03:11.574793+00:00",
+      "notes": "Verified 2026-12-01 before acceptance.",
+      "deferral_reason": "Slice-6 CI job on Linux, macOS and Windows runs only on the PR; macOS and Windows results pending",
+      "deferral_follow_up": "Follow-up: PR 3-OS CI run for slice 6a"
+    },
+    {
+      "criterion_id": "FR-016",
+      "description": "Operation-name erratum (D6): update.apply recorded as erratum for install.apply with freeze row and pin",
+      "proof_type": "automated_test",
+      "evidence": "WP02, WP03 reviews; freeze-row pin test; WP approvals (all 12, WP01-WP12 reviews); per-id runner 27/27 (WP09-WP11 ids); vectorgate slice-1/5/6 all-ci --require-zero-gaps 0 gaps",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-01T14:03:00.702174+00:00",
+      "notes": "Verified 2026-12-01 before acceptance."
+    }
+  ],
+  "negative_invariants": []
+}

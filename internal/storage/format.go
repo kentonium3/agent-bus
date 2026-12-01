@@ -10,6 +10,8 @@ import (
 
 const CurrentFormat = 3
 
+var openRecordShape = &contract.Shape{Kind: contract.ObjectKind, Open: true}
+
 // FormatError identifies an on-disk format that this operation cannot open.
 type FormatError struct{ Version any }
 
@@ -26,7 +28,7 @@ func readFormat(tx EngineTx) (int, error) {
 	if err != nil {
 		return 0, corrupt("storage", "meta")
 	}
-	decoded, refusal := contract.Decode(raw, &contract.Shape{Kind: contract.ObjectKind, Open: true})
+	decoded, refusal := contract.Decode(raw, openRecordShape)
 	if refusal != nil {
 		return 0, corrupt("storage", "meta")
 	}

@@ -100,6 +100,9 @@ func define(operation, method string, bearer bearerKind, status int, keyed bool,
 }
 
 const get, post = http.MethodGet, http.MethodPost
+const installRootOption = " [install-root:P]"
+const installSourceOptions = "source:SOURCE [sha256:DIGEST] [root:P]" + installRootOption
+const installApprovalOptions = " [approve:DIGEST] [yes]"
 const evidence = " [evidence:K] [effect-key:E] [reference:R] [note-file:F]"
 
 var commands = slices.Concat([]command{
@@ -119,6 +122,11 @@ var commands = slices.Concat([]command{
 		"origin:URL hat:H machine:M trust-root-file:F [operator-bearer-file:F] [connect:HOST:PORT] [wake-config:F] [provider-program:F]",
 		"",
 	),
+	define("install.plan", "", noBearer, 0, false, installSourceOptions, ""),
+	define("install.apply", "", noBearer, 0, false, installSourceOptions+installApprovalOptions, ""),
+	define("install.status", "", noBearer, 0, false, installRootOption, ""),
+	define("install.verify", "", noBearer, 0, false, installRootOption, ""),
+	define("install.rollback", "", noBearer, 0, false, installRootOption+installApprovalOptions, ""),
 	define("attach", "", noBearer, 0, false, "conversation:C [channel-nonce:NONCE]", ""),
 	define("identity.issue", post, operatorBearer, 201, true, "max-registrations:N expires-in-seconds:S secret-out:F", ""),
 	define(

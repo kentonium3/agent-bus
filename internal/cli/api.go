@@ -63,6 +63,7 @@ type Reply struct {
 	Replayed          bool
 	RetryAfter        int
 	Command           string
+	humanCommand      string
 }
 type Conversation struct {
 	Agent, Session, Intent string

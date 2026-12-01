@@ -15,9 +15,12 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contracttest/validate"
 )
 
-const sliceFive = "docs/design/slice-5-contracts"
+const (
+	sliceFive = "docs/design/slice-5-contracts"
+	sliceSix  = "docs/design/slice-6-contracts"
+)
 
-var frozenPackages = []string{sliceOne, sliceFive}
+var frozenPackages = []string{sliceOne, sliceFive, sliceSix}
 
 func readFrozenIDs(path string) ([]string, error) {
 	data, err := os.ReadFile(path)
@@ -217,6 +220,7 @@ func copyPackages(t *testing.T) string {
 	t.Helper()
 	root := copySliceOne(t)
 	copyFrozenPackage(t, root, sliceFive)
+	copyFrozenPackage(t, root, sliceSix)
 	return root
 }
 

@@ -39,6 +39,49 @@ func TestContracts(t *testing.T) {
 	}
 }
 
+func TestSlice6Schemas(t *testing.T) {
+	base, _, problems := loadDocuments(contractsPath(t))
+	extension, schemas, extensionProblems := loadDocuments(filepath.Join(filepath.Dir(contractsPath(t)), "slice-6-contracts"))
+	if err := errors.Join(append(problems, extensionProblems...)...); err != nil {
+		t.Fatal(err)
+	}
+	if len(schemas) != 9 {
+		t.Fatalf("found %d slice-6 schemas, want 9", len(schemas))
+	}
+	for address, document := range extension {
+		base[address] = document
+	}
+	compiler := newCompiler(base)
+	for _, schema := range schemas {
+		t.Run(filepath.Base(schema.file), func(t *testing.T) {
+			compileSchema(t, compiler, schema.address)
+		})
+	}
+
+	const releaseManifest = contractID + "local.release-manifest:1"
+	checkInstances(t, compileSchema(t, compiler, releaseManifest+"#/$defs/file"), []instanceCase{
+		{"platform binary", `"agent-bus-windows-arm64.exe"`, true},
+		{"device with extension", `"cOm1.exe"`, false},
+		{"trailing dot", `"agent-bus."`, false},
+		{"path separator", `"release/agent-bus"`, false},
+	})
+	checkInstances(t, compileSchema(t, compiler, releaseManifest+"#/$defs/version"), []instanceCase{
+		{"pre-release", `"0.6.0-rc.1"`, true},
+		{"overlong version component", `"1234567.0.0"`, false},
+	})
+
+	const migration = `{"pre_stamp":{"format":2,"generation":1,"hat":"example","bus_origin":"https://example.invalid"},
+		"target_format":3,"intent_generation":1,"evidence":`
+	const ceiling = `,"snapshot":"store-f2-g1-example","snapshot_sha256":"` +
+		"0000000000000000000000000000000000000000000000000000000000000001" + `","generation_after":2`
+	checkInstances(t, compileSchema(t, compiler, contractID+"local.install-pointer:1#/$defs/migration"), []instanceCase{
+		{"chain with frozen ceiling", migration + `"chain"` + ceiling + `}`, true},
+		{"chain without ceiling", migration + `"chain"}`, false},
+		{"ambiguous evidence", migration + `"ambiguous"}`, true},
+		{"ambiguous evidence with trusted ceiling", migration + `"ambiguous"` + ceiling + `}`, false},
+	})
+}
+
 func TestCheckLocalReferencesAndErrors(t *testing.T) {
 	dir := t.TempDir()
 	write := func(name, contents string) {
@@ -195,8 +238,8 @@ func TestCatalogueEnvelope(t *testing.T) {
 			t.Errorf("removed code %q is still in the catalogue", code)
 		}
 	}
-	if len(catalogueCodes) != 38 || !slices.Contains(catalogueCodes, "acknowledgement_required") {
-		t.Error("expected 38 catalogue codes including acknowledgement_required")
+	if len(catalogueCodes) != 51 || !slices.Contains(catalogueCodes, "acknowledgement_required") {
+		t.Error("expected 51 catalogue codes including acknowledgement_required")
 	}
 
 	envelope, err := readJSON(filepath.Join(root, "schemas", "envelope.schema.json"))

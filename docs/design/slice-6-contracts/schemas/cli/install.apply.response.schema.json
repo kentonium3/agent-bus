@@ -1,0 +1,297 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:cli.install.apply.response:1",
+  "title": "install apply response, version 1",
+  "allOf": [
+    {
+      "$ref": "urn:agent-bus:contract:envelope:1"
+    },
+    {
+      "properties": {
+        "operation": {
+          "const": "install.apply"
+        },
+        "code": {
+          "enum": [
+            "ok",
+            "unchanged",
+            "restart_required",
+            "approval_required",
+            "approval_stale",
+            "busy",
+            "downgrade_refused",
+            "release_invalid",
+            "release_untrusted",
+            "source_unreachable",
+            "staging_failed",
+            "staging_io_failed",
+            "update_incomplete",
+            "post_switch_check_failed",
+            "rollback_unverified",
+            "usage_invalid",
+            "unsafe_location",
+            "unsupported",
+            "internal_error"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "approval_required"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "urn:agent-bus:contract:cli.install.plan.response:1#/$defs/plan_data"
+              },
+              {
+                "$ref": "urn:agent-bus:contract:cli.install.plan.response:1#/$defs/pin_data"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {"properties": {"code": {"const": "unsafe_location"}}},
+      "then": {"properties": {"data": {"$ref": "urn:agent-bus:contract:cli.install.plan.response:1#/$defs/unsafe_install_root"}}}
+    },
+    {
+      "if": {"properties": {"code": {"const": "unsupported"}}},
+      "then": {"properties": {"data": {"$ref": "urn:agent-bus:contract:cli.install.plan.response:1#/$defs/unsupported_platform"}}}
+    },
+    {
+      "if": {"properties": {"code": {"const": "source_unreachable"}}},
+      "then": {"properties": {"data": {"$ref": "urn:agent-bus:contract:cli.install.plan.response:1#/$defs/source_failure"}}}
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "approval_stale"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "urn:agent-bus:contract:cli.install.plan.response:1#/$defs/plan_data"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "downgrade_refused"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "floor": {
+                "type": [
+                  "string",
+                  "integer"
+                ]
+              }
+            },
+            "required": [
+              "floor"
+            ],
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "staging_io_failed"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "reason": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "reason"
+            ],
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "update_incomplete"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "operation_id": {
+                "$ref": "urn:agent-bus:contract:local.install-pointer:1#/$defs/operation_id"
+              },
+              "effects": {
+                "$ref": "urn:agent-bus:contract:local.update-journal:1#/$defs/effects"
+              },
+              "resume": {
+                "$ref": "urn:agent-bus:contract:local.update-journal:1#/$defs/resume"
+              }
+            },
+            "required": [
+              "operation_id",
+              "effects",
+              "resume"
+            ],
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "rollback_unverified"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "operation_id": {
+                "$ref": "urn:agent-bus:contract:local.install-pointer:1#/$defs/operation_id"
+              },
+              "effects": {
+                "$ref": "urn:agent-bus:contract:local.update-journal:1#/$defs/effects"
+              },
+              "resume": {
+                "$ref": "urn:agent-bus:contract:local.update-journal:1#/$defs/resume"
+              },
+              "reason": {
+                "enum": [
+                  "interrupted",
+                  "snapshot_unusable",
+                  "store_written",
+                  "store_busy"
+                ]
+              }
+            },
+            "required": [
+              "reason"
+            ],
+            "additionalProperties": false,
+            "description": "store_written also covers ambiguous migration evidence, when the safe generation ceiling cannot be established.",
+            "if": {
+              "properties": {
+                "reason": {
+                  "enum": [
+                    "interrupted",
+                    "store_busy"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "resume"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "restart_required"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "operation_id": {
+                "$ref": "urn:agent-bus:contract:local.install-pointer:1#/$defs/operation_id"
+              },
+              "effects": {
+                "$ref": "urn:agent-bus:contract:local.update-journal:1#/$defs/effects"
+              },
+              "resume": {
+                "$ref": "urn:agent-bus:contract:local.update-journal:1#/$defs/resume"
+              },
+              "current": {
+                "anyOf": [
+                  {
+                    "$ref": "urn:agent-bus:contract:local.install-pointer:1#/$defs/release"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "previous": {
+                "anyOf": [
+                  {
+                    "$ref": "urn:agent-bus:contract:local.install-pointer:1#/$defs/release"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "restart": {
+                "type": "object",
+                "properties": {
+                  "command": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "command"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "restart"
+            ],
+            "additionalProperties": false
+          }
+        }
+      }
+    }
+  ]
+}

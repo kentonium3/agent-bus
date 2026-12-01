@@ -71,6 +71,45 @@ func TestLoadSliceOne(t *testing.T) {
 	}
 }
 
+func TestLoadCoverageDelegations(t *testing.T) {
+	for _, tc := range []struct{ name, contents, message string }{
+		{"empty array", `[]`, ""},
+		{"valid", `[{"code":"sample","owner":"slice-6-contracts"}]`, ""},
+		{"object", `{}`, "expected an array"},
+		{"null", `null`, "expected an array"},
+		{"null entry", `[null]`, "exactly code and owner"},
+		{"missing key", `[{"code":"sample"}]`, "exactly code and owner"},
+		{"extra key", `[{"code":"sample","owner":"next","extra":"value"}]`, "exactly code and owner"},
+		{"case mismatch", `[{"Code":"sample","owner":"next"}]`, "exactly code and owner"},
+		{"duplicate key", `[{"code":"sample","code":"other","owner":"next"}]`, "exactly code and owner"},
+		{"empty code", `[{"code":"","owner":"next"}]`, "non-empty strings"},
+		{"empty owner", `[{"code":"sample","owner":""}]`, "non-empty strings"},
+		{"non-string", `[{"code":"sample","owner":1}]`, "non-empty strings"},
+		{"path", `[{"code":"sample","owner":"../next"}]`, "invalid owner package id"},
+		{"long owner", `[{"code":"sample","owner":"` + strings.Repeat("x", 64) + `"}]`, "invalid owner package id"},
+		{"duplicate code", `[{"code":"sample","owner":"next"},{"code":"sample","owner":"other"}]`, "duplicate delegation"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.CopyFS(dir, os.DirFS("testdata/minimal")); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, CoverageDelegationFile), []byte(tc.contents), 0600); err != nil {
+				t.Fatal(err)
+			}
+			_, findings := Load(dir)
+			if tc.message == "" {
+				if len(findings) != 0 {
+					t.Fatalf("unexpected findings: %v", findings)
+				}
+			} else if len(findings) != 1 || findings[0].File != CoverageDelegationFile ||
+				findings[0].Check != "load" || !strings.Contains(findings[0].Message, tc.message) {
+				t.Fatalf("got %v, want a delegation load finding containing %q", findings, tc.message)
+			}
+		})
+	}
+}
+
 func TestIndexIgnoresCodeBlocks(t *testing.T) {
 	text := strings.Join([]string{
 		"## Real section",

@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:local.install-pointer:1",
+  "title": "Install pointer record, version 1",
+  "description": "The current release ID matches the published pointer target.",
+  "type": "object",
+  "required": ["schema_version", "current", "previous", "operation_id", "updated_at"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": 1},
+    "current": {"$ref": "#/$defs/release"},
+    "previous": {"anyOf": [{"$ref": "#/$defs/release"}, {"type": "null"}]},
+    "operation_id": {"$ref": "#/$defs/operation_id"},
+    "updated_at": {"$ref": "urn:agent-bus:contract:common:1#/$defs/time"}
+  },
+  "$defs": {
+    "operation_id": {"type": "string", "pattern": "^[a-z]-[0-9a-z]{26}$"},
+    "release": {
+      "type": "object",
+      "required": ["release_id", "version", "store_format", "manifest_sha256", "root", "migration"],
+      "additionalProperties": false,
+      "properties": {
+        "release_id": {"$ref": "urn:agent-bus:contract:local.release-manifest:1#/$defs/release_id"},
+        "version": {"$ref": "urn:agent-bus:contract:local.release-manifest:1#/$defs/version"},
+        "store_format": {"type": "integer", "minimum": 1},
+        "manifest_sha256": {"$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"},
+        "root": {"anyOf": [{"$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"}, {"type": "null"}]},
+        "migration": {"anyOf": [{"$ref": "#/$defs/migration"}, {"type": "null"}]}
+      },
+      "if": {"properties": {"root": {"type": "null"}}},
+      "then": {"properties": {"migration": {"type": "null"}}}
+    },
+    "stamp": {
+      "type": "object",
+      "required": ["format", "generation", "hat", "bus_origin"],
+      "additionalProperties": false,
+      "properties": {
+        "format": {"type": "integer", "minimum": 1},
+        "generation": {"type": "integer", "minimum": 0},
+        "id": {"const": "meta"},
+        "hat": {"$ref": "urn:agent-bus:contract:common:1#/$defs/slug"},
+        "bus_origin": {"$ref": "urn:agent-bus:contract:common:1#/$defs/origin"}
+      }
+    },
+    "migration": {
+      "description": "Rollback across a migration requires exactly one chain of committed rows since the intent, starting at the pre-update format, with a single snapshot and linked generations. Ambiguous evidence requires a forward fix.",
+      "type": "object",
+      "required": ["pre_stamp", "target_format", "intent_generation", "evidence"],
+      "additionalProperties": false,
+      "properties": {
+        "pre_stamp": {"$ref": "#/$defs/stamp"},
+        "target_format": {"type": "integer", "minimum": 1},
+        "intent_generation": {"type": "integer", "minimum": 0},
+        "evidence": {"enum": ["chain", "ambiguous"]},
+        "snapshot": {"anyOf": [{"type": "string", "minLength": 1}, {"type": "null"}]},
+        "snapshot_sha256": {"anyOf": [{"$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"}, {"type": "null"}]},
+        "generation_after": {"type": ["integer", "null"], "minimum": 0}
+      },
+      "if": {"properties": {"evidence": {"const": "chain"}}},
+      "then": {
+        "required": ["snapshot", "snapshot_sha256", "generation_after"],
+        "properties": {
+          "snapshot": {"type": "string"},
+          "snapshot_sha256": {"type": "string"},
+          "generation_after": {"type": "integer"}
+        }
+      },
+      "else": {
+        "properties": {
+          "snapshot": {"type": "null"},
+          "snapshot_sha256": {"type": "null"},
+          "generation_after": {"type": "null"}
+        }
+      }
+    }
+  }
+}

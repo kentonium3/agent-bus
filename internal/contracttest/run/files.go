@@ -16,6 +16,7 @@ import (
 	"math/big"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -33,6 +34,13 @@ const (
 
 // workspacePath accepts paths relative to the workspace and absolute paths within it.
 func (x *executor) workspacePath(path string) (string, error) {
+	if runtime.GOOS == "windows" && strings.HasPrefix(path, "/") && !filepath.IsAbs(path) {
+		native, err := platform.FromContractPath(path)
+		if err != nil {
+			return "", errors.New("file path is outside the vector workspace")
+		}
+		path = native
+	}
 	if filepath.IsAbs(path) {
 		var err error
 		path, err = filepath.Rel(x.tmp, path)
@@ -97,9 +105,16 @@ func (x *executor) changeFile(action, actor, path, content, modeText string) err
 	case "write_file":
 		err = x.workspaceWrite(path, []byte(content), mode, modeText != "")
 	case "make_dir":
-		err = x.workspace.MkdirAll(relative, mode)
-		if err == nil && modeText != "" {
-			err = x.workspaceChmod(relative, mode)
+		if runtime.GOOS == "windows" && mode == 0700 {
+			// Windows ignores the Unix mode when creating a directory.
+			if err = x.workspace.MkdirAll(filepath.Dir(relative), 0700); err == nil {
+				err = x.makePrivateWorkspaceDir(relative)
+			}
+		} else {
+			err = x.workspace.MkdirAll(relative, mode)
+			if err == nil && modeText != "" {
+				err = x.workspaceChmod(relative, mode)
+			}
 		}
 	case "loosen_config_dir":
 		err = x.workspaceChmod(relative, mode)
@@ -302,7 +317,7 @@ func (x *executor) writeCLIState(raw []byte) error {
 		return err
 	}
 	dir, err := x.workspacePath(filepath.Join(dirs.config, "agent-bus"))
-	if err != nil || x.makeCLIStateDir(dir) != nil {
+	if err != nil || x.makePrivateWorkspaceDir(dir) != nil {
 		return errors.New("cannot create CLI config directory")
 	}
 	for _, doc := range docs {
@@ -313,11 +328,11 @@ func (x *executor) writeCLIState(raw []byte) error {
 	return nil
 }
 
-func (x *executor) makeCLIStateDir(dir string) error {
+func (x *executor) makePrivateWorkspaceDir(dir string) error {
 	info, err := x.workspace.Lstat(dir)
 	if err == nil {
 		if !info.IsDir() {
-			return errors.New("expected a CLI config directory")
+			return errors.New("expected a workspace directory")
 		}
 		return nil
 	}
@@ -326,7 +341,7 @@ func (x *executor) makeCLIStateDir(dir string) error {
 	}
 	// Create with owner-only permissions in the workspace top level, then use
 	// a rooted rename to keep publication confined to the workspace.
-	name := ".cli-state-" + rand.Text()
+	name := ".private-dir-" + rand.Text()
 	if err := platform.CreateOwnerOnlyDir(filepath.Join(x.tmp, name)); err != nil {
 		return err
 	}

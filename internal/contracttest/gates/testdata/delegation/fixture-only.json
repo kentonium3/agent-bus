@@ -1,0 +1,7 @@
+{
+  "owner-contracts/vectors/check.json": {"suite": "check", "setup": "sample", "vectors": [{"id": "check", "steps": []}]},
+  "owner-contracts/vectors/fixtures/sample.json": {
+    "fixture": "sample",
+    "steps": [{"cli": {"argv": ["check"]}, "expect": {"body": {"code": "sample"}}}]
+  }
+}
