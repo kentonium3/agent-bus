@@ -501,3 +501,123 @@ func writeConversationFixture(t *testing.T, config string, pending, sessions []o
 	must(t, err)
 	writeOwnerFile(t, filepath.Join(config, "bearers.json"), raw)
 }
+
+func TestRunningMenuPollSelectsLocallyCommittedScopedIntent(t *testing.T) {
+	local, config, _ := startLocal(t)
+	pending := func(id, attempt string, scope any) object {
+		return object{"attempt": attempt, "kind": "session", "intent": id, "conversation_ref": conversation,
+			"scope": scope, "replaces_session": nil, "bearer": "example-candidate"}
+	}
+	a := pending(intentID, "example123", nil)
+	writeConversationFixture(t, config, []object{a}, []object{})
+
+	pollStarted, release := make(chan struct{}), make(chan struct{})
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	var polls int
+	var nextPin string
+	s := supervisor{local: local, conversation: conversation, second: 5 * time.Millisecond,
+		log: &diagnostic{out: io.Discard}, peer: mcpPeer{out: make(chan outputLine)},
+		client: wakeTestClient{call: func(ctx context.Context, req cli.Request) (cli.Reply, error) {
+			var body object
+			if err := json.Unmarshal(req.Body, &body); err != nil {
+				return cli.Reply{}, err
+			}
+			polls++
+			if polls == 2 {
+				close(pollStarted)
+				select {
+				case <-release:
+				case <-ctx.Done():
+					return cli.Reply{}, ctx.Err()
+				}
+			}
+			pin, _ := body["from_intent"].(string)
+			if polls <= 2 {
+				if pin != intentID {
+					t.Errorf("menu poll %d did not select A", polls)
+				}
+				return fakeJoinReply(contract.CodeOK, joinFixture(intentID, "available", nil, menuFixture(), nil, nil))
+			}
+			if polls == 3 {
+				nextPin = pin
+			}
+			if pin != scopedIntent {
+				return fakeJoinReply(contract.CodeChoiceRequired, object{
+					"intent":  intentFixture(scopedIntent, "awaiting_acknowledgement", scopeFixture),
+					"choices": staleAcknowledgementFixture(scopedIntent),
+				})
+			}
+			return fakeJoinReply(contract.CodeOK, joinFixture(scopedIntent, "joined", scopeFixture, nil, nil, sessionFixture()))
+		}}}
+	done := make(chan cli.Reply, 1)
+	go func() {
+		_, reply, _, _ := s.join(ctx, cli.Conversation{Pending: true, Intent: intentID})
+		done <- reply
+	}()
+	select {
+	case line := <-s.peer.out:
+		close(line.written)
+	case <-ctx.Done():
+		t.Fatal("attach did not show the menu")
+	}
+	awaitSignal(t, pollStarted)
+	writeConversationFixture(t, config, []object{a, pending(scopedIntent, "example456", scopeFixture)}, []object{})
+	close(release)
+	select {
+	case reply := <-done:
+		if nextPin != scopedIntent || reply.Code != contract.CodeOK {
+			t.Fatalf("first poll after B committed selected %q, want B without a stale poll (final code %s)", nextPin, reply.Code)
+		}
+	case <-ctx.Done():
+		t.Fatal("attach did not complete the first poll after B committed")
+	}
+}
+
+func TestRestartMenuPollSelectsLocallyCommittedScopedIntent(t *testing.T) {
+	f, _ := joinBus(t)
+	client := cli.NewClient(f.local, nil)
+	reply, err := client.AttachJoin(t.Context(), conversation, nil)
+	must(t, err)
+	if reply.Code != contract.CodeOK {
+		t.Fatalf("menu join returned %s", reply.Code)
+	}
+	old, err := cli.AttachPollRequest(conversation, intentID)
+	must(t, err)
+	handler := f.handler
+	f.setHandler(func(w http.ResponseWriter, r *http.Request, req busRequest) {
+		if req.Key == retainedOldPinKey {
+			dropReply(t, w)
+			return
+		}
+		handler(w, r, req)
+	})
+	old.RetryKey = retainedOldPinKey
+	reply, err = client.Call(t.Context(), old)
+	must(t, err)
+	if reply.Code != contract.CodeOutcomeUnknown {
+		t.Fatalf("lost menu poll returned %s", reply.Code)
+	}
+	reply, err = client.Call(t.Context(), cli.Request{Operation: "session.join", Conversation: conversation,
+		Body: []byte(`{"schema_version":1,"conversation_ref":"` + conversation + `","project":"example","role":"worker","from_intent":"` + intentID + `"}`)})
+	must(t, err)
+	if reply.Code != contract.CodeOK {
+		t.Fatalf("scoped join returned %s", reply.Code)
+	}
+	old.RetryKey = olderPinKey
+	reply, err = client.Call(t.Context(), old)
+	must(t, err)
+	if reply.Code != contract.CodeChoiceRequired {
+		t.Fatalf("late menu poll returned %s", reply.Code)
+	}
+	before := len(f.requestsFor("session.join", ""))
+	p := startPeer(t, 10*time.Millisecond)
+	p.handshake()
+	shown := p.next()
+	p.input.Close()
+	p.finish(0, f)
+	first := f.requestsFor("session.join", "")[before]
+	if shown.Params.Meta["intent"] != scopedIntent || first.Body["from_intent"] != scopedIntent {
+		t.Fatalf("restart selected %v on its first poll, want B", first.Body["from_intent"])
+	}
+}

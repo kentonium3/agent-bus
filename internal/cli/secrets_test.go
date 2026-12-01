@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
@@ -252,5 +253,76 @@ func TestAdoptJoinCandidateMatchesExactBinding(t *testing.T) {
 	if st.pending("older11") != nil || st.pending("older22") == nil || st.pending("newest1") == nil ||
 		st.pending("other1") == nil || st.pending("rejoin1") == nil {
 		t.Fatal("retirement did not preserve candidates with a different binding or an unresolved attempt")
+	}
+}
+
+func TestPrepareMenuPollPreservesScopedCandidateOrder(t *testing.T) {
+	for _, variant := range []string{"settled", "unresolved"} {
+		t.Run(variant, func(t *testing.T) {
+			l := localFixture(t)
+			t.Setenv("HOME", t.TempDir())
+			cfg := configFixture()
+			conversation := "example-conversation"
+			menu, scoped := "j-"+strings.Repeat("1", 26), "j-"+strings.Repeat("2", 26)
+			old := pendingEntry{Attempt: "exampleold", Kind: "session", ConversationRef: &conversation,
+				Intent: &menu, Bearer: "example-menu"}
+			newer := pendingEntry{Attempt: "examplenewer", Kind: "session", ConversationRef: &conversation,
+				Intent: &scoped, Scope: &JoinScope{Project: "example", Role: "worker"}, Bearer: "example-scoped"}
+			if err := l.updateBearers(func(st *bearerStore) error {
+				st.Origin, st.Hat, st.TrustRootSHA256 = cfg.Origin, cfg.Hat, strings.Repeat("0", 64)
+				st.Pending = []pendingEntry{old, newer}
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			st, err := l.loadBearers()
+			if err != nil {
+				t.Fatal(err)
+			}
+			cmd, _ := commandFor("session.join")
+			run := writeRun{client: NewClient(l, nil), cmd: cmd, store: st, attempt: attemptRecord{
+				Version: 1, Operation: cmd.operation, Key: "examplepoll12345",
+				Created: contract.FormatTime(time.Now()), Scope: attemptScope{Origin: cfg.Origin, Conversation: &conversation},
+			}}
+			run.attempt.Ref, err = l.newReference()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if variant == "unresolved" {
+				if err := platform.WriteAtomic(l.attemptFile(old.Attempt), []byte("{}"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			req, err := AttachPollRequest(conversation, menu)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var body map[string]json.RawMessage
+			if err := json.Unmarshal(req.Body, &body); err != nil {
+				t.Fatal(err)
+			}
+			if ok, err := run.prepareSecret(writeCommand{Request: req}, cfg, body); err != nil || !ok {
+				t.Fatalf("prepare menu poll returned %v, %v", ok, err)
+			}
+			st, err = l.loadBearers()
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := []string{run.attempt.Ref, newer.Attempt}
+			if variant == "unresolved" {
+				want = append([]string{old.Attempt}, want...)
+			}
+			var got []string
+			for _, p := range st.Pending {
+				got = append(got, p.Attempt)
+			}
+			if !slices.Equal(got, want) {
+				t.Fatal("poll preparation moved A behind B or lost an unresolved entry")
+			}
+			state, err := l.ReadConversation(conversation)
+			if err != nil || state.Intent != scoped {
+				t.Fatalf("restart selected %q, want B, error %v", state.Intent, err)
+			}
+		})
 	}
 }
