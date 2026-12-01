@@ -1,0 +1,69 @@
+{
+  "mission_slug": "current-lead-01M8R7V0",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Verify FR-001 is satisfied",
+      "proof_type": "unit tests + AST guard",
+      "evidence": "internal/membership/lead.go LeadStanding/CurrentLead (TestLeadStanding); offer delegation keeps frozen refusals; internal/buildgate/lead_guard_test.go TestLeadGuard with in-test control; reverts fail it (/home/kgale/agent-bus-work/da71c6be/p1fix/p50/wp02)",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:orchestrator",
+      "verified_at": "2026-12-01T08:33:06.230225+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Verify FR-002 is satisfied",
+      "proof_type": "contract vector",
+      "evidence": "work-requested-current-lead (exact ids before removal, after, after restore); TestWorkReadSuccessorLead; obligations.go revert fails vector step 10",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:orchestrator",
+      "verified_at": "2026-12-01T08:33:08.200335+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Verify FR-003 is satisfied",
+      "proof_type": "contract vector + unit tests",
+      "evidence": "work-stalled-alert-lead-unpublished (held for removed lead; delivered once to new lead mint); TestLiveLeadAtPublication; revert fails vector step 5",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:orchestrator",
+      "verified_at": "2026-12-01T08:33:10.214556+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Verify FR-004 is satisfied",
+      "proof_type": "unit tests per gated site (lead ruling)",
+      "evidence": "TestAssignRequiresCurrentLead, TestSuccessorLeadMutationRedactsEvidence (cancel, reconcile), TestMessagePlanAssign; grant proof in /home/kgale/agent-bus-work/da71c6be/p1fix/p50/postplan-r1.md",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:orchestrator",
+      "verified_at": "2026-12-01T08:33:12.179347+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "Verify FR-005 is satisfied",
+      "proof_type": "contract vector + unit tests",
+      "evidence": "work-requested-current-lead after-restore step; TestLiveLeadAtPublication restored case (no rejoin)",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:orchestrator",
+      "verified_at": "2026-12-01T08:33:14.162202+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "Verify FR-006 is satisfied",
+      "proof_type": "surfaces text",
+      "evidence": "surfaces.md current-lead definition and held-alert recovery (mint, continuity rejoin, startup after catch-up and lease floor; republication alone delivers nothing); D42",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:orchestrator",
+      "verified_at": "2026-12-01T08:33:16.102166+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    }
+  ],
+  "negative_invariants": []
+}

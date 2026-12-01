@@ -319,6 +319,8 @@ work-not-begun-alert
 work-reconcile
 work-reconcile-destination
 work-remove-holder
+work-requested-current-lead
+work-stalled-alert-lead-unpublished
 work-stalled-finish
 work-stalled-resume
 work-successor-lead

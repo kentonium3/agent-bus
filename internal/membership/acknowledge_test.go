@@ -126,6 +126,26 @@ func TestAcknowledgeGuards(t *testing.T) {
 	}
 }
 
+func TestArrivedSkipsUnpublishedLead(t *testing.T) {
+	s, store := sessionStore(t)
+	id := seedSession(t, s, store, 1, "idle", "lead", exampleTime.Add(time.Minute))
+	s.deps.Policies.(*fakePolicies).RoleFunc = func(*storage.Tx, string, string) (core.RoleEntry, bool, error) {
+		return core.RoleEntry{}, false, nil
+	}
+	s.deps.LeadHook = &fakeLeadHook{LeadArrivedFunc: func(*storage.Tx, string, string, time.Time) error {
+		t.Fatal("unpublished lead triggered LeadArrived")
+		return nil
+	}}
+	mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error {
+		record := readSession(t, s, tx, id)
+		view, err := s.arrived(&op.Call{Tx: tx, Now: exampleTime}, &record)
+		if err == nil && view.ID != id {
+			t.Fatalf("arrived session = %q, want %q", view.ID, id)
+		}
+		return err
+	})
+}
+
 func TestAcknowledgeMint(t *testing.T) {
 	for _, role := range []string{"lead", "worker"} {
 		t.Run(role, func(t *testing.T) {

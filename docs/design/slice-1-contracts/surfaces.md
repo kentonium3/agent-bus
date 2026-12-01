@@ -117,7 +117,7 @@ Every CLI result under `--json` and every HTTP response body uses
 | `governance.status` | `GET /v1/governance/status` | project member or operator |  | 200 |
 | `program.configure` | `POST /v1/program/configure` | operator | yes | 200 |
 | `program.status` | `GET /v1/program/status` | program member or operator |  | 200 |
-| `session.offer` | `POST /v1/session/offer` | operator or live lead of the target project | yes | 200 |
+| `session.offer` | `POST /v1/session/offer` | operator or current lead of the target project | yes | 200 |
 | `session.cancel` | `POST /v1/session/cancel` | base (own intent) | yes | 200 |
 
 - **Bearers.** Four kinds, each an opaque secret the client generated and of
@@ -131,9 +131,9 @@ Every CLI result under `--json` and every HTTP response body uses
 - **Grants** come from the session's role in the published policy: `send`,
   `respond`, `assign`, `roster`, `remove`, `work`, `observe`, `wake`,
   `reconcile`. The operator bearer holds the operator capability and no
-  session grant. **"The lead of a project"** is the project's live session in
-  the role named `lead` in the published policy. Holding `assign`, or any
-  other grant, does not make a session the lead.
+  session grant. A **current lead** is a live,
+  unexpired session in that project whose stored role is `lead` while
+  `lead` is in the project's current published policy.
 - **Media type.** Every POST carries `Content-Type: application/json`
   ([pipeline](#the-request-pipeline) step 1). The server never redirects.
   Every response carries the envelope and `Content-Type: application/json`,
@@ -721,8 +721,8 @@ left to the caller (WP17 D6-L-01).
    - If the acknowledged project digest matches, the session rejoins
      immediately and returns to `idle` with `incarnation` + 1,
      `retire_deadline` null and the new bearer hash. The old bearer stops
-     working. In the lead role the same transaction publishes every
-     undelivered open alert to it ([Stall alerts](#stall-alerts)). The result
+     working. If the returning session is a [current lead](#transport),
+     the same transaction publishes every undelivered open alert to it ([Stall alerts](#stall-alerts)). The result
      includes an intent in state `joined`, `choices` `[]`, `policy` null,
      and the `session`.
 5. The conversation has a non-terminal intent for the same scope. If the
@@ -856,10 +856,11 @@ The choices are map this clone (operator approval), use the approved clone
 (agent), and cancel. Choice commands fit the 400-character bound. Workspace
 mappings are cleared on restore, so the first join after a restore is first use again.
 
-**`session.offer`** (keyed, operator or live lead of the target project).
+**`session.offer`** (keyed, operator or current lead of the target project).
 The caller selects a waiting intent using the opaque `selection` from the
 target project's roster. A selection handle authorizes nothing by itself;
-`session.offer` still requires the published lead role or the operator.
+`session.offer` requires a [current lead](#transport) of the target
+project or the operator.
 The intent becomes `offered` and the
 waiting agent's join displays choice 1 accept and choice 2 decline with
 their commands. The CLI uses the pending bearer for the specified
@@ -1062,8 +1063,9 @@ are `{kind: "delivery", target: <delivery id>, result}` in request order.
 finish`; `ask` `question` `agent-bus message send`; `report_progress`
 `progress` `agent-bus message send`; `report_blocker` `blocker` `agent-bus
 message send`; `reply_discussion` `reply` `agent-bus message reply`.
-`data.scope_kind` is `project`. `assign_work` first requires the project's
-lead role. Any other role receives `forbidden` with `data.capability` `lead`.
+`data.scope_kind` is `project`. `assign_work` first requires a
+[current lead](#transport) of the project. A caller without that
+authority receives `forbidden` with `data.capability` `lead`.
 Each intent also requires an effective grant (`assign` for `assign_work`,
 `work` for `finish_work`, `send` for the three send intents, `respond` for
 `reply_discussion`). A missing grant returns `forbidden` naming that grant.
@@ -1098,8 +1100,9 @@ the deferred slice-4 package.
 
 **`message.reconcile`.** Checks: grant `reconcile` (else `forbidden`,
 capability `reconcile`); the delivery exists (else `not_found`); the caller is
-the delivery's recipient or the lead of the delivery's own project (else
-`forbidden`, `data` null). Accepted evidence is recorded on the delivery.
+the delivery's recipient or a [current lead](#transport) of the message's
+project (else `forbidden`, `data` null). Accepted evidence is recorded on the
+delivery.
 `facet` is `consumption` in slice 1. Any other value is a decoding error
 (pointer `/facet`, reason `format`).
 
@@ -1114,10 +1117,10 @@ history entry are never evidence.
 
 ## Work
 
-**`work.assign`** (grant `assign`). **The caller must be the project's lead**
-(the live session in the role `lead`); any other holder of `assign` is
-`forbidden` with `data.capability` `lead`, before any assignee check. The
-`assignee` must not be the caller's own session (`request_invalid`, pointer
+**`work.assign`** (grant `assign`). The caller must be a
+[current lead](#transport) of the project. Any other holder of `assign`
+receives `forbidden` with `data.capability` `lead` before any assignee check.
+The `assignee` must not be the caller's own session (`request_invalid`, pointer
 `/assignee`, reason `self_address`) and must be a session in the project that
 is not `left` or `retired` (else `recipient_unknown`, pointer `/assignee`).
 
@@ -1184,9 +1187,10 @@ a destination is false evidence; the reconcile rule's demand for the
 destination's own `reference` makes that claim checkable.
 
 **`work.cancel`** (grant `assign`). The request must be one the caller
-requested, **or the caller must be the project's current lead** (a successor
-lead disposes of work its departed predecessor requested); anyone else is
-`not_found`. Its obligation must be `open` (else `state_conflict`). **Without
+requested, or the caller must be a [current lead](#transport) of the
+request's project (a successor lead can dispose of its predecessor's work).
+Anyone else receives `not_found`. Its obligation must be `open` (else
+`state_conflict`). **Without
 `force`** (K-18): allowed only while the delivery is `pending` and was never
 begun (`claim_epoch` 0); nothing external can have happened, so
 `external_effect` stays null. A delivery ever begun (`leased`, `stalled`, or
@@ -1205,8 +1209,8 @@ a read, an acknowledgement, an external-effect submission or a finish of
 another request never closes an obligation; an obligation never expires.
 
 **`work.read`.** `view=requested`: obligations whose requester is the caller,
-and, for the project's current lead, also every obligation of the project
-whose requester session is no longer live (work a departed lead requested),
+and, for a [current lead](#transport) of the project, also every
+obligation of the project whose requester session is no longer live,
 each with its original `requester`; `view=assigned`: whose assignee is the
 caller's session. Ordered by request
 sequence. `scope`: origin, project, session.
@@ -1259,17 +1263,20 @@ empty, and the envelope's `warnings` and `exclusions` are always empty.
 
 The manager raises an alert as one message of kind `alert` from the system
 sender (`{"kind": "system", "component": "manager"}`), `to` the project's
-**lead** (the live session in the role `lead`), one delivery, with the `alert`
-event (`rule`, `delivery`, `request`, `episode`). Holding `assign` does not
-make a session a recipient. **No live lead:** the alert record is kept
-undelivered (`manager/alerts` with `message` null); when a session is minted in
-the lead role, **or a `gone` session in the lead role rejoins with
-continuity** (WP18 FR-01; closes WP17 ARCH-09, D6-L-20, XV-33), every
-undelivered alert whose episode is still open is published to it in that
-transaction, so an episode is never consumed with zero recipients and a lead
-returning from a lapse sees what was raised while it was away. One alert per rule
-and delivery per episode; an episode ends when the delivery leaves the
-condition, and the next episode's number is the previous one plus 1.
+first [current lead](#transport) in storage-key order, with one delivery
+and the `alert` event (`rule`, `delivery`, `request`, `episode`). With no
+current lead, the record is held undelivered (`manager/alerts` with
+`message` null).
+
+On a current lead's mint or continuity rejoin, the same transaction
+delivers held alerts for episodes that are still open to that session.
+Startup also delivers held open alerts to the first current lead after
+catch-up applies the session lease floor. Republishing `lead` by itself
+delivers nothing.
+
+There is one alert per rule, delivery and episode. An episode ends when
+the delivery leaves the condition, and the next episode's number is the
+previous one plus 1.
 
 | Rule | Condition | Subject and body |
 |---|---|---|

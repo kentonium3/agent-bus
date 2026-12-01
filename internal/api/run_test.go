@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -19,6 +20,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/governance"
 	"github.com/kentonium3/agent-bus/internal/install"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
@@ -331,6 +333,35 @@ func TestRunPublishesMissedAlertAfterRestartFloor(t *testing.T) {
 		t.Fatal(err)
 	}
 	root, _ := controllerFixture(t, func(store *storage.Store, tx *storage.Tx) error {
+		const project = "example-project"
+		source := governance.SpecKittyExport{}
+		export := json.RawMessage(`{
+			"schema_version":1,"source":{"name":"spec-kitty","revision":"1"},"project":"example-project",
+			"roles":[{"role":"lead","limit":1,"capacity":1,"needs_approval":false,"instructions":"Lead the project.","grants":["send"]}],
+			"expiry":{"session_lease_seconds":60,"heartbeat_seconds":10,"retirement_seconds":120,
+				"observation_interval_seconds":10,"handover_lease_seconds":30,"join_intent_seconds":60,
+				"launch_join_seconds":30,"stall_not_begun_seconds":20}
+		}`)
+		compiled, err := source.Compile(export)
+		if err != nil {
+			return err
+		}
+		body, err := json.Marshal(map[string]any{"export": export, "approved_digest": compiled.ProjectDigest, "expected_revision": 0})
+		if err != nil {
+			return err
+		}
+		owner := store.Owner("governance")
+		tx.SetNow(deadline.Add(-time.Minute - time.Second))
+		tx.Change(storage.Change{By: "command", Name: "project.configure"})
+		if err := owner.In(tx).PutRecord("projects", []any{project}, map[string]any{"id": project, "enabled": true}); err != nil {
+			return err
+		}
+		tx.Change(storage.Change{By: "command", Name: "governance.publish"})
+		ops := governance.New(owner, fixedClock(tx.Now()), governance.Deps{Source: source}).Ops()
+		publish := ops[slices.IndexFunc(ops, func(candidate op.Op) bool { return candidate.Name == "governance.publish" })]
+		if _, err := publish.Handle(&op.Call{Tx: tx, Now: tx.Now(), Body: body}); err != nil {
+			return err
+		}
 		lead := seedGateSession(t, tx, store.Owner("membership"), deadline.Add(-time.Second), agent,
 			"lead-conversation", "idle", core.RuleSessionLease)
 		bucket := store.Owner("messaging").In(tx)

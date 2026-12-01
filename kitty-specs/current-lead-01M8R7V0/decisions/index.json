@@ -1,0 +1,29 @@
+{
+  "entries": [
+    {
+      "created_at": "2026-12-01T07:24:23.902675Z",
+      "decision_id": "01M8R7V2YY8KRPFQXVXH836QS6",
+      "final_answer": "Confirmed as ruled by the agent-bus-go lead 2026-12-01 07:24Z: (A) one current-lead predicate in membership at every site, offer.go R2-5 moved onto it; alert recovery (a) documented; grant-gated sites proven from code, Go test where proven. Kent may override.",
+      "input_key": "confirmed_design",
+      "mission_id": "01M8R7V0ZYKZ8QTTTHHP0WBHEP",
+      "mission_slug": "current-lead-01M8R7V0",
+      "opened_by": "cli",
+      "options": [
+        "Confirmed as ruled",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "Is #50 option A with alert recovery (a) the confirmed intent?",
+      "rationale": null,
+      "resolved_at": "2026-12-01T07:24:25.430356Z",
+      "resolved_by": null,
+      "slot_key": "specify.scope.confirmed-design",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    }
+  ],
+  "mission_id": "01M8R7V0ZYKZ8QTTTHHP0WBHEP",
+  "version": 1
+}

@@ -15,6 +15,7 @@ import (
 // Members.LiveInRole returns the live sessions without issuing role refusals.
 type Members interface {
 	Session(tx *storage.Tx, id string) (core.SessionView, bool, error)
+	CurrentLead(tx *storage.Tx, sessionID, project string, at time.Time) (bool, error)
 	LiveInRole(tx *storage.Tx, project, role string) ([]string, error)
 	Activity(tx *storage.Tx, sessionID string, presence *string, at time.Time) (core.SessionView, error)
 }
