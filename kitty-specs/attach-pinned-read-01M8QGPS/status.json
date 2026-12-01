@@ -94,7 +94,8 @@
       "last_transition_at": "2026-12-01T02:11:15.795866+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Codex: internal/api/attach_acceptance_test.go; 5 cases drive real wake.Main over MCP against the wired handler on test TLS; each case fails on both the base-server and base-wake reverts"
+        "Codex: internal/api/attach_acceptance_test.go; 5 cases drive real wake.Main over MCP against the wired handler on test TLS; each case fails on both the base-server and base-wake reverts",
+        "Round 1, no findings. Real wake.Main over MCP against the wired handler on test TLS; five cases (a)-(e); every case fails on BOTH the base-server revert (join.go at 7e40c52) and the base-wake revert (supervisor.go at 7e40c52); full go test ./... green with loopback; vet linux/darwin/windows ok; gofmt and contract validate clean. Issue matrix: #62 in-mission; #63 not-applicable."
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
