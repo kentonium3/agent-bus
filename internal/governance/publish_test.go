@@ -3,6 +3,7 @@ package governance
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -11,27 +12,18 @@ import (
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/membership"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
 var sampleTime = time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
 
-type fakePublicationAcknowledgements func(*storage.Tx, string, string, func(string, string) (string, string, error), time.Time) ([]string, error)
-
-func (f fakePublicationAcknowledgements) MarkStale(*storage.Tx, string, string, func(string, string) (string, error), time.Time) ([]string, error) {
-	return nil, errors.New("publication must supply both digests")
-}
-
-func (f fakePublicationAcknowledgements) MarkStaleWithOutgoing(tx *storage.Tx, project, scope string, digestFor func(string, string) (string, string, error), at time.Time) ([]string, error) {
-	return f(tx, project, scope, digestFor, at)
-}
-
-func invoke(t *testing.T, store *storage.Store, name string, handle func(*op.Call) (contract.Result, error), body any, want contract.Code, writes bool) contract.Result {
+func invoke(t testing.TB, store *storage.Store, name string, handle func(*op.Call) (contract.Result, error), body any, want contract.Code, writes bool) contract.Result {
 	t.Helper()
 	return invokeAt(t, store, sampleTime, name, handle, body, want, writes)
 }
 
-func invokeAt(t *testing.T, store *storage.Store, at time.Time, name string, handle func(*op.Call) (contract.Result, error), body any, want contract.Code, writes bool) contract.Result {
+func invokeAt(t testing.TB, store *storage.Store, at time.Time, name string, handle func(*op.Call) (contract.Result, error), body any, want contract.Code, writes bool) contract.Result {
 	t.Helper()
 	var result contract.Result
 	var tx *storage.Tx
@@ -78,7 +70,7 @@ func invokeAt(t *testing.T, store *storage.Store, at time.Time, name string, han
 func TestPlanAndPublish(t *testing.T) {
 	store := tempStore(t, Families(), nil)
 	service := New(store.Owner("governance"), nil, Deps{Source: SpecKittyExport{}})
-	service.SetAcknowledgements(fakePublicationAcknowledgements(func(*storage.Tx, string, string, func(string, string) (string, string, error), time.Time) ([]string, error) {
+	service.SetAcknowledgements(fakeAcknowledgements(func(*storage.Tx, string, string, func(string, string) (string, error), time.Time) ([]string, error) {
 		return nil, nil
 	}))
 	service.SetNotifier(fakeNotifier(func(*storage.Tx, string, string, string, string) (string, error) {
@@ -144,15 +136,15 @@ func TestRepublishRetryAndRollback(t *testing.T) {
 	var markedTx *storage.Tx
 	var failNotify bool
 	ownerFailure := errors.New("example notification failed")
-	service.SetAcknowledgements(fakePublicationAcknowledgements(func(tx *storage.Tx, project, scope string, digestFor func(session, role string) (string, string, error), at time.Time) ([]string, error) {
+	service.SetAcknowledgements(fakeAcknowledgements(func(tx *storage.Tx, project, scope string, digestFor func(session, role string) (string, error), at time.Time) ([]string, error) {
 		markCalls++
 		markedTx = tx
 		revision, err := service.currentRevision(tx, project)
 		if err != nil || revision < 2 || scope != "project" || at != sampleTime {
 			t.Fatalf("unexpected stale marking at revision %d, scope %q: %v", revision, scope, err)
 		}
-		if outgoing, incoming, err := digestFor(readSessionID, "worker"); err != nil || outgoing == "" || incoming == "" {
-			t.Fatalf("effective digests = %q, %q, %v", outgoing, incoming, err)
+		if digest, err := digestFor(readSessionID, "worker"); err != nil || digest == "" {
+			t.Fatalf("effective digest = %q, %v", digest, err)
 		}
 		return []string{readSessionID}, nil
 	}))
@@ -241,11 +233,11 @@ func TestRepublishKeepsRemovedRoleDigest(t *testing.T) {
 	store := tempStore(t, Families(), nil)
 	service := New(store.Owner("governance"), nil, Deps{Source: SpecKittyExport{}, Sessions: fakeSessions{}})
 	var scans int
-	service.SetAcknowledgements(fakePublicationAcknowledgements(func(_ *storage.Tx, _, _ string, digestFor func(string, string) (string, string, error), _ time.Time) ([]string, error) {
+	service.SetAcknowledgements(fakeAcknowledgements(func(_ *storage.Tx, _, _ string, digestFor func(string, string) (string, error), _ time.Time) ([]string, error) {
 		scans++
-		outgoing, incoming, err := digestFor(readSessionID, "worker")
-		if err != nil || incoming != roleRemovedDigest || (outgoing == roleRemovedDigest) != (scans == 2) {
-			t.Fatalf("scan %d: effective digests = %q, %q, %v", scans, outgoing, incoming, err)
+		digest, err := digestFor(readSessionID, "worker")
+		if err != nil || digest != roleRemovedDigest {
+			t.Fatalf("scan %d: effective digest = %q, %v", scans, digest, err)
 		}
 		return nil, nil
 	}))
@@ -290,11 +282,11 @@ func TestRepublishRestoredBaseDenyDoesNotNotify(t *testing.T) {
 	service := New(store.Owner("governance"), nil, Deps{Source: SpecKittyExport{}, Sessions: fakeSessions{}})
 	var acknowledged string
 	var scans int
-	service.SetAcknowledgements(fakePublicationAcknowledgements(func(_ *storage.Tx, _, _ string, digestFor func(string, string) (string, string, error), _ time.Time) ([]string, error) {
+	service.SetAcknowledgements(fakeAcknowledgements(func(_ *storage.Tx, _, _ string, digestFor func(string, string) (string, error), _ time.Time) ([]string, error) {
 		scans++
-		outgoing, incoming, err := digestFor(readSessionID, "worker")
-		if err != nil || outgoing != acknowledged || incoming != acknowledged {
-			t.Fatalf("effective digests = %q, %q, %v, want both %q", outgoing, incoming, err, acknowledged)
+		digest, err := digestFor(readSessionID, "worker")
+		if err != nil || digest != acknowledged {
+			t.Fatalf("effective digest = %q, %v, want %q", digest, err, acknowledged)
 		}
 		return nil, nil
 	}))
@@ -329,6 +321,71 @@ func TestRepublishRestoredBaseDenyDoesNotNotify(t *testing.T) {
 	invoke(t, store, "governance.publish", service.publish, publication, contract.CodeOK, true)
 	if scans != 1 {
 		t.Fatalf("republication scans = %d, want 1", scans)
+	}
+}
+
+func BenchmarkIdenticalRepublication(b *testing.B) {
+	const live = 1000
+	for _, historical := range []int{0, 10000} {
+		b.Run(fmt.Sprintf("live=%d/historical=%d", live, historical), func(b *testing.B) {
+			store := tempStore(b, slices.Concat(Families(), membership.Families()), nil)
+			owner := store.Owner("membership")
+			service := New(store.Owner("governance"), nil, Deps{Source: SpecKittyExport{}})
+			members := membership.New(owner, nil, membership.Deps{Policies: service})
+			service.SetAcknowledgements(members)
+			service.SetSessions(membershipSessions{members})
+			service.SetNotifier(fakeNotifier(func(*storage.Tx, string, string, string, string) (string, error) {
+				return "", errors.New("identical publication unexpectedly sent a notice")
+			}))
+			raw := fixtureExport(b)
+			policy := compile(b, raw)
+			invoke(b, store, "project.configure", service.configure, map[string]any{"action": "create", "project": policy.Project}, contract.CodeOK, true)
+			body := publicationRequest{Export: raw, ApprovedDigest: policy.ProjectDigest}
+			invoke(b, store, "governance.publish", service.publish, body, contract.CodeOK, true)
+			worker := slices.IndexFunc(policy.RoleDigests, func(role RoleDigest) bool { return role.Role == "worker" })
+			if err := store.Update(func(tx *storage.Tx) error {
+				tx.SetNow(sampleTime)
+				tx.Change(storage.Change{By: "command", Name: "test.seed"})
+				agent, err := members.CreateAgent(tx, core.AgentSpec{BaseID: "c-00000000000000000000000001", Machine: "example", Provider: "codex", Model: "example"})
+				if err != nil {
+					return err
+				}
+				bucket := owner.In(tx)
+				for n := range live + historical {
+					id := fmt.Sprintf("s-%026d", n)
+					project, state := policy.Project, "idle"
+					if n >= live {
+						project, state = "example-historical", "retired"
+					}
+					if err := bucket.PutRecord("sessions", []any{id}, map[string]any{
+						"id": id, "agent": agent, "project": project, "role": "worker", "conversation_ref": id,
+						"state": state, "presence": "idle", "restriction": "none", "incarnation": 1,
+						"lease_deadline": contract.FormatTime(sampleTime.Add(time.Minute)), "retire_deadline": nil, "seat": nil,
+					}); err != nil {
+						return err
+					}
+					if n < live {
+						if err := bucket.PutRecord("acknowledgements", []any{id, "project"}, map[string]any{
+							"id": id + "/project", "session": id, "scope": "project", "state": "current",
+							"digest": policy.RoleDigests[worker].Digest, "acknowledged_at": contract.FormatTime(sampleTime),
+						}); err != nil {
+							return err
+						}
+					}
+				}
+				return nil
+			}); err != nil {
+				b.Fatal(err)
+			}
+			// Warm the live-session index before measuring steady-state publication.
+			body.ExpectedRevision = 1
+			invoke(b, store, "governance.publish", service.publish, body, contract.CodeOK, true)
+			b.ReportAllocs()
+			for b.Loop() {
+				body.ExpectedRevision++
+				invoke(b, store, "governance.publish", service.publish, body, contract.CodeOK, true)
+			}
+		})
 	}
 }
 

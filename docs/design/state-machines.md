@@ -102,15 +102,21 @@ stateDiagram-v2
 A session stays live while its lease is renewed. Nothing about a delivery's
 handover (a wake channel's lease on a provider handover) affects the session.
 
-**Project acknowledgement.** Each session carries the project policy digest it
-acknowledged: one digest over the whole scoped policy for its project and role
-(instructions, grants, limits and exceptions; see the target design's
-governance component). When `governance publish` changes that policy, the flag
-becomes `stale` and a system message of kind `instruction_changed` is delivered
-to the session. Reads and `governance acknowledge` stay allowed. Writes that act
-under the policy (`message send`, `message reply`, `work begin`, `work finish`,
-`work assign`) are refused with *requested* `acknowledgement_required` until the
-session acknowledges the new digest. The receiver keeps running.
+**Project acknowledgement.** Each session acknowledges the digest of its
+effective project policy, including its role, grants and applicable exceptions.
+At each committed republication, a live session with an acknowledgement receives
+an `instruction_changed` notice when its effective digest differs from both the
+acknowledged digest and the last notified digest, if present. The notice, new
+`notified_digest` and stale mark commit with the policy. Equality clears the stale
+mark and preserves `notified_digest`. Explicit acknowledgement clears
+`notified_digest`. Gone and lapsed sessions are skipped, and expiry alone sends
+no notice.
+
+Reads and `governance acknowledge` stay allowed. Gated writes (`message send`,
+`message reply`, `work begin`, `work finish`, `work assign`) check the effective
+grant first, including before releasing a saved receipt. A missing grant is
+`forbidden`. With the grant, an effective digest that differs from the acknowledged
+digest returns `acknowledgement_required`. Equality satisfies the gate immediately.
 
 **Program acknowledgement.** Project membership and program directives are two
 gates. For each program its project takes part in, `membership` keeps one

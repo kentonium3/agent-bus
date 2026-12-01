@@ -173,7 +173,7 @@ func TestEffectiveExceptionsAfterRestore(t *testing.T) {
 	compiled := compile(t, raw)
 	store := tempStore(t, Families(), nil)
 	service := New(store.Owner("governance"), nil, Deps{Source: SpecKittyExport{}})
-	service.SetAcknowledgements(fakePublicationAcknowledgements(func(*storage.Tx, string, string, func(string, string) (string, string, error), time.Time) ([]string, error) {
+	service.SetAcknowledgements(fakeAcknowledgements(func(*storage.Tx, string, string, func(string, string) (string, error), time.Time) ([]string, error) {
 		return nil, nil
 	}))
 	service.SetNotifier(fakeNotifier(func(*storage.Tx, string, string, string, string) (string, error) {
@@ -394,7 +394,7 @@ func TestRepublicationUsesEachMembersEffectiveDigest(t *testing.T) {
 	}
 }
 
-func TestRepublicationStartsNewEpisodeAfterExpiryRestoresAcknowledgedDigest(t *testing.T) {
+func TestRepublicationNotifiesAfterTwoExceptionExpiries(t *testing.T) {
 	store := tempStore(t, slices.Concat(Families(), membership.Families()), nil)
 	service := New(store.Owner("governance"), nil, Deps{Source: SpecKittyExport{}})
 	owner := store.Owner("membership")
@@ -415,6 +415,13 @@ func TestRepublicationStartsNewEpisodeAfterExpiryRestoresAcknowledgedDigest(t *t
 	if err := json.Unmarshal(raw, &policy); err != nil {
 		t.Fatal(err)
 	}
+	shortExpiry := sampleTime.Add(10 * time.Second)
+	longExpiry := sampleTime.Add(20 * time.Second)
+	policy.Version = 2
+	policy.Exceptions = []policyException{{
+		Name: "example-long-allow", Scope: "role:worker", Rule: exceptionRuleData{Grant: "roster", Effect: "allow"},
+		ValidUntil: contract.FormatTime(longExpiry),
+	}}
 	publish := func(at time.Time, export json.RawMessage, revision uint64) {
 		t.Helper()
 		invokeAt(t, store, at, "governance.publish", service.publish, publicationRequest{
@@ -422,7 +429,7 @@ func TestRepublicationStartsNewEpisodeAfterExpiryRestoresAcknowledgedDigest(t *t
 		}, contract.CodeOK, true)
 	}
 	invoke(t, store, "project.configure", service.configure, map[string]any{"action": "create", "project": policy.Project}, contract.CodeOK, true)
-	publish(sampleTime, raw, 0)
+	publish(sampleTime, marshal(t, policy), 0)
 	const base = "c-00000000000000000000000001"
 	var agent string
 	if err := store.Update(func(tx *storage.Tx) error {
@@ -453,26 +460,27 @@ func TestRepublicationStartsNewEpisodeAfterExpiryRestoresAcknowledgedDigest(t *t
 	acknowledged := digestAt(sampleTime)
 	acknowledgeMember(t, store, members, readSessionID, "project", acknowledged)
 
-	expiry := sampleTime.Add(10 * time.Second)
-	withException := policy
-	withException.Version = 2
-	withException.Exceptions = []policyException{{
-		Name: "example-temporary-deny", Scope: "role:worker", Rule: exceptionRuleData{Grant: "send", Effect: "deny"},
-		ValidUntil: contract.FormatTime(expiry),
-	}}
-	publish(sampleTime, marshal(t, withException), 1)
+	policy.Exceptions = append(policy.Exceptions, policyException{
+		Name: "example-short-deny", Scope: "role:worker", Rule: exceptionRuleData{Grant: "send", Effect: "deny"},
+		ValidUntil: contract.FormatTime(shortExpiry),
+	})
+	export := marshal(t, policy)
+	publish(sampleTime, export, 1)
 	first := digestAt(sampleTime)
-	if first == acknowledged || digestAt(expiry) != acknowledged || !slices.Equal(notices, []string{first}) {
-		t.Fatalf("expected one notice before the digest returned to the acknowledgement, got %v", notices)
+	if first == acknowledged || !slices.Equal(notices, []string{first}) {
+		t.Fatalf("expected one notice for the added exception, got %v", notices)
 	}
-
-	worker := slices.IndexFunc(policy.Roles, func(role core.RoleEntry) bool { return role.Role == "worker" })
-	policy.Roles[worker].Instructions = "Example changed worker instructions."
-	updated := marshal(t, policy)
-	publish(expiry, updated, 2)
-	second := digestAt(expiry)
-	publish(expiry, updated, 3)
-	if second == acknowledged || !slices.Equal(notices, []string{first, second}) {
-		t.Fatalf("expected one notice in each episode, got %v", notices)
+	if digestAt(shortExpiry) != acknowledged || !slices.Equal(notices, []string{first}) {
+		t.Fatalf("short expiry should silently restore the acknowledged digest, notices = %v", notices)
+	}
+	second := digestAt(longExpiry)
+	if second == acknowledged || second == first || !slices.Equal(notices, []string{first}) {
+		t.Fatalf("long expiry should silently change the effective digest again, notices = %v", notices)
+	}
+	for _, revision := range []uint64{2, 3} {
+		publish(longExpiry, export, revision)
+		if !slices.Equal(notices, []string{first, second}) {
+			t.Fatalf("after publication of revision %d: notices = %v, want %v", revision+1, notices, []string{first, second})
+		}
 	}
 }

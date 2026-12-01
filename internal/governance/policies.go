@@ -29,18 +29,25 @@ func (s *Service) currentPolicy(tx *storage.Tx, project string) (policyRecord, p
 	if err != nil || revision == 0 {
 		return record, policy, false, err
 	}
-	raw, exists, err := s.owned.In(tx).Get("policies", []any{project, revision})
+	record, err = s.policyAt(tx, project, revision)
 	if err != nil {
-		return record, policy, false, err
-	}
-	if !exists {
-		return record, policy, false, errors.New("current policy record is missing")
-	}
-	if err := json.Unmarshal(raw, &record); err != nil {
 		return record, policy, false, err
 	}
 	err = json.Unmarshal(record.Policy, &policy)
 	return record, policy, err == nil, err
+}
+
+func (s *Service) policyAt(tx *storage.Tx, project string, revision uint64) (policyRecord, error) {
+	var record policyRecord
+	raw, exists, err := s.owned.In(tx).Get("policies", []any{project, revision})
+	if err != nil {
+		return record, err
+	}
+	if !exists {
+		return record, errors.New("current policy record is missing")
+	}
+	err = json.Unmarshal(raw, &record)
+	return record, err
 }
 
 func (s *Service) Current(tx *storage.Tx, project string) (core.PolicyView, bool, error) {

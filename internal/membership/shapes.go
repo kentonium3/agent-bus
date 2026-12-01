@@ -102,7 +102,8 @@ func membershipFamilies() []storage.Family {
 			contract.Member{Name: "offer", Shape: nullable(offer)}, contract.Member{Name: "workspace", Shape: nullable(workspace)})},
 		{Name: "membership/acknowledgements", Kind: storage.Record, Shape: record(
 			required("session", sessionIDShape), required("scope", acknowledgementScopeShape), required("digest", shaShape),
-			required("state", strEnum("current", "stale")), required("acknowledged_at", ts))},
+			required("state", strEnum("current", "stale")), required("acknowledged_at", ts),
+			contract.Member{Name: "notified_digest", Shape: shaShape})},
 		{Name: "membership/seats", Kind: storage.Record, Shape: record(
 			required("project", slugShape), required("role", slugShape), required("machine", slugShape),
 			required("backend", strEnum("terminal", "hosted")), required("provider", provider),

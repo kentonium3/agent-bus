@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
-	"time"
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -98,14 +97,18 @@ func (s *Service) publish(c *op.Call) (contract.Result, error) {
 	if revision != req.ExpectedRevision {
 		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
 	}
-	previous, previousPolicy, _, err := s.currentPolicy(c.Tx, project)
-	if err != nil {
-		return contract.Result{}, err
+	var previous policyRecord
+	if revision != 0 {
+		previous, err = s.policyAt(c.Tx, project, revision)
+		if err != nil {
+			return contract.Result{}, err
+		}
 	}
 
 	nextRevision := revision + 1
 	bucket := s.owned.In(c.Tx)
-	record := policyRecord{ID: fmt.Sprintf("%s/%d", project, nextRevision), Project: project, ProjectDigest: compiled.ProjectDigest, Roles: compiled.RoleDigests, Policy: compiled.Policy}
+	record := policyRecord{ID: fmt.Sprintf("%s/%d", project, nextRevision), Generation: c.Tx.WriteGeneration(),
+		Project: project, ProjectDigest: compiled.ProjectDigest, Roles: compiled.RoleDigests, Policy: compiled.Policy}
 	if err := bucket.PutRecord("policies", []any{project, nextRevision}, record); err != nil {
 		return contract.Result{}, err
 	}
@@ -130,7 +133,7 @@ func (s *Service) publish(c *op.Call) (contract.Result, error) {
 		return contract.Result{}, err
 	}
 	if revision != 0 {
-		if err := s.notifyRepublication(c, project, previous, previousPolicy); err != nil {
+		if err := s.notifyRepublication(c, record); err != nil {
 			return contract.Result{}, err
 		}
 	}
@@ -138,52 +141,50 @@ func (s *Service) publish(c *op.Call) (contract.Result, error) {
 		"project_digest": compiled.ProjectDigest, "roles": compiled.RoleDigests}}, nil
 }
 
-type republicationAcknowledgements interface {
-	MarkStaleWithOutgoing(tx *storage.Tx, project, scope string, digestFor func(session, role string) (outgoing, incoming string, err error), at time.Time) ([]string, error)
-}
-
-func (s *Service) notifyRepublication(c *op.Call, project string, previous policyRecord, previousPolicy policyExport) error {
-	acknowledgements, ok := s.deps.Acknowledgements.(republicationAcknowledgements)
-	if !ok || s.deps.Notifier == nil {
+func (s *Service) notifyRepublication(c *op.Call, record policyRecord) error {
+	if s.deps.Acknowledgements == nil || s.deps.Notifier == nil {
 		return errors.New("governance republication owners are not wired")
+	}
+	var policy policyExport
+	if err := json.Unmarshal(record.Policy, &policy); err != nil {
+		return err
 	}
 	restoreGeneration, err := c.Tx.LastRestoreGeneration()
 	if err != nil {
 		return err
 	}
 	const scope = "project"
+	project := record.Project
+	byScope := map[struct{ role, base string }]string{}
 	digests := map[string]string{}
-	digestFor := func(session, role string) (outgoing, incoming string, err error) {
+	digestFor := func(session, role string) (string, error) {
 		if s.deps.Sessions == nil {
-			return "", "", errors.New("governance session owner is not wired")
+			return "", errors.New("governance session owner is not wired")
 		}
 		sessionProject, sessionRole, base, exists, err := s.deps.Sessions.SessionScope(c.Tx, session)
 		if err != nil {
-			return "", "", err
+			return "", err
 		}
 		if !exists || sessionProject != project || sessionRole != role {
-			return "", "", errors.New("affected session is outside the published policy scope")
+			return "", errors.New("affected session is outside the published policy scope")
 		}
-		outgoing = roleRemovedDigest
-		if i := slices.IndexFunc(previousPolicy.Roles, func(entry core.RoleEntry) bool { return entry.Role == role }); i >= 0 {
-			view, err := effective(previousPolicy, previousPolicy.Roles[i], base, c.Now, previous.Generation, restoreGeneration)
-			if err != nil {
-				return "", "", err
+		key := struct{ role, base string }{role, base}
+		digest, cached := byScope[key]
+		if !cached {
+			digest = roleRemovedDigest
+			if i := slices.IndexFunc(policy.Roles, func(entry core.RoleEntry) bool { return entry.Role == role }); i >= 0 {
+				view, err := effective(policy, policy.Roles[i], base, c.Now, record.Generation, restoreGeneration)
+				if err != nil {
+					return "", err
+				}
+				digest = view.Digest
 			}
-			outgoing = view.Digest
+			byScope[key] = digest
 		}
-		view, hasRole, err := s.EffectivePolicy(c.Tx, project, role, base, c.Now)
-		if err != nil {
-			return "", "", err
-		}
-		incoming = view.Digest
-		if !hasRole {
-			incoming = roleRemovedDigest
-		}
-		digests[session] = incoming
-		return outgoing, incoming, nil
+		digests[session] = digest
+		return digest, nil
 	}
-	sessions, err := acknowledgements.MarkStaleWithOutgoing(c.Tx, project, scope, digestFor, c.Now)
+	sessions, err := s.deps.Acknowledgements.MarkStale(c.Tx, project, scope, digestFor, c.Now)
 	if err != nil {
 		return err
 	}

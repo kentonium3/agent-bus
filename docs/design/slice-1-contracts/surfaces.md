@@ -511,14 +511,19 @@ recompiled project digest equals `approved_digest`, else `approval_stale`;
 `expected_revision` equals the
 current revision, else `state_conflict`. Applies the next revision and updates
 the role records and current revision. Every committed republication, including
-an identical one, evaluates each live session's effective digest, including
-members of removed roles. It commits one `instruction_changed` system message
-per staleness episode in the same transaction as the policy and acknowledgement
-mark. An episode ends when the effective digest matches the acknowledged digest
-again, including when an exception expires between publications. For a stale
-session, a republication sends a notice if the mark is newly set or the outgoing
-effective digest matched the acknowledgement at publication time. A matching
-incoming digest clears the stale mark.
+an identical one, evaluates the effective digest of each live session with a
+project acknowledgement, including members of removed roles. The session receives
+one `instruction_changed` system message when its effective digest differs from
+both its acknowledged digest and the optional `notified_digest` on that
+acknowledgement. An absent `notified_digest` means no digest has been notified
+since acknowledgement. The message, `notified_digest` set to the effective
+digest, stale mark, and policy commit in the same transaction.
+A matching acknowledged digest clears the stale mark and leaves
+`notified_digest` alone. Explicit acknowledgement clears `notified_digest`.
+Gone sessions and sessions whose leases have lapsed are skipped. When a session
+is live at a later republication, the same comparison applies. Exception expiry
+alone sends no message. A different effective digest can qualify for a notice
+at the next republication even if the session is already marked stale.
 The subject is `Instructions changed`. The body is
 `The instructions for <scope> changed (digest <digest>).
 Run "agent-bus governance inspect" to read them, then acknowledge with
@@ -591,8 +596,8 @@ An accepted session acknowledgement returns the scope, current digest,
 and `work.finish` check the effective grant before acknowledgement standing,
 including before releasing a saved receipt. A missing grant returns
 `forbidden` with the grant named by `data.capability`. Standing and the write
-gate compare the acknowledged digest with the effective digest. The persisted
-stale mark only deduplicates notices. A held grant with stale standing returns
+gate compare the acknowledged digest with the effective digest. Notice
+deduplication uses `notified_digest`. A held grant with stale standing returns
 `acknowledgement_required` (HTTP 409, CLI exit 2), including immediately after
 an exception expires while the mark still reads `current`. The response carries
 this message and next step.

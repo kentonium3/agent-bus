@@ -3,6 +3,7 @@ package membership
 import (
 	"cmp"
 	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -53,6 +54,7 @@ type acknowledgementView struct {
 }
 
 func (s *Service) putAcknowledgement(tx *storage.Tx, sessionID, scope, digest string, at time.Time) (acknowledgementView, error) {
+	// An explicit acknowledgement starts tracking notices against the new acknowledgement.
 	ack := acknowledgementRecord{
 		RecordMeta: storage.RecordMeta{ID: sessionID + "/" + scope},
 		Session:    sessionID, Scope: scope, Digest: digest, State: "current", AcknowledgedAt: contract.FormatTime(at),
@@ -68,22 +70,26 @@ func (s *Service) Standing(tx *storage.Tx, sessionID, scope string) (state, dige
 	return ack.State, ack.Digest, ok, err
 }
 
+// MarkStale updates project standing and records the digest for each notice owed.
 func (s *Service) MarkStale(tx *storage.Tx, project, scope string, digestFor func(session, role string) (string, error), at time.Time) ([]string, error) {
-	return s.MarkStaleWithOutgoing(tx, project, scope, func(session, role string) (string, string, error) {
-		incoming, err := digestFor(session, role)
-		return "", incoming, err
-	}, at)
-}
-
-// MarkStaleWithOutgoing compares both effective digests at publication time
-// and returns the sessions owed a notice.
-func (s *Service) MarkStaleWithOutgoing(tx *storage.Tx, project, scope string, digestFor func(session, role string) (outgoing, incoming string, err error), at time.Time) ([]string, error) {
-	sessions, err := s.sessions(tx, func(r sessionRecord) bool { return r.Project == project && r.live() })
-	if err != nil {
-		return nil, err
+	index := s.liveByProject
+	if index == nil {
+		// Direct callers may use the service before the controller runs the restart floor.
+		records, err := s.sessions(tx, sessionRecord.live)
+		if err != nil {
+			return nil, err
+		}
+		index = s.indexLiveSessions(tx, records)
 	}
 	recipients := []string{}
-	for _, r := range sessions {
+	for _, id := range slices.Sorted(maps.Keys(index[project])) {
+		r, ok, err := s.loadSession(tx, id)
+		if err != nil {
+			return nil, err
+		}
+		if !ok || !r.live() || r.Project != project {
+			continue
+		}
 		deadline, err := contract.ParseTime(r.LeaseDeadline)
 		if err != nil {
 			return nil, err
@@ -98,22 +104,27 @@ func (s *Service) MarkStaleWithOutgoing(tx *storage.Tx, project, scope string, d
 		if !ok {
 			continue
 		}
-		outgoing, incoming, err := digestFor(r.ID, r.Role)
+		digest, err := digestFor(r.ID, r.Role)
 		if err != nil {
 			return nil, err
 		}
-		if incoming == "" {
+		if digest == "" {
 			continue
 		}
 		state := "current"
-		if ack.Digest != incoming {
+		notify := ack.Digest != digest && ack.NotifiedDigest != digest
+		if ack.Digest != digest {
 			state = "stale"
-			if ack.State != state || outgoing == ack.Digest {
-				recipients = append(recipients, r.ID)
-			}
 		}
-		if err := s.setAcknowledgementState(tx, &ack, state); err != nil {
-			return nil, err
+		if notify {
+			ack.NotifiedDigest = digest
+			recipients = append(recipients, r.ID)
+		}
+		if notify || ack.State != state {
+			ack.State = state
+			if err := s.saveAcknowledgement(tx, &ack); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return recipients, nil

@@ -26,7 +26,34 @@ func (s *Service) loadSession(tx *storage.Tx, id string) (sessionRecord, bool, e
 }
 
 func (s *Service) saveSession(tx *storage.Tx, record *sessionRecord) error {
-	return s.owned.In(tx).PutRecord("sessions", []any{record.ID}, record)
+	if err := s.owned.In(tx).PutRecord("sessions", []any{record.ID}, record); err != nil {
+		return err
+	}
+	if s.liveByProject != nil {
+		project, id, live := record.Project, record.ID, record.live()
+		tx.OnCommitted(func() { indexLiveSession(s.liveByProject, project, id, live) })
+	}
+	return nil
+}
+
+func (s *Service) indexLiveSessions(tx *storage.Tx, records []sessionRecord) map[string]map[string]struct{} {
+	index := make(map[string]map[string]struct{})
+	for _, r := range records {
+		indexLiveSession(index, r.Project, r.ID, true)
+	}
+	tx.OnCommitted(func() { s.liveByProject = index })
+	return index
+}
+
+func indexLiveSession(index map[string]map[string]struct{}, project, id string, live bool) {
+	if !live {
+		delete(index[project], id)
+		return
+	}
+	if index[project] == nil {
+		index[project] = make(map[string]struct{})
+	}
+	index[project][id] = struct{}{}
 }
 
 func (s *Service) putSessionByConversation(tx *storage.Tx, agent, conversation, sessionID string) error {

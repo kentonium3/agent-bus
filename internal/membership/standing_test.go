@@ -48,7 +48,7 @@ func TestMarkStaleAndAcknowledge(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		changed, err := s.MarkStale(tx, exampleProject, projectScope, digestsByRole(map[string]string{"worker": "0000000000000000000000000000000000000000000000000000000000000017"}), exampleTime.Add(time.Second))
+		changed, err := s.MarkStale(tx, exampleProject, projectScope, digestsByRole(map[string]string{"worker": exampleJoinHash}), exampleTime.Add(time.Second))
 		if err != nil {
 			return err
 		}
@@ -87,7 +87,37 @@ func TestMarkStaleAndAcknowledge(t *testing.T) {
 	})
 }
 
-func TestMarkStaleEpisodeEndsOnDigestEquality(t *testing.T) {
+func TestMarkStaleNotifiesSessionJoinedAfterRestartFloor(t *testing.T) {
+	s, store, base := joinStore(t)
+	mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error {
+		return s.RestartFloor(tx, exampleTime)
+	})
+	intent, _ := mustJoin(t, s, store, base, 1, joinRequest("worker"))
+	enableMint(s)
+	session := mustAcknowledge(t, s, store, base, intent.Intent.ID).Data.(map[string]any)["session"].(core.SessionView)
+
+	at := exampleTime.Add(3 * time.Second)
+	mustUpdate(t, store, at, func(tx *storage.Tx) error {
+		var evaluated []string
+		recipients, err := s.MarkStale(tx, exampleProject, projectScope, func(id, role string) (string, error) {
+			evaluated = append(evaluated, id)
+			if role != "worker" {
+				t.Errorf("evaluated role %q, want worker", role)
+			}
+			return exampleOtherHash, nil
+		}, at)
+		if err != nil {
+			return err
+		}
+		want := []string{session.ID}
+		if !reflect.DeepEqual(evaluated, want) || !reflect.DeepEqual(recipients, want) {
+			t.Fatalf("republication evaluated %v and notified %v, want %v for both", evaluated, recipients, want)
+		}
+		return nil
+	})
+}
+
+func TestMarkStaleTracksNotifiedDigest(t *testing.T) {
 	s, store, _ := joinStore(t)
 	worker := seedSession(t, s, store, 1, "idle", "worker", exampleTime.Add(time.Minute))
 	mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error {
@@ -96,15 +126,15 @@ func TestMarkStaleEpisodeEndsOnDigestEquality(t *testing.T) {
 	})
 	const thirdDigest = "0000000000000000000000000000000000000000000000000000000000000017"
 	for i, step := range []struct {
-		outgoing, incoming, state string
-		notice, write             bool
+		effective, state, notified string
+		notice, write              bool
 	}{
-		{exampleOtherHash, exampleOtherHash, "current", false, false},
-		{exampleOtherHash, exampleJoinHash, "stale", true, true},
-		{exampleOtherHash, thirdDigest, "stale", true, false},
-		{thirdDigest, exampleOtherHash, "current", false, true},
-		{exampleOtherHash, thirdDigest, "stale", true, true},
-		{thirdDigest, thirdDigest, "stale", false, false},
+		{exampleOtherHash, "current", "", false, false},
+		{exampleJoinHash, "stale", exampleJoinHash, true, true},
+		{thirdDigest, "stale", thirdDigest, true, true},
+		{exampleOtherHash, "current", thirdDigest, false, true},
+		{thirdDigest, "stale", thirdDigest, false, true},
+		{thirdDigest, "stale", thirdDigest, false, false},
 	} {
 		at := exampleTime.Add(time.Duration(i+1) * time.Second)
 		mustUpdate(t, store, at, func(tx *storage.Tx) error {
@@ -112,8 +142,8 @@ func TestMarkStaleEpisodeEndsOnDigestEquality(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			ids, err := s.MarkStaleWithOutgoing(tx, exampleProject, projectScope, func(_, _ string) (string, string, error) {
-				return step.outgoing, step.incoming, nil
+			ids, err := s.MarkStale(tx, exampleProject, projectScope, func(_, _ string) (string, error) {
+				return step.effective, nil
 			}, at)
 			if err != nil {
 				return err
@@ -128,12 +158,23 @@ func TestMarkStaleEpisodeEndsOnDigestEquality(t *testing.T) {
 			if wrote := ack.Revision != before.Revision; wrote != step.write {
 				t.Fatalf("step %d: wrote = %t, want %t", i, wrote, step.write)
 			}
-			if ack.State != step.state || ack.Digest != exampleOtherHash || ack.AcknowledgedAt != contract.FormatTime(exampleTime) {
+			if ack.State != step.state || ack.Digest != exampleOtherHash || ack.NotifiedDigest != step.notified || ack.AcknowledgedAt != contract.FormatTime(exampleTime) {
 				t.Fatalf("step %d: acknowledgement = %+v", i, ack)
 			}
 			return nil
 		})
 	}
+	at := exampleTime.Add(10 * time.Second)
+	mustUpdate(t, store, at, func(tx *storage.Tx) error {
+		if _, err := s.putAcknowledgement(tx, worker, projectScope, exampleOtherHash, at); err != nil {
+			return err
+		}
+		ids, err := s.MarkStale(tx, exampleProject, projectScope, digestsByRole(map[string]string{"worker": thirdDigest}), at)
+		if err == nil && !reflect.DeepEqual(ids, []string{worker}) {
+			t.Fatalf("after acknowledging A again, publication of C notified %v", ids)
+		}
+		return err
+	})
 }
 
 func TestMintRechecksPresentedDigest(t *testing.T) {

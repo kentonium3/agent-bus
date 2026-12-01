@@ -2207,6 +2207,33 @@
                       "alert": null,
                       "created_at": "2000-01-01T00:00:00.000Z"
                     }
+                  },
+                  {
+                    "delivery": {
+                      "id": "d-example0000000000000000058",
+                      "consumption": "pending",
+                      "handover": "not_handed"
+                    },
+                    "message": {
+                      "id": "m-example0000000000000000057",
+                      "sequence": 1,
+                      "conversation": "example-project",
+                      "kind": "instruction_changed",
+                      "sender": {
+                        "kind": "system",
+                        "component": "governance"
+                      },
+                      "to": [
+                        "s-example0000000000000000023"
+                      ],
+                      "subject": "Instructions changed",
+                      "body": "Example instruction change.",
+                      "reply_to": null,
+                      "outcome": null,
+                      "work_ref": null,
+                      "alert": null,
+                      "created_at": "2000-01-01T00:00:00.000Z"
+                    }
                   }
                 ],
                 "more": false
@@ -2222,16 +2249,22 @@
             },
             "vars": {
               "/scope/session": "worker.session",
-              "/data/items/0/message/to/0": "worker.session"
+              "/data/items/0/message/to/0": "worker.session",
+              "/data/items/1/message/to/0": "worker.session"
             },
             "ignore": [
               "/data/items/0/delivery/id",
               "/data/items/0/message/id",
               "/data/items/0/message/sequence",
-              "/data/items/0/message/created_at"
+              "/data/items/0/message/created_at",
+              "/data/items/1/delivery/id",
+              "/data/items/1/message/id",
+              "/data/items/1/message/sequence",
+              "/data/items/1/message/created_at"
             ],
             "templates": {
-              "/data/items/0/message/body": "The instructions for project changed (digest {publish.a.worker}). Run \"agent-bus governance inspect\" to read them, then acknowledge with \"agent-bus governance acknowledge\"."
+              "/data/items/0/message/body": "The instructions for project changed (digest {publish.a.worker}). Run \"agent-bus governance inspect\" to read them, then acknowledge with \"agent-bus governance acknowledge\".",
+              "/data/items/1/message/body": "The instructions for project changed (digest {publish.b.worker}). Run \"agent-bus governance inspect\" to read them, then acknowledge with \"agent-bus governance acknowledge\"."
             }
           }
         }
@@ -8802,7 +8835,7 @@
     },
     {
       "id": "gov-notice-episode-return",
-      "title": "A return to the acknowledged instructions ends the episode so B and C each produce one notice",
+      "title": "B and C each produce one notice across a silent return to the acknowledged digest",
       "cites": [
         "D38",
         "R1-23"
@@ -9281,7 +9314,7 @@
               "/data/items/0/message/body": "The instructions for project changed (digest {episode.b.worker}). Run \"agent-bus governance inspect\" to read them, then acknowledge with \"agent-bus governance acknowledge\"."
             }
           },
-          "note": "B starts an episode and delivers one notice."
+          "note": "B differs from the acknowledged digest and delivers one notice."
         },
         {
           "http": {
@@ -9480,7 +9513,7 @@
               "/data/items/0/message/body": "The instructions for project changed (digest {episode.b.worker}). Run \"agent-bus governance inspect\" to read them, then acknowledge with \"agent-bus governance acknowledge\"."
             }
           },
-          "note": "A ends the episode with no additional notice."
+          "note": "A matches the acknowledged digest and adds no notice."
         },
         {
           "http": {

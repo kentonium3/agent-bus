@@ -33,7 +33,7 @@ var budgets = []budget{
 	{"storage", 3150, []string{"internal/storage"}},
 	{"identity", 1700, []string{"internal/identity"}},
 	{"governance", 1600, []string{"internal/governance"}},
-	{"membership", 3200, []string{"internal/membership"}},
+	{"membership", 3300, []string{"internal/membership"}}, // lead recalibration 2026-12-01; #62 (+10-25) and S3 (+3-20) both on 3,165
 	{"messaging", 3200, []string{"internal/messaging"}},
 	{"roster", 500, []string{"internal/roster"}},
 	{"manager", 700, []string{"internal/manager"}},

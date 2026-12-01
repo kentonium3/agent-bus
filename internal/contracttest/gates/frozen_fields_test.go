@@ -212,22 +212,6 @@ func compareFrozenRepublishKeyReuse(current map[string]any, failures *[]string) 
 		*failures = append(*failures, label+": missing")
 		return
 	}
-	// D38 removes exactly the second notice and its matching pointers.
-	steps := frozenArray(old["steps"])
-	expect := frozenObject(frozenObject(steps[republishKeyReuseInboxStep])["expect"])
-	data := frozenObject(frozenObject(expect["body"])["data"])
-	items := frozenArray(data["items"])
-	data["items"] = slices.Delete(items, 1, 2)
-	delete(frozenObject(expect["vars"]), "/data/items/1/message/to/0")
-	expect["ignore"] = slices.DeleteFunc(frozenArray(expect["ignore"]), func(pointer any) bool {
-		switch pointer {
-		case "/data/items/1/delivery/id", "/data/items/1/message/id", "/data/items/1/message/sequence", "/data/items/1/message/created_at":
-			return true
-		default:
-			return false
-		}
-	})
-	delete(frozenObject(expect["templates"]), "/data/items/1/message/body")
 	compareFrozenDocument(label, old, current, false, false, false, failures)
 }
 

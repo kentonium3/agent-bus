@@ -73,6 +73,7 @@ var (
 	key2 = record(req("hash", hash), req("status", enum("active", "revoked")), req("expires_at", timestamp),
 		req("max_registrations", integer), req("uses", nonnegative))
 	ack1    = record(req("session", session), req("scope", enum("project")), req("digest", hash), req("state", enum("current", "stale")), req("acknowledged_at", timestamp))
+	ack2    = change(ack1, req("scope", pattern(`^(project|program:[a-z0-9][a-z0-9-]{0,63})$`)))
 	intent1 = record(req("state", enum(intentStates...)), req("principal", object(req("agent", agentID), req("base", credential))),
 		req("conversation_ref", conversation), req("hat", slug), req("origin", origin), req("scope", nullable(object(req("project", slug), req("role", slug)))),
 		req("presented_digest", nullable(hash)), req("approval", nullable(approval)), req("choices", array(choice)),
@@ -83,7 +84,7 @@ var (
 		"identity/credentials":        credential2,
 		"governance/policies":         change(policy1, req("policy", format2Export())),
 		"governance/approvals":        format2Approval(),
-		"membership/acknowledgements": change(ack1, req("scope", pattern(`^(project|program:[a-z0-9][a-z0-9-]{0,63})$`))),
+		"membership/acknowledgements": ack2,
 		"membership/join_intents": change(intent1, req("state", enum(append(slices.Clone(intentStates), "offered", "choosing_workspace")...)),
 			opt("offer", nullable(object(req("by", pattern(`^(operator|s-[0-9a-z]{26})$`)), req("project", slug), req("role", slug)))),
 			opt("workspace", nullable(object(req("reference", workspaceRef), req("mapping_id", nullable(approval)))))),
@@ -94,8 +95,9 @@ var (
 			req("directives", directives), req("digest", hash)), req("id", program))},
 	}
 	format3Changes = map[string]*contract.Shape{
-		"identity/credentials":       change(credential2, epoch),
-		"identity/registration_keys": change(key2, epoch),
+		"identity/credentials":        change(credential2, epoch),
+		"identity/registration_keys":  change(key2, epoch),
+		"membership/acknowledgements": change(ack2, opt("notified_digest", hash)),
 	}
 )
 

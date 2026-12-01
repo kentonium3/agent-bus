@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"testing"
 	"time"
 
@@ -14,17 +15,27 @@ import (
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
-func TestNoticeEpisodeAfterLeaseLapse(t *testing.T) {
+func TestNoticeAfterLeaseLapse(t *testing.T) {
 	f, clock := noticeEpisodeFixture(t)
 	const bearer = "example-lapsed-session"
 	session := f.mint(f.join(bearer, "example-workspace"), bearer)
 	deadline := noticeEpisodeLeaseDeadline(f, session)
-	body, digestB := f.publication(1)
+	digestB := f.publish(1)
+	assertNoticeEpisodeInbox(f, bearer, digestB)
+	assertNoticeEpisodeMark(f, session, "stale")
 
 	clock.at = deadline.Add(time.Second)
-	f.ok(f.post("governance/publish", wiringOperator, "publish-b", body), http.StatusOK, nil)
+	bodyA, digestA := f.publication(0)
+	if digestA != f.digest {
+		t.Fatalf("return digest = %s, want acknowledged digest %s", digestA, f.digest)
+	}
+	bodyA["expected_revision"] = 2
+	f.ok(f.post("governance/publish", wiringOperator, "return-to-a", bodyA), http.StatusOK, nil)
+	assertNoticeEpisodeMark(f, session, "stale")
+	bodyC, digestC := f.publication(3)
+	f.ok(f.post("governance/publish", wiringOperator, "publish-c", bodyC), http.StatusOK, nil)
 	assertNoticeEpisodeSessionState(f, session, "idle")
-	assertNoticeEpisodeMark(f, session, "current")
+	assertNoticeEpisodeMark(f, session, "stale")
 
 	// Run the controller's startup rules before a sweep or any session HTTP call.
 	if err := f.h.app.start(f.store, clock); err != nil {
@@ -33,10 +44,47 @@ func TestNoticeEpisodeAfterLeaseLapse(t *testing.T) {
 	if got := noticeEpisodeLeaseDeadline(f, session); !got.After(clock.Now()) {
 		t.Fatalf("post-startup lease deadline = %s at %s", got, clock.Now())
 	}
-	assertNoticeEpisodeInbox(f, bearer)
-	body["expected_revision"] = 2
-	f.ok(f.post("governance/publish", wiringOperator, "republish-b", body), http.StatusOK, nil)
-	assertNoticeEpisodeMark(f, session, "stale")
+	assertNoticeEpisodeInbox(f, bearer, digestB)
+	for _, revision := range []int{4, 5} {
+		bodyC["expected_revision"] = revision
+		f.ok(f.post("governance/publish", wiringOperator, fmt.Sprintf("republish-c-%d", revision), bodyC), http.StatusOK, nil)
+		assertNoticeEpisodeMark(f, session, "stale")
+		assertNoticeEpisodeInbox(f, bearer, digestB, digestC)
+	}
+}
+
+func TestPreS3Format3AcknowledgementStrictlyReopensAndNotifies(t *testing.T) {
+	root := t.TempDir()
+	legacy := Families()
+	for i, family := range legacy {
+		if family.Name == "membership/acknowledgements" {
+			shape := *family.Shape
+			shape.Members = slices.DeleteFunc(slices.Clone(shape.Members), func(member contract.Member) bool {
+				return member.Name == "notified_digest"
+			})
+			legacy[i].Shape = &shape
+		}
+	}
+	store, err := storage.Create(root, storage.Meta{Hat: "example", BusOrigin: testOrigin}, legacy, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	f := newWiringFixtureOnStore(t, store)
+	const bearer = "example-legacy-session"
+	f.mint(f.join(bearer, "example-workspace"), bearer)
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	f.store = openRestoreStore(t, root)
+	clock := f.h.clock
+	app := wire(f.store, clock, testOrigin, "example", nil, root)
+	if err := app.start(f.store, clock); err != nil {
+		t.Fatal(err)
+	}
+	f.h = newHandler(f.store, testOrigin, clock, app).(*handler)
+	digestB := f.publish(1)
 	assertNoticeEpisodeInbox(f, bearer, digestB)
 }
 
