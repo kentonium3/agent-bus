@@ -67,6 +67,16 @@ func startLocal(t *testing.T) (*cli.Local, string, string) {
 	return local, filepath.Dir(local.ConfigFile()), filepath.Join(stateRoot, "agent-bus")
 }
 
+// wakeTestClock advances one server second per timer unit in wake.
+type wakeTestClock struct {
+	start  time.Time
+	second time.Duration
+}
+
+func (c wakeTestClock) Now() time.Time {
+	return c.start.Add(time.Duration(float64(time.Since(c.start)) * (float64(time.Second) / float64(c.second))))
+}
+
 type fakeBus struct {
 	local    *cli.Local
 	state    string
@@ -321,7 +331,7 @@ func sessionFixture() object {
 }
 
 func intentFixture(id, state string, scope any) object {
-	return object{"id": id, "state": state, "scope": scope, "deadline": wireTime, "launch_id": nil}
+	return object{"id": id, "state": state, "scope": scope, "deadline": "2099-01-01T00:00:00.000Z", "launch_id": nil}
 }
 
 var scopeFixture = object{"project": "example", "role": "worker"}

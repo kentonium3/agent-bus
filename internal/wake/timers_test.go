@@ -185,3 +185,29 @@ func checkObservation(t *testing.T, req busRequest, subject, value string, inter
 		t.Fatal("incorrect observation request")
 	}
 }
+
+func TestIntentPollDelay(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		remaining   time.Duration
+		finalPolled bool
+		wantDelay   time.Duration
+		wantFinal   bool
+	}{
+		{"heartbeat cap", 30 * time.Minute, false, 30 * time.Second, false},
+		{"ten seconds", 10 * time.Second, false, 2500 * time.Millisecond, false},
+		{"nominal floor", 3 * time.Second, false, time.Second, false},
+		{"near expiry", 600 * time.Millisecond, false, 300 * time.Millisecond, true},
+		{"one second intent", time.Second, false, 500 * time.Millisecond, true},
+		{"after final poll", 500 * time.Millisecond, true, 500 * time.Millisecond, true},
+		{"at deadline", 0, true, 0, true},
+		{"past deadline", -time.Second, false, 0, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			delay, final := intentPollDelay(tc.remaining, time.Second, 30*time.Second, tc.finalPolled)
+			if delay != tc.wantDelay || final != tc.wantFinal {
+				t.Fatalf("delay %v, final %t, want %v, %t", delay, final, tc.wantDelay, tc.wantFinal)
+			}
+		})
+	}
+}

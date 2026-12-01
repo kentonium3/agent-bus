@@ -24,7 +24,16 @@ func Main(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	return attach(args, stdin, stdout, stderr, time.Second)
 }
 
+// MainWithClock runs attach using the supplied clock for intent deadlines.
+func MainWithClock(args []string, stdin io.Reader, stdout, stderr io.Writer, now func() time.Time) int {
+	return attachWithClock(args, stdin, stdout, stderr, time.Second, now)
+}
+
 func attach(args []string, stdin io.Reader, stdout, stderr io.Writer, second time.Duration) int {
+	return attachWithClock(args, stdin, stdout, stderr, second, nil)
+}
+
+func attachWithClock(args []string, stdin io.Reader, stdout, stderr io.Writer, second time.Duration, now func() time.Time) int {
 	log := diagnostic{out: stderr}
 	if (len(args) != 3 && len(args) != 5) || args[0] != "attach" ||
 		args[1] != "--conversation" || !conversationRef.MatchString(args[2]) ||
@@ -68,7 +77,7 @@ func attach(args []string, stdin io.Reader, stdout, stderr io.Writer, second tim
 	}()
 	s := supervisor{
 		local: local, client: client, conversation: args[2],
-		second: second, peer: peer, log: &log, hold: seatless{},
+		second: second, now: now, peer: peer, log: &log, hold: seatless{},
 		hinted: make(map[string]bool),
 	}
 	workers.Go(func() {

@@ -26,6 +26,7 @@ type supervisor struct {
 	client         attachClient
 	conversation   string
 	second         time.Duration
+	now            func() time.Time
 	peer           mcpPeer
 	log            *diagnostic
 	hold           holdCheck
@@ -38,6 +39,7 @@ type supervisor struct {
 type joinResult struct {
 	Intent struct {
 		ID, State string
+		Deadline  string `json:"deadline"`
 		Scope     *cli.JoinScope
 	}
 	Choices []struct{ Command *string }
@@ -156,9 +158,17 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 	pin := state.Intent
 	cancellationRestart := state.Pending && pin != ""
 	menuCadence := false
+	pollCtx, cancelPoll := ctx, func() {}
+	defer func() { cancelPoll() }()
+	var deadline time.Time
+	var deadlineIntent string
+	var finalPoll bool
 	for ctx.Err() == nil {
+		if !deadline.IsZero() && s.intentRemaining(deadline) <= 0 {
+			return sessionView{}, s.expiredJoin(), nil, ""
+		}
 		var localSession string
-		reply, retrySession := s.retryJoin(ctx, replayable(s.client, func(ctx context.Context) (cli.Reply, error) {
+		reply, retrySession := s.retryJoin(pollCtx, replayable(s.client, func(ctx context.Context) (cli.Reply, error) {
 			if pin == "" || menuCadence {
 				current, err := s.local.ReadConversation(s.conversation)
 				if err != nil {
@@ -194,6 +204,9 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 		}
 		if localSession != "" {
 			return sessionView{ID: localSession}, cli.Reply{}, policy, nonce
+		}
+		if pollCtx.Err() == context.DeadlineExceeded && ctx.Err() == nil {
+			return sessionView{}, s.expiredJoin(), nil, ""
 		}
 		var joined joinResult
 		decoded := json.Unmarshal(reply.Data, &joined) == nil
@@ -292,15 +305,42 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 		if menuCadence {
 			delay = s.second
 		}
-		session, err := s.waitForMint(ctx, delay)
+		nextDeadline, err := contract.ParseTime(joined.Intent.Deadline)
+		if err != nil {
+			nextDeadline = time.Time{}
+		}
+		if nextDeadline != deadline || id != deadlineIntent {
+			cancelPoll()
+			deadline, deadlineIntent, finalPoll = nextDeadline, id, false
+			pollCtx, cancelPoll = s.boundIntent(ctx, deadline)
+		}
+		stopAfterWait := finalPoll
+		if !deadline.IsZero() {
+			remaining := s.intentRemaining(deadline)
+			if remaining <= 0 {
+				return sessionView{}, s.expiredJoin(), nil, ""
+			}
+			delay, finalPoll = intentPollDelay(remaining, s.second, delay, finalPoll)
+		} else {
+			delay = s.second
+		}
+		session, err := s.waitForMint(pollCtx, delay)
 		if err != nil {
 			return sessionView{}, cli.Reply{Code: codeOf(cli.Reply{}, err)}, nil, ""
 		}
 		if session != "" {
 			return sessionView{ID: session}, cli.Reply{}, policy, nonce
 		}
+		if ctx.Err() == nil && (stopAfterWait || pollCtx.Err() == context.DeadlineExceeded) {
+			return sessionView{}, s.expiredJoin(), nil, ""
+		}
 	}
 	return sessionView{}, cli.Reply{}, nil, ""
+}
+
+func (s *supervisor) expiredJoin() cli.Reply {
+	s.log.write("the join intent expired. Run session join to start a new join.")
+	return cli.Reply{Code: contract.CodeStateConflict}
 }
 
 func isJoinMenu(state string) bool {

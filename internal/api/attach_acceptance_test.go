@@ -320,7 +320,7 @@ func (f *attachAcceptance) startExpecting(exit int) *runningAttach {
 	p.first = len(f.requests)
 	f.mu.Unlock()
 	go func() {
-		p.code = wake.Main([]string{"attach", "--conversation", attachConversation}, input, output, p)
+		p.code = wake.MainWithClock([]string{"attach", "--conversation", attachConversation}, input, output, p, f.clock.Now)
 		_ = output.Close()
 		close(p.exited)
 	}()
