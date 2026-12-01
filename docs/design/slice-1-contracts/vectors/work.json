@@ -7492,7 +7492,7 @@
               "/data/intent/id": "lead2.intent"
             },
             "templates": {
-              "/data/choices/0/command": "agent-bus project configure --project example-project --approve-intent {lead2.intent}"
+              "/data/choices/0/command": "agent-bus project configure --project example-project --approve-intent {lead2.intent} --role lead"
             }
           }
         },
@@ -7509,6 +7509,7 @@
               "schema_version": 1,
               "action": "approve_intent",
               "project": "example-project",
+              "role": "lead",
               "intent": "j-example0000000000000000086"
             }
           },

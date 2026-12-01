@@ -417,7 +417,7 @@ func TestFirstIntegratedPath(t *testing.T) {
 			t.Fatalf("join %s: expected a valid intent in %s", role, state)
 		}
 		if role == "lead" {
-			runOK(t, operator, "approve lead", "project", "configure", "--project", project, "--approve-intent", joined.Intent.ID)
+			runOK(t, operator, "approve lead", "project", "configure", "--project", project, "--approve-intent", joined.Intent.ID, "--role", role)
 		}
 		for _, candidate := range plan.Roles {
 			if candidate.Role == role && digestPattern.MatchString(candidate.Digest) {

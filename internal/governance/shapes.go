@@ -73,6 +73,7 @@ var (
 	publishShape   = object(true, required("export", exportShape), required("approved_digest", hash), required("expected_revision", integer(0, 0)))
 	configureShape = &contract.Shape{Kind: contract.ObjectKind, Version: true, Members: []contract.Member{
 		required("action", enumeration("create", "approve_intent", "approve_workspace")), required("project", slug), {Name: "intent", Shape: &contract.Shape{Kind: contract.Any}},
+		{Name: "role", Shape: slug},
 	}, Check: func(obj *contract.Object) *contract.Refusal {
 		action, _ := obj.Get("action")
 		if action == "create" && obj.Has("intent") {
@@ -91,6 +92,13 @@ var (
 			if !intentID.Pattern.MatchString(id) {
 				return invalid(path, "format")
 			}
+		}
+		if action == "approve_intent" {
+			if !obj.Has("role") {
+				return invalid(obj.Pointer("role"), "missing")
+			}
+		} else if obj.Has("role") {
+			return invalid("", "unknown_member")
 		}
 		return nil
 	}}
@@ -136,18 +144,30 @@ func approvalShape() *contract.Shape {
 	shape := record(required("kind", enumeration("intent", "workspace_mapping")), required("bound_to", intentID),
 		required("approved_by", pattern(`^(c-[0-9a-z]{26}|first_use)$`)), required("approved_at", timestamp), required("state", enumeration("approved", "consumed")),
 		contract.Member{Name: "base", Shape: bearerID}, contract.Member{Name: "project", Shape: slug},
-		contract.Member{Name: "workspace_ref", Shape: workspaceRef})
+		contract.Member{Name: "role", Shape: slug}, contract.Member{Name: "workspace_ref", Shape: workspaceRef})
 	shape.Check = func(obj *contract.Object) *contract.Refusal {
 		kind, _ := obj.Get("kind")
-		for _, name := range []string{"base", "project", "workspace_ref"} {
-			if kind == "workspace_mapping" && !obj.Has(name) {
-				return invalid(obj.Pointer(name), "missing")
-			}
-			if kind == "intent" && obj.Has(name) {
+		if kind == "intent" {
+			if obj.Has("base") || obj.Has("workspace_ref") {
 				return invalid("", "unknown_member")
 			}
+			if obj.Has("project") && !obj.Has("role") {
+				return invalid(obj.Pointer("role"), "missing")
+			}
+			if obj.Has("role") && !obj.Has("project") {
+				return invalid(obj.Pointer("project"), "missing")
+			}
+			return nil
 		}
-		if state, _ := obj.Get("state"); kind == "workspace_mapping" && state != "approved" {
+		if obj.Has("role") {
+			return invalid("", "unknown_member")
+		}
+		for _, name := range []string{"base", "project", "workspace_ref"} {
+			if !obj.Has(name) {
+				return invalid(obj.Pointer(name), "missing")
+			}
+		}
+		if state, _ := obj.Get("state"); state != "approved" {
 			return invalid(obj.Pointer("state"), "format")
 		}
 		return nil

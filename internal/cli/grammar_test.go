@@ -30,6 +30,7 @@ func TestGrammar(t *testing.T) {
 		{"one-of duplicate", "identity revoke --agent a --registration-key r", "identity.revoke", contract.CodeUsageInvalid},
 		{"one-of present", "project configure --project p --create", "project.configure", ""},
 		{"approve intent only", "project configure --project p --approve-intent j", "project.configure", ""},
+		{"approve intent with role", "project configure --project p --approve-intent j --role lead", "project.configure", ""},
 		{"approve workspace only", "project configure --project p --approve-workspace j", "project.configure", ""},
 		{"no project action", "project configure --project p", "project.configure", contract.CodeUsageInvalid},
 		{"create with intent approval", "project configure --project p --create --approve-intent j", "project.configure", contract.CodeUsageInvalid},
