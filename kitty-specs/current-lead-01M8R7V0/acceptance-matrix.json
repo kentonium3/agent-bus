@@ -47,11 +47,11 @@
     {
       "criterion_id": "FR-005",
       "description": "Verify FR-005 is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "proof_type": "contract vector + unit tests",
+      "evidence": "work-requested-current-lead after-restore step; TestLiveLeadAtPublication restored case (no rejoin)",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:orchestrator",
+      "verified_at": "2026-12-01T08:33:14.162202+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     },
     {
