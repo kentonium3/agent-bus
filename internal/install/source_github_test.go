@@ -107,12 +107,18 @@ func TestSourceGitHubDeadline(t *testing.T) {
 	if left := time.Until(source.deadline); left > 5*time.Minute || left < 4*time.Minute {
 		t.Fatalf("default deadline = %v", left)
 	}
-	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+	release := make(chan struct{})
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		w.(http.Flusher).Flush()
-		<-req.Context().Done()
+		// Keep the response open until the client has checked the read error.
+		select {
+		case <-release:
+		case <-time.After(30 * time.Second): // Safety timeout for the handler.
+		}
 	}))
 	defer server.Close()
+	defer close(release)
 	source = newGitHubReleaseSource("v1.2.3", githubReleaseTestClient(t, server))
 	source.deadline = time.Now().Add(time.Second)
 	body, err := source.open(t.Context(), releaseManifestName)
