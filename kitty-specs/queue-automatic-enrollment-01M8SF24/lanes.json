@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "mission_slug": "queue-automatic-enrollment-01M8SF24",
+  "mission_id": "01M8SF24TV8JZWBTR51ARBZFT6",
+  "mission_branch": "kitty/mission-queue-automatic-enrollment-01M8SF24",
+  "target_branch": "codex/agent-bus-queue-automatic",
+  "lanes": [
+    {
+      "lane_id": "lane-planning",
+      "wp_ids": [
+        "WP01"
+      ],
+      "write_scope": [
+        ".github/issue-queue.json",
+        ".github/workflows/issue-queue.yml",
+        "docs/triage/README.md"
+      ],
+      "predicted_surfaces": [],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    }
+  ],
+  "computed_at": "2026-12-01T19:03:09.737536+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [],
+  "planning_commit_sha": "8ba6a14b7872c7a0c86b9c190534e678f589977c"
+}

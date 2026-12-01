@@ -1,0 +1,49 @@
+{
+  "mission_slug": "queue-automatic-enrollment-01M8SF24",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Six trusted type meanings and bounded mode-specific target selection",
+      "proof_type": "automated_test",
+      "evidence": "kitty-specs/queue-automatic-enrollment-01M8SF24/wp-review.md",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:reviewer-renata",
+      "verified_at": "2026-12-01T20:58:29.860785+00:00",
+      "notes": "Local staged delivery verified independently; hosted execution and activation remain parent-owned under the approved timing exception."
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Manual preview and guarded selectors match the reviewed shared contract",
+      "proof_type": "automated_test",
+      "evidence": "kitty-specs/queue-automatic-enrollment-01M8SF24/wp-review.md",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:reviewer-renata",
+      "verified_at": "2026-12-01T20:58:33.403373+00:00",
+      "notes": "Local staged delivery verified independently; hosted execution and activation remain parent-owned under the approved timing exception."
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Automatic routes are staged behind enrollment with bounded targets and least privilege",
+      "proof_type": "code_review",
+      "evidence": "kitty-specs/queue-automatic-enrollment-01M8SF24/wp-review.md",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:reviewer-renata",
+      "verified_at": "2026-12-01T20:58:37.802637+00:00",
+      "notes": "Local staged delivery verified independently; hosted execution and activation remain parent-owned under the approved timing exception."
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Operating guidance matches staged caller behavior and separates hosted activation gates",
+      "proof_type": "code_review",
+      "evidence": "kitty-specs/queue-automatic-enrollment-01M8SF24/wp-review.md",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:reviewer-renata",
+      "verified_at": "2026-12-01T20:58:41.256569+00:00",
+      "notes": "Local staged delivery verified independently; hosted execution and activation remain parent-owned under the approved timing exception."
+    }
+  ],
+  "negative_invariants": []
+}

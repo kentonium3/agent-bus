@@ -1,0 +1,47 @@
+{
+  "accept_commit": "97d8f2759a9e6de466d3790d49cb9448df5327ce",
+  "acceptance_history": [
+    {
+      "accept_commit": "97d8f2759a9e6de466d3790d49cb9448df5327ce",
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-12-01T21:00:43.174608+00:00",
+      "accepted_by": "kgale",
+      "accepted_from_commit": "e08248affd60ee8eb47d096991c4a5614164d250",
+      "path_conventions_waived": {
+        "reason": "Configuration-only queue workflow/policy/docs change in existing Go repository using cmd/ and internal/ with colocated tests; actual workflow schema/Actionlint, shared policy validation, hygiene and independent review passed; generic Python src/tests paths do not apply. Known spec-kitty#2330."
+      }
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-12-01T21:00:43.174608+00:00",
+  "accepted_by": "kgale",
+  "accepted_from_commit": "e08248affd60ee8eb47d096991c4a5614164d250",
+  "create_return_branch": "codex/agent-bus-queue-automatic",
+  "created_at": "2026-12-01T18:49:49.672372+00:00",
+  "flattened": false,
+  "friendly_name": "Bounded issue queue automation",
+  "mid8": "01M8SF24",
+  "mission_base_sha": "9d826e72403ac0f6ade7e7968849d54d3e2157c0",
+  "mission_branch": "kitty/mission-queue-automatic-enrollment-01M8SF24",
+  "mission_id": "01M8SF24TV8JZWBTR51ARBZFT6",
+  "mission_number": 11,
+  "mission_slug": "queue-automatic-enrollment-01M8SF24",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "Fix classification consistency through the shared runtime, validate duplicate and symptom-group writes, then enable intake and scheduled queue maintenance only in agent-bus. Preserve manual preview, human priority ownership and wider rollout hold.",
+  "purpose_tldr": "Enable bounded administrative issue queue runs after controlled live verification.",
+  "slug": "queue-automatic-enrollment-01M8SF24",
+  "status_phase": "1",
+  "target_branch": "codex/agent-bus-queue-automatic",
+  "topology": "single_branch",
+  "topology_decision": {
+    "code_lane_count": 1,
+    "from": "single_branch",
+    "rule": "wp_count_le_2",
+    "target_protected": false,
+    "to": "single_branch",
+    "wp_count": 1
+  },
+  "topology_settled": true,
+  "topology_source": "default"
+}
