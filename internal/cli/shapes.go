@@ -28,6 +28,7 @@ type schemaDefs map[string]*resultSchema
 
 var resultDefs = loadSchemaDefs()
 var resultShapes = loadResultShapes()
+var rosterResultShapes = loadRosterResultShapes()
 var expiryResult = resultDefs.shape(resultDefs["expiry"])
 
 func loadResultShapes() map[string][]*contract.Shape {
@@ -47,6 +48,18 @@ func loadResultShapes() map[string][]*contract.Shape {
 		rows[operation] = resultDefs.forms(readResultSchema(surface, operation), false)
 	}
 	return rows
+}
+
+func loadRosterResultShapes() map[bearerKind]*contract.Shape {
+	// The embedded roster schema lists the session form before the operator form.
+	session, operator := resultShapes["project.roster"][0], resultShapes["project.roster"][1]
+	operator.Check = func(obj *contract.Object) *contract.Refusal {
+		if obj.Has("eligible") || obj.Has("excluded") {
+			return contract.Refuse(contract.CodeResponseInvalid)
+		}
+		return nil
+	}
+	return map[bearerKind]*contract.Shape{sessionBearer: session, operatorBearer: operator}
 }
 
 func readSchema(path string, target any) {

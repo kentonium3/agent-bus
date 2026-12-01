@@ -9405,8 +9405,7 @@
               "/scope/session": "worker.session"
             },
             "bind": {
-              "/data/digest": "inspect.selected.digest",
-              "/data/grants": "inspect.selected.grants"
+              "/data/digest": "inspect.selected.digest"
             }
           }
         },
@@ -9460,8 +9459,7 @@
               "/scope/session": "worker3.session"
             },
             "bind": {
-              "/data/digest": "inspect.peer.digest",
-              "/data/grants": "inspect.peer.grants"
+              "/data/digest": "inspect.peer.digest"
             }
           }
         },
@@ -9515,8 +9513,7 @@
               }
             },
             "vars": {
-              "/data/digest": "inspect.selected.digest",
-              "/data/grants": "inspect.selected.grants"
+              "/data/digest": "inspect.selected.digest"
             }
           },
           "subst": {
@@ -9576,8 +9573,7 @@
               "/data/digest": "inspect.peer.digest"
             },
             "differs": {
-              "/data/digest": "inspect.selected.digest",
-              "/data/grants": "inspect.selected.grants"
+              "/data/digest": "inspect.selected.digest"
             }
           }
         },
@@ -9632,8 +9628,7 @@
               }
             },
             "vars": {
-              "/data/digest": "inspect.peer.digest",
-              "/data/grants": "inspect.peer.grants"
+              "/data/digest": "inspect.peer.digest"
             }
           },
           "subst": {
