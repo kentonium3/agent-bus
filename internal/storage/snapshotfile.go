@@ -21,12 +21,68 @@ func OpenPinned(path string, families []Family, opts Options) (*Store, string, e
 	if err != nil {
 		return nil, "", err
 	}
-	openFile := opts.OpenFile
+	engine, hash, err := openPinned(path, opts.OpenFile, opts.ReadOnly)
+	if err != nil {
+		return nil, "", err
+	}
+	s.engine, s.clock = engine, opts.Clock
+	if err := s.validate(ordered, CurrentFormat); err != nil {
+		s.Close()
+		return nil, "", err
+	}
+	s.recordReopen(start)
+	return s, hash, nil
+}
+
+// ErrPinnedInspectionPanic reports a panic while inspecting a damaged database.
+var ErrPinnedInspectionPanic = errors.New("live database inspection panicked")
+
+// InspectPinned reads the metadata and strictly validates the same pinned file.
+// The digest and validated metadata, when available, survive a later failure.
+// The caller holds the root lock and supplies a verified opener.
+func InspectPinned(path string, families []Family, openFile databaseOpener) (meta Meta, hash string, err error) {
+	s, ordered, err := newStore(families)
+	if err != nil {
+		return Meta{}, "", err
+	}
+	var opened *os.File
+	defer func() {
+		if recover() != nil {
+			err = ErrPinnedInspectionPanic
+			if s.engine == nil && opened != nil {
+				// An open panic may occur before the engine can close the file.
+				_ = opened.Close()
+			}
+		}
+	}()
+	engine, hash, err := openPinned(path, func(name string, flags int, mode os.FileMode) (*os.File, error) {
+		file, err := openFile(name, flags, mode)
+		opened = file
+		return file, err
+	}, true)
+	if err != nil {
+		return Meta{}, "", err
+	}
+	s.engine = engine
+	defer func() { err = errors.Join(err, engine.Close()) }()
+	tx, err := engine.Begin(false)
+	if err != nil {
+		return Meta{}, hash, err
+	}
+	defer tx.Rollback()
+	meta, err = (&Tx{engine: tx}).readMeta(formatMetaShape(CurrentFormat))
+	if err != nil {
+		return Meta{}, hash, err
+	}
+	return meta, hash, s.validateFamilies(tx, ordered)
+}
+
+func openPinned(path string, openFile databaseOpener, readOnly bool) (*Bolt, string, error) {
 	if openFile == nil {
 		openFile = os.OpenFile
 	}
 	hash := sha256.New()
-	s.engine, err = openBolt(path, openTimeout, func(name string, flags int, mode os.FileMode) (*os.File, error) {
+	engine, err := openBolt(path, openTimeout, func(name string, flags int, mode os.FileMode) (*os.File, error) {
 		f, err := openFile(name, flags, mode)
 		if err != nil {
 			return nil, err
@@ -35,17 +91,11 @@ func OpenPinned(path string, families []Family, opts Options) (*Store, string, e
 			return nil, errors.Join(err, f.Close())
 		}
 		return f, nil
-	}, opts.ReadOnly)
+	}, readOnly)
 	if err != nil {
 		return nil, "", err
 	}
-	s.clock = opts.Clock
-	if err := s.validate(ordered, CurrentFormat); err != nil {
-		s.Close()
-		return nil, "", err
-	}
-	s.recordReopen(start)
-	return s, hex.EncodeToString(hash.Sum(nil)), nil
+	return engine, hex.EncodeToString(hash.Sum(nil)), nil
 }
 
 // CompactTo copies every bucket into a new owner-only file. The caller checks

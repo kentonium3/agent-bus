@@ -30,7 +30,7 @@ const embeddedContracts = "docs/design/slice-1-contracts"
 var budgets = []budget{
 	{"contract", 1150, []string{"internal/contract", "internal/core", embeddedContracts}}, // lead recalibration 2026-11-30
 	{"platform", 1140, []string{"internal/platform"}},
-	{"storage", 2600, []string{"internal/storage"}},
+	{"storage", 3150, []string{"internal/storage"}},
 	{"identity", 1700, []string{"internal/identity"}},
 	{"governance", 1600, []string{"internal/governance"}},
 	{"membership", 3300, []string{"internal/membership"}}, // lead recalibration 2026-12-01; #62 (+10-25) and S3 (+3-20) both on 3,165

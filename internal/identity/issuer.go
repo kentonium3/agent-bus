@@ -56,6 +56,13 @@ func (i *Issuer) Lookup(tx *storage.Tx, route op.BearerKind, bearer string) (op.
 	if !exists || entry.RevokedAt != nil {
 		return op.Principal{}, knownRefusal{unauthenticated()}
 	}
+	epoch, err := tx.IdentityEpoch()
+	if err != nil {
+		return op.Principal{}, err
+	}
+	if entry.Epoch != epoch {
+		return op.Principal{}, knownRefusal{unauthenticated()}
+	}
 	if entry.ExpiresAt != nil {
 		expires, err := contract.ParseTime(*entry.ExpiresAt)
 		if err != nil {
@@ -87,7 +94,11 @@ func lookupRegistration(tx *storage.Tx, bucket *storage.Bucket, hash string) (op
 	if key.ID == "" {
 		return op.Principal{}, unauthenticated()
 	}
-	if key.Status == "revoked" {
+	epoch, err := tx.IdentityEpoch()
+	if err != nil {
+		return op.Principal{}, err
+	}
+	if key.Epoch != epoch || key.Status == "revoked" {
 		return op.Principal{}, knownRefusal{unauthenticated()}
 	}
 	expires, err := contract.ParseTime(key.ExpiresAt)

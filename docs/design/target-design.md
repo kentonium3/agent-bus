@@ -1158,7 +1158,7 @@ written there; this design's catalogue does not depend on their outcome.
 | CR-S5-4 | Restore retires every non-terminal session and stalls open work by rule `restore`. The command catalogue adds `controller compact`. | Preserve open work for reconciliation and revoke prior authority under the restore safety floor. | Approved |
 | CR-S5-5 | The `controller run` stderr stream carries structured log lines. | Operators and automation can inspect request outcomes and rule application without request content. | Approved |
 | CR-S5-6 | Snapshot basenames include a content-hash prefix. | Different bytes at a reused generation need distinct snapshot names. | Approved, in the migration seam |
-| CR-S5-7 | Add a stored identity epoch member to `storage/meta`. | A persisted epoch requires a format change. | Proposed for 5b |
+| CR-S5-7 | Add a stored identity epoch member to `storage/meta`. | A persisted epoch requires a format change. | Approved for 5b |
 
 ## Third-party Go modules
 

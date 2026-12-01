@@ -77,21 +77,53 @@ func (tx *Tx) WriteGeneration() uint64 {
 	return tx.generation + 1
 }
 
-func (tx *Tx) Meta() (Meta, error) {
-	var meta Meta
+func (tx *Tx) Meta() (Meta, error) { return tx.readMeta(nil) }
+
+func (tx *Tx) readMeta(shape *contract.Shape) (Meta, error) {
 	raw, err := tx.engine.Get("storage", "meta", []byte("meta"))
-	if err == nil {
-		err = json.Unmarshal(raw, &meta)
+	if err != nil {
+		return Meta{}, err
 	}
-	return meta, err
+	if shape != nil {
+		if _, refusal := contract.Decode(raw, shape); refusal != nil {
+			return Meta{}, corrupt("storage", "meta")
+		}
+	}
+	var meta Meta
+	if err := json.Unmarshal(raw, &meta); err != nil {
+		return Meta{}, corrupt("storage", "meta")
+	}
+	return meta, nil
 }
 
 func (tx *Tx) writeMeta(meta Meta) error {
-	raw, err := encodeStored(meta, metaShape)
+	store := tx.store
+	if tx.migrationSource != nil {
+		store = tx.migrationSource
+	}
+	raw, err := encodeStored(meta, store.families["storage/meta"].Shape)
 	if err != nil {
 		return err
 	}
 	return tx.engine.Put("storage", "meta", []byte("meta"), raw)
+}
+
+// IdentityEpoch returns zero for a store whose format predates epochs.
+func (tx *Tx) IdentityEpoch() (uint64, error) {
+	meta, err := tx.Meta()
+	return meta.IdentityEpoch, err
+}
+
+// SetIdentityEpoch stages the target epoch during a migration or updates live metadata.
+func (tx *Tx) SetIdentityEpoch(epoch uint64) error {
+	if epoch == 0 || epoch > MaxIdentityEpoch {
+		return errors.New("identity epoch out of range")
+	}
+	if tx.migration {
+		tx.migrationEpoch = epoch
+		return nil
+	}
+	return tx.updateMeta(func(meta *Meta) { meta.IdentityEpoch = epoch })
 }
 
 // LastRestoreGeneration returns zero if the store has never been restored.
@@ -102,17 +134,21 @@ func (tx *Tx) LastRestoreGeneration() (uint64, error) {
 
 // SetLastRestoreGeneration records a restore within the caller's write transaction.
 func (tx *Tx) SetLastRestoreGeneration(generation uint64) error {
-	if err := tx.checkStamp(); err != nil {
-		return err
-	}
 	if generation == 0 {
 		return errors.New("restore generation must be positive")
+	}
+	return tx.updateMeta(func(meta *Meta) { meta.LastRestoreGeneration = generation })
+}
+
+func (tx *Tx) updateMeta(update func(*Meta)) error {
+	if err := tx.checkStamp(); err != nil {
+		return err
 	}
 	meta, err := tx.Meta()
 	if err != nil {
 		return err
 	}
-	meta.LastRestoreGeneration = generation
+	update(&meta)
 	if !tx.wrote {
 		meta.RecordMeta = tx.stamp(meta.RecordMeta, tx.WriteGeneration())
 	}

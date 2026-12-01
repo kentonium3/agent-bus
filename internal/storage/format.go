@@ -8,7 +8,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 )
 
-const CurrentFormat = 2
+const CurrentFormat = 3
 
 // FormatError identifies an on-disk format that this operation cannot open.
 type FormatError struct{ Version any }

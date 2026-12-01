@@ -504,7 +504,8 @@
                   "status": "active",
                   "expires_at": "2000-01-01T01:00:00.000Z",
                   "max_registrations": 10,
-                  "uses": 3
+                  "uses": 3,
+                  "epoch": 1
                 },
                 "ignore": [
                   "/revision",

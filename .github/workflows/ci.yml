@@ -8,6 +8,9 @@ on:
 permissions:
   contents: read
 
+env:
+  FORMAT2_PIN: 7e40c52ca0e811e298ecc13864478b6ed42851e0
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -89,10 +92,22 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
-      - run: go build -o bin/agent-bus ./cmd/agent-bus
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.FORMAT2_PIN }}
+          path: format2-source
+          persist-credentials: false
+      - run: go build -o "$RUNNER_TEMP/agent-bus" ./cmd/agent-bus
+        shell: bash
+      - name: Build pinned format-2 agent-bus
+        working-directory: format2-source
+        shell: bash
+        run: go build -o "$RUNNER_TEMP/agent-bus-format2" ./cmd/agent-bus
       - name: Vector gate (require zero harness gaps)
         shell: bash
-        run: set -o pipefail; go run ./internal/buildgate/vectorgate --bin bin/agent-bus --select all-ci --require-zero-gaps docs/design/slice-1-contracts | tee "$RUNNER_TEMP/vectorgate.txt"
+        run: |
+          set -o pipefail
+          go run ./internal/buildgate/vectorgate --bin "$RUNNER_TEMP/agent-bus" --secondary-bin "$RUNNER_TEMP/agent-bus-format2" --select all-ci --require-zero-gaps docs/design/slice-1-contracts | tee "$RUNNER_TEMP/vectorgate.txt"
       - name: Vector gate summary
         if: always()
         shell: bash
@@ -119,6 +134,11 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.FORMAT2_PIN }}
+          path: format2-source
+          persist-credentials: false
       - name: Build agent-bus
         shell: bash
         run: |
@@ -126,12 +146,25 @@ jobs:
           if [[ "$RUNNER_OS" == Windows ]]; then EXE=.exe; fi
           printf 'EXE=%s\n' "$EXE" >> "$GITHUB_ENV"
           go build -o "$RUNNER_TEMP/agent-bus$EXE" ./cmd/agent-bus
+      - name: Build pinned format-2 agent-bus
+        working-directory: format2-source
+        shell: bash
+        run: go build -o "$RUNNER_TEMP/agent-bus-format2$EXE" ./cmd/agent-bus
       - name: Vector gate, slice 5 (require zero harness gaps)
         shell: bash
-        run: set -o pipefail; go run ./internal/buildgate/vectorgate --bin "$RUNNER_TEMP/agent-bus$EXE" --select all-ci --require-zero-gaps docs/design/slice-5-contracts | tee "$RUNNER_TEMP/vectorgate-slice5.txt"
-      - name: Run restore, compaction, and strict reopen rehearsals
+        run: |
+          set -o pipefail
+          go run ./internal/buildgate/vectorgate --bin "$RUNNER_TEMP/agent-bus$EXE" --secondary-bin "$RUNNER_TEMP/agent-bus-format2$EXE" --select all-ci --require-zero-gaps docs/design/slice-5-contracts | tee "$RUNNER_TEMP/vectorgate-slice5.txt"
+      - name: Run restore, migration, compaction, and strict reopen rehearsals
         shell: bash
-        run: set -o pipefail; go test -count=1 -v -run 'TestRestoreRehearsals|TestCompactRehearsal|TestOI56StrictReopen' ./internal/e2e | tee "$RUNNER_TEMP/rehearsals.txt"
+        run: |
+          set -o pipefail
+          export AGENT_BUS_FORMAT2_BIN="$RUNNER_TEMP/agent-bus-format2$EXE"
+          export AGENT_BUS_FORMAT3_BIN="$RUNNER_TEMP/agent-bus$EXE"
+          # The migration rollback rehearsal skips without a format-2 binary; never let CI skip it silently.
+          test -x "$AGENT_BUS_FORMAT2_BIN" || { echo "format-2 binary missing: $AGENT_BUS_FORMAT2_BIN" >&2; exit 1; }
+          go test -count=1 -v -run '^(TestRestoreRehearsals|TestMigrationRollbackRehearsal|TestCompactRehearsal|TestOI56StrictReopen|TestOI56MigrationRehearsal)$' ./internal/e2e | tee "$RUNNER_TEMP/rehearsals.txt"
+          if grep -q -- '--- SKIP: TestMigrationRollbackRehearsal' "$RUNNER_TEMP/rehearsals.txt"; then echo "migration rollback rehearsal was skipped" >&2; exit 1; fi
       - name: Slice-5 vector and rehearsal summary
         if: always()
         shell: bash

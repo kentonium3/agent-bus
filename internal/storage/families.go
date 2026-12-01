@@ -22,12 +22,7 @@ var (
 		member("name", pattern(`^[a-z][a-z0-9_.]{0,63}$`)),
 		member("actor", &contract.Shape{Kind: contract.String, Nullable: true, HasMaxLen: true, MaxLen: 64}),
 	}}
-	metaShape = recordShape(
-		member("format_version", positive),
-		member("hat", pattern(`^[a-z][a-z0-9-]{0,47}$`)),
-		member("bus_origin", pattern(`^https://[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?$`)),
-		contract.Member{Name: "last_restore_generation", Shape: positive},
-	)
+	metaShape      = formatMetaShape(0)
 	migrationShape = recordShape(
 		member("from_version", intShape), member("to_version", intShape), member("snapshot", textShape),
 		member("generation_before", intShape), member("generation_after", intShape),
@@ -44,6 +39,27 @@ var (
 		}}),
 	)
 )
+
+const MaxIdentityEpoch = 1<<53 - 1
+
+func formatMetaShape(format int) *contract.Shape {
+	version := positive
+	if format != 0 {
+		version = &contract.Shape{Kind: contract.Integer, HasMin: true, Min: int64(format), HasMax: true, Max: int64(format)}
+	}
+	fields := []contract.Member{member("format_version", version),
+		member("hat", pattern(`^[a-z][a-z0-9-]{0,47}$`)),
+		member("bus_origin", pattern(`^https://[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?$`))}
+	if format != 1 {
+		fields = append(fields, contract.Member{Name: "last_restore_generation", Shape: positive})
+	}
+	if format == 3 || format == 0 && CurrentFormat >= 3 {
+		fields = append(fields, member("identity_epoch", &contract.Shape{
+			Kind: contract.Integer, HasMin: true, Min: 1, HasMax: true, Max: MaxIdentityEpoch,
+		}))
+	}
+	return recordShape(fields...)
+}
 
 func pattern(expr string) *contract.Shape {
 	return &contract.Shape{Kind: contract.String, Pattern: regexp.MustCompile(expr)}
@@ -66,13 +82,20 @@ func recordShape(fields ...contract.Member) *contract.Shape {
 	return &contract.Shape{Kind: contract.ObjectKind, Version: true, Members: append(common, fields...)}
 }
 
+// MigrationRecordShape supplies the common version-1 envelope shared by frozen records.
+func MigrationRecordShape(fields ...contract.Member) *contract.Shape { return recordShape(fields...) }
+
 func newStore(families []Family) (*Store, []Family, error) {
+	return newStoreWithMeta(families, metaShape)
+}
+
+func newStoreWithMeta(families []Family, shape *contract.Shape) (*Store, []Family, error) {
 	s := &Store{families: make(map[string]Family), owners: make(map[string]*Owned)}
 	for _, owner := range ownerNames {
 		s.owners[owner] = nil
 	}
 	ordered := append([]Family{
-		{"storage/meta", Record, metaShape}, {"storage/migrations", Record, migrationShape}, {"storage/retry_keys", Record, retryShape},
+		{"storage/meta", Record, shape}, {"storage/migrations", Record, migrationShape}, {"storage/retry_keys", Record, retryShape},
 	}, families...)
 	for _, family := range ordered {
 		owner, name, _ := strings.Cut(family.Name, "/")

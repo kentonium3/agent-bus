@@ -27,6 +27,7 @@ type Meta struct {
 	FormatVersion         int    `json:"format_version"`
 	Hat                   string `json:"hat"`
 	BusOrigin             string `json:"bus_origin"`
+	IdentityEpoch         uint64 `json:"identity_epoch,omitempty"`
 	LastRestoreGeneration uint64 `json:"last_restore_generation,omitempty"`
 }
 type RecordMeta struct {
@@ -81,6 +82,8 @@ type Tx struct {
 
 	skipEmptyCommit bool
 	migration       bool
+	migrationSource *Store
+	migrationEpoch  uint64
 	rules           []string
 }
 

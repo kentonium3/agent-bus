@@ -13488,7 +13488,7 @@
       "id": "join-pinned-read-after-approval",
       "title": "A pinned read presents the current policy after the operator approves the demoted intent",
       "cites": [
-        "D37",
+        "D38",
         "attach-pinned-read-01M8QGPS FR-001",
         "attach-pinned-read-01M8QGPS FR-006"
       ],
@@ -14072,7 +14072,7 @@
       "id": "join-pinned-read-requirement-drops",
       "title": "A pinned read presents the current policy when approval becomes optional",
       "cites": [
-        "D37",
+        "D38",
         "attach-pinned-read-01M8QGPS FR-001",
         "attach-pinned-read-01M8QGPS FR-006"
       ],
@@ -14489,7 +14489,7 @@
       "id": "join-pinned-read-slot-loss",
       "title": "After slot loss a pinned read returns the original menu and the roster still has one waiting entry",
       "cites": [
-        "D37",
+        "D38",
         "attach-pinned-read-01M8QGPS FR-001",
         "attach-pinned-read-01M8QGPS FR-006"
       ],
@@ -15264,7 +15264,7 @@
       "id": "join-pinned-read-other-base",
       "title": "Another base sharing the conversation text gets not_found even with the target hash",
       "cites": [
-        "D37",
+        "D38",
         "attach-pinned-read-01M8QGPS FR-001",
         "attach-pinned-read-01M8QGPS FR-002",
         "attach-pinned-read-01M8QGPS FR-006"
@@ -15613,7 +15613,7 @@
       "id": "join-pinned-read-older-id",
       "title": "An older pin returns only the newest intent choices while a newest pin returns policy",
       "cites": [
-        "D37",
+        "D38",
         "attach-pinned-read-01M8QGPS FR-001",
         "attach-pinned-read-01M8QGPS FR-002",
         "attach-pinned-read-01M8QGPS FR-006"
@@ -15987,7 +15987,7 @@
       "id": "join-pinned-read-continuity",
       "title": "A waiting continuity intent still returns choices without policy to either bearer",
       "cites": [
-        "D37",
+        "D38",
         "attach-pinned-read-01M8QGPS FR-001",
         "attach-pinned-read-01M8QGPS FR-002",
         "attach-pinned-read-01M8QGPS FR-006"

@@ -59,7 +59,7 @@ func TestLookup(t *testing.T) {
 			key := registrationKey{registrationView: registrationView{
 				ID: id, Status: fixture.status, ExpiresAt: contract.FormatTime(fixture.expires),
 				MaxRegistrations: 1, Uses: fixture.uses,
-			}, Hash: bearerHash(fixture.bearer)}
+			}, Hash: bearerHash(fixture.bearer), Epoch: 1}
 			if err := bucket.PutRecord("registration_keys", []any{id}, key); err != nil {
 				return err
 			}
@@ -215,5 +215,89 @@ func TestLookup(t *testing.T) {
 		return nil
 	}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestStaleEpochRefusals(t *testing.T) {
+	const peer, baseBearer, keyBearer = "example-peer", "example-base", "example-registration"
+	baseID := "c-" + strings.Repeat("1", 26)
+	agentID := "a-" + strings.Repeat("1", 26)
+	keyID := "r-" + strings.Repeat("1", 26)
+	store := tempStore(t, Families(), nil)
+	service := New(store.Owner("identity"), nil, Deps{})
+	agentCounter := LockoutKey(peer, op.Base)
+	registrationCounter := LockoutKey(peer, op.Registration)
+	operatorCounter := LockoutKey(peer, op.Operator)
+	write(t, store, "identity.register", func(tx *storage.Tx) error {
+		entry, err := newCredential(tx, baseID, "base", agentID, bearerHash(baseBearer), "")
+		if err != nil {
+			return err
+		}
+		if err := service.putNewCredential(tx, entry); err != nil {
+			return err
+		}
+		key := registrationKey{registrationView: registrationView{
+			ID: keyID, Status: "active", ExpiresAt: contract.FormatTime(sampleTime.Add(time.Hour)),
+			MaxRegistrations: 2, Uses: 1,
+		}, Hash: bearerHash(keyBearer), Epoch: 1}
+		if err := service.owned.In(tx).PutRecord("registration_keys", []any{keyID}, key); err != nil {
+			return err
+		}
+		for _, counter := range []string{agentCounter, registrationCounter, operatorCounter} {
+			if err := service.RecordAuthFailure(tx, counter); err != nil {
+				return err
+			}
+		}
+		return tx.SetIdentityEpoch(2)
+	})
+
+	for _, tc := range []struct {
+		name, bearer, counter, operation string
+		route                            op.BearerKind
+	}{
+		{"base", baseBearer, agentCounter, "session.join", op.Base},
+		{"wrong kind", baseBearer, operatorCounter, "identity.issue", op.Operator},
+		{"registration key", keyBearer, registrationCounter, "identity.register", op.Registration},
+		{"renewal bearer", baseBearer, agentCounter, "identity.renew", op.Base | op.Session},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			write(t, store, tc.operation, func(tx *storage.Tx) error {
+				bucket := service.owned.In(tx)
+				before, found, err := bucket.Get("lockouts", []any{tc.counter})
+				if err != nil || !found {
+					t.Fatalf("missing seeded lockout record: %v", err)
+				}
+				counter, err := loadLockout(bucket, tc.counter)
+				if err != nil || counter.Failures != 1 || counter.Until != nil {
+					t.Fatalf("expected one sub-threshold failure: %+v, %v", counter, err)
+				}
+				generation := tx.Generation()
+				principal, err := service.Issuer().Lookup(tx, tc.route, tc.bearer)
+				if !reflect.DeepEqual(principal, op.Principal{}) {
+					t.Error("stale bearer yielded a principal")
+				}
+				requireKnownEpochRefusal(t, err)
+				if tc.operation == "identity.renew" {
+					_, err = service.renew(&op.Call{Tx: tx, Now: tx.Now(),
+						Principal: op.Principal{Kind: op.Base, CredentialID: baseID, AgentID: agentID},
+						Body:      renewalBody(bearerHash("example-replacement")),
+					})
+					requireKnownEpochRefusal(t, err)
+				}
+				after, _, err := bucket.Get("lockouts", []any{tc.counter})
+				if err != nil || !bytes.Equal(before, after) || tx.Generation() != generation {
+					t.Fatal("stale bearer or renewal changed stored state")
+				}
+				return nil
+			})
+		})
+	}
+}
+
+func requireKnownEpochRefusal(t *testing.T, err error) {
+	t.Helper()
+	refusal := requireRefusal(t, err, contract.CodeUnauthenticated)
+	if !errors.Is(err, ErrKnownCredential) || !reflect.DeepEqual(refusal, opaque401) {
+		t.Fatal("stale credential did not produce the opaque known-hash refusal")
 	}
 }

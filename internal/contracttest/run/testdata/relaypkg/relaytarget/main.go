@@ -72,7 +72,7 @@ func main() {
 
 func configure(root, listen string) {
 	check(os.MkdirAll(root, 0700))
-	check(formatstore.Write(root, 2))
+	check(formatstore.Write(root))
 	caPath := filepath.Join(root, "trust-root.crt")
 	caKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	check(err)

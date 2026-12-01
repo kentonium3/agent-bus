@@ -24,7 +24,7 @@ func main() {
 	case "controller":
 		root := slices.Index(os.Args, "--root")
 		if len(os.Args) < 3 || os.Args[2] != "configure" || root < 0 || root+1 >= len(os.Args) ||
-			formatstore.Write(os.Args[root+1], 2) != nil {
+			formatstore.Write(os.Args[root+1]) != nil {
 			code, status = "configure_failed", 3
 		}
 	case "connect":

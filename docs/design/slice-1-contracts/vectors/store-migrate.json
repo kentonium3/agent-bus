@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "suite": "store-migrate",
-  "title": "Offline migration of the slice-1 store",
+  "title": "Offline migration to store format 3",
   "surface": "store",
   "setup": "root",
   "vectors": [
     {
       "id": "st-migrate-slice1",
-      "title": "A pending delivery and open obligation survive migration from format 1 to 2",
+      "title": "A pending delivery and open obligation survive migration from format 1 to 3",
       "cites": [
         "FR-021",
         "R1-3",
@@ -57,7 +57,7 @@
               "data": {
                 "root": "/example/path",
                 "from_version": 1,
-                "to_version": 2,
+                "to_version": 3,
                 "steps": [
                   {
                     "from": 1,
@@ -65,6 +65,13 @@
                     "name": "format-2",
                     "generation_before": 15,
                     "generation_after": 16
+                  },
+                  {
+                    "from": 2,
+                    "to": 3,
+                    "name": "format-3",
+                    "generation_before": 16,
+                    "generation_after": 17
                   }
                 ],
                 "snapshot": "/example/path"
@@ -74,11 +81,127 @@
               "exclusions": []
             },
             "vars": {
-              "/data/root": "root"
+              "/data/root": "root",
+              "/data/to_version": "current_format"
             },
-            "ignore": [
-              "/data/steps/0/name",
-              "/data/snapshot"
+            "bind": {
+              "/data/snapshot": "migration.snapshot"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "migration_snapshot_inspect",
+            "args": {
+              "expect": {
+                "format_version": 1,
+                "generation": 15,
+                "count": 1
+              },
+              "path_var": "migration.snapshot"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "store_record_members",
+            "args": {
+              "bucket": "storage",
+              "family": "migrations",
+              "where": {},
+              "count": 2
+            }
+          }
+        },
+        {
+          "store": {
+            "bucket": "storage",
+            "family": "migrations",
+            "where": {},
+            "key_parts": [
+              1
+            ],
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.storage.migrations:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "1",
+                  "revision": 1,
+                  "generation": 16,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "controller.migrate",
+                    "actor": null
+                  },
+                  "from_version": 1,
+                  "to_version": 2,
+                  "snapshot": "/example/path",
+                  "generation_before": 15,
+                  "generation_after": 16,
+                  "started_at": "2000-01-01T00:00:00.000Z",
+                  "finished_at": "2000-01-01T00:00:00.000Z",
+                  "result": "applied"
+                },
+                "vars": {
+                  "/snapshot": "migration.snapshot"
+                },
+                "ignore": [
+                  "/created_at",
+                  "/updated_at",
+                  "/started_at",
+                  "/finished_at"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "store": {
+            "bucket": "storage",
+            "family": "migrations",
+            "where": {},
+            "key_parts": [
+              2
+            ],
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.storage.migrations:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "2",
+                  "revision": 1,
+                  "generation": 17,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "controller.migrate",
+                    "actor": null
+                  },
+                  "from_version": 2,
+                  "to_version": 3,
+                  "snapshot": "/example/path",
+                  "generation_before": 16,
+                  "generation_after": 17,
+                  "started_at": "2000-01-01T00:00:00.000Z",
+                  "finished_at": "2000-01-01T00:00:00.000Z",
+                  "result": "applied"
+                },
+                "vars": {
+                  "/snapshot": "migration.snapshot"
+                },
+                "ignore": [
+                  "/created_at",
+                  "/updated_at",
+                  "/started_at",
+                  "/finished_at"
+                ]
+              }
             ]
           }
         },
@@ -172,6 +295,1301 @@
                 }
               }
             ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "st-migrate-format-2",
+      "title": "Migrate a genuine format-2 store, stamp epoch 1 and strictly reopen",
+      "cites": [
+        "CR-S5-7"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "harness": {
+            "action": "configure_historical_store",
+            "args": {
+              "secondary_executable": "format_2",
+              "expect": {
+                "format_version": 2,
+                "generation": 1
+              }
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "controller",
+              "migrate",
+              "--root",
+              "/example/path",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "root"
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.controller.migrate.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.migrate",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "root": "/example/path",
+                "from_version": 2,
+                "to_version": 3,
+                "steps": [
+                  {
+                    "from": 2,
+                    "to": 3,
+                    "name": "format-3",
+                    "generation_before": 1,
+                    "generation_after": 2
+                  }
+                ],
+                "snapshot": "/example/path"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/root": "root",
+              "/data/to_version": "current_format"
+            },
+            "bind": {
+              "/data/snapshot": "migration.snapshot"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "migration_snapshot_inspect",
+            "args": {
+              "expect": {
+                "format_version": 2,
+                "generation": 1,
+                "count": 1
+              },
+              "path_var": "migration.snapshot"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "store_record_members",
+            "args": {
+              "bucket": "storage",
+              "family": "migrations",
+              "where": {},
+              "count": 1
+            }
+          }
+        },
+        {
+          "store": {
+            "bucket": "storage",
+            "family": "migrations",
+            "where": {},
+            "key_parts": [
+              2
+            ],
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.storage.migrations:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "2",
+                  "revision": 1,
+                  "generation": 2,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "controller.migrate",
+                    "actor": null
+                  },
+                  "from_version": 2,
+                  "to_version": 3,
+                  "snapshot": "/example/path",
+                  "generation_before": 1,
+                  "generation_after": 2,
+                  "started_at": "2000-01-01T00:00:00.000Z",
+                  "finished_at": "2000-01-01T00:00:00.000Z",
+                  "result": "applied"
+                },
+                "vars": {
+                  "/snapshot": "migration.snapshot"
+                },
+                "ignore": [
+                  "/created_at",
+                  "/updated_at",
+                  "/started_at",
+                  "/finished_at"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "store": {
+            "bucket": "storage",
+            "family": "meta",
+            "where": {},
+            "key_parts": [
+              "meta"
+            ],
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.storage.meta:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "meta",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "controller.configure",
+                    "actor": null
+                  },
+                  "format_version": 3,
+                  "identity_epoch": 1,
+                  "hat": "example-hat",
+                  "bus_origin": "https://bus.example.test:8443"
+                },
+                "vars": {
+                  "/format_version": "current_format"
+                },
+                "ignore": [
+                  "/revision",
+                  "/generation",
+                  "/created_at",
+                  "/updated_at",
+                  "/last_change",
+                  "/hat",
+                  "/bus_origin"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "harness": {
+            "action": "store_record_members",
+            "args": {
+              "bucket": "identity",
+              "family": "credentials",
+              "where": {
+                "/kind": "operator",
+                "/epoch": 1
+              },
+              "count": 1
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "server_start",
+            "args": {}
+          }
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        }
+      ]
+    },
+    {
+      "id": "st-migrate-format-3-unchanged",
+      "title": "A current format-3 store is unchanged without a snapshot or journal entry",
+      "cites": [
+        "CR-S5-7"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "harness": {
+            "action": "write_file",
+            "args": {
+              "path": "/example/root/store-path.fixture",
+              "content": "store.db"
+            }
+          },
+          "subst": {
+            "/harness/args/path": "template:{root}/store-path.fixture"
+          }
+        },
+        {
+          "harness": {
+            "action": "read_file",
+            "args": {
+              "path": "/example/root/store-path.fixture",
+              "into": "store.path"
+            }
+          },
+          "subst": {
+            "/harness/args/path": "template:{root}/store-path.fixture"
+          }
+        },
+        {
+          "harness": {
+            "action": "file_inspect",
+            "args": {
+              "path_var": "store.path",
+              "expect": {
+                "sha256_var": "live.sha256"
+              }
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "controller",
+              "migrate",
+              "--root",
+              "/example/path",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "root"
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.controller.migrate.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.migrate",
+              "status": "ok",
+              "code": "unchanged",
+              "message": "Already in the requested state; nothing changed.",
+              "data": {
+                "root": "/example/path",
+                "from_version": 3,
+                "to_version": 3,
+                "steps": [],
+                "snapshot": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/root": "root",
+              "/data/to_version": "current_format",
+              "/data/from_version": "current_format"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "file_inspect",
+            "args": {
+              "path_var": "store.path",
+              "expect": {
+                "sha256_var": "live.sha256"
+              }
+            }
+          }
+        },
+        {
+          "store": {
+            "bucket": "storage",
+            "family": "migrations",
+            "where": {},
+            "count": 0,
+            "records": []
+          }
+        },
+        {
+          "harness": {
+            "action": "migration_snapshot_inspect",
+            "args": {
+              "expect": {
+                "count": 0
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "st-migrate-legacy-approval",
+      "title": "A legacy intent approval survives 2 to 3 byte-for-byte",
+      "cites": [
+        "CR-S5-7"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "harness": {
+            "action": "configure_historical_store",
+            "args": {
+              "secondary_executable": "format_2",
+              "expect": {
+                "format_version": 2,
+                "generation": 1
+              }
+            }
+          }
+        },
+        {
+          "store_write": {
+            "bucket": "governance",
+            "family": "approvals",
+            "key": [
+              "p-example0000000000000000001"
+            ],
+            "record": {
+              "schema_version": 1,
+              "id": "p-example0000000000000000001",
+              "revision": 1,
+              "generation": 1,
+              "created_at": "2000-01-01T00:00:00.000Z",
+              "updated_at": "2000-01-01T00:00:00.000Z",
+              "last_change": {
+                "by": "command",
+                "name": "project.approve",
+                "actor": null
+              },
+              "kind": "intent",
+              "bound_to": "j-example0000000000000000001",
+              "approved_by": "c-example0000000000000000001",
+              "approved_at": "2000-01-01T00:00:00.000Z",
+              "state": "approved"
+            },
+            "schema_valid": true
+          }
+        },
+        {
+          "harness": {
+            "action": "store_record_digest",
+            "args": {
+              "bucket": "governance",
+              "family": "approvals",
+              "key": [
+                "p-example0000000000000000001"
+              ],
+              "sha256_var": "legacy.sha256"
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "controller",
+              "migrate",
+              "--root",
+              "/example/path",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "root"
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.controller.migrate.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.migrate",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "root": "/example/path",
+                "from_version": 2,
+                "to_version": 3,
+                "steps": [
+                  {
+                    "from": 2,
+                    "to": 3,
+                    "name": "format-3",
+                    "generation_before": 1,
+                    "generation_after": 2
+                  }
+                ],
+                "snapshot": "/example/path"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/root": "root",
+              "/data/to_version": "current_format"
+            },
+            "bind": {
+              "/data/snapshot": "migration.snapshot"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "store_record_digest",
+            "args": {
+              "bucket": "governance",
+              "family": "approvals",
+              "key": [
+                "p-example0000000000000000001"
+              ],
+              "sha256_var": "legacy.sha256"
+            }
+          }
+        },
+        {
+          "store": {
+            "bucket": "governance",
+            "family": "approvals",
+            "where": {},
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.governance.approvals:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "p-example0000000000000000001",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "project.approve",
+                    "actor": null
+                  },
+                  "kind": "intent",
+                  "bound_to": "j-example0000000000000000001",
+                  "approved_by": "c-example0000000000000000001",
+                  "approved_at": "2000-01-01T00:00:00.000Z",
+                  "state": "approved"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "harness": {
+            "action": "server_start",
+            "args": {}
+          }
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        }
+      ]
+    },
+    {
+      "id": "st-migrate-scoped-approval",
+      "title": "Format-2 legacy and scoped intent approvals survive 2 to 3 byte-for-byte",
+      "cites": [
+        "CR-S5-7"
+      ],
+      "ci": true,
+      "steps": [
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "harness": {
+            "action": "configure_historical_store",
+            "args": {
+              "secondary_executable": "format_2",
+              "expect": {
+                "format_version": 2,
+                "generation": 1
+              }
+            }
+          }
+        },
+        {
+          "store_write": {
+            "bucket": "governance",
+            "family": "approvals",
+            "key": [
+              "p-example0000000000000000001"
+            ],
+            "record": {
+              "schema_version": 1,
+              "id": "p-example0000000000000000001",
+              "revision": 1,
+              "generation": 1,
+              "created_at": "2000-01-01T00:00:00.000Z",
+              "updated_at": "2000-01-01T00:00:00.000Z",
+              "last_change": {
+                "by": "command",
+                "name": "project.approve",
+                "actor": null
+              },
+              "kind": "intent",
+              "bound_to": "j-example0000000000000000001",
+              "approved_by": "c-example0000000000000000001",
+              "approved_at": "2000-01-01T00:00:00.000Z",
+              "state": "approved"
+            },
+            "schema_valid": true
+          }
+        },
+        {
+          "store_write": {
+            "bucket": "governance",
+            "family": "approvals",
+            "key": [
+              "p-example0000000000000000002"
+            ],
+            "record": {
+              "schema_version": 1,
+              "id": "p-example0000000000000000002",
+              "revision": 1,
+              "generation": 1,
+              "created_at": "2000-01-01T00:00:00.000Z",
+              "updated_at": "2000-01-01T00:00:00.000Z",
+              "last_change": {
+                "by": "command",
+                "name": "project.approve",
+                "actor": null
+              },
+              "kind": "intent",
+              "bound_to": "j-example0000000000000000002",
+              "approved_by": "c-example0000000000000000001",
+              "approved_at": "2000-01-01T00:00:00.000Z",
+              "state": "approved",
+              "project": "example-project"
+            },
+            "schema_valid": false
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "controller",
+              "migrate",
+              "--root",
+              "/example/path",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "root"
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.controller.migrate.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.migrate",
+              "status": "refused",
+              "code": "record_corrupt",
+              "message": "A stored record failed validation at its own version.",
+              "data": {
+                "bucket": "governance",
+                "family": "approvals"
+              },
+              "next_step": {
+                "text": "Stop writing; inspect, then restore the record from backup.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "store_write": {
+            "bucket": "governance",
+            "family": "approvals",
+            "key": [
+              "p-example0000000000000000002"
+            ],
+            "record": {
+              "schema_version": 1,
+              "id": "p-example0000000000000000002",
+              "revision": 1,
+              "generation": 1,
+              "created_at": "2000-01-01T00:00:00.000Z",
+              "updated_at": "2000-01-01T00:00:00.000Z",
+              "last_change": {
+                "by": "command",
+                "name": "project.approve",
+                "actor": null
+              },
+              "kind": "intent",
+              "bound_to": "j-example0000000000000000002",
+              "approved_by": "c-example0000000000000000001",
+              "approved_at": "2000-01-01T00:00:00.000Z",
+              "state": "approved",
+              "project": "example-project",
+              "role": "worker"
+            },
+            "schema_valid": true
+          }
+        },
+        {
+          "harness": {
+            "action": "store_record_digest",
+            "args": {
+              "bucket": "governance",
+              "family": "approvals",
+              "key": [
+                "p-example0000000000000000001"
+              ],
+              "sha256_var": "legacy.sha256"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "store_record_digest",
+            "args": {
+              "bucket": "governance",
+              "family": "approvals",
+              "key": [
+                "p-example0000000000000000002"
+              ],
+              "sha256_var": "scoped.sha256"
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "controller",
+              "migrate",
+              "--root",
+              "/example/path",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "root"
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.controller.migrate.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.migrate",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "root": "/example/path",
+                "from_version": 2,
+                "to_version": 3,
+                "steps": [
+                  {
+                    "from": 2,
+                    "to": 3,
+                    "name": "format-3",
+                    "generation_before": 1,
+                    "generation_after": 2
+                  }
+                ],
+                "snapshot": "/example/path"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/root": "root",
+              "/data/to_version": "current_format"
+            },
+            "bind": {
+              "/data/snapshot": "migration.snapshot"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "store_record_digest",
+            "args": {
+              "bucket": "governance",
+              "family": "approvals",
+              "key": [
+                "p-example0000000000000000001"
+              ],
+              "sha256_var": "legacy.sha256"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "store_record_digest",
+            "args": {
+              "bucket": "governance",
+              "family": "approvals",
+              "key": [
+                "p-example0000000000000000002"
+              ],
+              "sha256_var": "scoped.sha256"
+            }
+          }
+        },
+        {
+          "store": {
+            "bucket": "governance",
+            "family": "approvals",
+            "where": {},
+            "count": 2,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.governance.approvals:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "p-example0000000000000000001",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "project.approve",
+                    "actor": null
+                  },
+                  "kind": "intent",
+                  "bound_to": "j-example0000000000000000001",
+                  "approved_by": "c-example0000000000000000001",
+                  "approved_at": "2000-01-01T00:00:00.000Z",
+                  "state": "approved"
+                }
+              },
+              {
+                "schema": "urn:agent-bus:contract:store.governance.approvals:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "p-example0000000000000000002",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "project.approve",
+                    "actor": null
+                  },
+                  "kind": "intent",
+                  "bound_to": "j-example0000000000000000002",
+                  "approved_by": "c-example0000000000000000001",
+                  "approved_at": "2000-01-01T00:00:00.000Z",
+                  "state": "approved",
+                  "project": "example-project",
+                  "role": "worker"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "harness": {
+            "action": "server_start",
+            "args": {}
+          }
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        }
+      ]
+    },
+    {
+      "id": "st-migrate-corrupt-identity-rollback",
+      "title": "A later corrupt credential rolls back an earlier valid credential rewrite",
+      "cites": [
+        "CR-S5-7"
+      ],
+      "note": "The two source-format rows sort in this order. In the 2-to-3 step the valid row is rewritten before the second row fails source validation. The digest checks cover the database and both stored values. Repair the second row and retry from the last committed format, 2.",
+      "steps": [
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "harness": {
+            "action": "configure_historical_store",
+            "args": {
+              "secondary_executable": "format_2",
+              "expect": {
+                "format_version": 2,
+                "generation": 1
+              }
+            }
+          }
+        },
+        {
+          "store_write": {
+            "bucket": "identity",
+            "family": "credentials",
+            "key": [
+              "c-00000000000000000000000001"
+            ],
+            "raw_text": "{\"audience\":{\"hat\":\"example-hat\",\"origin\":\"https://bus.example.test:8443\"},\"capabilities\":[],\"created_at\":\"2000-01-01T00:00:00.000Z\",\"expires_at\":null,\"generation\":1,\"hash\":\"1111111111111111111111111111111111111111111111111111111111111111\",\"id\":\"c-00000000000000000000000001\",\"issued_at\":\"2000-01-01T00:00:00.000Z\",\"kind\":\"base\",\"last_change\":{\"actor\":null,\"by\":\"command\",\"name\":\"identity.register\"},\"revision\":1,\"revoked_at\":null,\"schema_version\":1,\"subject\":\"a-example0000000000000000008\",\"updated_at\":\"2000-01-01T00:00:00.000Z\"}"
+          }
+        },
+        {
+          "store_write": {
+            "bucket": "identity",
+            "family": "credentials",
+            "key": [
+              "c-00000000000000000000000002"
+            ],
+            "record": {
+              "schema_version": 1,
+              "id": "c-00000000000000000000000002",
+              "revision": 1,
+              "generation": 1,
+              "created_at": "2000-01-01T00:00:00.000Z",
+              "updated_at": "2000-01-01T00:00:00.000Z",
+              "last_change": {
+                "by": "command",
+                "name": "identity.register",
+                "actor": null
+              },
+              "kind": "base",
+              "subject": "a-example0000000000000000008",
+              "hash": "2222222222222222222222222222222222222222222222222222222222222222",
+              "capabilities": [],
+              "audience": {
+                "origin": "https://bus.example.test:8443",
+                "hat": "example-hat"
+              },
+              "issued_at": "2000-01-01T00:00:00.000Z",
+              "expires_at": null,
+              "revoked_at": null,
+              "example_extra": true
+            },
+            "schema_valid": false
+          }
+        },
+        {
+          "harness": {
+            "action": "write_file",
+            "args": {
+              "path": "/example/root/store-path.fixture",
+              "content": "store.db"
+            }
+          },
+          "subst": {
+            "/harness/args/path": "template:{root}/store-path.fixture"
+          }
+        },
+        {
+          "harness": {
+            "action": "read_file",
+            "args": {
+              "path": "/example/root/store-path.fixture",
+              "into": "store.path"
+            }
+          },
+          "subst": {
+            "/harness/args/path": "template:{root}/store-path.fixture"
+          }
+        },
+        {
+          "harness": {
+            "action": "file_inspect",
+            "args": {
+              "path_var": "store.path",
+              "expect": {
+                "sha256_var": "live.sha256"
+              }
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "store_record_members",
+            "args": {
+              "bucket": "storage",
+              "family": "meta",
+              "key": [
+                "meta"
+              ],
+              "expect": {
+                "format_version": 2,
+                "generation": 1
+              }
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "store_record_digest",
+            "args": {
+              "bucket": "identity",
+              "family": "credentials",
+              "key": [
+                "c-00000000000000000000000001"
+              ],
+              "sha256_var": "good.sha256"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "store_record_digest",
+            "args": {
+              "bucket": "identity",
+              "family": "credentials",
+              "key": [
+                "c-00000000000000000000000002"
+              ],
+              "sha256_var": "bad.sha256"
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "controller",
+              "migrate",
+              "--root",
+              "/example/path",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "root"
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.controller.migrate.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.migrate",
+              "status": "refused",
+              "code": "record_corrupt",
+              "message": "A stored record failed validation at its own version.",
+              "data": {
+                "bucket": "identity",
+                "family": "credentials"
+              },
+              "next_step": {
+                "text": "Stop writing; inspect, then restore the record from backup.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "store_record_digest",
+            "args": {
+              "bucket": "identity",
+              "family": "credentials",
+              "key": [
+                "c-00000000000000000000000001"
+              ],
+              "sha256_var": "good.sha256"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "store_record_digest",
+            "args": {
+              "bucket": "identity",
+              "family": "credentials",
+              "key": [
+                "c-00000000000000000000000002"
+              ],
+              "sha256_var": "bad.sha256"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "store_record_members",
+            "args": {
+              "bucket": "storage",
+              "family": "meta",
+              "key": [
+                "meta"
+              ],
+              "expect": {
+                "format_version": 2,
+                "generation": 1
+              }
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "file_inspect",
+            "args": {
+              "path_var": "store.path",
+              "expect": {
+                "sha256_var": "live.sha256"
+              }
+            }
+          }
+        },
+        {
+          "store": {
+            "bucket": "storage",
+            "family": "migrations",
+            "where": {},
+            "count": 0,
+            "records": []
+          }
+        },
+        {
+          "harness": {
+            "action": "migration_snapshot_inspect",
+            "args": {
+              "expect": {
+                "format_version": 2,
+                "generation": 1,
+                "count": 1,
+                "records": [
+                  {
+                    "bucket": "identity",
+                    "family": "credentials",
+                    "key": [
+                      "c-00000000000000000000000001"
+                    ],
+                    "sha256_var": "good.sha256"
+                  },
+                  {
+                    "bucket": "identity",
+                    "family": "credentials",
+                    "key": [
+                      "c-00000000000000000000000002"
+                    ],
+                    "sha256_var": "bad.sha256"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "store_write": {
+            "bucket": "identity",
+            "family": "credentials",
+            "key": [
+              "c-00000000000000000000000002"
+            ],
+            "raw_text": "{\"audience\":{\"hat\":\"example-hat\",\"origin\":\"https://bus.example.test:8443\"},\"capabilities\":[],\"created_at\":\"2000-01-01T00:00:00.000Z\",\"expires_at\":null,\"generation\":1,\"hash\":\"2222222222222222222222222222222222222222222222222222222222222222\",\"id\":\"c-00000000000000000000000002\",\"issued_at\":\"2000-01-01T00:00:00.000Z\",\"kind\":\"base\",\"last_change\":{\"actor\":null,\"by\":\"command\",\"name\":\"identity.register\"},\"revision\":1,\"revoked_at\":null,\"schema_version\":1,\"subject\":\"a-example0000000000000000008\",\"updated_at\":\"2000-01-01T00:00:00.000Z\"}"
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "controller",
+              "migrate",
+              "--root",
+              "/example/path",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "root"
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.controller.migrate.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.migrate",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "root": "/example/path",
+                "from_version": 2,
+                "to_version": 3,
+                "steps": [
+                  {
+                    "from": 2,
+                    "to": 3,
+                    "name": "format-3",
+                    "generation_before": 1,
+                    "generation_after": 2
+                  }
+                ],
+                "snapshot": "/example/path"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/root": "root",
+              "/data/to_version": "current_format"
+            },
+            "bind": {
+              "/data/snapshot": "migration.snapshot"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "store_record_members",
+            "args": {
+              "bucket": "storage",
+              "family": "migrations",
+              "where": {},
+              "count": 1
+            }
+          }
+        },
+        {
+          "store": {
+            "bucket": "storage",
+            "family": "migrations",
+            "where": {},
+            "key_parts": [
+              2
+            ],
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.storage.migrations:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "2",
+                  "revision": 1,
+                  "generation": 2,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "controller.migrate",
+                    "actor": null
+                  },
+                  "from_version": 2,
+                  "to_version": 3,
+                  "snapshot": "/example/path",
+                  "generation_before": 1,
+                  "generation_after": 2,
+                  "started_at": "2000-01-01T00:00:00.000Z",
+                  "finished_at": "2000-01-01T00:00:00.000Z",
+                  "result": "applied"
+                },
+                "vars": {
+                  "/snapshot": "migration.snapshot"
+                },
+                "ignore": [
+                  "/created_at",
+                  "/updated_at",
+                  "/started_at",
+                  "/finished_at"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "store": {
+            "bucket": "storage",
+            "family": "meta",
+            "where": {},
+            "key_parts": [
+              "meta"
+            ],
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.storage.meta:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "meta",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "controller.configure",
+                    "actor": null
+                  },
+                  "format_version": 3,
+                  "identity_epoch": 1,
+                  "hat": "example-hat",
+                  "bus_origin": "https://bus.example.test:8443"
+                },
+                "vars": {
+                  "/format_version": "current_format"
+                },
+                "ignore": [
+                  "/revision",
+                  "/generation",
+                  "/created_at",
+                  "/updated_at",
+                  "/last_change",
+                  "/hat",
+                  "/bus_origin"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "harness": {
+            "action": "server_start",
+            "args": {}
+          }
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
           }
         }
       ]

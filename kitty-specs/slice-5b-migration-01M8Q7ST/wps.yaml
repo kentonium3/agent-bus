@@ -1,0 +1,104 @@
+work_packages:
+- id: WP01
+  title: 'Contracts first: format-3 schemas, surfaces, runbook, freeze, and every new or changed vector'
+  dependencies: []
+  owned_files:
+  - docs/design/slice-1-contracts/**
+  - docs/design/slice-5-contracts/**
+  - internal/contracttest/gates/**
+  requirement_refs: [FR-001, FR-006, C-003, C-005]
+  plan_concern_refs: [IC-01, IC-05]
+  subtasks: [T001, T002, T003, T004, T005, T006]
+  prompt_file: tasks/WP01-contracts.md
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol
+- id: WP02
+  title: 'Frozen per-format definitions and format-aware meta and snapshot I/O; measure storage'
+  dependencies: [WP01]
+  owned_files:
+  - internal/storage/migrate/families.go
+  - internal/storage/migrate/families_test.go
+  - internal/storage/migrate/frozen*.go
+  - internal/storage/migrate/snapshot.go
+  - internal/storage/migrate/snapshot_read.go
+  - internal/storage/migrate/snapshot_test.go
+  - internal/storage/migrate/step.go
+  - internal/storage/migrate/step2.go
+  - internal/storage/migrate/step2_test.go
+  - internal/storage/migration.go
+  - internal/storage/tx.go
+  - internal/storage/api.go
+  - internal/storage/families.go
+  - internal/buildgate/gates_test.go
+  requirement_refs: [FR-002, FR-008, C-001]
+  plan_concern_refs: [IC-02, IC-07]
+  subtasks: [T007, T008, T009, T010]
+  prompt_file: tasks/WP02-frozen-definitions.md
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol
+- id: WP03
+  title: 'Storage format 3: CurrentFormat, epoch at create, step 2 to 3 rewrite, record_corrupt surfacing'
+  dependencies: [WP02]
+  owned_files:
+  - internal/storage/format.go
+  - internal/storage/store.go
+  - internal/storage/migrate/step3.go
+  - internal/storage/migrate/step3_test.go
+  - internal/storage/migrate/migrate.go
+  - internal/storage/migrate/migrate_test.go
+  requirement_refs: [FR-003, NFR-001, NFR-004]
+  plan_concern_refs: [IC-03]
+  subtasks: [T011, T012, T013, T014]
+  prompt_file: tasks/WP03-storage-format3.md
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol
+- id: WP04
+  title: 'Identity epoch: stamps, early checks, OperatorID, and the restore increment'
+  dependencies: [WP03]
+  owned_files:
+  - internal/identity/**
+  - internal/install/restore.go
+  - internal/install/restore_test.go
+  - internal/api/reset.go
+  requirement_refs: [FR-004, FR-005]
+  plan_concern_refs: [IC-04]
+  subtasks: [T015, T016, T017, T018]
+  prompt_file: tasks/WP04-identity-epoch.md
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol
+- id: WP05
+  title: 'Harness: two-binary runner, pinned format-2 binary, fixtures; vectors execute green'
+  dependencies: [WP04]
+  owned_files:
+  - internal/contracttest/run/**
+  - internal/buildgate/vectorgate/**
+  - .github/workflows/ci.yml
+  requirement_refs: [FR-006, NFR-002, NFR-003]
+  plan_concern_refs: [IC-05]
+  subtasks: [T019, T020, T021]
+  prompt_file: tasks/WP05-harness.md
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol
+- id: WP06
+  title: 'CI rollback rehearsal (the frozen restore contract) and OI-56 migrate timing'
+  dependencies: [WP05]
+  owned_files:
+  - internal/e2e/migrate_rollback_test.go
+  requirement_refs: [FR-007, NFR-001, SC-005]
+  plan_concern_refs: [IC-06]
+  subtasks: [T022, T023]
+  prompt_file: tasks/WP06-rehearsal.md
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol

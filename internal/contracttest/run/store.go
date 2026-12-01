@@ -192,12 +192,8 @@ func (x *executor) withStore(ctx context.Context, write bool, act func(storeHand
 	// Keep server_start from racing the stopped check and the database close.
 	x.serverMu.Lock()
 	defer x.serverMu.Unlock()
-	if x.server != nil {
-		select {
-		case <-x.server.done:
-		default:
-			return errors.New("server is running")
-		}
+	if x.serverRunningLocked() {
+		return errors.New("server is running")
 	}
 	// Trust boundary: the harness opens a store.db only under a temp root it
 	// created itself (x.tmp), never one named by the target or the vector.
@@ -222,6 +218,18 @@ func (x *executor) withStore(ctx context.Context, write bool, act func(storeHand
 		return useStore(h, act)
 	}
 	return errStoreRunning
+}
+
+func (x *executor) serverRunningLocked() bool {
+	if x.server == nil {
+		return false
+	}
+	select {
+	case <-x.server.done:
+		return false
+	default:
+		return true
+	}
 }
 
 func useStore(h storeHandle, act func(storeHandle) error) (err error) {

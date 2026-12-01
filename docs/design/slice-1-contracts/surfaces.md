@@ -341,8 +341,13 @@ A hash is known when it has a credential-index entry or registration-key
 record. Any index entry that does not resolve to a usable credential is known,
 including a revoked, expired or renewed-away credential, a missing target,
 an invalid session subject, or a credential hash on the registration route.
-Revoked and expired registration keys are also known. These unusable bearers
-all receive the same `unauthenticated` response without counting toward lockout.
+Revoked and expired registration keys are also known. A credential or key
+whose epoch differs from `storage/meta.identity_epoch` is known, even on
+a wrong-kind route or when a registration retry key names a successful
+receipt. These presentations receive the same opaque HTTP 401
+`unauthenticated` response with `WWW-Authenticate: Bearer`. They neither
+increment nor clear the failure counter. An already locked peer and class
+receive `busy` before lookup.
 An active, unexpired registration key still authenticates after its uses are
 spent, so a receipt can be replayed and an accepted authentication clears the
 registration counter even if a fresh registration is refused.
@@ -457,7 +462,7 @@ hash in the mint transaction.
 **`identity.renew`** (keyed). A live base or session bearer replaces its own
 hash with `bearer_sha256`. The server derives the target credential from
 authentication and keeps its id, kind, grants, audience and validity rule.
-It checks revocation and uniqueness against all credentials, including
+It checks the predecessor's epoch and revocation (a stale-epoch predecessor returns the same opaque `unauthenticated` with `WWW-Authenticate: Bearer`, not counted toward lockout) and checks uniqueness against all credentials, including
 revoked credentials, in the same transaction as the index swap and records
 `renewed_at`. Renewal of a credential does not extend the session lease.
 The previous bearer stays known to the bus: it authenticates nothing, does
@@ -1637,9 +1642,17 @@ listens there. A different hat or origin is `state_conflict`.
 **`controller run`** (`--root` required). A path with no bus root is
 `root_not_found` (`scope.root_sha256`). Another process holding the store is `busy`
 (`retry_after_seconds`). The listen address comes from `endpoint.json`. The
-store is reopened strictly: the meta record's `format_version` other than 2 is
-`migration_required` with `data.from_version`. A format-1 store requires an
-offline `controller migrate`; a format-3 store is newer than this reader.
+store is reopened strictly. A nonnegative integer `format_version` other
+than 3, including 0, returns `migration_required` with `data.from_version`.
+A negative or non-integer `format_version` is corrupt metadata. Both
+`controller run` and `controller migrate` return `record_corrupt` with
+`data.bucket` `storage` and `data.family` `meta`. Formats 1 and 2 require an
+offline `controller migrate`. Format 4 and later are newer than this reader.
+Format 3 requires a positive `identity_epoch` in `storage/meta` and a
+positive `epoch` on every stored credential and registration key. Epochs
+are canonical JSON safe integers, at most 9,007,199,254,740,991. A fresh
+store starts at epoch 1 before minting its first operator. New credentials
+and keys take the current epoch.
 Any record that fails its family schema is `record_corrupt` with `data.bucket` and `data.family`. These
 refusals exit 2 before listening. Then the start-up rules run and the server
 listens. Logs go to stderr. On SIGTERM or SIGINT it stops accepting requests,
@@ -1650,18 +1663,40 @@ command. It holds the store exclusively while taking an owner-only snapshot in
 `<root>/snapshots`, applying pending steps and strictly reopening the store.
 Snapshot filenames are `store-f<format>-g<generation>-<hash>.db`, where
 `<hash>` is the first 12 hexadecimal characters of the snapshot SHA-256.
-The matching `.db.manifest.json` contains the full digest.
+The matching `.db.manifest.json` contains the full digest. The snapshot and
+manifest are published before the first step transaction. An invocation
+from format 1 snapshots format 1 and applies `format-2` then `format-3`.
+An invocation from format 2 snapshots format 2 and applies only `format-3`.
+The latter initializes the epoch to 1 and stamps credentials and
+registration keys at epoch 1, preserving their identities and hashes.
+Each step commits its writes, format stamp, generation and journal row
+together. Journal rows are keyed by source format and reference the
+invocation's initial snapshot.
 The result contains `root`, `from_version`, `to_version`, `steps` and
 `snapshot`. Each applied step reports `from`, `to`, `name`,
 `generation_before` and `generation_after`. A valid current store returns
 `unchanged` with an empty `steps` array and `snapshot` null and takes no
 snapshot. A held lock returns `busy`, a missing store `root_not_found`, an
 unsupported format `migration_required` and invalid records `record_corrupt`.
-A confirmed step rollback returns `state_conflict` with `from_version`,
-`to_version` and `step`. An unverified commit outcome or cancellation before
-the next step returns `internal_error` with a resumption message in
-`data.message`. Rerunning resumes from the committed format. Slice 5 extends
-this command.
+A confirmed step rollback caused by verified row corruption returns
+`record_corrupt` with `data.bucket` and `data.family`. Other confirmed step
+rollbacks return `state_conflict` with `from_version`, `to_version` and `step`.
+An unverified commit outcome or cancellation before the next step returns
+`internal_error` with a resumption message in `data.message`. If 1 to 2
+commits and 2 to 3 fails, the format-2 store and the first journal row
+remain committed. A retry starts at format 2 and takes a format-2 snapshot.
+To roll back an upgrade, use the pre-migration snapshot with a binary of
+the snapshot's source format. Use its matching offline recovery procedure
+for format 1 or confirmed restore for format 2.
+
+Restore advances the stored epoch in its reset transaction to
+`max(readable live epoch, snapshot epoch) + 1`. If the live epoch is
+unreadable, restore uses the snapshot epoch plus one and reports the
+fallback. Credentials issued only on the lost live store are absent from
+the restored index. Snapshot credentials are still revoked, and the epoch
+check protects against a lost revocation. Epoch overflow is refused before
+the candidate replaces the live store. Slice 5 specifies the restore
+procedure and the strict current-format open used by `migrate --journal`.
 
 **`install configure`** requires `--origin`, `--hat`, `--machine` and
 `--trust-root-file`. Missing required options return `usage_invalid`.

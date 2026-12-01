@@ -54,6 +54,11 @@
       ],
       "additionalProperties": false
     },
+    "epoch": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
     "hash": {
       "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
     },
@@ -82,6 +87,7 @@
     "created_at",
     "updated_at",
     "last_change",
+    "epoch",
     "hash",
     "status",
     "expires_at",

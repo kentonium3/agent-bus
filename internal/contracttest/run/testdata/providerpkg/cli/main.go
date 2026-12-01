@@ -47,7 +47,7 @@ func run(args []string) int {
 		if len(args) < 2 || args[1] != "configure" {
 			return 2
 		}
-		check(formatstore.Write(option(args, "--root"), 2))
+		check(formatstore.Write(option(args, "--root")))
 	case "install":
 		if len(args) < 2 || args[1] != "configure" {
 			return 2

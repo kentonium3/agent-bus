@@ -47,7 +47,11 @@ func (s *Service) issue(c *op.Call) (contract.Result, error) {
 	}
 	view := registrationView{ID: id, MaxRegistrations: req.MaxRegistrations,
 		ExpiresAt: contract.FormatTime(c.Now.Add(time.Duration(req.ExpiresIn) * time.Second)), Status: "active"}
-	key := registrationKey{registrationView: view, Hash: req.Hash}
+	epoch, err := c.Tx.IdentityEpoch()
+	if err != nil {
+		return contract.Result{}, err
+	}
+	key := registrationKey{registrationView: view, Hash: req.Hash, Epoch: epoch}
 	if err := s.owned.In(c.Tx).PutRecord("registration_keys", []any{id}, key); err != nil {
 		return contract.Result{}, err
 	}

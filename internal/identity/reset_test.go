@@ -184,7 +184,7 @@ func TestResetAllRejectsMismatchedRecordID(t *testing.T) {
 					entry := registrationKey{registrationView: registrationView{
 						ID: key, ExpiresAt: contract.FormatTime(sampleTime.Add(time.Hour)),
 						MaxRegistrations: 1, Status: "active",
-					}, Hash: bearerHash(keyBearer)}
+					}, Hash: bearerHash(keyBearer), Epoch: 1}
 					if err := bucket.PutRecord(family, []any{key}, entry); err != nil {
 						return err
 					}
@@ -252,7 +252,7 @@ func seedResetBearer(s *Service, tx *storage.Tx, route op.BearerKind, bearer, ag
 		}
 		key := registrationKey{registrationView: registrationView{
 			ID: id, Status: "active", MaxRegistrations: 1, ExpiresAt: contract.FormatTime(sampleTime.Add(time.Hour)),
-		}, Hash: hash}
+		}, Hash: hash, Epoch: 1}
 		if revoked {
 			key.Status = "revoked"
 		}

@@ -54,8 +54,8 @@ func TestSlice5RegistrationsAndPreflight(t *testing.T) {
 			t.Errorf("missing registration: %s", name)
 		}
 	}
-	if added != 5 {
-		t.Errorf("registrations required by schema: %d, want 5", added)
+	if added != 4 {
+		t.Errorf("registrations required by schema: %d, want 4", added)
 	}
 	for _, suite := range pkg.Suites {
 		for _, vector := range suite.Vectors {

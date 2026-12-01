@@ -1,11 +1,15 @@
 package run
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
+	"os"
+	"time"
 
 	"github.com/kentonium3/agent-bus/internal/storage/keylayout"
 	"github.com/kentonium3/agent-bus/internal/storage/stoppedstore"
+	bolt "go.etcd.io/bbolt"
 )
 
 type bboltStore struct{}
@@ -65,4 +69,43 @@ func storeSeamError(operation string, err error) error {
 		// operation, never the storage text or a wrapped cause.
 		return fmt.Errorf("%s failed", operation)
 	}
+}
+
+// snapshotRecord reads a single raw row from a published snapshot. Snapshots
+// have no controller root lock and are always opened read-only.
+func snapshotRecord(root *os.Root, path string, access storeAccess, selector recordSelector) ([]byte, error) {
+	key, err := storeKeyParts(access, selector.Bucket, selector.Family, selector.Key, true)
+	if err != nil {
+		return nil, err
+	}
+	encoded, err := stoppedstore.EncodeKey(selector.Bucket, selector.Family, key)
+	if err != nil {
+		return nil, errors.New("cannot encode snapshot record key")
+	}
+	db, err := bolt.Open(path, 0600, &bolt.Options{
+		ReadOnly: true,
+		Timeout:  250 * time.Millisecond,
+		OpenFile: func(_ string, _ int, _ os.FileMode) (*os.File, error) {
+			return openRegular(root, path, os.O_RDONLY)
+		},
+	})
+	if err != nil {
+		return nil, errors.New("cannot open migration snapshot database")
+	}
+	var raw []byte
+	err = db.View(func(tx *bolt.Tx) error {
+		if bucket := tx.Bucket([]byte(selector.Bucket)); bucket != nil {
+			if family := bucket.Bucket([]byte(selector.Family)); family != nil {
+				raw = bytes.Clone(family.Get(encoded))
+			}
+		}
+		return nil
+	})
+	if errors.Join(err, db.Close()) != nil {
+		return nil, errors.New("cannot read migration snapshot database")
+	}
+	if raw == nil {
+		return nil, errors.New("migration snapshot record is missing")
+	}
+	return raw, nil
 }

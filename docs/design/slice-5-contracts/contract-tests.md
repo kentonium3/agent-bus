@@ -106,6 +106,9 @@ interrupted publication and the once-only effect at a counting destination.
 | `rs-confirmation` | No confirmation returns the digest bound to both snapshot and live bytes. A different digest cannot publish. | `confirmation_required` | FR-009 |
 | `rs-operator-after-restore` | With confirmation the restore publishes, keeps its backup, and the new owner-only operator bearer can issue a registration key. The old operator bearer is refused. The new secret never reaches stdout or stderr. | `confirmation_required`, `ok`, `unauthenticated` | FR-009, FR-010, FR-014 |
 | `rs-old-bearers` | Pre-restore base and session bearers and an unused pre-snapshot registration key confer no authority. | `ok`, `unauthenticated` | FR-010 |
+| `rs-epoch-monotonic` | Two restores of the same snapshot advance the epoch twice. Old bearers are refused and the fresh operator authenticates. | `confirmation_required`, `ok`, `unauthenticated` | CR-S5-7, FR-010 |
+| `rs-epoch-fallback` | Unreadable live metadata is reported and restore uses the snapshot epoch plus one. | `confirmation_required`, `ok` | CR-S5-7, FR-010 |
+| `rs-epoch-overflow` | An epoch at the maximum refuses restore and preserves the live bytes. | `confirmation_required`, `internal_error` | CR-S5-7, FR-010 |
 | `rs-retired-hash-after-restore` | A store with a real renewal restores successfully. Six operator-route presentations of the predecessor receive 401, the new operator can act, and attempting to reissue the predecessor hash fails. | `confirmation_required`, `ok`, `unauthenticated`, `state_conflict` | lockout-key-01M8PPBS#FR-004, FR-005, FR-012, D32 (slice 1) |
 | `rs-revocation-kept` | A credential revoked after the snapshot still fails after restoring that snapshot. | `ok`, `unauthenticated` | FR-010 |
 | `rs-open-work-stalled` | The same delivery, effect key and single obligation survive. The delivery is stalled by rule `restore`, is absent from a new worker's offers, and generates an alert for the next lead. | `ok` | FR-010, FR-014, CR-S5-4 |
@@ -139,6 +142,9 @@ rows above.
 | Vector | What the test asserts | Codes asserted | Cites |
 |---|---|---|---|
 | `mig-plan-current` | Planning from the current format yields empty pending steps without a write. | `unchanged` | FR-015 |
+| `mig-plan-format-1` | List both pending steps from format 1 without writing. | `ok` | CR-S5-7, FR-015 |
+| `mig-plan-format-2` | List one pending step from format 2 without writing. | `ok` | CR-S5-7, FR-015 |
+| `mig-journal-applied` | Require current format for the journal and compare its applied row with the status projection. | `migration_required`, `ok` | CR-S5-7, FR-015 |
 | `mig-journal-empty` | With no applied migration, the journal projection has empty rows. | `ok` | FR-015 |
 | `mig-report-busy` | Reporting refuses a root held by the running server. | `busy` | FR-015, CR-S5-1 |
 | `mig-root-missing` | Reporting refuses a missing bus root. | `root_not_found` | FR-015 |
