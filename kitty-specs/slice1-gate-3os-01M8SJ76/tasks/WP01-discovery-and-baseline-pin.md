@@ -64,7 +64,7 @@ The implementer runs on Codex. Run no Spec Kitty command yourself; the repositor
 
 ## Objective
 
-Extend the existing Slice-1 vectors job to three OSes with visible discovery outcomes, and pin the exact 13 active baseline OS exclusions. Prepare the evidence handoff for the lead check-in after WP01 approval.
+Extend the existing Slice-1 vectors job to three OSes with visible discovery outcomes, and pin the exact 13 active baseline OS exclusions.
 
 ### T001: Discovery matrix and native builds
 
@@ -90,38 +90,27 @@ Extend the existing Slice-1 vectors job to three OSes with visible discovery out
 - Compare sorted actual pairs to a literal sorted baseline from the research audit. Expect 13 active pairs, distributed as 0 on Linux, 1 on macOS and 12 on Windows. Keep exact equality valid for an empty approved set in the future. Preserve the separate exact pin of the four `ci:false` IDs.
 - Prove that an added unpinned vector/OS pair is rejected. Use a synthetic package or an in-memory copy with one added unsupported OS case so the negative control leaves the frozen package untouched. Show the guard participates in the standard `go test ./...` job.
 
-### T004: Discovery handoff after approval
+### T004: Collect local review evidence
 
-- Hand the workflow, guard test result and baseline counts to the reviewer. WP01 approval is based on the wiring, summary and evidence capture, and exact baseline pin.
-- After approval the orchestrator resolves the WP01 lane from the finalized lane manifest and creates `discovery/89-slice1-3os` at the approved lane head SHA. Before the initial push, the orchestrator runs `go run ./cmd/hygiene` and `go run ./cmd/hygiene --range origin/main..HEAD` on that revision and records both passing results. The lead opens the draft PR from that dedicated branch with explicit base `main`. Hold discovery pushes during the evidence run.
-- For SC-001, the orchestrator records the approved WP01 lane branch and SHA, discovery head SHA, base SHA, tested PR merge SHA, run ID and attempt. The research log receives each OS's step outcomes, build and gate minutes, and summary references, with explicit zero entries where applicable.
-- Reconcile `executed + excluded + failed + gaps = 321` on each OS. Executed counts passing vectors. The discovery baseline is 963 selected OS/vector pairs, 950 expected to execute and 13 expected exclusions before discovery findings. On each OS, record the successful secondary build and evidence that `st-migrate-format-2` invoked that binary, alongside the vector’s classified outcome. A genuine migration failure with invocation proved belongs in the WP02 findings. A missing build or invocation makes discovery evidence incomplete. Use actual timings for timeout and cost estimates.
-- If discovery is cancelled, empty or otherwise incomplete, including a setup failure before vectors on any OS, the orchestrator reruns failed or affected jobs and records each attempt. If a WP01 wiring defect caused the incomplete run, reopen WP01 through a review-cycle rejection, fix the wiring and obtain re-approval. Run both hygiene checks before publishing the replacement and repeat discovery against the new approved SHA. WP02 starts after the check-in with complete discovery evidence or a recorded lead waiver.
-- At the check-in, the lead rules KEEP or RUN NATIVELY on all 13 active and three out-of-selection pairs from the research inventory and sets WP02 scope. Keep the draft open through WP03 proof. The orchestrator records the check-in and adds the concrete findings and rulings to WP02.
+Record the local checks in the [evidence model](../plan.md#evidence-model), including the baseline pin’s passing result and negative control.
 
 ## Context
 
-Read `kitty-specs/slice1-gate-3os-01M8SJ76/{spec.md,plan.md,research.md}`. The post-plan review folds B1 and B2 govern the baseline, approval and evidence handoff. The stub conformance suite can allow managed-only pending on non-Linux hosts. Use the native managed gate for discovery coverage.
+Read [spec.md](../spec.md), [plan.md](../plan.md) and the [exclusion inventory](../research.md#current-os-declarations).
 
 ## Branch strategy
 
-The planning base and merge target are both `feat/89-slice1-3os`. The orchestrator allocates execution worktrees by computed lane in finalized `lanes.json` and supplies the assigned workspace. Never rebase. The discovery draft uses `discovery/89-slice1-3os` as its head and `main` as its base. Consolidation uses the finalized lane branches as usual. Seeds and recovery commits belong only on the discovery branch.
+The planning base and merge target are `feat/89-slice1-3os`. Use the orchestrator-assigned worktree from finalized `lanes.json`. Never rebase.
 
 ## Owned files
 
 Use the frontmatter `owned_files`. The orchestrator owns updates to the research log and other evidence records. Post any out-of-map source edit to the lead before it is made and record the rationale.
 
-## Gates (per WP)
-
-- Focused vectorgate tests, including the baseline guard, its negative control and the existing mixed/nested pending checks.
-- Standard Go tests, formatting and repository hygiene. The hosted discovery run follows approval.
-- Preserve the Slice-1 frozen format and expectations, the existing `ci:false` pin and the other slices' gates.
-
 ## Definition of Done
 
-- The discovery matrix independently builds and runs on each named OS with raw outcomes, timings and both gate streams available.
-- The baseline pin matches research, and a new unpinned pair fails the assertion.
-- The orchestrator has the approved WP01 handoff for complete SC-001 evidence and the lead check-in before WP02 implementation.
+- The workflow defines three independent OS legs with both builds, raw outcomes, timings and captured gate output.
+- The exact baseline pin matches the audit and rejects an unpinned pair. Preserve the frozen contract, the `ci:false` pin and other slice gates.
+- The local checks in T004 pass.
 
 ## Risks
 
@@ -129,4 +118,4 @@ Job-level tolerance can mask failures in the overall run conclusion. Inspect ste
 
 ## Reviewer guidance
 
-Codex Astra reviews the workflow and test before discovery. Check job naming and failure tolerance, both native builds, failure propagation through the summary capture, and exact exclusion equality across all three GOOS values. Check that SC-001 is assigned to the post-approval handoff, that both initial hygiene results are recorded, and that WP02 waits for lead dispositions and complete evidence or a recorded waiver.
+Codex Astra approves on code review and the local checks in the [evidence model](../plan.md#evidence-model). Check the matrix, native binary paths, failure propagation and summary capture, and exact exclusion equality across all three GOOS values.

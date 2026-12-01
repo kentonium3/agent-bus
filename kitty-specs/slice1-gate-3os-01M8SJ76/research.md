@@ -6,10 +6,10 @@ Source baseline `44e40cfc`. Findings below come from static inspection.
 
 | Decision | Rationale | Alternatives considered |
 |---|---|---|
-| Wire discovery in WP01 under lead ruling `01M8SJ7JZ7AMKM2TRBHXTJAYMK` (2026-12-01 19:44Z). After WP01 approval, collect CI evidence on the draft PR from `discovery/89-slice1-3os`, created by the orchestrator at the finalized WP01 lane’s approved head SHA for the lead check-in. Keep Ubuntu blocking and tolerate failures on macOS and Windows until WP03. | The native runners identify actual failures before the lead scopes fixes. The existing Ubuntu gate stays effective. | A separate spike was rejected in the ruling. Assuming parity from the three-OS Go test job would leave the live vectors unproven (`.github/workflows/ci.yml:19-38,90-115`). |
+| Wire discovery in WP01 under the 19:44Z ruling. Keep Ubuntu blocking and tolerate failures on macOS and Windows until WP03. | Native runner results give the lead concrete findings to scope WP02 at Check-in A. | A separate spike or reliance on the Go test matrix leaves live vector coverage unproven. |
 | Use the managed runner and existing format-2 pin on every leg. | The Slice-4a/5/6 jobs already show both native builds, the Windows suffix and summary wiring (`.github/workflows/ci.yml:128-173,175-209,235-269`). | A second runner or a reduced vector selection would bypass existing coverage. |
 | Pin the 13 active preflight OS pairs in WP01. The lead audits every existing pair at check-in and WP02 applies the dispositions to the pin. Additional exclusions need lead approval and genuinely inapplicable behavior. | The existing Slice-4a guard pins vector/OS pairs (`internal/contracttest/gates/active_ids_test.go:46-99`). The live gate keeps mixed OS and harness reasons visible (`internal/buildgate/vectorgate/main.go:109-145,200-207`). | Broad OS skips and editing expectations to pass would hide failures. |
-| Prove both seeded failure classes in the WP03 blocking workflow on the draft discovery PR. | Each real CI run demonstrates a named red check and two green siblings. Unseeded runs prove recovery. | Classification and exit-status unit tests support the CI proof by verifying the underlying gate behavior (`internal/buildgate/vectorgate/main.go:72-90`). |
+| Use the discovery draft for mission CI under the 20:21Z ruling. | Check-ins A–C verify discovery, the final pin and red-check behavior on Windows and macOS. | Local classification and exit-status tests support WP review. [Evidence model](plan.md#evidence-model) |
 
 ## Exact ID selection
 
@@ -19,7 +19,7 @@ The current `vectorgate` CLI exposes `--bin`, `--secondary-bin`, `--select` and 
 
 There are 325 vectors. The existing exact `ci:false` pin in `internal/contracttest/run/conformance_test.go:133-137` lists `lx-expired-before-sweep`, `rh-power-loss`, `rh-durable-publication` and `st-request-expiry`. With 321 selected vectors on each OS, the baseline is 963 selected OS/vector pairs, 950 expected to execute and 13 active exclusions (Linux 0, macOS 1, Windows 12).
 
-WP01 verifies the 13 active pairs with managed `run.PendingReasons`, including effective suite setup, vector overrides, fixture parents and nested steps (`internal/contracttest/run/preflight.go:31-65,87-98,104-123`). Static inspection found no extra pairs from fixture inheritance. The lead check-in records **KEEP** with the reason the contract genuinely cannot apply, or **RUN NATIVELY** with the evidence needed, for each pair. WP02 applies the audit and updates the active pin.
+WP01 verifies the 13 active pairs with managed `run.PendingReasons`, including effective suite setup, vector overrides, fixture parents and nested steps (`internal/contracttest/run/preflight.go:31-65,87-98,104-123`). Static inspection found no extra pairs from fixture inheritance. Check-in A records **KEEP** with the reason the contract genuinely cannot apply, or **RUN NATIVELY** with the evidence needed, for each pair. WP02 applies the audit and updates the active pin.
 
 | Active vector/GOOS pair | Current reason and source | Lead disposition and rationale |
 |---|---|---|
@@ -37,7 +37,7 @@ WP01 verifies the 13 active pairs with managed `run.PendingReasons`, including e
 | `cli-kill-after-send/darwin` | Relay-reply signal needs Linux socket ownership (`docs/design/slice-1-contracts/vectors/cli.json:4112-4114`, `internal/contracttest/run/relay.go:77-89`). | Pending |
 | `cli-kill-after-send/windows` | Relay-reply signal needs Linux socket ownership (`docs/design/slice-1-contracts/vectors/cli.json:4112-4114`, `internal/contracttest/run/relay.go:77-89`). | Pending |
 
-The package has three more declared OS pairs outside `all-ci`. Audit them at the same check-in and preserve the exact `ci:false` pin. If a RUN NATIVELY ruling requires the conditional selector, record its targeted result separately from the `all-ci` totals.
+The package has three more declared OS pairs outside `all-ci`. Audit them at Check-in A and preserve the exact `ci:false` pin. If a RUN NATIVELY ruling requires the conditional selector, record its targeted result separately from the `all-ci` totals.
 
 | Vector/GOOS pair outside `all-ci` | Current reason and source | Lead disposition and rationale |
 |---|---|---|
@@ -61,16 +61,16 @@ Windows already creates owner-only directories for `make_dir` with `0700` (`inte
 | Loopback and ports | Every managed vector, including CLI cases, needs loopback. The managed target reserves and releases ephemeral ports and checks a loopback listener. The counting proxy uses IPv4 loopback. Check bind, reuse and address-family assumptions during startup and restart on both OSes (`internal/contracttest/run/target.go:40-65,109-121`, `internal/contracttest/run/proxy.go:32-36`, `internal/contracttest/run/server.go:124-145,177-189`). | predicted; to confirm in discovery |
 | Windows fake provider | The attach fixture uses `fake_provider` (`docs/design/slice-1-contracts/vectors/cli-attach.json:154-167`). The harness copies its executable to `provider.exe` on Windows and launches it directly. It uses no .cmd wrapper. Confirm binding, launch, wake-config argument quoting and child cleanup (`internal/contracttest/run/provider.go:26,66-114,244-266`, `internal/buildgate/vectorgate/vectorgate_test.go:17`). | predicted; to confirm in discovery |
 
-## Discovery results
+## Mission CI log
 
-At the lead check-in after WP01 approval, record the draft PR (base `main`), approved WP01 lane branch from the finalized lane manifest and its head SHA, `discovery/89-slice1-3os` head SHA, base SHA, tested PR merge SHA, run ID and attempt. Hold pushes to discovery during the evidence run. Use the native managed gate for SC-001. The stub conformance suite allows `managed-only` pending outside Linux (`internal/contracttest/run/conformance_test.go:182`). On each leg, record the successful format-2 build and evidence that its binary was invoked for `st-migrate-format-2` (`docs/design/slice-1-contracts/vectors/store-migrate.json:319`, `internal/contracttest/run/probe.go:39`). A pass proves invocation. A genuine failure with invocation proved and a reconciled report goes to WP02. A missing build or invocation leaves discovery incomplete. Clean reruns require a passing probe.
+Follow the [evidence model](plan.md#evidence-model). Record run references, per-OS build and gate outcomes, minutes, and summaries that classify each selected ID exactly once. Include explicit zero counts and list every exclusion, failure and gap with its reason.
 
-For each OS, record the raw outcomes of both build steps and the gate step, build and gate minutes, and a reference to the summary with both gate output streams. Reconcile the IDs with `executed + excluded + failed + gaps = 321`, counting passing executions in the executed bucket. Record every exclusion, failure and gap by ID and reason, and enter explicit zeros for empty categories. An empty, cancelled or unreconciled run, or a setup failure before vectors on any OS, is incomplete. The orchestrator reruns failed or affected jobs and records each attempt. For a WP01 wiring defect, reopen WP01 through a review-cycle rejection, obtain re-approval after the fix and repeat discovery against the new approved lane SHA. Record the original attempts, the replacement evidence and any lead waiver that permits WP02 to start with gaps in discovery evidence. Vectors execute serially within each leg (`internal/contracttest/run/run.go:50`). Hosted timing and cost remain pending the measured runs.
+For Check-in A, record the format-2 build and the classified outcome of `st-migrate-format-2`. A pass proves invocation. For a failure, use process-launch or output evidence identifying the secondary and vector. Missing invocation, cancelled jobs, empty output or a setup failure leave evidence incomplete. Use the managed gate because stub conformance allows `managed-only` pending outside Linux. [Migration probe](../../internal/contracttest/run/probe.go#L39) [Conformance suite](../../internal/contracttest/run/conformance_test.go#L182)
 
-| OS | Build and gate outcomes and minutes | ID reconciliation, findings and summary |
+| Check-in | Run and evidence | Lead disposition |
 |---|---|---|
-| Ubuntu | Pending | Pending |
-| macOS | Pending | Pending |
-| Windows | Pending | Pending |
+| A | Pending per-OS discovery reconciliation and invocation proof | Pending rulings and WP02 scope |
+| B | Pending three green legs, final pin and any targeted result | Pending |
+| C | Pending Windows and macOS red runs and clean three-OS run | Pending |
 
-Record both hygiene results for initial publication and later discovery pushes. Record the lead’s exclusion rulings and WP02 scope at the check-in. For WP02, record all three native reruns against the final pin from the pre-approval candidate merge on discovery. Use the same lane branch and SHA, discovery head, base, tested PR merge SHA, run ID and attempt, and per-OS evidence fields as WP01. Record which candidate SHA Astra approved and repeat the run for any changed candidate. For WP03, record the approved lane head and resulting discovery merge head, then the two seeded runs and both clean recoveries with the same SHA and CI fields before closing the draft unmerged.
+Record the final PR’s three Slice-1 check conclusions and reconciled totals here after consolidation and review fixes.

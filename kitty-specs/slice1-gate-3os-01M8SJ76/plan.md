@@ -6,14 +6,14 @@
 
 ## Summary
 
-Run Slice-1’s frozen vectors on Ubuntu, macOS and Windows. WP01 wires discovery and pins the baseline exclusions. The lead check-in audits those exclusions and scopes WP02 using complete native CI results. WP02 closes findings on all three OSes, with a Windows and macOS focus. WP03 makes every leg blocking and proves both failure classes turn the check red in CI.
+Run Slice-1’s frozen vectors on Ubuntu, macOS and Windows. WP01 wires discovery and pins the baseline exclusions. WP02 implements the lead’s dispositions and final pin. WP03 makes each leg blocking.
 
 ## Technical Context
 
 **Language/Version**: Go 1.27.4 (`go.mod:3`) and GitHub Actions YAML with Bash steps.  
 **Primary Dependencies**: Existing Actions checkout and Go setup, the candidate executable, and the format-2 executable at `FORMAT2_PIN` (`.github/workflows/ci.yml:11-12,94-110`).  
 **Storage**: Existing format-3 state and format-2 test inputs. No schema, data model or migration changes.  
-**Testing**: Managed `vectorgate --select all-ci --require-zero-gaps` with both binaries, exact exclusion guard, OS-specific fail-first and rerun evidence, freeze guards and `TestSizeGate`.  
+**Testing**: Managed `vectorgate --select all-ci --require-zero-gaps` with both binaries, exact exclusion guard, local WP evidence and mission CI, freeze guards and `TestSizeGate`.
 **Target Platform**: `ubuntu-latest`, `macos-latest` and `windows-latest` (Go `linux`, `darwin` and `windows`).  
 **Project Type**: Go CLI/server and contract-test harness in one repository.  
 **Performance Goals**: Three independent jobs with `fail-fast: false` so a failed leg leaves the others running.  
@@ -62,25 +62,28 @@ internal/{platform,install,cli,wake}/   # Client and platform seams for WP02
 
 1. **Matrix.** Extend the existing `vectors` job in `.github/workflows/ci.yml:90-126` using the Slice-4a/5/6 jobs as patterns. Name each check with its OS and use `fail-fast: false`. During discovery, keep Ubuntu blocking and set job-level `continue-on-error` on macOS and Windows. Build the checked-out candidate and the secondary binary from `FORMAT2_PIN` natively per leg, with `.exe` on Windows for both. Preserve both binary flags, `all-ci`, `--require-zero-gaps` and Bash `pipefail`.
 2. **Exclusion guard.** Add the Slice-1 guard in `internal/buildgate/vectorgate/`, patterned on `internal/contracttest/gates/active_ids_test.go:46-99` and exercised by CI’s `go test ./...`. For each selected vector, resolve effective fixtures and their parents in execution order and evaluate managed `run.PendingReasons` for `darwin`, `linux` and `windows`, including nested steps. Pin the sorted exact active `vector-id/goos` pairs and demonstrate that an unpinned pair fails. WP01 owns the guard file. WP02 records its final pin update as an out-of-map edit after notifying the lead. Inventory OS reasons outside `all-ci` in the audit.
-3. **Fix and freeze.** Use each affected vector’s native discovery failure as fail-first evidence. If discovery excluded the vector, capture its first native outcome after enabling it. After a fix, rerun the affected vector on its OS and record the outcome. Slice-1 vector or fixture JSON is outside WP02’s ownership. An approved change needs the next available freeze row after D52, regenerated pins and passing freeze guards. Arrange any freeze-row or pin work outside WP02’s ownership with the lead before editing. Preserve the frozen format. [Freeze record](../../docs/design/slice-1-contracts/freeze.md#L296)
-4. **Final gate.** At the post-mission lead check after consolidation and review fixes, require zero gaps and zero product failures on each leg of the final PR from `feat/89-slice1-3os` to `main`. Passes plus pinned and justified exclusions must account for every selected ID on each OS. A failed leg produces a named red check that maintainers honor by convention. Branch protection is outside scope.
+3. **Fix and freeze.** Use the discovery findings to identify the earliest failing evidence. Keep Slice-1 vector or fixture JSON out of WP02’s ownership. A lead-approved JSON change requires the next freeze row after D52, regenerated pins and passing freeze guards. Coordinate out-of-map edits with the lead. [Freeze record](../../docs/design/slice-1-contracts/freeze.md#L296)
+The Windows executor already creates owner-only directories for `make_dir` with `0700`. If the lead rules RUN NATIVELY on those cases, check whether narrowing explicit-mode preflight enables them. Preserve vectorgate’s mixed, nested and non-OS reason checks, unexpected-pending and missing-ID controls, and the separate pin of the four `ci:false` IDs. [Windows directory executor](../../internal/contracttest/run/files.go#L108) [Mode preflight](../../internal/contracttest/run/registry.go#L136)
 
-## Post-plan review folds (Codex gpt-6.2-astra, 2026-12-01)
+## Evidence model
 
-1. **B1 — Exclusion audit.** At the lead check-in, record a disposition and rationale for every existing OS/vector exclusion in the [audit inventory](research.md#current-os-declarations), including all 13 active pairs. Record **KEEP** only when the contract truly cannot apply on that OS, with the specific reason, or **RUN NATIVELY** for portable behavior. The Windows executor already creates owner-only directories for `make_dir` with `0700`, including the setup for `cl-provider-floor` and `cl-install-conversation`. Running these natively may require narrowing the explicit-mode preflight. WP02 applies the rulings and updates the active pin to the exact retained and newly approved active pairs. [Windows directory executor](../../internal/contracttest/run/files.go#L108) [Mode preflight](../../internal/contracttest/run/registry.go#L136)
-2. **B2 — WP01 approval and discovery handoff.** Approve WP01 on matrix wiring, summary and evidence capture, and an initial pin equal to the 13 active baseline pairs. After approval, resolve the WP01 lane branch from the finalized lane manifest. The orchestrator creates `discovery/89-slice1-3os` at the approved WP01 lane head SHA and publishes it after both hygiene checks pass. The lead opens a **DRAFT** PR from that branch with explicit base `main`. Record the approved lane branch and SHA, discovery head SHA, base SHA, tested PR merge SHA, CI run ID and attempt. Hold pushes to the discovery branch while the evidence run is in flight. Give the candidate build, format-2 build and gate steps IDs. Publish their raw outcomes in an `always()` summary with the gate’s stdout and stderr captured using `2>&1 | tee` under `pipefail`. Reconcile all 321 selected IDs on each OS exactly once using `executed + excluded + failed + gaps = selected`, where executed counts passing executions. Record build and gate minutes per OS. An empty, cancelled or unreconciled run, or a leg missing proof that the format-2 secondary was built and invoked, is incomplete evidence. Record a genuine migration failure with invocation proved as a WP02 finding. For an incomplete run, the orchestrator reruns the failed or affected jobs and records each attempt. If a WP01 wiring defect caused the incomplete run, reopen WP01 through a review-cycle rejection, fix it and obtain re-approval before publishing the replacement and repeating discovery. WP02 starts after the lead check-in with complete evidence or a recorded lead waiver. A waiver leaves SC-001 evidence incomplete. Keep the draft open through WP03’s proof and close it unmerged afterwards.
-3. **B3 — One OS fix package.** WP02 delivers the applied exclusion audit, a fix or lead-approved exclusion for every discovery failure or gap, and native `all-ci` rerun evidence on Ubuntu, macOS and Windows. Update the final exclusion pin before the evidentiary reruns. Before approval, the orchestrator merges the WP02 candidate lane head into `discovery/89-slice1-3os` and pushes after both hygiene checks pass. Use the WP01 evidence fields, recording the candidate lane branch and SHA, discovery head SHA, base SHA, tested PR merge SHA, CI run ID and attempt, and the per-OS summaries and timing. Verify the tested revision includes the exact candidate code and pin. Astra approves only the candidate SHA recorded for complete, passing evidence. Repeat the evidence run for any changed candidate and hold discovery pushes while the run is in flight. Include all three reruns and the audit even when discovery finds zero failures. Bound ownership at task finalization to the paths below. Post any fix requiring another area to the lead before editing it. WP03 depends on WP02, yielding `WP01 → WP02 → WP03`.
-4. **B4 — Real CI blocking proof.** WP03 removes tolerated legs. The discovery branch already contains the WP02 lane head approved against its candidate evidence. The orchestrator verifies that SHA and merges the approved WP03 lane head, recording its branch, approved SHA and resulting discovery head SHA. Run both reversible seeds with the workflow as WP03 leaves it. Commit seeds and recoveries only to discovery. Consolidation uses the finalized lane branches as usual. Run a product failure on one OS first and a non-OS harness gap on one OS second. Use a temporary harness or binary change for each seed and keep the frozen package intact. For each run record the discovery head, base and tested PR merge SHAs, the run ID and attempt, and the check conclusions and affected vector ID. Before initial publication and every subsequent discovery push, including lane integrations, seeds and recoveries, the orchestrator runs and records `go run ./cmd/hygiene` and `go run ./cmd/hygiene --range origin/main..HEAD` on that revision. Remove each seed before starting the next proof and record an unseeded run with all three legs green after each removal. Keep the vectorgate classification and exit-status unit tests as supporting evidence, including status 1 for each failure class and status 0 with the seed removed.
+**WP approval.** Codex Astra reviews each WP’s code and local evidence only. Record Linux `go test ./...`, `go vet ./...` for `GOOS=linux`, `darwin` and `windows`, focused vectorgate tests for the exclusion guard and exit status, a local Linux managed Slice-1 run with both binaries, loopback, `--select all-ci` and `--require-zero-gaps`, and repository hygiene. The exclusion tests cover rejection of an unpinned pair. Apply the size and freeze guards to the actual diff.
 
-**Evidence controls.** Reuse vectorgate’s checks for mixed, nested and non-OS reasons, unexpected pending results and missing IDs. Preserve the existing exact pin of the four `ci:false` IDs. The stub conformance suite allows non-Linux `managed-only` pending, so use the native managed gate for coverage evidence. Require loopback for every managed vector. In discovery, record a successful secondary build and proof of invocation for `st-migrate-format-2` with its classified outcome. A pass proves invocation. For a failing probe, capture process-launch or output evidence that identifies the secondary and the vector. Require the probe to pass on clean reruns. Group repeated Windows graceful-stop fallback failures by shared cause once confirmed and retain every affected ID. The discovery baseline is 963 selected pairs, 950 expected to execute and 13 exclusions. Use measured build and gate minutes for timeout and cost estimates. [Vectorgate tests](../../internal/buildgate/vectorgate/vectorgate_test.go#L126) [Classification](../../internal/buildgate/vectorgate/main.go#L200) [Conformance pin and stub](../../internal/contracttest/run/conformance_test.go#L133) [Windows stop fallback](../../internal/contracttest/run/server.go#L112)
+**Mission CI.** The orchestrator creates `discovery/89-slice1-3os` from WP01’s approved lane head and merges later approved lane heads into it. Before every discovery push, including seeds and removals, the orchestrator runs and records `go run ./cmd/hygiene` and `go run ./cmd/hygiene --range origin/main..HEAD`. The lead opens the draft PR with base `main`.
+
+- **Check-in A, after WP01.** Reconcile all 321 selected IDs per OS as passed, excluded, failed or gaps. Verify the format-2 secondary was built and invoked for `st-migrate-format-2`. A failed probe with invocation proved counts as a finding. Rerun affected jobs for incomplete evidence. The lead rules KEEP with a specific rationale or RUN NATIVELY for all 16 existing exclusion pairs, including the three outside `all-ci`, and rules a disposition for every failure and gap. The orchestrator appends the concrete scope to WP02 before implementation.
+- **Check-in B, after WP02.** Verify all three native managed legs are green with the final pin, a passing migration probe and every selected ID reconciled. Record any lead-required targeted `ci:false` run separately with its OS and vector ID.
+- **Check-in C, after WP03.** Run two isolated seeds on discovery, one product failure and one non-OS harness gap, on different legs so Windows and macOS each turn red once. Each run must show the intended vector and classification with both sibling checks green. Keep the frozen package and selection intact, remove each seed and verify a final clean run on all three OSes. Keep temporary seeds and removals on discovery.
+
+If a review fix changes behavior a hosted proof already exercised, the orchestrator integrates the fix on discovery and reruns that proof before the next check-in, or before the final gate if A–C are complete. At mission accept, record the lead’s A–C decisions for FR-002, FR-004 and SC-001 through SC-003. After consolidation and review fixes, CI on the final PR from `feat/89-slice1-3os` to `main` is the last gate. Require three green Slice-1 checks, zero gaps and product failures, and per-OS reconciliation against the exact approved exclusions. Keep the draft available for reruns until the final gate passes, then close it unmerged.
 
 ## Work package design
 
 | WP | Scope | Owns | Depends on |
 |---|---|---|---|
-| WP01 | Three-OS discovery wiring, summary and evidence capture, initial 13-pair pin (FR-001, FR-002 discovery record, FR-003, SC-001) | `.github/workflows/ci.yml`, `internal/buildgate/vectorgate/slice1_exclusions_test.go` | — |
-| WP02 | OS client and harness gaps (all three OSes; Windows and macOS focus). Apply audit dispositions, close discovery failures and gaps, update the exclusion pin and record three native reruns (FR-002, FR-003, NFR-001/002, SC-002) | `internal/contracttest/run/**`, `internal/platform/**`, `internal/install/**`, `internal/cli/**`, `internal/wake/**` | WP01 and lead check-in with complete evidence or recorded waiver |
-| WP03 | Blocking gate, two seeded red runs and clean recoveries on the draft discovery branch with the workflow as WP03 leaves it (FR-004, NFR-001/002, SC-002 final PR handoff, SC-003) | `docs/design/slice-1-contracts/README.md`, `internal/buildgate/vectorgate/slice1_seed_test.go` | WP02 |
+| WP01 | Three-OS discovery wiring, per-leg summaries and initial 13-pair pin | `.github/workflows/ci.yml`, `internal/buildgate/vectorgate/slice1_exclusions_test.go` | — |
+| WP02 | Apply lead dispositions, fix client and harness gaps across three OSes, and update the exact pin | `internal/contracttest/run/**`, `internal/platform/**`, `internal/install/**`, `internal/cli/**`, `internal/wake/**` | WP01 and Check-in A |
+| WP03 | Blocking workflow, classification and exit-status unit tests, and coverage documentation | `docs/design/slice-1-contracts/README.md`, `internal/buildgate/vectorgate/slice1_seed_test.go` | WP02 |
 
 **Recorded out-of-map edits**
 
@@ -88,7 +91,7 @@ internal/{platform,install,cli,wake}/   # Client and platform seams for WP02
 - If a lead ruling requires exact-ID selection, WP02 coordinates the selector contract, test and implementation as an out-of-map edit before touching those paths.
 - WP03 removes Slice-1 tolerance in WP01’s `.github/workflows/ci.yml` after notifying the lead.
 
-**Review.** Codex `gpt-6.2-sol` implements. Codex `gpt-6.2-astra` reviews each WP and runs both read-only checkpoints. Post-plan review covered the spec, plan and research before tasks. For WP03, review the unseeded lane diff first so the orchestrator has an approved revision to merge into discovery for hosted proof. The WP03 evidence review checks the two seeded red runs and clean recoveries there. Post-merge review covers the full mission diff on `feat/89-slice1-3os` before it reaches `main`. Fold significant findings into the plan or implementation. One Claude Sonnet final judgment under Kent's conserve-Claude ruling through the 2026-12-03 reset. At the post-mission lead check, the orchestrator verifies clean three-OS CI against the actual final PR head after consolidation and review fixes.
+**Review.** Codex `gpt-6.2-sol` implements. Codex `gpt-6.2-astra` reviews each WP and runs both read-only mission checkpoints. Post-plan review covered the spec, plan and research before tasks. Post-merge review covers the full mission diff on `feat/89-slice1-3os` before it reaches `main`. Fold significant findings into the plan or implementation. Use one Claude Sonnet final judgment under Kent’s conserve-Claude ruling through the 2026-12-03 reset.
 
 ## Size budget
 
@@ -130,7 +133,7 @@ Estimates are agent tokens per listed action or round. Mechanical steps use comm
 | Resolve analysis findings and verify the folds | Judgment | 2,500 |
 | Resolve profiles and supply the workspace and charter context for each WP handoff | Mechanical | 600 per WP |
 | WP01 implement matrix, diagnostics and baseline test | Judgment | 5,000 |
-| WP01 run local tests and validate the pin | Mechanical | 500 |
+| WP01 run local checks and validate the pin | Mechanical | 500 |
 | WP01 Astra review, round 1 / round 2 if needed | Judgment | 3,000 / 1,800 |
 | WP01 implementation corrections if needed | Judgment | 2,000 per round |
 | Resolve approved WP01 head, publish discovery draft and record run metadata | Mechanical | 800 |
@@ -140,16 +143,16 @@ Estimates are agent tokens per listed action or round. Mechanical steps use comm
 | Lead check-in on audit rulings and WP02 scope | Judgment | 1,500 |
 | WP02 define the exact-ID selector contract and failing black-box test, if triggered | Judgment | 1,500 |
 | WP02 implement dispositions, fixes and final pin | Judgment | 7,000 |
-| WP02 run local checks and collect native rerun and targeted evidence | Mechanical | 1,200 |
-| Publish the WP02 candidate on discovery, run hygiene and tie the evidence to its SHA | Mechanical | 800 per candidate |
+| WP02 run local checks | Mechanical | 1,200 |
+| Publish the approved WP02 head and collect Check-in B CI | Mechanical | 800 |
 | WP02 Astra review, round 1 / round 2 if needed | Judgment | 4,000 / 2,500 |
 | WP02 implementation corrections if needed | Judgment | 3,000 per round |
-| WP03 implement blocking workflow and supporting tests, and design seeds | Judgment | 4,500 |
-| WP03 run local classification, size and freeze checks | Mechanical | 600 |
-| WP03 Astra review, round 1 / round 2 if needed, including hosted evidence | Judgment | 3,500 / 2,200 |
+| WP03 implement blocking workflow and supporting tests | Judgment | 4,500 |
+| WP03 run local checks | Mechanical | 600 |
+| WP03 Astra review, round 1 / round 2 if needed | Judgment | 3,500 / 2,200 |
 | WP03 implementation corrections if needed | Judgment | 2,000 per round |
 | Merge the approved WP03 head into discovery, run hygiene and coordinate seeded and recovery CI | Mechanical | 1,500 |
-| Verify the hosted failure classifications and recovery against the approved revision | Mechanical | 900 |
+| Verify Check-in C failure classifications and clean recovery | Mechanical | 900 |
 | Accept and consolidate the lane heads | Mechanical | 700 |
 | Post-merge Astra review, round 1 / round 2 if needed | Judgment | 4,000 / 2,500 |
 | Address significant post-merge findings if needed | Judgment | 3,000 |
@@ -162,33 +165,9 @@ The predecessor Python system has no equivalent CI gate. This mission deletes ze
 
 ## Analysis folds (2026-12-01)
 
-### Round 1
+### Analysis folds round 3: simpler evidence design (lead ruling 20:21Z)
 
-- **I1** — WP03 acceptance uses the two seeded red runs and the clean recoveries on discovery with the workflow as WP03 leaves it. The lead checks the actual final PR after consolidation and review fixes.
-- **I2** — The orchestrator resolves Implementer Ivan and supplies the profile inline to each Codex implementer, who runs no Spec Kitty commands.
-- **I3** — Discovery requires proof of the secondary build and invocation and a reconciled vector report. A genuine migration failure with invocation proved goes to WP02. Clean reruns require a pass.
-- **I4** — The plan and task index follow frontmatter ownership and record the cross-WP guard and workflow edits, plus the lead ruling and freeze row required for Slice-1 JSON.
-- **I5** — WP02 completes T008 before the T007 evidentiary native runs. Earlier runs are exploratory.
-- **A1** — The orchestrator creates `discovery/89-slice1-3os` at WP01’s approved SHA, merges approved WP02 and WP03 lane heads into it, and keeps all seeds and recoveries there. Record lane, discovery, base and tested merge SHAs. Consolidation consumes the lane branches.
-- **A2** — WP02 owns findings on all three OSes, with a Windows and macOS focus and an Ubuntu native rerun.
-- **A3** — The maintainer story and SC-003 specify a named red check that maintainers honor by convention.
-- **C1** — The task index maps every FR, NFR, constraint and success criterion, including FR-002 discovery in WP01 T004 and the post-approval SC-001 lead check-in.
-- **C2** — The plan records measured component counts and estimated deltas, including wake, and identifies the uncounted harness paths.
-- **U1** — A `ci:false` RUN NATIVELY ruling requires a targeted native `vectorgate --select <id>` run outside the 321-ID CI reconciliation. If needed, route the selector implementation to the lead as an out-of-map edit.
-- **CH1** — The P1 table classifies agent-facing steps and estimates tokens. The P16 budget records zero predecessor Python deletions.
-- **CH2** — The orchestrator records both hygiene checks before every temporary seed or recovery push to discovery.
-
-### Round 2
-
-U1 supersedes the WP02 approval sequence in round 1 A1. CH2 expands the hygiene checks recorded in round 1.
-
-- **U1** — Before approval, the orchestrator merges and publishes the WP02 candidate lane head on discovery and ties hosted evidence to that candidate SHA with WP01’s bookkeeping. Astra approves only the SHA backed by that run. A changed candidate requires a fresh evidence run.
-- **U2** — The orchestrator reruns failed or affected jobs when discovery is incomplete. A WP01 wiring defect triggers a review-cycle rejection, correction and re-approval, then fresh discovery. WP02 starts with complete evidence or a recorded lead waiver.
-- **CH1** — The current gate accepts `http-only` and `all-ci` only. If a ruling requires exact-ID selection, the conditional task in T005 puts the versioned selector contract and failing black-box test ahead of implementation. [Flag inspection](research.md#exact-id-selection)
-- **I1** — WP02 frontmatter now lists T005, T006, T008, T007 so the final pin precedes evidentiary reruns.
-- **C1** — WP01 references SC-001, WP02 references SC-002 and NFR-001, and WP03 references SC-002 for the final PR handoff and SC-003 for the blocking proof.
-- **CH2** — The orchestrator records both hygiene checks before the initial discovery push and every later discovery push.
-- **CH3** — The deletion budget records the temporary macOS and Windows tolerance. WP03 removes it at T009 before the final PR.
+WP approvals use Astra code review and local checks. The lead reviews hosted evidence at A–C and the final mission PR supplies the last CI gate. The [evidence model](#evidence-model) governs the handoffs.
 
 ## Complexity Tracking
 
@@ -218,4 +197,4 @@ No charter violations.
 - **Relevant requirements**: FR-002, NFR-002, C-001, C-002.
 - **Affected surfaces**: WP02’s bounded paths above.
 - **Sequencing/depends-on**: IC-01 discovery and the lead check-in. IC-02 checks any exclusions.
-- **Risks**: Shared fixes may affect all three OSes. Run all three legs natively after applying all dispositions, fixes and the final pin.
+- **Risks**: Shared fixes may affect all three OSes. Check-in B covers all three native legs with the final pin.
