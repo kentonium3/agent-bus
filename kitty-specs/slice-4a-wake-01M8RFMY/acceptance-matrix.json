@@ -2,7 +2,7 @@
   "mission_slug": "slice-4a-wake-01M8RFMY",
   "mission_number": "",
   "mission_type": "software-dev",
-  "overall_verdict": "pending",
+  "overall_verdict": "pass",
   "criteria": [
     {
       "criterion_id": "FR-001",
@@ -77,11 +77,11 @@
     {
       "criterion_id": "FR-008",
       "description": "Verify FR-008 is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "proof_type": "unit tests",
+      "evidence": "TestEnrollmentToolPresentation, TestEnrollmentToolWire, TestEnrollmentToolFailedOutput (zero-write negatives); continuity never armed; /home/kgale/agent-bus-work/da71c6be/p1fix/s4a/wp03",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:orchestrator",
+      "verified_at": "2026-12-01T13:29:11.850062+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     }
   ],
