@@ -91,6 +91,20 @@ func TestWriteAtomicCleansUpFailedReplace(t *testing.T) {
 	}
 }
 
+func TestWriteAtomicStrict(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "record.json")
+	for _, data := range []string{"old", "replacement"} {
+		if err := WriteAtomicStrict(path, []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if data, err := os.ReadFile(path); err != nil || string(data) != "replacement" {
+		t.Fatalf("destination = %q, %v", data, err)
+	}
+	assertOnlyEntry(t, dir, "record.json")
+}
+
 func assertOnlyEntry(t *testing.T, dir, name string) {
 	t.Helper()
 	entries, err := os.ReadDir(dir)

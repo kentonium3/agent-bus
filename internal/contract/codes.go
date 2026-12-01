@@ -47,3 +47,19 @@ const (
 	WarnSeatStateChanged        Code = "seat_state_changed"
 	WarnNoEligibleCandidate     Code = "no_eligible_candidate"
 )
+
+const (
+	CodeRestartRequired           Code = "restart_required"
+	CodeApprovalRequired          Code = "approval_required"
+	CodeDowngradeRefused          Code = "downgrade_refused"
+	CodeNoPreviousRelease         Code = "no_previous_release"
+	CodePreviousReleaseIncomplete Code = "previous_release_incomplete"
+	CodeReleaseInvalid            Code = "release_invalid"
+	CodeReleaseUntrusted          Code = "release_untrusted"
+	CodeStagingFailed             Code = "staging_failed"
+	CodeStagingIOFailed           Code = "staging_io_failed"
+	CodeUpdateIncomplete          Code = "update_incomplete"
+	CodePostSwitchCheckFailed     Code = "post_switch_check_failed"
+	CodeRollbackUnverified        Code = "rollback_unverified"
+	CodeSourceUnreachable         Code = "source_unreachable"
+)

@@ -107,8 +107,14 @@ func (s *Service) LoadCounters(tx *storage.Tx) error {
 			file.Version != 1 || !carryID.MatchString(file.Batch) || file.Counts == nil {
 			return errors.New("invalid counter carry file")
 		}
+		var unknown int64
 		for name, count := range file.Counts {
-			if count == 0 || count > math.MaxInt64 || !registeredCounter(name) {
+			if !registeredCounter(name) {
+				delete(file.Counts, name)
+				unknown++
+				continue
+			}
+			if count == 0 || count > math.MaxInt64 {
 				return errors.New("invalid counter carry count")
 			}
 		}
@@ -122,6 +128,9 @@ func (s *Service) LoadCounters(tx *storage.Tx) error {
 			}
 		} else {
 			s.carry = &carryBatch{ID: file.Batch, Counts: file.Counts}
+			if unknown > 0 {
+				s.deps.Logger.Log("warn", "status", "carry_unknown_counters", platform.Fields{Count: unknown})
+			}
 		}
 	}
 	s.pending["server.starts"] = addCount(s.pending["server.starts"], 1)

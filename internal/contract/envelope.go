@@ -46,6 +46,8 @@ func encodeEnvelope(operation string, r Result, command string, retryAfter int, 
 		e.NextStep = &nextStep{Text: NextStepText(r.Code)}
 		if command != "" {
 			e.NextStep.Command = &command
+		} else if r.Code == CodeRestartRequired {
+			e.NextStep.Text = "Run the restart command in data.restart.command."
 		}
 	}
 	if r.Code == CodeBusy {

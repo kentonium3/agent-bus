@@ -54,7 +54,8 @@ func ControllerCompact(families []storage.Family) cli.Handler {
 		if err != nil {
 			return contract.Result{}, fault
 		}
-		size, err := replaceMaintenanceDB(live, next, after.hash)
+		// Preserve the open-reader replacement behavior of compaction.
+		size, err := replaceMaintenanceDB(live, next, after.hash, platform.WriteAtomic)
 		if err != nil {
 			return contract.Result{}, fault
 		}

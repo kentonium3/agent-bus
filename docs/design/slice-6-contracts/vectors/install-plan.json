@@ -1,0 +1,490 @@
+{
+  "schema_version": 1,
+  "suite": "install-plan",
+  "title": "Release plans and pin validation",
+  "surface": "cli",
+  "setup": "",
+  "vectors": [
+    {
+      "id": "in-plan-ok",
+      "title": "Pinned source offers separate numbered binary and scoped choices",
+      "cites": ["FR-004", "R2-5"],
+      "steps": [
+        {
+          "cli": {"actor": "operator", "argv": ["agent-bus", "controller", "configure", "--root", "/example/path", "--hat", "example-hat", "--origin", "https://bus.example.test", "--listen", "localhost:1", "--json"]},
+          "subst": {"/cli/argv/4": "root", "/cli/argv/10": "server.listen"},
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.controller.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "root": "/example/path",
+                "hat": "example-hat",
+                "origin": "https://bus.example.test",
+                "listen": "localhost:1",
+                "trust_root_file": "/example/path",
+                "operator_bearer_file": "/example/path",
+                "endpoint_file": "/example/path",
+                "operator_id": "c-example0000000000000000001"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {"/data/listen": "server.listen", "/data/root": "root"},
+            "ignore": ["/data/trust_root_file", "/data/operator_bearer_file", "/data/endpoint_file", "/data/operator_id"]
+          }
+        },
+        {
+          "harness": {"action": "release_fixture", "args": {"into": "new", "binary": "primary", "version": "1.1.0", "store_format": 3}}
+        },
+        {
+          "cli": {"actor": "operator", "argv": ["agent-bus", "install", "plan", "--install-root", "/example/path", "--source", "/example/path", "--sha256", "0000000000000000000000000000000000000000000000000000000000000000", "--root", "/example/path", "--json"]},
+          "subst": {"/cli/argv/4": "template:{workspace.dir}/install root", "/cli/argv/6": "new.dir", "/cli/argv/8": "new.manifest_sha256", "/cli/argv/10": "root"},
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.install.plan.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.plan",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "plan": {
+                  "operation": "install.apply",
+                  "install_root": "/example/path",
+                  "scope": {
+                    "kind": "binary+store",
+                    "bus_root": "/example/path"
+                  },
+                  "store": {
+                    "format": 3,
+                    "generation": 1,
+                    "hat": "example-hat",
+                    "bus_origin": "https://bus.example.test"
+                  },
+                  "release": {
+                    "id": "1.0.0-000000000000",
+                    "version": "1.1.0",
+                    "store_format": 3,
+                    "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "source": "/example/path"
+                  },
+                  "from": null,
+                  "target_format": 3,
+                  "steps": [
+                    "stage",
+                    "switch",
+                    "check"
+                  ],
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "release": {
+                      "id": "1.0.0-000000000000",
+                      "version": "1.1.0",
+                      "store_format": 3,
+                      "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                      "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                      "source": "/example/path"
+                    },
+                    "scope": {
+                      "kind": "binary",
+                      "bus_root": null
+                    },
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "approver": "operator",
+                    "command": "agent-bus install apply"
+                  },
+                  {
+                    "number": 2,
+                    "release": {
+                      "id": "1.0.0-000000000000",
+                      "version": "1.1.0",
+                      "store_format": 3,
+                      "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                      "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                      "source": "/example/path"
+                    },
+                    "scope": {
+                      "kind": "binary+store",
+                      "bus_root": "/example/path"
+                    },
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "approver": "operator",
+                    "command": "agent-bus install apply"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {"/data/plan/digest": "approved", "/data/choices/1/command": "approved.command"},
+            "vars": {"/data/plan/release/id": "new.release_id", "/data/plan/release/manifest_sha256": "new.manifest_sha256", "/data/plan/release/source": "new.dir", "/data/choices/1/digest": "approved", "/data/plan/scope/bus_root": "root", "/data/choices/1/scope/bus_root": "root", "/data/choices/0/release/id": "new.release_id", "/data/choices/0/release/manifest_sha256": "new.manifest_sha256", "/data/choices/0/release/source": "new.dir", "/data/choices/1/release/id": "new.release_id", "/data/choices/1/release/manifest_sha256": "new.manifest_sha256", "/data/choices/1/release/source": "new.dir"},
+            "ignore": ["/data/plan/install_root", "/data/plan/release/artefact_sha256", "/data/plan/store/generation", "/data/choices/0/digest", "/data/choices/0/command", "/data/choices/0/release/artefact_sha256", "/data/choices/1/release/artefact_sha256"]
+          }
+        },
+        {
+          "harness": {"action": "install_inspect", "args": {"install_root": "/example/path", "expect": {"pointer": null, "record": null}}},
+          "subst": {"/harness/args/install_root": "template:{workspace.dir}/install root"}
+        }
+      ]
+    },
+    {
+      "id": "in-plan-no-pin",
+      "title": "Missing pin requests approval before a GitHub fetch",
+      "cites": ["FR-003", "R1-14"],
+      "steps": [
+        {
+          "harness": {"action": "proxy_start", "args": {"into": "proxy.url"}}
+        },
+        {
+          "cli": {"actor": "operator", "argv": ["agent-bus", "install", "plan", "--install-root", "/example/path", "--source", "github:v1.1.0", "--json"], "env": {"HTTPS_PROXY": "http://proxy.example.test", "NO_PROXY": ""}},
+          "subst": {"/cli/argv/4": "template:{workspace.dir}/install root", "/cli/env/HTTPS_PROXY": "proxy.url"},
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.install.plan.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.plan",
+              "status": "refused",
+              "code": "approval_required",
+              "message": "This plan needs operator approval.",
+              "data": {
+                "choices": [
+                  {
+                    "number": 1,
+                    "approver": "operator",
+                    "command": "agent-bus install plan --sha256 <manifest-sha256>"
+                  }
+                ]
+              },
+              "next_step": {
+                "text": "Ask the operator to approve the plan digest in data.plan.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {"/data/choices/0/command": "pin.command"}
+          }
+        },
+        {
+          "harness": {"action": "proxy_assert", "args": {"connections": 0}}
+        },
+        {
+          "harness": {"action": "install_inspect", "args": {"install_root": "/example/path", "expect": {"pointer": null, "record": null}}},
+          "subst": {"/harness/args/install_root": "template:{workspace.dir}/install root"}
+        }
+      ]
+    },
+    {
+      "id": "in-plan-pin-mismatch",
+      "title": "A well-formed wrong pin refuses the manifest",
+      "cites": ["FR-003"],
+      "steps": [
+        {
+          "harness": {"action": "release_fixture", "args": {"into": "new", "binary": "primary", "version": "1.1.0", "store_format": 3}}
+        },
+        {
+          "cli": {"actor": "operator", "argv": ["agent-bus", "install", "plan", "--install-root", "/example/path", "--source", "/example/path", "--sha256", "0000000000000000000000000000000000000000000000000000000000000000", "--json"]},
+          "subst": {"/cli/argv/4": "template:{workspace.dir}/install root", "/cli/argv/6": "new.dir"},
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.install.plan.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.plan",
+              "status": "refused",
+              "code": "release_untrusted",
+              "message": "The release's digest does not match the operator's pin.",
+              "data": null,
+              "next_step": {
+                "text": "Check the pin with the release's publisher out of band; do not bypass it.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "harness": {"action": "install_inspect", "args": {"install_root": "/example/path", "expect": {"pointer": null, "record": null}}},
+          "subst": {"/harness/args/install_root": "template:{workspace.dir}/install root"}
+        }
+      ]
+    },
+    {
+      "id": "in-plan-pin-malformed",
+      "title": "A pin that is not 64 hex characters is rejected",
+      "cites": ["FR-003"],
+      "steps": [
+        {
+          "harness": {"action": "release_fixture", "args": {"into": "new", "binary": "primary", "version": "1.1.0", "store_format": 3}}
+        },
+        {
+          "cli": {"actor": "operator", "argv": ["agent-bus", "install", "plan", "--install-root", "/example/path", "--source", "/example/path", "--sha256", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "--json"]},
+          "subst": {"/cli/argv/4": "template:{workspace.dir}/install root", "/cli/argv/6": "new.dir"},
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.install.plan.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.plan",
+              "status": "refused",
+              "code": "usage_invalid",
+              "message": "The command line is not valid for this command.",
+              "data": null,
+              "next_step": {
+                "text": "agent-bus <command> --help for a resolved command path; agent-bus --help when the command is unresolved.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "harness": {"action": "install_inspect", "args": {"install_root": "/example/path", "expect": {"pointer": null, "record": null}}},
+          "subst": {"/harness/args/install_root": "template:{workspace.dir}/install root"}
+        }
+      ]
+    },
+    {
+      "id": "in-plan-pin-uppercase",
+      "title": "An uppercase pin is normalized before its digest is compared",
+      "cites": ["FR-003"],
+      "steps": [
+        {
+          "harness": {"action": "release_fixture", "args": {"into": "new", "binary": "primary", "version": "1.1.0", "store_format": 3}}
+        },
+        {
+          "cli": {"actor": "operator", "argv": ["agent-bus", "install", "plan", "--install-root", "/example/path", "--source", "/example/path", "--sha256", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "--json"]},
+          "subst": {"/cli/argv/4": "template:{workspace.dir}/install root", "/cli/argv/6": "new.dir"},
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.install.plan.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.plan",
+              "status": "refused",
+              "code": "release_untrusted",
+              "message": "The release's digest does not match the operator's pin.",
+              "data": null,
+              "next_step": {
+                "text": "Check the pin with the release's publisher out of band; do not bypass it.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "harness": {"action": "install_inspect", "args": {"install_root": "/example/path", "expect": {"pointer": null, "record": null}}},
+          "subst": {"/harness/args/install_root": "template:{workspace.dir}/install root"}
+        }
+      ]
+    },
+    {
+      "id": "in-plan-manifest-invalid",
+      "title": "A correctly pinned malformed manifest is refused",
+      "cites": ["FR-002"],
+      "steps": [
+        {
+          "harness": {"action": "release_fixture", "args": {"into": "new", "binary": "primary", "version": "1.invalid", "store_format": 3}}
+        },
+        {
+          "cli": {"actor": "operator", "argv": ["agent-bus", "install", "plan", "--install-root", "/example/path", "--source", "/example/path", "--sha256", "0000000000000000000000000000000000000000000000000000000000000000", "--json"]},
+          "subst": {"/cli/argv/4": "template:{workspace.dir}/install root", "/cli/argv/6": "new.dir", "/cli/argv/8": "new.manifest_sha256"},
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.install.plan.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.plan",
+              "status": "refused",
+              "code": "release_invalid",
+              "message": "The release package failed verification.",
+              "data": null,
+              "next_step": {
+                "text": "Fetch the release again from its source; do not bypass verification.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "harness": {"action": "install_inspect", "args": {"install_root": "/example/path", "expect": {"pointer": null, "record": null}}},
+          "subst": {"/harness/args/install_root": "template:{workspace.dir}/install root"}
+        }
+      ]
+    },
+    {
+      "id": "in-plan-unsupported-platform",
+      "title": "A pinned manifest without the runner platform reports supported platforms",
+      "cites": ["FR-002"],
+      "steps": [
+        {
+          "harness": {"action": "release_fixture", "args": {"into": "new", "binary": "primary", "version": "1.1.0", "store_format": 3, "other_platform": true}}
+        },
+        {
+          "cli": {"actor": "operator", "argv": ["agent-bus", "install", "plan", "--install-root", "/example/path", "--source", "/example/path", "--sha256", "0000000000000000000000000000000000000000000000000000000000000000", "--json"]},
+          "subst": {"/cli/argv/4": "template:{workspace.dir}/install root", "/cli/argv/6": "new.dir", "/cli/argv/8": "new.manifest_sha256"},
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.install.plan.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.plan",
+              "status": "refused",
+              "code": "unsupported",
+              "message": "This build does not support the requested option, platform or provider.",
+              "data": {
+                "supported": [
+                  "linux/amd64"
+                ]
+              },
+              "next_step": {
+                "text": "Choose a supported value from data.supported.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {"/data/supported/0": "fixture.platform"}
+          }
+        },
+        {
+          "harness": {"action": "install_inspect", "args": {"install_root": "/example/path", "expect": {"pointer": null, "record": null}}},
+          "subst": {"/harness/args/install_root": "template:{workspace.dir}/install root"}
+        }
+      ]
+    },
+    {
+      "id": "in-plan-source-not-allowed",
+      "title": "An arbitrary HTTPS source is rejected",
+      "cites": ["R2-13"],
+      "steps": [
+        {
+          "cli": {"actor": "operator", "argv": ["agent-bus", "install", "plan", "--install-root", "/example/path", "--source", "https://releases.example.test/v1.1.0", "--sha256", "0000000000000000000000000000000000000000000000000000000000000000", "--json"]},
+          "subst": {"/cli/argv/4": "template:{workspace.dir}/install root"},
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.install.plan.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.plan",
+              "status": "refused",
+              "code": "usage_invalid",
+              "message": "The command line is not valid for this command.",
+              "data": null,
+              "next_step": {
+                "text": "agent-bus <command> --help for a resolved command path; agent-bus --help when the command is unresolved.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "harness": {"action": "install_inspect", "args": {"install_root": "/example/path", "expect": {"pointer": null, "record": null}}},
+          "subst": {"/harness/args/install_root": "template:{workspace.dir}/install root"}
+        }
+      ]
+    },
+    {
+      "id": "in-plan-source-unreachable",
+      "title": "The non-forwarding proxy sees the pinned GitHub request",
+      "cites": ["FR-002", "R1-14"],
+      "steps": [
+        {
+          "harness": {"action": "proxy_start", "args": {"into": "proxy.url"}}
+        },
+        {
+          "cli": {"actor": "operator", "argv": ["agent-bus", "install", "plan", "--install-root", "/example/path", "--source", "github:v1.1.0", "--sha256", "0000000000000000000000000000000000000000000000000000000000000000", "--json"], "env": {"HTTPS_PROXY": "http://proxy.example.test", "NO_PROXY": ""}},
+          "subst": {"/cli/argv/4": "template:{workspace.dir}/install root", "/cli/env/HTTPS_PROXY": "proxy.url"},
+          "expect": {
+            "exit": 3,
+            "schema": "urn:agent-bus:contract:cli.install.plan.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.plan",
+              "status": "uncertain",
+              "code": "source_unreachable",
+              "message": "The release source could not be checked.",
+              "data": null,
+              "next_step": {
+                "text": "Check the source is reachable, then run the check again.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "harness": {"action": "proxy_assert", "args": {"connections": 1}}
+        },
+        {
+          "harness": {"action": "install_inspect", "args": {"install_root": "/example/path", "expect": {"pointer": null, "record": null}}},
+          "subst": {"/harness/args/install_root": "template:{workspace.dir}/install root"}
+        }
+      ]
+    },
+    {
+      "id": "in-install-root-unsafe",
+      "title": "Plan refuses a POSIX install root with group access",
+      "cites": ["R3-4"],
+      "note": "The mode-setting harness step has supported reason os:windows.",
+      "steps": [
+        {
+          "harness": {"action": "release_fixture", "args": {"into": "new", "binary": "primary", "version": "1.1.0", "store_format": 3}}
+        },
+        {
+          "harness": {"action": "make_dir", "args": {"path": "/example/path", "mode": "0770"}},
+          "subst": {"/harness/args/path": "template:{workspace.dir}/install root"}
+        },
+        {
+          "cli": {"actor": "operator", "argv": ["agent-bus", "install", "plan", "--install-root", "/example/path", "--source", "/example/path", "--sha256", "0000000000000000000000000000000000000000000000000000000000000000", "--json"]},
+          "subst": {"/cli/argv/4": "template:{workspace.dir}/install root", "/cli/argv/6": "new.dir", "/cli/argv/8": "new.manifest_sha256"},
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.install.plan.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.plan",
+              "status": "refused",
+              "code": "unsafe_location",
+              "message": "A path is not safe to use: ownership, permissions, link or location.",
+              "data": {
+                "role": "install_root",
+                "path": "/example/path"
+              },
+              "next_step": {
+                "text": "Repair or move data.path, then re-run.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {"/data/path": "unsafe.root"}
+          }
+        }
+      ]
+    }
+  ]
+}

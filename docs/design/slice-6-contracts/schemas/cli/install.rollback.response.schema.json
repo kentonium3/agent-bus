@@ -1,0 +1,244 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:cli.install.rollback.response:1",
+  "title": "install rollback response, version 1",
+  "allOf": [
+    {
+      "$ref": "urn:agent-bus:contract:envelope:1"
+    },
+    {
+      "properties": {
+        "operation": {
+          "const": "install.rollback"
+        },
+        "code": {
+          "enum": [
+            "ok",
+            "restart_required",
+            "approval_required",
+            "approval_stale",
+            "busy",
+            "no_previous_release",
+            "previous_release_incomplete",
+            "update_incomplete",
+            "rollback_unverified",
+            "usage_invalid",
+            "unsafe_location",
+            "internal_error"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "enum": [
+              "approval_required",
+              "approval_stale"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "plan": {
+                "$ref": "urn:agent-bus:contract:local.update-journal:1#/$defs/rollback_plan"
+              },
+              "choices": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 1,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "number": {
+                      "const": 1
+                    },
+                    "digest": {
+                      "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+                    },
+                    "approver": {
+                      "const": "operator"
+                    },
+                    "command": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "number",
+                    "digest",
+                    "approver",
+                    "command"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "plan",
+              "choices"
+            ],
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "update_incomplete"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "operation_id": {
+                "$ref": "urn:agent-bus:contract:local.install-pointer:1#/$defs/operation_id"
+              },
+              "effects": {
+                "$ref": "urn:agent-bus:contract:local.update-journal:1#/$defs/effects"
+              },
+              "resume": {
+                "$ref": "urn:agent-bus:contract:local.update-journal:1#/$defs/resume"
+              }
+            },
+            "required": [
+              "operation_id",
+              "effects",
+              "resume"
+            ],
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "rollback_unverified"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "operation_id": {
+                "$ref": "urn:agent-bus:contract:local.install-pointer:1#/$defs/operation_id"
+              },
+              "effects": {
+                "$ref": "urn:agent-bus:contract:local.update-journal:1#/$defs/effects"
+              },
+              "resume": {
+                "$ref": "urn:agent-bus:contract:local.update-journal:1#/$defs/resume"
+              },
+              "reason": {
+                "enum": [
+                  "interrupted",
+                  "snapshot_unusable",
+                  "store_written",
+                  "store_busy"
+                ]
+              }
+            },
+            "required": [
+              "reason"
+            ],
+            "additionalProperties": false,
+            "description": "store_written also covers ambiguous migration evidence, when the safe generation ceiling cannot be established.",
+            "if": {
+              "properties": {
+                "reason": {
+                  "enum": [
+                    "interrupted",
+                    "store_busy"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "resume"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "restart_required"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "operation_id": {
+                "$ref": "urn:agent-bus:contract:local.install-pointer:1#/$defs/operation_id"
+              },
+              "effects": {
+                "$ref": "urn:agent-bus:contract:local.update-journal:1#/$defs/effects"
+              },
+              "resume": {
+                "$ref": "urn:agent-bus:contract:local.update-journal:1#/$defs/resume"
+              },
+              "current": {
+                "anyOf": [
+                  {
+                    "$ref": "urn:agent-bus:contract:local.install-pointer:1#/$defs/release"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "previous": {
+                "anyOf": [
+                  {
+                    "$ref": "urn:agent-bus:contract:local.install-pointer:1#/$defs/release"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "restart": {
+                "type": "object",
+                "properties": {
+                  "command": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "command"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "restart"
+            ],
+            "additionalProperties": false
+          }
+        }
+      }
+    }
+  ]
+}

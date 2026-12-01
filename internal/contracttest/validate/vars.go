@@ -185,7 +185,7 @@ func checkHarnessVariables(h *model.HarnessStep, use, define func(string, string
 	}
 	var suffixes []string
 	switch h.Action {
-	case "read_file", "set_time", "proxy_start":
+	case "read_file", "set_time", "proxy_start", "install_inspect":
 		suffixes = []string{""}
 	case "read_attempt":
 		suffixes = []string{"", ".retry_key"}
@@ -199,6 +199,12 @@ func checkHarnessVariables(h *model.HarnessStep, use, define func(string, string
 		suffixes = []string{"", ".sha256_12"}
 	case "log_capture":
 		suffixes = []string{""}
+	case "release_fixture":
+		suffixes = []string{".dir", ".manifest_sha256", ".release_id"}
+	case "store_stamp":
+		suffixes = []string{".format", ".generation"}
+	case "run_until_marker":
+		suffixes = []string{".pid", ".marker"}
 	}
 	for _, suffix := range suffixes {
 		define("/harness/args/into", args.Into+suffix)

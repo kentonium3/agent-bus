@@ -15,7 +15,7 @@ func atomicTemp(dir string) (*os.File, error) {
 
 func atomicMode(f *os.File, perm os.FileMode) error { return f.Chmod(perm) }
 
-func replaceFile(from, to, dir string) error {
+func replaceFile(from, to, dir string, _ bool) error {
 	if err := os.Rename(from, to); err != nil {
 		return err
 	}

@@ -18,9 +18,10 @@ import (
 const (
 	sliceFourA = "docs/design/slice-4a-contracts"
 	sliceFive  = "docs/design/slice-5-contracts"
+	sliceSix   = "docs/design/slice-6-contracts"
 )
 
-var frozenPackages = []string{sliceOne, sliceFourA, sliceFive}
+var frozenPackages = []string{sliceOne, sliceFourA, sliceFive, sliceSix}
 
 func readFrozenIDs(path string) ([]string, error) {
 	data, err := os.ReadFile(path)

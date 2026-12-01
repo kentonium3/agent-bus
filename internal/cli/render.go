@@ -105,7 +105,7 @@ func (r interruptibleReader) Read(p []byte) (int, error) {
 }
 
 func resultReply(operation string, result contract.Result) Reply {
-	return Reply{Code: result.Code, Raw: contract.Envelope(operation, result)}
+	return Reply{Code: result.Code, Raw: contract.Envelope(operation, result), humanCommand: result.HumanCommand}
 }
 
 func render(w io.Writer, operation string, reply Reply, err error, asJSON bool) int {
@@ -154,10 +154,13 @@ func render(w io.Writer, operation string, reply Reply, err error, asJSON bool) 
 		}
 	}
 	if decoded.NextStep != nil {
-		fmt.Fprintln(&human, contract.NextStepText(reply.Code))
+		fmt.Fprintln(&human, decoded.NextStep.Text)
 		if decoded.NextStep.Command != "" {
 			fmt.Fprintln(&human, decoded.NextStep.Command)
 		}
+	}
+	if reply.humanCommand != "" {
+		fmt.Fprintln(&human, reply.humanCommand)
 	}
 	return writeOutput(w, human.Bytes(), exit)
 }
@@ -176,8 +179,8 @@ func writeOutput(w io.Writer, data []byte, exit int) int {
 
 // LocalHandlers adapts the controller runner and defers server family wiring
 // until controller configure has passed grammar validation.
-func LocalHandlers(configure func() Handler, run func(context.Context, string) error, install, migrate, restore, compact Handler) Handlers {
-	return Handlers{
+func LocalHandlers(configure func() Handler, run func(context.Context, string) error, install, migrate, restore, compact Handler, additional ...Handlers) Handlers {
+	handlers := Handlers{
 		"controller.configure": func(
 			ctx context.Context,
 			opts map[string]string,
@@ -203,4 +206,10 @@ func LocalHandlers(configure func() Handler, run func(context.Context, string) e
 		"controller.compact": compact,
 		"install.configure":  install,
 	}
+	for _, group := range additional {
+		for operation, handler := range group {
+			handlers[operation] = handler
+		}
+	}
+	return handlers
 }

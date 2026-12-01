@@ -1,0 +1,551 @@
+package install
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/platform"
+	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/migrate"
+)
+
+func approvedApply(t *testing.T, busRoot string) (map[string]string, digestedPlan) {
+	t.Helper()
+	source, raw := directoryReleaseFixture(t, []byte("release bytes"))
+	options := map[string]string{
+		"install-root": tempInstallRoot(t), "source": source, "sha256": releaseDigest(raw),
+		"root": busRoot, "yes": "true",
+	}
+	data, _, err := buildInstallPlan(t.Context(), options)
+	maintenanceOK(t, err)
+	options["approve"] = data.Plan.Digest
+	return options, data.Plan
+}
+
+func useApplyChild(t *testing.T, run func(context.Context, string, ...string) ([]byte, error)) {
+	t.Helper()
+	prior := runInstallChild
+	runInstallChild = run
+	t.Cleanup(func() { runInstallChild = prior })
+}
+
+func useApplyCheckpoint(t *testing.T, checkpoint func(string) error) {
+	t.Helper()
+	prior := applyCheckpoint
+	applyCheckpoint = checkpoint
+	t.Cleanup(func() { applyCheckpoint = prior })
+}
+
+func applyFixtureChild(ctx context.Context, _ string, args ...string) ([]byte, error) {
+	switch args[0] {
+	case "--help":
+		return nil, nil
+	case "controller":
+		switch args[2] {
+		case "--journal":
+			return []byte(`{"code":"ok"}`), nil
+		case "--plan":
+			return []byte(`{"code":"unchanged","data":{"from_version":3,"to_version":3}}`), nil
+		case "--root":
+			_, err := migrate.MigrateContext(ctx, args[3], 3, filepath.Join(args[3], "snapshots"))
+			return nil, err
+		}
+	}
+	return nil, fmt.Errorf("unexpected child arguments: %q", args)
+}
+
+func applyFixture(t *testing.T, options map[string]string, want contract.Code) {
+	t.Helper()
+	got, err := applyRelease(t.Context(), options, nil)
+	if want == contract.CodeRestartRequired {
+		assertReleaseRefusal(t, err, want)
+	} else {
+		maintenanceOK(t, err)
+	}
+	if got.Code != want {
+		t.Fatalf("apply result = %s, want %s", got.Code, want)
+	}
+}
+
+func assertApplyPointer(t *testing.T, root, want string) {
+	t.Helper()
+	got, err := readCurrentRelease(root)
+	if err != nil || got != want {
+		t.Fatalf("current release = %q, %v, want %q", got, err, want)
+	}
+}
+
+func TestApplyProcessInterruptions(t *testing.T) {
+	for _, publication := range []string{
+		"retain installer", "approved", "stage", "staged", "switching", "pointer", "pointer record",
+		"switched", "migrating", "migrate child", "migrated", "migration pointer record", "checked", "close",
+	} {
+		for _, side := range []string{"before ", "after "} {
+			point := side + publication
+			t.Run(point, func(t *testing.T) {
+				busRoot := applyStore(t, 2)
+				options, plan := approvedApply(t, busRoot)
+				root := options["install-root"]
+				ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+				defer cancel()
+				binary, err := os.Executable()
+				maintenanceOK(t, err)
+				cmd := exec.CommandContext(ctx, binary, "-test.run=^TestApplyInterruptedChild$", "--",
+					root, options["source"], options["sha256"], busRoot, options["approve"], point)
+				out, err := cmd.CombinedOutput()
+				var exit *exec.ExitError
+				if !errors.As(err, &exit) || exit.ExitCode() != 42 {
+					t.Fatalf("missed checkpoint %q: %v\n%s", point, err, out)
+				}
+
+				published := slices.Contains([]string{"switched", "migrating", "migrate child", "migrated",
+					"pointer record", "migration pointer record", "checked", "close"}, publication) || point == "after pointer"
+				if published {
+					assertApplyPointer(t, root, plan.Release.ID)
+				} else {
+					assertApplyPointer(t, root, "")
+				}
+				committed := slices.Contains([]string{"migrated", "migration pointer record", "checked", "close"}, publication) ||
+					point == "after migrate child"
+				wantFormat := 2
+				if committed {
+					wantFormat = 3
+				}
+				stamp, err := migrate.ReadStamp(busRoot)
+				maintenanceOK(t, err)
+				if stamp.Format != wantFormat {
+					t.Fatalf("store format = %d, want %d", stamp.Format, wantFormat)
+				}
+
+				entry, err := findOpenJournal(root)
+				maintenanceOK(t, err)
+				wantOpen := publication != "retain installer" && point != "before approved" && point != "after close"
+				if (entry != nil) != wantOpen {
+					t.Fatalf("open journal present = %t, want %t", entry != nil, wantOpen)
+				}
+				useApplyChild(t, applyFixtureChild)
+				if point == "after close" {
+					data, _, err := buildInstallPlan(t.Context(), options)
+					maintenanceOK(t, err)
+					options["approve"] = data.Plan.Digest
+					applyFixture(t, options, contract.CodeUnchanged)
+				} else {
+					applyFixture(t, options, contract.CodeRestartRequired)
+				}
+				assertApplyPointer(t, root, plan.Release.ID)
+				record, err := readPointerRecord(root)
+				maintenanceOK(t, err)
+				if record == nil || record.Current.Migration == nil || record.Current.Migration.Evidence != evidenceChain {
+					t.Fatal("retry failed to record the migration chain")
+				}
+				if wantOpen && record.OperationID != entry.OperationID {
+					t.Fatal("retry created a different operation")
+				}
+				closed, err := readJournal(root, record.OperationID)
+				maintenanceOK(t, err)
+				if closed.State != "closed" || closed.Result == nil || *closed.Result != contract.CodeRestartRequired {
+					t.Fatal("retry failed to preserve the closed journal result")
+				}
+				if seen := readApplyEvidence(t, busRoot); len(seen.Rows) != 1 || seen.Generation != 2 {
+					t.Fatalf("retry changed the number of migrations: %+v", seen)
+				}
+			})
+		}
+	}
+}
+
+func TestApplyInterruptedChild(t *testing.T) {
+	i := slices.Index(os.Args, "--")
+	if i < 0 {
+		t.Skip("apply subprocess only")
+	}
+	args := os.Args[i+1:]
+	useApplyChild(t, applyFixtureChild)
+	useApplyCheckpoint(t, func(point string) error {
+		if point == args[5] {
+			os.Exit(42)
+		}
+		return nil
+	})
+	_, err := applyRelease(t.Context(), map[string]string{
+		"install-root": args[0], "source": args[1], "sha256": args[2],
+		"root": args[3], "approve": args[4], "yes": "true",
+	}, nil)
+	t.Fatalf("missed checkpoint: %v", err)
+}
+
+func TestApplyPreflightBusy(t *testing.T) {
+	busRoot := applyStore(t, 2)
+	options, _ := approvedApply(t, busRoot)
+	unlock, err := storage.LockRoot(busRoot)
+	maintenanceOK(t, err)
+	defer func() { maintenanceOK(t, unlock()) }()
+	useApplyCheckpoint(t, func(point string) error {
+		t.Fatalf("busy preflight reached %q", point)
+		return nil
+	})
+	_, err = applyRelease(t.Context(), options, nil)
+	refusal := assertReleaseRefusal(t, err, contract.CodeBusy)
+	if refusal.RetryAfter != 1 || refusal.Data != nil {
+		t.Fatalf("busy response retry = %d, data = %v", refusal.RetryAfter, refusal.Data)
+	}
+	root := options["install-root"]
+	assertApplyPointer(t, root, "")
+	record, err := readPointerRecord(root)
+	maintenanceOK(t, err)
+	entry, err := findOpenJournal(root)
+	maintenanceOK(t, err)
+	if record != nil || entry != nil {
+		t.Fatal("busy preflight published a record")
+	}
+}
+
+func TestApplyRejectsUnknownJournalNames(t *testing.T) {
+	for _, name := range []string{"unknown_step", "unknown_intent"} {
+		t.Run(name, func(t *testing.T) {
+			options, _ := approvedApply(t, "")
+			stop := errors.New("stop after approval")
+			useApplyCheckpoint(t, func(point string) error {
+				if point == "after approved" {
+					return stop
+				}
+				return nil
+			})
+			_, err := applyRelease(t.Context(), options, nil)
+			if !errors.Is(err, stop) {
+				t.Fatalf("apply stopped with %v, want checkpoint", err)
+			}
+			root := options["install-root"]
+			entry, err := findOpenJournal(root)
+			maintenanceOK(t, err)
+			if entry == nil {
+				t.Fatal("missing open journal")
+			}
+			outcome := "ok"
+			if name == "unknown_intent" {
+				outcome = "intent"
+			}
+			entry.Steps = append(entry.Steps, journalStep{Name: name, At: time.Now().UTC(), Outcome: outcome})
+			maintenanceOK(t, writeJournal(root, *entry))
+			_, err = applyRelease(t.Context(), options, nil)
+			if !errors.Is(err, os.ErrInvalid) {
+				t.Fatalf("resuming with %q returned %v", name, err)
+			}
+			assertApplyPointer(t, root, "")
+		})
+	}
+}
+
+func TestApplyReverifiesStagedDirectoryBeforeSwitch(t *testing.T) {
+	for _, name := range []string{installedBinaryName(), "unexpected-file"} {
+		t.Run(name, func(t *testing.T) {
+			options, plan := approvedApply(t, "")
+			root := options["install-root"]
+			useApplyCheckpoint(t, func(point string) error {
+				if point == "before pointer" {
+					path := filepath.Join(root, "releases", plan.Release.ID, name)
+					writeReleaseFixtureFile(t, path, []byte("changed"))
+				}
+				return nil
+			})
+			_, err := applyRelease(t.Context(), options, nil)
+			assertReleaseRefusal(t, err, contract.CodeStagingFailed)
+			assertApplyPointer(t, root, "")
+		})
+	}
+}
+
+func TestApplyStrictReplaceErrorMayHavePublished(t *testing.T) {
+	options, plan := approvedApply(t, "")
+	useApplyChild(t, applyFixtureChild)
+	prior := swapApplyPointer
+	t.Cleanup(func() { swapApplyPointer = prior })
+	swapApplyPointer = func(root, name, target string) error {
+		maintenanceOK(t, platform.SwapPointer(root, name, target))
+		return errors.New("strict replacement reported a sync error")
+	}
+	_, err := applyRelease(t.Context(), options, nil)
+	refusal := assertReleaseRefusal(t, err, contract.CodeRollbackUnverified)
+	if effects := refusal.Data.(map[string]any)["effects"].([]string); !slices.Equal(effects, []string{"pointer"}) {
+		t.Fatalf("strict replacement effects = %v", effects)
+	}
+	assertApplyPointer(t, options["install-root"], plan.Release.ID)
+	swapApplyPointer = prior
+	applyFixture(t, options, contract.CodeOK)
+}
+
+func TestApplyLostMigrationReply(t *testing.T) {
+	for _, separate := range []bool{false, true} {
+		name := "previous-server-write"
+		if separate {
+			name = "separate-migration"
+		}
+		t.Run(name, func(t *testing.T) {
+			busRoot := applyStore(t, 1)
+			options, plan := approvedApply(t, busRoot)
+			root := options["install-root"]
+			stop := errors.New("installer stopped after losing the reply")
+			useApplyCheckpoint(t, func(point string) error {
+				if point == "after migrating" && !separate {
+					editApplyStoreMeta(t, busRoot, func(meta *storage.Meta) {
+						meta.Generation++
+						meta.Revision++
+					})
+				}
+				if point == "after migrate child" {
+					return stop
+				}
+				return nil
+			})
+			calls := 0
+			useApplyChild(t, func(ctx context.Context, exe string, args ...string) ([]byte, error) {
+				if args[2] != "--root" {
+					return applyFixtureChild(ctx, exe, args...)
+				}
+				calls++
+				target := 3
+				if separate {
+					target = 2
+				}
+				return nil, killApplyMigrateChild(t, ctx, busRoot, target)
+			})
+			_, err := applyRelease(t.Context(), options, nil)
+			if !errors.Is(err, stop) {
+				t.Fatalf("apply stopped with %v, want lost reply checkpoint", err)
+			}
+			partial := readApplyEvidence(t, busRoot)
+			if separate {
+				if partial.Format != 2 || len(partial.Rows) != 1 {
+					t.Fatalf("child did not commit exactly one migration: %+v", partial)
+				}
+				_, err := migrate.Migrate(busRoot, 3, filepath.Join(busRoot, "snapshots"))
+				maintenanceOK(t, err)
+			}
+			seen := readApplyEvidence(t, busRoot)
+			if len(seen.Rows) != 2 {
+				t.Fatalf("migration rows = %v, want two rows", seen.Rows)
+			}
+			if separate && seen.Rows[0].Snapshot == seen.Rows[1].Snapshot {
+				t.Fatal("separate invocation reused the first snapshot")
+			}
+
+			applyFixture(t, options, contract.CodeRestartRequired)
+			if calls != 1 {
+				t.Fatalf("migration child launched %d times, want once", calls)
+			}
+			record, err := readPointerRecord(root)
+			maintenanceOK(t, err)
+			entry, err := readJournal(root, record.OperationID)
+			maintenanceOK(t, err)
+			for _, proof := range []*recordedMigration{entry.Migration, record.Current.Migration} {
+				if proof == nil || proof.PreStamp != *plan.Store || proof.IntentGeneration != plan.Store.Generation {
+					t.Fatalf("missing migration intent evidence: %+v", proof)
+				}
+				if separate {
+					if proof.Evidence != evidenceAmbiguous || proof.GenerationAfter != nil || proof.Snapshot != nil || proof.SnapshotSHA256 != nil {
+						t.Fatalf("separate migration evidence = %+v, want ambiguous without a ceiling", proof)
+					}
+				} else {
+					assertApplyChain(t, proof, seen, busRoot, plan.Store.Generation+1)
+				}
+			}
+		})
+	}
+}
+
+func killApplyMigrateChild(t *testing.T, ctx context.Context, root string, target int) error {
+	t.Helper()
+	binary, err := os.Executable()
+	maintenanceOK(t, err)
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, binary, "-test.run=^TestApplyMigrateChild$", "--", root, strconv.Itoa(target))
+	stdin, err := cmd.StdinPipe()
+	maintenanceOK(t, err)
+	defer stdin.Close()
+	stdout, err := cmd.StdoutPipe()
+	maintenanceOK(t, err)
+	cmd.Stderr = os.Stderr
+	maintenanceOK(t, cmd.Start())
+	marker, readErr := bufio.NewReader(stdout).ReadString('\n')
+	killErr := cmd.Process.Kill()
+	waitErr := cmd.Wait()
+	maintenanceOK(t, readErr)
+	maintenanceOK(t, killErr)
+	var exit *exec.ExitError
+	if marker != "committed\n" || !errors.As(waitErr, &exit) || exit.ExitCode() == 0 {
+		t.Fatalf("migration child marker = %q, wait = %v", marker, waitErr)
+	}
+	return waitErr
+}
+
+func TestApplyMigrateChild(t *testing.T) {
+	i := slices.Index(os.Args, "--")
+	if i < 0 {
+		t.Skip("migration subprocess only")
+	}
+	root := os.Args[i+1]
+	target, err := strconv.Atoi(os.Args[i+2])
+	maintenanceOK(t, err)
+	_, err = migrate.Migrate(root, target, filepath.Join(root, "snapshots"))
+	maintenanceOK(t, err)
+	_, err = fmt.Fprintln(os.Stdout, "committed")
+	maintenanceOK(t, err)
+	_, err = io.Copy(io.Discard, os.Stdin)
+	maintenanceOK(t, err)
+	t.Fatal("migration child reached its reply")
+}
+
+type stalledApplySource struct {
+	releaseSource
+	stall func() error
+}
+
+func (s stalledApplySource) open(ctx context.Context, name string) (io.ReadCloser, error) {
+	if err := s.stall(); err != nil {
+		return nil, err
+	}
+	return s.releaseSource.open(ctx, name)
+}
+
+func TestApplyStagesWithoutExclusiveStoreLock(t *testing.T) {
+	busRoot := applyStore(t, 2)
+	options, plan := approvedApply(t, busRoot)
+	_, release, err := buildInstallPlan(t.Context(), options)
+	maintenanceOK(t, err)
+	release.source = stalledApplySource{release.source, func() error {
+		unlock, err := storage.LockRoot(busRoot)
+		if err != nil {
+			t.Fatalf("stalled source could not acquire the store lock: %v", err)
+		}
+		return unlock()
+	}}
+	u := applySession{root: options["install-root"], plan: plan}
+	maintenanceOK(t, u.validatePlan())
+	maintenanceOK(t, u.stageAndSwitch(t.Context(), release, options))
+	assertApplyPointer(t, u.root, plan.Release.ID)
+}
+
+func TestApplyMissingAssetClosesJournal(t *testing.T) {
+	options, plan := approvedApply(t, "")
+	useApplyChild(t, applyFixtureChild)
+	release, err := loadRelease(t.Context(), options["source"], options["sha256"], nil)
+	maintenanceOK(t, err)
+	asset := filepath.Join(options["source"], release.Artefact.File)
+	binary, err := os.ReadFile(asset)
+	maintenanceOK(t, err)
+	maintenanceOK(t, os.Remove(asset))
+	_, err = applyRelease(t.Context(), options, nil)
+	assertReleaseRefusal(t, err, contract.CodeSourceUnreachable)
+
+	root := options["install-root"]
+	assertApplyPointer(t, root, "")
+	entries, err := os.ReadDir(filepath.Join(root, journalDir))
+	maintenanceOK(t, err)
+	if len(entries) != 1 {
+		t.Fatalf("want one journal, got %d", len(entries))
+	}
+	entry, err := readJournal(root, strings.TrimSuffix(entries[0].Name(), ".json"))
+	maintenanceOK(t, err)
+	if entry.State != "closed" || entry.Result == nil || *entry.Result != contract.CodeSourceUnreachable || len(entry.Effects) != 0 {
+		t.Fatalf("wrong journal state after staging refusal: %s, %v, %v", entry.State, entry.Result, entry.Effects)
+	}
+
+	source, raw := directoryReleaseFixture(t, binary)
+	options["source"], options["sha256"] = source, releaseDigest(raw)
+	data, _, err := buildInstallPlan(t.Context(), options)
+	maintenanceOK(t, err)
+	options["approve"] = data.Plan.Digest
+	applyFixture(t, options, contract.CodeOK)
+	assertApplyPointer(t, root, plan.Release.ID)
+}
+
+func TestApplyRejectsDamagedActiveRelease(t *testing.T) {
+	options, plan := approvedApply(t, "")
+	useApplyChild(t, applyFixtureChild)
+	applyFixture(t, options, contract.CodeOK)
+	data, _, err := buildInstallPlan(t.Context(), options)
+	maintenanceOK(t, err)
+	options["approve"] = data.Plan.Digest
+	root := options["install-root"]
+	path := filepath.Join(root, "releases", plan.Release.ID, installedBinaryName())
+	tampered := []byte("altered bytes")
+	maintenanceOK(t, os.WriteFile(path, tampered, 0700))
+
+	_, err = applyRelease(t.Context(), options, nil)
+	refusal := assertReleaseRefusal(t, err, contract.CodeStagingFailed)
+	if got, ok := refusal.Data.(map[string]string); !ok || got["reason"] != "active_release_invalid" {
+		t.Fatalf("wrong staging refusal data: %v", refusal.Data)
+	}
+	assertApplyPointer(t, root, plan.Release.ID)
+	assertStageFile(t, path, tampered)
+}
+
+func TestApplyRejectsSameReleaseScopeMigration(t *testing.T) {
+	options, plan := approvedApply(t, "")
+	useApplyChild(t, applyFixtureChild)
+	applyFixture(t, options, contract.CodeOK)
+	root, bus := options["install-root"], applyStore(t, 2)
+	options["root"] = bus
+	data, _, err := buildInstallPlan(t.Context(), options)
+	maintenanceOK(t, err)
+	options["approve"] = data.Plan.Digest
+	before, err := migrate.ReadStamp(bus)
+	maintenanceOK(t, err)
+
+	_, err = applyRelease(t.Context(), options, nil)
+	assertReleaseRefusal(t, err, contract.CodeUsageInvalid)
+	after, err := migrate.ReadStamp(bus)
+	maintenanceOK(t, err)
+	if after != before {
+		t.Fatalf("store stamp changed from %+v to %+v", before, after)
+	}
+	record, err := readPointerRecord(root)
+	maintenanceOK(t, err)
+	if record.Current.Root != nil || record.Current.ReleaseID != plan.Release.ID {
+		t.Fatal("active release or scope changed")
+	}
+	entry, err := findOpenJournal(root)
+	maintenanceOK(t, err)
+	if entry != nil {
+		t.Fatal("refusal left an open journal")
+	}
+	_, err = verifyInstall(t.Context(), options, nil)
+	maintenanceOK(t, err)
+}
+
+func TestApplyKeepsActiveReleaseDamagedDuringStaging(t *testing.T) {
+	options, plan := approvedApply(t, "")
+	useApplyChild(t, applyFixtureChild)
+	applyFixture(t, options, contract.CodeOK)
+	options["root"] = applyStore(t, 3)
+	data, _, err := buildInstallPlan(t.Context(), options)
+	maintenanceOK(t, err)
+	options["approve"] = data.Plan.Digest
+	root := options["install-root"]
+	path := filepath.Join(root, "releases", plan.Release.ID, installedBinaryName())
+	tampered := []byte("altered bytes")
+	useApplyCheckpoint(t, func(point string) error {
+		if point == "before stage" {
+			return os.WriteFile(path, tampered, 0700)
+		}
+		return nil
+	})
+
+	_, err = applyRelease(t.Context(), options, nil)
+	assertReleaseRefusal(t, err, contract.CodeStagingFailed)
+	assertApplyPointer(t, root, plan.Release.ID)
+	assertStageFile(t, path, tampered)
+}

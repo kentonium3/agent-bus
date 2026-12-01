@@ -43,7 +43,7 @@ func TestReplaceFileFallbackFlush(t *testing.T) {
 				return windows.FlushFileBuffers(handle)
 			}
 
-			err = replaceFile(from, to, dir)
+			err = replaceFile(from, to, dir, false)
 			var linkErr *os.LinkError
 			if !errors.Is(err, tc.err) || tc.err != nil && !errors.As(err, &linkErr) {
 				t.Fatalf("replaceFile error = %v, want %v wrapped in LinkError on failure", err, tc.err)
@@ -56,4 +56,25 @@ func TestReplaceFileFallbackFlush(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestWriteAtomicStrictRefusesOpenDestination(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "record.json")
+	if err := WriteAtomicStrict(path, []byte("old"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	reader, err := openWindowsFile(extendedReadPath(path), windows.GENERIC_READ,
+		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE, windows.OPEN_EXISTING, 0, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	if err := WriteAtomicStrict(path, []byte("replacement"), 0600); !errors.Is(err, windows.ERROR_SHARING_VIOLATION) && !errors.Is(err, windows.ERROR_ACCESS_DENIED) {
+		t.Fatalf("replace with open destination = %v, want sharing violation or access denied", err)
+	}
+	if data, err := ReadFile(path); err != nil || string(data) != "old" {
+		t.Fatalf("destination = %q, %v", data, err)
+	}
+	assertOnlyEntry(t, dir, "record.json")
 }

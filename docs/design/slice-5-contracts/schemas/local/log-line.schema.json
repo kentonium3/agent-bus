@@ -24,6 +24,7 @@
         "request_panic",
         "shutdown",
         "damaged_join_intent_skipped",
+        "carry_unknown_counters",
         "unregistered"
       ]
     },

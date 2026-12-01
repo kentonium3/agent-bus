@@ -32,11 +32,12 @@ func (r *Refusal) WithScope(scope *Scope) *Refusal     { r.Scope = scope; return
 func (r *Refusal) Committing() *Refusal                { r.Commit = true; return r }
 
 type Result struct {
-	Code     Code
-	Data     any
-	Scope    *Scope
-	Warnings []Code
-	Replayed bool
+	Code         Code
+	Data         any
+	Scope        *Scope
+	Warnings     []Code
+	Replayed     bool
+	HumanCommand string `json:"-"` // Rendered by the CLI in text output only.
 }
 type Effect struct {
 	Kind   string `json:"kind"`

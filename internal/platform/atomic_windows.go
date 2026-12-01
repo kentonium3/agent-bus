@@ -27,7 +27,7 @@ func atomicMode(*os.File, os.FileMode) error { return nil }
 
 var flushReplacement = windows.FlushFileBuffers
 
-func replaceFile(from, to, dir string) error {
+func replaceFile(from, to, dir string, strict bool) error {
 	src, err := windows.UTF16PtrFromString(from)
 	if err != nil {
 		return err
@@ -36,14 +36,23 @@ func replaceFile(from, to, dir string) error {
 	if err != nil {
 		return err
 	}
-	for _, delay := range [...]time.Duration{0, 10 * time.Millisecond, 25 * time.Millisecond, 50 * time.Millisecond} {
-		time.Sleep(delay)
+	delays := [...]time.Duration{10 * time.Millisecond, 25 * time.Millisecond, 50 * time.Millisecond}
+	deadline := time.Now().Add(2 * time.Second)
+	for attempt := 0; ; attempt++ {
 		err = windows.MoveFileEx(src, dst, windows.MOVEFILE_REPLACE_EXISTING|windows.MOVEFILE_WRITE_THROUGH)
 		if err == nil {
 			return nil
 		}
 		if err != windows.ERROR_ACCESS_DENIED && err != windows.ERROR_SHARING_VIOLATION {
 			break
+		}
+		if strict {
+			remaining := time.Until(deadline)
+			if remaining <= 0 {
+				break
+			}
+			time.Sleep(min(50*time.Millisecond, remaining))
+			continue
 		}
 		if renamed, flushErr := replaceOpenFile(from, to, dir); renamed {
 			if flushErr == nil {
@@ -52,6 +61,10 @@ func replaceFile(from, to, dir string) error {
 			err = flushErr
 			break
 		}
+		if attempt == len(delays) {
+			break
+		}
+		time.Sleep(delays[attempt])
 	}
 	return &os.LinkError{Op: "replace", Old: from, New: to, Err: err}
 }

@@ -28,9 +28,9 @@ type budget struct {
 const embeddedContracts = "docs/design/slice-1-contracts"
 
 var budgets = []budget{
-	{"contract", 1200, []string{"internal/contract", "internal/core", embeddedContracts}}, // lead recalibration 2026-12-01 (4): 6a and 4a estimates after plan
-	{"platform", 1140, []string{"internal/platform"}},
-	{"storage", 3250, []string{"internal/storage"}}, // lead recalibration 2026-12-01 (2): storage at 3,149 after Tx.Scratch
+	{"contract", 1250, []string{"internal/contract", "internal/core", embeddedContracts}}, // lead recalibration 2026-12-01 (6): 4a and 6a combined
+	{"platform", 1500, []string{"internal/platform"}},                                     // lead recalibration 2026-12-01 (5): 6a after the R2 fold
+	{"storage", 3350, []string{"internal/storage"}},                                       // lead recalibration 2026-12-01 (5): 6a after the R2 fold
 	{"identity", 1700, []string{"internal/identity"}},
 	{"governance", 1600, []string{"internal/governance"}},
 	{"membership", 3650, []string{"internal/membership"}}, // lead recalibration 2026-12-01 (6): 4a after WP02, measured 3,507
@@ -122,9 +122,9 @@ func TestSizeGate(t *testing.T) {
 		}
 		total += count
 	}
-	t.Logf("%-14s %6d %6d", "total", total, 30000)
-	// Kent 2026-12-01: total tracking-only. The total is reported above, not gated;
-	// the component budgets remain the gates.
+	// Kent 2026-12-01: total tracking-only. The total is reported, not gated;
+	// the component budgets above remain the gates.
+	t.Logf("%-14s %6d (tracking only)", "total", total)
 	for _, dir := range excluded {
 		n, err := countLines(root, dir, nil)
 		if os.IsNotExist(err) {

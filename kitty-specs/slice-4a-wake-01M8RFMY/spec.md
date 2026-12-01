@@ -27,7 +27,7 @@
    - `governance_acknowledge` serves **enrollment only**: the caller supplies the `channel_nonce` from the notification, and only the channel's current presentation is accepted.
    - **Deliberate 4a limit:** continuity acknowledgement stays CLI-only. Attach shows the exact command and resumes automatically once it succeeds.
    - There are no operator tools.
-6. **Contract.** A new live package, `docs/design/slice-4a-contracts`, is based on slice-1 as slice-5 is. The parked `slice-4-contracts` stays deferred for 4b. Every change is recorded in freeze row D43, and the pins are regenerated. The format-3 session definition is widened with no format bump (lead ruling D-1).
+6. **Contract.** A new live package, `docs/design/slice-4a-contracts`, is based on slice-1 as slice-5 is. The parked `slice-4-contracts` stays deferred for 4b. Every change is recorded in freeze row D51, and the pins are regenerated. (Renumbered from D43 when main 70f0305, with 6a's D43–D50, was merged; lead ruling 2026-12-01 15:13Z.) The format-3 session definition is widened with no format bump (lead ruling D-1).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -89,7 +89,7 @@
 | ID | Title | Constraint | Category | Priority | Status |
 |----|-------|------------|----------|----------|--------|
 | C-001 | No new authority | The MCP layer adds no authority: there are no operator tools, and every write goes through the CLI request path. | Security | High | Open |
-| C-002 | Contract recorded | The new slice-4a-contracts package and freeze row D43, with regenerated pins. The parked slice-4 package stays deferred. | Process | High | Open |
+| C-002 | Contract recorded | The new slice-4a-contracts package and freeze row D51 (D43 before the 6a integration), with regenerated pins. The parked slice-4 package stays deferred. | Process | High | Open |
 | C-003 | Agent safety | Codex runs sandboxed to the git dirs and runs no Spec Kitty commands. | Security | High | Open |
 | C-004 | No seats | Seats, `start`, `session.stop`, backends and `review run` stay out (4b and 4c). | Scope | High | Open |
 

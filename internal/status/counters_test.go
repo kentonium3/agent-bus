@@ -243,12 +243,31 @@ func TestLoadCountersUsesDeleteSharingReader(t *testing.T) {
 	t.Fatal("LoadCounters must read the carry file with platform.ReadFile")
 }
 
+func TestCarryDropsUnknownCountersAndMarksBatchApplied(t *testing.T) {
+	f := newStatusFixture(t)
+	deps := Deps{Root: f.root}
+	s := New(f.store.Owner("status"), nil, deps)
+	const batch = "0123456789abcdef0123456789abcdef"
+	const unknown = "example.future_counter"
+	raw, err := json.Marshal(carryFile{Version: 1, Batch: batch, Counts: map[string]uint64{"requests.ok": 4, unknown: 7}})
+	requireNoStatusError(t, err)
+	requireNoStatusError(t, os.WriteFile(s.carryPath(), raw, 0o600))
+	requireNoStatusError(t, f.store.View(s.LoadCounters))
+	requireNoStatusError(t, f.store.Update(func(tx *storage.Tx) error { return writeWithCounters(s, tx) }))
+	checkCounter(t, f.store, s, "requests.ok", 4)
+	checkCounter(t, f.store, s, unknown, 0)
+	checkCounter(t, f.store, s, "carry."+batch, 1)
+	if _, err := os.Stat(s.carryPath()); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("commit did not retire the mixed carry file")
+	}
+}
+
 func TestCarryRejectsInvalidContents(t *testing.T) {
 	f := newStatusFixture(t)
 	s := New(f.store.Owner("status"), nil, Deps{Root: f.root})
 	const prefix = `{"schema_version":1,"batch":"0123456789abcdef0123456789abcdef","counts":`
 	for _, suffix := range []string{
-		`{}}` + `{}`, `null}`, `{},"extra":0}`, `{"unregistered":1}}`,
+		`{}}` + `{}`, `null}`, `{},"extra":0}`,
 		`{"requests.ok":0}}`, `{"requests.ok":-1}}`, `{"requests.ok":1,"requests.ok":2}}`,
 	} {
 		requireNoStatusError(t, os.WriteFile(s.carryPath(), []byte(prefix+suffix), 0o600))

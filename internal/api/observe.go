@@ -45,7 +45,7 @@ func serverLogger(w io.Writer, clock platform.Clock) *platform.Logger {
 	// Keep the allowlists aligned with local.log-line:1.
 	return platform.NewLogger(w, clock, platform.Registry{
 		Components: strings.Fields("api sweeper maintenance storage status"),
-		Events:     strings.Fields("start ready request rule_applied retention_run snapshot beat_failed transport_error request_panic shutdown"),
+		Events:     strings.Fields("start ready request rule_applied retention_run snapshot beat_failed transport_error request_panic carry_unknown_counters shutdown"),
 		Codes: strings.Fields(`ok unchanged usage_invalid request_invalid request_too_large version_unsupported method_not_allowed unsupported confirmation_required
 interrupted credential_missing insecure_endpoint unauthenticated session_expired forbidden not_member
 root_not_found not_found state_conflict retry_key_reused busy recipient_unknown role_vacant reply_target_invalid approval_stale

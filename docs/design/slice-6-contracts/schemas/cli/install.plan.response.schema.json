@@ -1,0 +1,185 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:cli.install.plan.response:1",
+  "title": "install plan response, version 1",
+  "allOf": [
+    {"$ref": "urn:agent-bus:contract:envelope:1"},
+    {
+      "properties": {
+        "operation": {"const": "install.plan"},
+        "code": {
+          "enum": ["ok", "approval_required", "release_invalid", "release_untrusted", "source_unreachable",
+            "usage_invalid", "unsafe_location", "unsupported", "busy", "internal_error"]
+        }
+      }
+    },
+    {
+      "if": {"properties": {"code": {"const": "ok"}}},
+      "then": {"properties": {"data": {"$ref": "#/$defs/plan_data"}}}
+    },
+    {
+      "if": {"properties": {"code": {"const": "approval_required"}}},
+      "then": {"properties": {"data": {"$ref": "#/$defs/pin_data"}}}
+    },
+    {
+      "if": {"properties": {"code": {"const": "unsafe_location"}}},
+      "then": {"properties": {"data": {"$ref": "#/$defs/unsafe_install_root"}}}
+    },
+    {
+      "if": {"properties": {"code": {"const": "unsupported"}}},
+      "then": {"properties": {"data": {"$ref": "#/$defs/unsupported_platform"}}}
+    },
+    {
+      "if": {"properties": {"code": {"const": "source_unreachable"}}},
+      "then": {"properties": {"data": {"$ref": "#/$defs/source_failure"}}}
+    }
+  ],
+  "$defs": {
+    "plan": {
+      "description": "Canonical apply digest input. Hash its RFC 8785 encoding with SHA-256.",
+      "allOf": [{"$ref": "#/$defs/plan_members"}],
+      "unevaluatedProperties": false
+    },
+    "plan_members": {
+      "type": "object",
+      "required": ["operation", "install_root", "scope", "store", "release", "from", "target_format", "steps"],
+      "properties": {
+        "operation": {"const": "install.apply"},
+        "install_root": {"$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"},
+        "scope": {"$ref": "#/$defs/scope"},
+        "store": {"anyOf": [{"$ref": "#/$defs/store"}, {"type": "null"}]},
+        "release": {"$ref": "#/$defs/release"},
+        "from": {"anyOf": [{"$ref": "#/$defs/release_ref"}, {"type": "null"}]},
+        "target_format": {"type": "integer", "minimum": 1},
+        "steps": {
+          "enum": [["stage", "switch", "check"], ["stage", "switch", "migrate", "check"]]
+        }
+      }
+    },
+    "scope": {
+      "type": "object",
+      "required": ["kind", "bus_root"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {"enum": ["binary", "binary+store"]},
+        "bus_root": {"anyOf": [{"$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"}, {"type": "null"}]}
+      },
+      "if": {"properties": {"kind": {"const": "binary"}}},
+      "then": {"properties": {"bus_root": {"type": "null"}}},
+      "else": {"properties": {"bus_root": {"type": "string"}}}
+    },
+    "store": {
+      "type": "object",
+      "required": ["format", "generation", "hat", "bus_origin"],
+      "additionalProperties": false,
+      "properties": {
+        "format": {"type": "integer", "minimum": 1},
+        "generation": {"type": "integer", "minimum": 0},
+        "hat": {"$ref": "urn:agent-bus:contract:common:1#/$defs/slug"},
+        "bus_origin": {"$ref": "urn:agent-bus:contract:common:1#/$defs/origin"}
+      }
+    },
+    "release": {
+      "type": "object",
+      "required": ["id", "version", "store_format", "manifest_sha256", "artefact_sha256", "source"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"$ref": "urn:agent-bus:contract:local.release-manifest:1#/$defs/release_id"},
+        "version": {"$ref": "urn:agent-bus:contract:local.release-manifest:1#/$defs/version"},
+        "store_format": {"type": "integer", "minimum": 1},
+        "manifest_sha256": {"$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"},
+        "artefact_sha256": {"$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"},
+        "source": {"type": "string", "minLength": 1}
+      }
+    },
+    "release_ref": {
+      "type": "object",
+      "required": ["release_id", "manifest_sha256"],
+      "additionalProperties": false,
+      "properties": {
+        "release_id": {"$ref": "urn:agent-bus:contract:local.release-manifest:1#/$defs/release_id"},
+        "manifest_sha256": {"$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"}
+      }
+    },
+    "plan_data": {
+      "type": "object",
+      "required": ["plan", "choices"],
+      "additionalProperties": false,
+      "properties": {
+        "plan": {
+          "allOf": [{"$ref": "#/$defs/plan_members"}],
+          "properties": {"digest": {"$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"}},
+          "required": ["digest"],
+          "unevaluatedProperties": false
+        },
+        "choices": {
+          "type": "array", "minItems": 1, "maxItems": 2,
+          "prefixItems": [
+            {"allOf": [{"$ref": "#/$defs/choice"}, {"properties": {"number": {"const": 1}}}]},
+            {"allOf": [{"$ref": "#/$defs/choice"}, {"properties": {"number": {"const": 2}}}]}
+          ]
+        }
+      }
+    },
+    "choice": {
+      "type": "object",
+      "required": ["number", "release", "scope", "digest", "approver", "command"],
+      "additionalProperties": false,
+      "properties": {
+        "number": {"type": "integer", "minimum": 1},
+        "release": {"$ref": "#/$defs/release"},
+        "scope": {"$ref": "#/$defs/scope"},
+        "digest": {"$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"},
+        "approver": {"const": "operator"},
+        "command": {"type": "string", "minLength": 1}
+      }
+    },
+    "unsafe_install_root": {
+      "type": "object",
+      "required": ["role", "path"],
+      "additionalProperties": false,
+      "properties": {
+        "role": {"const": "install_root"},
+        "path": {"$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"}
+      }
+    },
+    "unsupported_platform": {
+      "type": "object",
+      "required": ["supported"],
+      "additionalProperties": false,
+      "properties": {"supported": {"type": "array", "items": {"type": "string"}}}
+    },
+    "source_failure": {
+      "anyOf": [
+        {"type": "null"},
+        {
+          "type": "object",
+          "required": ["reason"],
+          "additionalProperties": false,
+          "properties": {"reason": {"const": "insecure_redirect"}}
+        }
+      ]
+    },
+    "pin_data": {
+      "type": "object",
+      "required": ["choices"],
+      "additionalProperties": false,
+      "properties": {
+        "plan": {"type": "null"},
+        "choices": {
+          "type": "array", "minItems": 1, "maxItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["number", "approver", "command"],
+            "additionalProperties": false,
+            "properties": {
+              "number": {"const": 1},
+              "approver": {"const": "operator"},
+              "command": {"type": "string", "minLength": 1}
+            }
+          }
+        }
+      }
+    }
+  }
+}

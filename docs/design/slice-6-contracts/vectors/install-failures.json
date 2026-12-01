@@ -1,0 +1,1576 @@
+{
+  "schema_version": 1,
+  "suite": "install-failures",
+  "title": "Staging, post-switch compensation and interrupted apply",
+  "surface": "cli",
+  "setup": "",
+  "vectors": [
+    {
+      "id": "in-stage-artefact-mismatch",
+      "title": "A pinned manifest with a mismatched artefact leaves the previous release active",
+      "cites": ["FR-003", "FR-008"],
+      "steps": [
+        {
+          "harness": {"action": "release_fixture", "args": {"into": "old", "binary": "primary", "version": "1.0.0", "store_format": 3}}
+        },
+        {
+          "cli": {"actor": "operator", "argv": ["agent-bus", "install", "plan", "--install-root", "/example/path", "--source", "/example/path", "--sha256", "0000000000000000000000000000000000000000000000000000000000000000", "--json"]},
+          "subst": {"/cli/argv/4": "template:{workspace.dir}/install root", "/cli/argv/6": "old.dir", "/cli/argv/8": "old.manifest_sha256"},
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.install.plan.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.plan",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "plan": {
+                  "operation": "install.apply",
+                  "install_root": "/example/path",
+                  "scope": {
+                    "kind": "binary",
+                    "bus_root": null
+                  },
+                  "store": null,
+                  "release": {
+                    "id": "1.0.0-000000000000",
+                    "version": "1.0.0",
+                    "store_format": 3,
+                    "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "source": "/example/path"
+                  },
+                  "from": null,
+                  "target_format": 3,
+                  "steps": [
+                    "stage",
+                    "switch",
+                    "check"
+                  ],
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "release": {
+                      "id": "1.0.0-000000000000",
+                      "version": "1.0.0",
+                      "store_format": 3,
+                      "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                      "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                      "source": "/example/path"
+                    },
+                    "scope": {
+                      "kind": "binary",
+                      "bus_root": null
+                    },
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "approver": "operator",
+                    "command": "agent-bus install apply"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {"/data/plan/digest": "old.approval", "/data/choices/0/command": "old.approval.command"},
+            "vars": {"/data/plan/release/id": "old.release_id", "/data/plan/release/manifest_sha256": "old.manifest_sha256", "/data/plan/release/source": "old.dir", "/data/choices/0/digest": "old.approval", "/data/choices/0/release/id": "old.release_id", "/data/choices/0/release/manifest_sha256": "old.manifest_sha256", "/data/choices/0/release/source": "old.dir"},
+            "ignore": ["/data/plan/install_root", "/data/plan/release/artefact_sha256", "/data/choices/0/release/artefact_sha256"]
+          }
+        },
+        {
+          "cli": {"actor": "operator", "argv": ["agent-bus", "install", "apply", "--install-root", "/example/path", "--source", "/example/path", "--sha256", "0000000000000000000000000000000000000000000000000000000000000000", "--approve", "0000000000000000000000000000000000000000000000000000000000000000", "--yes", "--json"]},
+          "subst": {"/cli/argv/4": "template:{workspace.dir}/install root", "/cli/argv/6": "old.dir", "/cli/argv/8": "old.manifest_sha256", "/cli/argv/10": "old.approval"},
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.install.apply.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.apply",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": null,
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": ["/data"]
+          }
+        },
+        {
+          "harness": {"action": "release_fixture", "args": {"into": "new", "binary": "primary", "version": "1.1.0", "store_format": 3, "alter_artefact": true}}
+        },
+        {
+          "cli": {"actor": "operator", "argv": ["agent-bus", "install", "plan", "--install-root", "/example/path", "--source", "/example/path", "--sha256", "0000000000000000000000000000000000000000000000000000000000000000", "--json"]},
+          "subst": {"/cli/argv/4": "template:{workspace.dir}/install root", "/cli/argv/6": "new.dir", "/cli/argv/8": "new.manifest_sha256"},
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.install.plan.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.plan",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "plan": {
+                  "operation": "install.apply",
+                  "install_root": "/example/path",
+                  "scope": {
+                    "kind": "binary",
+                    "bus_root": null
+                  },
+                  "store": null,
+                  "release": {
+                    "id": "1.0.0-000000000000",
+                    "version": "1.1.0",
+                    "store_format": 3,
+                    "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "source": "/example/path"
+                  },
+                  "from": {
+                    "release_id": "1.0.0-000000000000",
+                    "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  "target_format": 3,
+                  "steps": [
+                    "stage",
+                    "switch",
+                    "check"
+                  ],
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "release": {
+                      "id": "1.0.0-000000000000",
+                      "version": "1.1.0",
+                      "store_format": 3,
+                      "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                      "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                      "source": "/example/path"
+                    },
+                    "scope": {
+                      "kind": "binary",
+                      "bus_root": null
+                    },
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "approver": "operator",
+                    "command": "agent-bus install apply"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {"/data/plan/digest": "approved", "/data/choices/0/command": "approved.command"},
+            "vars": {"/data/plan/release/id": "new.release_id", "/data/plan/release/manifest_sha256": "new.manifest_sha256", "/data/plan/release/source": "new.dir", "/data/choices/0/digest": "approved", "/data/choices/0/release/id": "new.release_id", "/data/choices/0/release/manifest_sha256": "new.manifest_sha256", "/data/choices/0/release/source": "new.dir", "/data/plan/from/release_id": "old.release_id", "/data/plan/from/manifest_sha256": "old.manifest_sha256"},
+            "ignore": ["/data/plan/install_root", "/data/plan/release/artefact_sha256", "/data/choices/0/release/artefact_sha256"]
+          }
+        },
+        {
+          "cli": {"actor": "operator", "argv": ["agent-bus", "install", "apply", "--install-root", "/example/path", "--source", "/example/path", "--sha256", "0000000000000000000000000000000000000000000000000000000000000000", "--approve", "0000000000000000000000000000000000000000000000000000000000000000", "--yes", "--json"]},
+          "subst": {"/cli/argv/4": "template:{workspace.dir}/install root", "/cli/argv/6": "new.dir", "/cli/argv/8": "new.manifest_sha256", "/cli/argv/10": "approved"},
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.install.apply.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.apply",
+              "status": "refused",
+              "code": "staging_failed",
+              "message": "The staged release failed verification; the current release is untouched.",
+              "data": null,
+              "next_step": {
+                "text": "Report it; the incomplete release is kept aside for inspection.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": ["/data"]
+          }
+        },
+        {
+          "harness": {"action": "install_inspect", "args": {"install_root": "/example/path", "expect": {"pointer_release_id": "1.0.0-000000000000", "record": {"current": {"release_id": "1.0.0-000000000000"}}}}},
+          "subst": {"/harness/args/install_root": "template:{workspace.dir}/install root", "/harness/args/expect/pointer_release_id": "old.release_id", "/harness/args/expect/record/current/release_id": "old.release_id"}
+        }
+      ]
+    },
+    {
+      "id": "in-stage-io",
+      "title": "Staging I/O refusal preserves the pointer and journal creation errors are reported",
+      "cites": ["FR-008"],
+      "note": "The second install root faults the journal before staging. The command must probe journal state before offering approval.",
+      "steps": [
+        {
+          "harness": {"action": "release_fixture", "args": {"into": "new", "binary": "primary", "version": "1.1.0", "store_format": 3}}
+        },
+        {
+          "cli": {"actor": "operator", "argv": ["agent-bus", "install", "plan", "--install-root", "/example/path", "--source", "/example/path", "--sha256", "0000000000000000000000000000000000000000000000000000000000000000", "--json"]},
+          "subst": {"/cli/argv/4": "template:{workspace.dir}/install root", "/cli/argv/6": "new.dir", "/cli/argv/8": "new.manifest_sha256"},
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.install.plan.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.plan",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "plan": {
+                  "operation": "install.apply",
+                  "install_root": "/example/path",
+                  "scope": {
+                    "kind": "binary",
+                    "bus_root": null
+                  },
+                  "store": null,
+                  "release": {
+                    "id": "1.0.0-000000000000",
+                    "version": "1.1.0",
+                    "store_format": 3,
+                    "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "source": "/example/path"
+                  },
+                  "from": null,
+                  "target_format": 3,
+                  "steps": [
+                    "stage",
+                    "switch",
+                    "check"
+                  ],
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "release": {
+                      "id": "1.0.0-000000000000",
+                      "version": "1.1.0",
+                      "store_format": 3,
+                      "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                      "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                      "source": "/example/path"
+                    },
+                    "scope": {
+                      "kind": "binary",
+                      "bus_root": null
+                    },
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "approver": "operator",
+                    "command": "agent-bus install apply"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {"/data/plan/digest": "approved", "/data/choices/0/command": "approved.command"},
+            "vars": {"/data/plan/release/id": "new.release_id", "/data/plan/release/manifest_sha256": "new.manifest_sha256", "/data/plan/release/source": "new.dir", "/data/choices/0/digest": "approved", "/data/choices/0/release/id": "new.release_id", "/data/choices/0/release/manifest_sha256": "new.manifest_sha256", "/data/choices/0/release/source": "new.dir"},
+            "ignore": ["/data/plan/install_root", "/data/plan/release/artefact_sha256", "/data/choices/0/release/artefact_sha256"]
+          }
+        },
+        {
+          "harness": {"action": "make_dir", "args": {"path": "/example/path"}},
+          "subst": {"/harness/args/path": "template:{workspace.dir}/install root"}
+        },
+        {
+          "harness": {"action": "write_file", "args": {"path": "/example/path", "content": "blocks directory creation"}},
+          "subst": {"/harness/args/path": "template:{workspace.dir}/install root/releases"}
+        },
+        {
+          "cli": {"actor": "operator", "argv": ["agent-bus", "install", "apply", "--install-root", "/example/path", "--source", "/example/path", "--sha256", "0000000000000000000000000000000000000000000000000000000000000000", "--approve", "0000000000000000000000000000000000000000000000000000000000000000", "--yes", "--json"]},
+          "subst": {"/cli/argv/4": "template:{workspace.dir}/install root", "/cli/argv/6": "new.dir", "/cli/argv/8": "new.manifest_sha256", "/cli/argv/10": "approved"},
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.install.apply.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.apply",
+              "status": "refused",
+              "code": "staging_io_failed",
+              "message": "The new release could not be written while staging; the current release is untouched.",
+              "data": {
+                "reason": "cannot write staging"
+              },
+              "next_step": {
+                "text": "Fix the cause in data.reason, then update again.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {"/data/reason": "staging.reason"}
+          }
+        },
+        {
+          "harness": {"action": "install_inspect", "args": {"install_root": "/example/path", "expect": {"pointer": null, "record": null}}},
+          "subst": {"/harness/args/install_root": "template:{workspace.dir}/install root"}
+        },
+        {
+          "harness": {"action": "make_dir", "args": {"path": "/example/path"}},
+          "subst": {"/harness/args/path": "template:{workspace.dir}/blocked journal install"}
+        },
+        {
+          "harness": {"action": "write_file", "args": {"path": "/example/path", "content": "blocks journal creation"}},
+          "subst": {"/harness/args/path": "template:{workspace.dir}/blocked journal install/journal"}
+        },
+        {
+          "cli": {"actor": "operator", "argv": ["agent-bus", "install", "apply", "--install-root", "/example/path", "--source", "/example/path", "--sha256", "0000000000000000000000000000000000000000000000000000000000000000", "--json"]},
+          "subst": {"/cli/argv/4": "template:{workspace.dir}/blocked journal install", "/cli/argv/6": "new.dir", "/cli/argv/8": "new.manifest_sha256"},
+          "expect": {
+            "exit": 3,
+            "schema": "urn:agent-bus:contract:cli.install.apply.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.apply",
+              "status": "uncertain",
+              "code": "internal_error",
+              "message": "An internal fault interrupted the operation; its outcome is unverified.",
+              "data": null,
+              "next_step": {
+                "text": "Inspect state before retrying any write; report with the operation.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "in-check-failed-flip",
+      "title": "Failed strict check at the old format flips back and preserves store bytes",
+      "cites": ["FR-008", "FR-009", "XV-27"],
+      "steps": [
+        {
+          "cli": {"actor": "operator", "argv": ["agent-bus", "controller", "configure", "--root", "/example/path", "--hat", "example-hat", "--origin", "https://bus.example.test", "--listen", "localhost:1", "--json"], "secondary_executable": "format_2"},
+          "subst": {"/cli/argv/4": "root", "/cli/argv/10": "server.listen"},
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.controller.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "root": "/example/path",
+                "hat": "example-hat",
+                "origin": "https://bus.example.test",
+                "listen": "localhost:1",
+                "trust_root_file": "/example/path",
+                "operator_bearer_file": "/example/path",
+                "endpoint_file": "/example/path",
+                "operator_id": "c-example0000000000000000001"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {"/data/listen": "server.listen", "/data/root": "root"},
+            "ignore": ["/data/trust_root_file", "/data/operator_bearer_file", "/data/endpoint_file", "/data/operator_id"]
+          }
+        },
+        {
+          "harness": {"action": "release_fixture", "args": {"into": "old", "binary": "secondary", "version": "1.0.0", "store_format": 2}}
+        },
+        {
+          "cli": {"actor": "operator", "argv": ["agent-bus", "install", "plan", "--install-root", "/example/path", "--source", "/example/path", "--sha256", "0000000000000000000000000000000000000000000000000000000000000000", "--root", "/example/path", "--json"]},
+          "subst": {"/cli/argv/4": "template:{workspace.dir}/install root", "/cli/argv/6": "old.dir", "/cli/argv/8": "old.manifest_sha256", "/cli/argv/10": "root"},
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.install.plan.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.plan",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "plan": {
+                  "operation": "install.apply",
+                  "install_root": "/example/path",
+                  "scope": {
+                    "kind": "binary+store",
+                    "bus_root": "/example/path"
+                  },
+                  "store": {
+                    "format": 2,
+                    "generation": 1,
+                    "hat": "example-hat",
+                    "bus_origin": "https://bus.example.test"
+                  },
+                  "release": {
+                    "id": "1.0.0-000000000000",
+                    "version": "1.0.0",
+                    "store_format": 2,
+                    "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "source": "/example/path"
+                  },
+                  "from": null,
+                  "target_format": 2,
+                  "steps": [
+                    "stage",
+                    "switch",
+                    "check"
+                  ],
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "release": {
+                      "id": "1.0.0-000000000000",
+                      "version": "1.0.0",
+                      "store_format": 2,
+                      "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                      "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                      "source": "/example/path"
+                    },
+                    "scope": {
+                      "kind": "binary",
+                      "bus_root": null
+                    },
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "approver": "operator",
+                    "command": "agent-bus install apply"
+                  },
+                  {
+                    "number": 2,
+                    "release": {
+                      "id": "1.0.0-000000000000",
+                      "version": "1.0.0",
+                      "store_format": 2,
+                      "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                      "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                      "source": "/example/path"
+                    },
+                    "scope": {
+                      "kind": "binary+store",
+                      "bus_root": "/example/path"
+                    },
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "approver": "operator",
+                    "command": "agent-bus install apply"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {"/data/plan/digest": "old.approval", "/data/choices/1/command": "old.approval.command"},
+            "vars": {"/data/plan/release/id": "old.release_id", "/data/plan/release/manifest_sha256": "old.manifest_sha256", "/data/plan/release/source": "old.dir", "/data/choices/1/digest": "old.approval", "/data/plan/scope/bus_root": "root", "/data/choices/1/scope/bus_root": "root", "/data/choices/0/release/id": "old.release_id", "/data/choices/0/release/manifest_sha256": "old.manifest_sha256", "/data/choices/0/release/source": "old.dir", "/data/choices/1/release/id": "old.release_id", "/data/choices/1/release/manifest_sha256": "old.manifest_sha256", "/data/choices/1/release/source": "old.dir"},
+            "ignore": ["/data/plan/install_root", "/data/plan/release/artefact_sha256", "/data/plan/store/generation", "/data/choices/0/digest", "/data/choices/0/command", "/data/choices/0/release/artefact_sha256", "/data/choices/1/release/artefact_sha256"]
+          }
+        },
+        {
+          "cli": {"actor": "operator", "argv": ["agent-bus", "install", "apply", "--install-root", "/example/path", "--source", "/example/path", "--sha256", "0000000000000000000000000000000000000000000000000000000000000000", "--root", "/example/path", "--approve", "0000000000000000000000000000000000000000000000000000000000000000", "--yes", "--json"]},
+          "subst": {"/cli/argv/4": "template:{workspace.dir}/install root", "/cli/argv/6": "old.dir", "/cli/argv/8": "old.manifest_sha256", "/cli/argv/10": "root", "/cli/argv/12": "old.approval"},
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.install.apply.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.apply",
+              "status": "ok",
+              "code": "restart_required",
+              "message": "Applied and verified; it takes effect after a restart.",
+              "data": {
+                "restart": {
+                  "command": "agent-bus controller run --root /example/path"
+                }
+              },
+              "next_step": {
+                "text": "Run the restart command in next_step.command.",
+                "command": "agent-bus controller run --root /example/path"
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {"/data/restart/command": "restart.command"},
+            "vars": {"/next_step/command": "restart.command"}
+          }
+        },
+        {
+          "harness": {"action": "write_file", "args": {"path": "/example/path", "content": "store.db"}},
+          "subst": {"/harness/args/path": "template:{root}/store-path.fixture"}
+        },
+        {
+          "harness": {"action": "read_file", "args": {"path": "/example/path", "into": "store.file"}},
+          "subst": {"/harness/args/path": "template:{root}/store-path.fixture"}
+        },
+        {
+          "harness": {"action": "file_inspect", "args": {"path_var": "store.file", "expect": {"sha256_var": "store.before"}}}
+        },
+        {
+          "harness": {"action": "release_fixture", "args": {"into": "new", "binary": "wrapper", "version": "1.1.0", "store_format": 2}}
+        },
+        {
+          "cli": {"actor": "operator", "argv": ["agent-bus", "install", "plan", "--install-root", "/example/path", "--source", "/example/path", "--sha256", "0000000000000000000000000000000000000000000000000000000000000000", "--root", "/example/path", "--json"]},
+          "subst": {"/cli/argv/4": "template:{workspace.dir}/install root", "/cli/argv/6": "new.dir", "/cli/argv/8": "new.manifest_sha256", "/cli/argv/10": "root"},
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.install.plan.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.plan",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "plan": {
+                  "operation": "install.apply",
+                  "install_root": "/example/path",
+                  "scope": {
+                    "kind": "binary+store",
+                    "bus_root": "/example/path"
+                  },
+                  "store": {
+                    "format": 2,
+                    "generation": 1,
+                    "hat": "example-hat",
+                    "bus_origin": "https://bus.example.test"
+                  },
+                  "release": {
+                    "id": "1.0.0-000000000000",
+                    "version": "1.1.0",
+                    "store_format": 2,
+                    "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "source": "/example/path"
+                  },
+                  "from": {
+                    "release_id": "1.0.0-000000000000",
+                    "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  "target_format": 2,
+                  "steps": [
+                    "stage",
+                    "switch",
+                    "check"
+                  ],
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "release": {
+                      "id": "1.0.0-000000000000",
+                      "version": "1.1.0",
+                      "store_format": 2,
+                      "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                      "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                      "source": "/example/path"
+                    },
+                    "scope": {
+                      "kind": "binary",
+                      "bus_root": null
+                    },
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "approver": "operator",
+                    "command": "agent-bus install apply"
+                  },
+                  {
+                    "number": 2,
+                    "release": {
+                      "id": "1.0.0-000000000000",
+                      "version": "1.1.0",
+                      "store_format": 2,
+                      "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                      "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                      "source": "/example/path"
+                    },
+                    "scope": {
+                      "kind": "binary+store",
+                      "bus_root": "/example/path"
+                    },
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "approver": "operator",
+                    "command": "agent-bus install apply"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {"/data/plan/digest": "approved", "/data/choices/1/command": "approved.command"},
+            "vars": {"/data/plan/release/id": "new.release_id", "/data/plan/release/manifest_sha256": "new.manifest_sha256", "/data/plan/release/source": "new.dir", "/data/choices/1/digest": "approved", "/data/plan/scope/bus_root": "root", "/data/choices/1/scope/bus_root": "root", "/data/choices/0/release/id": "new.release_id", "/data/choices/0/release/manifest_sha256": "new.manifest_sha256", "/data/choices/0/release/source": "new.dir", "/data/choices/1/release/id": "new.release_id", "/data/choices/1/release/manifest_sha256": "new.manifest_sha256", "/data/choices/1/release/source": "new.dir", "/data/plan/from/release_id": "old.release_id", "/data/plan/from/manifest_sha256": "old.manifest_sha256"},
+            "ignore": ["/data/plan/install_root", "/data/plan/release/artefact_sha256", "/data/plan/store/generation", "/data/choices/0/digest", "/data/choices/0/command", "/data/choices/0/release/artefact_sha256", "/data/choices/1/release/artefact_sha256"]
+          }
+        },
+        {
+          "cli": {"actor": "operator", "argv": ["agent-bus", "install", "apply", "--install-root", "/example/path", "--source", "/example/path", "--sha256", "0000000000000000000000000000000000000000000000000000000000000000", "--root", "/example/path", "--approve", "0000000000000000000000000000000000000000000000000000000000000000", "--yes", "--json"]},
+          "subst": {"/cli/argv/4": "template:{workspace.dir}/install root", "/cli/argv/6": "new.dir", "/cli/argv/8": "new.manifest_sha256", "/cli/argv/10": "root", "/cli/argv/12": "approved"},
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.install.apply.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.apply",
+              "status": "refused",
+              "code": "post_switch_check_failed",
+              "message": "The new release failed its check; the state before the update was restored and verified.",
+              "data": null,
+              "next_step": {
+                "text": "Report it; the failed release is kept aside for inspection.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": ["/data"]
+          }
+        },
+        {
+          "harness": {"action": "install_inspect", "args": {"install_root": "/example/path", "expect": {"pointer_release_id": "1.0.0-000000000000", "record": {"current": {"release_id": "1.0.0-000000000000"}}, "journal": {"steps_in_order": ["switched", "rolling_back", "rollback_switched", "rollback_verified"]}}}},
+          "subst": {"/harness/args/install_root": "template:{workspace.dir}/install root", "/harness/args/expect/pointer_release_id": "old.release_id", "/harness/args/expect/record/current/release_id": "old.release_id"}
+        },
+        {
+          "harness": {"action": "store_stamp", "args": {"root": "/example/path", "into": "restored", "expect": {"format": 2}}},
+          "subst": {"/harness/args/root": "root"}
+        },
+        {
+          "harness": {"action": "file_inspect", "args": {"path_var": "store.file", "expect": {"sha256_var": "store.before"}}}
+        }
+      ]
+    },
+    {
+      "id": "in-check-failed-restore",
+      "title": "The wrapper migrates to the declared format before strict check failure and snapshot put-back",
+      "cites": ["FR-008", "FR-009", "XV-27", "R1-9", "R2-9", "R3-1"],
+      "steps": [
+        {
+          "cli": {"actor": "operator", "argv": ["agent-bus", "controller", "configure", "--root", "/example/path", "--hat", "example-hat", "--origin", "https://bus.example.test", "--listen", "localhost:1", "--json"], "secondary_executable": "format_2"},
+          "subst": {"/cli/argv/4": "root", "/cli/argv/10": "server.listen"},
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.controller.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "root": "/example/path",
+                "hat": "example-hat",
+                "origin": "https://bus.example.test",
+                "listen": "localhost:1",
+                "trust_root_file": "/example/path",
+                "operator_bearer_file": "/example/path",
+                "endpoint_file": "/example/path",
+                "operator_id": "c-example0000000000000000001"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {"/data/listen": "server.listen", "/data/root": "root"},
+            "ignore": ["/data/trust_root_file", "/data/operator_bearer_file", "/data/endpoint_file", "/data/operator_id"]
+          }
+        },
+        {
+          "harness": {"action": "release_fixture", "args": {"into": "old", "binary": "secondary", "version": "1.0.0", "store_format": 2}}
+        },
+        {
+          "cli": {"actor": "operator", "argv": ["agent-bus", "install", "plan", "--install-root", "/example/path", "--source", "/example/path", "--sha256", "0000000000000000000000000000000000000000000000000000000000000000", "--root", "/example/path", "--json"]},
+          "subst": {"/cli/argv/4": "template:{workspace.dir}/install root", "/cli/argv/6": "old.dir", "/cli/argv/8": "old.manifest_sha256", "/cli/argv/10": "root"},
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.install.plan.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.plan",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "plan": {
+                  "operation": "install.apply",
+                  "install_root": "/example/path",
+                  "scope": {
+                    "kind": "binary+store",
+                    "bus_root": "/example/path"
+                  },
+                  "store": {
+                    "format": 2,
+                    "generation": 1,
+                    "hat": "example-hat",
+                    "bus_origin": "https://bus.example.test"
+                  },
+                  "release": {
+                    "id": "1.0.0-000000000000",
+                    "version": "1.0.0",
+                    "store_format": 2,
+                    "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "source": "/example/path"
+                  },
+                  "from": null,
+                  "target_format": 2,
+                  "steps": [
+                    "stage",
+                    "switch",
+                    "check"
+                  ],
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "release": {
+                      "id": "1.0.0-000000000000",
+                      "version": "1.0.0",
+                      "store_format": 2,
+                      "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                      "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                      "source": "/example/path"
+                    },
+                    "scope": {
+                      "kind": "binary",
+                      "bus_root": null
+                    },
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "approver": "operator",
+                    "command": "agent-bus install apply"
+                  },
+                  {
+                    "number": 2,
+                    "release": {
+                      "id": "1.0.0-000000000000",
+                      "version": "1.0.0",
+                      "store_format": 2,
+                      "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                      "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                      "source": "/example/path"
+                    },
+                    "scope": {
+                      "kind": "binary+store",
+                      "bus_root": "/example/path"
+                    },
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "approver": "operator",
+                    "command": "agent-bus install apply"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {"/data/plan/digest": "old.approval", "/data/choices/1/command": "old.approval.command"},
+            "vars": {"/data/plan/release/id": "old.release_id", "/data/plan/release/manifest_sha256": "old.manifest_sha256", "/data/plan/release/source": "old.dir", "/data/choices/1/digest": "old.approval", "/data/plan/scope/bus_root": "root", "/data/choices/1/scope/bus_root": "root", "/data/choices/0/release/id": "old.release_id", "/data/choices/0/release/manifest_sha256": "old.manifest_sha256", "/data/choices/0/release/source": "old.dir", "/data/choices/1/release/id": "old.release_id", "/data/choices/1/release/manifest_sha256": "old.manifest_sha256", "/data/choices/1/release/source": "old.dir"},
+            "ignore": ["/data/plan/install_root", "/data/plan/release/artefact_sha256", "/data/plan/store/generation", "/data/choices/0/digest", "/data/choices/0/command", "/data/choices/0/release/artefact_sha256", "/data/choices/1/release/artefact_sha256"]
+          }
+        },
+        {
+          "cli": {"actor": "operator", "argv": ["agent-bus", "install", "apply", "--install-root", "/example/path", "--source", "/example/path", "--sha256", "0000000000000000000000000000000000000000000000000000000000000000", "--root", "/example/path", "--approve", "0000000000000000000000000000000000000000000000000000000000000000", "--yes", "--json"]},
+          "subst": {"/cli/argv/4": "template:{workspace.dir}/install root", "/cli/argv/6": "old.dir", "/cli/argv/8": "old.manifest_sha256", "/cli/argv/10": "root", "/cli/argv/12": "old.approval"},
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.install.apply.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.apply",
+              "status": "ok",
+              "code": "restart_required",
+              "message": "Applied and verified; it takes effect after a restart.",
+              "data": {
+                "restart": {
+                  "command": "agent-bus controller run --root /example/path"
+                }
+              },
+              "next_step": {
+                "text": "Run the restart command in next_step.command.",
+                "command": "agent-bus controller run --root /example/path"
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {"/data/restart/command": "restart.command"},
+            "vars": {"/next_step/command": "restart.command"}
+          }
+        },
+        {
+          "harness": {"action": "write_file", "args": {"path": "/example/path", "content": "store.db"}},
+          "subst": {"/harness/args/path": "template:{root}/store-path.fixture"}
+        },
+        {
+          "harness": {"action": "read_file", "args": {"path": "/example/path", "into": "store.file"}},
+          "subst": {"/harness/args/path": "template:{root}/store-path.fixture"}
+        },
+        {
+          "harness": {"action": "file_inspect", "args": {"path_var": "store.file", "expect": {"sha256_var": "store.before"}}}
+        },
+        {
+          "harness": {"action": "store_stamp", "args": {"root": "/example/path", "into": "before", "expect": {"format": 2}}},
+          "subst": {"/harness/args/root": "root"}
+        },
+        {
+          "harness": {"action": "release_fixture", "args": {"into": "new", "binary": "wrapper", "version": "1.1.0", "store_format": 3}}
+        },
+        {
+          "cli": {"actor": "operator", "argv": ["agent-bus", "install", "plan", "--install-root", "/example/path", "--source", "/example/path", "--sha256", "0000000000000000000000000000000000000000000000000000000000000000", "--root", "/example/path", "--json"]},
+          "subst": {"/cli/argv/4": "template:{workspace.dir}/install root", "/cli/argv/6": "new.dir", "/cli/argv/8": "new.manifest_sha256", "/cli/argv/10": "root"},
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.install.plan.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.plan",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "plan": {
+                  "operation": "install.apply",
+                  "install_root": "/example/path",
+                  "scope": {
+                    "kind": "binary+store",
+                    "bus_root": "/example/path"
+                  },
+                  "store": {
+                    "format": 2,
+                    "generation": 1,
+                    "hat": "example-hat",
+                    "bus_origin": "https://bus.example.test"
+                  },
+                  "release": {
+                    "id": "1.0.0-000000000000",
+                    "version": "1.1.0",
+                    "store_format": 3,
+                    "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "source": "/example/path"
+                  },
+                  "from": {
+                    "release_id": "1.0.0-000000000000",
+                    "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  "target_format": 3,
+                  "steps": [
+                    "stage",
+                    "switch",
+                    "migrate",
+                    "check"
+                  ],
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "release": {
+                      "id": "1.0.0-000000000000",
+                      "version": "1.1.0",
+                      "store_format": 3,
+                      "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                      "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                      "source": "/example/path"
+                    },
+                    "scope": {
+                      "kind": "binary",
+                      "bus_root": null
+                    },
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "approver": "operator",
+                    "command": "agent-bus install apply"
+                  },
+                  {
+                    "number": 2,
+                    "release": {
+                      "id": "1.0.0-000000000000",
+                      "version": "1.1.0",
+                      "store_format": 3,
+                      "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                      "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                      "source": "/example/path"
+                    },
+                    "scope": {
+                      "kind": "binary+store",
+                      "bus_root": "/example/path"
+                    },
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "approver": "operator",
+                    "command": "agent-bus install apply"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {"/data/plan/digest": "approved", "/data/choices/1/command": "approved.command"},
+            "vars": {"/data/plan/release/id": "new.release_id", "/data/plan/release/manifest_sha256": "new.manifest_sha256", "/data/plan/release/source": "new.dir", "/data/choices/1/digest": "approved", "/data/plan/scope/bus_root": "root", "/data/choices/1/scope/bus_root": "root", "/data/choices/0/release/id": "new.release_id", "/data/choices/0/release/manifest_sha256": "new.manifest_sha256", "/data/choices/0/release/source": "new.dir", "/data/choices/1/release/id": "new.release_id", "/data/choices/1/release/manifest_sha256": "new.manifest_sha256", "/data/choices/1/release/source": "new.dir", "/data/plan/from/release_id": "old.release_id", "/data/plan/from/manifest_sha256": "old.manifest_sha256"},
+            "ignore": ["/data/plan/install_root", "/data/plan/release/artefact_sha256", "/data/plan/store/generation", "/data/choices/0/digest", "/data/choices/0/command", "/data/choices/0/release/artefact_sha256", "/data/choices/1/release/artefact_sha256"]
+          }
+        },
+        {
+          "cli": {"actor": "operator", "argv": ["agent-bus", "install", "apply", "--install-root", "/example/path", "--source", "/example/path", "--sha256", "0000000000000000000000000000000000000000000000000000000000000000", "--root", "/example/path", "--approve", "0000000000000000000000000000000000000000000000000000000000000000", "--yes", "--json"]},
+          "subst": {"/cli/argv/4": "template:{workspace.dir}/install root", "/cli/argv/6": "new.dir", "/cli/argv/8": "new.manifest_sha256", "/cli/argv/10": "root", "/cli/argv/12": "approved"},
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.install.apply.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.apply",
+              "status": "refused",
+              "code": "post_switch_check_failed",
+              "message": "The new release failed its check; the state before the update was restored and verified.",
+              "data": null,
+              "next_step": {
+                "text": "Report it; the failed release is kept aside for inspection.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": ["/data"]
+          }
+        },
+        {
+          "harness": {"action": "install_inspect", "args": {"install_root": "/example/path", "expect": {"pointer_release_id": "1.0.0-000000000000", "record": {"current": {"release_id": "1.0.0-000000000000"}}, "journal": {"migration": {"evidence": "chain", "target_format": 3}, "steps_in_order": ["switched", "migrating", "migrated", "rolling_back", "restoring_store", "rollback_store_restored", "rollback_switched", "rollback_verified"]}}}},
+          "subst": {"/harness/args/install_root": "template:{workspace.dir}/install root", "/harness/args/expect/pointer_release_id": "old.release_id", "/harness/args/expect/record/current/release_id": "old.release_id"}
+        },
+        {
+          "harness": {"action": "store_stamp", "args": {"root": "/example/path", "into": "restored", "expect": {"format": 2, "generation": 1}}},
+          "subst": {"/harness/args/root": "root", "/harness/args/expect/generation": "before.generation"}
+        },
+        {
+          "harness": {"action": "migration_snapshot_inspect", "args": {"expect": {"count": 1, "format_version": 2, "generation": 1}}},
+          "subst": {"/harness/args/expect/generation": "before.generation"}
+        }
+      ]
+    },
+    {
+      "id": "in-first-install-compensated",
+      "title": "Failed first install puts back the snapshot and removes the pointer and record",
+      "cites": ["FR-008", "R2-4", "R3-1"],
+      "steps": [
+        {
+          "cli": {"actor": "operator", "argv": ["agent-bus", "controller", "configure", "--root", "/example/path", "--hat", "example-hat", "--origin", "https://bus.example.test", "--listen", "localhost:1", "--json"], "secondary_executable": "format_2"},
+          "subst": {"/cli/argv/4": "root", "/cli/argv/10": "server.listen"},
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.controller.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "root": "/example/path",
+                "hat": "example-hat",
+                "origin": "https://bus.example.test",
+                "listen": "localhost:1",
+                "trust_root_file": "/example/path",
+                "operator_bearer_file": "/example/path",
+                "endpoint_file": "/example/path",
+                "operator_id": "c-example0000000000000000001"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {"/data/listen": "server.listen", "/data/root": "root"},
+            "ignore": ["/data/trust_root_file", "/data/operator_bearer_file", "/data/endpoint_file", "/data/operator_id"]
+          }
+        },
+        {
+          "harness": {"action": "write_file", "args": {"path": "/example/path", "content": "store.db"}},
+          "subst": {"/harness/args/path": "template:{root}/store-path.fixture"}
+        },
+        {
+          "harness": {"action": "read_file", "args": {"path": "/example/path", "into": "store.file"}},
+          "subst": {"/harness/args/path": "template:{root}/store-path.fixture"}
+        },
+        {
+          "harness": {"action": "file_inspect", "args": {"path_var": "store.file", "expect": {"sha256_var": "store.before"}}}
+        },
+        {
+          "harness": {"action": "store_stamp", "args": {"root": "/example/path", "into": "before", "expect": {"format": 2}}},
+          "subst": {"/harness/args/root": "root"}
+        },
+        {
+          "harness": {"action": "release_fixture", "args": {"into": "new", "binary": "wrapper", "version": "1.1.0", "store_format": 3}}
+        },
+        {
+          "cli": {"actor": "operator", "argv": ["agent-bus", "install", "plan", "--install-root", "/example/path", "--source", "/example/path", "--sha256", "0000000000000000000000000000000000000000000000000000000000000000", "--root", "/example/path", "--json"]},
+          "subst": {"/cli/argv/4": "template:{workspace.dir}/install root", "/cli/argv/6": "new.dir", "/cli/argv/8": "new.manifest_sha256", "/cli/argv/10": "root"},
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.install.plan.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.plan",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "plan": {
+                  "operation": "install.apply",
+                  "install_root": "/example/path",
+                  "scope": {
+                    "kind": "binary+store",
+                    "bus_root": "/example/path"
+                  },
+                  "store": {
+                    "format": 2,
+                    "generation": 1,
+                    "hat": "example-hat",
+                    "bus_origin": "https://bus.example.test"
+                  },
+                  "release": {
+                    "id": "1.0.0-000000000000",
+                    "version": "1.1.0",
+                    "store_format": 3,
+                    "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "source": "/example/path"
+                  },
+                  "from": null,
+                  "target_format": 3,
+                  "steps": [
+                    "stage",
+                    "switch",
+                    "migrate",
+                    "check"
+                  ],
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "release": {
+                      "id": "1.0.0-000000000000",
+                      "version": "1.1.0",
+                      "store_format": 3,
+                      "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                      "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                      "source": "/example/path"
+                    },
+                    "scope": {
+                      "kind": "binary",
+                      "bus_root": null
+                    },
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "approver": "operator",
+                    "command": "agent-bus install apply"
+                  },
+                  {
+                    "number": 2,
+                    "release": {
+                      "id": "1.0.0-000000000000",
+                      "version": "1.1.0",
+                      "store_format": 3,
+                      "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                      "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                      "source": "/example/path"
+                    },
+                    "scope": {
+                      "kind": "binary+store",
+                      "bus_root": "/example/path"
+                    },
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "approver": "operator",
+                    "command": "agent-bus install apply"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {"/data/plan/digest": "approved", "/data/choices/1/command": "approved.command"},
+            "vars": {"/data/plan/release/id": "new.release_id", "/data/plan/release/manifest_sha256": "new.manifest_sha256", "/data/plan/release/source": "new.dir", "/data/choices/1/digest": "approved", "/data/plan/scope/bus_root": "root", "/data/choices/1/scope/bus_root": "root", "/data/choices/0/release/id": "new.release_id", "/data/choices/0/release/manifest_sha256": "new.manifest_sha256", "/data/choices/0/release/source": "new.dir", "/data/choices/1/release/id": "new.release_id", "/data/choices/1/release/manifest_sha256": "new.manifest_sha256", "/data/choices/1/release/source": "new.dir"},
+            "ignore": ["/data/plan/install_root", "/data/plan/release/artefact_sha256", "/data/plan/store/generation", "/data/choices/0/digest", "/data/choices/0/command", "/data/choices/0/release/artefact_sha256", "/data/choices/1/release/artefact_sha256"]
+          }
+        },
+        {
+          "cli": {"actor": "operator", "argv": ["agent-bus", "install", "apply", "--install-root", "/example/path", "--source", "/example/path", "--sha256", "0000000000000000000000000000000000000000000000000000000000000000", "--root", "/example/path", "--approve", "0000000000000000000000000000000000000000000000000000000000000000", "--yes", "--json"]},
+          "subst": {"/cli/argv/4": "template:{workspace.dir}/install root", "/cli/argv/6": "new.dir", "/cli/argv/8": "new.manifest_sha256", "/cli/argv/10": "root", "/cli/argv/12": "approved"},
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.install.apply.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.apply",
+              "status": "refused",
+              "code": "post_switch_check_failed",
+              "message": "The new release failed its check; the state before the update was restored and verified.",
+              "data": null,
+              "next_step": {
+                "text": "Report it; the failed release is kept aside for inspection.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": ["/data"]
+          }
+        },
+        {
+          "harness": {"action": "install_inspect", "args": {"install_root": "/example/path", "expect": {"pointer": null, "record": null, "journal": {"result": "post_switch_check_failed", "migration": {"evidence": "chain"}, "steps_in_order": ["migrated", "rollback_store_restored", "current_removed", "pointer_record_removed"]}}}},
+          "subst": {"/harness/args/install_root": "template:{workspace.dir}/install root"}
+        },
+        {
+          "harness": {"action": "store_stamp", "args": {"root": "/example/path", "into": "restored", "expect": {"format": 2, "generation": 1}}},
+          "subst": {"/harness/args/root": "root", "/harness/args/expect/generation": "before.generation"}
+        },
+        {
+          "harness": {"action": "migration_snapshot_inspect", "args": {"expect": {"count": 1, "format_version": 2, "generation": 1}}},
+          "subst": {"/harness/args/expect/generation": "before.generation"}
+        }
+      ]
+    },
+    {
+      "id": "in-apply-interrupted",
+      "title": "Different apply, status and verify return the original resume details after a killed switch",
+      "cites": ["FR-006", "FR-008", "R2-6", "R3-2", "R3-3"],
+      "steps": [
+        {
+          "cli": {"actor": "operator", "argv": ["agent-bus", "controller", "configure", "--root", "/example/path", "--hat", "example-hat", "--origin", "https://bus.example.test", "--listen", "localhost:1", "--json"], "secondary_executable": "format_2"},
+          "subst": {"/cli/argv/4": "root", "/cli/argv/10": "server.listen"},
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.controller.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "root": "/example/path",
+                "hat": "example-hat",
+                "origin": "https://bus.example.test",
+                "listen": "localhost:1",
+                "trust_root_file": "/example/path",
+                "operator_bearer_file": "/example/path",
+                "endpoint_file": "/example/path",
+                "operator_id": "c-example0000000000000000001"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {"/data/listen": "server.listen", "/data/root": "root"},
+            "ignore": ["/data/trust_root_file", "/data/operator_bearer_file", "/data/endpoint_file", "/data/operator_id"]
+          }
+        },
+        {
+          "harness": {"action": "release_fixture", "args": {"into": "old", "binary": "secondary", "version": "1.0.0", "store_format": 2}}
+        },
+        {
+          "cli": {"actor": "operator", "argv": ["agent-bus", "install", "plan", "--install-root", "/example/path", "--source", "/example/path", "--sha256", "0000000000000000000000000000000000000000000000000000000000000000", "--root", "/example/path", "--json"]},
+          "subst": {"/cli/argv/4": "template:{workspace.dir}/install root", "/cli/argv/6": "old.dir", "/cli/argv/8": "old.manifest_sha256", "/cli/argv/10": "root"},
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.install.plan.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.plan",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "plan": {
+                  "operation": "install.apply",
+                  "install_root": "/example/path",
+                  "scope": {
+                    "kind": "binary+store",
+                    "bus_root": "/example/path"
+                  },
+                  "store": {
+                    "format": 2,
+                    "generation": 1,
+                    "hat": "example-hat",
+                    "bus_origin": "https://bus.example.test"
+                  },
+                  "release": {
+                    "id": "1.0.0-000000000000",
+                    "version": "1.0.0",
+                    "store_format": 2,
+                    "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "source": "/example/path"
+                  },
+                  "from": null,
+                  "target_format": 2,
+                  "steps": [
+                    "stage",
+                    "switch",
+                    "check"
+                  ],
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "release": {
+                      "id": "1.0.0-000000000000",
+                      "version": "1.0.0",
+                      "store_format": 2,
+                      "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                      "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                      "source": "/example/path"
+                    },
+                    "scope": {
+                      "kind": "binary",
+                      "bus_root": null
+                    },
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "approver": "operator",
+                    "command": "agent-bus install apply"
+                  },
+                  {
+                    "number": 2,
+                    "release": {
+                      "id": "1.0.0-000000000000",
+                      "version": "1.0.0",
+                      "store_format": 2,
+                      "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                      "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                      "source": "/example/path"
+                    },
+                    "scope": {
+                      "kind": "binary+store",
+                      "bus_root": "/example/path"
+                    },
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "approver": "operator",
+                    "command": "agent-bus install apply"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {"/data/plan/digest": "old.approval", "/data/choices/1/command": "old.approval.command"},
+            "vars": {"/data/plan/release/id": "old.release_id", "/data/plan/release/manifest_sha256": "old.manifest_sha256", "/data/plan/release/source": "old.dir", "/data/choices/1/digest": "old.approval", "/data/plan/scope/bus_root": "root", "/data/choices/1/scope/bus_root": "root", "/data/choices/0/release/id": "old.release_id", "/data/choices/0/release/manifest_sha256": "old.manifest_sha256", "/data/choices/0/release/source": "old.dir", "/data/choices/1/release/id": "old.release_id", "/data/choices/1/release/manifest_sha256": "old.manifest_sha256", "/data/choices/1/release/source": "old.dir"},
+            "ignore": ["/data/plan/install_root", "/data/plan/release/artefact_sha256", "/data/plan/store/generation", "/data/choices/0/digest", "/data/choices/0/command", "/data/choices/0/release/artefact_sha256", "/data/choices/1/release/artefact_sha256"]
+          }
+        },
+        {
+          "cli": {"actor": "operator", "argv": ["agent-bus", "install", "apply", "--install-root", "/example/path", "--source", "/example/path", "--sha256", "0000000000000000000000000000000000000000000000000000000000000000", "--root", "/example/path", "--approve", "0000000000000000000000000000000000000000000000000000000000000000", "--yes", "--json"]},
+          "subst": {"/cli/argv/4": "template:{workspace.dir}/install root", "/cli/argv/6": "old.dir", "/cli/argv/8": "old.manifest_sha256", "/cli/argv/10": "root", "/cli/argv/12": "old.approval"},
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.install.apply.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.apply",
+              "status": "ok",
+              "code": "restart_required",
+              "message": "Applied and verified; it takes effect after a restart.",
+              "data": {
+                "restart": {
+                  "command": "agent-bus controller run --root /example/path"
+                }
+              },
+              "next_step": {
+                "text": "Run the restart command in next_step.command.",
+                "command": "agent-bus controller run --root /example/path"
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {"/data/restart/command": "restart.command"},
+            "vars": {"/next_step/command": "restart.command"}
+          }
+        },
+        {
+          "harness": {"action": "release_fixture", "args": {"into": "new", "binary": "stall", "version": "1.1.0", "store_format": 3}}
+        },
+        {
+          "cli": {"actor": "operator", "argv": ["agent-bus", "install", "plan", "--install-root", "/example/path", "--source", "/example/path", "--sha256", "0000000000000000000000000000000000000000000000000000000000000000", "--root", "/example/path", "--json"]},
+          "subst": {"/cli/argv/4": "template:{workspace.dir}/install root", "/cli/argv/6": "new.dir", "/cli/argv/8": "new.manifest_sha256", "/cli/argv/10": "root"},
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.install.plan.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.plan",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "plan": {
+                  "operation": "install.apply",
+                  "install_root": "/example/path",
+                  "scope": {
+                    "kind": "binary+store",
+                    "bus_root": "/example/path"
+                  },
+                  "store": {
+                    "format": 2,
+                    "generation": 1,
+                    "hat": "example-hat",
+                    "bus_origin": "https://bus.example.test"
+                  },
+                  "release": {
+                    "id": "1.0.0-000000000000",
+                    "version": "1.1.0",
+                    "store_format": 3,
+                    "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "source": "/example/path"
+                  },
+                  "from": {
+                    "release_id": "1.0.0-000000000000",
+                    "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  "target_format": 3,
+                  "steps": [
+                    "stage",
+                    "switch",
+                    "migrate",
+                    "check"
+                  ],
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "release": {
+                      "id": "1.0.0-000000000000",
+                      "version": "1.1.0",
+                      "store_format": 3,
+                      "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                      "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                      "source": "/example/path"
+                    },
+                    "scope": {
+                      "kind": "binary",
+                      "bus_root": null
+                    },
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "approver": "operator",
+                    "command": "agent-bus install apply"
+                  },
+                  {
+                    "number": 2,
+                    "release": {
+                      "id": "1.0.0-000000000000",
+                      "version": "1.1.0",
+                      "store_format": 3,
+                      "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                      "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                      "source": "/example/path"
+                    },
+                    "scope": {
+                      "kind": "binary+store",
+                      "bus_root": "/example/path"
+                    },
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "approver": "operator",
+                    "command": "agent-bus install apply"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {"/data/plan/digest": "approved", "/data/choices/1/command": "approved.command"},
+            "vars": {"/data/plan/release/id": "new.release_id", "/data/plan/release/manifest_sha256": "new.manifest_sha256", "/data/plan/release/source": "new.dir", "/data/choices/1/digest": "approved", "/data/plan/scope/bus_root": "root", "/data/choices/1/scope/bus_root": "root", "/data/choices/0/release/id": "new.release_id", "/data/choices/0/release/manifest_sha256": "new.manifest_sha256", "/data/choices/0/release/source": "new.dir", "/data/choices/1/release/id": "new.release_id", "/data/choices/1/release/manifest_sha256": "new.manifest_sha256", "/data/choices/1/release/source": "new.dir", "/data/plan/from/release_id": "old.release_id", "/data/plan/from/manifest_sha256": "old.manifest_sha256"},
+            "ignore": ["/data/plan/install_root", "/data/plan/release/artefact_sha256", "/data/plan/store/generation", "/data/choices/0/digest", "/data/choices/0/command", "/data/choices/0/release/artefact_sha256", "/data/choices/1/release/artefact_sha256"]
+          }
+        },
+        {
+          "harness": {"action": "run_until_marker", "args": {"actor": "operator", "argv": ["agent-bus", "install", "apply", "--install-root", "/example/path", "--source", "/example/path", "--sha256", "0000000000000000000000000000000000000000000000000000000000000000", "--root", "/example/path", "--approve", "0000000000000000000000000000000000000000000000000000000000000000", "--yes", "--json"], "marker": "/example/path", "into": "apply.stall"}},
+          "subst": {"/harness/args/argv/4": "template:{workspace.dir}/install root", "/harness/args/argv/6": "new.dir", "/harness/args/argv/8": "new.manifest_sha256", "/harness/args/argv/10": "root", "/harness/args/argv/12": "approved", "/harness/args/marker": "template:{workspace.dir}/install root/releases/{new.release_id}/stall.pid"}
+        },
+        {
+          "harness": {"action": "install_inspect", "args": {"install_root": "/example/path", "expect": {"pointer_release_id": "1.0.0-000000000000", "record": {"current": {"release_id": "1.0.0-000000000000"}, "previous": {"release_id": "1.0.0-000000000000"}}, "journal": {"state": "open", "steps_in_order": ["switched", "migrating"]}}}},
+          "subst": {"/harness/args/install_root": "template:{workspace.dir}/install root", "/harness/args/expect/pointer_release_id": "new.release_id", "/harness/args/expect/record/current/release_id": "new.release_id", "/harness/args/expect/record/previous/release_id": "old.release_id"}
+        },
+        {
+          "cli": {"actor": "operator", "argv": ["agent-bus", "install", "apply", "--install-root", "/example/path", "--source", "/example/path", "--sha256", "0000000000000000000000000000000000000000000000000000000000000000", "--root", "/example/path", "--approve", "0000000000000000000000000000000000000000000000000000000000000000", "--yes", "--json"]},
+          "subst": {"/cli/argv/4": "template:{workspace.dir}/install root", "/cli/argv/6": "old.dir", "/cli/argv/8": "old.manifest_sha256", "/cli/argv/10": "root", "/cli/argv/12": "old.approval"},
+          "expect": {
+            "exit": 3,
+            "schema": "urn:agent-bus:contract:cli.install.apply.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.apply",
+              "status": "uncertain",
+              "code": "update_incomplete",
+              "message": "Part of the update was applied and the operation stopped.",
+              "data": {
+                "operation_id": "o-00000000000000000000000000",
+                "effects": [
+                  "pointer"
+                ],
+                "resume": {
+                  "executable": "/example/path",
+                  "argv": [
+                    "install",
+                    "apply"
+                  ],
+                  "command": "agent-bus install apply"
+                }
+              },
+              "next_step": {
+                "text": "Re-run the identical command; it resumes the operation in data.operation_id.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {"/data/operation_id": "pending.operation_id", "/data/effects": "pending.effects", "/data/resume": "pending.resume"},
+            "ignore": ["/next_step/command"]
+          }
+        },
+        {
+          "cli": {"actor": "operator", "argv": ["agent-bus", "install", "status", "--install-root", "/example/path", "--json"]},
+          "subst": {"/cli/argv/4": "template:{workspace.dir}/install root"},
+          "expect": {
+            "exit": 3,
+            "schema": "urn:agent-bus:contract:cli.install.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.status",
+              "status": "uncertain",
+              "code": "update_incomplete",
+              "message": "Part of the update was applied and the operation stopped.",
+              "data": {
+                "operation_id": "o-00000000000000000000000000",
+                "effects": [
+                  "pointer"
+                ],
+                "resume": {
+                  "executable": "/example/path",
+                  "argv": [
+                    "install",
+                    "apply"
+                  ],
+                  "command": "agent-bus install apply"
+                },
+                "current": {
+                  "release_id": "1.0.0-000000000000",
+                  "version": "1.1.0",
+                  "store_format": 3,
+                  "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "root": "/example/path",
+                  "migration": null
+                },
+                "previous": {
+                  "release_id": "1.0.0-000000000000",
+                  "version": "1.0.0",
+                  "store_format": 2,
+                  "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "root": "/example/path",
+                  "migration": null
+                }
+              },
+              "next_step": {
+                "text": "Re-run the identical command; it resumes the operation in data.operation_id.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {"/data/operation_id": "pending.operation_id", "/data/effects": "pending.effects", "/data/resume": "pending.resume", "/data/current/release_id": "new.release_id", "/data/current/manifest_sha256": "new.manifest_sha256", "/data/previous/release_id": "old.release_id", "/data/previous/manifest_sha256": "old.manifest_sha256", "/data/current/root": "root", "/data/previous/root": "root"},
+            "ignore": ["/next_step/command"]
+          }
+        },
+        {
+          "cli": {"actor": "operator", "argv": ["agent-bus", "install", "verify", "--install-root", "/example/path", "--json"]},
+          "subst": {"/cli/argv/4": "template:{workspace.dir}/install root"},
+          "expect": {
+            "exit": 3,
+            "schema": "urn:agent-bus:contract:cli.install.verify.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.verify",
+              "status": "uncertain",
+              "code": "update_incomplete",
+              "message": "Part of the update was applied and the operation stopped.",
+              "data": {
+                "operation_id": "o-00000000000000000000000000",
+                "effects": [
+                  "pointer"
+                ],
+                "resume": {
+                  "executable": "/example/path",
+                  "argv": [
+                    "install",
+                    "apply"
+                  ],
+                  "command": "agent-bus install apply"
+                }
+              },
+              "next_step": {
+                "text": "Re-run the identical command; it resumes the operation in data.operation_id.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {"/data/operation_id": "pending.operation_id", "/data/effects": "pending.effects", "/data/resume": "pending.resume"},
+            "ignore": ["/next_step/command"]
+          }
+        },
+        {
+          "harness": {"action": "install_inspect", "args": {"install_root": "/example/path", "expect": {"journal": {"resume": {}}}}},
+          "subst": {"/harness/args/install_root": "template:{workspace.dir}/install root", "/harness/args/expect/journal/resume": "pending.resume"}
+        },
+        {
+          "cli": {"actor": "operator", "argv": ["agent-bus", "install", "apply", "--install-root", "/example/path", "--source", "/example/path", "--sha256", "0000000000000000000000000000000000000000000000000000000000000000", "--root", "/example/path", "--approve", "0000000000000000000000000000000000000000000000000000000000000000", "--yes", "--json"]},
+          "subst": {"/cli/argv/4": "template:{workspace.dir}/install root", "/cli/argv/6": "new.dir", "/cli/argv/8": "new.manifest_sha256", "/cli/argv/10": "root", "/cli/argv/12": "approved"},
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.install.apply.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.apply",
+              "status": "ok",
+              "code": "restart_required",
+              "message": "Applied and verified; it takes effect after a restart.",
+              "data": {
+                "restart": {
+                  "command": "agent-bus controller run --root /example/path"
+                }
+              },
+              "next_step": {
+                "text": "Run the restart command in next_step.command.",
+                "command": "agent-bus controller run --root /example/path"
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {"/data/restart/command": "restart.command"},
+            "vars": {"/next_step/command": "restart.command"}
+          }
+        },
+        {
+          "harness": {"action": "store_stamp", "args": {"root": "/example/path", "into": "resumed", "expect": {"format": 3}}},
+          "subst": {"/harness/args/root": "root"}
+        },
+        {
+          "harness": {"action": "install_inspect", "args": {"install_root": "/example/path", "expect": {"pointer_release_id": "1.0.0-000000000000", "record": {"current": {"release_id": "1.0.0-000000000000", "migration": {"evidence": "chain"}}, "previous": {"release_id": "1.0.0-000000000000"}}, "journal": {"state": "closed", "result": "restart_required"}}}},
+          "subst": {"/harness/args/install_root": "template:{workspace.dir}/install root", "/harness/args/expect/pointer_release_id": "new.release_id", "/harness/args/expect/record/current/release_id": "new.release_id", "/harness/args/expect/record/previous/release_id": "old.release_id"}
+        }
+      ]
+    }
+  ]
+}

@@ -113,6 +113,13 @@ func loadLocal(dir string) (*model.Package, []model.Finding) {
 		}
 	}
 
+	if delegations, err := ReadCoverageDelegations(dir); err != nil {
+		pkg.Files = append(pkg.Files, CoverageDelegationFile)
+		problem(CoverageDelegationFile, err.Error())
+	} else if delegations != nil {
+		pkg.Files = append(pkg.Files, CoverageDelegationFile)
+	}
+
 	suiteFiles := make(map[string]string)
 	walk("vectors", ".json", func(file string) {
 		data := read(file)
