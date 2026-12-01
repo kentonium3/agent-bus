@@ -1,15 +1,15 @@
 {
   "rows": {
     "#21": {
-      "evidence_ref": "<link or commit>",
+      "evidence_ref": "Cited for context: wake-config part fixed in #87 (D51); remaining items (MoveFileEx durability, ACLs) are slice 6c, not this mission",
       "fr": null,
       "nfr": null,
       "repo": null,
       "sc": null,
       "scope": null,
       "source_file": "spec.md",
-      "title": "<fill at WP-implementation time>",
-      "verdict": "unknown",
+      "title": "Slice 6: Windows owner-only ACL and install behaviour",
+      "verdict": "not-applicable",
       "wp": null
     },
     "#87": {
