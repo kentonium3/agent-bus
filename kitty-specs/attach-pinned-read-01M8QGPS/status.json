@@ -2,10 +2,9 @@
   "event_count": 21,
   "last_event_id": "01M8QP2HKNJVKJP1MMNRMHPMBX",
   "materialized_at": "2026-12-01T02:13:53.909719+00:00",
-  "mission_number": "7",
+  "mission_number": "",
   "mission_slug": "attach-pinned-read-01M8QGPS",
-  "mission_type": "software-dev",
-  "schema_version": 2,
+  "mission_type": "",
   "summary": {
     "approved": 0,
     "blocked": 0,
@@ -20,97 +19,54 @@
   "work_packages": {
     "WP01": {
       "actor": "merge",
-      "agent": "claude:sonnet:reviewer",
-      "agent_profile": "__resolved_profile_absent__",
-      "agent_profile_version": "__resolved_profile_version_absent__",
+      "agent": "codex:gpt-6.2-sol:implementer",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer",
       "lane": "done",
       "last_event_id": "01M8QP2E50X898M9ZN0EQ1860G",
       "last_transition_at": "2026-12-01T02:13:50.368687+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Server pinned read of own newest waiting intent (join.go), unit tests, D37 freeze row, 6 new vectors, 3 twin steps changed; membership 3,176; review R1-1 fixed",
-        "Round 1 (claude:sonnet:reviewer): R1-1 nil-workspace over-refusal found, fixed by Codex in 37a90fd, re-verified. Revert of join.go to 7e40c52 fails TestRefreshStoredApprovalChoices/stale_menu, TestPinnedReadReturnsCurrentPolicy, TestPinnedReadAfterPersistedDemotion, TestPinnedReadKeepsMenuAnswers/changed_clone. Base binary 7e40c52: 3 twins and 6 new vectors fail, originals pass; head 12/12. go test ./... green, vet 3 OS, gofmt, hygiene, both validates, both vectorgates 297/70 zero gaps. membership 3,176."
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/attach-pinned-read-01M8QGPS-coord/kitty-specs/attach-pinned-read-01M8QGPS/tasks/WP01-server-pinned-read/review-cycle-1.md",
         "reference": "review-cycle://attach-pinned-read-01M8QGPS/WP01-server-pinned-read/review-cycle-1.md",
         "reviewer": "claude:sonnet:reviewer",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 1024560,
-      "shell_pid_created_at": "1796088497.68",
-      "subtasks": {
-        "T001": "done",
-        "T002": "done",
-        "T003": "done",
-        "T004": "done"
-      }
+      "shell_pid": 808312,
+      "shell_pid_created_at": "1796086969.72"
     },
     "WP02": {
       "actor": "merge",
-      "agent": "claude:sonnet:reviewer",
-      "agent_profile": "__resolved_profile_absent__",
-      "agent_profile_version": "__resolved_profile_version_absent__",
+      "agent": "codex:gpt-6.2-sol:implementer",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer",
       "lane": "done",
       "last_event_id": "01M8QP2FVH39JEWK33Q5M5VEH8",
       "last_transition_at": "2026-12-01T02:13:52.113912+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Attach pins every read once an intent id is known; adopts the server's newest intent via exact candidate lookup; concurrent mint reconciles keeping the nonce. cli 4,187, wake 1,061, membership 3,176. Gate rows cli 4,250, membership 3,300.",
-        "Round 1 approved. No findings. Full go test ./... green with loopback; vet linux/darwin/windows, gofmt, hygiene clean. Revert of supervisor.go to claim base fails every case: approval after demotion, requirement drop, 4 mint outcomes, ordering test, fresh-retry recheck, two-poll role selection, slot-loss offer, restart with stale scope. Fakes checked against join.go (pendingJoinResult, checkMenuAnswer); recorder fails any unpinned attach read once an intent id is known. Sizes cli 4,187/4,250, wake 1,061/1,900, membership 3,176/3,300. Issue matrix: #62 in-mission; #63 not-applicable."
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/attach-pinned-read-01M8QGPS-coord/kitty-specs/attach-pinned-read-01M8QGPS/tasks/WP02-attach-pinning/review-cycle-1.md",
         "reference": "review-cycle://attach-pinned-read-01M8QGPS/WP02-attach-pinning/review-cycle-1.md",
         "reviewer": "claude:sonnet:reviewer",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 1229862,
-      "shell_pid_created_at": "1796090112.3",
-      "subtasks": {
-        "T005": "done",
-        "T006": "done",
-        "T007": "done",
-        "T008": "done"
-      }
+      "shell_pid": 1094046,
+      "shell_pid_created_at": "1796089189.52"
     },
     "WP03": {
       "actor": "merge",
-      "agent": "claude:sonnet:reviewer",
-      "agent_profile": "__resolved_profile_absent__",
-      "agent_profile_version": "__resolved_profile_version_absent__",
+      "agent": "codex:gpt-6.2-sol:implementer",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer",
       "lane": "done",
       "last_event_id": "01M8QP2HKNJVKJP1MMNRMHPMBX",
       "last_transition_at": "2026-12-01T02:13:53.909719+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Codex: internal/api/attach_acceptance_test.go; 5 cases drive real wake.Main over MCP against the wired handler on test TLS; each case fails on both the base-server and base-wake reverts",
-        "Round 1, no findings. Real wake.Main over MCP against the wired handler on test TLS; five cases (a)-(e); every case fails on BOTH the base-server revert (join.go at 7e40c52) and the base-wake revert (supervisor.go at 7e40c52); full go test ./... green with loopback; vet linux/darwin/windows ok; gofmt and contract validate clean. Issue matrix: #62 in-mission; #63 not-applicable."
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/attach-pinned-read-01M8QGPS-coord/kitty-specs/attach-pinned-read-01M8QGPS/tasks/WP03-attach-acceptance/review-cycle-1.md",
         "reference": "review-cycle://attach-pinned-read-01M8QGPS/WP03-attach-acceptance/review-cycle-1.md",
         "reviewer": "claude:sonnet:reviewer",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 1386243,
-      "shell_pid_created_at": "1796091058.3",
-      "subtasks": {
-        "T009": "done",
-        "T010": "done"
-      }
+      "shell_pid": 1235075,
+      "shell_pid_created_at": "1796090180.82"
     }
   }
 }
