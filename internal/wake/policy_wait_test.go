@@ -2,6 +2,7 @@ package wake
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -11,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/cli"
@@ -252,6 +254,277 @@ func TestAttachPolicyWait(t *testing.T) {
 				last.Key == first.Key || last.Body["bearer_sha256"] != first.Body["bearer_sha256"] {
 				t.Fatal("continuity recovery changed the bearer sequence, fresh key, or candidate hash")
 			}
+		})
+	}
+}
+
+type continuityTestClient struct {
+	wakeTestClient
+	recover, rejoin, replay call
+	bind                    func(context.Context, string) (context.Context, error)
+}
+
+func (c continuityTestClient) BindSession(ctx context.Context, _ string, id string) (context.Context, error) {
+	return c.bind(ctx, id)
+}
+
+func (c continuityTestClient) AttachRecover(ctx context.Context, _ string) (cli.Reply, error) {
+	return c.recover(ctx)
+}
+
+func (c continuityTestClient) AttachRejoin(ctx context.Context, _ string) (cli.Reply, error) {
+	return c.rejoin(ctx)
+}
+
+func (c continuityTestClient) ReplayAttempt(ctx context.Context, _ string) (cli.Reply, error) {
+	return c.replay(ctx)
+}
+
+func continuityWaiting(t *testing.T, deadline time.Time, digest string) cli.Reply {
+	t.Helper()
+	policy := object{"digest": digest, "policy": object{"project": "example",
+		"role": object{"role": "worker", "instructions": instructionsText}}}
+	data := joinFixture(scopedIntent, "awaiting_acknowledgement", scopeFixture, nil, policy, nil)
+	data["intent"].(object)["deadline"] = contract.FormatTime(deadline)
+	return continuityReply(t, contract.CodeOK, data)
+}
+
+func continuityReply(t *testing.T, code contract.Code, data object) cli.Reply {
+	t.Helper()
+	reply, err := fakeJoinReply(code, data)
+	must(t, err)
+	reply.Operation, reply.Status = "session.join", contract.Status(code)
+	return reply
+}
+
+func TestContinuityTerminalOutcomes(t *testing.T) {
+	for _, test := range []struct {
+		name, diagnostic string
+		want             contract.Code
+		warm             bool
+	}{
+		{"deadline_cold", "expired", contract.CodeSessionExpired, false},
+		{"deadline_warm", "expired", contract.CodeSessionExpired, true},
+		{"server_expiry", "expired", contract.CodeSessionExpired, false},
+		{"cancelled", "cancelled", contract.CodeStateConflict, false},
+		{"fresh_wrong_intent", "replaced", contract.CodeNotMember, false},
+		{"replayed_wrong_intent", "replaced", contract.CodeNotMember, false},
+		{"wrong_session", "replaced", contract.CodeNotMember, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			local, config, state := startLocal(t)
+			makeOwnerDirs(t, config)
+			writeBusBearers(t, config, "https://bus.example.test", nil, true)
+			if test.warm {
+				(&fakeBus{t: t, state: state}).policy(30, 30)
+			}
+			synctest.Test(t, func(t *testing.T) {
+				clock := wakeTestClock{start: time.Now(), second: time.Second}
+				deadline := clock.start.Add(time.Second)
+				waiting := continuityWaiting(t, deadline, digest)
+				ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+				defer cancel()
+				var log bytes.Buffer
+				var pollAt, cancelledAt time.Time
+				binds, replays := 0, 0
+				newIntent := continuityReply(t, contract.CodeOK, joinFixture(intentID, "joined", scopeFixture, nil, nil, sessionFixture()))
+				client := continuityTestClient{
+					bind: func(ctx context.Context, _ string) (context.Context, error) {
+						binds++
+						return ctx, nil
+					},
+					recover: func(context.Context) (cli.Reply, error) { return waiting, nil },
+					rejoin: func(ctx context.Context) (cli.Reply, error) {
+						pollAt = clock.Now()
+						switch test.name {
+						case "deadline_cold", "deadline_warm":
+							<-ctx.Done()
+							cancelledAt = clock.Now()
+							return cli.Reply{}, ctx.Err()
+						case "server_expiry":
+							return continuityReply(t, contract.CodeStateConflict, object{"intent": intentFixture(scopedIntent, "expired", scopeFixture)}), nil
+						case "cancelled":
+							return continuityReply(t, contract.CodeStateConflict, object{"intent": intentFixture(scopedIntent, "cancelled", scopeFixture)}), nil
+						case "fresh_wrong_intent":
+							return newIntent, nil
+						case "replayed_wrong_intent":
+							return cli.Reply{Code: contract.CodeOutcomeUnknown, Attempt: json.RawMessage(`"retained12"`)}, nil
+						case "wrong_session":
+							session := sessionFixture()
+							session["id"] = "s-" + strings.Repeat("2", 26)
+							return continuityReply(t, contract.CodeOK, joinFixture(scopedIntent, "joined", scopeFixture, nil, nil, session)), nil
+						}
+						panic("unknown test case")
+					},
+					replay: func(context.Context) (cli.Reply, error) {
+						replays++
+						return newIntent, nil
+					},
+				}
+				// Leave time for the bounded retry to observe a retained reply.
+				if test.name == "replayed_wrong_intent" {
+					deadline = clock.start.Add(90 * time.Second)
+					waiting = continuityWaiting(t, deadline, digest)
+				}
+				s := supervisor{local: local, client: client, conversation: conversation, second: clock.second,
+					now: clock.Now, log: &diagnostic{out: &log}, peer: mcpPeer{out: make(chan outputLine)}}
+				if test.name == "replayed_wrong_intent" {
+					cancel()
+					ctx, cancel = context.WithTimeout(t.Context(), 2*time.Minute)
+					defer cancel()
+				}
+				writerDone := make(chan struct{})
+				go func() {
+					defer close(writerDone)
+					s.peer.write(ctx, io.Discard, func(int) { cancel() })
+				}()
+				code := s.run(ctx)
+				if code != test.want || binds != 1 || !strings.Contains(log.String(), test.diagnostic) ||
+					strings.Count(log.String(), "agent-bus governance acknowledge --conversation ") != 2 {
+					t.Fatalf("code %s, binds %d, diagnostics %s", code, binds, log.String())
+				}
+				if strings.HasPrefix(test.name, "deadline") && (!pollAt.Equal(clock.start.Add(500*time.Millisecond)) ||
+					!cancelledAt.Equal(deadline) || !clock.Now().Equal(deadline)) {
+					t.Fatalf("poll at %v, cancellation at %v, exit at %v, deadline %v", pollAt, cancelledAt, clock.Now(), deadline)
+				}
+				if test.name == "replayed_wrong_intent" && replays != 1 {
+					t.Fatalf("got %d retained replays, want one", replays)
+				}
+				cancel()
+				<-writerDone
+			})
+		})
+	}
+}
+
+func TestContinuityResumesOnOriginalBinding(t *testing.T) {
+	for _, trigger := range []string{"startup", "refresh_expiry", "republished"} {
+		t.Run(trigger, func(t *testing.T) {
+			local, config, _ := startLocal(t)
+			makeOwnerDirs(t, config)
+			writeBusBearers(t, config, "https://bus.example.test", nil, true)
+			synctest.Test(t, func(t *testing.T) {
+				clock := wakeTestClock{start: time.Now(), second: time.Second}
+				deadline := clock.start.Add(16 * time.Second)
+				waiting := continuityWaiting(t, deadline, digest)
+				newDigest := strings.Repeat("b", 64)
+				newPolicy := continuityWaiting(t, deadline.Add(time.Minute), newDigest)
+				joined := continuityReply(t, contract.CodeOK, joinFixture(scopedIntent, "joined", scopeFixture, nil, nil, sessionFixture()))
+				ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+				defer cancel()
+				type boundKey struct{}
+				binds, rejoins := 0, 0
+				var polls []time.Duration
+				client := continuityTestClient{
+					bind: func(parent context.Context, id string) (context.Context, error) {
+						if parent != ctx || id != sessionID {
+							t.Error("BindSession did not use the parent context and original session")
+						}
+						binds++
+						return context.WithValue(parent, boundKey{}, binds), nil
+					},
+					recover: func(context.Context) (cli.Reply, error) {
+						if trigger == "refresh_expiry" {
+							return cli.Reply{}, nil
+						}
+						return waiting, nil
+					},
+					rejoin: func(ctx context.Context) (cli.Reply, error) {
+						if ctx.Value(boundKey{}) != 1 {
+							t.Error("continuity did not poll with the original binding")
+						}
+						rejoins++
+						if trigger == "refresh_expiry" && rejoins == 1 {
+							return waiting, nil
+						}
+						polls = append(polls, clock.Now().Sub(clock.start))
+						switch len(polls) {
+						case 1, 2:
+							return waiting, nil
+						case 3:
+							if trigger == "republished" {
+								return newPolicy, nil
+							}
+						case 4:
+							return newPolicy, nil
+						}
+						return joined, nil
+					},
+					wakeTestClient: wakeTestClient{call: func(ctx context.Context, req cli.Request) (cli.Reply, error) {
+						switch req.Operation {
+						case "session.refresh":
+							if ctx.Value(boundKey{}) == 1 && trigger == "refresh_expiry" {
+								return cli.Reply{Code: contract.CodeSessionExpired}, nil
+							}
+							if ctx.Value(boundKey{}) != 2 {
+								t.Error("refresh did not use the rebound session")
+							}
+							return cli.Reply{Code: contract.CodeOK, Data: json.RawMessage(`{"session":{"id":"` + sessionID + `"}}`)}, nil
+						case "message.read":
+							if ctx.Value(boundKey{}) != 2 {
+								t.Error("live read did not use the rebound session")
+							}
+							<-ctx.Done()
+							return cli.Reply{}, ctx.Err()
+						}
+						t.Errorf("unexpected live request %s", req.Operation)
+						return cli.Reply{}, nil
+					}},
+				}
+				var stderr bytes.Buffer
+				recorder := &acknowledgeRecorder{entered: make(chan string, 1), release: make(chan struct{})}
+				s := supervisor{local: local, client: client, conversation: conversation, second: clock.second, now: clock.Now,
+					hold: seatless{}, log: &diagnostic{out: &stderr},
+					peer: mcpPeer{out: make(chan outputLine), tools: &channelTools{client: recorder, conversation: conversation}}}
+				done := make(chan contract.Code, 1)
+				go func() { done <- s.run(ctx) }()
+				var digests []string
+				for {
+					select {
+					case line := <-s.peer.out:
+						meta := line.message.Params.(object)["meta"].(object)
+						close(line.written)
+						if nonce, confirmed := meta["channel_nonce"]; confirmed {
+							if !nonceForm.MatchString(nonce.(string)) {
+								t.Fatal("live challenge has an invalid nonce")
+							}
+							cancel()
+							if code := <-done; code != "" {
+								t.Fatalf("resumed attach ended with %s", code)
+							}
+							wantDigests := []string{digest}
+							wantPolls := []time.Duration{4 * time.Second, 7 * time.Second, 9250 * time.Millisecond}
+							if trigger == "republished" {
+								wantDigests = append(wantDigests, newDigest)
+								wantPolls = append(wantPolls, 10937500*time.Microsecond, 12203125*time.Microsecond)
+							}
+							if !reflect.DeepEqual(digests, wantDigests) || !reflect.DeepEqual(polls, wantPolls) || binds != 2 {
+								t.Fatalf("digests %v, polls %v, binds %d", digests, polls, binds)
+							}
+							for _, displayed := range wantDigests {
+								command := "agent-bus governance acknowledge --conversation " + conversation + " --intent " + scopedIntent + " --digest " + displayed
+								if strings.Count(stderr.String(), command) != 1 {
+									t.Fatalf("expected command exactly once, got %s", stderr.String())
+								}
+							}
+							return
+						}
+						got, _ := meta["digest"].(string)
+						if len(meta) != 2 || meta["intent"] != scopedIntent || got == "" {
+							t.Fatalf("unexpected continuity metadata %v", meta)
+						}
+						digests = append(digests, got)
+						args := object{"intent": scopedIntent, "digest": got, "channel_nonce": strings.Repeat("a", 43)}
+						synctest.Wait()
+						assertToolResult(t, invokeTool(ctx, s.peer, acknowledgeTool, args), contract.CodeForbidden)
+						if recorder.count.Load() != 0 {
+							t.Fatal("continuity acknowledge reached the MCP write path")
+						}
+					case code := <-done:
+						t.Fatalf("attach ended with %s before the live challenge", code)
+					}
+				}
+			})
 		})
 	}
 }

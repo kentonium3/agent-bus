@@ -118,11 +118,17 @@ func startBusWithResponseTimeout(t *testing.T, withSession bool, responseTimeout
 		Connect: &address, TrustRootFile: filepath.Join(t.TempDir(), "test-ca.pem"), ProviderProgram: "claude", ResponseTimeoutSeconds: responseTimeoutSeconds}
 	must(t, os.WriteFile(cfg.TrustRootFile, root, 0600))
 	must(t, local.WriteConfig(cfg, root))
+	writeBusBearers(t, configDir, cfg.Origin, root, withSession)
+	return f
+}
+
+func writeBusBearers(t *testing.T, configDir, origin string, root []byte, withSession bool) {
+	t.Helper()
 	sessions := []object{}
 	if withSession {
 		sessions = append(sessions, object{"conversation_ref": conversation, "session": sessionID, "project": "example", "role": "worker", "bearer": sessionBearer})
 	}
-	bearers := object{"schema_version": 1, "origin": cfg.Origin, "hat": cfg.Hat, "trust_root_sha256": fmt.Sprintf("%x", sha256.Sum256(root)),
+	bearers := object{"schema_version": 1, "origin": origin, "hat": "example", "trust_root_sha256": fmt.Sprintf("%x", sha256.Sum256(root)),
 		"operator": nil, "base": object{"id": "c-" + zeroID, "agent": agentID, "bearer": baseBearer}, "sessions": sessions, "pending": []object{{
 			"attempt": "example123", "kind": "registration", "intent": nil, "conversation_ref": nil,
 			"scope": nil, "replaces_session": nil, "bearer": registrationSecret,
@@ -130,7 +136,6 @@ func startBusWithResponseTimeout(t *testing.T, withSession bool, responseTimeout
 	raw, err := json.Marshal(bearers)
 	must(t, err)
 	must(t, platform.WriteAtomic(filepath.Join(configDir, "bearers.json"), raw, 0600))
-	return f
 }
 
 func (f *fakeBus) setHandler(handler func(http.ResponseWriter, *http.Request, busRequest)) {
