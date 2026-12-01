@@ -13,7 +13,7 @@
       "wp": null
     },
     "#51": {
-      "evidence_ref": "WP04 scope (plan folds B2/B5/B7/B8); contracts staged in WP01 f8b13b9",
+      "evidence_ref": "WP04 9e803da: automatic continuity (CLI ack, verified promote, deadline-bounded); TestContinuityResumesOnOriginalBinding, TestContinuityTerminalOutcomes; api continuity acceptance",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -21,7 +21,7 @@
       "scope": null,
       "source_file": "spec.md",
       "title": "<fill at WP-implementation time>",
-      "verdict": "in-mission",
+      "verdict": "fixed",
       "wp": "WP04"
     },
     "#56": {
