@@ -627,12 +627,25 @@ left to the caller (WP17 D6-L-01).
    ([pipeline](#the-request-pipeline) steps 4–6), with or without `project`,
    `role`, `from_intent` or `launch_proof`; nothing changes. For a launch-free
    join, hash uniqueness (OI-48) runs before the scope rules below.
-2. With `from_intent` (a menu answer): when it is
-   not the conversation's newest intent, or that intent is no longer
-   `available`, the answer is stale. The result is `choice_required` with
+2. With `from_intent` and no `choice`, a base bearer can read its own newest
+   intent in `awaiting_acknowledgement` or `awaiting_approval`. The server
+   compares the named ID with the newest of all the agent's intents for that
+   conversation, including terminal records, and requires the intent's base
+   credential ID and prospective `bearer_sha256` to match the caller and
+   request. The intent must have `session: null` in storage. If a supplied
+   `workspace_ref` differs from the intent's recorded reference, the result is
+   `state_conflict` with the intent and choices. Otherwise the read re-evaluates
+   the pending intent as in step 5 and returns HTTP 200 `ok` with the same
+   intent ID, its current choices, the presented policy if awaiting
+   acknowledgement, and `session: null`. This read cannot create or supersede
+   an intent.
+
+   Outside that case, existing menu and choice rules apply. A no-choice
+   reference to an older intent returns `choice_required` with
    `data` `{"choices": <the newest intent's choices>, "intent": <its view>}`,
    and nothing is created or superseded, so an old menu never displaces a
-   newer choice. An unknown or another conversation's intent is `not_found`.
+   newer choice. An unknown intent, another conversation's intent, or another
+   base's intent read with a base bearer returns `not_found` with null data.
    When the newest intent is `awaiting_acknowledgement`, `data.choices` lists
    first the read choice: label `Read the presented instructions`, command
    `agent-bus session join --conversation <C> --project <project> --role <role>`
@@ -1522,21 +1535,28 @@ Diagnostics go to stderr.
      intent and digest on stderr, and exits 2. After the agent acknowledges, a
      restarted attach completes the continuity rejoin.
    - **Resume a join:** With a pending join and no session entry for `C`,
-     attach uses the base bearer and a fresh retry key to join for the
-     pending entry's scope and prospective secret hash, without
-     `from_intent`. Join step 5 returns the pending intent in its current
-     state with its choices and policy. Attach sends instructions when the
-     intent is `awaiting_acknowledgement`, or the menu when it is
-     `available`. The pending entry remains until mint or supersession
-     under the CLI's pending-entry rules.
+     attach uses the base bearer, the pending entry's prospective secret
+     hash, and its current intent ID as `from_intent`, with no `choice`.
+     Once an intent ID is known, every attach read, including the first read
+     after restart, is pinned to the current ID. Each new read uses a fresh
+     retry key. If a stale read names a newer intent, attach adopts it after
+     finding the matching local candidate and keeps polling the current ID
+     while that candidate is unavailable. Join step 2 returns the
+     re-evaluated waiting result for an eligible pin. Attach sends the
+     instructions when the intent awaits acknowledgement, shows menu
+     changes, and polls at the heartbeat interval while waiting for approval
+     or acknowledgement. The pending entry remains subject to the CLI's
+     settlement rules. At startup only, after a pinned read confirms
+     cancellation and the CLI removes the candidate, attach may start one
+     fresh join.
    - **First join:** With neither entry, attach sends `session.join` for `C`
      with the base bearer and no scope, storing the prospective session
      secret in the pending entry. It sends the menu result in one
      `notifications/claude/channel` notification listing the choice commands
-     verbatim, with `params.meta` equal to `{"intent": <intent id>}`. When the
-     conversation runs a choice command, the CLI records the scoped join for
-     `C`. Attach checks local state every `heartbeat_seconds` and takes the
-     resume path when it sees that scoped join.
+     verbatim, with `params.meta` equal to `{"intent": <intent id>}`. Attach
+     then uses the resume path. If the conversation runs a choice command
+     that creates a new intent, the CLI records the candidate for that
+     intent and attach follows it through the pinned resume path.
 3. **Instructions and confirmation.** The menu notification carries only
    the intent in `params.meta`. The separate instructions notification
    carries the acknowledgement command, digest and nonce. For an intent
