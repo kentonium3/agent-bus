@@ -1,7 +1,7 @@
 {
   "rows": {
     "#30": {
-      "evidence_ref": "<link or commit>",
+      "evidence_ref": "WP01 ecc44a4 (operator roster, R1-13); J-12 lands in WP02",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -9,8 +9,8 @@
       "scope": null,
       "source_file": "spec.md",
       "title": "<fill at WP-implementation time>",
-      "verdict": "unknown",
-      "wp": null
+      "verdict": "in-mission",
+      "wp": "WP01"
     },
     "#66": {
       "evidence_ref": "<link or commit>",
