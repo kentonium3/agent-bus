@@ -17,11 +17,11 @@
     {
       "criterion_id": "FR-002",
       "description": "Verify FR-002 is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "proof_type": "go-test+vector",
+      "evidence": "TestPinnedReadKeepsMenuAnswers negatives; vectors join-pinned-read-other-base/-older-id/-continuity; go test -count=1 ./... green on lane-c 892e19f (WP01+WP02+WP03), orchestrator run 2026-12-01; per-WP gates in WP reports",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:acceptance",
+      "verified_at": "2026-12-01T02:13:21.516121+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     },
     {
