@@ -35,7 +35,7 @@
 
 1. **Given** a gone session whose policy changed, **When** attach meets it, **Then**:
    - attach shows the new policy once;
-   - after the agent acknowledges (over MCP or the CLI), attach rejoins as the original session and reaches `wake_readiness=ready`, with no exit and no restart.
+   - after the agent acknowledges continuity through the CLI-only command, attach rejoins as the original session and reaches `wake_readiness=ready`, with no exit and no restart.
 2. **Given** the acknowledgement never comes, **Then** attach keeps waiting within its bounds, and the manual command still works.
 
 ### User Story 2 - Preferences decide what wakes me (Priority: P1)

@@ -77,9 +77,10 @@ there is no observation. `last_notified_at` is nullable.
 
 Both routes use the shared pipeline, including opaque 401s, session expiry,
 method and size checks, and `busy` with the retry hint. Configure uses the
-session bearer lockout class, and status uses the shared class. Both CLI
-commands preserve server envelopes and use the existing CLI usage, credential,
-transport and uncertainty rules for a keyed write or unkeyed read.
+`agent` lockout class, which also covers base bearers. Status uses the `shared`
+class. Both CLI commands preserve server envelopes and use the existing CLI
+usage, credential, transport and uncertainty rules for a keyed write or unkeyed
+read.
 
 ## Notifications
 
