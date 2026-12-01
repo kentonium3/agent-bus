@@ -17,5 +17,7 @@
   "target_branch": "fix/operator-surfaces",
   "topology": "single_branch",
   "topology_settled": false,
-  "topology_source": "default"
+  "topology_source": "default",
+  "contracts": "none",
+  "contracts_rationale": "Contract changes are to the existing slice-1 package (request schemas, surfaces, lockout table, freeze row, vectors), delivered in WP01/WP02."
 }
