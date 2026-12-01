@@ -29,6 +29,9 @@
       "last_event_id": "01M8RKFA6DA3W2Q4JGRRQ8EW9Y",
       "last_transition_at": "2026-12-01T10:47:41.005612+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "Codex: slice-4a-contracts package (28 staged ci:false vectors), format-3 sessions widening, CI/gates wiring, D43 + pins, gates membership 3550 status 1700 cli 4450 contract 1200"
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 1656506,
