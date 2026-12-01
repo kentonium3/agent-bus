@@ -1,20 +1,20 @@
 {
-  "event_count": 18,
-  "last_event_id": "01M8RS125PRCH1N5C49J9TX1J2",
-  "materialized_at": "2026-12-01T12:24:45.495034+00:00",
+  "event_count": 19,
+  "last_event_id": "01M8RS2X767AX34T4QMZV32YK6",
+  "materialized_at": "2026-12-01T12:25:45.958139+00:00",
   "mission_number": "",
   "mission_slug": "slice-4a-wake-01M8RFMY",
   "mission_type": "software-dev",
   "schema_version": 2,
   "summary": {
-    "approved": 2,
+    "approved": 3,
     "blocked": 0,
     "canceled": 0,
     "claimed": 0,
     "done": 0,
     "for_review": 0,
     "in_progress": 0,
-    "in_review": 1,
+    "in_review": 0,
     "planned": 1
   },
   "work_packages": {
@@ -89,14 +89,20 @@
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer",
-      "lane": "in_review",
-      "last_event_id": "01M8RS125PRCH1N5C49J9TX1J2",
-      "last_transition_at": "2026-12-01T12:24:45.495034+00:00",
+      "lane": "approved",
+      "last_event_id": "01M8RS2X767AX34T4QMZV32YK6",
+      "last_transition_at": "2026-12-01T12:25:45.958139+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "Codex: notify gating with last-known preferences (R4), MCP tools (20 descriptors, tools/list, tools/call via cli.ToolRequest), enrollment-only governance_acknowledge (R3), bound replay in recovery.go, readiness wakes_for, 6 notify vectors ci:true + 28-id active assertion. Sizes wake 1748, cli 4282, contract 1145."
       ],
       "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/slice-4a-wake-01M8RFMY-coord/kitty-specs/slice-4a-wake-01M8RFMY/tasks/WP03-wake-notify-mcp/review-cycle-1.md",
+        "reference": "review-cycle://slice-4a-wake-01M8RFMY/WP03-wake-notify-mcp/review-cycle-1.md",
+        "reviewer": "claude:sonnet:reviewer",
+        "verdict": "approved"
+      },
       "role": "reviewer",
       "shell_pid": 3367345,
       "shell_pid_created_at": "1796127882.87",
