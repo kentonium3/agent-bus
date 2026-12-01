@@ -15,6 +15,7 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/storagetest"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
@@ -171,6 +172,8 @@ func TestStatusCountersAcrossFlush(t *testing.T) {
 
 func TestCounterViewRefusesAfterThreeOvertakes(t *testing.T) {
 	store, service := controllerFixture(t)
+	// The overtaking writes below run while CounterView holds a read transaction.
+	storagetest.ReserveWriteSpace(t, store, store.Owner("storage"), testTime)
 	attempts := 0
 	err := CounterView(store)(func(tx *storage.Tx) error {
 		attempts++

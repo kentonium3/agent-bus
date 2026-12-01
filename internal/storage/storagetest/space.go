@@ -1,0 +1,52 @@
+// Package storagetest holds helpers for tests of packages that use storage.
+// Production code must not import it.
+package storagetest
+
+import (
+	"testing"
+	"time"
+
+	"github.com/kentonium3/agent-bus/internal/storage"
+)
+
+// ReservedWriteSpace is the free span ReserveWriteSpace leaves on the
+// freelist: 256 pages of 16 KiB, ample for a few small overtaking writes.
+const ReservedWriteSpace = 4 << 20
+
+var reserveKey = []any{"test-reserved-write-space"}
+
+// ReserveWriteSpace lets a test write while it holds an open read transaction
+// on the same goroutine, as tests that overtake a read do. Production never
+// does this. Such a write deadlocks if its commit must grow bbolt's memory
+// map, because the remap waits for every open read, the caller's included.
+//
+// It commits three writes with no read open:
+//  1. put a ReservedWriteSpace record, which grows the file and the map;
+//  2. delete it, which parks the span as pending under that transaction;
+//  3. commit a no-op write; beginning it releases the pending span to the
+//     free list, because no older read is open.
+//
+// Without the third commit, a read opened right after the delete would keep
+// the span pending, and the first write inside the read would still remap.
+//
+// owner must be the store's "storage" owner, claimed by the caller, since an
+// owner can be claimed only once.
+func ReserveWriteSpace(t testing.TB, store *storage.Store, owner *storage.Owned, now time.Time) {
+	t.Helper()
+	change := storage.Change{By: "command", Name: "test.reserve"}
+	for _, step := range []func(*storage.Bucket) error{
+		func(b *storage.Bucket) error {
+			return b.Put("retry_keys", reserveKey, make([]byte, ReservedWriteSpace))
+		},
+		func(b *storage.Bucket) error { return b.Delete("retry_keys", reserveKey) },
+		func(*storage.Bucket) error { return nil },
+	} {
+		if err := store.Update(func(tx *storage.Tx) error {
+			tx.SetNow(now)
+			tx.Change(change)
+			return step(owner.In(tx))
+		}); err != nil {
+			t.Fatalf("reserve write space: %v", err)
+		}
+	}
+}
