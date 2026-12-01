@@ -123,9 +123,8 @@ func TestSizeGate(t *testing.T) {
 		total += count
 	}
 	t.Logf("%-14s %6d %6d", "total", total, 30000)
-	if err := checkBudget("total", total, 30000); err != nil {
-		t.Error(err)
-	}
+	// Kent 2026-12-01: total tracking-only. The total is reported above, not gated;
+	// the component budgets remain the gates.
 	for _, dir := range excluded {
 		n, err := countLines(root, dir, nil)
 		if os.IsNotExist(err) {

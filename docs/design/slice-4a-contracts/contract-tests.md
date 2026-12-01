@@ -1,7 +1,7 @@
 # Slice-4a contract tests
 
-Each row freezes one staged vector id. See [the harness rules](../slice-1-contracts/README.md#harness-and-matching-rules).
-The preference, selector and CLI suites are staged for WP02. The notify suite is staged for WP03.
+Each row freezes one vector id. See [the harness rules](../slice-1-contracts/README.md#harness-and-matching-rules).
+All 28 vectors are active in CI (two declare Windows exclusions: `wake-cli-interrupted` and `wake-prefs-cli-unsafe`).
 
 ## Wake preferences
 
@@ -36,11 +36,11 @@ Surface `cli`, default setup `team_cli`.
 
 | Vector | What the test asserts | Codes asserted | Cites |
 |---|---|---|---|
-| `wake-status-cli` | The session CLI returns the same own-status envelope. | `ok`, `usage_invalid` | FR-006 |
+| `wake-status-cli` | The session CLI returns the same own-status envelope; a missing `--root` is refused. | `ok`, `usage_invalid`, `root_not_found` | FR-006 |
 | `wake-status-cli-credential` | An unprovisioned conversation cannot read wake status. | `credential_missing` | FR-006, CS-HTTP |
 | `wake-status-cli-internal-error` | The CLI renders the server internal_error as uncertain. | `internal_error` | CS-HTTP |
 | `wake-status-cli-transport` | An unkeyed status read reports invalid, redirected, oversized, and unreachable replies. | `response_invalid`, `redirect_refused`, `response_too_large`, `bus_unreachable` | CS-HTTP |
-| `wake-prefs-cli` | The session CLI can declare a preference using the keyed write. | `ok` | FR-004 |
+| `wake-prefs-cli` | The session CLI can declare a preference using the keyed write; a missing `--root` is refused. | `ok`, `root_not_found` | FR-004 |
 | `wake-prefs-cli-uncertain` | A lost keyed-write reply provides its durable attempt reference. | `outcome_unknown` | FR-004, CS-RETRY |
 | `wake-status-cli-trust` | An untrusted endpoint receives no wake status request. | `insecure_endpoint` | CS-HTTP |
 | `wake-prefs-cli-unsafe` | The write refuses an unsafe retry-key file through the standard CLI path. | `unsafe_location` | CS-RETRY |
