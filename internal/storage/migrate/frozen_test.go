@@ -145,7 +145,7 @@ func TestFrozenIntentApprovalScopes(t *testing.T) {
 			accepted bool
 		}{
 			{"", true},
-			{`,"project":"example","role":"worker"`, false},
+			{`,"project":"example","role":"worker"`, format >= 2},
 			{`,"project":"example"`, false},
 			{`,"role":"worker"`, false},
 		} {

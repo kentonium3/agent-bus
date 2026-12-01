@@ -35,6 +35,9 @@ func TestFrozenFormat3MatchesLiveFamilies(t *testing.T) {
 			t.Errorf("%s kind = %v, want %v", want.Name, got.Kind, want.Kind)
 		}
 		assertSameShape(t, want.Name, got.Shape, want.Shape)
+		if want.Name == "governance/approvals" {
+			assertSameShape(t, "format 2 "+want.Name, frozenShape(t, 2, want.Name), want.Shape)
+		}
 	}
 	for name := range byName {
 		t.Errorf("unexpected frozen family %s", name)

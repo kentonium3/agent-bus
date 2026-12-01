@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 env:
-  FORMAT2_PIN: ae3866ecdebcf26fc7d7a916b2cb4c81c591e7a6
+  FORMAT2_PIN: 7e40c52ca0e811e298ecc13864478b6ed42851e0
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

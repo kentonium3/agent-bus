@@ -338,7 +338,8 @@ format-1 snapshot, which requires the original binary's offline backup
 recovery procedure. Open work in a format-1 rollback is recovered by that
 procedure as the format-1 binary defines; a restore by a format-2 or later
 binary always stalls open work as described above. A migration starting at format 2 leaves a format-2
-snapshot. Use the format-2 binary to run the stopped, confirmed restore
+snapshot. The S2-capable format-2 binary used by CI is built from
+`7e40c52ca0e811e298ecc13864478b6ed42851e0`. Use it to run the stopped, confirmed restore
 in step 2 above and then restart with that binary. If a 1-to-3 attempt
 committed 1 to 2 before failing, a retry takes a new format-2 snapshot.
 
@@ -346,6 +347,12 @@ After a format-2 rollback restore, the original open delivery ID, effect
 key and single open obligation survive. The delivery is stalled, and
 the next lead receives the alert. Follow steps 4 through 8 to
 re-provision and reconcile explicitly under fresh authority.
+
+To rehearse this path, pass `--format2-bin` to `scripts/live-check.sh` along
+with the current binary (`--bin`). The rehearsal uses the same port after
+the initial check stops its controller and writes its replies under
+`<root>/rollback/work/steps`. Use the same guard paths and listening guard
+ports as for the initial check. Add `--dry-run` to list the commands and checks.
 
 ## Stalled pending deliveries
 

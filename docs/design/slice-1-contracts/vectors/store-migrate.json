@@ -818,6 +818,328 @@
       ]
     },
     {
+      "id": "st-migrate-scoped-approval",
+      "title": "Format-2 legacy and scoped intent approvals survive 2 to 3 byte-for-byte",
+      "cites": [
+        "CR-S5-7"
+      ],
+      "ci": true,
+      "steps": [
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "harness": {
+            "action": "configure_historical_store",
+            "args": {
+              "secondary_executable": "format_2",
+              "expect": {
+                "format_version": 2,
+                "generation": 1
+              }
+            }
+          }
+        },
+        {
+          "store_write": {
+            "bucket": "governance",
+            "family": "approvals",
+            "key": [
+              "p-example0000000000000000001"
+            ],
+            "record": {
+              "schema_version": 1,
+              "id": "p-example0000000000000000001",
+              "revision": 1,
+              "generation": 1,
+              "created_at": "2000-01-01T00:00:00.000Z",
+              "updated_at": "2000-01-01T00:00:00.000Z",
+              "last_change": {
+                "by": "command",
+                "name": "project.approve",
+                "actor": null
+              },
+              "kind": "intent",
+              "bound_to": "j-example0000000000000000001",
+              "approved_by": "c-example0000000000000000001",
+              "approved_at": "2000-01-01T00:00:00.000Z",
+              "state": "approved"
+            },
+            "schema_valid": true
+          }
+        },
+        {
+          "store_write": {
+            "bucket": "governance",
+            "family": "approvals",
+            "key": [
+              "p-example0000000000000000002"
+            ],
+            "record": {
+              "schema_version": 1,
+              "id": "p-example0000000000000000002",
+              "revision": 1,
+              "generation": 1,
+              "created_at": "2000-01-01T00:00:00.000Z",
+              "updated_at": "2000-01-01T00:00:00.000Z",
+              "last_change": {
+                "by": "command",
+                "name": "project.approve",
+                "actor": null
+              },
+              "kind": "intent",
+              "bound_to": "j-example0000000000000000002",
+              "approved_by": "c-example0000000000000000001",
+              "approved_at": "2000-01-01T00:00:00.000Z",
+              "state": "approved",
+              "project": "example-project"
+            },
+            "schema_valid": false
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "controller",
+              "migrate",
+              "--root",
+              "/example/path",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "root"
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.controller.migrate.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.migrate",
+              "status": "refused",
+              "code": "record_corrupt",
+              "message": "A stored record failed validation at its own version.",
+              "data": {
+                "bucket": "governance",
+                "family": "approvals"
+              },
+              "next_step": {
+                "text": "Stop writing; inspect, then restore the record from backup.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "store_write": {
+            "bucket": "governance",
+            "family": "approvals",
+            "key": [
+              "p-example0000000000000000002"
+            ],
+            "record": {
+              "schema_version": 1,
+              "id": "p-example0000000000000000002",
+              "revision": 1,
+              "generation": 1,
+              "created_at": "2000-01-01T00:00:00.000Z",
+              "updated_at": "2000-01-01T00:00:00.000Z",
+              "last_change": {
+                "by": "command",
+                "name": "project.approve",
+                "actor": null
+              },
+              "kind": "intent",
+              "bound_to": "j-example0000000000000000002",
+              "approved_by": "c-example0000000000000000001",
+              "approved_at": "2000-01-01T00:00:00.000Z",
+              "state": "approved",
+              "project": "example-project",
+              "role": "worker"
+            },
+            "schema_valid": true
+          }
+        },
+        {
+          "harness": {
+            "action": "store_record_digest",
+            "args": {
+              "bucket": "governance",
+              "family": "approvals",
+              "key": [
+                "p-example0000000000000000001"
+              ],
+              "sha256_var": "legacy.sha256"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "store_record_digest",
+            "args": {
+              "bucket": "governance",
+              "family": "approvals",
+              "key": [
+                "p-example0000000000000000002"
+              ],
+              "sha256_var": "scoped.sha256"
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "controller",
+              "migrate",
+              "--root",
+              "/example/path",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "root"
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.controller.migrate.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.migrate",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "root": "/example/path",
+                "from_version": 2,
+                "to_version": 3,
+                "steps": [
+                  {
+                    "from": 2,
+                    "to": 3,
+                    "name": "format-3",
+                    "generation_before": 1,
+                    "generation_after": 2
+                  }
+                ],
+                "snapshot": "/example/path"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/root": "root",
+              "/data/to_version": "current_format"
+            },
+            "bind": {
+              "/data/snapshot": "migration.snapshot"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "store_record_digest",
+            "args": {
+              "bucket": "governance",
+              "family": "approvals",
+              "key": [
+                "p-example0000000000000000001"
+              ],
+              "sha256_var": "legacy.sha256"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "store_record_digest",
+            "args": {
+              "bucket": "governance",
+              "family": "approvals",
+              "key": [
+                "p-example0000000000000000002"
+              ],
+              "sha256_var": "scoped.sha256"
+            }
+          }
+        },
+        {
+          "store": {
+            "bucket": "governance",
+            "family": "approvals",
+            "where": {},
+            "count": 2,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.governance.approvals:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "p-example0000000000000000001",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "project.approve",
+                    "actor": null
+                  },
+                  "kind": "intent",
+                  "bound_to": "j-example0000000000000000001",
+                  "approved_by": "c-example0000000000000000001",
+                  "approved_at": "2000-01-01T00:00:00.000Z",
+                  "state": "approved"
+                }
+              },
+              {
+                "schema": "urn:agent-bus:contract:store.governance.approvals:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "p-example0000000000000000002",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "project.approve",
+                    "actor": null
+                  },
+                  "kind": "intent",
+                  "bound_to": "j-example0000000000000000002",
+                  "approved_by": "c-example0000000000000000001",
+                  "approved_at": "2000-01-01T00:00:00.000Z",
+                  "state": "approved",
+                  "project": "example-project",
+                  "role": "worker"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "harness": {
+            "action": "server_start",
+            "args": {}
+          }
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        }
+      ]
+    },
+    {
       "id": "st-migrate-corrupt-identity-rollback",
       "title": "A later corrupt credential rolls back an earlier valid credential rewrite",
       "cites": [

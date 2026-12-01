@@ -162,20 +162,20 @@ func format2Export() *contract.Shape {
 	return shape
 }
 
-// S2 widens intent approvals in both frozen formats 2 and 3 when it merges.
+// Formats 2 and 3 both include S2's scoped intent approvals.
 func format2Approval() *contract.Shape {
 	shape := change(approval1, req("kind", enum("intent", "workspace_mapping")), req("approved_by", pattern(`^(c-[0-9a-z]{26}|first_use)$`)),
-		opt("base", credential), opt("project", slug), opt("workspace_ref", workspaceRef))
+		opt("base", credential), opt("project", slug), opt("role", slug), opt("workspace_ref", workspaceRef))
 	shape.Check = func(obj *contract.Object) *contract.Refusal {
 		kind, _ := obj.Get("kind")
 		state, _ := obj.Get("state")
 		switch kind {
 		case "intent":
-			if !obj.Has("base") && !obj.Has("project") && !obj.Has("workspace_ref") {
+			if !obj.Has("base") && !obj.Has("workspace_ref") && obj.Has("project") == obj.Has("role") {
 				return nil
 			}
 		case "workspace_mapping":
-			if obj.Has("base") && obj.Has("project") && obj.Has("workspace_ref") && state == "approved" {
+			if obj.Has("base") && obj.Has("project") && obj.Has("workspace_ref") && !obj.Has("role") && state == "approved" {
 				return nil
 			}
 		}

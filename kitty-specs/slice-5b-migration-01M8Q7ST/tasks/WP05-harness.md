@@ -58,7 +58,7 @@ Make every WP01 vector execute, including the two-binary format-2 refusal (R-4 i
 - The secondary is used only by vectors that name it, using the field WP01 defined.
 
 ### T020: Pinned old binary in CI
-- In ci.yml, on each OS runner, build the format-2 binary from the pinned commit ae3866ecdebcf26fc7d7a916b2cb4c81c591e7a6 in its own checkout and module root, with a distinct absolute path and the `.exe` suffix on Windows.
+- In ci.yml, on each OS runner, build the format-2 binary from the pinned S2 merge commit `7e40c52ca0e811e298ecc13864478b6ed42851e0` in its own checkout and module root, with a distinct absolute path and the `.exe` suffix on Windows.
 - Pass it to the vectorgate. The pin moves to S2's merge commit later (R3), so make it one variable.
 
 ### T021: Green

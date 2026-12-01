@@ -279,6 +279,7 @@ match the planned signatures and types. The snapshot basename is
 | D34 | Governance staleness S1 (#31: R2-9, J2-2, J-8, R2-5; #45). Program standing and rejoin continuity derive from the acknowledged and current digests instead of stored flags; program reconfiguration writes no staleness. `session.offer` and its receipt release require a `lead` role in the current published policy (refusal `forbidden` with capability `lead`), with no standing gate; an already-issued offer stays acceptable after its issuer loses lead. `message.plan` offers `work assign` only to role lead with the effective `assign` grant, role checked first. | `surfaces.md` (rejoin outcomes, program standing, session.offer, message.plan); vectors `join-rejoin-restored-digest`, `program-standing-gone`, `program-standing-readd`, `session-offer-removed-lead`, `session-offer-removed-lead-replay`, `session-offer-stale-lead`, `session-offer-issuer-removed-accept`, `msg-plan-assign-denied` | Standing gates only the five messaging writes (lead ruling 2026-11-30); R2-1, R1-22 and R1-23 follow in later missions. |
 | D35 | Document main-worktree workspace references, fallback on unreadable or ambiguous metadata, one-time approval for older linked-worktree mappings, and directory selection outside a clone. Document standing-only continuity acknowledgement and the follow-up join to rotate the bearer. | `surfaces.md` (Workspace choices, Rotation recovery), `schemas/cli/governance.acknowledge.response.schema.json` | `worktree-workspace-01M8PZTV` FR-005, agent-bus #29. |
 | D36 | Scoped join approvals (R2-1) and approval re-evaluation (R1-22). Widen the version-1 approval record schema and runtime shape. An intent approval has either both `project` and `role` (scoped) or neither (legacy). Both forms support `approved` and `consumed`. Either half form is refused. Workspace mappings keep their existing shape. New intent approvals are scoped. `project.configure` with `approve_intent` requires the expected `role`, and its CLI command and displayed choices carry `--role`. | `surfaces.md`, the slice-1 approve request and approval record schemas, and the exact frozen changes in `internal/contracttest/gates/frozen_fields_test.go`. Across slices 1 and 5 the changes cover 13 approve requests, 13 choice templates, and seven concrete sample command strings. Four store fields pin `project=example-project` and `role=lead` on `join-approval-kept-on-slot-failure` steps 8 and 9 (zero-based). The managed HTTP twins are `join-approval-reoffer-role-http`, `join-approval-reoffer-project-http`, `prj-approve-stale-role-http`, `join-approval-required-read-http`, and `join-approval-required-ack-http`. The HTTP Go test `TestLegacyIntentApprovalDeliveryIsIdempotent` in `internal/api/reset_slice2_integration_test.go` covers operator-first legacy replacement and replay in place of a declarative vector. The deferred slice-4 contract keeps its old shape under warning-only validation. | approval-scope-01M8Q5TG FR-001–FR-011. Store format remains 2. A binary from before this release fails strict reopen once a scoped approval exists. Rollback requires restoring a snapshot taken before the first scoped write. A current-format migrate takes no automatic snapshot. Slice 5b’s 2→3 format step must accept both intent approval forms. |
+| D37 | CR-S5-7 advances the store to format 3. The offline 2→3 step uses frozen per-format definitions and stamps epoch 1 on store metadata, credentials and registration keys. Epoch-mismatched credentials and keys are refused as known hashes for lockout. Restore uses `max(live, snapshot) + 1`, falls back to the snapshot epoch plus one when the live epoch is unreadable, and refuses overflow. | Migration vectors `st-migrate-slice1`, `st-migrate-format-2`, `st-migrate-format-3-unchanged`, `st-migrate-corrupt-identity-rollback`, `st-migrate-legacy-approval`, `st-migrate-scoped-approval`, `st-format-2-binary-refuses-format-3`, `st-older-format`, `st-newer-format-3`, `mig-plan-format-1`, `mig-plan-format-2`, `mig-journal-applied`. Epoch vectors `id-epoch-stale-bearer`, `id-epoch-stale-key-replay`, `id-epoch-stale-locked`, `id-epoch-stale-renew`, `id-epoch-stale-wrong-kind`, `rs-epoch-fallback`, `rs-epoch-monotonic`, `rs-epoch-overflow`. | The two-binary harness independently probes the format-2 binary at the S2 pin `7e40c52ca0e811e298ecc13864478b6ed42851e0`. The rollback rehearsal begins migrated work, then uses a confirmed format-2 snapshot restore to verify the stalled delivery, alert and fresh reconciliation. The storage gate is 3,150 production Go lines. See [Slice 5b](#slice-5b-store-format-3). |
 
 R1-1 covers the atomic test and count pins. R1-2 covers the exact warning
 substitution, R1-6 the unchanged v1 digest, R1-7 the peer lockout and R1-9 the
@@ -324,14 +325,19 @@ The four existing rehearsal vectors remain outside CI.
 
 ### Slice 5b (store format 3)
 
-- Storage budget raised to 3,150 production Go lines (lead recalibration 2026-11-30; 5b measured 2,991 after WP02 (frozen per-format definitions 292); WP03 projected 3,070-3,120).
+- The storage gate is 3,150 production Go lines (lead recalibration 2026-11-30). Slice 5b with S2 measures 3,138.
 
 CR-S5-7 is approved. Format 3 requires positive integers in
 `storage/meta.identity_epoch`, `identity/credentials.epoch` and
 `identity/registration_keys.epoch`. The meta schema's `format_version`
-const advances to 3 and supplies the D33 anchor. Governance approvals
-retain the existing legacy intent and workspace-mapping forms. The scoped
-intent approval vector awaits S2 and its compatible format-2 producer.
+const advances to 3 and supplies the D33 anchor. The 2→3 step initializes
+the epoch to 1 using frozen per-format definitions. Authentication treats
+epoch-mismatched identity hashes as known for lockout.
+Restore sets the epoch to the larger of the readable live and snapshot
+epochs, plus one. It uses the snapshot epoch plus one when the live epoch
+is unreadable and refuses overflow.
+Governance approvals accept the legacy and scoped intent forms from D36
+and retain the workspace-mapping form.
 The restore result reports an unreadable live epoch with
 `data.identity_epoch_fallback: true`. Controller status keeps its existing shape.
 
@@ -359,10 +365,13 @@ The checked-in `store-slice1.db` retains SHA-256
 `9ee4101802e31d038d9c2ad9c231ce0185419c193a765d9a99e7b60c53838ba3`.
 The stopped-store format test includes an epoch in its synthesized current meta.
 
-The format-3 vectors run in CI. The scoped approval vector is deferred to S2.
+The format-3 vectors run in CI, including `st-migrate-scoped-approval`.
+It checks that migration refuses a half-scoped row, then preserves the
+legacy and scoped approval bytes and strictly reopens the migrated store.
 
 The two-binary vector selects the baseline with
-`cli.secondary_executable: "format_2"`. The harness supplies the separate
+`cli.secondary_executable: "format_2"`. CI builds it from S2 merge commit
+`7e40c52ca0e811e298ecc13864478b6ed42851e0`. The harness supplies the separate
 executable and verifies that it writes format 2 without using the
 current-format probe.
 The format-2 fixture action configures the same endpoint with that binary
@@ -371,6 +380,12 @@ and preserves matching operator authority for post-migration checks.
 `store_record_digest` operate on stopped-store records.
 `migration_snapshot_inspect` checks the manifest against the snapshot bytes
 and compares the specified source records inside the snapshot.
+
+The rollback rehearsal begins the original delivery after migration,
+then restores the format-2 snapshot with the pinned binary. It verifies
+the same delivery ID and effect key, one stalled alert and reconciliation
+by a newly registered lead. The [rollback runbook](../slice-5-contracts/surfaces.md#roll-back-an-upgrade)
+includes the optional live check.
 
 ### Slice-5 format audit (D28)
 

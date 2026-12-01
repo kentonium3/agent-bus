@@ -279,6 +279,7 @@ st-migrate-corrupt-identity-rollback
 st-migrate-format-2
 st-migrate-format-3-unchanged
 st-migrate-legacy-approval
+st-migrate-scoped-approval
 st-migrate-slice1
 st-newer-format-3
 st-older-format

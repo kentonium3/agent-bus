@@ -1,7 +1,8 @@
 # Migration vector gates
 
-Build the current agent-bus and the commit named by `FORMAT2_PIN` in
-`.github/workflows/ci.yml`, each from its own checkout and module root.
+Build the current agent-bus and the S2 merge commit
+`7e40c52ca0e811e298ecc13864478b6ed42851e0` (`FORMAT2_PIN` in
+`.github/workflows/ci.yml`), each from its own checkout and module root.
 Pass the executables as `--bin` and `--secondary-bin`. On Windows, use
 `.exe` for both files.
 
@@ -23,7 +24,7 @@ package. Slice 5 reads that same fixture from its declared base package.
 For format 2, `configure_historical_store` configures a fresh store with the
 pinned executable, verifies the source format and generation, and installs the
 database and matching operator credential into the stopped fixture root. The
-legacy-approval and rollback vectors use the stopped-store writer to add
-historical approval and credential rows. The rollback vector includes a
+legacy-approval, scoped-approval and rollback vectors use the stopped-store
+writer to add historical approval and credential rows. The rollback vector includes a
 deliberately corrupt credential and checks the original row digests in both the
 live database and the published source snapshot.
