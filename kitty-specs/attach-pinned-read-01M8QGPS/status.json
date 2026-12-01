@@ -29,6 +29,9 @@
       "last_event_id": "01M8QKEVAESSTP6WSK89GSB62R",
       "last_transition_at": "2026-12-01T01:28:11.342504+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "Server pinned read of own newest waiting intent (join.go), unit tests, D37 freeze row, 6 new vectors, 3 twin steps changed; membership 3,176; review R1-1 fixed"
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 808312,
