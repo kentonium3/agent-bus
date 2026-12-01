@@ -293,6 +293,61 @@ func TestAttachPinsThroughApprovalChanges(t *testing.T) {
 	}
 }
 
+func TestAttachNotifiesReofferAfterAcceptance(t *testing.T) {
+	local, _, _ := startLocal(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	const accept = choiceCommand + " --choice accept_offer"
+	const menu = "agent-bus: accept or decline the offer.\n" + accept
+	offer := []object{{"number": 1, "label": "Accept the offer", "command": accept, "approver": "agent"}}
+	policy := object{"digest": digest, "policy": object{"project": "example", "expiry": policyFixture(1, 2),
+		"role": object{"role": "worker", "instructions": instructionsText}}}
+	polls := 0
+	s := supervisor{local: local, conversation: conversation, second: 5 * time.Millisecond,
+		peer: mcpPeer{out: make(chan outputLine)}, log: &diagnostic{out: io.Discard},
+		client: wakeTestClient{call: func(_ context.Context, _ cli.Request) (cli.Reply, error) {
+			polls++
+			switch polls {
+			case 1, 3:
+				// The slot is lost and re-offered between polls 2 and 3.
+				return fakeJoinReply(contract.CodeChoiceRequired, joinFixture(intentID, "offered", scopeFixture, offer, nil, nil))
+			case 2:
+				return fakeJoinReply(contract.CodeOK, joinFixture(intentID, "awaiting_acknowledgement",
+					scopeFixture, acknowledgementFixture(intentID), policy, nil))
+			default:
+				return fakeJoinReply(contract.CodeOK, joinFixture(intentID, "joined", scopeFixture, nil, nil, sessionFixture()))
+			}
+		}},
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		s.join(ctx, cli.Conversation{Intent: intentID, Pending: true})
+	}()
+	var notifications []string
+	for {
+		select {
+		case line := <-s.peer.out:
+			params := line.message.Params.(object)
+			notifications = append(notifications, params["content"].(string))
+			if params["meta"].(object)["intent"] != intentID {
+				t.Error("notification changed the intent ID")
+			}
+			close(line.written)
+		case <-done:
+			if len(notifications) < 2 || notifications[0] != menu || !strings.Contains(notifications[1], instructionsText) {
+				t.Fatal("wake did not show the first offer followed by the accepted offer's policy")
+			}
+			if len(notifications) != 3 || notifications[2] != menu {
+				t.Fatalf("wake did not notify the identical re-offer once (got %d total notifications)", len(notifications))
+			}
+			return
+		case <-ctx.Done():
+			t.Fatal("wake did not finish observing the scripted polls")
+		}
+	}
+}
+
 func TestAttachMintRefusalsRetainDisplayedNonce(t *testing.T) {
 	for _, test := range []struct {
 		name string
