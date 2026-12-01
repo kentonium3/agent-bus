@@ -20,16 +20,20 @@ func (seatless) held(context.Context, sessionView) bool { return false }
 
 type readPage struct {
 	Items []struct {
-		Message  struct{ Sequence int64 }
+		Message struct {
+			Sequence int64
+			Kind     string
+			To       []string
+		}
 		Delivery struct{ ID, Consumption string }
 	}
 	More bool
 }
 
-func (s *supervisor) poll(ctx context.Context, session sessionView, timing intervals, failures chan<- contract.Code) {
+func (s *supervisor) poll(ctx context.Context, session sessionView, timing intervals, failures chan<- contract.Code, preferences *preferenceCache) {
 	var episode bool
 	for ctx.Err() == nil {
-		ids, nonempty, code := s.readInbox(ctx)
+		candidates, nonempty, code := s.readInbox(ctx)
 		if sessionFailure(code) {
 			reportFailure(ctx, failures, code)
 			return
@@ -38,6 +42,19 @@ func (s *supervisor) poll(ctx context.Context, session sessionView, timing inter
 			s.logTransport(ctx, &episode, code)
 		} else {
 			episode = false
+			var ids []string
+			if len(candidates) > 0 {
+				status, code := preferences.read(ctx, s, session.ID)
+				if sessionFailure(code) {
+					reportFailure(ctx, failures, code)
+					return
+				}
+				for _, candidate := range candidates {
+					if status.Preferences.allows(session.ID, candidate) {
+						ids = append(ids, candidate.id)
+					}
+				}
+			}
 			if len(ids) > 0 && !s.hold.held(ctx, session) {
 				if !s.peer.notify(ctx, "agent-bus: new deliveries are pending; run agent-bus message read.",
 					map[string]any{"deliveries": ids}) {
@@ -59,10 +76,10 @@ func (s *supervisor) poll(ctx context.Context, session sessionView, timing inter
 	}
 }
 
-func (s *supervisor) readInbox(ctx context.Context) ([]string, bool, contract.Code) {
+func (s *supervisor) readInbox(ctx context.Context) ([]deliveryCandidate, bool, contract.Code) {
 	query := map[string]string{"wait_seconds": "30"}
 	seen := make(map[string]bool)
-	var ids []string
+	var candidates []deliveryCandidate
 	var nonempty bool
 	var after int64
 	for {
@@ -78,12 +95,12 @@ func (s *supervisor) readInbox(ctx context.Context) ([]string, bool, contract.Co
 		for _, item := range page.Items {
 			id := item.Delivery.ID
 			if item.Delivery.Consumption == "pending" && !s.hinted[id] && !seen[id] {
-				ids = append(ids, id)
+				candidates = append(candidates, deliveryCandidate{id: id, kind: item.Message.Kind, to: item.Message.To})
 				seen[id] = true
 			}
 		}
 		if !page.More {
-			return ids, nonempty, contract.CodeOK
+			return candidates, nonempty, contract.CodeOK
 		}
 		if len(page.Items) == 0 || page.Items[len(page.Items)-1].Message.Sequence <= after {
 			return nil, false, contract.CodeResponseInvalid

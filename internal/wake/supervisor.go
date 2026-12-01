@@ -31,6 +31,8 @@ type supervisor struct {
 	hold           holdCheck
 	hinted         map[string]bool
 	fallbackLogged bool
+
+	wakesForPrinted bool
 }
 
 type joinResult struct {
@@ -379,6 +381,7 @@ func (s *supervisor) live(ctx context.Context, session sessionView, timing inter
 	failures := make(chan contract.Code)
 	workers.Go(func() { s.heartbeat(ctx, timing, failures) })
 
+	var preferences preferenceCache
 	var readiness *worker
 	check := func(initial bool) {
 		candidate, found, err := s.local.TakeNonce(s.conversation)
@@ -388,7 +391,10 @@ func (s *supervisor) live(ctx context.Context, session sessionView, timing inter
 		if found && err == nil && matchesNonce(nonce, candidate) {
 			nonce = ""
 			if readiness == nil {
-				readiness = startWorker(ctx, func(ctx context.Context) { s.readiness(ctx, timing) })
+				readiness = startWorker(ctx, func(ctx context.Context) {
+					s.printWakesFor(ctx, session.ID, &preferences)
+					s.readiness(ctx, timing)
+				})
 			}
 		} else if initial || found {
 			if readiness != nil {
@@ -406,7 +412,7 @@ func (s *supervisor) live(ctx context.Context, session sessionView, timing inter
 	check(true)
 	pollCtx, stopPoll := context.WithCancel(ctx)
 	defer stopPoll()
-	workers.Go(func() { s.poll(pollCtx, session, timing, failures) })
+	workers.Go(func() { s.poll(pollCtx, session, timing, failures, &preferences) })
 	// Confirmation is a local file handoff and is independent of refresh.
 	ticker := time.NewTicker(s.second / 4)
 	defer ticker.Stop()
