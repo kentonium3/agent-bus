@@ -37,11 +37,11 @@
     {
       "criterion_id": "FR-004",
       "description": "Verify FR-004 is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "proof_type": "contract vectors + unit tests",
+      "evidence": "slice-4a wake-prefs-* vectors live; TestWakeConfigureMergeAndRenewal, TestWakeConfigureRejectsEmptyAndNull, TestPre4aFormat3StoreReopens; /home/kgale/agent-bus-work/da71c6be/p1fix/s4a/wp02",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:orchestrator",
+      "verified_at": "2026-12-01T13:29:02.146589+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     },
     {
