@@ -1,0 +1,21 @@
+{
+  "create_return_branch": "fix/attach-pinned-read",
+  "created_at": "2026-12-01T00:40:06.270130+00:00",
+  "flattened": false,
+  "friendly_name": "Attach resumes reliably via a pinned read of the caller's own waiting intent",
+  "mid8": "01M8QGPS",
+  "mission_base_sha": "bd5d578fee9e06f8e8d6b745f845cbd026d03fb2",
+  "mission_branch": "kitty/mission-attach-pinned-read-01M8QGPS",
+  "mission_id": "01M8QGPSVGDXV4BVQFST9ZQW05",
+  "mission_number": null,
+  "mission_slug": "attach-pinned-read-01M8QGPS",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "A running attach waiting for acknowledgement or approval does not notice server-side transitions (an operator approval after re-evaluation; an approval requirement that drops), a restart with a stale on-disk scope can supersede the approved intent, and attach does not follow a new intent the agent selected. This mission makes a pinned read of the caller's own newest waiting intent return its re-evaluated pending result and makes attach pin every read once an intent is known (agent-bus #62).",
+  "purpose_tldr": "Make a running or restarted attach follow server-side transitions of its waiting join without ever creating or superseding an intent.",
+  "slug": "attach-pinned-read-01M8QGPS",
+  "target_branch": "fix/attach-pinned-read",
+  "topology": "single_branch",
+  "topology_settled": false,
+  "topology_source": "default"
+}
