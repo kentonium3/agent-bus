@@ -1,0 +1,65 @@
+work_packages:
+- id: WP01
+  title: Membership LeadStanding (three outcomes), offer delegation, LiveLeadAt and LeadArrived on the predicate, membership gate 3,400
+  dependencies: []
+  owned_files:
+  - internal/membership/lead.go
+  - internal/membership/lead_test.go
+  - internal/membership/offer.go
+  - internal/membership/offer_test.go
+  - internal/membership/presence.go
+  - internal/membership/presence_test.go
+  - internal/membership/acknowledge.go
+  - internal/membership/acknowledge_test.go
+  - internal/buildgate/gates_test.go
+  requirement_refs:
+  - FR-001
+  - FR-003
+  - FR-005
+  - C-001
+  - C-003
+  - NFR-001
+  plan_concern_refs:
+  - IC-01
+  subtasks:
+  - T001
+  - T002
+  - T003
+  - T004
+  prompt_file: tasks/WP01-membership-lead-standing.md
+- id: WP02
+  title: Messaging lead-only sites on CurrentLead, AST guard, vectors, surfaces, freeze row D42 and pins
+  dependencies: [WP01]
+  owned_files:
+  - internal/messaging/api.go
+  - internal/messaging/obligations.go
+  - internal/messaging/work.go
+  - internal/messaging/reconcile.go
+  - internal/messaging/plan.go
+  - internal/messaging/helpers_test.go
+  - internal/messaging/obligations_test.go
+  - internal/messaging/work_test.go
+  - internal/messaging/reconcile_test.go
+  - internal/messaging/plan_test.go
+  - internal/api/wire.go
+  - internal/buildgate/lead_guard_test.go
+  - docs/design/slice-1-contracts/vectors/work.json
+  - docs/design/slice-1-contracts/surfaces.md
+  - docs/design/slice-1-contracts/freeze.md
+  - docs/design/slice-1-contracts/contract-tests.md
+  - internal/contracttest/gates/testdata/frozen-vector-ids.txt
+  - internal/contracttest/gates/testdata/freeze-rows.txt
+  requirement_refs:
+  - FR-002
+  - FR-004
+  - FR-006
+  - C-002
+  - NFR-002
+  plan_concern_refs:
+  - IC-02
+  subtasks:
+  - T005
+  - T006
+  - T007
+  - T008
+  prompt_file: tasks/WP02-messaging-sites-and-contract.md

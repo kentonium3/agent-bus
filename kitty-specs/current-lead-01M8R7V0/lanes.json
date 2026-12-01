@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "mission_slug": "current-lead-01M8R7V0",
+  "mission_id": "01M8R7V0ZYKZ8QTTTHHP0WBHEP",
+  "mission_branch": "kitty/mission-current-lead-01M8R7V0",
+  "target_branch": "fix/current-lead",
+  "lanes": [
+    {
+      "lane_id": "lane-planning",
+      "wp_ids": [
+        "WP01",
+        "WP02"
+      ],
+      "write_scope": [
+        "docs/design/slice-1-contracts/contract-tests.md",
+        "docs/design/slice-1-contracts/freeze.md",
+        "docs/design/slice-1-contracts/surfaces.md",
+        "docs/design/slice-1-contracts/vectors/work.json",
+        "internal/api/wire.go",
+        "internal/buildgate/gates_test.go",
+        "internal/buildgate/lead_guard_test.go",
+        "internal/contracttest/gates/testdata/freeze-rows.txt",
+        "internal/contracttest/gates/testdata/frozen-vector-ids.txt",
+        "internal/membership/acknowledge.go",
+        "internal/membership/acknowledge_test.go",
+        "internal/membership/lead.go",
+        "internal/membership/lead_test.go",
+        "internal/membership/offer.go",
+        "internal/membership/offer_test.go",
+        "internal/membership/presence.go",
+        "internal/membership/presence_test.go",
+        "internal/messaging/api.go",
+        "internal/messaging/helpers_test.go",
+        "internal/messaging/obligations.go",
+        "internal/messaging/obligations_test.go",
+        "internal/messaging/plan.go",
+        "internal/messaging/plan_test.go",
+        "internal/messaging/reconcile.go",
+        "internal/messaging/reconcile_test.go",
+        "internal/messaging/work.go",
+        "internal/messaging/work_test.go"
+      ],
+      "predicted_surfaces": [],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    }
+  ],
+  "computed_at": "2026-12-01T07:38:34.008435+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [],
+  "planning_commit_sha": "291bc26aa3e726d66a1b6983cda5c27c4ec38af3"
+}
