@@ -1,6 +1,7 @@
 package gates
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"path/filepath"
@@ -85,6 +86,57 @@ func TestFrozenFields(t *testing.T) {
 			}, filepath.Join("frozen-fields", control.name), control.want...)
 		})
 	}
+}
+
+func TestFrozenPinnedReadTwins(t *testing.T) {
+	checkRealTree(t, checkFrozenPinnedReadTwins)
+}
+
+func checkFrozenPinnedReadTwins(root string) []string {
+	var failures []string
+	vectors, _ := frozenDocuments(filepath.Join(root, sliceOne), false, &failures)
+	// D37's three twins were added after the pre-Slice-2 snapshot. These are
+	// their canonical JSON digests at 7e40c52, before the approved response edits.
+	for _, twin := range []struct {
+		site     frozenVectorStep
+		baseline string
+	}{
+		{frozenVectorStep{"join-approval-required-read-http", 4}, "41a3bcf012695c6328ba52c608b4410e934224da696c55731f00b6b057ad7cbc"},
+		{frozenVectorStep{"join-approval-required-ack-http", 4}, "3ce84d25503ed65b5b7f4b2865a64ffb15a1d5ad5fd3b40b6015fe5b2a787f05"},
+		{frozenVectorStep{"prj-approve-stale-role-http", 13}, "90b9e87802ba729cd89264770be2c46e6ce8b262897984b9111791fa7785e6f8"},
+	} {
+		vector := vectors[twin.site.id]
+		for _, field := range []struct {
+			path     string
+			new, old any
+			added    bool
+		}{
+			{"/expect/status", json.Number("200"), json.Number("409"), false},
+			{"/expect/body/status", "ok", "refused", false},
+			{"/expect/body/code", "ok", "choice_required", false},
+			{"/expect/body/message", "The operation completed.", "A decision is needed before this can go ahead; no session or launch was created.", false},
+			{"/expect/body/next_step", nil, map[string]any{"text": "Re-run with one of the commands in data.choices.", "command": nil}, false},
+			{"/expect/body/data/policy", nil, nil, true},
+			{"/expect/body/data/session", nil, nil, true},
+		} {
+			parent, key := frozenStepField(vector, twin.site.index, field.path)
+			value, exists := parent[key]
+			if !exists || !reflect.DeepEqual(value, field.new) {
+				failures = append(failures, fmt.Sprintf("frozen vector %s step %d %s: missing D37 value", twin.site.id, twin.site.index, field.path))
+				continue
+			}
+			if field.added {
+				delete(parent, key)
+			} else {
+				parent[key] = field.old
+			}
+		}
+		canonical, err := json.Marshal(vector)
+		if err != nil || fmt.Sprintf("%x", sha256.Sum256(canonical)) != twin.baseline {
+			failures = append(failures, fmt.Sprintf("frozen vector %s: content differs from S2 outside the D37 response changes", twin.site.id))
+		}
+	}
+	return failures
 }
 
 func TestFrozenMigrateCurrentRejectsOtherChanges(t *testing.T) {
