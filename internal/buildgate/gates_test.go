@@ -42,7 +42,7 @@ var budgets = []budget{
 	{"cli", 4450, []string{"internal/cli", "cmd/agent-bus"}}, // lead recalibration 2026-12-01 (4): 6a and 4a estimates after plan
 	{"install", 5200, []string{"internal/install"}},
 	{"launcher", 2300, []string{"internal/launcher"}},
-	{"wake", 1900, []string{"internal/wake"}},
+	{"wake", 2100, []string{"internal/wake"}}, // lead recalibration 2026-12-01 (7): 4a after WP03, measured 1,748
 }
 
 var excluded = []string{
