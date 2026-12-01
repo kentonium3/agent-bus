@@ -1,7 +1,7 @@
 {
   "rows": {
     "#50": {
-      "evidence_ref": "<link or commit>",
+      "evidence_ref": "WP01 337f518 (LeadStanding, offer, LiveLeadAt, arrival); messaging sites land in WP02",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -9,8 +9,8 @@
       "scope": null,
       "source_file": "spec.md",
       "title": "<fill at WP-implementation time>",
-      "verdict": "unknown",
-      "wp": null
+      "verdict": "in-mission",
+      "wp": "WP01"
     },
     "#72": {
       "evidence_ref": "<link or commit>",
