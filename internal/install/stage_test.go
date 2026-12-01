@@ -186,3 +186,24 @@ func TestStageCannotDiscardRelease(t *testing.T) {
 	}
 	assertStageFile(t, extra, []byte("unexpected sidecar"))
 }
+
+func TestStageRejectsNonPrivateFileModes(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("requires POSIX modes")
+	}
+	root, _, release, _ := stageTestRelease(t)
+	path, err := stageRelease(t.Context(), root, stageTestOperation(t), release)
+	maintenanceOK(t, err)
+	for name, mode := range map[string]os.FileMode{installedBinaryName(): 0755, releaseManifestName: 0644} {
+		t.Run(name, func(t *testing.T) {
+			file := filepath.Join(path, name)
+			info, err := os.Stat(file)
+			maintenanceOK(t, err)
+			t.Cleanup(func() { maintenanceOK(t, os.Chmod(file, info.Mode().Perm())) })
+			maintenanceOK(t, os.Chmod(file, mode))
+			if verifyStagedRelease(path, release) {
+				t.Fatal("staged release accepted non-private mode")
+			}
+		})
+	}
+}

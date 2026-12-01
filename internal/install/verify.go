@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
@@ -33,23 +34,24 @@ func verifyInstall(ctx context.Context, options map[string]string, _ io.Reader) 
 		return result, invalid
 	}
 
+	var bus string
 	if record.Current.Root != nil {
-		bus, err := platform.FromContractPath(*record.Current.Root)
+		bus, err = platform.FromContractPath(*record.Current.Root)
 		if err != nil {
 			return result, invalid
 		}
 		if _, err := os.Lstat(filepath.Join(bus, platform.StoreLockFile)); err != nil {
 			return result, invalid
 		}
-		executable := filepath.Join(root, "releases", current, installedBinaryName())
-		if err := checkInstalledBinary(ctx, executable, bus, record.Current.StoreFormat); err != nil {
-			if errors.Is(err, storage.ErrServerRunning) {
-				busy := contract.Refuse(contract.CodeBusy)
-				busy.RetryAfter = 1
-				return result, busy
-			}
-			return result, invalid
+	}
+	executable := filepath.Join(root, "releases", current, installedBinaryName())
+	if err := checkInstalledBinary(ctx, executable, bus, record.Current.StoreFormat); err != nil {
+		if errors.Is(err, storage.ErrServerRunning) {
+			busy := contract.Refuse(contract.CodeBusy)
+			busy.RetryAfter = 1
+			return result, busy
 		}
+		return result, invalid
 	}
 	if entry, err := findOpenJournal(root); err != nil {
 		return result, err
@@ -62,5 +64,5 @@ func verifyInstall(ctx context.Context, options map[string]string, _ io.Reader) 
 	}
 	return contract.Result{Code: contract.CodeOK, Data: struct {
 		Current recordedRelease `json:"current"`
-	}{record.Current}}, nil
+	}{record.Current}, HumanCommand: restartCommand(root, bus, runtime.GOOS == "windows")}, nil
 }

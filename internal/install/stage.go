@@ -22,7 +22,11 @@ var stageOperationID = regexp.MustCompile(`^[a-z]-[0-9a-z]{26}$`)
 var discardRelease = (*os.Root).RemoveAll
 
 func installedBinaryName() string {
-	if runtime.GOOS == "windows" {
+	return installedBinaryNameFor(runtime.GOOS == "windows")
+}
+
+func installedBinaryNameFor(windows bool) string {
+	if windows {
 		return "agent-bus.exe"
 	}
 	return "agent-bus"
@@ -136,7 +140,8 @@ func (r *stageSourceReader) Read(p []byte) (int, error) {
 
 func verifyStagedRelease(dir string, release trustedRelease) bool {
 	// Reject a substitute release directory before opening its contents.
-	if info, err := os.Lstat(dir); err != nil || !info.IsDir() || platform.CheckOwnerOnly(dir) != nil {
+	info, err := os.Lstat(dir)
+	if err != nil || !info.IsDir() {
 		return false
 	}
 	root, err := os.OpenRoot(dir)
@@ -144,25 +149,27 @@ func verifyStagedRelease(dir string, release trustedRelease) bool {
 		return false
 	}
 	defer root.Close()
+	opened, err := root.Stat(".")
+	if err != nil || !os.SameFile(info, opened) || !privateReleaseMode(dir, opened, os.ModeDir|0700) {
+		return false
+	}
 	entries, err := fs.ReadDir(root.FS(), ".")
 	if err != nil || len(entries) != 2 {
 		return false
 	}
-	return checkReleaseFile(root, releaseManifestName, int64(len(release.raw)), release.ManifestSHA256, false) &&
-		checkReleaseFile(root, installedBinaryName(), release.Artefact.Size, release.Artefact.SHA256, true)
+	return checkReleaseFile(root, releaseManifestName, int64(len(release.raw)), release.ManifestSHA256, 0600) &&
+		checkReleaseFile(root, installedBinaryName(), release.Artefact.Size, release.Artefact.SHA256, 0700)
 }
 
-func checkReleaseFile(root *os.Root, name string, size int64, digest string, executable bool) bool {
+func checkReleaseFile(root *os.Root, name string, size int64, digest string, mode os.FileMode) bool {
 	file, err := openReleaseFile(root, name)
 	if err != nil {
 		return false
 	}
 	defer file.Close()
-	if executable && runtime.GOOS != "windows" {
-		info, err := file.Stat()
-		if err != nil || info.Mode().Perm()&0100 == 0 {
-			return false
-		}
+	info, err := file.Stat()
+	if err != nil || !privateReleaseMode(filepath.Join(root.Name(), name), info, mode) {
+		return false
 	}
 	hash := sha256.New()
 	n, err := io.Copy(hash, io.LimitReader(file, size+1))

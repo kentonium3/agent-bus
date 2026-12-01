@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"reflect"
 	"testing"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/migrate"
 )
 
 func TestRequestedRollbackDefersToOpenApplyWithUnsyncedMigration(t *testing.T) {
@@ -45,10 +47,23 @@ func TestRequestedRollbackDefersToOpenApplyWithUnsyncedMigration(t *testing.T) {
 }
 
 func TestRequestedRollbackRestoresJournalSnapshot(t *testing.T) {
-	for _, written := range []bool{false, true} {
-		t.Run(fmt.Sprintf("post_migration_write=%t", written), func(t *testing.T) {
+	for _, scenario := range []struct {
+		name               string
+		written, sameScope bool
+	}{
+		{name: "binary_previous"},
+		{name: "post_migration_write", written: true},
+		{name: "same_store", sameScope: true},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
 			root, bus := tempInstallRoot(t), applyStore(t, 2)
-			old, oldPlan := rollbackApplyOptions(t, root, "", "1.0.0", 2)
+			var oldRoot string
+			oldCode := contract.CodeOK
+			if scenario.sameScope {
+				oldRoot = bus
+				oldCode = contract.CodeRestartRequired
+			}
+			old, oldPlan := rollbackApplyOptions(t, root, oldRoot, "1.0.0", 2)
 			useApplyChild(t, func(ctx context.Context, executable string, args ...string) ([]byte, error) {
 				if len(args) > 2 && args[2] == "--plan" {
 					active, err := readCurrentRelease(root)
@@ -61,7 +76,7 @@ func TestRequestedRollbackRestoresJournalSnapshot(t *testing.T) {
 				}
 				return applyFixtureChild(ctx, executable, args...)
 			})
-			applyFixture(t, old, contract.CodeOK)
+			applyFixture(t, old, oldCode)
 			options, _ := rollbackApplyOptions(t, root, bus, "1.1.0", 3)
 			applyFixture(t, options, contract.CodeRestartRequired)
 
@@ -88,7 +103,7 @@ func TestRequestedRollbackRestoresJournalSnapshot(t *testing.T) {
 			}
 			approval["approve"], approval["yes"] = proposal.Choices[0].Digest, "true"
 
-			if written {
+			if scenario.written {
 				editApplyStoreMeta(t, bus, func(meta *storage.Meta) { meta.Generation++ })
 				writeRollbackCarry(t, bus, rollbackTestCarry)
 				before := rollbackLiveFiles(t, options)
@@ -115,6 +130,67 @@ func TestRequestedRollbackRestoresJournalSnapshot(t *testing.T) {
 			maintenanceOK(t, err)
 			if restored != *source.Migration.SnapshotSHA256 {
 				t.Fatalf("restored store digest = %s, snapshot digest = %s", restored, *source.Migration.SnapshotSHA256)
+			}
+		})
+	}
+}
+
+func TestRequestedRollbackRejectsStoreOutsideUpdateScope(t *testing.T) {
+	for _, scoped := range []bool{false, true} {
+		t.Run(fmt.Sprintf("update_scoped=%t", scoped), func(t *testing.T) {
+			root, originalStore := tempInstallRoot(t), applyStore(t, 2)
+			old, _ := rollbackApplyOptions(t, root, originalStore, "1.0.0", 2)
+			useApplyChild(t, func(ctx context.Context, executable string, args ...string) ([]byte, error) {
+				if len(args) > 4 && args[2] == "--plan" && args[4] == originalStore {
+					stamp, err := migrate.ReadStamp(originalStore)
+					return fmt.Appendf(nil, `{"code":"unchanged","data":{"from_version":%d,"to_version":%d}}`, stamp.Format, stamp.Format), err
+				}
+				return applyFixtureChild(ctx, executable, args...)
+			})
+			applyFixture(t, old, contract.CodeRestartRequired)
+
+			var updateStore string
+			code := contract.CodeOK
+			if scoped {
+				updateStore = applyStore(t, 2)
+				code = contract.CodeRestartRequired
+			}
+			update, plan := rollbackApplyOptions(t, root, updateStore, "1.1.0", 3)
+			applyFixture(t, update, code)
+			if !scoped {
+				_, err := migrate.MigrateContext(t.Context(), originalStore, 3, filepath.Join(originalStore, "snapshots"))
+				maintenanceOK(t, err)
+			}
+			approval := map[string]string{"install-root": root}
+			_, err := rollbackRelease(t.Context(), approval, nil)
+			refusal := assertReleaseRefusal(t, err, contract.CodeApprovalRequired)
+			raw, err := json.Marshal(refusal.Data)
+			maintenanceOK(t, err)
+			var proposal struct{ Choices []rollbackChoice }
+			maintenanceOK(t, json.Unmarshal(raw, &proposal))
+			approval["approve"], approval["yes"] = proposal.Choices[0].Digest, "true"
+
+			before, err := migrate.ReadStamp(originalStore)
+			maintenanceOK(t, err)
+			_, err = rollbackRelease(t.Context(), approval, nil)
+			assertReleaseRefusal(t, err, contract.CodeRollbackUnverified)
+			assertApplyPointer(t, root, plan.Release.ID)
+			after, err := migrate.ReadStamp(originalStore)
+			maintenanceOK(t, err)
+			if after != before {
+				t.Fatal("rollback changed the previous release's store")
+			}
+			if scoped {
+				stamp, err := migrate.ReadStamp(updateStore)
+				maintenanceOK(t, err)
+				if stamp.Format != 3 {
+					t.Fatal("rollback restored a snapshot for the wrong store")
+				}
+			}
+			entry, err := findOpenJournal(root)
+			maintenanceOK(t, err)
+			if entry != nil {
+				t.Fatal("refusal left an open journal")
 			}
 		})
 	}

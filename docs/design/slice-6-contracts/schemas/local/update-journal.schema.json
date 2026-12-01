@@ -12,7 +12,7 @@
     "operation": {"enum": ["install.apply", "install.rollback"]},
     "state": {"enum": ["open", "closed"]},
     "result": {
-      "enum": [null, "ok", "restart_required", "staging_failed", "staging_io_failed", "post_switch_check_failed", "rollback_unverified"]
+      "enum": [null, "ok", "restart_required", "source_unreachable", "staging_failed", "staging_io_failed", "post_switch_check_failed", "rollback_unverified"]
     },
     "resume": {"$ref": "#/$defs/resume"},
     "approval": {"$ref": "#/$defs/approval"},

@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -435,4 +436,116 @@ func TestApplyStagesWithoutExclusiveStoreLock(t *testing.T) {
 	maintenanceOK(t, u.validatePlan())
 	maintenanceOK(t, u.stageAndSwitch(t.Context(), release, options))
 	assertApplyPointer(t, u.root, plan.Release.ID)
+}
+
+func TestApplyMissingAssetClosesJournal(t *testing.T) {
+	options, plan := approvedApply(t, "")
+	useApplyChild(t, applyFixtureChild)
+	release, err := loadRelease(t.Context(), options["source"], options["sha256"], nil)
+	maintenanceOK(t, err)
+	asset := filepath.Join(options["source"], release.Artefact.File)
+	binary, err := os.ReadFile(asset)
+	maintenanceOK(t, err)
+	maintenanceOK(t, os.Remove(asset))
+	_, err = applyRelease(t.Context(), options, nil)
+	assertReleaseRefusal(t, err, contract.CodeSourceUnreachable)
+
+	root := options["install-root"]
+	assertApplyPointer(t, root, "")
+	entries, err := os.ReadDir(filepath.Join(root, journalDir))
+	maintenanceOK(t, err)
+	if len(entries) != 1 {
+		t.Fatalf("want one journal, got %d", len(entries))
+	}
+	entry, err := readJournal(root, strings.TrimSuffix(entries[0].Name(), ".json"))
+	maintenanceOK(t, err)
+	if entry.State != "closed" || entry.Result == nil || *entry.Result != contract.CodeSourceUnreachable || len(entry.Effects) != 0 {
+		t.Fatalf("wrong journal state after staging refusal: %s, %v, %v", entry.State, entry.Result, entry.Effects)
+	}
+
+	source, raw := directoryReleaseFixture(t, binary)
+	options["source"], options["sha256"] = source, releaseDigest(raw)
+	data, _, err := buildInstallPlan(t.Context(), options)
+	maintenanceOK(t, err)
+	options["approve"] = data.Plan.Digest
+	applyFixture(t, options, contract.CodeOK)
+	assertApplyPointer(t, root, plan.Release.ID)
+}
+
+func TestApplyRejectsDamagedActiveRelease(t *testing.T) {
+	options, plan := approvedApply(t, "")
+	useApplyChild(t, applyFixtureChild)
+	applyFixture(t, options, contract.CodeOK)
+	data, _, err := buildInstallPlan(t.Context(), options)
+	maintenanceOK(t, err)
+	options["approve"] = data.Plan.Digest
+	root := options["install-root"]
+	path := filepath.Join(root, "releases", plan.Release.ID, installedBinaryName())
+	tampered := []byte("altered bytes")
+	maintenanceOK(t, os.WriteFile(path, tampered, 0700))
+
+	_, err = applyRelease(t.Context(), options, nil)
+	refusal := assertReleaseRefusal(t, err, contract.CodeStagingFailed)
+	if got, ok := refusal.Data.(map[string]string); !ok || got["reason"] != "active_release_invalid" {
+		t.Fatalf("wrong staging refusal data: %v", refusal.Data)
+	}
+	assertApplyPointer(t, root, plan.Release.ID)
+	assertStageFile(t, path, tampered)
+}
+
+func TestApplyRejectsSameReleaseScopeMigration(t *testing.T) {
+	options, plan := approvedApply(t, "")
+	useApplyChild(t, applyFixtureChild)
+	applyFixture(t, options, contract.CodeOK)
+	root, bus := options["install-root"], applyStore(t, 2)
+	options["root"] = bus
+	data, _, err := buildInstallPlan(t.Context(), options)
+	maintenanceOK(t, err)
+	options["approve"] = data.Plan.Digest
+	before, err := migrate.ReadStamp(bus)
+	maintenanceOK(t, err)
+
+	_, err = applyRelease(t.Context(), options, nil)
+	assertReleaseRefusal(t, err, contract.CodeUsageInvalid)
+	after, err := migrate.ReadStamp(bus)
+	maintenanceOK(t, err)
+	if after != before {
+		t.Fatalf("store stamp changed from %+v to %+v", before, after)
+	}
+	record, err := readPointerRecord(root)
+	maintenanceOK(t, err)
+	if record.Current.Root != nil || record.Current.ReleaseID != plan.Release.ID {
+		t.Fatal("active release or scope changed")
+	}
+	entry, err := findOpenJournal(root)
+	maintenanceOK(t, err)
+	if entry != nil {
+		t.Fatal("refusal left an open journal")
+	}
+	_, err = verifyInstall(t.Context(), options, nil)
+	maintenanceOK(t, err)
+}
+
+func TestApplyKeepsActiveReleaseDamagedDuringStaging(t *testing.T) {
+	options, plan := approvedApply(t, "")
+	useApplyChild(t, applyFixtureChild)
+	applyFixture(t, options, contract.CodeOK)
+	options["root"] = applyStore(t, 3)
+	data, _, err := buildInstallPlan(t.Context(), options)
+	maintenanceOK(t, err)
+	options["approve"] = data.Plan.Digest
+	root := options["install-root"]
+	path := filepath.Join(root, "releases", plan.Release.ID, installedBinaryName())
+	tampered := []byte("altered bytes")
+	useApplyCheckpoint(t, func(point string) error {
+		if point == "before stage" {
+			return os.WriteFile(path, tampered, 0700)
+		}
+		return nil
+	})
+
+	_, err = applyRelease(t.Context(), options, nil)
+	assertReleaseRefusal(t, err, contract.CodeStagingFailed)
+	assertApplyPointer(t, root, plan.Release.ID)
+	assertStageFile(t, path, tampered)
 }

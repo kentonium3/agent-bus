@@ -111,7 +111,7 @@ func rollbackRelease(ctx context.Context, options map[string]string, _ io.Reader
 		}
 		return result, err
 	}
-	code, reply := restartResult(u.busRoot)
+	code, reply := restartResult(u.root, u.busRoot)
 	if err := u.close(code); err != nil {
 		return result, u.interrupted("interrupted")
 	}

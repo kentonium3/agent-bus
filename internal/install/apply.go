@@ -108,9 +108,18 @@ func applyRelease(ctx context.Context, options map[string]string, _ io.Reader) (
 	if data.Plan.Store != nil && data.Plan.Store.Format > data.Plan.TargetFormat {
 		return result, downgradeRefusal(data.Plan.Store.Format)
 	}
-	if previous != nil && previous.Current.ReleaseID == release.ID() &&
-		equalScopeRoot(previous.Current.Root, data.Plan.Scope.BusRoot) && !update.needsMigration() {
-		return contract.Result{Code: contract.CodeUnchanged}, nil
+	if previous != nil && previous.Current.ReleaseID == release.ID() {
+		sameScope := equalScopeRoot(previous.Current.Root, data.Plan.Scope.BusRoot)
+		if !sameScope && update.needsMigration() {
+			// usage_invalid fits an unsupported scope request even with a valid approval.
+			return result, contract.Refuse(contract.CodeUsageInvalid)
+		}
+		if !update.verifyCurrent(ctx) {
+			return result, activeReleaseInvalid()
+		}
+		if sameScope && !update.needsMigration() {
+			return contract.Result{Code: contract.CodeUnchanged}, nil
+		}
 	}
 	return update.forward(ctx, release, options)
 }
@@ -322,7 +331,7 @@ func (u *applySession) forward(ctx context.Context, release trustedRelease, opti
 			return result, err
 		}
 	}
-	code, err := restartResult(u.busRoot)
+	code, err := restartResult(u.root, u.busRoot)
 	if closeErr := u.close(code); closeErr != nil {
 		return result, closeErr
 	}
@@ -353,9 +362,6 @@ func (u *applySession) stageAndSwitch(ctx context.Context, release trustedReleas
 		}
 	}
 	if u.step("staged") == nil {
-		if current == u.plan.Release.ID && !u.verifyRelease(ctx, path) {
-			return u.failStaging(contract.Refuse(contract.CodeStagingFailed))
-		}
 		if err := u.stage(ctx, path, release); err != nil {
 			return err
 		}
@@ -499,10 +505,15 @@ func (u *applySession) stage(ctx context.Context, path string, release trustedRe
 	}
 	defer dir.Close()
 	if !u.verifyRelease(ctx, path) {
+		// Staging can discard a damaged directory. The active release must
+		// remain in place even if it changed after the initial apply check.
+		if u.fromID() == u.plan.Release.ID {
+			return u.failStaging(activeReleaseInvalid())
+		}
 		if release.raw == nil {
 			release, err = loadRelease(ctx, u.plan.Release.Source, u.plan.Release.ManifestSHA256, nil)
 			if err != nil {
-				return err
+				return u.failStaging(err)
 			}
 		}
 		if err := dir.RemoveAll(".staging-" + u.journal.OperationID); err != nil {
@@ -522,10 +533,24 @@ func (u *applySession) stage(ctx context.Context, path string, release trustedRe
 
 func (u *applySession) failStaging(err error) error {
 	var refusal *contract.Refusal
-	if errors.As(err, &refusal) && (refusal.Code == contract.CodeStagingFailed || refusal.Code == contract.CodeStagingIOFailed) {
-		return errors.Join(u.close(refusal.Code), err)
+	if !errors.As(err, &refusal) {
+		return err
+	}
+	switch refusal.Code {
+	case contract.CodeStagingFailed, contract.CodeStagingIOFailed:
+		return errors.Join(err, u.close(refusal.Code))
+	case contract.CodeSourceUnreachable:
+		current, readErr := readCurrentRelease(u.root)
+		if readErr == nil && current == u.fromID() && len(u.journal.Effects) == 0 &&
+			u.step("switching") == nil && u.step("migrating") == nil {
+			return errors.Join(err, u.close(refusal.Code))
+		}
 	}
 	return err
+}
+
+func activeReleaseInvalid() error {
+	return contract.Refuse(contract.CodeStagingFailed).WithData(map[string]string{"reason": "active_release_invalid"})
 }
 
 func stampOf(seen storage.Evidence) storeStamp {

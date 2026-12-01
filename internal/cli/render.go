@@ -105,7 +105,7 @@ func (r interruptibleReader) Read(p []byte) (int, error) {
 }
 
 func resultReply(operation string, result contract.Result) Reply {
-	return Reply{Code: result.Code, Raw: contract.Envelope(operation, result)}
+	return Reply{Code: result.Code, Raw: contract.Envelope(operation, result), humanCommand: result.HumanCommand}
 }
 
 func render(w io.Writer, operation string, reply Reply, err error, asJSON bool) int {
@@ -158,6 +158,9 @@ func render(w io.Writer, operation string, reply Reply, err error, asJSON bool) 
 		if decoded.NextStep.Command != "" {
 			fmt.Fprintln(&human, decoded.NextStep.Command)
 		}
+	}
+	if reply.humanCommand != "" {
+		fmt.Fprintln(&human, reply.humanCommand)
 	}
 	return writeOutput(w, human.Bytes(), exit)
 }

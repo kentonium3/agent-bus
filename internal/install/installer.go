@@ -109,14 +109,5 @@ func verifyInstaller(dir string, size int64, digest string) bool {
 	if err != nil || len(entries) != 1 {
 		return false
 	}
-	name := installedBinaryName()
-	if runtime.GOOS != "windows" {
-		info, err := root.Lstat(name)
-		if err != nil || info.Mode().Perm() != 0700 {
-			return false
-		}
-	} else if platform.CheckOwnerOnly(filepath.Join(dir, name)) != nil {
-		return false
-	}
-	return checkReleaseFile(root, name, size, digest, true)
+	return checkReleaseFile(root, installedBinaryName(), size, digest, 0700)
 }

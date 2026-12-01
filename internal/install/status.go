@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
@@ -34,10 +35,15 @@ func installStatus(_ context.Context, options map[string]string, _ io.Reader) (c
 			return result, contract.Refuse(contract.CodeReleaseInvalid)
 		}
 		var releases statusReleases
+		var bus string
 		if record != nil {
 			releases = statusReleases{&record.Current, record.Previous}
+			if releases.Current.Root != nil {
+				// readPointerRecord has already validated the recorded path.
+				bus, _ = platform.FromContractPath(*releases.Current.Root)
+			}
 		}
-		return contract.Result{Code: contract.CodeOK, Data: releases}, nil
+		return contract.Result{Code: contract.CodeOK, Data: releases, HumanCommand: restartCommand(root, bus, runtime.GOOS == "windows")}, nil
 	}
 
 	// A crash can separate the pointer publication from its record. Report
