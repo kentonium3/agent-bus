@@ -33,6 +33,7 @@
   "purpose_context": "Several paths decide 'is this the project lead' from the session's stored role name, so a session whose lead role was removed from the published policy keeps work.read?view=requested access and manager alert routing (agent-bus #50, same family as S1's R2-5, which fixed only session.offer).",
   "purpose_tldr": "Every lead-only check uses one membership predicate that also requires the lead role to be published, so a removed lead loses lead access and alert routing.",
   "slug": "current-lead-01M8R7V0",
+  "status_phase": "1",
   "target_branch": "fix/current-lead",
   "topology": "single_branch",
   "topology_decision": {
