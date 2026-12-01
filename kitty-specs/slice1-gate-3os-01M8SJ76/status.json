@@ -52,7 +52,7 @@
     },
     "WP02": {
       "actor": "codex",
-      "agent": null,
+      "agent": "codex:gpt-6.2-sol:implementer",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
@@ -63,7 +63,8 @@
       "model": "__resolved_model_absent__",
       "notes": [
         "WP02 implemented by Codex gpt-6.2-sol: bfe235f (Check-in A dispositions: 9 Windows pairs native, pin Linux 0/macOS 1/Windows 3; msg-role root cause = harness timing, heartbeat started after ~7 s setup vs 6 s lease) and e04fbe2 (attach-restart/-expired root cause = harness timing, single 3 s sample replaced by an event-driven wait for the exact delivery, 10 s bound). No vector changes. Hosted 3-OS proof at Check-in B.",
-        "REJECT (Codex gpt-6.2-astra): the event-driven delivery wait applies to every delivery-inclusion assertion and can falsely pass slice-4a wake-notify-cached-on; scope it to the restart assertions and add a regression."
+        "REJECT (Codex gpt-6.2-astra): the event-driven delivery wait applies to every delivery-inclusion assertion and can falsely pass slice-4a wake-notify-cached-on; scope it to the restart assertions and add a regression.",
+        "Review cycle 2: 674dbad scopes the 10 s delivery wait to the first delivery-inclusion assertion after a successful attach_restart handshake; all other assertions single-sample. Regressions: restart delayed delivery passes; cached-on late delivery fails (failed against e04fbe2); missing delivery fails."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
