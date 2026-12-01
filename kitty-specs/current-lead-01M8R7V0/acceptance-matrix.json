@@ -27,11 +27,11 @@
     {
       "criterion_id": "FR-003",
       "description": "Verify FR-003 is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "proof_type": "contract vector + unit tests",
+      "evidence": "work-stalled-alert-lead-unpublished (held for removed lead; delivered once to new lead mint); TestLiveLeadAtPublication; revert fails vector step 5",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:orchestrator",
+      "verified_at": "2026-12-01T08:33:10.214556+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     },
     {
