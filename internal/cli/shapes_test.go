@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io/fs"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -12,9 +13,87 @@ import (
 	"github.com/kentonium3/agent-bus/docs/design/slice-1-contracts"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/contracttest/load"
+	"github.com/kentonium3/agent-bus/internal/core"
 )
 
 const contractDir = "../../docs/design/slice-1-contracts"
+
+func TestAcknowledgeResultForms(t *testing.T) {
+	const operation = "governance.acknowledge"
+	pkg, findings := load.Load(contractDir)
+	if len(findings) != 0 {
+		t.Fatal(findings)
+	}
+	schema, err := load.NewCompiler(pkg).Compile("urn:agent-bus:contract:cli." + operation + ".response:1")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	digest := strings.Repeat("a", 64)
+	session := wpSessionView(wpSession, "idle")
+	session.LeaseDeadline = continuityTime
+	intent := map[string]any{
+		"intent":  core.IntentView{ID: wpIntent, State: "joined", Deadline: continuityTime},
+		"session": session,
+		"acknowledgement": map[string]string{
+			"digest": digest, "state": "current", "acknowledged_at": continuityTime,
+		},
+	}
+	for _, tc := range []struct {
+		name       string
+		data       any
+		valid      bool
+		schemaOnly bool
+	}{
+		{"intent", intent, true, false},
+		{"project", map[string]string{"scope": "project", "digest": digest, "state": "current", "acknowledged_at": continuityTime}, true, false},
+		{"program", map[string]string{"scope": "program:p", "digest": digest, "state": "current", "acknowledged_at": continuityTime}, true, false},
+		{"missing time", map[string]string{"scope": "project", "digest": digest, "state": "current"}, false, false},
+		// The wire decoder checks types and required fields. The schema enforces the state value.
+		{"stale", map[string]string{"scope": "project", "digest": digest, "state": "stale", "acknowledged_at": continuityTime}, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if !tc.schemaOnly {
+				if got := validResult(operation, jsonValue(tc.data)); got != tc.valid {
+					t.Errorf("validResult = %t, want %t", got, tc.valid)
+				}
+			}
+			var envelope any
+			if err := json.Unmarshal(wpOK(operation, tc.data), &envelope); err != nil {
+				t.Fatal(err)
+			}
+			if err := schema.Validate(envelope); (err == nil) != tc.valid {
+				t.Errorf("schema validation error = %v, want valid = %t", err, tc.valid)
+			}
+		})
+	}
+}
+
+func TestAcknowledgeResultShapeParity(t *testing.T) {
+	const operation = "governance.acknowledge"
+	cliSchema := readResultSchema("cli", operation)
+	httpForms := resultDefs.forms(readResultSchema("http", operation), false)
+	matchesHTTP := func(schema *resultSchema) bool {
+		// DeepEqual compares every form and nested member. Acknowledgement shapes have
+		// nil Check callbacks. A distinct shape with a non-nil callback fails this pin.
+		return reflect.DeepEqual(resultDefs.forms(schema, false), httpForms)
+	}
+	if !matchesHTTP(cliSchema) {
+		t.Error("CLI and HTTP acknowledgement result shapes differ")
+	}
+	t.Run("without standing", func(t *testing.T) {
+		withoutStanding := *cliSchema
+		withoutStanding.OneOf = slices.DeleteFunc(slices.Clone(cliSchema.OneOf), func(branch *resultSchema) bool {
+			return slices.Contains(branch.Required, "scope")
+		})
+		if len(withoutStanding.OneOf) != len(cliSchema.OneOf)-1 {
+			t.Fatal("expected to remove one standing branch")
+		}
+		if matchesHTTP(&withoutStanding) {
+			t.Error("comparison matched despite the missing standing branch")
+		}
+	})
+}
 
 func TestShapesDrift(t *testing.T) {
 	disk := os.DirFS(contractDir)
