@@ -1,0 +1,21 @@
+{
+  "create_return_branch": "fix/operator-surfaces",
+  "created_at": "2026-12-01T03:15:32.596216+00:00",
+  "flattened": false,
+  "friendly_name": "Operator roster selections and per-base governance inspect",
+  "mid8": "01M8QSKD",
+  "mission_base_sha": "1f5238094b1bfb56c35f3f6bae28a23f945cb401",
+  "mission_branch": "kitty/mission-operator-surfaces-01M8QSKD",
+  "mission_id": "01M8QSKDJEBM6RX39QFX00843M",
+  "mission_number": null,
+  "mission_slug": "operator-surfaces-01M8QSKD",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "An operator cannot obtain the selection handle an offer needs because project.roster accepts only session bearers, so operator-driven offers need a live lead; and the operator form of governance.inspect cannot show a particular base's effective policy including exceptions (agent-bus #30: R1-13, J-12).",
+  "purpose_tldr": "Let the operator read a project's waiting-agent selections to offer them, and inspect one base's effective governance policy.",
+  "slug": "operator-surfaces-01M8QSKD",
+  "target_branch": "fix/operator-surfaces",
+  "topology": "single_branch",
+  "topology_settled": false,
+  "topology_source": "default"
+}
