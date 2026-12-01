@@ -2,10 +2,9 @@
   "event_count": 84,
   "last_event_id": "01M8RYPS6TAMXBJVX41Q8NPVPJ",
   "materialized_at": "2026-12-01T14:04:00.090462+00:00",
-  "mission_number": "10",
+  "mission_number": "",
   "mission_slug": "slice-6a-release-update-01M8RGJ9",
-  "mission_type": "software-dev",
-  "schema_version": 2,
+  "mission_type": "",
   "summary": {
     "approved": 0,
     "blocked": 0,
@@ -20,393 +19,207 @@
   "work_packages": {
     "WP01": {
       "actor": "merge",
-      "agent": "claude",
-      "agent_profile": "reviewer-renata",
-      "agent_profile_version": "1.0",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
       "lane": "done",
       "last_event_id": "01M8RYPAF049AYB11N3VHZYTQE",
       "last_transition_at": "2026-12-01T14:03:44.992388+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Contract tooling: delegation exemption, repo gate with negative tests, slice-6 action bindings",
-        "Review passed (Claude Sonnet 5.5, 2026-12-01): one runtime catalogue + test-metadata delegation honoured; slice-1 standalone test TestC17SeededDefects passes with validate_test.go unmodified; gate needs exactly one owner and a literal CI vector, 9 negative controls pass; slice-1/5/4 validate unchanged; gofmt/vet/tests/win+mac vet green; hygiene only pattern-11."
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-6a-release-update-01M8RGJ9-coord/kitty-specs/slice-6a-release-update-01M8RGJ9/tasks/WP01-contract-tooling/review-cycle-1.md",
         "reference": "review-cycle://slice-6a-release-update-01M8RGJ9/WP01-contract-tooling/review-cycle-1.md",
         "reviewer": "claude",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 1794533,
-      "shell_pid_created_at": "1796121932.74",
-      "subtasks": {
-        "T001": "done",
-        "T002": "done",
-        "T003": "done",
-        "T004": "done"
-      }
+      "shell_pid": 1682964,
+      "shell_pid_created_at": "1796121331.01"
     },
     "WP02": {
       "actor": "merge",
-      "agent": "claude",
-      "agent_profile": "reviewer-renata",
-      "agent_profile_version": "1.0",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
       "lane": "done",
       "last_event_id": "01M8RYPBS47JJSTTASWGAPBN4X",
       "last_transition_at": "2026-12-01T14:03:46.340351+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "13 codes, errata, slice-6 schemas, CR-3 event; contract 1135/1150",
-        "Review passed (Claude Sonnet 5.5): errata (CR-5 exact, CR-2, R2-13, D6) verified; 13 codes match standard; schemas match data-model/R1-R3 incl. chain/ambiguous; gates green except expected TestCoverageDelegation"
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-6a-release-update-01M8RGJ9-coord/kitty-specs/slice-6a-release-update-01M8RGJ9/tasks/WP02-contract-definitions/review-cycle-1.md",
         "reference": "review-cycle://slice-6a-release-update-01M8RGJ9/WP02-contract-definitions/review-cycle-1.md",
         "reviewer": "claude",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 1948116,
-      "shell_pid_created_at": "1796122744.93",
-      "subtasks": {
-        "T005": "done",
-        "T006": "done",
-        "T007": "done",
-        "T008": "done",
-        "T009": "done"
-      }
+      "shell_pid": 1855729,
+      "shell_pid_created_at": "1796122129.0"
     },
     "WP03": {
       "actor": "merge",
-      "agent": "claude",
-      "agent_profile": "reviewer-renata",
-      "agent_profile_version": "1.0",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
       "lane": "done",
       "last_event_id": "01M8RYPD1Y4PBW0SHSK2NAFBGX",
       "last_transition_at": "2026-12-01T14:03:47.646545+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Surfaces, 36 vectors, index, freeze rows D43-D49, pin and frozen ids; gates green",
-        "Review passed (Claude Sonnet 5.5, 2026-12-01): 36 vectors match plan ids/codes/exits and catalogue; D43-D49 record CR-1/2/3/5, D6 and release_untrusted errata, four re-run reasons, both precedent decisions; pin and delegation gate pass; ARCH-12 line verbatim; status exit 3; validate s1/s5/s6 0 errors, s4 deferred unchanged."
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-6a-release-update-01M8RGJ9-coord/kitty-specs/slice-6a-release-update-01M8RGJ9/tasks/WP03-vectors-surfaces-freeze/review-cycle-1.md",
         "reference": "review-cycle://slice-6a-release-update-01M8RGJ9/WP03-vectors-surfaces-freeze/review-cycle-1.md",
         "reviewer": "claude",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 2186515,
-      "shell_pid_created_at": "1796123935.4",
-      "subtasks": {
-        "T010": "done",
-        "T011": "done",
-        "T012": "done",
-        "T013": "done"
-      }
+      "shell_pid": 1959888,
+      "shell_pid_created_at": "1796122904.8"
     },
     "WP04": {
       "actor": "merge",
-      "agent": "claude",
-      "agent_profile": "reviewer-renata",
-      "agent_profile_version": "1.0",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
       "lane": "done",
       "last_event_id": "01M8RYPEBXE182DBRT1B89WJH5",
       "last_transition_at": "2026-12-01T14:03:48.989583+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "WP04 implemented: pointer, PublishDir, strict replace, gate rows; platform 1429/1500",
-        "Review passed (Claude Sonnet 5.5, 2026-12-01): gate rows and reasons exact, POSIX order sync-staging/rename/sync-parent with PublishedUnconfirmed on parent-sync failure, no two-rename fallback, strict replace never takes Root.Rename fallback; vet/build windows+darwin, tests, gofmt, size gate green; only owned files changed"
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-6a-release-update-01M8RGJ9-coord/kitty-specs/slice-6a-release-update-01M8RGJ9/tasks/WP04-platform-pointer/review-cycle-1.md",
         "reference": "review-cycle://slice-6a-release-update-01M8RGJ9/WP04-platform-pointer/review-cycle-1.md",
         "reviewer": "claude",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 2427203,
-      "shell_pid_created_at": "1796124743.8",
-      "subtasks": {
-        "T014": "done",
-        "T015": "done",
-        "T016": "done",
-        "T017": "done",
-        "T018": "done"
-      }
+      "shell_pid": 2225514,
+      "shell_pid_created_at": "1796124220.85"
     },
     "WP05": {
       "actor": "merge",
-      "agent": "claude",
-      "agent_profile": "reviewer-renata",
-      "agent_profile_version": "1.0",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
       "lane": "done",
       "last_event_id": "01M8RYPFQABE7B3E6ZHZ1GJKKP",
       "last_transition_at": "2026-12-01T14:03:50.378708+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Storage evidence seam, carry tolerance, CR-3 event; storage 3267 over 3250 pending WP04 gate",
-        "Review passed (Claude Sonnet 5.5, 2026-12-01): LockRoot signature unchanged, LockRootForEvidence separate, Evidence closes db handle under held lock and returns raw rows incl snapshot; unknown carry counters dropped and logged as count only, mixed batch tested; carry_unknown_counters in production registry; only owned files changed; sizes storage 3267 (WP04 raises gate), status 1499, api 1691"
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-6a-release-update-01M8RGJ9-coord/kitty-specs/slice-6a-release-update-01M8RGJ9/tasks/WP05-storage-evidence-status-carry/review-cycle-1.md",
         "reference": "review-cycle://slice-6a-release-update-01M8RGJ9/WP05-storage-evidence-status-carry/review-cycle-1.md",
         "reviewer": "claude",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 2419788,
-      "shell_pid_created_at": "1796124713.29",
-      "subtasks": {
-        "T019": "done",
-        "T020": "done",
-        "T021": "done",
-        "T022": "done"
-      }
+      "shell_pid": 2225520,
+      "shell_pid_created_at": "1796124221.17"
     },
     "WP06": {
       "actor": "merge",
-      "agent": "claude",
-      "agent_profile": "reviewer-renata",
-      "agent_profile_version": "1.0",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
       "lane": "done",
       "last_event_id": "01M8RYPH1WVN7NHSFJ8PKQA4XP",
       "last_transition_at": "2026-12-01T14:03:51.740226+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Harness install actions, wrapper and one-shot stall helpers; tests green",
-        "Review passed (Claude Sonnet 5.5, 2026-12-01): R3-3 PID/EOF/arm-after-setup/one-shot verified, vectors' 4 actions match args, validate errors=0, tests/vet/win/darwin/hygiene clean, no out-of-scope files."
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-6a-release-update-01M8RGJ9-coord/kitty-specs/slice-6a-release-update-01M8RGJ9/tasks/WP06-harness-helper-releases/review-cycle-1.md",
         "reference": "review-cycle://slice-6a-release-update-01M8RGJ9/WP06-harness-helper-releases/review-cycle-1.md",
         "reviewer": "claude",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 2575608,
-      "shell_pid_created_at": "1796125225.95",
-      "subtasks": {
-        "T023": "done",
-        "T024": "done",
-        "T025": "done",
-        "T026": "done"
-      }
+      "shell_pid": 2225524,
+      "shell_pid_created_at": "1796124221.22"
     },
     "WP07": {
       "actor": "merge",
-      "agent": "claude",
-      "agent_profile": "reviewer-renata",
-      "agent_profile_version": "1.0",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
       "lane": "done",
       "last_event_id": "01M8RYPJCM9AWDG4DKE8CEWVFH",
       "last_transition_at": "2026-12-01T14:03:53.108857+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "WP07 implemented: release, pinned trust, sources, staging; install 2005/5200",
-        "Review passed (Claude Sonnet 5.5, 2026-12-01): pin-before-network, https-only redirects, size+1 capped reads, OpenRoot+post-open regular check, exclusive staging, full-digest reuse all verified; stage.go calls filepath.Abs first so root is absolute; gofmt/vet/test/win/mac exit 0; install 2005/5200"
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-6a-release-update-01M8RGJ9-coord/kitty-specs/slice-6a-release-update-01M8RGJ9/tasks/WP07-release-sources-staging/review-cycle-1.md",
         "reference": "review-cycle://slice-6a-release-update-01M8RGJ9/WP07-release-sources-staging/review-cycle-1.md",
         "reviewer": "claude",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 2700628,
-      "shell_pid_created_at": "1796125585.29",
-      "subtasks": {
-        "T027": "done",
-        "T028": "done",
-        "T029": "done",
-        "T030": "done",
-        "T031": "done"
-      }
+      "shell_pid": 2478797,
+      "shell_pid_created_at": "1796124942.72"
     },
     "WP08": {
       "actor": "merge",
-      "agent": "claude",
-      "agent_profile": "reviewer-renata",
-      "agent_profile_version": "1.0",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
       "lane": "done",
       "last_event_id": "01M8RYPKQGHWPPE3KJ02EXSJ09",
       "last_transition_at": "2026-12-01T14:03:54.480664+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "WP08 implemented: install records, plan, retained installer, CLI wiring, N2 stage fix, case-insensitive pin",
-        "Review passed (Claude Sonnet 5.5, 2026-12-01): digest object complete, choices/approval codes correct, installer copy always materialized, 300/301 rendering executed via sh, N2 exact-set reuse sound, pin lowercasing + vectors ok, 10/10 vectors, gates ok (cli 4221/4450, install 2811/5200). Notes only."
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-6a-release-update-01M8RGJ9-coord/kitty-specs/slice-6a-release-update-01M8RGJ9/tasks/WP08-records-plan-cli/review-cycle-1.md",
         "reference": "review-cycle://slice-6a-release-update-01M8RGJ9/WP08-records-plan-cli/review-cycle-1.md",
         "reviewer": "claude",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 2965550,
-      "shell_pid_created_at": "1796126711.26",
-      "subtasks": {
-        "T032": "done",
-        "T033": "done",
-        "T034": "done",
-        "T035": "done",
-        "T036": "done"
-      }
+      "shell_pid": 2770254,
+      "shell_pid_created_at": "1796125776.51"
     },
     "WP09": {
       "actor": "merge",
-      "agent": "claude",
-      "agent_profile": "reviewer-renata",
-      "agent_profile_version": "1.0",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
       "lane": "done",
       "last_event_id": "01M8RYPN3RSEZQXNCCWG4MJSJ2",
       "last_transition_at": "2026-12-01T14:03:55.897015+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Apply forward path done; 10/11 vectors pass, in-apply-store-busy blocked by runner no trust root",
-        "Review passed (Claude Sonnet 5.5, 2026-12-01): ordering, evidence-under-lock, single-chain rule, intents, re-verify and strict-open health check verified; gofmt/vet/tests/win+mac builds green; 10/11 vectors pass, in-apply-store-busy fails only on a WP03 vector defect (configure step omits trust_root_file bind; patched copy passes); N5 accepted; install 3677/5200"
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-6a-release-update-01M8RGJ9-coord/kitty-specs/slice-6a-release-update-01M8RGJ9/tasks/WP09-apply-forward/review-cycle-1.md",
         "reference": "review-cycle://slice-6a-release-update-01M8RGJ9/WP09-apply-forward/review-cycle-1.md",
         "reviewer": "claude",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 3392546,
-      "shell_pid_created_at": "1796128030.36",
-      "subtasks": {
-        "T037": "done",
-        "T038": "done",
-        "T039": "done",
-        "T040": "done",
-        "T041": "done"
-      }
+      "shell_pid": 3199584,
+      "shell_pid_created_at": "1796126984.78"
     },
     "WP10": {
       "actor": "merge",
-      "agent": "claude",
-      "agent_profile": "reviewer-renata",
-      "agent_profile_version": "1.0",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
       "lane": "done",
       "last_event_id": "01M8RYPPF96T1PHTFAR70SHZ8N",
       "last_transition_at": "2026-12-01T14:03:57.289350+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Rollback engine, compensation, carry quarantine, strict restore; 14 vectors pass",
-        "Review passed (Claude Sonnet 5.5, 2026-12-01): rollback engine and first-install compensation verified by code read, tests and 14/14 vectors; no blockers, 4 notes"
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-6a-release-update-01M8RGJ9-coord/kitty-specs/slice-6a-release-update-01M8RGJ9/tasks/WP10-rollback-engine/review-cycle-1.md",
         "reference": "review-cycle://slice-6a-release-update-01M8RGJ9/WP10-rollback-engine/review-cycle-1.md",
         "reviewer": "claude",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 3629472,
-      "shell_pid_created_at": "1796129374.53",
-      "subtasks": {
-        "T042": "done",
-        "T043": "done",
-        "T044": "done",
-        "T045": "done",
-        "T046": "done"
-      }
+      "shell_pid": 3411065,
+      "shell_pid_created_at": "1796128222.49"
     },
     "WP11": {
       "actor": "merge",
-      "agent": "claude",
-      "agent_profile": "reviewer-renata",
-      "agent_profile_version": "1.0",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
       "lane": "done",
       "last_event_id": "01M8RYPQVDCSA0K0KVPJN0N6AC",
       "last_transition_at": "2026-12-01T14:03:58.701833+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "WP11 operator surfaces: status, verify, rollback; 27 vectors and 3 vectorgates green",
-        "Review passed (Claude Sonnet 5.5, 2026-12-01): D45/D7 status+verify return update_incomplete exit 3 with original resume; R3-2 test real; rollback via WP10 engine; storage files unchanged vs lane-j; 27 ids pass; vectorgates slices 1/5/6 zero gaps; sizes install 4557, cli 4221, storage 3267, total 27553"
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-6a-release-update-01M8RGJ9-coord/kitty-specs/slice-6a-release-update-01M8RGJ9/tasks/WP11-operator-surfaces/review-cycle-1.md",
         "reference": "review-cycle://slice-6a-release-update-01M8RGJ9/WP11-operator-surfaces/review-cycle-1.md",
         "reviewer": "claude",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 4130074,
-      "shell_pid_created_at": "1796132060.24",
-      "subtasks": {
-        "T047": "done",
-        "T048": "done",
-        "T049": "done",
-        "T050": "done"
-      }
+      "shell_pid": 3688229,
+      "shell_pid_created_at": "1796129660.36"
     },
     "WP12": {
       "actor": "merge",
-      "agent": "claude",
-      "agent_profile": "reviewer-renata",
-      "agent_profile_version": "1.0",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
       "lane": "done",
       "last_event_id": "01M8RYPS6TAMXBJVX41Q8NPVPJ",
       "last_transition_at": "2026-12-01T14:04:00.090462+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "XV-27 rehearsals a, b, negative b, OI-56 timing, slice-6 CI job",
-        "Review passed (Claude Sonnet 5.5, 2026-12-01): XV-27 a/b/negative_b + timing PASS on Linux with fresh binaries, no SKIP; work-state read through installed binary; CI job and test names verified"
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-6a-release-update-01M8RGJ9-coord/kitty-specs/slice-6a-release-update-01M8RGJ9/tasks/WP12-rehearsals-ci/review-cycle-1.md",
         "reference": "review-cycle://slice-6a-release-update-01M8RGJ9/WP12-rehearsals-ci/review-cycle-1.md",
         "reviewer": "claude",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 128817,
-      "shell_pid_created_at": "1796133518.05",
-      "subtasks": {
-        "T051": "done",
-        "T052": "done",
-        "T053": "done",
-        "T054": "done"
-      }
+      "shell_pid": 39209,
+      "shell_pid_created_at": "1796132879.59"
     }
   }
 }
