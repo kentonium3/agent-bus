@@ -37,7 +37,7 @@
       "wp": "WP04"
     },
     "#65": {
-      "evidence_ref": "WP04 scope (plan folds B2/B5/B7/B8); contracts staged in WP01 f8b13b9",
+      "evidence_ref": "WP04 9e803da fixes #65's cold approval wait (remaining/4 cadence, final bounded poll, clock seam; TestApprovalPollingBeforeIntentDeadline); B1, B2, B4 and notes remain tracked in #65",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -45,7 +45,7 @@
       "scope": null,
       "source_file": "spec.md",
       "title": "<fill at WP-implementation time>",
-      "verdict": "in-mission",
+      "verdict": "deferred-with-followup",
       "wp": "WP04"
     },
     "#73": {
