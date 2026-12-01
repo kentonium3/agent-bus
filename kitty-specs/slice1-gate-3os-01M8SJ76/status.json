@@ -52,7 +52,7 @@
     },
     "WP02": {
       "actor": "codex",
-      "agent": "codex:gpt-6.2-astra:reviewer",
+      "agent": null,
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
@@ -62,9 +62,11 @@
       "last_transition_at": "2026-12-01T21:31:35.520920+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "WP02 implemented by Codex gpt-6.2-sol: bfe235f (Check-in A dispositions: 9 Windows pairs native, pin Linux 0/macOS 1/Windows 3; msg-role root cause = harness timing, heartbeat started after ~7 s setup vs 6 s lease) and e04fbe2 (attach-restart/-expired root cause = harness timing, single 3 s sample replaced by an event-driven wait for the exact delivery, 10 s bound). No vector changes. Hosted 3-OS proof at Check-in B."
+        "WP02 implemented by Codex gpt-6.2-sol: bfe235f (Check-in A dispositions: 9 Windows pairs native, pin Linux 0/macOS 1/Windows 3; msg-role root cause = harness timing, heartbeat started after ~7 s setup vs 6 s lease) and e04fbe2 (attach-restart/-expired root cause = harness timing, single 3 s sample replaced by an event-driven wait for the exact delivery, 10 s bound). No vector changes. Hosted 3-OS proof at Check-in B.",
+        "REJECT (Codex gpt-6.2-astra): the event-driven delivery wait applies to every delivery-inclusion assertion and can falsely pass slice-4a wake-notify-cached-on; scope it to the restart assertions and add a regression."
       ],
       "provider": "__resolved_provider_absent__",
+      "review": null,
       "review_result": {
         "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/slice1-gate-3os-01M8SJ76-coord/kitty-specs/slice1-gate-3os-01M8SJ76/tasks/WP02-dispositions-and-native-parity/review-cycle-1.md",
         "reference": "review-cycle://slice1-gate-3os-01M8SJ76/WP02-dispositions-and-native-parity/review-cycle-1.md",
@@ -72,11 +74,11 @@
         "verdict": "changes_requested"
       },
       "role": "reviewer",
-      "shell_pid": 1119951,
-      "shell_pid_created_at": "1796160681.24",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
         "T005": "done",
-        "T006": "done",
+        "T006": "planned",
         "T007": "done",
         "T008": "done"
       }
