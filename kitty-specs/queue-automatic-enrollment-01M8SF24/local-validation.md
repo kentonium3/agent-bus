@@ -85,6 +85,10 @@ The shared workflow retains the sole repository-ID concurrency group with
 queue max and cancel-in-progress false. Both full source references match.
 Worktree hygiene and whitespace checks pass.
 
-Native independent integration review, acceptance/consolidation, whole-diff review,
-remote CI and hosted classification/digest/duplicate/group checks remain pending.
-Automatic activation and broader rollout are not claimed.
+Native independent integration review, four criterion verdicts, acceptance,
+normal consolidation as mission 11 and the mandatory complete-diff Codex review
+are complete. The detailed closeout is mission-review-notes.md. Acceptance used
+only the documented one-run Go-layout workaround for known issue 2330; strict
+metadata checks stayed enabled and generic src/tests presence was not claimed.
+Remote CI and hosted classification/digest/duplicate/group checks remain
+parent-owned. Automatic activation and broader rollout are not claimed.
