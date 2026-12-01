@@ -67,7 +67,8 @@
         "Review cycle 2: 674dbad scopes the 10 s delivery wait to the first delivery-inclusion assertion after a successful attach_restart handshake; all other assertions single-sample. Regressions: restart delayed delivery passes; cached-on late delivery fails (failed against e04fbe2); missing delivery fails.",
         "APPROVE round 2 (Codex gpt-6.2-astra, 2026-12-01): 674dbad closes the round-1 false green; only attach-restart/-expired get the 10 s wait, other 13 delivery-inclusion assertions single-sample. Dispositions per Check-in A; pin Linux 0/macOS 1/Windows 3. Local evidence at 674dbad: go test ./... green; managed vectorgates slice-1 321, 4a 28, 5 76, 6 37 passed, 0 gaps, 0 failures. Hosted proof at Check-in B. Reviews: p1fix/m89/wp02-review.md, wp02-review2.md.",
         "Reopened by the orchestrator on hosted Check-in B evidence (PR #94 run 46753645680): Windows failures in the new harness file-mode code. Recorded under the reviewer of record.",
-        "Cycle 3: 890704e repairs the Windows fixture DACL updates (verified-handle WRITE_DAC open, protected DACL, loose read ACE), diagnosable errors, Windows-only tests."
+        "Cycle 3: 890704e repairs the Windows fixture DACL updates (verified-handle WRITE_DAC open, protected DACL, loose read ACE), diagnosable errors, Windows-only tests.",
+        "APPROVE cycle 3 (Codex gpt-6.2-astra): 890704e Windows DACL fix sound (source review); local evidence at 890704e: go test ./... green, vet darwin/windows ok, vectorgates slice-1 321 and 4a 28 passed, 0 gaps/failures. Hosted Windows proof at Check-in B run 2. Review: p1fix/m89/wp02-review3.md"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
