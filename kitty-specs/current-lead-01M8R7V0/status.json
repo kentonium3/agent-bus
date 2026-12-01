@@ -29,6 +29,9 @@
       "last_event_id": "01M8R9TRYX4R8TV8QBCEXD2SPG",
       "last_transition_at": "2026-12-01T07:59:10.813706+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "Codex: LeadStanding/CurrentLead, offerCaller + LiveLeadAt + arrived on predicate, membership gate 3400 (measured 3364); fixture-only edits to api/run_test.go and install/restore_test.go (lead-authorized)"
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 3658046,
