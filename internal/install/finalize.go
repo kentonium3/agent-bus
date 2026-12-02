@@ -146,7 +146,7 @@ func (u *applySession) unverifiedUpdate(action string, observed service.Observed
 	if p.Manager == "launchd" {
 		unit.Log = filepath.Join(u.root, "logs", p.Unit+".log")
 	}
-	info := map[string]string{"name": unit.Name, "manager": p.Manager, "exec": platform.ToContractPath(unit.Exe),
+	info := map[string]string{"name": unit.Name, "manager": p.Manager, "exec": unit.Exe,
 		"bus_root": platform.ToContractPath(unit.BusRoot), "install_root": platform.ToContractPath(unit.InstallRoot)}
 	if rec != nil {
 		info["file"] = rec.File

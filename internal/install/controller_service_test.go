@@ -265,14 +265,20 @@ func TestControllerWindowsFirstStartAndStop(t *testing.T) {
 
 	got, err := controllerStart(t.Context(), f.opts, nil)
 	maintenanceOK(t, err)
-	if got.Code != contract.CodeOK || got.Data.(map[string]any)["registered"] != "new" || !f.enabled {
+	data := got.Data.(map[string]any)
+	if got.Code != contract.CodeOK || data["registered"] != "new" || !f.enabled {
 		t.Fatal("first start did not register and enable the task")
 	}
-	record, err := service.ReadRecord(f.root, f.name)
+	unit := data["unit"].(map[string]string)
+	if unit["file"] != file || unit["exec"] != f.exe {
+		t.Fatal("start response did not report native task paths")
+	}
+	raw, err := os.ReadFile(filepath.Join(units, f.name+".json"))
 	maintenanceOK(t, err)
-	if record == nil || record.Manager != "task_scheduler" || record.File != platform.ToContractPath(file) ||
-		record.Exec != platform.ToContractPath(f.exe) {
-		t.Fatal("could not read back the task ownership record")
+	var record service.Record
+	maintenanceOK(t, json.Unmarshal(raw, &record))
+	if record.Manager != "task_scheduler" || record.File != file || record.Exec != f.exe {
+		t.Fatal("task ownership record did not store native paths")
 	}
 	got, err = controllerStop(t.Context(), f.opts, nil)
 	maintenanceOK(t, err)
@@ -292,7 +298,7 @@ func TestControllerStartAndStop(t *testing.T) {
 	rec, err := service.ReadRecord(f.root, f.name)
 	maintenanceOK(t, err)
 	if got.Code != contract.CodeOK || data["registered"] != "new" || data["ready"].(map[string]uint64)["generation"] != 7 ||
-		rec == nil || rec.Exec != platform.ToContractPath(f.exe) || !slices.Equal(f.mutations, []string{"daemon-reload", "enable", "start"}) {
+		rec == nil || rec.Exec != f.exe || !slices.Equal(f.mutations, []string{"daemon-reload", "enable", "start"}) {
 		t.Fatal("new service was not registered and confirmed")
 	}
 	f.mutations = nil

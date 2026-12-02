@@ -453,9 +453,9 @@ table above.
 
 ### Paths
 
-OS-consumed path members (`unit.file`, `exec`, the task XML copy and the
-log path) use the existing contract encoding. They are marked
-“native_abs_path after kentonium3/agent-bus#87” and switch at integration.
+The service response's `unit.file` and `unit.exec`, the record's `file`
+and `exec`, and the macOS `log` path use `native_abs_path`. On Windows
+the file path points to the Task Scheduler XML copy.
 
 ### Harness additions
 

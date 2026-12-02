@@ -148,21 +148,19 @@
       "properties": {
         "name": {"$ref": "urn:agent-bus:contract:local.service-unit:1#/properties/unit"},
         "manager": {"$ref": "urn:agent-bus:contract:local.service-unit:1#/properties/manager"},
-        "file": {
-          "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path",
-          "description": "native_abs_path after kentonium3/agent-bus#87"
-        },
-        "exec": {
-          "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path",
-          "description": "native_abs_path after kentonium3/agent-bus#87"
-        },
+        "file": {"$ref": "urn:agent-bus:contract:common:1#/$defs/native_abs_path"},
+        "exec": {"$ref": "urn:agent-bus:contract:common:1#/$defs/native_abs_path"},
         "bus_root": {"$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"},
         "install_root": {"$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"}
       }
     },
     "log": {
-      "type": ["string", "null"],
-      "description": "journalctl command on Linux; on macOS, abs_path (native_abs_path after kentonium3/agent-bus#87); null on Windows."
+      "description": "Linux journalctl command, macOS native log path, or null on Windows.",
+      "anyOf": [
+        {"type": "string", "pattern": "^journalctl --user -u "},
+        {"$ref": "urn:agent-bus:contract:common:1#/$defs/native_abs_path"},
+        {"type": "null"}
+      ]
     },
     "linger": {
       "type": "object",

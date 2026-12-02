@@ -45,8 +45,8 @@ func unitRecord(t *testing.T, root, bus string) Record {
 		Manager:       "systemd",
 		BusRoot:       busPath,
 		InstallRoot:   platform.ToContractPath(root),
-		File:          platform.ToContractPath(filepath.Join(root, "service.unit")),
-		Exec:          platform.ToContractPath(filepath.Join(root, "current", "agent-bus")),
+		File:          filepath.Join(root, "service.unit"),
+		Exec:          filepath.Join(root, "current", "agent-bus"),
 		ContentSHA256: strings.Repeat("a", 64),
 		RegisteredAt:  fixtureTimestamp,
 	}
@@ -86,6 +86,28 @@ func TestRecordLookupAndList(t *testing.T) {
 	got, err := List(root)
 	if err != nil || !slices.Equal(got, want) {
 		t.Fatal("list should return only the unit records, sorted by name")
+	}
+}
+
+func TestReadRecordNormalizesEarlierWindowsPaths(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("Windows contract path spelling")
+	}
+	root := serviceRoot(t)
+	record := unitRecord(t, root, filepath.Join(root, "suite"))
+	if err := WriteRecord(root, record); err != nil {
+		t.Fatal("write native record fixture")
+	}
+	legacy := record
+	legacy.File = platform.ToContractPath(record.File)
+	legacy.Exec = platform.ToContractPath(record.Exec)
+	raw, err := json.Marshal(legacy)
+	if err != nil {
+		t.Fatal("encode earlier record fixture")
+	}
+	writeServiceFixture(t, filepath.Join(root, "units", record.Unit+".json"), raw)
+	if got, err := ReadRecord(root, record.Unit); err != nil || got == nil || *got != record {
+		t.Fatal("read did not normalize earlier Windows paths")
 	}
 }
 

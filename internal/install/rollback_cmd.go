@@ -262,7 +262,7 @@ func (u *applySession) planRollbackController(ctx context.Context) error {
 				return installBusy("controller_running")
 			}
 			info := map[string]string{"name": rec.Unit, "manager": rec.Manager, "file": rec.File,
-				"exec": platform.ToContractPath(unit.Exe), "bus_root": rec.BusRoot, "install_root": rec.InstallRoot}
+				"exec": unit.Exe, "bus_root": rec.BusRoot, "install_root": rec.InstallRoot}
 			return serviceUnverified(info, unit, "stop", service.Observed{State: state})
 		}
 		if serviceRunning(state) {

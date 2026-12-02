@@ -31,7 +31,7 @@ func recordedUnit(ctx context.Context, root, bus string, rec *service.Record) (s
 		return nil, unit, service.Unknown
 	}
 	state, registered, err := ourUnit(ctx, m, unit, rec)
-	if err == nil && state == service.Unknown && rec.Exec == platform.ToContractPath(unit.Exe) {
+	if err == nil && state == service.Unknown && rec.Exec == unit.Exe {
 		exe, args, readErr := m.Registered(ctx, rec.Unit)
 		registered = readErr == nil && service.SameCommand(exe, args, unit.Exe, bus)
 	}

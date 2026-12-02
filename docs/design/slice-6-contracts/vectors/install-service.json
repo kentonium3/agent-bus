@@ -309,8 +309,8 @@
                 "unit": {
                   "name": "agent-bus-test-fixture-controller-000000000000",
                   "manager": "systemd",
-                  "file": "/example/path",
-                  "exec": "/example/path",
+                  "file": "C:\\example\\controller.unit",
+                  "exec": "C:\\example\\agent-bus.exe",
                   "bus_root": "/example/path",
                   "install_root": "/example/path"
                 },
@@ -776,8 +776,8 @@
                 "unit": {
                   "name": "agent-bus-test-fixture-controller-000000000000",
                   "manager": "systemd",
-                  "file": "/example/path",
-                  "exec": "/example/path",
+                  "file": "C:\\example\\controller.unit",
+                  "exec": "C:\\example\\agent-bus.exe",
                   "bus_root": "/example/path",
                   "install_root": "/example/path"
                 },
@@ -1029,8 +1029,8 @@
                   "unit": "agent-bus-test-fixture-controller-000000000000",
                   "schema_version": 1,
                   "manager": "systemd",
-                  "file": "/example/path",
-                  "exec": "/example/path"
+                  "file": "C:\\example\\controller.unit",
+                  "exec": "C:\\example\\agent-bus.exe"
                 },
                 "state": "active"
               }
@@ -1452,8 +1452,8 @@
                 "unit": {
                   "name": "agent-bus-test-fixture-controller-000000000000",
                   "manager": "systemd",
-                  "file": "/example/path",
-                  "exec": "/example/path",
+                  "file": "C:\\example\\controller.unit",
+                  "exec": "C:\\example\\agent-bus.exe",
                   "bus_root": "/example/path",
                   "install_root": "/example/path"
                 },
@@ -1667,8 +1667,8 @@
                   "unit": "agent-bus-test-fixture-controller-000000000000",
                   "schema_version": 1,
                   "manager": "systemd",
-                  "file": "/example/path",
-                  "exec": "/example/path"
+                  "file": "C:\\example\\controller.unit",
+                  "exec": "C:\\example\\agent-bus.exe"
                 },
                 "state": "active"
               }
@@ -2037,8 +2037,8 @@
                 "unit": {
                   "name": "agent-bus-test-fixture-controller-000000000000",
                   "manager": "systemd",
-                  "file": "/example/path",
-                  "exec": "/example/path",
+                  "file": "C:\\example\\controller.unit",
+                  "exec": "C:\\example\\agent-bus.exe",
                   "bus_root": "/example/path",
                   "install_root": "/example/path"
                 },
@@ -2229,8 +2229,8 @@
                 "unit": {
                   "name": "agent-bus-test-fixture-controller-000000000000",
                   "manager": "systemd",
-                  "file": "/example/path",
-                  "exec": "/example/path",
+                  "file": "C:\\example\\controller.unit",
+                  "exec": "C:\\example\\agent-bus.exe",
                   "bus_root": "/example/path",
                   "install_root": "/example/path"
                 },
@@ -2306,8 +2306,8 @@
                 "unit": {
                   "name": "agent-bus-test-fixture-controller-000000000000",
                   "manager": "systemd",
-                  "file": "/example/path",
-                  "exec": "/example/path",
+                  "file": "C:\\example\\controller.unit",
+                  "exec": "C:\\example\\agent-bus.exe",
                   "bus_root": "/example/path",
                   "install_root": "/example/path"
                 },
@@ -2499,8 +2499,8 @@
                   "unit": "agent-bus-test-fixture-controller-000000000000",
                   "schema_version": 1,
                   "manager": "systemd",
-                  "file": "/example/path",
-                  "exec": "/example/path"
+                  "file": "C:\\example\\controller.unit",
+                  "exec": "C:\\example\\agent-bus.exe"
                 },
                 "state": "active"
               }
@@ -2850,8 +2850,8 @@
                 "unit": {
                   "name": "agent-bus-test-fixture-controller-000000000000",
                   "manager": "systemd",
-                  "file": "/example/path",
-                  "exec": "/example/path",
+                  "file": "C:\\example\\controller.unit",
+                  "exec": "C:\\example\\agent-bus.exe",
                   "bus_root": "/example/path",
                   "install_root": "/example/path"
                 },
@@ -3215,8 +3215,8 @@
                   "unit": "agent-bus-test-fixture-controller-000000000000",
                   "schema_version": 1,
                   "manager": "systemd",
-                  "file": "/example/path",
-                  "exec": "/example/path"
+                  "file": "C:\\example\\controller.unit",
+                  "exec": "C:\\example\\agent-bus.exe"
                 },
                 "state": "active"
               }

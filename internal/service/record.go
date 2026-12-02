@@ -13,7 +13,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
-// Record stores contract-encoded paths, including File and Exec on this branch.
+// Record stores native File and Exec paths and contract-encoded roots.
 type Record struct {
 	SchemaVersion int    `json:"schema_version"`
 	Unit          string `json:"unit"`
@@ -40,12 +40,12 @@ func (r Record) valid(root, unit string) bool {
 		r.InstallRoot != platform.ToContractPath(root) || !recordDigest.MatchString(r.ContentSHA256) {
 		return false
 	}
-	for _, p := range []string{r.BusRoot, r.File, r.Exec} {
-		if native, err := platform.FromContractPath(p); err != nil || !filepath.IsAbs(native) || platform.ToContractPath(native) != p {
-			return false
-		}
+	bus, err := platform.FromContractPath(r.BusRoot)
+	if err != nil || !filepath.IsAbs(bus) || platform.ToContractPath(bus) != r.BusRoot ||
+		!filepath.IsAbs(r.File) || !filepath.IsAbs(r.Exec) || strings.ContainsRune(r.File, 0) || strings.ContainsRune(r.Exec, 0) {
+		return false
 	}
-	_, err := contract.ParseTime(r.RegisteredAt)
+	_, err = contract.ParseTime(r.RegisteredAt)
 	return err == nil && (r.Manager == "systemd" || r.Manager == "launchd" || r.Manager == "task_scheduler")
 }
 
@@ -111,7 +111,16 @@ func readRecord(dir *os.Root, unit string) (*Record, error) {
 	}
 	defer f.Close()
 	var r Record
-	if json.UnmarshalRead(f, &r, json.RejectUnknownMembers(true)) != nil || !r.valid(filepath.Dir(dir.Name()), unit) {
+	if json.UnmarshalRead(f, &r, json.RejectUnknownMembers(true)) != nil {
+		return nil, errRecord
+	}
+	// Earlier 6b Windows records stored the slash-rooted contract spelling.
+	for _, path := range []*string{&r.File, &r.Exec} {
+		if native, err := platform.FromContractPath(*path); err == nil && platform.ToContractPath(native) == *path {
+			*path = native
+		}
+	}
+	if !r.valid(filepath.Dir(dir.Name()), unit) {
 		return nil, errRecord
 	}
 	return &r, nil

@@ -182,7 +182,7 @@ func probeServiceStoreLock(bus string) error {
 func ourUnit(ctx context.Context, m service.Manager, unit service.Unit, rec *service.Record) (service.State, bool, error) {
 	exe, args, readErr := m.Registered(ctx, unit.Name)
 	if readErr == nil && (rec == nil || rec.Manager != m.Name() ||
-		rec.Exec != platform.ToContractPath(unit.Exe) || !service.SameCommand(exe, args, unit.Exe, unit.BusRoot)) {
+		rec.Exec != unit.Exe || !service.SameCommand(exe, args, unit.Exe, unit.BusRoot)) {
 		return service.Unknown, false, unmanagedService(unit.BusRoot, "other_install")
 	}
 	status, err := m.Active(ctx, unit.Name)
@@ -258,7 +258,7 @@ func launchController(ctx context.Context, m service.Manager, unit service.Unit,
 			if err != nil {
 				return result, err
 			}
-			info["file"] = platform.ToContractPath(file)
+			info["file"] = file
 			record := service.Record{
 				SchemaVersion: 1, Unit: unit.Name, Manager: m.Name(), BusRoot: info["bus_root"],
 				InstallRoot: info["install_root"], File: info["file"], Exec: info["exec"],
@@ -360,7 +360,7 @@ func stopUnit(ctx context.Context, m service.Manager, unit, bus string, deadline
 
 func serviceUnitData(m service.Manager, unit service.Unit, rec *service.Record) map[string]string {
 	info := map[string]string{
-		"name": unit.Name, "manager": m.Name(), "exec": platform.ToContractPath(unit.Exe),
+		"name": unit.Name, "manager": m.Name(), "exec": unit.Exe,
 		"bus_root": platform.ToContractPath(unit.BusRoot), "install_root": platform.ToContractPath(unit.InstallRoot),
 	}
 	if rec != nil {
@@ -382,7 +382,7 @@ func serviceLog(manager string, unit service.Unit) any {
 	case "systemd":
 		return "journalctl --user -u " + unit.Name
 	case "launchd":
-		return platform.ToContractPath(unit.Log)
+		return unit.Log
 	default:
 		return nil
 	}

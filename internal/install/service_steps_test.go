@@ -78,8 +78,8 @@ func recordUpdateUnit(t *testing.T, m *updateManager, root, bus string, state se
 	exe := filepath.Join(root, currentPointer, installedBinaryName())
 	rec := service.Record{
 		SchemaVersion: 1, Unit: unit, Manager: m.Name(), BusRoot: platform.ToContractPath(bus),
-		InstallRoot: platform.ToContractPath(root), File: platform.ToContractPath(filepath.Join(root, "unit")),
-		Exec: platform.ToContractPath(exe), ContentSHA256: strings.Repeat("a", 64), RegisteredAt: contract.FormatTime(time.Now()),
+		InstallRoot: platform.ToContractPath(root), File: filepath.Join(root, "unit"),
+		Exec: exe, ContentSHA256: strings.Repeat("a", 64), RegisteredAt: contract.FormatTime(time.Now()),
 	}
 	maintenanceOK(t, service.WriteRecord(root, rec))
 	m.states[unit] = state
