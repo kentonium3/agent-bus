@@ -467,7 +467,7 @@ func (x *executor) runStep(ctx context.Context, step model.Step, original []byte
 		}
 		result, err = match.MatchCLI(exp.Expect, response, bindings, opts)
 		if err == nil {
-			return x.vars.commitSession(result.Bound, response.Stdout)
+			return x.vars.commitResponse(result.Bound, response.Stdout, scopedJoinKey(step.CLI))
 		}
 		return bindings.matcherError(err)
 	case step.Harness != nil:

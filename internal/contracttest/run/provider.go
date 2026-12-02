@@ -283,10 +283,7 @@ func (x *executor) launchProvider(args fakeProviderArgs, mode string, wakeArgs [
 
 	var capture *instructionCapture
 	if mode == "consented" {
-		capture = &instructionCapture{
-			into: p.into, conversation: wakeArgs[2],
-			bindings: x.vars.freshPromises(p.into, []string{".intent", ".digest", ".nonce"}),
-		}
+		capture = x.vars.captureInstructions(p.into, instructionScope{p.actor, wakeArgs[2]})
 	}
 	go func() {
 		defer close(p.done)
@@ -296,13 +293,105 @@ func (x *executor) launchProvider(args fakeProviderArgs, mode string, wakeArgs [
 	return p, nil
 }
 
+type instructionScope struct {
+	actor, conversation string
+}
+
+func scopedJoinKey(cli *model.CLIStep) instructionScope {
+	args := cli.Argv
+	if len(args) < 3 || args[1] != "session" || args[2] != "join" {
+		return instructionScope{}
+	}
+	for i, arg := range args[3:] {
+		if arg == "--conversation" && i+4 < len(args) {
+			return instructionScope{cli.Actor, args[i+4]}
+		}
+		if conversation, ok := strings.CutPrefix(arg, "--conversation="); ok {
+			return instructionScope{cli.Actor, conversation}
+		}
+	}
+	return instructionScope{}
+}
+
+type scopedJoin struct {
+	id       string
+	deadline time.Time
+}
+
 type instructionCapture struct {
-	into, conversation string
-	bindings           map[string]*promisedBinding
+	into  string
+	scope instructionScope
+	join  scopedJoin // Guarded by variables.mu, independent of the intent binding.
+	ready chan struct{}
+
+	// Written with variables.mu held, then published by closing ready.
+	intent   string
+	received time.Time
+	values   map[string]match.Value
+	err      error
+}
+
+func (c *instructionCapture) lookup(name string, join scopedJoin, wait time.Duration, done <-chan struct{}) (match.Value, error) {
+	result := func() (match.Value, error) {
+		if c.err != nil {
+			return match.Value{}, c.err
+		}
+		if join.id != "" {
+			if c.intent != join.id {
+				return match.Value{}, bindingError("instructions notification intent differs from scoped join")
+			}
+			if !c.received.Before(join.deadline) {
+				return match.Value{}, bindingError("instructions notification arrived after scoped join deadline")
+			}
+		}
+		return c.values[name], nil
+	}
+	// A timely event remains usable after the deadline has passed.
+	select {
+	case <-c.ready:
+		return result()
+	default:
+	}
+	if join.id != "" {
+		wait = time.Until(join.deadline)
+	}
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	select {
+	case <-c.ready:
+		return result()
+	case <-timer.C:
+		// The event may have been recorded before expiry while this goroutine
+		// was waiting to be scheduled.
+		select {
+		case <-c.ready:
+			return result()
+		default:
+			return match.Value{}, bindingError("variable not bound in time")
+		}
+	case <-done:
+		return match.Value{}, bindingError("execution canceled")
+	}
+}
+
+// The caller holds variables.mu. Only the first terminal event counts.
+func (c *instructionCapture) finish(values map[string]match.Value, intent, reason string) {
+	select {
+	case <-c.ready:
+		return
+	default:
+	}
+	if reason != "" {
+		c.err = bindingError(reason)
+	}
+	c.values, c.intent, c.received = values, intent, time.Now()
+	close(c.ready)
 }
 
 func (c *instructionCapture) fail(vars *variables, reason string) {
-	vars.resolvePromises(c.bindings, nil, reason)
+	vars.mu.Lock()
+	defer vars.mu.Unlock()
+	c.finish(nil, "", reason)
 }
 
 type channelNotification struct {
@@ -329,9 +418,12 @@ func (n channelNotification) menuChoice(command string) bool {
 }
 
 func (n channelNotification) instructions() bool {
-	// Recognize partial instructions too, so a missing digest fails immediately.
-	return (n.Meta["intent"] != nil && (n.Meta["digest"] != nil || n.Meta["channel_nonce"] != nil)) ||
-		(n.Meta["digest"] != nil && n.Meta["channel_nonce"] != nil)
+	// Recognize partial instructions without treating a menu or challenge as one.
+	return n.Meta["digest"] != nil ||
+		(n.Meta["intent"] != nil && n.Meta["channel_nonce"] != nil) ||
+		strings.HasPrefix(n.Content, "agent-bus: your instructions as ") ||
+		(strings.Contains(n.Content, "agent-bus governance acknowledge --conversation ") &&
+			strings.Contains(n.Content, " --channel-nonce "))
 }
 
 func (c *instructionCapture) bind(vars *variables, n channelNotification) {
@@ -341,16 +433,18 @@ func (c *instructionCapture) bind(vars *variables, n channelNotification) {
 		json.Unmarshal(n.Meta["channel_nonce"], &nonce) != nil ||
 		!channelIntent.MatchString(intent) || !channelDigest.MatchString(digest) || !validChannelNonce(nonce) ||
 		strings.Contains(intent, "example") || strings.Contains(nonce, "example") ||
-		!strings.HasSuffix(n.Content, "agent-bus governance acknowledge --conversation "+c.conversation+
+		!strings.HasSuffix(n.Content, "agent-bus governance acknowledge --conversation "+c.scope.conversation+
 			" --intent "+intent+" --digest "+digest+" --channel-nonce "+nonce) {
 		c.fail(vars, "instructions notification malformed")
 		return
 	}
-	vars.resolvePromises(c.bindings, map[string]match.Value{
+	vars.mu.Lock()
+	defer vars.mu.Unlock()
+	c.finish(map[string]match.Value{
 		c.into + ".intent": {V: intent},
 		c.into + ".digest": {V: digest},
 		c.into + ".nonce":  {V: nonce, Secret: true},
-	}, "")
+	}, intent, "")
 }
 
 func validChannelNonce(nonce string) bool {

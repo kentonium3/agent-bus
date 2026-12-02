@@ -25,7 +25,7 @@ func TestCompactRehearsal(t *testing.T) {
 	const messages = 200
 	body := sendRequestBody(t, r.lead.id, r.worker.id, strings.Repeat("Example discussion. ", 800))
 	deliveries := make([]string, messages)
-	runPopulationWrites(t, t.Context(), messages, func(ctx context.Context, i int) error {
+	r.runPopulationWrites(t, t.Context(), messages, func(ctx context.Context, i int) error {
 		reply, err := r.request(ctx, client, "message.send", bearer, fmt.Sprintf("compact-message-%06d", i), body, http.StatusCreated)
 		if err != nil {
 			return err
