@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/contracttest/fakeprovider"
 	"github.com/kentonium3/agent-bus/internal/contracttest/load"
 	"github.com/kentonium3/agent-bus/internal/contracttest/match"
 	"github.com/kentonium3/agent-bus/internal/contracttest/model"
@@ -26,6 +27,9 @@ import (
 var fakeCLI string
 
 func TestMain(m *testing.M) {
+	if filepath.Base(os.Args[0]) == providerProgramName(runtime.GOOS) {
+		os.Exit(fakeprovider.Main(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
+	}
 	if isStoreChild() {
 		// The live-child stand-in server needs no fake CLI, and its empty
 		// environment cannot build one.

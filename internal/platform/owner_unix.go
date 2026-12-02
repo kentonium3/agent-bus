@@ -53,6 +53,9 @@ func CheckOwnerOnly(path string) error {
 	return f.Close()
 }
 
+// CheckOwnerOnlyFile verifies an open regular file's ownership and permissions.
+func CheckOwnerOnlyFile(f *os.File) error { return checkOwnerFile(f, false) }
+
 func openOwnerOnly(path string, access int, allowDir bool) (*os.File, error) {
 	return openOwnerOnlyAt(unix.AT_FDCWD, path, access, allowDir)
 }
@@ -64,6 +67,14 @@ func openOwnerOnlyAt(dir int, path string, access int, allowDir bool) (*os.File,
 		return nil, &os.PathError{Op: "open", Path: path, Err: err}
 	}
 	f := os.NewFile(uintptr(fd), path)
+	if err := checkOwnerFile(f, allowDir); err != nil {
+		f.Close()
+		return nil, err
+	}
+	return f, nil
+}
+
+func checkOwnerFile(f *os.File, allowDir bool) error {
 	info, err := f.Stat()
 	if err == nil {
 		mode := info.Mode()
@@ -73,12 +84,8 @@ func openOwnerOnlyAt(dir int, path string, access int, allowDir bool) (*os.File,
 		}
 		if !(mode.IsRegular() || allowDir && mode.IsDir()) ||
 			mode.Perm() != want || info.Sys().(*syscall.Stat_t).Uid != uint32(os.Getuid()) {
-			err = &os.PathError{Op: "check owner-only access", Path: path, Err: os.ErrPermission}
+			err = &os.PathError{Op: "check owner-only access", Path: f.Name(), Err: os.ErrPermission}
 		}
 	}
-	if err != nil {
-		f.Close()
-		return nil, err
-	}
-	return f, nil
+	return err
 }
