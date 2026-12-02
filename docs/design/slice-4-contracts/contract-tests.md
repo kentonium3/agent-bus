@@ -23,7 +23,8 @@ File `vectors/seat.json`, surface `http`, setup `team`.
 
 File `vectors/seat-ready.json`, surface `http`, setup `seated`.
 
-Seated fixtures echo the server-issued challenge through the attach channel.
+Seated fixtures echo a single-use handle through the attach channel.
+The raw challenge never leaves the bound attach.
 Seat lifecycle tests cover valid-MAC fixed nonces, binding and rotation,
 format-3 reopen, and the absence of the secret from status and request logs.
 
