@@ -2,10 +2,9 @@
   "event_count": 52,
   "last_event_id": "01M8TBV5TECZNMRYVV516DVKW1",
   "materialized_at": "2026-12-02T03:12:49.998385+00:00",
-  "mission_number": "11",
+  "mission_number": "",
   "mission_slug": "slice1-gate-3os-01M8SJ76",
-  "mission_type": "software-dev",
-  "schema_version": 2,
+  "mission_type": "",
   "summary": {
     "approved": 0,
     "blocked": 0,
@@ -20,112 +19,54 @@
   "work_packages": {
     "WP01": {
       "actor": "merge",
-      "agent": "codex:gpt-6.2-astra:reviewer",
-      "agent_profile": "__resolved_profile_absent__",
-      "agent_profile_version": "__resolved_profile_version_absent__",
+      "agent": "codex:gpt-6.2-sol:implementer",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer",
       "lane": "done",
       "last_event_id": "01M8TBV0TJB9BTDREPNN7F0PTD",
       "last_transition_at": "2026-12-02T03:12:44.882837+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "WP01 implemented by Codex gpt-6.2-sol at 7fe179d: 3-OS slice-1 vector matrix (Ubuntu blocking; macOS/Windows continue-on-error for discovery), per-OS evidence summary, exact 13-pair exclusion pin guard (fail-first in scratch). Local evidence in the orchestrator's evidence dir.",
-        "APPROVE (Codex gpt-6.2-astra, 2026-12-01): no blockers. ci.yml 3-OS matrix correct (Ubuntu blocking; macOS/Windows tolerated for discovery; native binaries; stdout+stderr, step outcomes, timings recorded); exclusion pin exact (13 pairs: Linux 0, macOS 1, Windows 12) via the gate's own fixture traversal and PendingReasons. Local evidence (orchestrator): go test ./... green; managed Linux slice-1 vectorgate 321 passed, 0 gaps, 0 failures. Hosted 3-OS evidence is mission-level (Check-in A) per lead ruling 20:21Z. Review: ~/agent-bus-work/da71c6be/p1fix/m89/wp01-review.md"
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/slice1-gate-3os-01M8SJ76-coord/kitty-specs/slice1-gate-3os-01M8SJ76/tasks/WP01-discovery-and-baseline-pin/review-cycle-1.md",
         "reference": "review-cycle://slice1-gate-3os-01M8SJ76/WP01-discovery-and-baseline-pin/review-cycle-1.md",
         "reviewer": "codex:gpt-6.2-astra:reviewer",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 769899,
-      "shell_pid_created_at": "1796158193.43",
-      "subtasks": {
-        "T001": "done",
-        "T002": "done",
-        "T003": "done",
-        "T004": "done"
-      }
+      "shell_pid": 488481,
+      "shell_pid_created_at": "1796157049.5"
     },
     "WP02": {
       "actor": "merge",
-      "agent": "codex:gpt-6.2-astra:reviewer",
-      "agent_profile": "__resolved_profile_absent__",
-      "agent_profile_version": "__resolved_profile_version_absent__",
+      "agent": "codex:gpt-6.2-sol:implementer",
       "force_count": 5,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer",
       "lane": "done",
       "last_event_id": "01M8TBV378GMW4V88PBXW286SA",
       "last_transition_at": "2026-12-02T03:12:47.337015+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "WP02 implemented by Codex gpt-6.2-sol: bfe235f (Check-in A dispositions: 9 Windows pairs native, pin Linux 0/macOS 1/Windows 3; msg-role root cause = harness timing, heartbeat started after ~7 s setup vs 6 s lease) and e04fbe2 (attach-restart/-expired root cause = harness timing, single 3 s sample replaced by an event-driven wait for the exact delivery, 10 s bound). No vector changes. Hosted 3-OS proof at Check-in B.",
-        "REJECT (Codex gpt-6.2-astra): the event-driven delivery wait applies to every delivery-inclusion assertion and can falsely pass slice-4a wake-notify-cached-on; scope it to the restart assertions and add a regression.",
-        "Review cycle 2: 674dbad scopes the 10 s delivery wait to the first delivery-inclusion assertion after a successful attach_restart handshake; all other assertions single-sample. Regressions: restart delayed delivery passes; cached-on late delivery fails (failed against e04fbe2); missing delivery fails.",
-        "APPROVE round 2 (Codex gpt-6.2-astra, 2026-12-01): 674dbad closes the round-1 false green; only attach-restart/-expired get the 10 s wait, other 13 delivery-inclusion assertions single-sample. Dispositions per Check-in A; pin Linux 0/macOS 1/Windows 3. Local evidence at 674dbad: go test ./... green; managed vectorgates slice-1 321, 4a 28, 5 76, 6 37 passed, 0 gaps, 0 failures. Hosted proof at Check-in B. Reviews: p1fix/m89/wp02-review.md, wp02-review2.md.",
-        "Reopened by the orchestrator on hosted Check-in B evidence (PR #94 run 46753645680): Windows failures in the new harness file-mode code. Recorded under the reviewer of record.",
-        "Cycle 3: 890704e repairs the Windows fixture DACL updates (verified-handle WRITE_DAC open, protected DACL, loose read ACE), diagnosable errors, Windows-only tests.",
-        "APPROVE cycle 3 (Codex gpt-6.2-astra): 890704e Windows DACL fix sound (source review); local evidence at 890704e: go test ./... green, vet darwin/windows ok, vectorgates slice-1 321 and 4a 28 passed, 0 gaps/failures. Hosted Windows proof at Check-in B run 2. Review: p1fix/m89/wp02-review3.md",
-        "Reopened by the orchestrator on hosted Check-in B run 2 evidence: lease-timing flake; systematic sweep per lead ruling 22:43Z. Recorded under the reviewer of record.",
-        "Cycle 4: 18a3f7f systematic lease-timing sweep (inventory of 321 vectors; all HARNESS timing; fixture lease heartbeats start at acknowledgement; test-only 3x stress mode; #85 registered_hash virtual time). 3x stress 321/321 green.",
-        "APPROVE cycle 4 (Codex gpt-6.2-astra): 224 affected vectors checked incl. all lx-*, no masked expiry/renewal; stress test-only; #85 change test-only. Local evidence at 18a3f7f: go test green, vet darwin/windows, gofmt, vectorgates 1/4a/5/6 (321/28/76/37) 0 gaps/failures; 3x stress 321/321. Review: p1fix/m89/wp02-review4.md",
-        "Reopened by the orchestrator on hosted Check-in C evidence: lx-* deliberate-expiry wall-clock flakes; lease lengthening + D53 per lead ruling 00:33Z. Recorded under the reviewer of record.",
-        "Cycle 5: b79313b lx-* leases 6->84 s with waits scaled (>=35 s before-expiry margin, >=3 s after), dedicated fixtures, D53 + pins, frozen-fields amendment (D36/D40 patterns). Out-of-map files authorized by lead ruling 00:33Z.",
-        "REJECT cycle 5 round 1 (Codex gpt-6.2-astra, medium): stale join-response expectations in lease-expiry-team.json; lx-wake-stale 8 s wait is a false green (needs 88 s).",
-        "Cycle 5 round 2: 6a5a981 fixes join-response expectations (84/45/84) and lx-wake-stale 88 s; D53 + pins + frozen-fields updated.",
-        "APPROVE cycle 5 round 2 (Codex gpt-6.2-astra, medium): join expectations and lx-wake-stale fixed; D53/pins/frozen-fields consistent. Local evidence at 6a5a981: go test ./... green; managed slice-1 321 passed 0 gaps/failures; 3x stress 321/321 (1566 s). Reviews: p1fix/m89/wp02-review5.md, wp02-review6.md"
-      ],
-      "provider": "__resolved_provider_absent__",
-      "review": null,
       "review_result": {
         "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/slice1-gate-3os-01M8SJ76-coord/kitty-specs/slice1-gate-3os-01M8SJ76/tasks/WP02-dispositions-and-native-parity/review-cycle-2.md",
         "reference": "review-cycle://slice1-gate-3os-01M8SJ76/WP02-dispositions-and-native-parity/review-cycle-2.md",
         "reviewer": "codex:gpt-6.2-astra:reviewer",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 2514684,
-      "shell_pid_created_at": "1796175734.42",
-      "subtasks": {
-        "T005": "done",
-        "T006": "done",
-        "T007": "done",
-        "T008": "done"
-      }
+      "shell_pid": 2018962,
+      "shell_pid_created_at": "1796172487.22"
     },
     "WP03": {
       "actor": "merge",
-      "agent": "codex:gpt-6.2-astra:reviewer",
-      "agent_profile": "__resolved_profile_absent__",
-      "agent_profile_version": "__resolved_profile_version_absent__",
+      "agent": "codex:gpt-6.2-sol:implementer",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer",
       "lane": "done",
       "last_event_id": "01M8TBV5TECZNMRYVV516DVKW1",
       "last_transition_at": "2026-12-02T03:12:49.998385+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "WP03 implemented by Codex gpt-6.2-sol at 187b593: all 3 slice-1 legs blocking; exit-status/classification seed tests; README OS coverage (0/1/3). Seed recipes for Check-in C outside the lane.",
-        "APPROVE (Codex gpt-6.2-astra, medium, lean likelihood ranking): no blockers; 3 slice-1 legs block, summary always runs, exit-status/classification tests pin, README 0/1/3 accurate, seed recipes sound. Local evidence at 187b593: go test ./... green, managed slice-1 321 passed 0 gaps/failures. Hosted seeded runs = Check-in C. Review: p1fix/m89/wp03-review.md"
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/slice1-gate-3os-01M8SJ76-coord/kitty-specs/slice1-gate-3os-01M8SJ76/tasks/WP03-blocking-gate-and-ci-proof/review-cycle-1.md",
         "reference": "review-cycle://slice1-gate-3os-01M8SJ76/WP03-blocking-gate-and-ci-proof/review-cycle-1.md",
         "reviewer": "codex:gpt-6.2-astra:reviewer",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 1913366,
-      "shell_pid_created_at": "1796170781.87",
-      "subtasks": {
-        "T009": "done",
-        "T012": "done",
-        "T013": "done"
-      }
+      "shell_pid": 1807262,
+      "shell_pid_created_at": "1796169831.6"
     }
   }
 }
