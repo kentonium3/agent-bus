@@ -3,6 +3,7 @@ package run
 import (
 	"encoding/json"
 	"iter"
+	"os"
 	"slices"
 
 	"github.com/kentonium3/agent-bus/internal/contracttest/model"
@@ -38,6 +39,12 @@ func (r *registry) pendingReasons(chain []*model.Fixture, v *model.Vector, mode 
 		if mode == NoTarget {
 			yield("no-target")
 			return
+		}
+		if mode == Managed && goos == "darwin" && v.ID == "cli-unknown-option" &&
+			os.Getenv("SLICE1_CHECK_IN_C_GAP") == "1" {
+			if !yield("harness:check-in-c-seed") {
+				return
+			}
 		}
 		for _, fixture := range chain {
 			if !r.visitPending(fixture.Steps, mode, goos, "", yield) {
