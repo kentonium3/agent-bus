@@ -52,11 +52,13 @@ requires reading them.
 
 ## What a test runs against
 
-- **One binary**, `agent-bus`, built for the platform under test. It runs as the
-  server (`agent-bus controller run`), as the CLI, and as the per-conversation
+- **The candidate binary**, `agent-bus`, built for the platform under test.
+  It runs as the server (`agent-bus controller run`), as the CLI, and as the per-conversation
   wake channel (`agent-bus attach`, started by the fake provider from the
   per-conversation wake configuration written by `install configure`).
   Elsewhere the harness sends the wake channel's HTTP writes directly.
+- **A pinned format-2 binary**, built for the same platform and supplied as the
+  secondary executable for historical-store vectors.
 - **A fresh bus root** per vector, configured by the `root` fixture. Nothing is
   shared between vectors.
 - **One temporary home per actor.** Actors are `operator`, `lead`, `worker`,
@@ -68,7 +70,14 @@ requires reading them.
   server's certificate is for `bus.example.test`; clients dial the configured
   `connect` address and verify the name and the pinned trust root. No DNS entry
   is needed.
-- **Platform.** Linux with the Claude Code provider adapter. File modes are POSIX modes.
+- **Platforms.** The managed `all-ci` gate runs natively on Ubuntu, macOS and
+  Windows with the Claude Code provider adapter. Each leg builds both binaries
+  and fails on product failures and harness gaps. The gate reports approved OS
+  exclusions by vector ID and checks the exact exclusion set separately in the
+  test suite. The pin covers zero exclusions on Linux, one on macOS and three on
+  Windows. An excluded vector still runs on the platforms where it applies.
+  Vectors express fixture permissions as POSIX modes. On Windows the harness
+  uses native access controls for the supported modes.
 
 ## The harness
 
@@ -228,9 +237,9 @@ vector. `join_background` waits for a background group to finish.
 | `wait_ready` | none | Wait until `GET /v1/health/ready` answers `ok`. |
 | `wait` | `seconds` | Sleep. |
 | `read_file` | `path`, `into` | Bind the file's content, without a trailing newline. |
-| `write_file` | `path`, `content`, `mode` | Create the file with that content and POSIX mode. |
+| `write_file` | `path`, `content`, `mode` | Create the file with that content and the permissions specified by `mode`. |
 | `make_dir` | `path`, `mode` | Create the directory with that mode. |
-| `loosen_config_dir` | `actor`, `mode` | chmod the actor's `$XDG_CONFIG_HOME/agent-bus`. |
+| `loosen_config_dir` | `actor`, `mode` | Loosen permissions on the actor's `$XDG_CONFIG_HOME/agent-bus` using the specified mode. |
 | `heartbeat` | `actor`, `refresh`, `readiness`, `every_seconds`, optional `read` (default false) | Start (or replace) the actor's heartbeat. |
 | `heartbeat_stop` | `actor` | Stop it, after any in-flight call. |
 | `set_time` | `into`, `offset_seconds` | Bind the harness clock base plus the offset (RFC 3339, three fractional digits, `Z`). The base advances each time the harness uses it. |
@@ -241,7 +250,7 @@ vector. `join_background` waits for a background group to finish.
 | `set_cli_connect` | `actor`, `connect` | Rewrite `connect` in the actor's client configuration. |
 | `write_cli_state` | `actor`, `conversation`, optional `include` (default `["base", "session"]`, or the operator bearer only for `operator`), optional `programs` (`fake` or `logged_out`), optional `session_bearer` (defaults to `<actor>.session_bearer`) | Write the actor’s owner-only `client.json` and `bearers.json`. The configuration uses the fixture origin, hat `example-hat`, machine `example-machine-<actor>`, `relay.connect` and the bus root’s trust root. The bearer store includes the same origin and hat, the trust root’s SHA-256 and no pending entries. The selected credentials come from `<actor>.base`, `<actor>.agent`, `<actor>.base_bearer`, `<actor>.session` and the session bearer, or from `operator.id` and `operator.bearer` for the operator. Use `include: []` for an empty bearer store. The provider defaults to `claude`. Both program modes use the fake provider. In `logged_out` mode its login probe reports that it is signed out. |
 | `read_attempt` | `actor`, `into`, optional `expect_state`, optional `channel_nonce` | Read the single attempt record in the actor's attempts directory, check it against `urn:agent-bus:contract:local.attempt:1` (and its `state`), and bind its `attempt` (and its retry key as `<into>.retry_key`, a secret: never printed). With `channel_nonce` (a variable name), the record's `local.channel_nonce` must equal that variable's value. The comparison prints neither value. |
-| `channel_candidate_assert` | `actor`, `conversation`, and exactly one of `nonce` (a variable name) or `absent` (`true`) | Check the actor's channel confirmation candidate file at `$XDG_STATE_HOME/agent-bus/channel/<C>.nonce` (see [The wake channel: agent-bus attach](surfaces.md#the-wake-channel-agent-bus-attach)). With `absent: true`, the file must be absent before acknowledgement replay. With `nonce`, the file must exist, its contents after trimming one trailing newline must equal the variable's value, and its mode must be owner-only. The `nonce` form is pending `os:windows` on Windows. The check never prints the nonce. |
+| `channel_candidate_assert` | `actor`, `conversation`, and exactly one of `nonce` (a variable name) or `absent` (`true`) | Check the actor's channel confirmation candidate file at `$XDG_STATE_HOME/agent-bus/channel/<C>.nonce` (see [The wake channel: agent-bus attach](surfaces.md#the-wake-channel-agent-bus-attach)). With `absent: true`, the file must be absent before acknowledgement replay. With `nonce`, the file must exist, its contents after trimming one trailing newline must equal the variable's value, and its permissions must be owner-only. This assertion runs natively on all three platforms and checks the file's DACL on Windows. The check never prints the nonce. |
 | `stderr_assert` | `step`, `not_contains_vars` (one or more variable names) | The captured stderr contains none of the variables’ values. `step` must name exactly one unique earlier CLI step’s `label` in the same vector. Run this after the named variables have been bound, for example by `read_attempt`. |
 | `rule_sweep_hold` | `hold` | Rehearsal only (`ci: false`): pause (`true`) or resume (`false`) the server's rule sweep through the fault injector, so a deadline can pass with its transition not yet stored. |
 | `server_log_assert` | `not_contains` (texts), optional `not_contains_vars` (variables) | The server's captured stderr since it started contains none of the texts and none of the variables' values. Every secret-marker vector asserts it alongside the response and the CLI's streams (contract standard, secrets). |

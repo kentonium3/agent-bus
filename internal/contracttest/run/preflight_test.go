@@ -26,7 +26,15 @@ func TestPreflight(t *testing.T) {
 		{"nested", `[]`, `[{"harness":{"action":"background","args":{"steps":[{"harness":{"action":"schedule","args":{"steps":[{"harness":{"action":"rule_sweep_hold"}},{"harness":{"action":"fault_injector"}}]}}}]}}}]`, "linux", "harness:rule_sweep_hold", Managed},
 		{"signal windows", `[]`, `[{"cli":{"signal":{"name":"SIGINT","after_seconds":0}}}]`, "windows", "os:windows", Managed},
 		{"signal linux", `[]`, `[{"cli":{"signal":{"name":"SIGINT","after_seconds":0}}}]`, "linux", "", Managed},
-		{"file mode", `[]`, `[{"harness":{"action":"write_file","args":{"mode":"0600"}}}]`, "windows", "os:windows", Managed},
+		{"private file", `[]`, `[{"harness":{"action":"write_file","args":{"mode":"0600"}}}]`, "windows", "", Managed},
+		{"private directory", `[]`, `[{"harness":{"action":"make_dir","args":{"mode":"0700"}}}]`, "windows", "", Managed},
+		{"loose root", `[]`, `[{"harness":{"action":"make_dir","args":{"mode":"0775"}}}]`, "windows", "", Managed},
+		{"loose config", `[]`, `[{"harness":{"action":"loosen_config_dir","args":{"mode":"0775"}}}]`, "windows", "", Managed},
+		{"unmapped file mode", `[]`, `[{"harness":{"action":"write_file","args":{"mode":"0644"}}}]`, "windows", "os:windows", Managed},
+		{"unmapped directory mode", `[]`, `[{"harness":{"action":"make_dir","args":{"mode":"0750"}}}]`, "windows", "os:windows", Managed},
+		{"unmapped config mode", `[]`, `[{"harness":{"action":"loosen_config_dir","args":{"mode":"0777"}}}]`, "windows", "os:windows", Managed},
+		{"nonce assertion", `[]`, `[{"harness":{"action":"channel_candidate_assert","args":{"nonce":"worker.nonce"}}}]`, "windows", "", Managed},
+		{"independent gap", `[]`, `[{"harness":{"action":"make_dir","args":{"mode":"0700"}}},{"harness":{"action":"fault_injector"}}]`, "windows", "harness:fault_injector", Managed},
 		{"managed only", `[{"harness":{"action":"server_start"}}]`, `[]`, "linux", "managed-only", External},
 		{"first ordered", `[{"harness":{"action":"rule_sweep_hold"}},{"harness":{"action":"fault_injector"}}]`, `[{"harness":{"action":"reboot_client"}}]`, "linux", "harness:rule_sweep_hold", Managed},
 		{"launch", `[]`, `[{"harness":{"action":"on_launch","args":{"steps":[{"harness":{"action":"reboot_client"}}]}}}]`, "linux", "harness:on_launch", Managed},
@@ -40,6 +48,22 @@ func TestPreflight(t *testing.T) {
 				t.Fatalf("preflight = %q, %t, want %q", reason, pending, tc.reason)
 			}
 		})
+	}
+}
+
+func TestWindowsLooseKeyFixtureScope(t *testing.T) {
+	steps := testSteps(t, `[
+		{"harness":{"action":"write_file","args":{"mode":"0640"}}},
+		{"harness":{"action":"fault_injector"}}
+	]`)
+	for _, tc := range []struct{ id, want string }{
+		{"cli-retry-key-file", "harness:fault_injector"},
+		{"wake-prefs-cli-unsafe", "os:windows"},
+	} {
+		reason, pending := Preflight(nil, &model.Vector{ID: tc.id, Steps: steps}, Managed, "windows")
+		if reason != tc.want || !pending {
+			t.Errorf("%s: preflight = %q, %t, want %q", tc.id, reason, pending, tc.want)
+		}
 	}
 }
 

@@ -183,12 +183,13 @@ Phase-5 contract changes (slice-2)	1	D49	ebe7d66a1002108adda24394e7a3be0ab9ca978
 Phase-5 contract changes (slice-2)	1	D50	d94ef1d9d09cf4214b75fed86e208d18dc843decf1edef040a11e5d6d40539a8
 Phase-5 contract changes (slice-2)	1	D51	681dcb1539c57e44e281cb574325636a421c24ad6799394b7769f0e81f8b1f5a
 Phase-5 contract changes (slice-2)	1	D52	6491045fa455fb316f0bde7a58ac8503139b2280be04449c460a105f928108a7
-Phase-5 contract changes (slice-2)	1	D53	fd80126d4250566e3a4df17cb878a62f05358ec394c655f986d675c5d20d397a
-Phase-5 contract changes (slice-2)	1	D54	10c9f5bd996f3e5de031f5a097322c8e2ab4a760b40c89c888431a74634360cf
-Phase-5 contract changes (slice-2)	1	D55	dadae8d6e448d30d69103bb719f2595962bc14dd64479b462a2d804738c9dcf2
-Phase-5 contract changes (slice-2)	1	D56	e9308bc39b899c58b53712c210db9b693673e208e52dce1d62067706b66bb12c
-Phase-5 contract changes (slice-2)	1	D57	daf97f50b8791ae8e0cc51c0ea317a6173fead7a6e58dc5a441fd44adc0f3f51
-Phase-5 contract changes (slice-2)	1	D58	f6713bc559dd678736aff4de3d83d84c11dc1ec565dbec50b619645f9a896cdf
+Phase-5 contract changes (slice-2)	1	D53	90343950b5af635016a0908a66d154d5996548c144ed59c17b8aff6f052fa73e
+Phase-5 contract changes (slice-2)	1	D54	f25f8b9bb55e5efbb08609256765de93fc0497eaa1cbca3ae10e2c156c7cf109
+Phase-5 contract changes (slice-2)	1	D55	8ae79a3896abd0d1c64bf88eab70da6617fec439bb1864c8a94b1c27cf1f1ca0
+Phase-5 contract changes (slice-2)	1	D56	28d7a75c489b1a3c7c417ab0abc4b1815dea51c1da72f163451753bfe74f962d
+Phase-5 contract changes (slice-2)	1	D57	ad76e8d3bb18f2372fae85a886e3dabfc67a65013162f1bbbc0c53f3ff342ffc
+Phase-5 contract changes (slice-2)	1	D58	5911565fdb70c4f16c0b248407b6510b5133e58ae514c2b9c9bf28073aa818e3
+Phase-5 contract changes (slice-2)	1	D59	c95a310e947432183d15d161541f77b3a0e3b59993a8bcffe129303f725ec1a9
 Slice 5b (store format 3)	1	header	2b629de7966426e01bd5e0f42023cdbb1b6410f0d3ccf86ef7a9ad4e788094a9
 Slice 5b (store format 3)	1	`id-register-other-bearer`	0d07294506940ff6c0ab3e9f4434a87af0d223d7bd310ae09d39189e6997cfce
 Slice 5b (store format 3)	1	`identity-lockout-known-expired`	0c1ef8e3b29e8e0369130a9fb7be9edb94260d607745ae2a02b9a2d563470469

@@ -89,8 +89,12 @@ jobs:
           exit "$status"
 
   vectors:
-    name: Slice-1 vector gate
-    runs-on: ubuntu-latest
+    name: Slice-1 vector gate (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -103,27 +107,161 @@ jobs:
           ref: ${{ env.FORMAT2_PIN }}
           path: format2-source
           persist-credentials: false
-      - run: go build -o "$RUNNER_TEMP/agent-bus" ./cmd/agent-bus
+      - name: Build candidate agent-bus
+        id: candidate
         shell: bash
+        run: |
+          SECONDS=0
+          trap 'printf "seconds=%s\n" "$SECONDS" >> "$GITHUB_OUTPUT"' EXIT
+          EXE=
+          if [[ "$RUNNER_OS" == Windows ]]; then EXE=.exe; fi
+          printf 'EXE=%s\n' "$EXE" >> "$GITHUB_ENV"
+          go build -o "$RUNNER_TEMP/agent-bus$EXE" ./cmd/agent-bus
       - name: Build pinned format-2 agent-bus
+        id: format2
         working-directory: format2-source
         shell: bash
-        run: go build -o "$RUNNER_TEMP/agent-bus-format2" ./cmd/agent-bus
+        run: |
+          SECONDS=0
+          trap 'printf "seconds=%s\n" "$SECONDS" >> "$GITHUB_OUTPUT"' EXIT
+          go build -o "$RUNNER_TEMP/agent-bus-format2$EXE" ./cmd/agent-bus
       - name: Vector gate (require zero harness gaps)
+        id: gate
         shell: bash
         run: |
           set -o pipefail
-          go run ./internal/buildgate/vectorgate --bin "$RUNNER_TEMP/agent-bus" --secondary-bin "$RUNNER_TEMP/agent-bus-format2" --select all-ci --require-zero-gaps docs/design/slice-1-contracts | tee "$RUNNER_TEMP/vectorgate.txt"
-      - name: Vector gate summary
-        if: always()
+          log="$RUNNER_TEMP/vectorgate.txt"
+          SECONDS=0
+          trap 'printf "seconds=%s\n" "$SECONDS" >> "$GITHUB_OUTPUT"' EXIT
+          gate_status=0
+          go run ./internal/buildgate/vectorgate --bin "$RUNNER_TEMP/agent-bus$EXE" --secondary-bin "$RUNNER_TEMP/agent-bus-format2$EXE" --select all-ci --require-zero-gaps docs/design/slice-1-contracts 2>&1 | tee "$log" || gate_status=$?
+          if [[ -s "$log" ]]; then
+            awk '
+              /^passed \([0-9]+\)$/                 { group = "passed" }
+              /^harness gaps \([0-9]+\)$/           { group = "gap" }
+              /^product failures \([0-9]+\)$/       { group = "failed" }
+              /^declared OS exclusions \([0-9]+\)$/ { group = "excluded" }
+              $1 == "st-migrate-format-2" && group != "" { print "probe=" group }
+            ' "$log" >> "$GITHUB_OUTPUT"
+          fi
+          exit "$gate_status"
+      - name: Trace format-2 process launches for the failed migration vector
+        if: failure() && steps.gate.outputs.probe == 'failed'
+        id: probe_trace
         shell: bash
         run: |
-          {
-            printf '%s\n' '```'
-            if [[ -f "$RUNNER_TEMP/vectorgate.txt" ]]; then
-              cat "$RUNNER_TEMP/vectorgate.txt"
+          set -o pipefail
+          # Other vectors also use the secondary. Restrict this diagnostic rerun to one ID
+          # so every recorded child launch belongs to st-migrate-format-2.
+          cat > "$RUNNER_TEMP/trace-format2.go" <<'GO'
+          package main
+
+          import (
+            "fmt"
+            "os"
+            "os/exec"
+            "path/filepath"
+            "slices"
+          )
+
+          func main() {
+            launcher, err := os.Executable()
+            if err != nil {
+              panic(err)
+            }
+            dir := filepath.Dir(launcher)
+            log, err := os.OpenFile(filepath.Join(dir, "format2-launches.txt"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
+            if err != nil {
+              panic(err)
+            }
+            binary := filepath.Join(dir, "agent-bus-format2"+filepath.Ext(launcher))
+            args := os.Args[1:]
+            phase := "historical store command"
+            if i := slices.Index(args, "--hat"); i >= 0 && i+1 < len(args) && args[i+1] == "format-probe" {
+              phase = "store format probe"
+            }
+            child := exec.Command(binary, args...)
+            child.Stdin, child.Stdout, child.Stderr = os.Stdin, os.Stdout, os.Stderr
+            if err := child.Start(); err != nil {
+              fmt.Fprintf(log, "st-migrate-format-2: %s: could not start %s: %v\n", phase, binary, err)
+              log.Close()
+              os.Exit(1)
+            }
+            fmt.Fprintf(log, "st-migrate-format-2: %s: started %s\n", phase, binary)
+            log.Close()
+            if err := child.Wait(); err != nil {
+              if exit, ok := err.(*exec.ExitError); ok {
+                os.Exit(exit.ExitCode())
+              }
+              panic(err)
+            }
+          }
+          GO
+          go build -o "$RUNNER_TEMP/trace-format2$EXE" "$RUNNER_TEMP/trace-format2.go" 2>&1 | tee "$RUNNER_TEMP/format2-diagnostic.txt"
+          go run ./cmd/contract-test run --cli "$RUNNER_TEMP/agent-bus$EXE" --secondary-bin "$RUNNER_TEMP/trace-format2$EXE" --only st-migrate-format-2 --json docs/design/slice-1-contracts 2>&1 | tee -a "$RUNNER_TEMP/format2-diagnostic.txt"
+      - name: Vector gate summary
+        if: always()
+        env:
+          CANDIDATE_OUTCOME: ${{ steps.candidate.outcome }}
+          CANDIDATE_SECONDS: ${{ steps.candidate.outputs.seconds }}
+          FORMAT2_OUTCOME: ${{ steps.format2.outcome }}
+          FORMAT2_SECONDS: ${{ steps.format2.outputs.seconds }}
+          GATE_OUTCOME: ${{ steps.gate.outcome }}
+          GATE_SECONDS: ${{ steps.gate.outputs.seconds }}
+          MIGRATION_OUTCOME: ${{ steps.gate.outputs.probe }}
+          TRACE_OUTCOME: ${{ steps.probe_trace.outcome }}
+        shell: bash
+        run: |
+          step_row() {
+            local duration='unavailable'
+            if [[ "$3" =~ ^[0-9]+$ ]]; then
+              duration=$(awk -v seconds="$3" 'BEGIN { printf "%.2f min (%d s)", seconds / 60, seconds }')
             fi
-            printf '%s\n' '```'
+            printf '| %s | %s | %s |\n' "$1" "${2:-unavailable}" "$duration"
+          }
+          {
+            printf '### Slice-1 vector gate (%s)\n\n' "$RUNNER_OS"
+            printf '%s\n' '| Step | Raw outcome | Elapsed |' '| --- | --- | --- |'
+            step_row 'Candidate build' "$CANDIDATE_OUTCOME" "$CANDIDATE_SECONDS"
+            step_row 'Format-2 build' "$FORMAT2_OUTCOME" "$FORMAT2_SECONDS"
+            step_row 'Managed gate' "$GATE_OUTCOME" "$GATE_SECONDS"
+
+            printf '\n%s\n' '#### Managed gate output'
+            if [[ -s "$RUNNER_TEMP/vectorgate.txt" ]]; then
+              printf '%s\n' '````text'
+              cat "$RUNNER_TEMP/vectorgate.txt"
+              printf '\n%s\n' '````'
+            else
+              printf '%s\n' 'No gate output was captured.'
+            fi
+            if [[ -z "$MIGRATION_OUTCOME" || "$GATE_OUTCOME" == cancelled ]] ||
+              grep -Fxq 'runner interrupted' "$RUNNER_TEMP/vectorgate.txt" 2>/dev/null; then
+              printf '\n%s\n' 'Vector gate evidence is incomplete.'
+            fi
+
+            printf '\n%s\n' '#### Format-2 evidence for st-migrate-format-2'
+            if [[ "$MIGRATION_OUTCOME" == passed ]]; then
+              printf '%s\n' 'The passing managed vector confirms invocation of the pinned format-2 binary.'
+            else
+              printf 'Managed gate classification: %s. Targeted rerun: %s.\n' "${MIGRATION_OUTCOME:-unavailable}" "${TRACE_OUTCOME:-unavailable}"
+              if [[ -s "$RUNNER_TEMP/format2-launches.txt" ]]; then
+                printf '\n%s\n' '````text'
+                cat "$RUNNER_TEMP/format2-launches.txt"
+                printf '\n%s\n' '````'
+              else
+                printf '\n%s\n' 'No format-2 child launch was recorded.'
+              fi
+              if ! grep -qF ': started ' "$RUNNER_TEMP/format2-launches.txt" 2>/dev/null; then
+                printf '%s\n' 'Format-2 launch evidence is incomplete.'
+              elif [[ "$TRACE_OUTCOME" == success ]]; then
+                printf '%s\n' 'The targeted rerun passed. Its launch trace applies only to the rerun.'
+              fi
+              if [[ -s "$RUNNER_TEMP/format2-diagnostic.txt" ]]; then
+                printf '\n%s\n' '````text'
+                cat "$RUNNER_TEMP/format2-diagnostic.txt"
+                printf '\n%s\n' '````'
+              fi
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
 
   vectors-slice4a:

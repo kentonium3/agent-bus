@@ -3,6 +3,7 @@ package run
 import (
 	"context"
 	"encoding/json"
+	"io/fs"
 	"iter"
 	"strings"
 
@@ -87,7 +88,7 @@ func builtinRegistry() *registry {
 		{"read_file", withHarnessArgs(handleReadFile), nil},
 		{"write_file", withHarnessArgs(handleChangeFile), fileModeSupport},
 		{"make_dir", withHarnessArgs(handleChangeFile), fileModeSupport},
-		{"loosen_config_dir", withHarnessArgs(handleChangeFile), nonWindows},
+		{"loosen_config_dir", withHarnessArgs(handleChangeFile), fileModeSupport},
 		{"set_cli_connect", withHarnessArgs(handleSetCLIConnect), nil},
 		{"replace_trust_root", withHarnessArgs(handleReplaceTrustRoot), nil},
 		{"write_cli_state", withHarnessArgs(handleWriteCLIState), programsSupport},
@@ -135,11 +136,37 @@ func nonWindows(_ model.Step, _ Mode, goos string) string {
 	return ""
 }
 
-func fileModeSupport(step model.Step, mode Mode, goos string) string {
-	if hasHarnessArg(step, "mode") {
-		return nonWindows(step, mode, goos)
+func fileModeSupport(step model.Step, _ Mode, goos string) string {
+	if goos != "windows" {
+		return ""
 	}
-	return ""
+	bits, err := fileFixtureMode(step)
+	if err == nil && bits != 0640 && supportedWindowsFileMode(step.Harness.Action, bits) {
+		return ""
+	}
+	return "os:windows"
+}
+
+func fileFixtureMode(step model.Step) (fs.FileMode, error) {
+	var args struct{ Mode string }
+	if len(step.Harness.Args) != 0 {
+		if err := json.Unmarshal(step.Harness.Args, &args); err != nil {
+			return 0, err
+		}
+	}
+	return harnessFileMode(step.Harness.Action, args.Mode)
+}
+
+func supportedWindowsFileMode(action string, mode fs.FileMode) bool {
+	switch action {
+	case "write_file":
+		return mode == 0600 || mode == 0640
+	case "make_dir":
+		return mode == 0700 || mode == 0775
+	case "loosen_config_dir":
+		return mode == 0775
+	}
+	return false
 }
 
 func hasHarnessArg(step model.Step, name string) bool {

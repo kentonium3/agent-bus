@@ -1037,6 +1037,7 @@ func compareFrozenPackages(before, after string, afterIsSnapshot bool) []string 
 	if !afterIsSnapshot {
 		compareFrozenKnownExpired(newVectors[knownExpiredID], &failures)
 		compareFrozenRepublishKeyReuse(newVectors[republishKeyReuseID], &failures)
+		checkFrozenLeaseExpiryFixtures(newFixtures, &failures)
 	}
 	checkFreshCLIJoinSetup(oldVectors["attach-wake-hint"], newVectors["cli-join-menu-verbatim"], &failures)
 	for id, old := range oldVectors {
@@ -1087,6 +1088,7 @@ func compareFrozenDocument(label string, old, current map[string]any, readiness,
 	if id, ok := strings.CutPrefix(label, "frozen vector "); ok {
 		applyFrozenCurrentFormat(id, old)
 		applyFrozenFormatThree(id, old)
+		applyFrozenLeaseExpiryChanges(id, old)
 	}
 	applyFrozenApprovalChanges(label, old)
 	oldSteps := frozenArray(old["steps"])
@@ -1121,6 +1123,137 @@ func compareFrozenDocument(label string, old, current map[string]any, readiness,
 	delete(old, "steps")
 	delete(current, "steps")
 	diffFrozenJSON(label, "", old, current, failures)
+}
+
+const frozenLeaseWaitPath = "/harness/args/seconds"
+
+// D53 records the exact fixture switch and timing edits for these nine vectors.
+var frozenLeaseExpiryChanges = map[string][]struct {
+	index    int
+	path     string
+	old, new any
+}{
+	"lx-gone": {
+		{1, frozenLeaseWaitPath, json.Number("8"), json.Number("88")},
+	},
+	"lx-rejoin": {
+		{1, frozenLeaseWaitPath, json.Number("8"), json.Number("88")},
+	},
+	"lx-retired": {
+		{2, frozenLeaseWaitPath, json.Number("22"), json.Number("133")},
+	},
+	"lx-wake-stale": {
+		{2, frozenLeaseWaitPath, json.Number("7"), json.Number("88")},
+	},
+	"lx-begin-before-expiry": {
+		{2, frozenLeaseWaitPath, json.Number("4"), json.Number("46")},
+		{4, frozenLeaseWaitPath, json.Number("3"), json.Number("46")},
+		{5, "/note",
+			"About one second after the original lease deadline, and before the renewed one, the claim is still leased.",
+			"About 8 s after the original lease deadline and 38 s before the renewed one, the claim is still leased."},
+	},
+	"lx-expired-before-sweep": {
+		{2, frozenLeaseWaitPath, json.Number("8"), json.Number("88")},
+	},
+	"lx-lead-reads-renew": {
+		{1, frozenLeaseWaitPath, json.Number("4"), json.Number("46")},
+		{2, "/http/query/wait_seconds", "4", "46"},
+		{2, "/expect/elapsed_min_seconds", json.Number("4"), json.Number("46")},
+		{3, frozenLeaseWaitPath, json.Number("4"), json.Number("46")},
+		{3, "/note",
+			"8 s since the stop and 4 s since the held read answered: past the lease if only writes renewed, inside it because the held read renewed at its final authorization.",
+			"The plain read follows 92 s of configured waits since initial authorization of the held read. The initial renewal alone would have expired 8 s earlier. Final authorization renewed the lease, leaving about 38 s."},
+		{5, frozenLeaseWaitPath, json.Number("4"), json.Number("46")},
+		{6, "/note",
+			"12 s after its last write, twice the 6 s test lease, the lead is still idle: its reads renewed it.",
+			"The lead is still idle 46 s after the plain read and 92 s after final authorization of the held read. The plain read renewed the lease, whose previous deadline passed about 8 s ago."},
+	},
+	"lx-restart-floor": {
+		{6, frozenLeaseWaitPath, json.Number("10"), json.Number("88")},
+		{6, "/note",
+			"Ten seconds stopped is at least 3 s past the old 6 s lease plus the 1 s sweep window.",
+			"With the server stopped, 88 s takes the sessions at least 4 s past their old deadlines before restart."},
+		{8, frozenLeaseWaitPath, json.Number("2"), json.Number("3")},
+		{8, "/note",
+			"At about R + 2, the lead refresh, operator status and alert read are about 4 s before the R + 6 floor.",
+			"At about R + 3, the lead refresh, operator status and alert read start with about 81 s before the R + 84 floor."},
+		{12, frozenLeaseWaitPath, json.Number("2"), json.Number("43")},
+		{12, "/note",
+			"At about R + 4, the second lead refresh is about 2 s before the R + 6 floor.",
+			"At about R + 46, the second lead refresh has about 38 s before the R + 84 floor."},
+		{14, frozenLeaseWaitPath, json.Number("4"), json.Number("46")},
+		{14, "/note",
+			"At about R + 8, the late checks have at least 1 s of margin after the R + 6 floor plus the 1 s sweep window, and about 2 s before the lead’s renewed lease ends.",
+			"At about R + 92, the worker is about 8 s past the R + 84 floor, and the lead has about 38 s left on its renewed lease."},
+	},
+	"lx-restart-floor-live": {
+		{6, frozenLeaseWaitPath, json.Number("3"), json.Number("46")},
+		{6, "/note",
+			"Three seconds stopped leaves about 3 s on the freshly renewed 6 s worker lease at restart. The status, stop and startup overhead can total up to 2 s while leaving at least 1 s before the old deadline.",
+			"After 46 s stopped, the old worker lease has about 38 s left for the restart to floor it."},
+		{8, frozenLeaseWaitPath, json.Number("4"), json.Number("46")},
+		{8, "/note",
+			"At about R + 4, the worker status and refresh are at least 1 s after the old lease deadline and about 2 s before the R + 6 floor.",
+			"At about R + 46, the worker status and refresh follow the old deadline by at least 8 s and precede the R + 84 floor by about 38 s."},
+		{11, frozenLeaseWaitPath, json.Number("4"), json.Number("46")},
+		{11, "/note",
+			"At about R + 8, the reviewer check has at least 1 s of margin after the R + 6 floor plus the 1 s sweep window, and is about 2 s before the worker’s renewed lease ends.",
+			"At about R + 92, the reviewer is about 8 s past the R + 84 floor, and the worker has about 38 s left on its renewed lease."},
+	},
+}
+
+func applyFrozenLeaseExpiryChanges(id string, vector map[string]any) {
+	changes, ok := frozenLeaseExpiryChanges[id]
+	if !ok {
+		return
+	}
+	if _, exists := vector["setup"]; !exists {
+		vector["setup"] = "lease-expiry-team"
+	}
+	for _, change := range changes {
+		replaceFrozenField(vector, change.index, change.path, change.old, change.new)
+	}
+}
+
+// These D53 fixtures replace the shared setup for the frozen lease vectors.
+func checkFrozenLeaseExpiryFixtures(fixtures map[string]map[string]any, failures *[]string) {
+	for _, fixture := range []struct {
+		path, want string
+	}{
+		{"vectors/fixtures/lease-expiry-project.json", "0f034c0fa9ca90ace1a1902b3e56ee541425d71da9f6384361f9f7c6666c5051"},
+		{"vectors/fixtures/lease-expiry-team.json", "be5b7aae6d185d9fda8b74425b4e0ccd9f6989c4aa5e39c1d3de59870fbb4e29"},
+	} {
+		raw, err := json.Marshal(fixtures[fixture.path])
+		if err != nil || fmt.Sprintf("%x", sha256.Sum256(raw)) != fixture.want {
+			*failures = append(*failures, "frozen fixture "+fixture.path+": differs from D53")
+		}
+	}
+}
+
+func TestFrozenLeaseExpiryRejectsOtherChanges(t *testing.T) {
+	root, err := load.FindModuleRoot(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var failures []string
+	before, _ := frozenDocuments(filepath.Join(root, "internal", "contracttest", "gates", "testdata", "pre-slice-2"), true, &failures)
+	after, _ := frozenDocuments(filepath.Join(root, sliceOne), false, &failures)
+	if len(failures) != 0 {
+		t.Fatal(failures)
+	}
+	const id = "lx-lead-reads-renew"
+	const label = "frozen vector " + id
+	const sibling = "/expect/status"
+	replaceFrozenField(after[id], 2, sibling, json.Number("200"), json.Number("409"))
+	replaceFrozenField(after[id], 1, frozenLeaseWaitPath, json.Number("46"), json.Number("47"))
+	compareFrozenDocument(label, before[id], after[id], true, false, false, &failures)
+	want := []string{
+		label + " step 1 " + frozenLeaseWaitPath + ": value changed",
+		label + " step 2 " + sibling + ": value changed",
+	}
+	if !slices.Equal(failures, want) {
+		t.Fatalf("failures = %q, want %q", failures, want)
+	}
 }
 
 // Slice 5b adds just these required members and one format-zero CLI check.
