@@ -27,13 +27,22 @@ func rollbackFailedApply(ctx context.Context, u *applySession) (contract.Result,
 	if err := u.rollbackIntent("automatic", from, to); err != nil {
 		return result, err
 	}
-	if err := u.undoUpdate(ctx, from, to, u.plan.Store); err != nil {
+	pre := u.plan.Store
+	if intent := u.step("migrating"); intent != nil {
+		pre = intent.PreStamp
+	}
+	if err := u.undoUpdate(ctx, from, to, pre); err != nil {
+		var decision *terminalDecision
+		if errors.As(err, &decision) {
+			return u.finish(ctx, *decision)
+		}
+		var refusal *contract.Refusal
+		if errors.As(err, &refusal) && refusal.Code == contract.CodePreviousReleaseIncomplete {
+			return u.finish(ctx, terminalDecision{code: refusal.Code})
+		}
 		return result, err
 	}
-	if err := u.close(contract.CodePostSwitchCheckFailed); err != nil {
-		return result, err
-	}
-	return result, contract.Refuse(contract.CodePostSwitchCheckFailed)
+	return u.finish(ctx, terminalDecision{code: contract.CodePostSwitchCheckFailed})
 }
 
 func (u *applySession) rollbackIntent(direction string, from releaseRef, to *releaseRef) error {
@@ -57,7 +66,16 @@ func (u *applySession) rollbackIntent(direction string, from releaseRef, to *rel
 
 // undoUpdate is shared by rollback directions. The install lock is held by
 // the caller. pre describes the scope and identity when there was no migration.
-func (u *applySession) undoUpdate(ctx context.Context, from releaseRef, to *releaseRef, pre *storeStamp) error {
+func (u *applySession) undoUpdate(ctx context.Context, from releaseRef, to *releaseRef, pre *storeStamp) (err error) {
+	// Requested rollback still consumes the shared refusal in its 6a path.
+	if u.journal.Operation == rollbackOperation {
+		defer func() {
+			var decision *terminalDecision
+			if errors.As(err, &decision) {
+				_, err = u.finish(ctx, *decision)
+			}
+		}()
+	}
 	previous, pending, pointerChange, err := u.rollbackFiles(from, to)
 	if err != nil {
 		return err
@@ -176,7 +194,7 @@ func (u *applySession) publishRollback(ctx context.Context, previous *recordedRe
 			return err
 		}
 	}
-	u.journal.Effects = []string{}
+	u.setApplyEffects()
 	return u.completeRollbackStep("rollback_switched")
 }
 
@@ -199,11 +217,11 @@ func (u *applySession) flipRollbackPointer(previous recordedRelease) error {
 	if readErr != nil || current != previous.ReleaseID || err != nil {
 		// A strict replacement can publish the pointer and still fail its sync.
 		if readErr == nil && current == previous.ReleaseID {
-			u.journal.Effects = []string{}
+			u.setApplyEffects()
 		}
 		return u.interrupted("interrupted")
 	}
-	u.journal.Effects = []string{}
+	u.setApplyEffects()
 	if err := applyCheckpoint("after rollback pointer"); err != nil {
 		return err
 	}

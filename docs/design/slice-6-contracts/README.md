@@ -3,13 +3,19 @@
 Slice 6a covers release planning, installation, update, status, verification
 and rollback.
 
+The [Slice 6b section](surfaces.md#slice-6b-controller-service) defines the
+controller service and its role in install operations.
+
 ## Layout
 
 | Path | Holds |
 |---|---|
 | [`package.json`](package.json) | The base package and the vector schema extension. |
 | [`catalogue.json`](catalogue.json) | Local catalogue declarations. The thirteen install codes are catalogued in slice 1 and delegated to this package for vector coverage. |
-| [`schemas/`](schemas/) | Five install response schemas, three machine-file schemas and the vector schema extension. |
+| [`schemas/`](schemas/) | Install response schemas, machine-file schemas and the vector schema extension. |
+| [`schemas/local/service-unit.schema.json`](schemas/local/service-unit.schema.json) | The installer's service-unit record. |
+| [`schemas/local/controller-run.schema.json`](schemas/local/controller-run.schema.json) | The controller's run record. |
+| [`units/`](units/) | Golden unit files compared byte for byte by `internal/service` tests on every OS. |
 | [`surfaces.md`](surfaces.md) | Commands, machine files and harness actions. |
 | [`contract-tests.md`](contract-tests.md) | Vector index and ownership. |
 | [`vectors/`](vectors/) | Install vectors. |

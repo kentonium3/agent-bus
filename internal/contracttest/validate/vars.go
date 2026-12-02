@@ -64,6 +64,10 @@ func (v *validation) checkVariables() []model.Finding {
 	return findings
 }
 
+func serviceVariable(name string) bool {
+	return name == "unit.prefix" || name == "service.runtime_dir"
+}
+
 func (v *validation) checkStepVariables(group vectorSteps, defined map[string]bool) []model.Finding {
 	for _, name := range []string{
 		"root", "server.listen", "other.listen", "relay.connect", "missing.root", "loose.root", "closed.addr",
@@ -74,6 +78,13 @@ func (v *validation) checkStepVariables(group vectorSteps, defined map[string]bo
 	var findings []model.Finding
 	for _, step := range group.steps {
 		use := func(pointer, name string) {
+			if serviceVariable(name) {
+				if !strings.HasPrefix(pointer, "/subst/") && !strings.HasPrefix(pointer, "/cli/env/") &&
+					!strings.HasPrefix(pointer, "/harness/args/env/") {
+					findings = append(findings, finding(group.file, step.Pointer+pointer, "8", "service variable may only be used in env or subst"))
+				}
+				return
+			}
 			if name == match.CurrentFormat && v.formatErr != nil {
 				findings = append(findings, finding(group.file, step.Pointer+pointer, "8", "cannot resolve current_format: "+v.formatErr.Error()))
 				return
@@ -83,8 +94,8 @@ func (v *validation) checkStepVariables(group vectorSteps, defined map[string]bo
 			}
 		}
 		define := func(pointer, name string) {
-			if name == match.CurrentFormat {
-				message := fmt.Sprintf("%s cannot bind reserved variable %s", group.subject(), match.CurrentFormat)
+			if name == match.CurrentFormat || serviceVariable(name) {
+				message := fmt.Sprintf("%s cannot bind reserved variable %s", group.subject(), name)
 				findings = append(findings, finding(group.file, step.Pointer+pointer, "8", message))
 				return
 			}
@@ -107,6 +118,15 @@ func (v *validation) checkStepVariables(group vectorSteps, defined map[string]bo
 				use(pointer, name)
 			default:
 				use(pointer, value)
+			}
+		}
+		if step.CLI != nil {
+			for key, value := range step.CLI.Env {
+				pointer := "/cli/env/" + pointerPart(key)
+				if serviceVariable(value) {
+					use(pointer, value)
+				}
+				template(pointer, value)
 			}
 		}
 		if step.HTTP != nil {

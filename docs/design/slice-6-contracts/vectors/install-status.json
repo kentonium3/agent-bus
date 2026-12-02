@@ -229,7 +229,8 @@
               "warnings": [],
               "exclusions": []
             },
-            "vars": {"/data/current/release_id": "new.release_id", "/data/current/manifest_sha256": "new.manifest_sha256", "/data/previous/release_id": "old.release_id", "/data/previous/manifest_sha256": "old.manifest_sha256"}
+            "vars": {"/data/current/release_id": "new.release_id", "/data/current/manifest_sha256": "new.manifest_sha256", "/data/previous/release_id": "old.release_id", "/data/previous/manifest_sha256": "old.manifest_sha256"},
+            "ignore": ["/data/linger"]
           }
         }
       ]

@@ -1,0 +1,432 @@
+{
+  "event_count": 141,
+  "last_event_id": "01M8TB9B359C0QQ4YFH961RP5C",
+  "materialized_at": "2026-12-02T03:03:05.573181+00:00",
+  "mission_number": "11",
+  "mission_slug": "slice-6b-service-01M8SBHG",
+  "mission_type": "software-dev",
+  "schema_version": 2,
+  "summary": {
+    "approved": 0,
+    "blocked": 0,
+    "canceled": 0,
+    "claimed": 0,
+    "done": 12,
+    "for_review": 0,
+    "in_progress": 0,
+    "in_review": 0,
+    "planned": 0
+  },
+  "work_packages": {
+    "WP01": {
+      "actor": "merge",
+      "agent": "claude",
+      "agent_profile": "reviewer-renata",
+      "agent_profile_version": "1.0",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M8TB8VY5SW0AVCYA21DEWYQD",
+      "last_transition_at": "2026-12-02T03:02:50.053038+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "WP01 harness, vectorgate selection and capability allowance implemented; checks green",
+        "Review passed (Claude Sonnet 5.5, 2026-12-01): all guards (opt-in, both-root marker, injected prefix, exact-cleanup, redaction, capability policy) verified by code read plus extra refusal tests; vet/test/win/darwin/validate s1,s5,s6/sizegate green; 3 notes"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-6b-service-01M8SBHG-coord/kitty-specs/slice-6b-service-01M8SBHG/tasks/WP01-harness-tooling-vectorgate/review-cycle-1.md",
+        "reference": "review-cycle://slice-6b-service-01M8SBHG/WP01-harness-tooling-vectorgate/review-cycle-1.md",
+        "reviewer": "claude",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 2947188,
+      "shell_pid_created_at": "1796150670.28",
+      "subtasks": {
+        "T001": "done",
+        "T002": "done",
+        "T003": "done",
+        "T004": "done",
+        "T005": "done"
+      }
+    },
+    "WP02": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-astra:reviewer-renata",
+      "agent_profile": "reviewer-renata",
+      "agent_profile_version": "1.0",
+      "force_count": 1,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M8TB8XAGZEGSM7D5JXP2SX8F",
+      "last_transition_at": "2026-12-02T03:02:51.472056+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "WP02 contract definitions done; schemacheck count 11 sanctioned",
+        "Cycle-1 fixes: per-manager stop confirmation; units LF",
+        "Review passed (Codex gpt-6.2-astra as reviewer-renata, cycle 2; Claude review suspended by Kent until 2026-12-03): both cycle-1 findings fixed, no regression."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-6b-service-01M8SBHG-coord/kitty-specs/slice-6b-service-01M8SBHG/tasks/WP02-contract-definitions/review-cycle-2.md",
+        "reference": "review-cycle://slice-6b-service-01M8SBHG/WP02-contract-definitions/review-cycle-2.md",
+        "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 3661349,
+      "shell_pid_created_at": "1796153089.78",
+      "subtasks": {
+        "T006": "done",
+        "T007": "done",
+        "T008": "done",
+        "T009": "done"
+      }
+    },
+    "WP03": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-astra:reviewer-renata",
+      "agent_profile": "reviewer-renata",
+      "agent_profile_version": "1.0",
+      "force_count": 1,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M8TB8YPDCZFMREJJATCS1DE9",
+      "last_transition_at": "2026-12-02T03:02:52.877049+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Codes, response schemas, 22 vectors, freeze rows D51-D56",
+        "Cycle-1 fixes",
+        "Review passed (Codex gpt-6.2-astra as reviewer-renata, cycle 2): all 7 cycle-1 findings fixed."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-6b-service-01M8SBHG-coord/kitty-specs/slice-6b-service-01M8SBHG/tasks/WP03-codes-vectors-freeze/review-cycle-2.md",
+        "reference": "review-cycle://slice-6b-service-01M8SBHG/WP03-codes-vectors-freeze/review-cycle-2.md",
+        "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 48230,
+      "shell_pid_created_at": "1796155194.63",
+      "subtasks": {
+        "T010": "done",
+        "T011": "done",
+        "T012": "done",
+        "T013": "done",
+        "T014": "done"
+      }
+    },
+    "WP04": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-astra:reviewer-renata",
+      "agent_profile": "reviewer-renata",
+      "agent_profile_version": "1.0",
+      "force_count": 1,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M8TB90329M9YJ9E71MN14P0Q",
+      "last_transition_at": "2026-12-02T03:02:54.306706+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Gate rows, user-file publication, service core",
+        "Cycle-1 fixes",
+        "Review passed (Codex gpt-6.2-astra as reviewer-renata, cycle 2)."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-6b-service-01M8SBHG-coord/kitty-specs/slice-6b-service-01M8SBHG/tasks/WP04-gates-platform-service-core/review-cycle-2.md",
+        "reference": "review-cycle://slice-6b-service-01M8SBHG/WP04-gates-platform-service-core/review-cycle-2.md",
+        "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 400887,
+      "shell_pid_created_at": "1796156484.91",
+      "subtasks": {
+        "T015": "done",
+        "T016": "done",
+        "T017": "done",
+        "T018": "done"
+      }
+    },
+    "WP05": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-astra:reviewer-renata",
+      "agent_profile": "reviewer-renata",
+      "agent_profile_version": "1.0",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M8TB91EA8RZCZ71ACAG2F5J0",
+      "last_transition_at": "2026-12-02T03:02:55.690595+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "controller start/stop CLI, RootReady",
+        "Review passed (Codex gpt-6.2-astra as reviewer-renata, cycle 1)."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-6b-service-01M8SBHG-coord/kitty-specs/slice-6b-service-01M8SBHG/tasks/WP05-cli-commands-readiness/review-cycle-1.md",
+        "reference": "review-cycle://slice-6b-service-01M8SBHG/WP05-cli-commands-readiness/review-cycle-1.md",
+        "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 513993,
+      "shell_pid_created_at": "1796157145.27",
+      "subtasks": {
+        "T019": "done",
+        "T020": "done",
+        "T021": "done"
+      }
+    },
+    "WP06": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-astra:reviewer-renata",
+      "agent_profile": "reviewer-renata",
+      "agent_profile_version": "1.0",
+      "force_count": 1,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M8TB92TMK44J29J9AYV4NC3D",
+      "last_transition_at": "2026-12-02T03:02:57.108250+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "run record, stop request",
+        "cycle-1 fixes",
+        "Review passed (Codex gpt-6.2-astra as reviewer-renata, cycle 2); finding 1 a documented limit by driver ruling."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-6b-service-01M8SBHG-coord/kitty-specs/slice-6b-service-01M8SBHG/tasks/WP06-run-record-stop-request/review-cycle-2.md",
+        "reference": "review-cycle://slice-6b-service-01M8SBHG/WP06-run-record-stop-request/review-cycle-2.md",
+        "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 905578,
+      "shell_pid_created_at": "1796159322.94",
+      "subtasks": {
+        "T022": "done",
+        "T023": "done",
+        "T024": "done"
+      }
+    },
+    "WP07": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-astra:reviewer-renata",
+      "agent_profile": "reviewer-renata",
+      "agent_profile_version": "1.0",
+      "force_count": 1,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M8TB9479AVSMMFBG5YYKHPCH",
+      "last_transition_at": "2026-12-02T03:02:58.537304+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "service managers",
+        "cycle-1 fixes",
+        "Review passed (Codex gpt-6.2-astra as reviewer-renata, cycle 2)."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-6b-service-01M8SBHG-coord/kitty-specs/slice-6b-service-01M8SBHG/tasks/WP07-service-managers/review-cycle-2.md",
+        "reference": "review-cycle://slice-6b-service-01M8SBHG/WP07-service-managers/review-cycle-2.md",
+        "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 985773,
+      "shell_pid_created_at": "1796159846.31",
+      "subtasks": {
+        "T025": "done",
+        "T026": "done",
+        "T027": "done",
+        "T028": "done",
+        "T029": "done"
+      }
+    },
+    "WP08": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-astra:reviewer-renata",
+      "agent_profile": "reviewer-renata",
+      "agent_profile_version": "1.0",
+      "force_count": 3,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M8TB95K1E7GFZKK96TG7CG6W",
+      "last_transition_at": "2026-12-02T03:02:59.937880+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "service primitives",
+        "cycle-1 fixes",
+        "cycle-2 linger fix",
+        "linger omit fix",
+        "Approved at the review cap (lead 21:48Z: cycle-3 then approve). The cycle-3 schema finding was fixed by omitting an unknown linger (linger optional; no contract change); driver-verified with tests green."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-6b-service-01M8SBHG-coord/kitty-specs/slice-6b-service-01M8SBHG/tasks/WP08-service-primitives/review-cycle-3.md",
+        "reference": "review-cycle://slice-6b-service-01M8SBHG/WP08-service-primitives/review-cycle-3.md",
+        "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 2144671,
+      "shell_pid_created_at": "1796172961.67",
+      "subtasks": {
+        "T030": "done",
+        "T031": "done",
+        "T032": "done",
+        "T033": "done",
+        "T034": "done"
+      }
+    },
+    "WP09": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-astra:reviewer-renata",
+      "agent_profile": "reviewer-renata",
+      "agent_profile_version": "1.0",
+      "force_count": 1,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M8TB96ZGSWE5NNW7Q221PQNM",
+      "last_transition_at": "2026-12-02T03:03:01.360387+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "controller start/stop",
+        "cycle-1 fixes",
+        "Review passed (Codex gpt-6.2-astra as reviewer-renata, cycle 2)."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-6b-service-01M8SBHG-coord/kitty-specs/slice-6b-service-01M8SBHG/tasks/WP09-controller-start-stop/review-cycle-2.md",
+        "reference": "review-cycle://slice-6b-service-01M8SBHG/WP09-controller-start-stop/review-cycle-2.md",
+        "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 2400108,
+      "shell_pid_created_at": "1796174726.14",
+      "subtasks": {
+        "T035": "done",
+        "T036": "done",
+        "T037": "done",
+        "T038": "done"
+      }
+    },
+    "WP10": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-astra:reviewer-renata",
+      "agent_profile": "reviewer-renata",
+      "agent_profile_version": "1.0",
+      "force_count": 1,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M8TB98C3AVZWP2HTNSFN0G16",
+      "last_transition_at": "2026-12-02T03:03:02.787102+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "apply/finalizer",
+        "cycle-1 fixes",
+        "Approved at the 2-round cap (Kent 23:24Z). The cycle-2 finding (a bare-digest --approve goes stale after a normal write) fails safe and is a follow-up; the rendered command carries digest:generation."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-6b-service-01M8SBHG-coord/kitty-specs/slice-6b-service-01M8SBHG/tasks/WP10-apply-e4-finalizer/review-cycle-2.md",
+        "reference": "review-cycle://slice-6b-service-01M8SBHG/WP10-apply-e4-finalizer/review-cycle-2.md",
+        "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 2656436,
+      "shell_pid_created_at": "1796176881.4",
+      "subtasks": {
+        "T039": "done",
+        "T040": "done",
+        "T041": "done",
+        "T042": "done",
+        "T043": "done",
+        "T044": "done"
+      }
+    },
+    "WP11": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-astra:reviewer-renata",
+      "agent_profile": "reviewer-renata",
+      "agent_profile_version": "1.0",
+      "force_count": 1,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M8TB99R8C74Q115NVG7EAAM3",
+      "last_transition_at": "2026-12-02T03:03:04.200379+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "rollback/verify/status",
+        "cycle-1 fix",
+        "Review passed (Codex gpt-6.2-astra as reviewer-renata, cycle 2)."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-6b-service-01M8SBHG-coord/kitty-specs/slice-6b-service-01M8SBHG/tasks/WP11-rollback-verify-status/review-cycle-2.md",
+        "reference": "review-cycle://slice-6b-service-01M8SBHG/WP11-rollback-verify-status/review-cycle-2.md",
+        "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 2889867,
+      "shell_pid_created_at": "1796178535.27",
+      "subtasks": {
+        "T045": "done",
+        "T046": "done",
+        "T047": "done",
+        "T048": "done"
+      }
+    },
+    "WP12": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-astra:reviewer-renata",
+      "agent_profile": "reviewer-renata",
+      "agent_profile_version": "1.0",
+      "force_count": 1,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M8TB9B359C0QQ4YFH961RP5C",
+      "last_transition_at": "2026-12-02T03:03:05.573181+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "CI/smoke/compat",
+        "cycle-1 fix",
+        "Approved after cycle 1. The only blocking finding was overruled by the driver's WP12 ruling (macOS gap covers the compat check); the R1-10 diagnostic note fixed (1 line, driver-verified)."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-6b-service-01M8SBHG-coord/kitty-specs/slice-6b-service-01M8SBHG/tasks/WP12-ci-smoke-compat/review-cycle-2.md",
+        "reference": "review-cycle://slice-6b-service-01M8SBHG/WP12-ci-smoke-compat/review-cycle-2.md",
+        "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 3089662,
+      "shell_pid_created_at": "1796180433.66",
+      "subtasks": {
+        "T049": "done",
+        "T050": "done",
+        "T051": "done",
+        "T052": "done"
+      }
+    }
+  }
+}

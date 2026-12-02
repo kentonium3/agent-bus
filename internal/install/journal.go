@@ -32,17 +32,30 @@ type journalStep struct {
 	Case      string         `json:"case,omitempty"`
 }
 
+func (a journalApproval) MarshalJSON() ([]byte, error) {
+	type approvalFields journalApproval
+	return json.Marshal(struct {
+		approvalFields
+		ApprovedAt string `json:"approved_at"`
+	}{approvalFields(a), contract.FormatTime(a.ApprovedAt)})
+}
+
 func (s journalStep) MarshalJSON() ([]byte, error) {
 	type stepFields journalStep
-	if s.Name == "switching" {
-		// Explicit null targets describe adding or removing a first pointer.
-		return json.Marshal(struct {
-			stepFields
-			From *string `json:"from"`
-			To   *string `json:"to"`
-		}{stepFields(s), s.From, s.To})
+	type Fields struct {
+		stepFields
+		At string `json:"at"`
 	}
-	return json.Marshal(stepFields(s))
+	fields := Fields{stepFields(s), contract.FormatTime(s.At)}
+	if s.Name != "switching" {
+		return json.Marshal(fields)
+	}
+	// Explicit null targets describe adding or removing a first pointer.
+	return json.Marshal(struct {
+		Fields
+		From *string `json:"from"`
+		To   *string `json:"to"`
+	}{fields, s.From, s.To})
 }
 
 type updateJournal struct {
@@ -155,4 +168,18 @@ func writeJournal(root string, entry updateJournal) error {
 		entry.Effects = []string{}
 	}
 	return writeInstallRecord(filepath.Join(dir.Name(), entry.OperationID+".json"), entry)
+}
+
+func validApplyStepNames(steps []journalStep) bool {
+	for _, step := range steps {
+		switch step.Name {
+		case "approved", "staged", "switching", "switched", "migrating", "migrated", "checked",
+			"rolling_back", "restoring_store", "rollback_store_restored", "rollback_switched",
+			"rollback_verified", "current_removed", "pointer_record_removed",
+			"controller_stopping", "controller_stopped", "finalizing", "controller_starting", "controller_started":
+		default:
+			return false
+		}
+	}
+	return true
 }

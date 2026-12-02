@@ -10,6 +10,7 @@ permissions:
 
 env:
   FORMAT2_PIN: 7e40c52ca0e811e298ecc13864478b6ed42851e0
+  PRE6B_PIN: 70f03056b482ba30ddbc0edbf721338e241dd0e9
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -185,6 +186,9 @@ jobs:
 
   vectors-slice6:
     name: Slice-6 vectors and rehearsals (${{ matrix.os }})
+    env:
+      AGENT_BUS_SERVICE_SMOKE: "1"
+      GOTOOLCHAIN: go1.27.4
     strategy:
       fail-fast: false
       matrix:
@@ -202,6 +206,11 @@ jobs:
           ref: ${{ env.FORMAT2_PIN }}
           path: format2-source
           persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.PRE6B_PIN }}
+          path: pre6b-source
+          persist-credentials: false
       - name: Build agent-bus
         shell: bash
         run: |
@@ -213,11 +222,57 @@ jobs:
         working-directory: format2-source
         shell: bash
         run: go build -o "$RUNNER_TEMP/agent-bus-format2$EXE" ./cmd/agent-bus
+      - name: Build pinned pre-6b agent-bus
+        working-directory: pre6b-source
+        shell: bash
+        run: go build -o "$RUNNER_TEMP/agent-bus-pre6b$EXE" ./cmd/agent-bus
+      - name: Prepare the user service manager (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo loginctl enable-linger "$USER" >/dev/null 2>&1 || { echo 'could not enable CI linger' >&2; exit 1; }
+          uid=$(id -u)
+          printf 'XDG_RUNTIME_DIR=/run/user/%s\n' "$uid" >> "$GITHUB_ENV"
+          for i in $(seq 1 20); do
+            if XDG_RUNTIME_DIR="/run/user/$uid" systemctl --user show-environment >/dev/null 2>&1; then ok=1; break; fi
+            sleep 0.5
+          done
+          test "${ok:-0}" = 1 || { echo 'user manager did not start' >&2; exit 1; }
       - name: Vector gate, slice 6 (require zero harness gaps)
         shell: bash
         run: |
           set -o pipefail
-          go run ./internal/buildgate/vectorgate --bin "$RUNNER_TEMP/agent-bus$EXE" --secondary-bin "$RUNNER_TEMP/agent-bus-format2$EXE" --select all-ci --require-zero-gaps docs/design/slice-6-contracts | tee "$RUNNER_TEMP/vectorgate-slice6.txt"
+          extra=()
+          if [[ "$RUNNER_OS" == macOS ]]; then extra+=(--allow-capability=service-manager); fi
+          log="$RUNNER_TEMP/vectorgate-slice6.txt"
+          go run ./internal/buildgate/vectorgate --bin "$RUNNER_TEMP/agent-bus$EXE" --secondary-bin "$RUNNER_TEMP/agent-bus-format2$EXE" \
+            --select all-ci --require-zero-gaps --require-opt-in "${extra[@]}" docs/design/slice-6-contracts | tee "$log"
+          if [[ "$RUNNER_OS" != macOS ]] && grep -Fq 'capability_absent' "$log"; then
+            echo 'service manager capability gap on a required runner' >&2
+            exit 1
+          fi
+      - name: Service smoke and mixed-version compatibility
+        shell: bash
+        run: |
+          set -o pipefail
+          export AGENT_BUS_FORMAT2_BIN="$RUNNER_TEMP/agent-bus-format2$EXE"
+          export AGENT_BUS_FORMAT3_BIN="$RUNNER_TEMP/agent-bus$EXE"
+          export AGENT_BUS_PRE6B_BIN="$RUNNER_TEMP/agent-bus-pre6b$EXE"
+          log="$RUNNER_TEMP/service-slice6b.txt"
+          go test -count=1 -list '^Test(Service|InstallCompat)' ./internal/e2e | grep '^Test' > "$RUNNER_TEMP/service-tests.txt"
+          go test -count=1 -v -run '^Test(Service|InstallCompat)' ./internal/e2e | tee "$log"
+          while read -r name; do
+            if grep -Fq -- "--- PASS: $name (" "$log"; then continue; fi
+            if [[ "$RUNNER_OS" == macOS ]] && grep -Fq -- "--- SKIP: $name (" "$log" &&
+              grep -Fq -- "capability_absent: gui_domain ($name)" "$log"; then continue; fi
+            echo "missing PASS for $name" >&2
+            exit 1
+          done < "$RUNNER_TEMP/service-tests.txt"
+          while read -r name; do
+            if [[ "$RUNNER_OS" == macOS ]] && grep -Fq -- "capability_absent: gui_domain ($name)" "$log"; then continue; fi
+            echo "unexpected skip for $name" >&2
+            exit 1
+          done < <(awk '/--- SKIP:/ { sub(/^.*--- SKIP: /, ""); print $1 }' "$log")
       - name: Run install rollback and apply timing rehearsals
         shell: bash
         run: |
@@ -249,6 +304,9 @@ jobs:
             fi
             if [[ -f "$RUNNER_TEMP/rehearsals-slice6.txt" ]]; then
               grep -F 'OI-56 population' "$RUNNER_TEMP/rehearsals-slice6.txt" || [[ $? -eq 1 ]]
+            fi
+            if [[ -f "$RUNNER_TEMP/service-slice6b.txt" ]]; then
+              grep -E -- '--- PASS:|capability_absent: gui_domain' "$RUNNER_TEMP/service-slice6b.txt" || [[ $? -eq 1 ]]
             fi
             printf '%s\n' '```'
           } >> "$GITHUB_STEP_SUMMARY"

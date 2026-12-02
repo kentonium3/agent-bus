@@ -5,14 +5,283 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
+	"slices"
 	"testing"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/service"
 	"github.com/kentonium3/agent-bus/internal/storage"
 	"github.com/kentonium3/agent-bus/internal/storage/migrate"
 )
+
+func scopedRollbackFixture(t *testing.T) (*controllerFixture, string, string) {
+	t.Helper()
+	f := &controllerFixture{root: tempInstallRoot(t), bus: applyStore(t, 3)}
+	f.endpoint(t)
+	useApplyChild(t, applyFixtureChild)
+	old, oldPlan := rollbackApplyOptions(t, f.root, f.bus, "1.0.0", 3)
+	applyFixture(t, old, contract.CodeRestartRequired)
+	current, currentPlan := rollbackApplyOptions(t, f.root, f.bus, "1.1.0", 3)
+	applyFixture(t, current, contract.CodeRestartRequired)
+	return f, oldPlan.Release.ID, currentPlan.Release.ID
+}
+
+func approveRequestedRollback(t *testing.T, root string) (map[string]string, rollbackPlan) {
+	t.Helper()
+	options := map[string]string{"install-root": root}
+	_, err := rollbackRelease(t.Context(), options, nil)
+	refusal := assertReleaseRefusal(t, err, contract.CodeApprovalRequired)
+	raw, err := json.Marshal(refusal.Data)
+	maintenanceOK(t, err)
+	var data struct {
+		Plan    rollbackPlan
+		Choices []rollbackChoice
+	}
+	maintenanceOK(t, json.Unmarshal(raw, &data))
+	options["approve"], options["yes"] = data.Choices[0].Digest, "true"
+	return options, data.Plan
+}
+
+func TestRequestedRollbackServiceReplay(t *testing.T) {
+	for _, tc := range []struct {
+		point  string
+		code   contract.Code
+		reason string
+	}{
+		{"after controller stopped", contract.CodeOK, ""},
+		{"after finalizing", contract.CodeRollbackUnverified, "store_written"},
+		{"after controller_starting", contract.CodeOK, ""},
+	} {
+		t.Run(tc.point, func(t *testing.T) {
+			f, oldID, currentID := scopedRollbackFixture(t)
+			m := fakeUpdateManager(t, "systemd")
+			f.name = recordUpdateUnit(t, m, f.root, f.bus, service.Active)
+			f.holdStore(t)
+			m.stop = func() error { f.releaseStore(); return nil }
+			m.start = func() error { return f.startRun(t, serviceNextRun)(t.Context()) }
+			maintenanceOK(t, writeServiceRun(f.bus, servicePriorRun))
+			options, plan := approveRequestedRollback(t, f.root)
+			if plan.Controller == nil || plan.Controller.Unit != f.name || plan.Controller.Manager != m.Name() {
+				t.Fatal("approval did not bind the owned unit")
+			}
+			crash := errors.New("rollback checkpoint")
+			useApplyCheckpoint(t, func(point string) error {
+				if point == "after controller stopped" && tc.reason == "store_written" {
+					editApplyStoreMeta(t, f.bus, func(meta *storage.Meta) { meta.Hat = "other" })
+				}
+				if point == tc.point {
+					return crash
+				}
+				return nil
+			})
+			_, err := rollbackRelease(t.Context(), options, nil)
+			if !errors.Is(err, crash) {
+				t.Fatalf("did not reach checkpoint: %v", err)
+			}
+			entry, err := findOpenJournal(f.root)
+			maintenanceOK(t, err)
+			if entry == nil || !slices.Equal(m.mutations, []string{"disable", "stop"}) {
+				t.Fatal("checkpoint did not leave an open rollback with the unit stopped")
+			}
+			_, err = installStatus(t.Context(), options, nil)
+			refusal := assertReleaseRefusal(t, err, contract.CodeUpdateIncomplete)
+			status, err := json.Marshal(refusal.Data)
+			maintenanceOK(t, err)
+			var pending struct {
+				Effects []string
+				Resume  resumeCommand
+			}
+			maintenanceOK(t, json.Unmarshal(status, &pending))
+			if !slices.Contains(pending.Effects, "controller") || !reflect.DeepEqual(pending.Resume, entry.Resume) ||
+				!slices.Equal(pending.Resume.Argv, rollbackArgs(f.root, options["approve"])) {
+				t.Fatal("status did not return the controller effect and the recorded resume command")
+			}
+
+			useApplyCheckpoint(t, func(string) error { return nil })
+			result, err := rollbackRelease(t.Context(), options, nil)
+			data := result.Data
+			wantID := oldID
+			if tc.code == contract.CodeOK {
+				maintenanceOK(t, err)
+				if result.Code != tc.code {
+					t.Fatalf("rollback result = %s", result.Code)
+				}
+			} else {
+				refusal := assertReleaseRefusal(t, err, tc.code)
+				data = refusal.Data
+				wantID = currentID
+				if data.(map[string]any)["reason"] != tc.reason {
+					t.Fatal("resume lost the terminal reason")
+				}
+			}
+			assertApplyPointer(t, f.root, wantID)
+			raw, err := os.ReadFile(filepath.Join(f.root, journalDir, entry.OperationID+".json"))
+			maintenanceOK(t, err)
+			validateApplyDocument(t, "urn:agent-bus:contract:local.update-journal:1", raw)
+			closed, err := readJournal(f.root, entry.OperationID)
+			maintenanceOK(t, err)
+			u := applySession{root: f.root, busRoot: f.bus, journal: closed}
+			decision, starting := u.step("finalizing"), u.step("controller_starting")
+			if closed.State != "closed" || closed.Result == nil || *closed.Result != tc.code ||
+				decision == nil || decision.Code == nil || *decision.Code != tc.code || decision.Outcome != tc.reason ||
+				starting == nil || starting.Outcome != "prior_run:"+servicePriorRun ||
+				slices.Contains(closed.Effects, "controller") ||
+				!slices.Equal(m.mutations, []string{"disable", "stop", "enable", "start"}) {
+				t.Fatal("rollback did not close with the decision and one confirmed restart using the recorded baseline")
+			}
+			wantController := map[string]any{"code": contract.CodeOK, "command": u.controllerCommand()}
+			if !reflect.DeepEqual(data.(map[string]any)["controller"], wantController) {
+				t.Fatal("rollback did not report the confirmed restart")
+			}
+		})
+	}
+}
+
+func TestRequestedRollbackReplaysPostStopStaleApproval(t *testing.T) {
+	f, _, currentID := scopedRollbackFixture(t)
+	m := fakeUpdateManager(t, "systemd")
+	f.name = recordUpdateUnit(t, m, f.root, f.bus, service.Active)
+	f.holdStore(t)
+	m.stop = func() error { f.releaseStore(); return nil }
+	m.start = func() error { return f.startRun(t, serviceNextRun)(t.Context()) }
+	maintenanceOK(t, writeServiceRun(f.bus, servicePriorRun))
+	options, plan := approveRequestedRollback(t, f.root)
+
+	crash := errors.New("rollback checkpoint")
+	useApplyCheckpoint(t, func(point string) error {
+		if point == "after controller stopped" || point == "after finalizing" {
+			return crash
+		}
+		return nil
+	})
+	if _, err := rollbackRelease(t.Context(), options, nil); !errors.Is(err, crash) {
+		t.Fatalf("did not reach the stop checkpoint: %v", err)
+	}
+	entry, err := findOpenJournal(f.root)
+	maintenanceOK(t, err)
+	if entry == nil {
+		t.Fatal("missing open rollback journal")
+	}
+	u := applySession{root: f.root, busRoot: f.bus, journal: entry}
+	u.plan.Controller = plan.Controller
+	if _, err := u.finish(t.Context(), terminalDecision{code: contract.CodeApprovalStale}); !errors.Is(err, crash) {
+		t.Fatalf("did not reach the finalizing checkpoint: %v", err)
+	}
+
+	useApplyCheckpoint(t, func(string) error { return nil })
+	_, err = rollbackRelease(t.Context(), options, nil)
+	refusal := assertReleaseRefusal(t, err, contract.CodeApprovalStale)
+	validateApplyDocument(t, "urn:agent-bus:contract:cli.install.rollback.response:1", contract.RefusalEnvelope(rollbackOperation, refusal))
+	data := refusal.Data.(map[string]any)
+	gotPlan := data["plan"].(rollbackPlan)
+	choices := data["choices"].([]rollbackChoice)
+	if !reflect.DeepEqual(gotPlan, plan) || len(choices) != 1 || choices[0].Digest != options["approve"] ||
+		!reflect.DeepEqual(data["controller"], map[string]any{"code": contract.CodeOK, "command": u.controllerCommand()}) {
+		t.Fatal("resume did not return the rollback approval choice and confirmed restart")
+	}
+	assertApplyPointer(t, f.root, currentID)
+	closed, err := readJournal(f.root, entry.OperationID)
+	maintenanceOK(t, err)
+	if closed.State != "closed" || closed.Result == nil || *closed.Result != contract.CodeApprovalStale ||
+		slices.Contains(closed.Effects, "controller") || !slices.Equal(m.mutations, []string{"disable", "stop", "enable", "start"}) {
+		t.Fatal("rollback did not close with the stale decision and exactly one restart")
+	}
+}
+
+func TestRequestedRollbackRetainsItsWriter(t *testing.T) {
+	f, _, _ := scopedRollbackFixture(t)
+	record, err := readPointerRecord(f.root)
+	maintenanceOK(t, err)
+	source, err := readJournal(f.root, record.OperationID)
+	maintenanceOK(t, err)
+	older := filepath.Join(t.TempDir(), installedBinaryName())
+	maintenanceOK(t, os.WriteFile(older, []byte("older installer"), 0700))
+	retainedOld, err := materializeInstaller(f.root, older)
+	maintenanceOK(t, err)
+	source.Resume = newResumeCommand(retainedOld, source.Resume.Argv)
+	maintenanceOK(t, writeJournal(f.root, *source))
+	options, _ := approveRequestedRollback(t, f.root)
+
+	_, err = rollbackRelease(t.Context(), options, nil)
+	refusal := assertReleaseRefusal(t, err, contract.CodeRestartRequired)
+	record, err = readPointerRecord(f.root)
+	maintenanceOK(t, err)
+	entry, err := readJournal(f.root, record.OperationID)
+	maintenanceOK(t, err)
+	writer, err := retainInstaller(f.root)
+	maintenanceOK(t, err)
+	command := controllerStartCommand(writer, f.root, f.bus, runtime.GOOS == "windows")
+	if entry.Resume.Executable == source.Resume.Executable ||
+		!reflect.DeepEqual(entry.Resume, newResumeCommand(writer, rollbackArgs(f.root, options["approve"]))) ||
+		refusal.Data.(map[string]any)["restart"].(map[string]string)["command"] != command ||
+		refusal.Command != nextStepCommand(command) {
+		t.Fatal("rollback recovery did not name its own retained installer")
+	}
+}
+
+func TestRequestedRollbackControllerPreflight(t *testing.T) {
+	for _, state := range []service.State{service.Absent, service.Unknown, service.Activating} {
+		t.Run(string(state), func(t *testing.T) {
+			f, oldID, currentID := scopedRollbackFixture(t)
+			options, offline := approveRequestedRollback(t, f.root)
+			m := fakeUpdateManager(t, "systemd")
+			before, err := os.ReadDir(filepath.Join(f.root, journalDir))
+			maintenanceOK(t, err)
+			if state == service.Absent {
+				f.holdStore(t)
+				controllerManager = func(string, service.Runner) (service.Manager, error) {
+					t.Error("manager called without a unit record")
+					return m, nil
+				}
+			} else {
+				f.name = recordUpdateUnit(t, m, f.root, f.bus, state)
+			}
+			_, err = rollbackRelease(t.Context(), options, nil)
+			switch state {
+			case service.Absent:
+				refusal := assertReleaseRefusal(t, err, contract.CodeBusy)
+				if refusal.Data.(map[string]string)["reason"] != "controller_running" {
+					t.Fatal("held store without a unit record was not reported")
+				}
+			case service.Unknown:
+				refusal := assertReleaseRefusal(t, err, contract.CodeServiceUnverified)
+				if refusal.Data.(map[string]any)["action"] != "stop" {
+					t.Fatal("unknown manager state did not report a stop refusal")
+				}
+			case service.Activating:
+				assertReleaseRefusal(t, err, contract.CodeApprovalStale)
+			}
+			after, err := os.ReadDir(filepath.Join(f.root, journalDir))
+			maintenanceOK(t, err)
+			if len(after) != len(before) || len(m.mutations) != 0 || offline.Controller != nil {
+				t.Fatal("controller preflight refusal changed the journal or manager")
+			}
+			assertApplyPointer(t, f.root, currentID)
+			if state != service.Activating {
+				return
+			}
+			options, _ = approveRequestedRollback(t, f.root)
+			m.start = func() error { return f.startRun(t, serviceNextRun)(t.Context()) }
+			useApplyCheckpoint(t, func(point string) error {
+				if point == "before rolling_back" && (!slices.Equal(m.mutations, []string{"disable", "stop"}) ||
+					m.states[f.name] != service.Inactive) {
+					t.Fatal("activation was not quiesced before rollback intent")
+				}
+				return nil
+			})
+			result, err := rollbackRelease(t.Context(), options, nil)
+			maintenanceOK(t, err)
+			if result.Code != contract.CodeOK {
+				t.Fatalf("rollback result = %s", result.Code)
+			}
+			assertApplyPointer(t, f.root, oldID)
+		})
+	}
+}
 
 func TestRequestedRollbackDefersToOpenApplyWithUnsyncedMigration(t *testing.T) {
 	options, _, _ := rollbackFixture(t, 2, 3)

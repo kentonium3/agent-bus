@@ -1490,7 +1490,7 @@
               "exclusions": []
             },
             "vars": {"/data/operation_id": "pending.operation_id", "/data/effects": "pending.effects", "/data/resume": "pending.resume", "/data/current/release_id": "new.release_id", "/data/current/manifest_sha256": "new.manifest_sha256", "/data/previous/release_id": "old.release_id", "/data/previous/manifest_sha256": "old.manifest_sha256", "/data/current/root": "root", "/data/previous/root": "root"},
-            "ignore": ["/next_step/command"]
+            "ignore": ["/next_step/command", "/data/linger"]
           }
         },
         {

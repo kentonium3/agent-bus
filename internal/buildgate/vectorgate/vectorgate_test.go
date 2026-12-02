@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -34,7 +35,7 @@ func TestFakeProviderEntrypoint(t *testing.T) {
 
 func TestClassifySetupError(t *testing.T) {
 	report := run.Report{SetupError: "current_format probe: cannot start CLI"}
-	out, err := classify(report, map[string]expectation{"vector": {}}, "linux")
+	out, err := classify(report, map[string]expectation{"vector": {}}, "linux", capabilityPolicy{})
 	if err == nil || err.Error() != "runner setup error: "+report.SetupError {
 		t.Fatalf("expected setup error, got %v", err)
 	}
@@ -50,8 +51,8 @@ func TestClassify(t *testing.T) {
 		{ID: "unexpected-store", Outcome: "pending", Reason: "store"},
 		{ID: "failure", Outcome: "failed"},
 	}}
-	expected := map[string]expectation{"pass": {}, "gap": {"store", "store"}, "unexpected-store": {}, "failure": {}}
-	out, err := classify(report, expected, "linux")
+	expected := map[string]expectation{"pass": {}, "gap": {runnerReason: "store", gapReason: "store"}, "unexpected-store": {}, "failure": {}}
+	out, err := classify(report, expected, "linux", capabilityPolicy{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,11 +61,11 @@ func TestClassify(t *testing.T) {
 		t.Fatalf("unexpected classification: %+v", out)
 	}
 	expected["missing"] = expectation{}
-	if _, err := classify(report, expected, "linux"); err == nil || !strings.Contains(err.Error(), "missing result id") {
+	if _, err := classify(report, expected, "linux", capabilityPolicy{}); err == nil || !strings.Contains(err.Error(), "missing result id") {
 		t.Fatalf("missing ID: %v", err)
 	}
 	report.Results = append(report.Results, report.Results[0])
-	if _, err := classify(report, expected, "linux"); err == nil || !strings.Contains(err.Error(), "duplicate result id") {
+	if _, err := classify(report, expected, "linux", capabilityPolicy{}); err == nil || !strings.Contains(err.Error(), "duplicate result id") {
 		t.Fatalf("duplicate ID: %v", err)
 	}
 }
@@ -89,7 +90,7 @@ func TestDeclaredOSExclusions(t *testing.T) {
 			if len(ids) != 0 {
 				t.Errorf("Windows runner IDs = %v, want none", ids)
 			}
-			out, err := classify(run.Report{}, expected, goos)
+			out, err := classify(run.Report{}, expected, goos, capabilityPolicy{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -108,11 +109,11 @@ func TestDeclaredOSExclusions(t *testing.T) {
 func TestZeroGapGateRetainsOtherPendingReasons(t *testing.T) {
 	for _, reason := range []string{"managed-only", "os:darwin", "os:windows-extra"} {
 		t.Run(reason, func(t *testing.T) {
-			expected := map[string]expectation{"gap": {reason, reason}}
+			expected := map[string]expectation{"gap": {runnerReason: reason, gapReason: reason}}
 			report := run.Report{Total: 1, Pending: 1, Results: []run.VectorResult{
 				{ID: "gap", Outcome: "pending", Reason: reason},
 			}}
-			out, err := classify(report, expected, "windows")
+			out, err := classify(report, expected, "windows", capabilityPolicy{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -154,7 +155,7 @@ func TestMixedPendingReasonsAreNotOSExclusions(t *testing.T) {
 		{ID: "mixed", Outcome: "pending", Reason: "os:windows"},
 		{ID: "nested", Outcome: "pending", Reason: "os:windows"},
 	}}
-	out, err := classify(report, expected, "windows")
+	out, err := classify(report, expected, "windows", capabilityPolicy{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,5 +166,94 @@ func TestMixedPendingReasonsAreNotOSExclusions(t *testing.T) {
 		if gap.Reason != "harness:fault_injector" {
 			t.Errorf("%s reported %q as the reason for the gap", gap.ID, gap.Reason)
 		}
+	}
+}
+
+func TestServiceSelection(t *testing.T) {
+	var serviceStep model.Step
+	if err := json.Unmarshal([]byte(`{"cli":{"actor":"operator","argv":["agent-bus"]},"supported":"service:ci-only"}`), &serviceStep); err != nil {
+		t.Fatal(err)
+	}
+	pkg := &model.Package{Suites: []*model.Suite{{Vectors: []model.Vector{
+		{ID: "local", Steps: []model.Step{{Kind: "http"}}},
+		{ID: "service", Steps: []model.Step{serviceStep}},
+	}}}}
+	for _, tc := range []struct {
+		selection string
+		ids       []string
+		excluded  bool
+	}{
+		{"all-ci", []string{"local", "service"}, false},
+		{"all-ci-local", []string{"local"}, true},
+		{"http-only", []string{"local"}, false},
+	} {
+		t.Run(tc.selection, func(t *testing.T) {
+			expected, err := selectVectors(pkg, tc.selection, "linux")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if ids := selectedIDs(expected, "linux"); !slices.Equal(ids, tc.ids) {
+				t.Fatalf("selected %v, want %v", ids, tc.ids)
+			}
+			if expected["service"].excludeLocal != tc.excluded {
+				t.Fatal("unexpected service exclusion")
+			}
+			if tc.excluded {
+				report := run.Report{Total: 1, Passed: 1, Results: []run.VectorResult{{ID: "local", Outcome: "passed"}}}
+				out, err := classify(report, expected, "linux", capabilityPolicy{})
+				var output bytes.Buffer
+				out.print(&output)
+				if err != nil || out.exitCode(true) != 0 || !strings.Contains(output.String(), "excluded (service:ci-only)") {
+					t.Fatal("local exclusion did not pass the zero-gap gate")
+				}
+			}
+		})
+	}
+}
+
+func TestServiceCapabilityPolicy(t *testing.T) {
+	for _, tc := range []struct {
+		goos, reason         string
+		requireOptIn, allow  bool
+		zeroGaps, shouldPass bool
+	}{
+		{"linux", "opt-in", false, false, false, true},
+		{"linux", "opt-in", false, false, true, false},
+		{"linux", "opt-in", true, false, false, false},
+		{"darwin", "opt-in", true, true, false, false},
+		{"darwin", "opt-in", false, true, false, false},
+		{"darwin", "gui_domain", true, true, true, true},
+		{"darwin", "gui_domain", true, false, true, false},
+		{"darwin", "no_user_manager", true, true, false, false},
+		{"linux", "no_user_manager", true, true, false, false},
+		{"linux", "gui_domain", true, true, false, false},
+		{"windows", "gui_domain", true, true, false, false},
+		{"windows", "scheduler_unavailable", true, true, false, false},
+	} {
+		report := run.Report{Total: 1, Pending: 1, Results: []run.VectorResult{
+			{ID: "service", Outcome: run.CapabilityAbsent, Reason: tc.reason},
+		}}
+		expected := map[string]expectation{"service": {service: true}}
+		out, err := classify(report, expected, tc.goos, capabilityPolicy{tc.requireOptIn, tc.allow})
+		if err != nil || (out.exitCode(tc.zeroGaps) == 0) != tc.shouldPass {
+			t.Errorf("%+v: unexpected capability classification: %v", tc, err)
+		}
+		var output bytes.Buffer
+		out.print(&output)
+		if !strings.Contains(output.String(), "capability_absent: "+tc.reason) {
+			t.Errorf("%+v: missing typed capability outcome", tc)
+		}
+	}
+}
+
+func TestServiceCapabilityOutputRejectsRawReason(t *testing.T) {
+	report := run.Report{Total: 1, Pending: 1, Results: []run.VectorResult{
+		{ID: "service", Outcome: run.CapabilityAbsent, Reason: "AB_SECRET_MARKER_6b"},
+	}}
+	out, err := classify(report, map[string]expectation{"service": {service: true}}, "darwin", capabilityPolicy{true, true})
+	var output bytes.Buffer
+	out.print(&output)
+	if err == nil || strings.Contains(err.Error()+output.String(), "AB_SECRET_MARKER_6b") {
+		t.Fatal("gate published an unrecognized manager reason")
 	}
 }

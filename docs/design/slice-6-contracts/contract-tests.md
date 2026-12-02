@@ -43,3 +43,53 @@ Commands run under temporary roots. The unsafe-root vector uses the supported re
 | `in-status-ok` | [install-status](vectors/install-status.json) | `ok` | WP11 |
 | `in-verify-ok` | [install-status](vectors/install-status.json) | `ok`, `restart_required` | WP11 |
 | `in-verify-altered` | [install-status](vectors/install-status.json) | `ok`, `release_invalid` | WP11 |
+
+## Slice 6b
+
+Real-manager vectors run in isolated, harness-owned roots with an injected
+unit prefix and are proven on PR CI (WP12). Run local vectors with
+`vectorgate --select all-ci-local --require-zero-gaps`. In CI,
+`--require-opt-in` requires the harness opt-in. On macOS the only allowed
+capability gap is a verified missing `gui/<uid>` domain.
+
+PR CI acceptance in WP12 includes `svc-start-listener-in-use`. Start can
+register the allocated unit before reaching the listener check.
+
+| Vector | Suite | Codes asserted | Owner | Verification |
+|---|---|---|---|---|
+| `svc-start-stop` | [service](vectors/service.json) | `ok`, `unchanged` | WP09 | proven on PR CI (WP12) |
+| `svc-start-other-install` | [service](vectors/service.json) | `ok`, `controller_unmanaged` | WP09 | proven on PR CI (WP12) |
+| `svc-start-not-ready` | [service](vectors/service.json) | `ok`, `service_unverified` | WP09 | proven on PR CI (WP12) |
+| `svc-start-unmanaged` | [service](vectors/service.json) | `ok`, `controller_unmanaged` | WP09 | Local |
+| `svc-stop-unmanaged` | [service](vectors/service.json) | `controller_unmanaged` | WP09 | Local |
+| `svc-stop-none` | [service](vectors/service.json) | `ok`, `unchanged` | WP09 | Local |
+| `svc-start-manager-unavailable` | [service](vectors/service.json) | `ok`, `service_unavailable` | WP09 | Linux |
+| `svc-start-update-open` | [service](vectors/service.json) | `ok`, `restart_required`, `update_incomplete` | WP09 | Local |
+| `svc-start-no-release` | [service](vectors/service.json) | `ok`, `release_invalid` | WP09 | Local |
+| `svc-start-root-missing` | [service](vectors/service.json) | `ok`, `root_not_found` | WP09 | Local |
+| `svc-start-prefix-invalid` | [service](vectors/service.json) | `ok`, `usage_invalid` | WP09 | Windows install-root refusal. WP08 tests malformed prefixes with a counting manager. |
+| `svc-start-wait-invalid` | [service](vectors/service.json) | `usage_invalid` | WP09 | Local |
+| `svc-start-listener-in-use` | [service](vectors/service.json) | `ok`, `controller_unmanaged` | WP09 | proven on PR CI (WP12) |
+| `svc-start-path-unrepresentable` | [service](vectors/service.json) | `ok`, `usage_invalid` | WP09 | Windows |
+| `svc-run-listen-taken` | [service](vectors/service.json) | `ok`, `internal_error` | WP03 | Local |
+| `in-plan-live` | [install-service](vectors/install-service.json) | `ok` | WP10 | proven on PR CI (WP12) |
+| `in-apply-service-restart` | [install-service](vectors/install-service.json) | `ok` | WP10 | proven on PR CI (WP12) |
+| `in-apply-service-unmanaged` | [install-service](vectors/install-service.json) | `busy` | WP10 | Local |
+| `in-apply-binary-unit-active` | [install-service](vectors/install-service.json) | `ok`, `restart_required` | WP10 | proven on PR CI (WP12) |
+| `in-apply-service-stale-store` | [install-service](vectors/install-service.json) | `ok`, `approval_stale` | WP10 | proven on PR CI (WP12) |
+| `in-rollback-service-restart` | [install-service](vectors/install-service.json) | `ok`, `approval_required` | WP11 | proven on PR CI (WP12) |
+| `in-verify-live` | [install-service](vectors/install-service.json) | `ok`, `restart_required` | WP11 | Local |
+
+`in-apply-service-stale-store` checks the preflight refusal with the same
+controller run still active. WP10 T042 covers the post-stop replacement under
+the lock and verifies that the finalizer starts the controller before returning
+`approval_stale`.
+
+### Go-test vectors
+
+| Go-test vector | Assertion | Owner |
+|---|---|---|
+| svc-golden-systemd | Render the systemd unit and compare it with the golden. | WP04 |
+| svc-golden-launchd | Render the LaunchAgent and compare it with the golden. | WP04 |
+| svc-golden-task | Render the scheduled task and compare it with the golden. | WP04 |
+| svc-stop-unclean | A failed carry write leaves the run record and yields an unclean stop. | WP06 |

@@ -62,13 +62,34 @@ func (x *executor) commandWithBinary(ctx context.Context, binary, actor string, 
 		env = append(env, "SystemRoot="+os.Getenv("SystemRoot"))
 	}
 	for name, value := range extra {
-		if !strings.HasPrefix(strings.ToUpper(name), "AGENT_BUS_") {
-			env = append(env, name+"="+value)
+		upper := strings.ToUpper(name)
+		if strings.HasPrefix(upper, "AGENT_BUS_") {
+			continue
 		}
+		if x.service != nil {
+			switch upper {
+			case runtimeVariable:
+				if runtime.GOOS == "linux" {
+					env = append(env, runtimeVariable+"="+x.service.runtimeDir)
+				}
+				continue
+			case "HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "SYSTEMROOT", "PATH":
+				continue
+			}
+		}
+		env = append(env, name+"="+value)
+	}
+	if x.service != nil {
+		env = append(env, prefixVariable+"="+x.service.prefix)
 	}
 	child := exec.CommandContext(ctx, binary, args...)
 	child.Dir, child.Env = dirs.home, env
 	child.WaitDelay = 2 * time.Second
+	if x.service != nil {
+		if err := x.service.prepare(x, child, dirs, args); err != nil {
+			return nil, err
+		}
+	}
 	return child, nil
 }
 

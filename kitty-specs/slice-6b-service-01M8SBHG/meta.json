@@ -1,0 +1,52 @@
+{
+  "accept_commit": "10fa1bac7249d94c7e1668991e54aa3a5be597a2",
+  "acceptance_history": [
+    {
+      "accept_commit": "10fa1bac7249d94c7e1668991e54aa3a5be597a2",
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-12-02T03:02:24.322955+00:00",
+      "accepted_by": "kgale",
+      "accepted_from_commit": "a07cfe438f47c81b8ef5d04d4540d6a48abc214f",
+      "path_conventions_waived": {
+        "reason": "Go repo layout (registry row spec-kitty/spec-kitty#2330)"
+      }
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-12-02T03:02:24.322955+00:00",
+  "accepted_by": "kgale",
+  "accepted_from_commit": "a07cfe438f47c81b8ef5d04d4540d6a48abc214f",
+  "contracts": "none",
+  "contracts_rationale": "The interfaces (controller.start and controller.stop responses, the unit record schema, the widened install schemas, the three catalogue entries, the golden unit files and the vectors) are delivered by WP01 and WP03 in docs/design/slice-6-contracts and docs/design/slice-1-contracts, not in a mission contracts/ directory.",
+  "coordination_branch": "kitty/mission-slice-6b-service-01M8SBHG",
+  "create_return_branch": "feat/slice-6b-service",
+  "created_at": "2026-12-01T17:48:18.492864+00:00",
+  "flattened": false,
+  "friendly_name": "Slice 6b: controller service, start and stop",
+  "mid8": "01M8SBHG",
+  "mission_base_sha": "70f03056b482ba30ddbc0edbf721338e241dd0e9",
+  "mission_branch": "kitty/mission-slice-6b-service-01M8SBHG",
+  "mission_id": "01M8SBHG5GDTF0DKEQZBT17MM0",
+  "mission_number": 11,
+  "mission_slug": "slice-6b-service-01M8SBHG",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "Slice 6 of the agent-bus control suite is cut in three. 6a built install plan, apply, status, verify and rollback behind one pointer. 6b adds the service layer: one unit per bus root (a systemd user unit, a launchd LaunchAgent, or a per-user Scheduled Task) that runs the installed binary through the pointer, controller start and stop through the service manager with a readiness check, a journalled stop and start around a store-scoped apply or rollback, linger reporting on Linux, and install verify that reads a running controller's status. Repair, remove, suite registration and endpoint move are later slices; 6b leaves the unit lookup and the stop and start primitives they need.",
+  "purpose_tldr": "Run the agent-bus controller supervised by the operating system on Linux, macOS and Windows, with controller start and stop, a stop and start around a store-scoped update, and install verify on a running bus.",
+  "slug": "slice-6b-service-01M8SBHG",
+  "status_phase": "1",
+  "target_branch": "feat/slice-6b-service",
+  "topology": "lanes_with_coord",
+  "topology_decision": {
+    "code_lane_count": 12,
+    "from": "single_branch",
+    "rule": "lanes_with_coord",
+    "target_protected": false,
+    "to": "lanes_with_coord",
+    "wp_count": 12
+  },
+  "topology_settled": true,
+  "topology_source": "default",
+  "vcs": "git",
+  "vcs_locked_at": "2026-12-01T18:30:12.324014+00:00"
+}

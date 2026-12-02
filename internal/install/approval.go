@@ -1,6 +1,11 @@
 package install
 
-import "github.com/kentonium3/agent-bus/internal/contract"
+import (
+	"strconv"
+	"strings"
+
+	"github.com/kentonium3/agent-bus/internal/contract"
+)
 
 const operatorApprover = "operator"
 
@@ -23,15 +28,21 @@ type planRelease struct {
 	Source         string `json:"source"`
 }
 
+type planController struct {
+	Unit    string `json:"unit"`
+	Manager string `json:"manager"`
+}
+
 type approvalPlan struct {
-	Operation    string       `json:"operation"`
-	InstallRoot  string       `json:"install_root"`
-	Scope        installScope `json:"scope"`
-	Store        *storeStamp  `json:"store"`
-	Release      planRelease  `json:"release"`
-	From         *releaseRef  `json:"from"`
-	TargetFormat int          `json:"target_format"`
-	Steps        []string     `json:"steps"`
+	Operation    string          `json:"operation"`
+	InstallRoot  string          `json:"install_root"`
+	Scope        installScope    `json:"scope"`
+	Store        *storeStamp     `json:"store"`
+	Release      planRelease     `json:"release"`
+	From         *releaseRef     `json:"from"`
+	TargetFormat int             `json:"target_format"`
+	Steps        []string        `json:"steps"`
+	Controller   *planController `json:"controller,omitempty"`
 }
 
 type digestedPlan struct {
@@ -61,15 +72,39 @@ func digestPlan(plan approvalPlan) (string, error) {
 	return releaseDigest(raw), nil
 }
 
-// checkPlanApproval is shared with apply. Apply builds the plan again under
-// the install lock before using the outcome of this check.
-func checkPlanApproval(data planData, approve string, yes bool) error {
-	switch {
-	case approve == "" || !yes:
-		return contract.Refuse(contract.CodeApprovalRequired).WithData(data)
-	case approve != data.Plan.Digest:
-		return contract.Refuse(contract.CodeApprovalStale).WithData(data)
-	default:
-		return nil
+// The managed apply command carries the generation needed to reconstruct its
+// approved plan if the controller writes before apply starts.
+func (p digestedPlan) approvalArg() string {
+	if p.Controller != nil {
+		return p.Digest + ":" + strconv.FormatUint(p.Store.Generation, 10)
 	}
+	return p.Digest
+}
+
+func checkPlanApproval(data planData, approve string, yes bool) (digestedPlan, error) {
+	if approve == "" || !yes {
+		return digestedPlan{}, contract.Refuse(contract.CodeApprovalRequired).WithData(data)
+	}
+	observed := data.Plan
+	if approve == observed.Digest {
+		return observed, nil
+	}
+	digest, floor, hasFloor := strings.Cut(approve, ":")
+	if hasFloor && observed.Controller != nil {
+		generation, err := strconv.ParseUint(floor, 10, 64)
+		if err == nil && generation <= observed.Store.Generation {
+			stamp := *observed.Store
+			stamp.Generation = generation
+			plan := observed.approvalPlan
+			plan.Store = &stamp
+			expected, err := digestPlan(plan)
+			if err != nil {
+				return digestedPlan{}, err
+			}
+			if digest == expected {
+				return digestedPlan{plan, digest}, nil
+			}
+		}
+	}
+	return digestedPlan{}, contract.Refuse(contract.CodeApprovalStale).WithData(data)
 }

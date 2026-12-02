@@ -29,7 +29,7 @@ const embeddedContracts = "docs/design/slice-1-contracts"
 
 var budgets = []budget{
 	{"contract", 1200, []string{"internal/contract", "internal/core", embeddedContracts}}, // lead recalibration 2026-12-01 (4): 6a and 4a estimates after plan
-	{"platform", 1500, []string{"internal/platform"}},                                     // lead recalibration 2026-12-01 (5): 6a after the R2 fold
+	{"platform", 1650, []string{"internal/platform"}},                                     // lead recalibration 2026-12-01 (9): 6b WP04 measured
 	{"storage", 3350, []string{"internal/storage"}},                                       // lead recalibration 2026-12-01 (5): 6a after the R2 fold
 	{"identity", 1700, []string{"internal/identity"}},
 	{"governance", 1600, []string{"internal/governance"}},
@@ -38,9 +38,10 @@ var budgets = []budget{
 	{"roster", 500, []string{"internal/roster"}},
 	{"manager", 700, []string{"internal/manager"}},
 	{"status", 1600, []string{"internal/status"}},
-	{"api", 1750, []string{"internal/api"}},
+	{"api", 1900, []string{"internal/api"}},                  // lead recalibration 2026-12-01 (10): 6b WP06/WP07 measured
 	{"cli", 4450, []string{"internal/cli", "cmd/agent-bus"}}, // lead recalibration 2026-12-01 (4): 6a and 4a estimates after plan
-	{"install", 5200, []string{"internal/install"}},
+	{"install", 5800, []string{"internal/install"}},          // lead recalibration 2026-12-01 (7): 6b after plan
+	{"service", 1700, []string{"internal/service"}},          // lead recalibration 2026-12-01 (11): 6b WP08 measured
 	{"launcher", 2300, []string{"internal/launcher"}},
 	{"wake", 1900, []string{"internal/wake"}},
 }
@@ -196,7 +197,8 @@ var allowedEdges = map[string][]string{
 	"internal/api": {"internal/api/op", "internal/storage/migrate", "internal/core", "internal/storage", "internal/contract", "internal/platform",
 		"internal/identity", "internal/governance", "internal/membership", "internal/messaging", "internal/roster", "internal/manager", "internal/status"},
 	"internal/cli":      {"internal/core", "internal/contract", "internal/platform", "internal/launcher", embeddedContracts},
-	"internal/install":  {"internal/storage", "internal/storage/migrate", "internal/identity", "internal/cli", "internal/launcher", "internal/platform", "internal/contract"},
+	"internal/install":  {"internal/storage", "internal/storage/migrate", "internal/identity", "internal/cli", "internal/launcher", "internal/platform", "internal/contract", "internal/service"},
+	"internal/service":  {"internal/cli", "internal/storage", "internal/platform", "internal/contract"},
 	"internal/launcher": {"internal/contract"},
 	"internal/wake":     {"internal/cli", "internal/launcher", "internal/contract"},
 	"cmd/agent-bus":     {"internal/api", "internal/cli", "internal/install", "internal/wake"},

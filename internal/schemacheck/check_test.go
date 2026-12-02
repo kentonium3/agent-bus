@@ -2,6 +2,7 @@ package schemacheck
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -45,8 +46,8 @@ func TestSlice6Schemas(t *testing.T) {
 	if err := errors.Join(append(problems, extensionProblems...)...); err != nil {
 		t.Fatal(err)
 	}
-	if len(schemas) != 9 {
-		t.Fatalf("found %d slice-6 schemas, want 9", len(schemas))
+	if len(schemas) != 13 {
+		t.Fatalf("found %d slice-6 schemas, want 13", len(schemas))
 	}
 	for address, document := range extension {
 		base[address] = document
@@ -80,6 +81,89 @@ func TestSlice6Schemas(t *testing.T) {
 		{"ambiguous evidence", migration + `"ambiguous"}`, true},
 		{"ambiguous evidence with trusted ceiling", migration + `"ambiguous"` + ceiling + `}`, false},
 	})
+	checkManagedUpdateJournal(t, compiler)
+	checkInstallServiceResponses(t, compiler)
+}
+
+func checkManagedUpdateJournal(t *testing.T, compiler *jsonschema.Compiler) {
+	t.Helper()
+	const journal = `{
+		"schema_version":1,"operation_id":"u-00000000000000000000000001",
+		"operation":"install.apply","state":"closed","result":"ok","effects":[],
+		"approval":{"digest":"%[1]s","approved_at":"2026-12-01T18:00:00.001Z","approver":"operator"},
+		"resume":{"executable":"/install/installer","argv":["install","apply"],"command":"/install/installer install apply"},
+		"plan":{"operation":"install.apply","install_root":"/install",
+			"scope":{"kind":"binary+store","bus_root":"/bus"},
+			"store":{"format":3,"generation":4,"hat":"example","bus_origin":"https://bus.example.test"},
+			"release":{"id":"1.1.0-000000000000","version":"1.1.0","store_format":3,
+				"manifest_sha256":"%[1]s","artefact_sha256":"%[1]s","source":"/release"},
+			"from":{"release_id":"1.0.0-000000000000","manifest_sha256":"%[1]s"},
+			"controller":{"unit":"agent-bus-controller-000000000001","manager":"systemd"},
+			"target_format":3,"steps":["stage","switch","check"]},
+		"steps":[
+			{"name":"approved","at":"2026-12-01T18:00:00.001Z","outcome":"approved","code":null},
+			{"name":"controller_stopping","at":"2026-12-01T18:00:01.001Z","outcome":"active","code":null},
+			{"name":"controller_stopped","at":"2026-12-01T18:00:02.001Z","outcome":"graceful","code":null},
+			{"name":"finalizing","at":"2026-12-01T18:00:03.001Z","outcome":"","code":"ok"},
+			{"name":"controller_starting","at":"2026-12-01T18:00:04.001Z","outcome":"prior_run:none","code":null},
+			{"name":"controller_started","at":"2026-12-01T18:00:05.001Z","outcome":"active","code":"ok"}
+		]
+	}`
+	success := fmt.Sprintf(journal, strings.Repeat("0", 64))
+	checkInstances(t, compileSchema(t, compiler, contractID+"local.update-journal:1"), []instanceCase{
+		{"successful managed update with no terminal reason", success, true},
+		{"empty stop outcome", strings.Replace(success, `"outcome":"graceful"`, `"outcome":""`, 1), false},
+	})
+}
+
+func checkInstallServiceResponses(t *testing.T, compiler *jsonschema.Compiler) {
+	t.Helper()
+	const restart = `{"schema_version":1,"operation":"install.apply","status":"ok","code":"restart_required",
+		"message":"Applied and verified; it takes effect after a restart.","warnings":[],"exclusions":[],
+		"next_step":{"text":"Run the restart commands in data.restart.units.","command":null},
+		"data":{"restart":{"units":[
+			{"unit":"agent-bus-controller-000000000001","bus_root":"/bus1","command":"/install/installer controller start --root /bus1 --restart"},
+			{"unit":"agent-bus-controller-000000000002","bus_root":"/bus2","command":"/install/installer controller start --root /bus2 --restart"}
+		]}}}`
+	const incomplete = `{"schema_version":1,"operation":"install.apply","status":"refused","code":"previous_release_incomplete",
+		"message":"The previous release is incomplete and cannot be restored.","warnings":[],"exclusions":[],
+		"next_step":{"text":"Update to a complete release instead of rolling back.","command":null},
+		"data":{"controller":{"code":"ok","command":"/install/installer controller start --root /bus"}}}`
+	checkInstances(t, compileSchema(t, compiler, contractID+"cli.install.apply.response:1"), []instanceCase{
+		{"two active units with separate restart commands", restart, true},
+		{"two active units with an inline restart command", strings.Replace(restart,
+			`"text":"Run the restart commands in data.restart.units.","command":null`,
+			`"text":"Run the restart command in next_step.command.","command":"agent-bus controller start"`, 1), false},
+		{"missing second restart command", strings.Replace(restart, `,"command":"/install/installer controller start --root /bus2 --restart"`, "", 1), false},
+		{"incomplete previous release with restart evidence", incomplete, true},
+	})
+
+	const unverified = `{"schema_version":1,"operation":%q,"status":"uncertain","code":"service_unverified",
+		"message":"The service manager accepted the request, but the controller's state was not confirmed.",
+		"warnings":[],"exclusions":[],"next_step":{"text":%q,"command":%s},
+		"data":{"unit":{"name":"agent-bus-controller-000000000001","manager":"systemd","file":"/units/fixture.service",
+			"exec":"/install/current/agent-bus","bus_root":"/bus","install_root":"/install"},
+			"action":"start","observed":"unknown","waited_seconds":30,"log":null%s}}`
+	const recoveryText = "Read data.observed and the log in data.log, then run the recovery command in data.command."
+	const ordinaryText = "Read data.observed and the log in data.log, then run the command again."
+	const commandPrefix = "/install/"
+	const commandSuffix = " controller start --root /bus --install-root /install"
+	executable := strings.Repeat("x", 300-len(commandPrefix)-len(commandSuffix))
+	limit := commandPrefix + executable + commandSuffix
+	long := commandPrefix + executable + "x" + commandSuffix
+	for _, op := range []string{"install.apply", "install.rollback"} {
+		t.Run(op, func(t *testing.T) {
+			schema := compileSchema(t, compiler, contractID+"cli."+op+".response:1")
+			checkInstances(t, schema, []instanceCase{
+				{"command at 300 characters", fmt.Sprintf(unverified, op, ordinaryText, fmt.Sprintf("%q", limit), ""), true},
+				{"full recovery command over 300 characters", fmt.Sprintf(unverified, op, recoveryText, "null", fmt.Sprintf(`,"command":%q`, long)), true},
+				{"long command in next_step", fmt.Sprintf(unverified, op, ordinaryText, fmt.Sprintf("%q", long), ""), false},
+				{"missing full command", fmt.Sprintf(unverified, op, recoveryText, "null", ""), false},
+				{"short command in fallback", fmt.Sprintf(unverified, op, recoveryText, "null", fmt.Sprintf(`,"command":%q`, limit)), false},
+				{"null command with ordinary text", fmt.Sprintf(unverified, op, ordinaryText, "null", ""), false},
+			})
+		})
+	}
 }
 
 func TestCheckLocalReferencesAndErrors(t *testing.T) {
@@ -238,8 +322,8 @@ func TestCatalogueEnvelope(t *testing.T) {
 			t.Errorf("removed code %q is still in the catalogue", code)
 		}
 	}
-	if len(catalogueCodes) != 51 || !slices.Contains(catalogueCodes, "acknowledgement_required") {
-		t.Error("expected 51 catalogue codes including acknowledgement_required")
+	if len(catalogueCodes) != 54 || !slices.Contains(catalogueCodes, "acknowledgement_required") {
+		t.Error("expected 54 catalogue codes including acknowledgement_required")
 	}
 
 	envelope, err := readJSON(filepath.Join(root, "schemas", "envelope.schema.json"))

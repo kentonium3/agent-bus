@@ -10,13 +10,17 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
+	"github.com/kentonium3/agent-bus/internal/service"
 )
 
 func init() { statusHandler = installStatus }
 
+var readStatusLinger = service.Linger
+
 type statusReleases struct {
-	Current  *recordedRelease `json:"current"`
-	Previous *recordedRelease `json:"previous"`
+	Current  *recordedRelease    `json:"current"`
+	Previous *recordedRelease    `json:"previous"`
+	Linger   *service.LingerInfo `json:"linger,omitempty"`
 }
 
 func installStatus(_ context.Context, options map[string]string, _ io.Reader) (contract.Result, error) {
@@ -30,14 +34,17 @@ func installStatus(_ context.Context, options map[string]string, _ io.Reader) (c
 		return result, err
 	}
 	current, record, err := readInstallPointer(root)
+	var releases statusReleases
+	if runtime.GOOS == "linux" {
+		releases.Linger, _ = readStatusLinger()
+	}
 	if entry == nil {
 		if err != nil || !pointerAgrees(current, record) {
 			return result, contract.Refuse(contract.CodeReleaseInvalid)
 		}
-		var releases statusReleases
 		var bus string
 		if record != nil {
-			releases = statusReleases{&record.Current, record.Previous}
+			releases.Current, releases.Previous = &record.Current, record.Previous
 			if releases.Current.Root != nil {
 				// readPointerRecord has already validated the recorded path.
 				bus, _ = platform.FromContractPath(*releases.Current.Root)
@@ -48,11 +55,10 @@ func installStatus(_ context.Context, options map[string]string, _ io.Reader) (c
 
 	// A crash can separate the pointer publication from its record. Report
 	// only a current release that agrees with the pointer we actually read.
-	var releases statusReleases
 	if err == nil && record != nil {
 		switch {
 		case current == record.Current.ReleaseID:
-			releases = statusReleases{&record.Current, record.Previous}
+			releases.Current, releases.Previous = &record.Current, record.Previous
 		case record.Previous != nil && current == record.Previous.ReleaseID:
 			releases.Current = record.Previous
 		}

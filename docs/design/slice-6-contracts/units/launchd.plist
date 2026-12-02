@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key><string>agent-bus-controller-02f6032c5e2f</string>
+	<key>ProgramArguments</key>
+	<array><string>/example/install root/current/agent-bus</string><string>controller</string><string>run</string><string>--root</string><string>/example/bus root</string></array>
+	<key>RunAtLoad</key><true/>
+	<key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+	<key>ThrottleInterval</key><integer>30</integer>
+	<key>Umask</key><integer>63</integer>
+	<key>ProcessType</key><string>Background</string>
+	<key>StandardOutPath</key><string>/example/install root/logs/agent-bus-controller-02f6032c5e2f.log</string>
+	<key>StandardErrorPath</key><string>/example/install root/logs/agent-bus-controller-02f6032c5e2f.log</string>
+</dict>
+</plist>

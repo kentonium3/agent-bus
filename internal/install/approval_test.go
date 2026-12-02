@@ -27,9 +27,11 @@ func TestInstallApprovalDigest(t *testing.T) {
 		t.Fatalf("digest = %q, %v", digest, err)
 	}
 	data := planData{Plan: digestedPlan{plan, digest}}
-	assertReleaseRefusal(t, checkPlanApproval(data, digest, false), contract.CodeApprovalRequired)
-	assertReleaseRefusal(t, checkPlanApproval(data, "", true), contract.CodeApprovalRequired)
-	if err := checkPlanApproval(data, digest, true); err != nil {
+	_, err = checkPlanApproval(data, digest, false)
+	assertReleaseRefusal(t, err, contract.CodeApprovalRequired)
+	_, err = checkPlanApproval(data, "", true)
+	assertReleaseRefusal(t, err, contract.CodeApprovalRequired)
+	if _, err := checkPlanApproval(data, digest, true); err != nil {
 		t.Fatal(err)
 	}
 	root = "/example/other"
@@ -37,5 +39,6 @@ func TestInstallApprovalDigest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertReleaseRefusal(t, checkPlanApproval(data, digest, true), contract.CodeApprovalStale)
+	_, err = checkPlanApproval(data, digest, true)
+	assertReleaseRefusal(t, err, contract.CodeApprovalStale)
 }

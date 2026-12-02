@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:local.service-unit:1",
+  "title": "Service unit record, version 1",
+  "description": "The installer durably writes this owner-only record after the manager accepts the rendered unit.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "unit",
+    "manager",
+    "bus_root",
+    "install_root",
+    "file",
+    "exec",
+    "content_sha256",
+    "registered_at"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": 1},
+    "unit": {"type": "string", "pattern": "^agent-bus-(test-[a-z0-9]{6,16}-)?controller-[0-9a-f]{12}$"},
+    "manager": {"enum": ["systemd", "launchd", "task_scheduler"]},
+    "bus_root": {"$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"},
+    "install_root": {"$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"},
+    "file": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path",
+      "description": "native_abs_path after kentonium3/agent-bus#87"
+    },
+    "exec": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path",
+      "description": "native_abs_path after kentonium3/agent-bus#87"
+    },
+    "content_sha256": {"$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"},
+    "registered_at": {"$ref": "urn:agent-bus:contract:common:1#/$defs/time"}
+  }
+}

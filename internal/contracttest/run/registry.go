@@ -3,6 +3,7 @@ package run
 import (
 	"context"
 	"encoding/json"
+	"iter"
 	"strings"
 
 	"github.com/kentonium3/agent-bus/internal/contracttest/model"
@@ -74,6 +75,7 @@ func builtinRegistry() *registry {
 		return ""
 	}
 	for _, entry := range []registration{
+		{"unit_inspect", handleUnitInspect, managedOnly},
 		{"server_start", withHarnessArgs(handleServerStart), managedOnly},
 		{"server_stop", withHarnessArgs(handleServerStop), managedOnly},
 		{"load_store_fixture", handleLoadStoreFixture, managedOnly},
@@ -144,4 +146,53 @@ func hasHarnessArg(step model.Step, name string) bool {
 	var args map[string]json.RawMessage
 	_ = json.Unmarshal(step.Harness.Args, &args)
 	return args[name] != nil
+}
+
+// ServiceCIOnly is the vector step's CI service-manager requirement.
+const ServiceCIOnly = "service:ci-only"
+
+// RequiresService includes inherited fixtures and nested steps.
+func RequiresService(chain []*model.Fixture, vector *model.Vector) bool {
+	for _, fixture := range chain {
+		for step := range serviceSteps(fixture.Steps) {
+			if stepSupport(step) == ServiceCIOnly {
+				return true
+			}
+		}
+	}
+	for step := range serviceSteps(vector.Steps) {
+		if stepSupport(step) == ServiceCIOnly {
+			return true
+		}
+	}
+	return false
+}
+
+func serviceSteps(steps []model.Step) iter.Seq[model.Step] {
+	return func(yield func(model.Step) bool) {
+		for _, step := range steps {
+			if !yield(step) {
+				return
+			}
+			if step.Harness == nil {
+				continue
+			}
+			switch step.Harness.Action {
+			case "background", "schedule", "on_launch":
+				var args groupArgs
+				_ = json.Unmarshal(step.Harness.Args, &args)
+				for child := range serviceSteps(args.Steps) {
+					if !yield(child) {
+						return
+					}
+				}
+			}
+		}
+	}
+}
+
+func stepSupport(step model.Step) string {
+	var doc struct{ Supported string }
+	_ = json.Unmarshal(step.Raw, &doc)
+	return doc.Supported
 }

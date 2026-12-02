@@ -446,3 +446,26 @@ in-stage-io
 in-status-ok
 in-verify-altered
 in-verify-ok
+# slice 6b
+in-apply-binary-unit-active
+in-apply-service-restart
+in-apply-service-stale-store
+in-apply-service-unmanaged
+in-plan-live
+in-rollback-service-restart
+in-verify-live
+svc-run-listen-taken
+svc-start-listener-in-use
+svc-start-manager-unavailable
+svc-start-no-release
+svc-start-not-ready
+svc-start-other-install
+svc-start-path-unrepresentable
+svc-start-prefix-invalid
+svc-start-root-missing
+svc-start-stop
+svc-start-unmanaged
+svc-start-update-open
+svc-start-wait-invalid
+svc-stop-none
+svc-stop-unmanaged

@@ -13,6 +13,7 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
+	"github.com/kentonium3/agent-bus/internal/service"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
@@ -78,6 +79,13 @@ func applyRelease(ctx context.Context, options map[string]string, _ io.Reader) (
 		if err != nil || !slices.Equal(entry.Resume.Argv, argv) {
 			return result, incompleteUpdate(entry.OperationID, update.observedEffects(), entry.Resume)
 		}
+		if step := update.step("finalizing"); step != nil {
+			if update.plan.Controller == nil || update.step("controller_stopping") == nil || step.Code == nil ||
+				*step.Code == contract.CodeApprovalStale && step.PreStamp == nil {
+				return result, os.ErrInvalid
+			}
+			return update.finish(ctx, terminalDecision{code: *step.Code, reason: step.Outcome, stamp: step.PreStamp})
+		}
 		if update.step("rolling_back") != nil {
 			return autoRollback(ctx, &update)
 		}
@@ -88,14 +96,14 @@ func applyRelease(ctx context.Context, options map[string]string, _ io.Reader) (
 	if err != nil {
 		return result, err
 	}
-	if err := checkPlanApproval(data, options["approve"], options["yes"] != ""); err != nil {
+	update.plan, err = checkPlanApproval(data, options["approve"], options["yes"] != "")
+	if err != nil {
 		return result, err
 	}
 	previous, err := readPointerRecord(root)
 	if err != nil {
 		return result, err
 	}
-	update.plan = data.Plan
 	if err := update.validatePlan(); err != nil {
 		return result, err
 	}
@@ -133,7 +141,7 @@ func (u *applySession) validatePlan() error {
 		return os.ErrInvalid
 	}
 	switch {
-	case p.Scope.Kind == "binary" && p.Scope.BusRoot == nil && p.Store == nil:
+	case p.Scope.Kind == "binary" && p.Scope.BusRoot == nil && p.Store == nil && p.Controller == nil:
 	case p.Scope.Kind == "binary+store" && p.Scope.BusRoot != nil && p.Store != nil:
 		root, err := platform.FromContractPath(*p.Scope.BusRoot)
 		if err != nil || !filepath.IsAbs(root) || p.Store.Format < 1 {
@@ -145,32 +153,20 @@ func (u *applySession) validatePlan() error {
 	}
 	if u.journal != nil {
 		digest, err := digestPlan(p.approvalPlan)
-		if err != nil || digest != p.Digest || digest != u.journal.Approval.Digest {
+		if err != nil || p.Digest != "" && digest != p.Digest || digest != u.journal.Approval.Digest {
 			return os.ErrInvalid
 		}
+		u.plan.Digest = digest
 		switching := u.step("switching")
 		if switching != nil && (switching.To == nil || *switching.To != p.Release.ID || dereference(switching.From) != u.fromID()) {
 			return os.ErrInvalid
 		}
 		migrating := u.step("migrating")
-		if migrating != nil && (!u.needsMigration() || migrating.PreStamp == nil || *migrating.PreStamp != *p.Store) {
+		if migrating != nil && (!u.needsMigration() || migrating.PreStamp == nil || !u.approvedStore(*migrating.PreStamp)) {
 			return os.ErrInvalid
 		}
 	}
 	return nil
-}
-
-func validApplyStepNames(steps []journalStep) bool {
-	for _, step := range steps {
-		switch step.Name {
-		case "approved", "staged", "switching", "switched", "migrating", "migrated", "checked",
-			"rolling_back", "restoring_store", "rollback_store_restored", "rollback_switched",
-			"rollback_verified", "current_removed", "pointer_record_removed":
-		default:
-			return false
-		}
-	}
-	return true
 }
 
 func applyArgs(root string, options map[string]string) ([]string, error) {
@@ -244,7 +240,9 @@ func (u *applySession) step(name string) *journalStep {
 
 func (u *applySession) saveStep(step journalStep) error {
 	step.At = time.Now().UTC()
-	step.Outcome = "ok"
+	if step.Outcome == "" && step.Name != "finalizing" {
+		step.Outcome = "ok"
+	}
 	u.journal.Steps = append(u.journal.Steps, step)
 	return u.publishJournal(step.Name)
 }
@@ -273,7 +271,7 @@ func (u *applySession) begin(options map[string]string) error {
 	if err != nil {
 		return err
 	}
-	plan, err := json.Marshal(u.plan)
+	plan, err := json.Marshal(u.plan.approvalPlan)
 	if err != nil {
 		return err
 	}
@@ -300,6 +298,10 @@ func (u *applySession) forward(ctx context.Context, release trustedRelease, opti
 	fresh := u.journal == nil
 	if fresh || u.step("switched") == nil {
 		if err := u.stageAndSwitch(ctx, release, options); err != nil {
+			var decision *terminalDecision
+			if errors.As(err, &decision) {
+				return u.finish(ctx, *decision)
+			}
 			return result, err
 		}
 	}
@@ -331,14 +333,10 @@ func (u *applySession) forward(ctx context.Context, release trustedRelease, opti
 			return result, err
 		}
 	}
-	code, err := restartResult(u.root, u.busRoot)
-	if closeErr := u.close(code); closeErr != nil {
-		return result, closeErr
-	}
-	return contract.Result{Code: code}, err
+	return u.finish(ctx, terminalDecision{code: contract.CodeOK})
 }
 
-func (u *applySession) stageAndSwitch(ctx context.Context, release trustedRelease, options map[string]string) error {
+func (u *applySession) stageAndSwitch(ctx context.Context, release trustedRelease, options map[string]string) (resultErr error) {
 	fresh := u.journal == nil
 	current, err := readCurrentRelease(u.root)
 	if err != nil {
@@ -352,7 +350,7 @@ func (u *applySession) stageAndSwitch(ctx context.Context, release trustedReleas
 		return u.interrupted("interrupted")
 	}
 	if published {
-		u.journal.Effects = []string{"pointer"}
+		u.setApplyEffects("pointer")
 	}
 	target := filepath.Join("releases", u.plan.Release.ID)
 	path := filepath.Join(u.root, target)
@@ -362,6 +360,14 @@ func (u *applySession) stageAndSwitch(ctx context.Context, release trustedReleas
 		}
 	}
 	if u.step("staged") == nil {
+		if u.plan.Controller != nil {
+			managerCtx, cancel := context.WithTimeout(ctx, serviceStepTimeout)
+			m, _, state := u.updateUnit(managerCtx)
+			cancel()
+			if m == nil || state == service.Unknown {
+				return &terminalDecision{code: contract.CodeServiceUnverified, reason: "stop"}
+			}
+		}
 		if err := u.stage(ctx, path, release); err != nil {
 			return err
 		}
@@ -369,52 +375,54 @@ func (u *applySession) stageAndSwitch(ctx context.Context, release trustedReleas
 	if !published && !u.verifyRelease(ctx, path) {
 		return u.failStaging(contract.Refuse(contract.CodeStagingFailed))
 	}
+	if u.plan.Controller != nil {
+		if err := u.stopOurController(ctx); err != nil {
+			return err
+		}
+	}
+	switched := journalStep{Name: "switched"}
 	if u.busRoot != "" {
 		lock, err := storage.LockRootForEvidence(u.busRoot)
 		if err != nil {
-			if published {
+			if published || u.step("controller_stopping") != nil {
 				return u.evidenceUnavailable(err)
 			}
 			if fresh && errors.Is(err, storage.ErrServerRunning) {
-				return errors.Join(u.close(contract.CodeBusy), err)
+				return &terminalDecision{code: contract.CodeBusy}
 			}
 			return err
 		}
 		defer func() {
-			if lock != nil {
-				lock.Unlock()
+			if err := lock.Unlock(); err != nil {
+				resultErr = u.evidenceUnavailable(err)
 			}
 		}()
 		seen, err := lock.Evidence()
 		if err != nil {
-			if published {
+			if published || u.step("controller_stopping") != nil {
 				return u.evidenceUnavailable(err)
 			}
 			return err
 		}
-		observed := u.plan.approvalPlan
 		stamp := stampOf(seen)
-		observed.Store = &stamp
-		digest, err := digestPlan(observed)
-		if err != nil {
-			return err
+		matches := u.approvedStore(stamp)
+		if u.plan.Controller == nil {
+			observed := u.plan.approvalPlan
+			observed.Store = &stamp
+			digest, err := digestPlan(observed)
+			if err != nil {
+				return err
+			}
+			matches = digest == u.plan.Digest
 		}
-		if digest != u.plan.Digest && !published {
-			if fresh {
-				err := lock.Unlock()
-				lock = nil
-				if err := errors.Join(err, u.close(contract.CodeApprovalStale)); err != nil {
-					return err
-				}
-				data, _, err := buildInstallPlan(ctx, options)
-				if err != nil {
-					return err
-				}
-				// The stamp was already stale while held exclusively. A plan
-				// returned here offers a fresh approval even if the store reverted.
-				return contract.Refuse(contract.CodeApprovalStale).WithData(data)
+		if !matches && !published {
+			if fresh || u.plan.Controller != nil {
+				return &terminalDecision{code: contract.CodeApprovalStale, stamp: &stamp}
 			}
 			return u.failStaging(contract.Refuse(contract.CodeStagingFailed))
+		}
+		if u.plan.Controller != nil && u.needsMigration() {
+			switched.PreStamp = &stamp
 		}
 		if seen.Hat != u.plan.Store.Hat || seen.BusOrigin != u.plan.Store.BusOrigin {
 			return u.interrupted("interrupted")
@@ -455,7 +463,7 @@ func (u *applySession) stageAndSwitch(ctx context.Context, release trustedReleas
 			}
 			return u.interrupted("interrupted")
 		}
-		u.journal.Effects = []string{"pointer"}
+		u.setApplyEffects("pointer")
 		if swapErr != nil {
 			// Even a plain strict-replace error can follow a successful rename.
 			// Keep switching open so a retry confirms durability before migration.
@@ -482,7 +490,7 @@ func (u *applySession) stageAndSwitch(ctx context.Context, release trustedReleas
 	if err := u.publishPointerRecord("pointer record", *record); err != nil {
 		return err
 	}
-	return u.saveStep(journalStep{Name: "switched"})
+	return u.saveStep(switched)
 }
 
 func (u *applySession) publishPointerRecord(point string, record pointerRecord) error {
@@ -538,15 +546,28 @@ func (u *applySession) failStaging(err error) error {
 	}
 	switch refusal.Code {
 	case contract.CodeStagingFailed, contract.CodeStagingIOFailed:
-		return errors.Join(err, u.close(refusal.Code))
+		return stagingDecision(refusal)
 	case contract.CodeSourceUnreachable:
 		current, readErr := readCurrentRelease(u.root)
 		if readErr == nil && current == u.fromID() && len(u.journal.Effects) == 0 &&
 			u.step("switching") == nil && u.step("migrating") == nil {
-			return errors.Join(err, u.close(refusal.Code))
+			return stagingDecision(refusal)
 		}
 	}
 	return err
+}
+
+func stagingDecision(refusal *contract.Refusal) error {
+	data, _ := refusal.Data.(map[string]string)
+	return &terminalDecision{code: refusal.Code, reason: data["reason"]}
+}
+
+func (u *applySession) approvedStore(stamp storeStamp) bool {
+	approved := *u.plan.Store
+	if u.plan.Controller != nil && stamp.Generation >= approved.Generation {
+		approved.Generation = stamp.Generation
+	}
+	return stamp == approved
 }
 
 func activeReleaseInvalid() error {
@@ -560,7 +581,7 @@ func stampOf(seen storage.Evidence) storeStamp {
 func (u *applySession) interrupted(reason string) error {
 	return contract.Refuse(contract.CodeRollbackUnverified).WithData(map[string]any{
 		"reason": reason, "operation_id": u.journal.OperationID,
-		"effects": append([]string{}, u.journal.Effects...), "resume": u.journal.Resume,
+		"effects": u.withControllerEffect(append([]string{}, u.journal.Effects...)), "resume": u.journal.Resume,
 	}).WithCommand(u.journal.Resume.nextStepCommand())
 }
 
@@ -572,7 +593,7 @@ func (u *applySession) evidenceUnavailable(err error) error {
 }
 
 func (u *applySession) observedEffects() []string {
-	effects := []string{}
+	effects := u.withControllerEffect([]string{})
 	current, err := readCurrentRelease(u.root)
 	if u.journal.Operation == rollbackOperation {
 		var plan struct {
@@ -603,6 +624,17 @@ func (u *applySession) observedEffects() []string {
 		}
 	}
 	return appendObservedStoreEffect(effects, u.journal.Effects)
+}
+
+func (u *applySession) setApplyEffects(effects ...string) {
+	u.journal.Effects = u.withControllerEffect(append([]string{}, effects...))
+}
+
+func (u *applySession) withControllerEffect(effects []string) []string {
+	if u.step("controller_stopping") != nil && u.step("controller_started") == nil && !slices.Contains(effects, "controller") {
+		return append(effects, "controller")
+	}
+	return effects
 }
 
 func appendObservedStoreEffect(effects, recorded []string) []string {

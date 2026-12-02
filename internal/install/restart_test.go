@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"runtime"
@@ -18,14 +17,15 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contracttest/load"
 	"github.com/kentonium3/agent-bus/internal/contracttest/match"
 	"github.com/kentonium3/agent-bus/internal/platform"
+	"github.com/kentonium3/agent-bus/internal/service"
 )
 
 func TestInstallRestartPowerShellQuoting(t *testing.T) {
 	installRoot := "install’s 'files"
 	busRoot := "store‘s 'root"
-	want := "& 'install’’s ''files" + string(os.PathSeparator) + "current" +
-		string(os.PathSeparator) + "agent-bus.exe' 'controller' 'run' '--root' 'store‘‘s ''root'"
-	if got := restartCommand(installRoot, busRoot, true); got != want {
+	executable := "installer’s 'binary"
+	want := "& 'installer’’s ''binary' 'controller' 'start' '--root' 'store‘‘s ''root' '--install-root' 'install’’s ''files'"
+	if got := controllerStartCommand(executable, installRoot, busRoot, true); got != want {
 		t.Fatalf("PowerShell restart = %q, want %q", got, want)
 	}
 }
@@ -52,18 +52,35 @@ func TestInstallRestartEnvelopeCommandBoundary(t *testing.T) {
 	compiler := load.NewCompiler(pkg)
 	for _, limit := range []int{300, 301} {
 		t.Run(strconv.Itoa(limit), func(t *testing.T) {
-			bus := applyStore(t, 3)
-			parent, err := filepath.EvalSymlinks(t.TempDir())
+			parent, err := os.MkdirTemp("", "ab-")
 			maintenanceOK(t, err)
-			root := filepath.Join(parent, "install")
+			t.Cleanup(func() { maintenanceOK(t, os.RemoveAll(parent)) })
+			physical, err := filepath.EvalSymlinks(parent)
+			maintenanceOK(t, err)
+			root, bus := filepath.Join(physical, "install"), filepath.Join(physical, "store")
 			windows := runtime.GOOS == "windows"
-			padding := limit - utf8.RuneCountInString(restartCommand(root, bus, windows))
+			executable, err := os.Executable()
+			maintenanceOK(t, err)
+			file, err := os.Open(executable)
+			maintenanceOK(t, err)
+			digest, err := maintenanceFileHash(file)
+			maintenanceOK(t, err)
+			maintenanceOK(t, file.Close())
+			retained := filepath.Join(root, "installer", digest[:12], installedBinaryName())
+			padding := limit - utf8.RuneCountInString(controllerStartCommand(retained, root, bus, windows))
 			if padding < 0 {
 				t.Fatal("test roots exceed the command length under test")
 			}
-			root += strings.Repeat("x", padding)
+			root += strings.Repeat("x", padding/2)
+			bus += strings.Repeat("x", padding%2)
+			maintenanceOK(t, os.Rename(applyStore(t, 3), bus))
 			maintenanceOK(t, platform.CreateOwnerOnlyDir(root))
+			retained, err = retainInstaller(root)
+			maintenanceOK(t, err)
 			command := restartCommand(root, bus, windows)
+			if utf8.RuneCountInString(command) != limit || command != controllerStartCommand(retained, root, bus, windows) {
+				t.Fatal("unexpected retained restart command")
+			}
 
 			check := func(args []string) {
 				t.Run(args[1], func(t *testing.T) {
@@ -126,7 +143,7 @@ func TestInstallRestartTextMatchesApply(t *testing.T) {
 	_, err := applyRelease(t.Context(), options, nil)
 	refusal := assertReleaseRefusal(t, err, contract.CodeRestartRequired)
 	command := refusal.Data.(map[string]any)["restart"].(map[string]string)["command"]
-	if command == "" || refusal.Command != command {
+	if command == "" || refusal.Command != nextStepCommand(command) {
 		t.Fatalf("inconsistent apply restart command: %q, %q", command, refusal.Command)
 	}
 	for _, action := range []string{"status", "verify"} {
@@ -146,21 +163,28 @@ func TestInstallRestartTextMatchesApply(t *testing.T) {
 	}
 }
 
-func TestInstallRestartPOSIXRoundTrip(t *testing.T) {
-	sh, err := exec.LookPath("sh")
-	if err != nil {
-		t.Skip("sh is unavailable")
+func TestInstallRestartUsesRetainedInstaller(t *testing.T) {
+	root, bus := tempInstallRoot(t), tempInstallRoot(t)
+	windows := runtime.GOOS == "windows"
+	exe, err := os.Executable()
+	maintenanceOK(t, err)
+	exe, err = filepath.EvalSymlinks(exe)
+	maintenanceOK(t, err)
+	if got := restartCommand(root, bus, windows); got != controllerStartCommand(exe, root, bus, windows) {
+		t.Fatal("restart did not fall back to the resolved running executable")
 	}
-	installRoot := filepath.Join(t.TempDir(), "install’s files")
-	busRoot := filepath.Join(t.TempDir(), "store’s 'root")
-	executable := filepath.Join(installRoot, "current", "agent-bus")
-	maintenanceOK(t, os.MkdirAll(filepath.Dir(executable), 0700))
-	maintenanceOK(t, os.WriteFile(executable, []byte("#!/bin/sh\nprintf '%s\\n' \"$@\"\n"), 0700))
-	command := restartCommand(installRoot, busRoot, false)
-	t.Setenv("PATH", t.TempDir())
-	out, err := exec.CommandContext(t.Context(), sh, "-c", command).CombinedOutput()
-	want := strings.Join([]string{"controller", "run", "--root", busRoot, ""}, "\n")
-	if err != nil || string(out) != want {
-		t.Fatalf("sh -c %q = %q, %v, want %q", command, out, err, want)
+	if _, err := os.Stat(filepath.Join(root, "installer")); !os.IsNotExist(err) {
+		t.Fatal("read-only restart lookup created an installer directory")
+	}
+	retained, err := retainInstaller(root)
+	maintenanceOK(t, err)
+	want := controllerStartCommand(retained, root, bus, windows)
+	if got := restartCommand(root, bus, windows); got != want {
+		t.Fatal("restart did not use the retained installer")
+	}
+	rec := service.Record{Unit: "fixture", InstallRoot: platform.ToContractPath(root), BusRoot: platform.ToContractPath(bus)}
+	entry := unitRestartEntry(rec, windows)
+	if entry["unit"] != rec.Unit || entry["bus_root"] != rec.BusRoot || entry["command"] != want+" --restart" {
+		t.Fatal("unexpected restart entry")
 	}
 }
