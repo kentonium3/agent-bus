@@ -52,7 +52,7 @@
     },
     "WP02": {
       "actor": "codex",
-      "agent": "codex:gpt-6.2-astra:reviewer",
+      "agent": null,
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 4,
@@ -71,7 +71,8 @@
         "APPROVE cycle 3 (Codex gpt-6.2-astra): 890704e Windows DACL fix sound (source review); local evidence at 890704e: go test ./... green, vet darwin/windows ok, vectorgates slice-1 321 and 4a 28 passed, 0 gaps/failures. Hosted Windows proof at Check-in B run 2. Review: p1fix/m89/wp02-review3.md",
         "Reopened by the orchestrator on hosted Check-in B run 2 evidence: lease-timing flake; systematic sweep per lead ruling 22:43Z. Recorded under the reviewer of record.",
         "Cycle 4: 18a3f7f systematic lease-timing sweep (inventory of 321 vectors; all HARNESS timing; fixture lease heartbeats start at acknowledgement; test-only 3x stress mode; #85 registered_hash virtual time). 3x stress 321/321 green.",
-        "APPROVE cycle 4 (Codex gpt-6.2-astra): 224 affected vectors checked incl. all lx-*, no masked expiry/renewal; stress test-only; #85 change test-only. Local evidence at 18a3f7f: go test green, vet darwin/windows, gofmt, vectorgates 1/4a/5/6 (321/28/76/37) 0 gaps/failures; 3x stress 321/321. Review: p1fix/m89/wp02-review4.md"
+        "APPROVE cycle 4 (Codex gpt-6.2-astra): 224 affected vectors checked incl. all lx-*, no masked expiry/renewal; stress test-only; #85 change test-only. Local evidence at 18a3f7f: go test green, vet darwin/windows, gofmt, vectorgates 1/4a/5/6 (321/28/76/37) 0 gaps/failures; 3x stress 321/321. Review: p1fix/m89/wp02-review4.md",
+        "Reopened by the orchestrator on hosted Check-in C evidence: lx-* deliberate-expiry wall-clock flakes; lease lengthening + D53 per lead ruling 00:33Z. Recorded under the reviewer of record."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
@@ -82,11 +83,11 @@
         "verdict": "changes_requested"
       },
       "role": "reviewer",
-      "shell_pid": 1711776,
-      "shell_pid_created_at": "1796167218.44",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
         "T005": "done",
-        "T006": "done",
+        "T006": "planned",
         "T007": "done",
         "T008": "done"
       }
