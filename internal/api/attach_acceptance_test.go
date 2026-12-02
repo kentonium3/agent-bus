@@ -42,11 +42,18 @@ var attachExpiry = core.Expiry{
 }
 
 type attachClock struct {
-	start time.Time
-	step  atomic.Int64
+	start     time.Time
+	step      atomic.Int64
+	wallStart atomic.Pointer[time.Time]
 }
 
-func (c *attachClock) Now() time.Time { return c.start.Add(time.Duration(c.step.Load()) * time.Second) }
+func (c *attachClock) Now() time.Time {
+	elapsed := time.Duration(c.step.Load()) * time.Second
+	if start := c.wallStart.Load(); start != nil {
+		elapsed += time.Since(*start)
+	}
+	return c.start.Add(elapsed)
+}
 
 type attachResult struct {
 	Intent  core.IntentView
@@ -82,7 +89,14 @@ type attachMessage struct {
 	Version string `json:"jsonrpc"`
 	Method  string
 	Error   json.RawMessage
-	Params  struct {
+	Result  struct {
+		IsError           bool `json:"isError"`
+		StructuredContent struct {
+			Code contract.Code
+			Data json.RawMessage
+		} `json:"structuredContent"`
+	}
+	Params struct {
 		Content string
 		Meta    struct {
 			Intent, Digest string
@@ -97,7 +111,7 @@ type attachAcceptance struct {
 	local     *cli.Local
 	client    *cli.Client
 	storeSeed map[string]any
-	intercept func(http.ResponseWriter, attachRequest) bool
+	intercept func(http.ResponseWriter, *http.Request, attachRequest) bool
 
 	mu       sync.Mutex
 	changed  chan struct{}
@@ -116,7 +130,7 @@ func newAttachAcceptance(t *testing.T) *attachAcceptance {
 	return newAttachAcceptanceWithIntercept(t, nil)
 }
 
-func newAttachAcceptanceWithIntercept(t *testing.T, intercept func(http.ResponseWriter, attachRequest) bool) *attachAcceptance {
+func newAttachAcceptanceWithIntercept(t *testing.T, intercept func(http.ResponseWriter, *http.Request, attachRequest) bool) *attachAcceptance {
 	t.Helper()
 	f := &attachAcceptance{wiringFixture: newWiringFixture(t), changed: make(chan struct{}, 1), intercept: intercept}
 	f.clock = &attachClock{start: f.h.clock.Now()}
@@ -217,7 +231,7 @@ func (f *attachAcceptance) record(w http.ResponseWriter, r *http.Request) {
 	f.requests[index] = request
 	f.mu.Unlock()
 	f.signal()
-	if f.intercept != nil && f.intercept(w, request) {
+	if f.intercept != nil && f.intercept(w, r, request) {
 		return
 	}
 	for key, values := range result.Header() {
@@ -229,9 +243,14 @@ func (f *attachAcceptance) record(w http.ResponseWriter, r *http.Request) {
 
 func (f *attachAcceptance) publishRole(previous, limit int, approval bool) string {
 	f.t.Helper()
+	return f.publishRoleWithExpiry(previous, limit, approval, attachExpiry)
+}
+
+func (f *attachAcceptance) publishRoleWithExpiry(previous, limit int, approval bool, expiry core.Expiry) string {
+	f.t.Helper()
 	export := map[string]any{
 		"schema_version": 1, "source": map[string]string{"name": "spec-kitty", "revision": fmt.Sprint(previous + 1)},
-		"project": wiringProject, "expiry": attachExpiry,
+		"project": wiringProject, "expiry": expiry,
 		"roles": []core.RoleEntry{{Role: attachRole, Limit: limit, Capacity: 1, NeedsApproval: approval,
 			Instructions: fmt.Sprintf("Attach instructions for revision %d.", previous+1), Grants: []string{"send", "observe"}}},
 	}
@@ -320,7 +339,7 @@ func (f *attachAcceptance) startExpecting(exit int) *runningAttach {
 	p.first = len(f.requests)
 	f.mu.Unlock()
 	go func() {
-		p.code = wake.Main([]string{"attach", "--conversation", attachConversation}, input, output, p)
+		p.code = wake.MainWithClock([]string{"attach", "--conversation", attachConversation}, input, output, p, f.clock.Now)
 		_ = output.Close()
 		close(p.exited)
 	}()
@@ -458,13 +477,22 @@ func (p *runningAttach) joinState(start int, id, state string) int {
 
 func (p *runningAttach) notification(id, digest, text string) attachMessage {
 	p.f.t.Helper()
+	return p.nthNotification(id, digest, text, 1)
+}
+
+func (p *runningAttach) nthNotification(id, digest, text string, occurrence int) attachMessage {
+	p.f.t.Helper()
 	var got attachMessage
-	p.await(text+" for "+id, func() bool {
+	p.await(fmt.Sprintf("notification %d with %q for %s", occurrence, text, id), func() bool {
+		count := 0
 		for _, msg := range p.messages {
 			if msg.Method == launcher.ClaudeChannelMethod && msg.Params.Meta.Intent == id &&
 				msg.Params.Meta.Digest == digest && strings.Contains(msg.Params.Content, text) {
-				got = msg
-				return true
+				count++
+				if count == occurrence {
+					got = msg
+					return true
+				}
 			}
 		}
 		return false
@@ -474,7 +502,12 @@ func (p *runningAttach) notification(id, digest, text string) attachMessage {
 
 func (p *runningAttach) instructions(id, digest string) string {
 	p.f.t.Helper()
-	msg := p.notification(id, digest, "your instructions")
+	return p.nthInstructions(id, digest, 1)
+}
+
+func (p *runningAttach) nthInstructions(id, digest string, occurrence int) string {
+	p.f.t.Helper()
+	msg := p.nthNotification(id, digest, "your instructions", occurrence)
 	nonce := msg.Params.Meta.Nonce
 	if nonce == "" || !strings.Contains(msg.Params.Content, "--channel-nonce "+nonce) {
 		p.f.t.Fatal("instructions did not display their acknowledgement nonce")
@@ -497,8 +530,34 @@ func (p *runningAttach) mintReady(id, digest, nonce string) {
 	if reply.Code != contract.CodeOK {
 		p.f.t.Fatalf("acknowledging the displayed instructions returned %s", reply.Code)
 	}
+	p.checkReady(id, reply.Data)
+}
+
+func (p *runningAttach) acknowledgeTool(callID int, id, digest, nonce string) attachMessage {
+	p.f.t.Helper()
+	p.send(fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":"governance_acknowledge","arguments":{"intent":%q,"digest":%q,"channel_nonce":%q}}}`,
+		callID, id, digest, nonce))
+	var reply attachMessage
+	responseID := fmt.Sprint(callID)
+	p.await("MCP acknowledgement response "+responseID, func() bool {
+		for _, msg := range p.messages {
+			if string(msg.ID) == responseID {
+				reply = msg
+				return true
+			}
+		}
+		return false
+	})
+	if len(reply.Error) != 0 {
+		p.f.t.Fatalf("MCP acknowledgement returned a JSON-RPC error: %s", reply.Error)
+	}
+	return reply
+}
+
+func (p *runningAttach) checkReady(id string, data json.RawMessage) {
+	p.f.t.Helper()
 	var result attachResult
-	attachMust(p.f.t, json.Unmarshal(reply.Data, &result))
+	attachMust(p.f.t, json.Unmarshal(data, &result))
 	if result.Intent.ID != id || result.Session.ID == "" {
 		p.f.t.Fatal("acknowledgement did not mint the displayed intent")
 	}
@@ -554,11 +613,15 @@ func (p *runningAttach) check(known bool, expected ...[2]string) {
 			p.f.t.Error("attach issued a separate confirmation instead of using the displayed nonce")
 		}
 	}
-	for _, want := range expected {
-		if counts[want] != 1 {
-			p.f.t.Errorf("presentations for intent %s and digest %s = %d, want 1", want[0], want[1], counts[want])
+	wantCounts := map[[2]string]int{}
+	for _, key := range expected {
+		wantCounts[key]++
+	}
+	for key, want := range wantCounts {
+		if counts[key] != want {
+			p.f.t.Errorf("presentations for intent %s and digest %s = %d, want %d", key[0], key[1], counts[key], want)
 		}
-		delete(counts, want)
+		delete(counts, key)
 	}
 	if len(counts) != 0 {
 		p.f.t.Errorf("unexpected instruction presentations: %v", counts)
@@ -694,8 +757,21 @@ func TestRunningAttachAcceptance(t *testing.T) {
 			t.Fatal("agent did not accept the displayed offer on the original intent")
 		}
 		p.joinState(offered+1, intent.ID, "awaiting_acknowledgement")
-		p.mintReady(intent.ID, digest, nonce)
-		p.check(true, [2]string{intent.ID, digest})
+		fresh := p.nthInstructions(intent.ID, digest, 2)
+		if fresh == nonce {
+			t.Fatal("re-offer reused the previous channel nonce")
+		}
+		stale := p.acknowledgeTool(2, intent.ID, digest, nonce)
+		if !stale.Result.IsError || stale.Result.StructuredContent.Code != contract.CodeForbidden {
+			t.Fatalf("MCP acknowledgement with the stale nonce returned %s, want forbidden", stale.Result.StructuredContent.Code)
+		}
+		minted := p.acknowledgeTool(3, intent.ID, digest, fresh)
+		if minted.Result.IsError || minted.Result.StructuredContent.Code != contract.CodeOK {
+			t.Fatalf("MCP acknowledgement with the fresh nonce returned %s, want ok", minted.Result.StructuredContent.Code)
+		}
+		p.checkReady(intent.ID, minted.Result.StructuredContent.Data)
+		presentation := [2]string{intent.ID, digest}
+		p.check(true, presentation, presentation)
 
 		attachMust(t, f.store.View(func(tx *storage.Tx) error {
 			grant, exists, err := f.h.app.Governance.Approval(tx, intent.ID)

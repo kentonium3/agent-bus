@@ -10,6 +10,14 @@
     "RFC",
     "Debt"
   ],
+  "type_definitions": {
+    "Bug": "Existing behavior violates an intended or documented contract.",
+    "Feature": "Adds or changes a user-facing capability.",
+    "Documentation": "Changes documentation without changing product behavior.",
+    "Research": "Gathers evidence to resolve an uncertainty or evaluate options.",
+    "RFC": "Proposes a concrete design or policy for decision.",
+    "Debt": "Improves internal structure or maintainability while preserving intended behavior."
+  },
   "labels": {
     "P0": "Immediate containment: active compromise, data loss, or critical operational outage.",
     "P1": "Next intended work: protects current operations or unlocks an explicitly selected milestone.",
@@ -67,7 +75,7 @@
   "bot_login": "github-actions[bot]",
   "model": "claude-haiku-5-5",
   "limits": {
-    "max_targets": 2,
+    "max_targets": 3,
     "max_open": 200,
     "max_comments": 100,
     "max_events": 100,

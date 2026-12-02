@@ -36,6 +36,39 @@ func (s *supervisor) cachedHeartbeat() time.Duration {
 	return defaultSeconds * s.second
 }
 
+func (s *supervisor) intentRemaining(deadline time.Time) time.Duration {
+	now := s.now
+	if now == nil {
+		now = time.Now
+	}
+	remaining := deadline.Sub(now())
+	if s.second == time.Second {
+		return remaining
+	}
+	return time.Duration(float64(remaining) * (float64(s.second) / float64(time.Second)))
+}
+
+func (s *supervisor) boundIntent(ctx context.Context, deadline time.Time) (context.Context, context.CancelFunc) {
+	if deadline.IsZero() {
+		return ctx, func() {}
+	}
+	return context.WithTimeout(ctx, s.intentRemaining(deadline))
+}
+
+// finalPoll records whether the last poll before the deadline has been reserved.
+func intentPollDelay(remaining, floor, heartbeat time.Duration, finalPoll bool) (delay time.Duration, final bool) {
+	switch {
+	case remaining <= 0:
+		return 0, finalPoll
+	case finalPoll:
+		return remaining, true
+	case remaining <= 2*floor:
+		return remaining / 2, true
+	default:
+		return min(heartbeat, max(floor, remaining/4)), false
+	}
+}
+
 func (s *supervisor) intervals(policy *expiry) intervals {
 	if policy != nil && validSeconds(policy.Heartbeat) && validSeconds(policy.Observation) {
 		return s.makeIntervals(*policy)

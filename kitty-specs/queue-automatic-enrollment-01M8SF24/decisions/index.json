@@ -1,0 +1,26 @@
+{
+  "entries": [
+    {
+      "created_at": "2026-12-01T18:50:12.758880Z",
+      "decision_id": "01M8SF2VCPNWFPPNXC4FBTPZYQ",
+      "final_answer": "The user explicitly authorized fixing consistency, testing duplicate linking and grouping, then enabling automatic runs only on agent-bus; wider rollout remains on hold. Prior instruction waives further discovery and phase confirmations. Automatic execution stays gated until parent-owned hosted checks pass.",
+      "input_key": "enable_boundary",
+      "mission_id": "01M8SF24TV8JZWBTR51ARBZFT6",
+      "mission_slug": "queue-automatic-enrollment-01M8SF24",
+      "opened_by": "cli",
+      "options": [],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "May automatic runs be enabled only for agent-bus after classification, duplicate and grouping verification, with wider rollout held?",
+      "rationale": null,
+      "resolved_at": "2026-12-01T18:50:27.386603Z",
+      "resolved_by": null,
+      "slot_key": "specify.intent.enable-boundary",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    }
+  ],
+  "mission_id": "01M8SF24TV8JZWBTR51ARBZFT6",
+  "version": 1
+}

@@ -26,16 +26,20 @@ type supervisor struct {
 	client         attachClient
 	conversation   string
 	second         time.Duration
+	now            func() time.Time
 	peer           mcpPeer
 	log            *diagnostic
 	hold           holdCheck
 	hinted         map[string]bool
 	fallbackLogged bool
+
+	wakesForPrinted bool
 }
 
 type joinResult struct {
 	Intent struct {
 		ID, State string
+		Deadline  string `json:"deadline"`
 		Scope     *cli.JoinScope
 	}
 	Choices []struct{ Command *string }
@@ -65,7 +69,8 @@ func (s *supervisor) run(ctx context.Context) contract.Code {
 	var policy *expiry
 	var nonce string
 	liveCtx := ctx
-	if state.Session == "" {
+	needsBind := state.Session == ""
+	if needsBind {
 		session, reply, policy, nonce = s.join(ctx, state)
 	} else {
 		liveCtx, err = s.client.BindSession(ctx, s.conversation, state.Session)
@@ -76,7 +81,9 @@ func (s *supervisor) run(ctx context.Context) contract.Code {
 			return s.client.AttachRecover(ctx, s.conversation)
 		})
 		if reply.Code == contract.CodeOK {
-			if code := s.continuityWait(ctx, reply); code != "" {
+			var code contract.Code
+			reply, code = s.resumeContinuity(ctx, liveCtx, state.Session, reply)
+			if code != "" || ctx.Err() != nil {
 				return code
 			}
 			liveCtx, err = s.client.BindSession(ctx, s.conversation, state.Session)
@@ -93,10 +100,16 @@ func (s *supervisor) run(ctx context.Context) contract.Code {
 			reply = s.retry(liveCtx, s.cachedHeartbeat(), func(ctx context.Context) (cli.Reply, error) {
 				return s.client.AttachRejoin(ctx, s.conversation)
 			})
-			if code := s.continuityWait(ctx, reply); code != "" {
+			original := session.ID
+			if original == "" {
+				original = state.Session
+			}
+			var code contract.Code
+			reply, code = s.resumeContinuity(ctx, liveCtx, original, reply)
+			if code != "" || ctx.Err() != nil {
 				return code
 			}
-			session, policy, nonce, liveCtx = sessionView{}, nil, "", ctx
+			session, policy, nonce, needsBind = sessionView{}, nil, "", true
 		}
 		if session.ID == "" {
 			if reply.Code != contract.CodeOK {
@@ -107,10 +120,16 @@ func (s *supervisor) run(ctx context.Context) contract.Code {
 				return contract.CodeResponseInvalid
 			}
 			session = result.Session
+			if !needsBind && session.ID != state.Session {
+				return contract.CodeNotMember
+			}
 		}
-		liveCtx, err = s.client.BindSession(liveCtx, s.conversation, session.ID)
-		if err != nil {
-			return codeOf(cli.Reply{}, err)
+		if needsBind {
+			liveCtx, err = s.client.BindSession(ctx, s.conversation, session.ID)
+			if err != nil {
+				return codeOf(cli.Reply{}, err)
+			}
+			needsBind = false
 		}
 		code := s.live(liveCtx, session, s.intervals(policy), nonce)
 		if code != contract.CodeSessionExpired {
@@ -121,6 +140,92 @@ func (s *supervisor) run(ctx context.Context) contract.Code {
 	return ""
 }
 
+func (s *supervisor) resumeContinuity(parent, bound context.Context, sessionID string, reply cli.Reply) (cli.Reply, contract.Code) {
+	var joined joinResult
+	if reply.Code != contract.CodeOK || reply.Status != "ok" || reply.Operation != "session.join" ||
+		json.Unmarshal(reply.Data, &joined) != nil || joined.Intent.State != "awaiting_acknowledgement" {
+		return reply, ""
+	}
+	deadline, err := contract.ParseTime(joined.Intent.Deadline)
+	if err != nil || !validContinuityWait(joined) || joined.Intent.Scope == nil {
+		return reply, contract.CodeResponseInvalid
+	}
+	id, scope := joined.Intent.ID, *joined.Intent.Scope
+	pollCtx, cancel := s.boundIntent(cli.WithAttachIntent(bound, id), deadline)
+	defer cancel()
+	presented := make(map[string]bool)
+	digest := joined.Policy.Digest
+	terminal := func(message string, code contract.Code) (cli.Reply, contract.Code) {
+		s.log.write(message + "\n" + s.continuityCommand(id, digest))
+		return cli.Reply{}, code
+	}
+	heartbeat := s.cachedHeartbeat()
+	poll := replayable(s.client, func(ctx context.Context) (cli.Reply, error) {
+		return s.client.AttachRejoin(ctx, s.conversation)
+	})
+	var finalPoll bool
+	for parent.Err() == nil {
+		if pollCtx.Err() != nil || s.intentRemaining(deadline) <= 0 {
+			return terminal("the continuity intent expired.", contract.CodeSessionExpired)
+		}
+		if !presented[digest] {
+			code := s.continuityWait(pollCtx, reply)
+			if code != contract.CodeAcknowledgementRequired {
+				if pollCtx.Err() != nil {
+					continue
+				}
+				return cli.Reply{}, code
+			}
+			presented[digest] = true
+		}
+		delay, final := intentPollDelay(s.intentRemaining(deadline), s.second, heartbeat, finalPoll)
+		if !wait(pollCtx, delay) || finalPoll {
+			if parent.Err() != nil {
+				return cli.Reply{}, ""
+			}
+			return terminal("the continuity intent expired.", contract.CodeSessionExpired)
+		}
+		finalPoll = final
+		reply = s.retry(pollCtx, heartbeat, poll)
+		if pollCtx.Err() != nil || s.intentRemaining(deadline) <= 0 {
+			continue
+		}
+		joined = joinResult{}
+		_ = json.Unmarshal(reply.Data, &joined)
+		if reply.Code == contract.CodeNotMember || joined.Intent.ID != "" && joined.Intent.ID != id ||
+			joined.Session != nil && joined.Session.ID != sessionID || joined.Intent.State == "superseded" {
+			return terminal("the continuity intent or membership was replaced.", contract.CodeNotMember)
+		}
+		switch {
+		case reply.Code == contract.CodeSessionExpired || joined.Intent.State == "expired":
+			return terminal("the continuity intent expired.", contract.CodeSessionExpired)
+		case joined.Intent.State == "cancelled":
+			return terminal("the continuity intent was cancelled.", contract.CodeStateConflict)
+		case reply.Code != contract.CodeOK:
+			return reply, reply.Code
+		case joined.Intent.ID != id:
+			return reply, contract.CodeResponseInvalid
+		case joined.Intent.State == "joined" && joined.Session != nil:
+			return reply, ""
+		case joined.Intent.State != "awaiting_acknowledgement" || !validContinuityWait(joined) ||
+			joined.Intent.Scope == nil || *joined.Intent.Scope != scope:
+			return reply, contract.CodeResponseInvalid
+		}
+		digest = joined.Policy.Digest
+	}
+	return cli.Reply{}, ""
+}
+
+func validContinuityWait(joined joinResult) bool {
+	return joined.Session == nil && joined.Policy != nil &&
+		policyIntent.MatchString(joined.Intent.ID) && policyDigest.MatchString(joined.Policy.Digest)
+}
+
+func (s *supervisor) continuityCommand(id, digest string) string {
+	return fmt.Sprintf("agent-bus governance acknowledge --conversation %s --intent %s --digest %s", s.conversation, id, digest)
+}
+
+// continuityWait presents the policy and reports that the intent still needs acknowledgement.
 func (s *supervisor) continuityWait(ctx context.Context, reply cli.Reply) contract.Code {
 	if reply.Code != contract.CodeOK || reply.Status != "ok" || reply.Operation != "session.join" {
 		return ""
@@ -129,8 +234,7 @@ func (s *supervisor) continuityWait(ctx context.Context, reply cli.Reply) contra
 	if json.Unmarshal(reply.Data, &joined) != nil || joined.Intent.State != "awaiting_acknowledgement" {
 		return ""
 	}
-	if joined.Session != nil || joined.Policy == nil || !conversationRef.MatchString(s.conversation) ||
-		!policyIntent.MatchString(joined.Intent.ID) || !policyDigest.MatchString(joined.Policy.Digest) {
+	if !validContinuityWait(joined) || !conversationRef.MatchString(s.conversation) {
 		return contract.CodeResponseInvalid
 	}
 	policy, digest := joined.Policy.Policy, joined.Policy.Digest
@@ -139,32 +243,49 @@ func (s *supervisor) continuityWait(ctx context.Context, reply cli.Reply) contra
 	if !s.peer.notify(ctx, content, map[string]any{"intent": joined.Intent.ID, "digest": digest}) {
 		return ""
 	}
-	s.log.write(fmt.Sprintf("the project policy changed. Acknowledge it, then restart attach.\n"+
-		"agent-bus governance acknowledge --conversation %s --intent %s --digest %s",
-		s.conversation, joined.Intent.ID, digest))
+	s.log.write("the project policy changed. Acknowledge it to resume attach.\n" + s.continuityCommand(joined.Intent.ID, digest))
 	return contract.CodeAcknowledgementRequired
 }
 
 func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionView, cli.Reply, *expiry, string) {
 	var policy *expiry
 	var nonce, lastMenu, lastMenuIntent string
-	presented := make(map[[2]string]string)
+	var currentPresentation [2]string
+	defer s.peer.tools.clearPresentation()
 	pin := state.Intent
 	cancellationRestart := state.Pending && pin != ""
 	menuCadence := false
+	pollCtx, cancelPoll := ctx, func() {}
+	defer func() { cancelPoll() }()
+	var deadline time.Time
+	var deadlineIntent string
+	var finalPoll bool
 	for ctx.Err() == nil {
+		if !deadline.IsZero() && s.intentRemaining(deadline) <= 0 {
+			return sessionView{}, s.expiredJoin(), nil, ""
+		}
 		var localSession string
-		reply, retrySession := s.retryJoin(ctx, replayable(s.client, func(ctx context.Context) (cli.Reply, error) {
-			if pin == "" {
+		reply, retrySession := s.retryJoin(pollCtx, replayable(s.client, func(ctx context.Context) (cli.Reply, error) {
+			if pin == "" || menuCadence {
 				current, err := s.local.ReadConversation(s.conversation)
 				if err != nil {
 					return cli.Reply{}, err
 				}
-				localSession, pin = current.Session, current.Intent
+				localSession = current.Session
 				if localSession != "" {
 					return cli.Reply{}, nil
 				}
-				state = current
+				if pin == "" {
+					pin, state = current.Intent, current
+				} else if current.Intent != "" && current.Intent != pin && current.Project != "" && current.Role != "" {
+					adopted, err := s.local.AdoptJoinCandidate(s.conversation, current.Intent, "", pin)
+					if err != nil {
+						return cli.Reply{}, err
+					}
+					if adopted {
+						pin = current.Intent
+					}
+				}
 			}
 			if pin != "" {
 				return s.pollJoin(ctx, pin)
@@ -181,11 +302,20 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 		if localSession != "" {
 			return sessionView{ID: localSession}, cli.Reply{}, policy, nonce
 		}
+		if pollCtx.Err() == context.DeadlineExceeded && ctx.Err() == nil {
+			return sessionView{}, s.expiredJoin(), nil, ""
+		}
 		var joined joinResult
 		decoded := json.Unmarshal(reply.Data, &joined) == nil
 		id := joined.Intent.ID
-		if decoded && id != "" && !isJoinMenu(joined.Intent.State) {
-			lastMenu, lastMenuIntent = "", ""
+		if decoded && id != "" {
+			if !isJoinMenu(joined.Intent.State) {
+				lastMenu, lastMenuIntent = "", ""
+			}
+			if currentPresentation[0] != "" && (joined.Intent.State != "awaiting_acknowledgement" || currentPresentation[0] != id) {
+				s.peer.tools.clearPresentation()
+				currentPresentation = [2]string{}
+			}
 		}
 		switch {
 		case reply.Code == contract.CodeStateConflict && id == pin && joined.Intent.State == "cancelled":
@@ -250,10 +380,9 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 				}
 				policy = &joined.Policy.Policy.Expiry
 				key := [2]string{id, joined.Policy.Digest}
-				nonce = presented[key]
-				if nonce == "" {
+				if key != currentPresentation || nonce == "" {
+					currentPresentation = key
 					nonce = s.instructions(ctx, joined)
-					presented[key] = nonce
 				}
 			case "awaiting_approval":
 			default:
@@ -267,15 +396,42 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 		if menuCadence {
 			delay = s.second
 		}
-		session, err := s.waitForMint(ctx, delay)
+		nextDeadline, err := contract.ParseTime(joined.Intent.Deadline)
+		if err != nil {
+			nextDeadline = time.Time{}
+		}
+		if nextDeadline != deadline || id != deadlineIntent {
+			cancelPoll()
+			deadline, deadlineIntent, finalPoll = nextDeadline, id, false
+			pollCtx, cancelPoll = s.boundIntent(ctx, deadline)
+		}
+		stopAfterWait := finalPoll
+		if !deadline.IsZero() {
+			remaining := s.intentRemaining(deadline)
+			if remaining <= 0 {
+				return sessionView{}, s.expiredJoin(), nil, ""
+			}
+			delay, finalPoll = intentPollDelay(remaining, s.second, delay, finalPoll)
+		} else {
+			delay = s.second
+		}
+		session, err := s.waitForMint(pollCtx, delay)
 		if err != nil {
 			return sessionView{}, cli.Reply{Code: codeOf(cli.Reply{}, err)}, nil, ""
 		}
 		if session != "" {
 			return sessionView{ID: session}, cli.Reply{}, policy, nonce
 		}
+		if ctx.Err() == nil && (stopAfterWait || pollCtx.Err() == context.DeadlineExceeded) {
+			return sessionView{}, s.expiredJoin(), nil, ""
+		}
 	}
 	return sessionView{}, cli.Reply{}, nil, ""
+}
+
+func (s *supervisor) expiredJoin() cli.Reply {
+	s.log.write("the join intent expired. Run session join to start a new join.")
+	return cli.Reply{Code: contract.CodeStateConflict}
 }
 
 func isJoinMenu(state string) bool {
@@ -371,6 +527,8 @@ func (s *supervisor) pollJoin(ctx context.Context, intent string) (cli.Reply, er
 
 func (s *supervisor) live(ctx context.Context, session sessionView, timing intervals, nonce string) contract.Code {
 	ctx, cancel := context.WithCancel(ctx)
+	s.peer.tools.bind(ctx)
+	defer s.peer.tools.bind(nil)
 	var workers sync.WaitGroup
 	defer func() {
 		cancel()
@@ -379,6 +537,7 @@ func (s *supervisor) live(ctx context.Context, session sessionView, timing inter
 	failures := make(chan contract.Code)
 	workers.Go(func() { s.heartbeat(ctx, timing, failures) })
 
+	var preferences preferenceCache
 	var readiness *worker
 	check := func(initial bool) {
 		candidate, found, err := s.local.TakeNonce(s.conversation)
@@ -388,7 +547,10 @@ func (s *supervisor) live(ctx context.Context, session sessionView, timing inter
 		if found && err == nil && matchesNonce(nonce, candidate) {
 			nonce = ""
 			if readiness == nil {
-				readiness = startWorker(ctx, func(ctx context.Context) { s.readiness(ctx, timing) })
+				readiness = startWorker(ctx, func(ctx context.Context) {
+					s.printWakesFor(ctx, session.ID, &preferences)
+					s.readiness(ctx, timing)
+				})
 			}
 		} else if initial || found {
 			if readiness != nil {
@@ -406,7 +568,7 @@ func (s *supervisor) live(ctx context.Context, session sessionView, timing inter
 	check(true)
 	pollCtx, stopPoll := context.WithCancel(ctx)
 	defer stopPoll()
-	workers.Go(func() { s.poll(pollCtx, session, timing, failures) })
+	workers.Go(func() { s.poll(pollCtx, session, timing, failures, &preferences) })
 	// Confirmation is a local file handoff and is independent of refresh.
 	ticker := time.NewTicker(s.second / 4)
 	defer ticker.Stop()

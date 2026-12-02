@@ -110,6 +110,33 @@
           "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
         }
       ]
+    },
+    "wake": {
+      "type": "object",
+      "properties": {
+        "conduct": {
+          "enum": [
+            "silent",
+            "headlines",
+            "commentary"
+          ]
+        },
+        "wake": {
+          "enum": [
+            "on",
+            "off"
+          ]
+        },
+        "wake_group_progress": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "conduct",
+        "wake",
+        "wake_group_progress"
+      ],
+      "additionalProperties": false
     }
   },
   "required": [

@@ -55,6 +55,18 @@ func (c *Client) replay(
 	}
 	defer unlock()
 	a, err := c.local.readAttempt(ref)
+	if binding, tool := ctx.Value(toolReplayBinding{}).(toolReplayBinding); tool && err == nil {
+		if a.Operation != binding.operation {
+			cmd, _ := commandFor(binding.operation)
+			return Reply{}, usage(cmd)
+		}
+		session, bound := ctx.Value(sessionBindingKey{}).(sessionBinding)
+		if !bound || session.entry.ConversationRef != binding.conversation ||
+			!sameString(a.Scope.Conversation, &binding.conversation) ||
+			!sameString(a.Scope.Session, &session.entry.Session) || !sameString(a.Scope.Project, &session.entry.Project) {
+			return Reply{}, contract.Refuse(contract.CodeNotMember)
+		}
+	}
 	if rotating.Session != "" {
 		if errors.Is(err, os.ErrNotExist) {
 			return Reply{}, nil
@@ -121,11 +133,48 @@ func (c *Client) replay(
 	if rotating.Session != "" && run.session != rotating {
 		return Reply{}, contract.Refuse(contract.CodeUnauthenticated)
 	}
+	if len(attach) != 0 && attach[0] {
+		if p := run.store.pending(a.Ref); p != nil && p.Intent != nil {
+			ctx = WithAttachIntent(ctx, *p.Intent)
+		}
+	}
+	pinned := ctx.Value(attachIntentKey{}) != nil
+	if pinned && ((!run.bound && rotating.Session == "") || run.session.Session == "" || cmd.operation != "session.join") {
+		return Reply{}, contract.Refuse(contract.CodeNotMember)
+	}
 	reply, sent := run.dispatch(ctx, true)
-	if rotating.Session != "" {
+	if pinned {
+		reply = run.verifiedRotation(run.verifyAttachIntent(ctx, reply), true)
+	} else if rotating.Session != "" {
 		reply = run.verifiedRotation(reply, attach...)
 	}
 	return run.finish(reply, sent, true)
+}
+
+func (run *writeRun) verifyAttachIntent(ctx context.Context, reply Reply) Reply {
+	id, _ := ctx.Value(attachIntentKey{}).(string)
+	if id == "" {
+		return reply
+	}
+	if reply.Status == "ok" && ctx.Err() != nil {
+		return localReply(reply.Operation, contract.Refuse(contract.CodeOutcomeUnknown))
+	}
+	var view membershipView
+	_ = json.Unmarshal(reply.Data, &view)
+	if view.Intent.ID != "" && view.Intent.ID != id ||
+		reply.Status == "ok" && view.Intent.State == "joined" && !run.matchesRotation(reply) {
+		return localReply(reply.Operation, contract.Refuse(contract.CodeNotMember))
+	}
+	if reply.Status == "ok" {
+		if view.Intent.ID != id {
+			return localReply(reply.Operation, contract.Refuse(contract.CodeOutcomeUnknown))
+		}
+		switch view.Intent.State {
+		case "cancelled", "expired", "superseded":
+			return localReply(reply.Operation, contract.Refuse(contract.CodeStateConflict).WithData(reply.Data))
+		}
+	}
+	return reply
 }
 
 func (run *writeRun) verifiedRotation(reply Reply, attach ...bool) Reply {

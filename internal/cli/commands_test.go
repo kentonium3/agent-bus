@@ -51,6 +51,8 @@ func TestCommandTable(t *testing.T) {
 		"work.cancel conversation request force",
 		"work.read conversation view",
 		"project.roster conversation project role machine provider capability",
+		"wake.configure conversation conduct wake wake-group-progress",
+		"wake.status conversation project session include-departed",
 		"session.offer conversation selection project role",
 		"session.cancel intent",
 		"governance.inspect conversation project role scope base",
@@ -82,8 +84,8 @@ func TestCommandTable(t *testing.T) {
 			t.Errorf("%s options = %v, want %v", c.operation, names, expect)
 		}
 	}
-	if len(resultShapes) != 38 {
-		t.Errorf("got %d result shape rows, want 38", len(resultShapes))
+	if len(resultShapes) != 40 {
+		t.Errorf("got %d result shape rows, want 40", len(resultShapes))
 	}
 }
 
@@ -178,5 +180,53 @@ func TestRequestMembers(t *testing.T) {
 	if err != nil || req.Conversation != "c" || string(req.Body) != `{"schema_version":1}` ||
 		inv.bearer != baseOrSessionBearer || !inv.keyed {
 		t.Fatal("renew did not keep conversation local or select a keyed base-or-session write")
+	}
+}
+
+func TestWakeCommandGrammar(t *testing.T) {
+	for _, tc := range []struct{ flag, body string }{
+		{"true", `{"schema_version":1,"wake_group_progress":true}`},
+		{"false", `{"schema_version":1,"wake_group_progress":false}`},
+		{"", ""},
+		{"yes", ""},
+	} {
+		args := strings.Fields("wake configure --conversation example --wake-group-progress " + tc.flag)
+		inv, refusal := parseArgs(args)
+		if tc.body == "" {
+			if refusal == nil {
+				t.Fatalf("boolean %q was accepted", tc.flag)
+			}
+			continue
+		}
+		if refusal != nil {
+			t.Fatal(refusal)
+		}
+		req, err := inv.request(nil)
+		if err != nil || string(req.Body) != tc.body || !inv.keyed || inv.bearer != sessionBearer || inv.route != "/v1/wake/configure" {
+			t.Fatalf("configure request = %+v, %v", req, err)
+		}
+	}
+	inv, refusal := parseArgs(strings.Fields("wake status --conversation example --project example --session target --include-departed"))
+	if refusal != nil {
+		t.Fatal(refusal)
+	}
+	req, err := inv.request(nil)
+	if err != nil || inv.keyed || inv.bearer != sessionOrOperatorBearer || inv.route != "/v1/wake/status" || len(req.Body) != 0 ||
+		req.Conversation != "example" || len(req.Query) != 3 || req.Query["project"] != "example" ||
+		req.Query["session"] != "target" || req.Query["include_departed"] != "true" {
+		t.Fatalf("status request = %+v, %v", req, err)
+	}
+}
+
+func TestWakeCommandResultShapes(t *testing.T) {
+	const configure = `{"session":"s-00000000000000000000000001","preferences":{"conduct":"headlines","wake":"off","wake_group_progress":true},"wakes_for":{"wake":"off","direct":[],"group":[],"source":"membership","summary":"Wake is off."}}`
+	status := `{"sessions":[` + strings.TrimSuffix(configure, "}") +
+		`,"role":"worker","state":"idle","presence":"idle","readiness":null,"last_notified_at":null}]}`
+	for operation, raw := range map[string]string{"wake.configure": configure, "wake.status": status} {
+		if !validResult(operation, []byte(raw)) ||
+			validResult(operation, []byte(strings.Replace(raw, `"direct":[]`, `"direct":null`, 1))) ||
+			validResult(operation, []byte(strings.Replace(raw, `"wake_group_progress":true`, `"wake_group_progress":"true"`, 1))) {
+			t.Errorf("%s did not distinguish valid data from malformed data", operation)
+		}
 	}
 }

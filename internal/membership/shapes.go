@@ -116,7 +116,8 @@ func membershipFamilies() []storage.Family {
 			required("agent", agent), required("conversation_ref", conv), required("project", slugShape), required("role", slugShape),
 			required("state", strEnum("idle", "working", "gone", "left", "retired")), required("presence", presenceShape),
 			required("restriction", strEnum("none")), required("lease_deadline", ts), required("retire_deadline", nullable(ts)),
-			required("incarnation", positive), required("seat", nullable(slugShape)))},
+			required("incarnation", positive), required("seat", nullable(slugShape)),
+			contract.Member{Name: "wake", Shape: object(required("conduct", wakeConduct), required("wake", wakeMode), required("wake_group_progress", wakeGroupProgress))})},
 		{Name: "membership/session_by_conversation", Kind: storage.Index, Shape: versioned(required("target", sessionIDShape))},
 		{Name: "membership/deadlines", Kind: storage.Index, Shape: versioned()},
 	}

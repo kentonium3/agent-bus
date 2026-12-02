@@ -273,6 +273,38 @@ func TestAbsPathSchema(t *testing.T) {
 	}
 }
 
+func TestNativeAbsPathSchema(t *testing.T) {
+	schema := compileSchema(t, contractCompiler(t), commonDef+"native_abs_path")
+	for _, test := range []struct {
+		name, path string
+		valid      bool
+	}{
+		{"posix root", "/", true},
+		{"posix", "/usr/bin/agent-bus", true},
+		{"drive backslash", `C:\Users\example\agent-bus.exe`, true},
+		{"drive slash", "d:/tools/agent-bus.exe", true},
+		{"unc", `\\server\share\agent-bus.exe`, true},
+		{"4096 code points", "/" + strings.Repeat("x", 4095), true},
+		{"4097 code points", "/" + strings.Repeat("x", 4096), false},
+		{"relative", "agent-bus.exe", false},
+		{"drive relative", "C:agent-bus.exe", false},
+		{"rooted without drive", `\agent-bus.exe`, false},
+		{"dot relative", `.\agent-bus.exe`, false},
+		{"unc without server", `\\\share`, false},
+		{"line feed", "C:\\a\nb", false},
+		{"carriage return", "/a\rb", false},
+		{"line separator", "/a\u2028b", false},
+		{"paragraph separator", "/a\u2029b", false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := schema.Validate(test.path)
+			if (err == nil) != test.valid {
+				t.Errorf("want valid=%t, got %v", test.valid, err)
+			}
+		})
+	}
+}
+
 func TestSharedDefs(t *testing.T) {
 	compiler := contractCompiler(t)
 	expiry := compileSchema(t, compiler, commonDef+"expiry")

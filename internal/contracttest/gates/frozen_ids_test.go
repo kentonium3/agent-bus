@@ -16,11 +16,12 @@ import (
 )
 
 const (
-	sliceFive = "docs/design/slice-5-contracts"
-	sliceSix  = "docs/design/slice-6-contracts"
+	sliceFourA = "docs/design/slice-4a-contracts"
+	sliceFive  = "docs/design/slice-5-contracts"
+	sliceSix   = "docs/design/slice-6-contracts"
 )
 
-var frozenPackages = []string{sliceOne, sliceFive, sliceSix}
+var frozenPackages = []string{sliceOne, sliceFourA, sliceFive, sliceSix}
 
 func readFrozenIDs(path string) ([]string, error) {
 	data, err := os.ReadFile(path)
@@ -218,9 +219,10 @@ func TestReadFrozenIDsBlocks(t *testing.T) {
 
 func copyPackages(t *testing.T) string {
 	t.Helper()
-	root := copySliceOne(t)
-	copyFrozenPackage(t, root, sliceFive)
-	copyFrozenPackage(t, root, sliceSix)
+	root := t.TempDir()
+	for _, pkg := range frozenPackages {
+		copyFrozenPackage(t, root, pkg)
+	}
 	return root
 }
 
