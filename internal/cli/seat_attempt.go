@@ -134,7 +134,7 @@ func (c *Client) seatWrite(ctx context.Context, w writeCommand) (Reply, error) {
 		if key == "" && reply.Code == contract.CodeBusy && reserved.ID != "" {
 			return withAttempt(reply, cmd, ref, false), c.record(&run.attempt, "pending_reconciliation")
 		}
-		reply = settledStartReply(reply, false, false)
+		reply = settledStartReply(reply, false)
 		return reply, c.record(&run.attempt, "settled")
 	}
 	if proofErr != nil && run.attempt.Dispatch == nil {
@@ -277,9 +277,6 @@ func (run *writeRun) dispatchSeat(ctx context.Context, root string, child launch
 	result := invokeSeatChild(child, ctx, "--dispatch", input)
 	published("spawned")
 	dispatch := result.Dispatch
-	if dispatch == "" && result.Failure == "" {
-		dispatch = "completed"
-	}
 	if dispatch != "completed" && dispatch != "abandoned" {
 		return Reply{}, nil
 	}
@@ -301,13 +298,17 @@ func (run *writeRun) dispatchSeat(ctx context.Context, root string, child launch
 }
 
 func (run *writeRun) waitSeat(ctx context.Context, root string, child launcher.Child, launch seatLaunch, seat string, initial bool) (Reply, error) {
-	for ctx.Err() == nil {
+	for {
 		reply, received := run.transmitWithHook(ctx, run.bearer, nil)
 		if !received || reply.Code == contract.CodeOutcomeUnknown {
 			return withAttempt(localReply(run.cmd.operation, contract.Refuse(contract.CodeOutcomeUnknown)), run.cmd, run.attempt.Ref, false), nil
 		}
 		if reply.Code != contract.CodeBusy {
-			return settledStartReply(reply, true, initial), nil
+			settled := settledStartReply(reply, initial)
+			if reply.Replayed && (settled.Code == contract.CodeOK || settled.Code == contract.CodeStateConflict) {
+				return settled, run.recordSeatSettlement()
+			}
+			return settled, nil
 		}
 		if !run.client.clock.Now().Before(launch.Deadline) {
 			if command := run.consentCommand(ctx, root, child, launch.ID, seat); command != "" {
@@ -320,10 +321,24 @@ func (run *writeRun) waitSeat(ctx context.Context, root string, child launcher.C
 		case <-time.After(125 * time.Millisecond):
 		}
 	}
-	return withAttempt(localReply(run.cmd.operation, contract.Refuse(contract.CodeOutcomeUnknown)), run.cmd, run.attempt.Ref, false), nil
 }
 
-func settledStartReply(reply Reply, waited, initial bool) Reply {
+func (run *writeRun) recordSeatSettlement() error {
+	c, ref := run.client, run.attempt.Ref
+	// Another invocation can acquire the attempt lock while this one polls.
+	unlock, err := c.local.lockAttempt(ref, false)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	a, err := c.local.readAttempt(ref)
+	if err != nil || a.State == "settled" {
+		return err
+	}
+	return c.record(&a, "settled")
+}
+
+func settledStartReply(reply Reply, showCurrent bool) Reply {
 	if reply.Code != contract.CodeOK {
 		return reply
 	}
@@ -331,35 +346,20 @@ func settledStartReply(reply Reply, waited, initial bool) Reply {
 		seatData
 		Current *seatView
 	}
-	if json.Unmarshal(reply.Data, &data) != nil {
+	if json.Unmarshal(reply.Data, &data) != nil || data.Seat.State != "starting" || !reply.Replayed {
 		return localReply("seat.start", contract.Refuse(contract.CodeResponseInvalid))
 	}
-	var fields map[string]json.RawMessage
-	switch data.Seat.State {
-	case "starting":
-		if !reply.Replayed {
-			return localReply("seat.start", contract.Refuse(contract.CodeResponseInvalid))
-		}
-		// A fresh start completing its own launch shows the confirmed
-		// result. Recovery keeps the server's historical receipt and current view.
-		current := data.Current
-		if !initial || !waited || current == nil || current.ID != data.Seat.ID || current.Launch == nil ||
-			current.Launch.ID != data.Launch.ID || current.State != "ready" && current.State != "paused" {
-			return reply
-		}
-		_ = json.Unmarshal(reply.Data, &fields)
-		var currentFields map[string]json.RawMessage
-		_ = json.Unmarshal(fields["current"], &currentFields)
-		fields["seat"], fields["launch"] = fields["current"], currentFields["reservation"]
-		reply.Warnings = slices.DeleteFunc(reply.Warnings, func(code contract.Code) bool { return code == contract.WarnSeatStateChanged })
-	case "ready", "paused":
-		if !initial || slices.Contains(reply.Warnings, contract.WarnSeatStateChanged) {
-			return reply
-		}
-		_ = json.Unmarshal(reply.Data, &fields)
-	default:
-		return localReply("seat.start", contract.Refuse(contract.CodeResponseInvalid))
+	// Recovery keeps the historical receipt. A fresh waiter shows its own confirmed launch.
+	current := data.Current
+	if !showCurrent || current == nil || current.ID != data.Seat.ID || current.Launch == nil ||
+		current.Launch.ID != data.Launch.ID || current.State != "ready" && current.State != "paused" {
+		return reply
 	}
+	var fields, currentFields map[string]json.RawMessage
+	_ = json.Unmarshal(reply.Data, &fields)
+	_ = json.Unmarshal(fields["current"], &currentFields)
+	fields["seat"], fields["launch"] = fields["current"], currentFields["reservation"]
+	reply.Warnings = slices.DeleteFunc(reply.Warnings, func(code contract.Code) bool { return code == contract.WarnSeatStateChanged })
 	fields["current"] = jsonValue(nil)
 	reply.Data, reply.Raw, reply.Replayed = jsonValue(fields), nil, false
 	return reply

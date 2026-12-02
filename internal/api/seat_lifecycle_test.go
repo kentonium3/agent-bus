@@ -226,6 +226,17 @@ func testSeatLifecycleReopensAndFences(t *testing.T, releasePath, dispatch strin
 	start := reserve("first", "new", proof)
 	baseGen := generation()
 	requireState(status("first", wiringOperator), "vacant", 0)
+	for _, test := range []struct {
+		query string
+		want  *contract.Refusal
+	}{
+		{"seat=first", invalid("header", "Idempotency-Key", "not_allowed")},
+		{"seat=first&seat=second", invalid("pointer", "/seat", "duplicate_member")},
+	} {
+		req := request(http.MethodGet, "/v1/seat/status?"+test.query, "", wiringOperator)
+		req.Header.Set("Idempotency-Key", "example-seat-status")
+		assertRefusal(t, respond(f.h, req), "seat.status", test.want)
+	}
 	if base != "" {
 		legacy := status("legacy", wiringOperator)
 		requireState(legacy, "uncertain", 7)
@@ -822,6 +833,37 @@ func TestSeatFreshJoinUsesReservedWorkspaceAndCurrentApproval(t *testing.T) {
 	f.ok(f.post("governance/plan", wiringOperator, "", map[string]any{"export": export}), 200, &plan)
 	publication["approved_digest"] = plan.ProjectDigest
 	f.ok(f.post("governance/publish", wiringOperator, "new-role-approval", publication), 200, nil)
+	t.Run("approval start offers a runnable join", func(t *testing.T) {
+		seat := "approval-choice-seat"
+		f.ok(f.post("seat/configure", wiringOperator, "configure-approval-choice", map[string]any{
+			"seat": seat, "project": wiringProject, "role": "worker", "machine": "example-workstation",
+			"backend": "terminal", "provider": "claude_code", "workspace": "/example/seat",
+		}), 200, nil)
+		var choice struct{ Choices []struct{ Command string } }
+		w := f.post("seat/start", wiringOperator, "approval-choice", map[string]any{
+			"seat": seat, "mode": "new", "launch_proof_sha256": wiringHash(proof),
+		})
+		f.ok(w, http.StatusConflict, &choice)
+		if !strings.Contains(w.Body.String(), `"code":"choice_required"`) || len(choice.Choices) != 2 {
+			t.Fatalf("approval start offered %s", w.Body)
+		}
+		argv := strings.Fields(choice.Choices[0].Command)
+		if len(argv) == 0 || argv[0] != "agent-bus" {
+			t.Fatalf("unexpected join command %q", choice.Choices[0].Command)
+		}
+		req, err := cli.ToolRequest(argv[1:], nil) // Uses the same parser as the CLI.
+		if err != nil || req.Operation != "session.join" {
+			t.Fatalf("offered join did not parse: %q (%v)", choice.Choices[0].Command, err)
+		}
+		var join struct {
+			Project, Role string
+			Conversation  string `json:"conversation_ref"`
+		}
+		attachMust(t, json.Unmarshal(req.Body, &join))
+		if join.Project != wiringProject || join.Role != "worker" || len(join.Conversation) != 36 || join.Conversation != req.Conversation {
+			t.Fatalf("offered join parsed to the wrong scope: %+v", join)
+		}
+	})
 	join := map[string]any{
 		"conversation_ref": started.Launch.Conversation, "launch_id": started.Launch.ID,
 		"launch_proof": proof, "bearer_sha256": wiringHash("example-fresh-seat-join"),

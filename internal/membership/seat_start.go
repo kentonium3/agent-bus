@@ -79,7 +79,7 @@ func (s *Service) startSeat(c *op.Call) (contract.Result, error) {
 		command := fmt.Sprintf("agent-bus seat configure --seat %s --project %s --role %s --machine %s --backend terminal --provider claude_code --workspace <workspace>", r.ID, r.Project, r.Role, r.Machine)
 		return contract.Result{}, seatChoice(r.ID, wait, &command, "Operator approves a workspace for this seat: run the command with the approved absolute directory", "operator")
 	case role.NeedsApproval && body.Mode == "new":
-		command := fmt.Sprintf("agent-bus session join --project %s --role %s", r.Project, r.Role)
+		command := fmt.Sprintf("agent-bus session join --conversation %s --project %s --role %s", contract.NewConversationRef(), r.Project, r.Role)
 		return contract.Result{}, seatChoice(r.ID, wait, &command, "Join interactively; this role needs operator approval per conversation", "agent")
 	}
 	open, err := s.seatSlot(c.Tx, r, role.Limit, resume.ID != "")
@@ -103,10 +103,7 @@ func (s *Service) startSeat(c *op.Call) (contract.Result, error) {
 	}
 	conversation := resume.ConversationRef
 	if conversation == "" {
-		conversation, err = contract.NewConversationRef()
-		if err != nil {
-			return contract.Result{}, err
-		}
+		conversation = contract.NewConversationRef()
 	}
 	at := c.Now.Add(time.Duration(policy.Expiry.LaunchJoinSeconds) * time.Second)
 	launch := seatLaunch{seatLaunchView: seatLaunchView{id, conversation, body.Mode, contract.FormatTime(c.Now),
@@ -266,13 +263,7 @@ func readinessChanged(previous, current *core.ReadinessView) bool {
 		return previous != current
 	}
 	// Compare the reported state, ignoring the timestamps of repeated heartbeats.
-	if previous.Fresh != current.Fresh {
-		return true
-	}
-	if previous.Value == nil || current.Value == nil {
-		return previous.Value != current.Value
-	}
-	return *previous.Value != *current.Value
+	return previous.Fresh != current.Fresh || !sameString(previous.Value, current.Value)
 }
 
 func launchViewID(launch *seatLaunchView) string {

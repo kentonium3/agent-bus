@@ -68,11 +68,6 @@ func seatStatus(ctx context.Context, c *Client, root, seat string) (Reply, seatV
 	return reply, view.Seat, err
 }
 
-// SeatStatus is a pure scoped read for launch-bound attach.
-func (c *Client) SeatStatus(ctx context.Context, seat, conversation string) (Reply, error) {
-	return c.Call(ctx, Request{Operation: "seat.status", Conversation: conversation, Query: map[string]string{"seat": seat}})
-}
-
 func seatChild(cfg Config) launcher.Child {
 	child := launcher.Child{SwitchProgram: cfg.AccountSwitchProgram}
 	if cfg.LaunchAccount != nil {

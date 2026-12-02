@@ -45,7 +45,7 @@ e7d65964292e040c5667da99287ed4a0f67df4a2081cdf84dbe08269c8388582  docs/design/sl
 1d7eaa9b21e0cdc92ad8b709edc107727b102bbf06cd5f3760732bc1534ddf71  docs/design/slice-4-contracts/schemas/local/launch-dispatch-journal.schema.json
 be2ba88670f0bf26ffb216aa13425ae0b79456a88fa34370e12e89c7deac03fc  docs/design/slice-4-contracts/schemas/parked-4c-envelope.schema.json
 138e7329b802471ce106652081d60bf9dad636cf7140573ea7221bc9b3326d23  docs/design/slice-4-contracts/schemas/vector.schema.json
-e819dd1d8e4659514878aa7b39ddc4590a6fd82884c41dceebab388b8565b7e6  docs/design/slice-4-contracts/surfaces.md
+a2dd9a9df9480312012491db32c2418d330b44b8e98ddbe8cd759c0a6d634dff  docs/design/slice-4-contracts/surfaces.md
 169345c2937e4f95cc698796b69707696b22dfd7694c373d9b06c541192940e4  docs/design/slice-4-contracts/vectors/cli-start.json
 8a7765243b0e258aff5bccbd3e8195ab9b34d7b4f84e7b6b78fdd1eb6727ff31  docs/design/slice-4-contracts/vectors/cli-start.json#start-attempt
 cb5ed189fc69e84a37660041d4a35eefa9ec684ec491b7980deb6abca4c81268  docs/design/slice-4-contracts/vectors/cli-start.json#start-attempt-competing
@@ -106,7 +106,7 @@ e8813fc5808e641d298e150f77c22b3f464dadb5bd9ec7c46cb89c5dcc0df88c  docs/design/sl
 b24e07eec5136e10276147a80e1e1908e4053b63776f52250bddd06b4c78c15b  docs/design/slice-4-contracts/vectors/seat-ready.json#sr-unchanged
 0d8d6d1ec1180255abb6e379d515eb57365831653afa2bd7c7a4a91d01a0b57e  docs/design/slice-4-contracts/vectors/seat.json
 ecc9789f556f74d82ea7851daa5b6400418f3b5e070b5691611314121f0b5088  docs/design/slice-4-contracts/vectors/seat.json#seat-configure
-fa2cd6c99b309dd1fe9ea9a54573a1c1e386285e67887cf7a20ca4f14aec3997  docs/design/slice-4-contracts/vectors/seat.json#seat-decisions
+a265aaa5d5fde25c097673b9470764f96e5b522e96db0da06348fbbac77660a5  docs/design/slice-4-contracts/vectors/seat.json#seat-decisions
 e9c068f4d18d9ab3c150141428f3169441e6b54f91de3c0d5f404428900fee0e  docs/design/slice-4-contracts/vectors/seat.json#seat-late-dispatch
 0e14915773f09289460dd0415b2e47adb685469afa31543dc25a5a9427f49763  docs/design/slice-4-contracts/vectors/seat.json#seat-overlap
 b81c81515b5cfd3c921f1a9949c822f5d21632df4fbf2d655d99792b89d589d1  docs/design/slice-4-contracts/vectors/seat.json#seat-report-guards

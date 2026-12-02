@@ -56,11 +56,7 @@ func prepareWake(path string) (wakePublication, error) {
 			statErr != nil && !errors.Is(statErr, os.ErrNotExist) {
 			return publication, conflict
 		}
-		ref, err := contract.NewConversationRef()
-		if err != nil {
-			return publication, err
-		}
-		entry.Args = []string{"attach", "--conversation", ref}
+		entry.Args = []string{"attach", "--conversation", contract.NewConversationRef()}
 		entry.Env = map[string]struct{}{}
 		publication.fresh = true
 	default:

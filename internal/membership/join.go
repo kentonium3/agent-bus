@@ -426,7 +426,7 @@ func (s *Service) rejoin(c *op.Call, body joinBody, session *sessionRecord, inte
 		if pending.State == intentJoined {
 			joined = append(joined, pending)
 		}
-		if (pending.State == intentAck || pending.State == intentApproval && pending.LaunchID != nil) && r.Session == nil && sameLaunch(pending.LaunchID, r.LaunchID) {
+		if (pending.State == intentAck || pending.State == intentApproval && pending.LaunchID != nil) && r.Session == nil && sameString(pending.LaunchID, r.LaunchID) {
 			if pending.BearerSHA256 != body.BearerSHA256 {
 				return contract.Result{}, contract.Refuse(contract.CodeStateConflict).WithData(map[string]any{"intent": pending.view()})
 			}
@@ -645,6 +645,6 @@ func (s *Service) presentContinuity(c *op.Call, r intentRecord, sessionID string
 	return s.pendingJoinResult(c, r)
 }
 
-func sameLaunch(a, b *string) bool {
+func sameString(a, b *string) bool {
 	return a == nil && b == nil || a != nil && b != nil && *a == *b
 }

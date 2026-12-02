@@ -35,40 +35,50 @@ func (s *supervisor) instructions(ctx context.Context, joined joinResult) string
 	return nonce
 }
 
-func (s *supervisor) challenge(ctx context.Context, session sessionView, current bool, delay time.Duration) (string, contract.Code) {
-	nonce, err := cli.GenerateSecret()
+type channelConfirmation struct {
+	handle, challenge string
+}
+
+func (s *supervisor) challenge(ctx context.Context, session sessionView, current bool, delay time.Duration) (channelConfirmation, contract.Code) {
+	handle, err := cli.GenerateSecret()
 	if err != nil {
-		s.log.write("could not generate a channel nonce.")
-		return "", ""
+		s.log.write("could not generate a channel confirmation handle.")
+		return channelConfirmation{}, ""
 	}
+	confirmation := channelConfirmation{handle: handle}
 	if session.launch != "" {
+		key, err := cli.GenerateSecret()
+		if err != nil {
+			s.log.write("could not generate a channel confirmation key.")
+			return channelConfirmation{}, ""
+		}
 		fetch := func(ctx context.Context) (cli.Reply, error) {
-			return s.client.LaunchChannelConfirmation(ctx, s.conversation, session.launch, nonce, !current)
+			return s.client.LaunchChannelConfirmation(ctx, s.conversation, session.launch, key, !current)
 		}
 		reply := s.retry(ctx, delay, fetch, contract.CodeBusy)
 		if reply.Code == contract.CodeCouldNotCheck && wait(ctx, delay) {
 			reply = s.retry(ctx, delay, fetch, contract.CodeBusy)
 		}
 		if ctx.Err() != nil {
-			return "", ""
+			return channelConfirmation{}, ""
 		}
 		if reply.Code != contract.CodeOK {
 			s.log.write("could not obtain the launch readiness challenge.")
-			return "", reply.Code
+			return channelConfirmation{}, reply.Code
 		}
 		var data struct {
 			Challenge string `json:"readiness_challenge"`
 		}
-		if json.Unmarshal(reply.Data, &data) != nil || !nonceForm.MatchString(data.Challenge) {
+		if json.Unmarshal(reply.Data, &data) != nil || !nonceForm.MatchString(data.Challenge) || matchesNonce(handle, data.Challenge) {
 			s.log.write("could not obtain the launch readiness challenge.")
-			return "", contract.CodeResponseInvalid
+			return channelConfirmation{}, contract.CodeResponseInvalid
 		}
-		nonce = data.Challenge
+		confirmation.challenge = data.Challenge
 	}
-	if !s.peer.notify(ctx, "Confirm this wake channel by running: agent-bus attach --conversation "+s.conversation+" --channel-nonce "+nonce,
-		map[string]any{"channel_nonce": nonce}) {
-		return "", ""
+	if !s.peer.notify(ctx, "Confirm this wake channel by running: agent-bus attach --conversation "+s.conversation+" --channel-nonce "+handle,
+		map[string]any{"channel_nonce": handle}) {
+		return channelConfirmation{}, ""
 	}
 	s.nonceDeadline = time.Now().Add(defaultSeconds * s.second)
-	return nonce, ""
+	return confirmation, ""
 }

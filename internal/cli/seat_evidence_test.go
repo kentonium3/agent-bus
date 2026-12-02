@@ -156,7 +156,7 @@ func TestSeatRecoveryAccountAndEndpointMismatchKeepLiveLaunch(t *testing.T) {
 }
 
 func TestSeatReceiptPollTransportPreservesAttemptWithoutJournalWrites(t *testing.T) {
-	for _, failure := range []string{"zero bytes", "truncated"} {
+	for _, failure := range []string{"pre-cancelled", "zero bytes", "truncated"} {
 		t.Run(failure, func(t *testing.T) {
 			calls := 0
 			body := jsonValue(map[string]string{"seat": "seat"})
@@ -190,10 +190,20 @@ func TestSeatReceiptPollTransportPreservesAttemptWithoutJournalWrites(t *testing
 				t.Fatal(err)
 			}
 			goodDial := writeDial
+			defer func() { writeDial = goodDial }()
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			if failure == "pre-cancelled" {
+				cancel()
+				writeDial = func(context.Context, target) (net.Conn, error) {
+					t.Fatal("cancelled poll dialed")
+					return nil, nil
+				}
+			}
 			if failure == "zero bytes" {
 				writeDial = func(context.Context, target) (net.Conn, error) { return nil, errors.New("test dial failure") }
 			}
-			reply, err := run.waitSeat(context.Background(), "", launcher.Child{}, seatLaunch{}, "seat", false)
+			reply, err := run.waitSeat(ctx, "", launcher.Child{}, seatLaunch{}, "seat", false)
 			if err != nil || reply.Code != contract.CodeOutcomeUnknown || string(reply.Attempt) != `"proof1"` {
 				t.Fatalf("failed poll = %s, %s, %v", reply.Code, reply.Attempt, err)
 			}
@@ -211,6 +221,12 @@ func TestSeatReceiptPollTransportPreservesAttemptWithoutJournalWrites(t *testing
 }
 
 func TestSeatDispatchWritesProductionJournal(t *testing.T) {
+	t.Run("completed", func(t *testing.T) { testSeatDispatchJournal(t, "completed") })
+	t.Run("empty result", func(t *testing.T) { testSeatDispatchJournal(t, "") })
+}
+
+func testSeatDispatchJournal(t *testing.T, dispatch string) {
+	t.Helper()
 	now := time.Now().UTC().Truncate(time.Millisecond)
 	launch := map[string]any{"launch_id": evidenceLaunch, "conversation_ref": "original-conversation",
 		"join_deadline": contract.FormatTime(now.Add(time.Minute)), "dispatch": "outstanding", "mode": "new"}
@@ -255,6 +271,9 @@ func TestSeatDispatchWritesProductionJournal(t *testing.T) {
 			}
 			return 409, wpRefused("seat.start", contract.CodeStateConflict)
 		case "/v1/seat/report":
+			if dispatch == "" {
+				t.Fatal("unresolved dispatch reported an outcome")
+			}
 			assertJournal(true)
 			return 200, wpOK("seat.report", map[string]any{"seat": view})
 		}
@@ -269,6 +288,7 @@ func TestSeatDispatchWritesProductionJournal(t *testing.T) {
 			if input.Endpoint != "pinned-socket" {
 				t.Fatal("dispatch endpoint missing")
 			}
+			return launcher.ChildResult{Dispatch: dispatch}
 		}
 		return launcher.ChildResult{Endpoint: "pinned-socket", Process: launcher.Alive}
 	}
@@ -278,7 +298,13 @@ func TestSeatDispatchWritesProductionJournal(t *testing.T) {
 	if reply, err := client.seatWrite(context.Background(), start); err != nil || reply.Code != contract.CodeStateConflict {
 		t.Fatalf("start = %s, %v", reply.Code, err)
 	}
-	assertJournal(true)
+	assertJournal(dispatch != "")
+	if dispatch == "" {
+		record, err := client.local.readAttempt(ref)
+		if err != nil || record.State != "sent" || record.Dispatch == nil || record.Dispatch.State != "dispatching" {
+			t.Fatalf("empty reply resolved dispatch: %s, %v, %v", record.State, record.Dispatch, err)
+		}
+	}
 }
 
 func TestSeatStartReplayUsesSavedSeatForConsent(t *testing.T) {
@@ -326,6 +352,7 @@ func TestSeatStartReplayUsesSavedSeatForConsent(t *testing.T) {
 					if input.Seat != seat || input.ID != evidenceLaunch || input.Endpoint != endpoint {
 						t.Fatalf("dispatch of %s fence did not use intended seat and endpoint", input.ID)
 					}
+					return launcher.ChildResult{Dispatch: "completed"}
 				}
 				return launcher.ChildResult{Endpoint: endpoint, Process: launcher.Alive}
 			}

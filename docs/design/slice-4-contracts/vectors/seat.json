@@ -654,6 +654,9 @@
           "expect": {
             "status": 409,
             "schema": "urn:agent-bus:contract:op.seat.start.response:1",
+            "bind": {
+              "/data/choices/0/command": "approval.join_command"
+            },
             "body": {
               "schema_version": 1,
               "operation": "seat.start",
@@ -666,7 +669,7 @@
                   {
                     "number": 1,
                     "label": "Join interactively; this role needs operator approval per conversation",
-                    "command": "agent-bus session join --project example-project --role lead",
+                    "command": "agent-bus session join --conversation <conversation> --project example-project --role lead",
                     "approver": "agent"
                   },
                   {

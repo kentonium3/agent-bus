@@ -1,6 +1,7 @@
 package run
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -560,7 +561,7 @@ type fixtureLaunches struct {
 	confirmed map[string]confirmedLaunch
 }
 
-type confirmedLaunch struct{ id, session, nonce, digest string }
+type confirmedLaunch struct{ id, session, challenge, digest string }
 
 func (x *executor) fixtureLaunches() *fixtureLaunches {
 	return x.state("fixture-launches", func() any {
@@ -630,7 +631,7 @@ func (x *executor) provisionHTTPLaunch(args launchConfirmation) (string, error) 
 	if err := x.workspaceWrite(filepath.Join(policy, args.Conversation+".json"), join.expiry, 0600, true); err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("%x", sha256.Sum256([]byte(join.proof))), nil
+	return join.proof, nil
 }
 
 func confirmLaunchNonce(ctx context.Context, x *executor, args launchConfirmation) (err error) {
@@ -647,7 +648,7 @@ func confirmLaunchNonce(ctx context.Context, x *executor, args launchConfirmatio
 	if err := x.writeCLIState(configArgs); err != nil {
 		return err
 	}
-	digest, err := x.provisionHTTPLaunch(args)
+	proof, err := x.provisionHTTPLaunch(args)
 	if err != nil {
 		return err
 	}
@@ -671,7 +672,25 @@ func confirmLaunchNonce(ctx context.Context, x *executor, args launchConfirmatio
 	if err != nil {
 		return err
 	}
-	if err := confirmProviderNonce(ctx, x, providerNonce{Into: args.Into, Actor: args.Actor, Conversation: args.Conversation}); err != nil {
+	confirmation := providerNonce{Into: args.Into, Actor: args.Actor, Conversation: args.Conversation}
+	if err := waitLaunchNonce(ctx, x, confirmation); err != nil {
+		return err
+	}
+	challenge, err := x.readFixtureLaunchChallenge(ctx, args, proof)
+	if err != nil {
+		return err
+	}
+	instance.mu.Lock()
+	exposed := slices.ContainsFunc(instance.events, func(event fakeprovider.Event) bool {
+		return bytes.Contains(event.Params, []byte(challenge)) || slices.ContainsFunc(event.Args, func(arg string) bool {
+			return strings.Contains(arg, challenge)
+		})
+	})
+	instance.mu.Unlock()
+	if exposed {
+		return errors.New("provider saw the private readiness challenge")
+	}
+	if err := confirmProviderNonce(ctx, x, confirmation); err != nil {
 		return err
 	}
 	if err := x.waitForSyntheticLaunchReady(ctx, args); err != nil {
@@ -685,10 +704,30 @@ func confirmLaunchNonce(ctx context.Context, x *executor, args launchConfirmatio
 	fixture := x.fixtureLaunches()
 	fixture.Lock()
 	fixture.confirmed[args.SessionBearer] = confirmedLaunch{
-		id: args.Launch, session: x.vars.storedString(args.Session), nonce: x.vars.storedString(args.Into + ".nonce"), digest: digest,
+		id: args.Launch, session: x.vars.storedString(args.Session), challenge: challenge, digest: fmt.Sprintf("%x", sha256.Sum256([]byte(proof))),
 	}
 	fixture.Unlock()
 	return nil
+}
+
+func (x *executor) readFixtureLaunchChallenge(ctx context.Context, args launchConfirmation, proof string) (string, error) {
+	// The provider offers a local handle. Fixture observations use the private
+	// challenge from the bound session, without rotating or clearing readiness.
+	key := randomKey()
+	auth, _ := json.Marshal(map[string]string{"bearer": args.SessionBearer})
+	body, _ := json.Marshal(map[string]any{"schema_version": 1, "conversation_ref": args.Conversation,
+		"launch_id": args.Launch, "launch_proof": proof, "channel_confirmation": "current"})
+	step := model.HTTPStep{Actor: args.Actor, Method: http.MethodPost, Path: "/v1/session/join", Auth: auth, Body: body, IdempotencyKey: &key}
+	response, err := x.sendHTTP(ctx, &step, "", false)
+	var reply struct {
+		Data struct {
+			Challenge string `json:"readiness_challenge"`
+		}
+	}
+	if err != nil || response.Status != http.StatusOK || json.Unmarshal(response.Body, &reply) != nil || !validChannelNonce(reply.Data.Challenge) {
+		return "", errors.New("bound session did not return a valid readiness challenge")
+	}
+	return reply.Data.Challenge, nil
 }
 
 func (x *executor) provisionFixtureContinuityProfile(args cliStateArgs, scope sessionScope) error {
@@ -779,11 +818,11 @@ func (x *executor) fixtureLaunchReadinessQuery(bearer, value string, body json.R
 	}
 	query := url.Values{"launch_id": {launch.id}}
 	if value == "ready" {
-		confirmation, err := core.LaunchReadinessConfirmation(launch.digest, launch.id, launch.session, launch.nonce, body)
+		confirmation, err := core.LaunchReadinessConfirmation(launch.digest, launch.id, launch.session, launch.challenge, body)
 		if err != nil {
 			return "", err
 		}
-		query.Set("launch_nonce", launch.nonce)
+		query.Set("launch_nonce", launch.challenge)
 		query.Set("launch_confirmation", confirmation)
 	}
 	return query.Encode(), nil

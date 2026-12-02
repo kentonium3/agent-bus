@@ -64,7 +64,7 @@ differs from the original's.
 | State | Result |
 |---|---|
 | `vacant`, no hold, `workspace` null | `choice_required`, `data` `{"seat": <id>, "choices": [{1, "Operator approves a workspace for this seat: run the command with the approved absolute directory", "agent-bus seat configure --seat <id> --project <project> --role <role> --machine <machine> --backend terminal --provider claude_code --workspace <workspace>", operator}, {2, "Wait", null, agent}]}`; every value is the seat's own except the placeholder `<workspace>`, which the operator fills |
-| `vacant`, no hold, the role needs approval per conversation | `choice_required`, `data` `{"seat": <id>, "choices": [{1, "Join interactively; this role needs operator approval per conversation", "agent-bus session join --project <project> --role <role>", agent}, {2, "Wait", null, agent}]}` |
+| `vacant`, no hold, the role needs approval per conversation | `choice_required`, `data` `{"seat": <id>, "choices": [{1, "Join interactively; this role needs operator approval per conversation", "agent-bus session join --conversation <conversation> --project <project> --role <role>", agent}, {2, "Wait", null, agent}]}`. The command includes a newly generated conversation reference and does not reserve the seat. |
 | `vacant`, no hold, the role has no open slot | `choice_required`, choices `[{1, "Wait", null, agent}]` |
 | `vacant`, no hold, otherwise | **Reserve:** a new launch id and conversation reference; `dispatch` `outstanding`, `process` `unknown`, `join_deadline` now plus the launch join deadline; state `starting`. `ok` with `data` `{"seat", "launch", "current": null}`. The key is **in progress**. |
 | `vacant` or `paused` with the hold set | `operator_stopped`, `data` `{"seat": <id>}`, command `agent-bus seat pause --seat <id> --release` |
@@ -283,8 +283,13 @@ and read back the result.
   current session bearer and omits the prospective bearer hash. Only the
   live session bound to that reservation receives the optional
   `data.readiness_challenge` field. A retry of the same key reads the
-  current binding without another rotation. Attach presents that value in
-  the existing MCP channel nonce exchange, and the agent echoes it.
+  current binding without another rotation. Attach keeps the challenge in
+  memory and presents an independently generated, single-use handle in the
+  existing MCP channel notification and `attach --channel-nonce` command.
+  Only the attach instance bound to that session and launch can redeem the
+  handle before it expires. Attach then uses the private challenge for the
+  authenticated readiness report. The command and provider transcript carry
+  only the handle.
   The enrollment nonce is used for acknowledgement before binding.
   The readiness challenge is secret and is excluded from logs, retry
   receipts, status views, errors and other responses.

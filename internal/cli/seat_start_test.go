@@ -116,6 +116,7 @@ func TestSeatStartReceiptCrashWindows(t *testing.T) {
 						input.Conversation != "launch-conversation" || !retryKey.Pattern.MatchString(input.Proof) {
 						t.Fatal("dispatch crossed reservation boundary")
 					}
+					return launcher.ChildResult{Dispatch: "completed", Endpoint: "fake-terminal"}
 				}
 				return launcher.ChildResult{Process: launcher.Alive, Endpoint: "fake-terminal"}
 			}
@@ -158,6 +159,12 @@ func TestSeatStartReceiptCrashWindows(t *testing.T) {
 				}
 			}
 			ref := sha256Hex([]byte("seat.start\x00" + configFixture().Origin + "\x00seat\x00" + key))[:16]
+			if scenario.name == "initial success" {
+				record, err := client.local.readAttempt(ref)
+				if err != nil || record.State != "settled" || record.Dispatch == nil || record.Dispatch.State != "dispatched" {
+					t.Fatalf("waited start attempt = %s, dispatch %v, error %v", record.State, record.Dispatch, err)
+				}
+			}
 			retry := writeCommand{Request: Request{Operation: "seat.start"}, Options: map[string]string{"attempt": ref}}
 			if scenario.crash != "" {
 				// Leave the original receipt pending through the first retry
@@ -355,31 +362,40 @@ func TestSeatStartLostCompetingReplyKeepsAttempt(t *testing.T) {
 func TestSeatStartWaiterRendersConfirmedLaunch(t *testing.T) {
 	const launchID = "l-00000000000000000000000001"
 	for _, tc := range []struct {
-		name                         string
-		waited, initial, replacement bool
+		name                     string
+		showCurrent, replacement bool
+		historical               string
+		replay                   bool
 	}{
-		{name: "fresh waiter", waited: true, initial: true},
-		{name: "recovering waiter", waited: true},
-		{name: "settled replay"},
-		{name: "replacement", waited: true, initial: true, replacement: true},
+		{name: "fresh waiter", showCurrent: true, historical: "starting", replay: true},
+		{name: "recovery or settled replay", historical: "starting", replay: true},
+		{name: "replacement", showCurrent: true, replacement: true, historical: "starting", replay: true},
+		{name: "non-reservation history", historical: "ready", replay: true},
+		{name: "unreplayed reservation", historical: "starting"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			original := map[string]any{"launch_id": launchID, "dispatch": "outstanding", "process": "unknown"}
-			seat := map[string]any{"id": "seat", "state": "starting", "reservation": original}
+			seat := map[string]any{"id": "seat", "state": tc.historical, "reservation": original}
 			confirmed := map[string]any{"launch_id": launchID, "dispatch": "completed", "process": "alive"}
 			if tc.replacement {
 				confirmed["launch_id"] = "l-00000000000000000000000002"
 			}
 			current := map[string]any{"id": "seat", "state": "ready", "reservation": confirmed, "readiness": map[string]bool{"fresh": true}}
-			reply := Reply{Code: contract.CodeOK, Replayed: true, Warnings: []contract.Code{contract.WarnSeatStateChanged},
+			reply := Reply{Code: contract.CodeOK, Replayed: tc.replay, Warnings: []contract.Code{contract.WarnSeatStateChanged},
 				Data: jsonValue(map[string]any{"seat": seat, "launch": original, "current": current})}
-			got := settledStartReply(reply, tc.waited, tc.initial)
+			got := settledStartReply(reply, tc.showCurrent)
+			if tc.historical != "starting" || !tc.replay {
+				if got.Code != contract.CodeResponseInvalid {
+					t.Fatalf("invalid reservation receipt returned %s", got.Code)
+				}
+				return
+			}
 			if got.Code != contract.CodeOK {
 				t.Fatalf("settled start returned %s", got.Code)
 			}
-			if tc.waited && tc.initial && !tc.replacement {
+			if tc.showCurrent && !tc.replacement {
 				want := jsonValue(map[string]any{"seat": current, "launch": confirmed, "current": nil})
-				if !bytes.Equal(got.Data, want) || got.Replayed == tc.initial || len(got.Warnings) != 0 {
+				if !bytes.Equal(got.Data, want) || got.Replayed || len(got.Warnings) != 0 {
 					t.Fatalf("waiter didn't render the confirmed launch: %s", got.Data)
 				}
 			} else if !bytes.Equal(got.Data, reply.Data) || !got.Replayed || !slices.Contains(got.Warnings, contract.WarnSeatStateChanged) {
@@ -403,6 +419,7 @@ func TestSeatStartWaiterTracksReleasedOriginal(t *testing.T) {
 				"project": "project", "role": "worker", "machine": "machine", "hold": false, "reservation": nil}
 			var mu sync.Mutex
 			var originalBody string
+			var replacementHistory map[string]any
 			var conversations []string
 			spawns := map[string]int{}
 			polling := make(chan struct{}, 2)
@@ -471,7 +488,7 @@ func TestSeatStartWaiterTracksReleasedOriginal(t *testing.T) {
 					case key == replacementKey:
 						if view["state"] == "ready" && view["reservation"].(map[string]any)["launch_id"] == second["launch_id"] {
 							return 200, contract.Envelope("seat.start", contract.Result{Code: contract.CodeOK, Replayed: true,
-								Data: map[string]any{"seat": view, "launch": second, "current": view}})
+								Data: map[string]any{"seat": replacementHistory, "launch": replacementHistory["reservation"], "current": view}})
 						}
 						if view["state"] != "vacant" || view["hold"] == true {
 							t.Error("replacement reserved before release")
@@ -484,6 +501,10 @@ func TestSeatStartWaiterTracksReleasedOriginal(t *testing.T) {
 					}
 					view["state"] = "starting"
 					reserved := view["reservation"].(map[string]any)
+					if key == replacementKey {
+						replacementHistory = maps.Clone(view)
+						replacementHistory["reservation"] = maps.Clone(reserved)
+					}
 					conversations = append(conversations, reserved["conversation_ref"].(string))
 					return 200, wpOK("seat.start", map[string]any{"seat": view, "launch": reserved, "current": nil})
 				default:
@@ -498,6 +519,7 @@ func TestSeatStartWaiterTracksReleasedOriginal(t *testing.T) {
 				defer mu.Unlock()
 				if mode == "--dispatch" {
 					spawns[input.ID]++
+					return launcher.ChildResult{Dispatch: "completed", Endpoint: "fake-terminal"}
 				}
 				return launcher.ChildResult{Process: launcher.Alive, Endpoint: "fake-terminal"}
 			}
@@ -573,6 +595,10 @@ func TestSeatStartWaiterTracksReleasedOriginal(t *testing.T) {
 			}
 			assertHistorical(<-firstWait)
 			assertHistorical(<-secondWait)
+			record, err := client.local.readAttempt(ref)
+			if err != nil || record.State != "settled" || record.Dispatch == nil || record.Dispatch.State != "dispatched" {
+				t.Fatalf("released start attempt = %s, dispatch %v, error %v", record.State, record.Dispatch, err)
+			}
 			reply, err = client.seatWrite(ctx, retry)
 			assertHistorical(outcome{reply, err})
 			if len(conversations) != 2 || conversations[0] == conversations[1] || spawns[first["launch_id"].(string)] != 1 || spawns[second["launch_id"].(string)] != 1 {

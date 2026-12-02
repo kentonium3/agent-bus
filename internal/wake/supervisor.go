@@ -652,18 +652,21 @@ func (s *supervisor) live(ctx context.Context, session sessionView, timing inter
 
 	var preferences preferenceCache
 	var readiness *worker
+	confirmation := channelConfirmation{handle: nonce}
 	check := func(initial bool) contract.Code {
 		candidate, found, err := s.local.TakeNonce(s.conversation)
 		if err != nil {
 			s.log.write("could not read the channel confirmation candidate.")
 		}
-		expired := session.launch != "" && nonce != "" && !time.Now().Before(s.nonceDeadline)
-		if found && err == nil && !expired && matchesNonce(nonce, candidate) {
-			nonce = ""
+		expired := session.launch != "" && confirmation.handle != "" && !time.Now().Before(s.nonceDeadline)
+		if found && err == nil && !expired && matchesNonce(confirmation.handle, candidate) &&
+			(session.launch == "" || confirmation.challenge != "") {
+			challenge := confirmation.challenge
+			confirmation = channelConfirmation{}
 			if readiness == nil {
 				readiness = startWorker(ctx, func(ctx context.Context) {
 					s.printWakesFor(ctx, session.ID, &preferences)
-					s.readiness(ctx, session, timing, candidate)
+					s.readiness(ctx, session, timing, challenge)
 				})
 			}
 		} else if initial || found || expired {
@@ -672,7 +675,7 @@ func (s *supervisor) live(ctx context.Context, session sessionView, timing inter
 				readiness = nil
 			}
 			var code contract.Code
-			nonce, code = s.challenge(ctx, session, initial && session.currentChallenge, timing.heartbeat)
+			confirmation, code = s.challenge(ctx, session, initial && session.currentChallenge, timing.heartbeat)
 			return code
 		}
 		return ""

@@ -63,13 +63,11 @@ func ValidObservationID(id string) bool  { return validID(id, 'o') }
 func ValidApprovalID(id string) bool     { return validID(id, 'p') }
 
 // NewConversationRef returns a random version-4 UUID for a conversation.
-func NewConversationRef() (string, error) {
+func NewConversationRef() string {
 	var id [16]byte
-	if _, err := rand.Read(id[:]); err != nil {
-		return "", err
-	}
+	rand.Read(id[:])
 	id[6] = id[6]&0x0f | 0x40
 	id[8] = id[8]&0x3f | 0x80
 	// Hexadecimal UUIDs cannot contain the reserved infix "example".
-	return fmt.Sprintf("%x-%x-%x-%x-%x", id[:4], id[4:6], id[6:8], id[8:10], id[10:]), nil
+	return fmt.Sprintf("%x-%x-%x-%x-%x", id[:4], id[4:6], id[6:8], id[8:10], id[10:])
 }

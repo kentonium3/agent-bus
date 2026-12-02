@@ -93,25 +93,17 @@ func (h *handler) snapshot(ctx context.Context, operation op.Op, input requestIn
 				return err
 			}
 		}
+		queryShape := operation.WriteQuery
 		if get {
 			if input.getBody {
 				return invalid("pointer", "", "not_allowed")
 			}
-			query, refusal := contract.DecodeQuery(input.rawQuery, operation.Shape)
-			if refusal != nil {
-				return refusal
-			}
-			if operation.PureRead {
-				if _, err := checkRetryHeader(op.HeaderForbidden, input.retryKeys); err != nil {
-					return err
-				}
-			}
-			call.Query = query
+			queryShape = operation.Shape
 		} else if _, refusal := contract.Decode(input.body, operation.Shape); refusal != nil {
 			return refusal
 		}
-		if operation.WriteQuery != nil {
-			query, refusal := contract.DecodeQuery(input.rawQuery, operation.WriteQuery)
+		if get || queryShape != nil {
+			query, refusal := contract.DecodeQuery(input.rawQuery, queryShape)
 			if refusal != nil {
 				return refusal
 			}
@@ -332,7 +324,7 @@ func checkGrant(operation op.Op, p op.Principal) error {
 
 func (h *handler) invoke(operation op.Op, call *op.Call, headers []string) (contract.Result, int, error) {
 	policy := noRetry
-	if operation.Policy != nil {
+	if operation.Method == http.MethodPost && operation.Policy != nil {
 		policy = operation.Policy(call.Body, call.Principal)
 	}
 	var result contract.Result
@@ -344,7 +336,7 @@ func (h *handler) invoke(operation op.Op, call *op.Call, headers []string) (cont
 		handle = operation.Outside
 	}
 	var retry retryIntent
-	if operation.Method == http.MethodPost {
+	if operation.Method == http.MethodPost || operation.PureRead {
 		key, err := checkRetryHeader(policy.Header, headers)
 		if err != nil {
 			return result, 0, err

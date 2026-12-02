@@ -1,6 +1,7 @@
 package wake
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -41,7 +42,7 @@ func TestLaunchAttachArgs(t *testing.T) {
 	}
 }
 
-func TestLaunchReadinessNeedsCurrentNonce(t *testing.T) {
+func TestLaunchReadinessKeepsChallengePrivate(t *testing.T) {
 	local, config, _ := startLocal(t)
 	proof, err := cli.GenerateSecret()
 	must(t, err)
@@ -53,6 +54,7 @@ func TestLaunchReadinessNeedsCurrentNonce(t *testing.T) {
 	must(t, local.WriteNonce(conversation, expired))
 
 	observations := make(chan cli.Request, 1)
+	firstChallenge, currentChallenge := strings.Repeat("X", 43), strings.Repeat("Y", 43)
 	var retryKey string
 	attempts := 0
 	client := wakeTestClient{confirm: func(key string, fresh bool) (cli.Reply, error) {
@@ -70,7 +72,11 @@ func TestLaunchReadinessNeedsCurrentNonce(t *testing.T) {
 		if attempts == 2 {
 			return cli.Reply{Code: contract.CodeBusy, RetryAfter: 1}, nil
 		}
-		return (wakeTestClient{}).LaunchChannelConfirmation(t.Context(), "", "", "", fresh)
+		challenge := currentChallenge
+		if attempts == 3 {
+			challenge = firstChallenge
+		}
+		return cli.Reply{Code: contract.CodeOK, Data: json.RawMessage(`{"readiness_challenge":"` + challenge + `"}`)}, nil
 	}, call: func(ctx context.Context, req cli.Request) (cli.Reply, error) {
 		switch req.Operation {
 		case "message.read":
@@ -86,45 +92,73 @@ func TestLaunchReadinessNeedsCurrentNonce(t *testing.T) {
 	testCtx, stop := testContext(t, t.Context())
 	defer stop()
 	ctx, cancel := context.WithCancel(testCtx)
-	s := supervisor{local: local, client: client, conversation: conversation, second: 20 * time.Millisecond,
-		nonceDeadline: time.Now().Add(-time.Second), peer: mcpPeer{out: make(chan outputLine)}, log: &diagnostic{out: io.Discard}}
+	var diagnostics bytes.Buffer
+	s := supervisor{local: local, client: client, conversation: conversation, second: 50 * time.Millisecond,
+		nonceDeadline: time.Now().Add(-time.Second), peer: mcpPeer{out: make(chan outputLine)}, log: &diagnostic{out: &diagnostics}}
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		s.live(ctx, sessionView{ID: sessionID, launch: testLaunch}, intervals{100 * time.Millisecond, time.Second, 1}, expired)
+		s.live(ctx, sessionView{ID: sessionID, launch: testLaunch}, intervals{100 * time.Millisecond, time.Minute, 1}, expired)
 	}()
 	defer func() {
 		cancel()
 		awaitEvent(t, testCtx, done, "attach shutdown")
+		if strings.Contains(diagnostics.String(), firstChallenge) || strings.Contains(diagnostics.String(), currentChallenge) {
+			t.Error("attach diagnostics disclosed the private challenge")
+		}
 	}()
-	challenge := func() string {
+	notice := func() (string, []string) {
 		t.Helper()
 		select {
 		case req := <-observations:
-			t.Fatalf("reported %s without the current nonce", req.Operation)
+			t.Fatalf("reported %s without the current handle", req.Operation)
 		case line := <-s.peer.out:
-			nonce := line.message.Params.(map[string]any)["meta"].(map[string]any)["channel_nonce"].(string)
+			var output bytes.Buffer
+			must(t, json.NewEncoder(&output).Encode(line.message))
+			var msg peerMessage
+			must(t, json.Unmarshal(output.Bytes(), &msg))
 			close(line.written)
-			return nonce
+			handle := confirmation(t, msg)
+			argv := strings.Fields(strings.TrimPrefix(msg.Params.Content, "Confirm this wake channel by running: agent-bus "))
+			for _, challenge := range []string{firstChallenge, currentChallenge} {
+				if strings.Contains(output.String(), challenge) || strings.Contains(strings.Join(argv, " "), challenge) {
+					t.Fatal("MCP notification or command arguments disclosed the private challenge")
+				}
+			}
+			return handle, argv
 		case <-testCtx.Done():
-			t.Fatal("missing fresh nonce")
+			t.Fatal("missing fresh confirmation handle")
 		}
-		return ""
+		return "", nil
 	}
 
-	next := challenge()
-	must(t, local.WriteNonce(conversation, expired))
-	current := challenge()
-	if current == next || next == expired {
-		t.Fatal("reused a rejected nonce")
+	first, _ := notice()
+	if first == retryKey || first == expired {
+		t.Fatal("the handle reused the private retry key or an expired candidate")
 	}
-	must(t, local.WriteNonce(conversation, current))
+	must(t, local.WriteNonce(conversation, firstChallenge)) // The raw challenge cannot be echoed as a handle.
+	current, argv := notice()
+	if current == first {
+		t.Fatal("replacement confirmation reused the old handle")
+	}
+	echo := func() {
+		t.Helper()
+		var stdout, stderr bytes.Buffer
+		if Main(argv, nil, &stdout, &stderr) != 0 || stdout.Len() != 0 || stderr.Len() != 0 {
+			t.Fatal("the displayed confirmation command failed or wrote output")
+		}
+	}
+	echo()
 	req := awaitEvent(t, ctx, observations, "confirmed channel readiness report")
 	digest := sha256.Sum256([]byte(proof))
-	expected, err := core.LaunchReadinessConfirmation(hex.EncodeToString(digest[:]), testLaunch, sessionID, current, req.Body)
+	expected, err := core.LaunchReadinessConfirmation(hex.EncodeToString(digest[:]), testLaunch, sessionID, currentChallenge, req.Body)
 	must(t, err)
-	if req.Query["launch_id"] != testLaunch || req.Query["launch_nonce"] != current || req.Query["launch_confirmation"] != expected {
+	if req.Query["launch_id"] != testLaunch || req.Query["launch_nonce"] != currentChallenge || req.Query["launch_confirmation"] != expected {
 		t.Fatal("observation did not authenticate the current launch and nonce")
+	}
+	echo()
+	if fresh, _ := notice(); fresh == current {
+		t.Fatal("a consumed handle confirmed the channel again")
 	}
 }
 

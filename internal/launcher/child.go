@@ -277,10 +277,6 @@ func ProviderLaunch(input ChildInput, program, config string) (Launch, error) {
 	if err != nil {
 		return Launch{}, err
 	}
-	path, err = filepath.Abs(path)
-	if err != nil {
-		return Launch{}, err
-	}
 	selector := "--session-id"
 	if input.Mode == "resume" {
 		selector = "--resume"

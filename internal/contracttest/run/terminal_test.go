@@ -73,7 +73,7 @@ func TestSyntheticLaunchStateUsesTheMatchedJoin(t *testing.T) {
 	if _, err := x.provisionHTTPLaunch(other); err == nil {
 		t.Fatal("another actor could access the proof")
 	}
-	digest, err := x.provisionHTTPLaunch(args)
+	provisioned, err := x.provisionHTTPLaunch(args)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,8 +86,8 @@ func TestSyntheticLaunchStateUsesTheMatchedJoin(t *testing.T) {
 	if err != nil || info.Mode().Perm() != 0600 {
 		t.Fatal("the fixture proof is not owner-only")
 	}
-	if digest != fmt.Sprintf("%x", sha256.Sum256([]byte(proof))) {
-		t.Fatal("the fixture hashed a different proof for readiness")
+	if provisioned != proof {
+		t.Fatal("the fixture returned a different proof for readiness")
 	}
 	dirs, err := x.actor(args.Actor)
 	if err != nil {
@@ -155,15 +155,15 @@ func TestFixtureHeartbeatUsesLaunchAttestation(t *testing.T) {
 	x := workspaceExecutor(t, t.TempDir())
 	b := json.RawMessage(`{"schema_version":1}`)
 	launch := confirmedLaunch{id: "l-00000000000000000000000001", session: "s-00000000000000000000000002",
-		nonce: randomKey(), digest: fmt.Sprintf("%x", sha256.Sum256([]byte(randomKey())))}
+		challenge: randomKey(), digest: fmt.Sprintf("%x", sha256.Sum256([]byte(randomKey())))}
 	x.fixtureLaunches().confirmed["worker.session_bearer"] = launch
 	signed, err := x.fixtureLaunchReadinessQuery("worker.session_bearer", "ready", b)
 	if err != nil {
 		t.Fatal(err)
 	}
 	query, err := url.ParseQuery(signed)
-	want, signErr := core.LaunchReadinessConfirmation(launch.digest, launch.id, launch.session, launch.nonce, b)
-	if err != nil || signErr != nil || query.Get("launch_id") != launch.id || query.Get("launch_nonce") != launch.nonce ||
+	want, signErr := core.LaunchReadinessConfirmation(launch.digest, launch.id, launch.session, launch.challenge, b)
+	if err != nil || signErr != nil || query.Get("launch_id") != launch.id || query.Get("launch_nonce") != launch.challenge ||
 		query.Get("launch_confirmation") != want {
 		t.Fatal("positive readiness did not authenticate the confirmed launch")
 	}
@@ -174,6 +174,31 @@ func TestFixtureHeartbeatUsesLaunchAttestation(t *testing.T) {
 	ordinary, err := x.fixtureLaunchReadinessQuery("other.session_bearer", "ready", b)
 	if err != nil || ordinary != "" {
 		t.Fatal("ordinary heartbeat inherited launch proof from another session")
+	}
+}
+
+func TestFixtureReadinessChallengeUsesPrivateCurrentBinding(t *testing.T) {
+	x := workspaceExecutor(t, t.TempDir())
+	args := launchConfirmation{Actor: "worker", Launch: "l-00000000000000000000000001", Conversation: "00000000-0000-4000-8000-000000000122"}
+	args.setDefaultSessionBindings()
+	proof, bearer, challenge := randomKey(), randomKey(), randomKey()
+	x.vars.seed(map[string]match.Value{args.SessionBearer: {V: bearer, Secret: true}})
+	x.httpClient = &http.Client{Transport: transportFunc(func(r *http.Request) (*http.Response, error) {
+		if r.Method != http.MethodPost || r.URL.Path != "/v1/session/join" || r.URL.RawQuery != "" ||
+			r.Header.Get("Authorization") != "Bearer "+bearer || !validChannelNonce(r.Header.Get("Idempotency-Key")) {
+			t.Error("challenge read did not use the keyed session join")
+		}
+		var body map[string]json.RawMessage
+		if json.NewDecoder(r.Body).Decode(&body) != nil || len(body) != 5 || string(body["schema_version"]) != "1" ||
+			string(body["launch_id"]) != fmt.Sprintf("%q", args.Launch) || string(body["conversation_ref"]) != fmt.Sprintf("%q", args.Conversation) ||
+			string(body["launch_proof"]) != fmt.Sprintf("%q", proof) || string(body["channel_confirmation"]) != `"current"` {
+			t.Error("challenge read did not preserve the current launch binding")
+		}
+		response := fmt.Sprintf(`{"data":{"readiness_challenge":%q}}`, challenge)
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(response))}, nil
+	})}
+	if got, err := x.readFixtureLaunchChallenge(t.Context(), args, proof); err != nil || got != challenge {
+		t.Fatal("fixture did not receive the private readiness challenge")
 	}
 }
 
