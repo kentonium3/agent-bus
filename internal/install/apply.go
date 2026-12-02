@@ -261,6 +261,13 @@ func (u *applySession) publishJournal(point string) error {
 	if err := applyCheckpoint("before " + point); err != nil {
 		return err
 	}
+	if len(u.plan.Suites) > 0 {
+		// Keep the aggregate effect while any suite has an unmatched stop intent.
+		u.journal.Effects = slices.DeleteFunc(u.journal.Effects, func(effect string) bool { return effect == "controller" })
+		if u.journal.State == "open" {
+			u.journal.Effects = append(u.withControllerEffect(nil), u.journal.Effects...)
+		}
+	}
 	if err := writeJournal(u.root, *u.journal); err != nil {
 		return err
 	}

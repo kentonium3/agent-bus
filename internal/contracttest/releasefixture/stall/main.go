@@ -62,7 +62,8 @@ func run(args []string) int {
 			return 1
 		}
 	}
-	if runtime.GOOS != "windows" && len(args) >= 2 && args[0] == "controller" && args[1] == "run" {
+	controllerRun := len(args) >= 2 && args[0] == "controller" && args[1] == "run"
+	if runtime.GOOS != "windows" && controllerRun {
 		// The controller run record must use the PID tracked by the manager.
 		_ = syscall.Exec(string(real), append([]string{string(real)}, args...), os.Environ())
 		fmt.Fprintln(os.Stderr, "cannot run real binary")
@@ -70,7 +71,7 @@ func run(args []string) int {
 	}
 	child := exec.Command(string(real), args...)
 	child.Stdin, child.Stdout, child.Stderr = os.Stdin, os.Stdout, os.Stderr
-	if err := child.Run(); err != nil {
+	if err := releasefixture.RunChild(child, controllerRun); err != nil {
 		var exit *exec.ExitError
 		if errors.As(err, &exit) && exit.ExitCode() >= 0 {
 			return exit.ExitCode()

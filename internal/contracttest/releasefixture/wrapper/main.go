@@ -59,7 +59,7 @@ func run(args []string) int {
 	}
 	child := exec.Command(string(real), args...)
 	child.Stdin, child.Stdout, child.Stderr = os.Stdin, os.Stdout, os.Stderr
-	if err := child.Run(); err != nil {
+	if err := releasefixture.RunChild(child, controllerRun); err != nil {
 		var exit *exec.ExitError
 		if errors.As(err, &exit) && exit.ExitCode() >= 0 {
 			return exit.ExitCode()

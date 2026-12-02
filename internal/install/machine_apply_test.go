@@ -206,6 +206,9 @@ func TestMachineApplyReplayAndCredentialIsolation(t *testing.T) {
 	if open == nil || !slices.Equal(open.Resume.Argv, apply) {
 		t.Fatal("missing original resume arguments")
 	}
+	if !slices.Equal(open.Effects, []string{"controller"}) {
+		t.Fatalf("effects after stopping first suite = %v", open.Effects)
+	}
 	priorLinger := readStatusLinger
 	readStatusLinger = func() (*service.LingerInfo, error) { return nil, nil }
 	t.Cleanup(func() { readStatusLinger = priorLinger })
@@ -237,6 +240,9 @@ func TestMachineApplyReplayAndCredentialIsolation(t *testing.T) {
 	useApplyCheckpoint(t, func(string) error { return nil })
 	cliRun(status.Data.Resume.Argv, contract.CodeOK)
 	entry := validatedApplyJournal(t, root, contract.CodeOK)
+	if !slices.Equal(entry.Effects, []string{"pointer"}) {
+		t.Fatalf("effects after restarting suites = %v", entry.Effects)
+	}
 	raw, err := os.ReadFile(filepath.Join(root, journalDir, entry.OperationID+".json"))
 	maintenanceOK(t, err)
 	checkSecretFree("journal", raw)

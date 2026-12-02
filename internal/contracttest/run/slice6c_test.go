@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/kentonium3/agent-bus/internal/platform"
+	"github.com/kentonium3/agent-bus/internal/service"
 )
 
 func TestSlice6cClosedFixtureArguments(t *testing.T) {
@@ -125,27 +126,33 @@ printf '{"operation":"%s.%s","code":"ok","data":{}}\n' "$1" "$2"
 	}
 }
 
-func TestSlice6cJournalPriorRun(t *testing.T) {
+func TestSlice6cFreshFromJournal(t *testing.T) {
 	const id = "0123456789abcdef0123456789abcdef"
 	const otherID = "abcdef0123456789abcdef0123456789"
+	const intent = "2026-12-01T18:00:04.001Z"
+	const before = "2026-12-01T18:00:04.000Z"
 	for _, test := range []struct {
-		outcome, want string
+		name, outcome, started string
+		fresh                  bool
 	}{
-		{"prior_run:" + id, id},
-		{"pending", ""},
-		{id, ""},
-		{"prior_run:", ""},
-		{"prior_run:none", ""},
-		{"prior_run:invalid", ""},
+		{"different ID", "prior_run:" + otherID, intent, true},
+		{"same ID", "prior_run:" + id, intent, false},
+		{"missing prefix", id, intent, false},
+		{"missing ID", "prior_run:", intent, false},
+		{"invalid ID", "prior_run:invalid", intent, false},
+		{"graceful stop", "prior_run:none", intent, true},
+		{"older than intent", "prior_run:none", before, false},
+		{"invalid start time", "prior_run:none", "", false},
 	} {
-		t.Run(test.outcome, func(t *testing.T) {
+		t.Run(test.name, func(t *testing.T) {
 			journal := map[string]any{"steps": []any{
 				map[string]any{"bus_root": "/suite", "name": "controller_starting", "outcome": "prior_run:" + otherID},
-				map[string]any{"bus_root": "/suite", "name": "controller_starting", "outcome": test.outcome},
+				map[string]any{"bus_root": "/suite", "name": "controller_starting", "outcome": test.outcome, "at": intent},
 				map[string]any{"bus_root": "/other", "name": "controller_starting", "outcome": "prior_run:" + otherID},
 			}}
-			if got := journalPriorRun(journal, "/suite"); got != test.want {
-				t.Fatalf("journalPriorRun() = %q, want %q", got, test.want)
+			run := &service.RunRecord{RunID: id, StartedAt: test.started}
+			if got := freshFromJournal(journal, "/suite", run); got != test.fresh {
+				t.Fatalf("freshFromJournal() = %t, want %t", got, test.fresh)
 			}
 		})
 	}

@@ -209,8 +209,7 @@ func (x *executor) inspectServiceRun(ctx context.Context, root, label string, wa
 		delete(want, "fresh_from")
 	}
 	if want["fresh_from_journal"] == true {
-		baseline := journalPriorRun(journal, platform.ToContractPath(root))
-		if run == nil || baseline == "" || baseline == run.RunID || readyErr != nil {
+		if readyErr != nil || !freshFromJournal(journal, platform.ToContractPath(root), run) {
 			return nil, errors.New("expected a fresh run relative to journal")
 		}
 		observation["fresh_from_journal"] = true
@@ -221,19 +220,27 @@ func (x *executor) inspectServiceRun(ctx context.Context, root, label string, wa
 // Match the run ID format required by service.ReadRun.
 var journalRunID = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
-func journalPriorRun(journal map[string]any, busRoot string) string {
-	steps := journalSteps(journal)
-	for _, value := range slices.Backward(steps) {
+func freshFromJournal(journal map[string]any, busRoot string, run *service.RunRecord) bool {
+	if run == nil {
+		return false
+	}
+	for _, value := range slices.Backward(journalSteps(journal)) {
 		step := stepMembers(value)
 		if step["bus_root"] == busRoot && step["name"] == "controller_starting" {
 			outcome, _ := step["outcome"].(string)
-			if id, ok := strings.CutPrefix(outcome, "prior_run:"); ok && journalRunID.MatchString(id) {
-				return id
+			if outcome == "prior_run:none" {
+				// A graceful stop removed controller.run. The new run must
+				// date from the persisted start intent or later.
+				at, _ := step["at"].(string)
+				intent, intentErr := contract.ParseTime(at)
+				started, startErr := contract.ParseTime(run.StartedAt)
+				return intentErr == nil && startErr == nil && !started.Before(intent)
 			}
-			break
+			id, ok := strings.CutPrefix(outcome, "prior_run:")
+			return ok && journalRunID.MatchString(id) && id != run.RunID
 		}
 	}
-	return ""
+	return false
 }
 
 type installCommandArgs struct {

@@ -14,7 +14,14 @@ import (
 )
 
 func TestWindowsOwnerOnlyWriteTemps(t *testing.T) {
-	root := t.TempDir()
+	parent, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		failWindowsFileOperation(t, "could not resolve fixture directory", err)
+	}
+	root := filepath.Join(parent, "owner-only")
+	if err := CreateOwnerOnlyDir(root); err != nil {
+		failWindowsFileOperation(t, "could not create owner-only fixture directory", err)
+	}
 	atomic, err := atomicTemp(root)
 	if err != nil {
 		failWindowsFileOperation(t, "could not create atomic replacement temp", err)

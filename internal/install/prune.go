@@ -171,7 +171,7 @@ func pruneCandidate(dir *os.Root, name, kind string) (bool, error) {
 		return false, err
 	}
 	if info.IsDir() {
-		files, err := fs.ReadDir(dir.FS(), name)
+		files, err := fs.ReadDir(dir.FS(), filepath.ToSlash(name))
 		if err != nil {
 			return false, err
 		}

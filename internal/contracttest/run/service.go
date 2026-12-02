@@ -347,7 +347,11 @@ func (a *serviceAllocation) cleanup(ctx context.Context) error {
 	defer cancel()
 	var err error
 	for unit := range a.units {
-		err = errors.Join(err, a.remove(ctx, unit))
+		if removeErr := a.remove(ctx, unit); removeErr != nil {
+			err = errors.Join(err, removeErr)
+		} else {
+			delete(a.units, unit)
+		}
 	}
 	return err
 }
@@ -398,10 +402,19 @@ func (a *serviceAllocation) remove(ctx context.Context, unit serviceUnit) error 
 		_, err = a.scheduler(ctx, false, unit.name, `
 $t = Get-ScheduledTask -TaskPath '\' -TaskName $env:AGENT_BUS_TASK_NAME
 Disable-ScheduledTask -InputObject $t | Out-Null
-if ($t.State -eq 'Running') { Stop-ScheduledTask -InputObject $t }
+if ($t.State -in @('Running', 'Queued')) {
+    Stop-ScheduledTask -InputObject $t
+    do {
+        Start-Sleep -Milliseconds 100
+        $t = Get-ScheduledTask -TaskPath '\' -TaskName $env:AGENT_BUS_TASK_NAME
+    } while ($t.State -in @('Running', 'Queued'))
+}
 Unregister-ScheduledTask -InputObject $t -Confirm:$false`)
 	}
 	if err != nil {
+		if a.goos == "windows" {
+			return fmt.Errorf("cannot remove allocated service unit: %w", err)
+		}
 		return errors.New("cannot remove allocated service unit")
 	}
 	if !a.ownsUnit(unit) {
@@ -483,7 +496,7 @@ func (s *serviceRun) state(ctx context.Context, name string) (string, error) {
 	case "darwin":
 		raw, err := s.run(ctx, true, nil, "launchctl", "print", guiDomain()+"/"+name)
 		var exit *exec.ExitError
-		if errors.As(err, &exit) && exit.ExitCode() == 113 {
+		if errors.As(err, &exit) && (exit.ExitCode() == 113 || exit.ExitCode() == 3) {
 			return "absent", nil
 		}
 		if err == nil {
@@ -506,7 +519,7 @@ func (s *serviceRun) state(ctx context.Context, name string) (string, error) {
 	case "windows":
 		raw, err := s.scheduler(ctx, true, name, `
 $t = Get-ScheduledTask -TaskPath '\' | Where-Object { $_.TaskName -eq $env:AGENT_BUS_TASK_NAME }
-if ($null -eq $t) { 'absent' } else { $t.State }`)
+if ($null -eq $t) { 'absent' } else { [string]$t.State }`)
 		if err == nil {
 			switch strings.TrimSpace(string(raw)) {
 			case "absent":
@@ -573,7 +586,10 @@ func handleUnitInspect(ctx context.Context, x *executor, step model.Step, _ []by
 	if err != nil {
 		return err
 	}
-	if args.Expect.State != "" && args.Expect.State != state {
+	// A stopped LaunchAgent is unloaded, while its registration stays in place.
+	unloaded := a.goos == "darwin" && state == "absent" && args.Expect.State == "inactive" &&
+		record["unit"] == unit.name && record["manager"] == "launchd"
+	if args.Expect.State != "" && args.Expect.State != state && !unloaded {
 		return errors.New("service unit state did not match")
 	}
 	if args.Expect.FileSHA256 != "" {

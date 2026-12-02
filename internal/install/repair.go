@@ -276,8 +276,18 @@ func readRepairEvidence(path string) ([]byte, error) {
 
 func hasCurrentReleaseEvidence(root, id string) bool {
 	dir := filepath.Join(root, "releases", id)
-	target, err := filepath.EvalSymlinks(filepath.Join(root, currentPointer))
-	if err != nil || !service.SameRecordPath(target, dir) {
+	// Go's EvalSymlinks does not follow Windows junctions. Read the target
+	// explicitly before resolving it against the expected release directory.
+	target, err := platform.ReadPointer(filepath.Join(root, currentPointer))
+	if err != nil {
+		return false
+	}
+	if !filepath.IsAbs(target) {
+		// Preserve the raw target so EvalSymlinks sees missing components.
+		target = root + string(filepath.Separator) + target
+	}
+	physical, err := filepath.EvalSymlinks(target)
+	if err != nil || !service.SameRecordPath(physical, dir) {
 		return false
 	}
 	file, err := directoryReleaseSource(dir).open(context.Background(), releaseManifestName)

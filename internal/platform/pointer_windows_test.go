@@ -77,7 +77,13 @@ func TestSwapPointerRefusedFirstJunctionFlush(t *testing.T) {
 }
 
 func TestRepairPointerOwnerOnlyJunction(t *testing.T) {
-	root, target, _ := makePointerReleases(t)
+	root := filepath.Join(t.TempDir(), "owner-only")
+	target := filepath.Join("releases", "old")
+	for _, dir := range []string{root, filepath.Join(root, "releases"), filepath.Join(root, target)} {
+		if err := CreateOwnerOnlyDir(dir); err != nil {
+			t.Fatal(err)
+		}
+	}
 	path := filepath.Join(root, "current")
 	if err := SwapPointer(root, "current", target); err != nil {
 		t.Fatal(err)
@@ -101,7 +107,7 @@ func TestRepairPointerOwnerOnlyJunction(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f, err := openWindowsObject(path, windows.WRITE_DAC, shareReplace)
+	f, err := openWindowsObject(path, windows.READ_CONTROL|windows.FILE_READ_ATTRIBUTES|windows.WRITE_DAC, shareReplace)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +115,7 @@ func TestRepairPointerOwnerOnlyJunction(t *testing.T) {
 		windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION, nil, nil, acl, nil)
 	f.Close()
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("could not widen junction DACL: %v", err)
 	}
 	if err := CheckPointerOwnerOnly(path); err == nil {
 		t.Fatal("junction with an additional principal passed the owner check")
