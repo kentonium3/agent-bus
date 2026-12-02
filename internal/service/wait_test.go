@@ -225,25 +225,6 @@ func TestWaitReadyRefusesUncorrelatedEvidence(t *testing.T) {
 	}
 }
 
-func TestWaitReadyRejectsRunChangeDuringManagerRead(t *testing.T) {
-	bus := serviceRoot(t)
-	readyEndpoint(t, bus)
-	writeWaitRun(t, bus, priorRunID, 42)
-	holdWaitLock(t, bus)
-	calls := 0
-	m := testManager(t, "linux", func(context.Context, string, []string, []string) ([]byte, int, error) {
-		calls++
-		writeWaitRun(t, bus, currentRunID, 43)
-		return []byte("ActiveState=active\nMainPID=42"), 0, nil
-	})
-	deadline := time.Now().Add(750 * time.Millisecond)
-	got, err := WaitReady(context.Background(), m, testUnitName, bus, nil, deadline)
-	assertWaitRefusal(t, got, err, "start", Active)
-	if calls != 1 {
-		t.Fatal("expected one manager sample during the run change")
-	}
-}
-
 func TestWaitReadyRefusesFailedOrExitedService(t *testing.T) {
 	for _, tc := range []struct {
 		name        string

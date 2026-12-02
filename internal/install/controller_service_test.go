@@ -62,9 +62,7 @@ func newControllerFixture(t *testing.T, installed bool) *controllerFixture {
 		applyFixture(t, opts, contract.CodeOK)
 	}
 	t.Setenv("AGENT_BUS_TEST_UNIT_PREFIX", serviceTestPrefix)
-	for _, root := range []string{f.root, f.bus} {
-		maintenanceOK(t, platform.WriteAtomic(filepath.Join(root, ".agent-bus-test-allocation"), []byte(serviceTestPrefix), 0600))
-	}
+	maintenanceOK(t, platform.WriteAtomic(filepath.Join(f.root, ".agent-bus-test-allocation"), []byte(serviceTestPrefix), 0600))
 	var err error
 	f.name, err = service.ResolveUnitName(f.root, f.bus)
 	maintenanceOK(t, err)
@@ -313,7 +311,7 @@ func TestControllerStartRefusalsHaveNoEffects(t *testing.T) {
 			case "invalid wait":
 				f.opts["wait-seconds"] = "301"
 			case "invalid allocation":
-				maintenanceOK(t, os.Remove(filepath.Join(f.bus, ".agent-bus-test-allocation")))
+				maintenanceOK(t, os.Remove(filepath.Join(f.root, ".agent-bus-test-allocation")))
 			case "open journal":
 				opts, _ := rollbackApplyOptions(t, f.root, "", "1.1.0", 3)
 				useApplyCheckpoint(t, func(point string) error {

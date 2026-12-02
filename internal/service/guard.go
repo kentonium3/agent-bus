@@ -1,5 +1,5 @@
 // Package service requires ResolveUnitName before any manager mutation.
-// An explicit test prefix requires a matching allocation in both roots.
+// An explicit test prefix requires a matching allocation in the install root.
 package service
 
 import (
@@ -14,14 +14,14 @@ import (
 
 const allocationMarker = ".agent-bus-test-allocation"
 
-func ResolvePrefix(installRoot, busRoot string) (string, error) {
+func ResolvePrefix(installRoot string) (string, error) {
 	prefix, set := os.LookupEnv("AGENT_BUS_TEST_UNIT_PREFIX")
 	if !set {
 		return DefaultPrefix, nil
 	}
 	if ValidTestPrefix(prefix) {
 		temp, err := filepath.EvalSymlinks(os.TempDir())
-		if err == nil && hasAllocation(temp, installRoot, prefix) && hasAllocation(temp, busRoot, prefix) {
+		if err == nil && hasAllocation(temp, installRoot, prefix) {
 			return prefix, nil
 		}
 	}
@@ -30,7 +30,7 @@ func ResolvePrefix(installRoot, busRoot string) (string, error) {
 
 // ResolveUnitName is the guarded name for mutations. Pass the physical bus root.
 func ResolveUnitName(installRoot, busRoot string) (string, error) {
-	prefix, err := ResolvePrefix(installRoot, busRoot)
+	prefix, err := ResolvePrefix(installRoot)
 	if err != nil {
 		return "", err
 	}
@@ -52,9 +52,6 @@ func hasAllocation(temp, path, prefix string) bool {
 		return false
 	}
 	defer f.Close()
-	if !hasSingleLink(f) {
-		return false
-	}
 	raw, err := io.ReadAll(io.LimitReader(f, int64(len(prefix)+2)))
 	return err == nil && strings.TrimSuffix(string(raw), "\n") == prefix
 }

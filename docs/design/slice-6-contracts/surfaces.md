@@ -267,10 +267,10 @@ The suffix is the first 12 lowercase hex digits of the SHA-256 of the
 bus root's contract path after symlink resolution.
 
 A test prefix must match `^agent-bus-test-[a-z0-9]{6,16}-$`. The harness's
-owner-only `.agent-bus-test-allocation` marker must hold that prefix in
-both roots. Missing, unreadable, linked, reparse-point, wrong-owner or
-mismatched markers and invalid test prefixes are refused before any
-manager mutation, with no fallback to the production prefix.
+owner-only `.agent-bus-test-allocation` marker must hold that prefix in the
+install root. Missing, unreadable, symlinked, reparse-point, wrong-owner or
+mismatched markers and invalid test prefixes are refused before any manager
+mutation, with no fallback to the production prefix.
 
 The installer durably writes the owner-only [unit record](schemas/local/service-unit.schema.json)
 at `<install-root>/units/<name>.json` after the manager accepts the unit.

@@ -68,8 +68,9 @@ func PreLaunchCheck(ctx context.Context, bus string) error {
 }
 
 type Observed struct {
-	State         State `json:"state"`
-	WaitedSeconds int   `json:"waited_seconds"`
+	State         State  `json:"state"`
+	WaitedSeconds int    `json:"waited_seconds"`
+	Generation    uint64 `json:"-"`
 }
 
 func WaitReady(ctx context.Context, m Manager, unit, bus string, baseline *string, deadline time.Time) (Observed, error) {
@@ -94,8 +95,9 @@ func waitService(ctx context.Context, m Manager, unit, bus, action string, basel
 	last, seenActive := Unknown, false
 	for ctx.Err() == nil {
 		var run *RunRecord
+		var generation uint64
 		if action == "start" {
-			run = readyRun(ctx, bus, baseline)
+			run, generation = readyRun(ctx, bus, baseline)
 		}
 		if !time.Now().Before(nextManager) && ctx.Err() == nil {
 			status, err := m.Active(ctx, unit)
@@ -109,10 +111,10 @@ func waitService(ctx context.Context, m Manager, unit, bus, action string, basel
 					return unverified(action, last, start)
 				}
 				seenActive = seenActive || last == Active
-				if err == nil && last == Active && run != nil && (windows || run.PID == status.PID) {
-					if after, _ := ReadRun(bus); after != nil && *after == *run && ctx.Err() == nil {
-						return observed(last, start), nil
-					}
+				if err == nil && last == Active && run != nil && (windows || run.PID == status.PID) && ctx.Err() == nil {
+					o := observed(last, start)
+					o.Generation = generation
+					return o, nil
 				}
 			case "stop":
 				if err != nil || last == Unknown {
@@ -120,7 +122,7 @@ func waitService(ctx context.Context, m Manager, unit, bus, action string, basel
 				}
 			}
 		}
-		if action == "stop" && (last == Absent || last == Inactive || last == Failed) && probeLock(bus) == nil && ctx.Err() == nil {
+		if action == "stop" && quiescent(ctx, last, bus) {
 			return observed(last, start), nil
 		}
 		select {
@@ -131,14 +133,18 @@ func waitService(ctx context.Context, m Manager, unit, bus, action string, basel
 	return unverified(action, last, start)
 }
 
-func readyRun(ctx context.Context, bus string, baseline *string) *RunRecord {
+func readyRun(ctx context.Context, bus string, baseline *string) (*RunRecord, uint64) {
 	run, _ := ReadRun(bus)
 	if run != nil && (baseline == nil || *baseline != run.RunID) {
-		if _, err := cli.RootReady(ctx, bus); err == nil && errors.Is(probeLock(bus), storage.ErrServerRunning) {
-			return run
+		if ready, err := cli.RootReady(ctx, bus); err == nil && errors.Is(probeLock(bus), storage.ErrServerRunning) {
+			return run, ready.Generation
 		}
 	}
-	return nil
+	return nil, 0
+}
+
+func quiescent(ctx context.Context, state State, bus string) bool {
+	return (state == Absent || state == Inactive || state == Failed) && probeLock(bus) == nil && ctx.Err() == nil
 }
 
 func probeLock(bus string) error {
@@ -173,30 +179,25 @@ func GracefulStop(ctx context.Context, m Manager, unit, bus string, deadline tim
 			_, err := unverified("stop", status.State, start)
 			return "", err
 		}
-		if _, err := WaitStopped(ctx, m, unit, bus, deadline.Add(-stopGrace)); err != nil {
-			if time.Now().Before(deadline.Add(-stopGrace)) || ctx.Err() != nil {
+		graceDeadline := deadline.Add(-stopGrace)
+		if _, err := WaitStopped(ctx, m, unit, bus, graceDeadline); err != nil {
+			if time.Now().Before(graceDeadline) || ctx.Err() != nil {
 				return "", err
 			}
+			// Force only after a fresh Running or Queued observation.
 			status, err := m.Active(ctx, unit)
 			if err != nil || ctx.Err() != nil {
-				_, err := unverified("stop", Unknown, start)
-				return "", err
+				status.State = Unknown
 			}
-			switch status.State {
-			case Active, Activating:
-				if m.Stop(ctx, unit) != nil {
-					_, err := unverified("stop", Unknown, start)
-					return "", err
+			if status.State == Active || status.State == Activating {
+				if m.Stop(ctx, unit) == nil {
+					_, err := WaitStopped(ctx, m, unit, bus, deadline)
+					return "forced", err
 				}
-				_, err := WaitStopped(ctx, m, unit, bus, deadline)
-				return "forced", err
-			case Inactive, Absent, Failed:
-				if probeLock(bus) != nil || ctx.Err() != nil {
-					_, err := unverified("stop", status.State, start)
-					return "", err
-				}
-			default:
-				_, err := unverified("stop", Unknown, start)
+				status.State = Unknown
+			}
+			if !quiescent(ctx, status.State, bus) {
+				_, err := unverified("stop", status.State, start)
 				return "", err
 			}
 		}

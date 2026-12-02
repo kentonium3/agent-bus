@@ -11,7 +11,6 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/service"
@@ -285,37 +284,14 @@ func launchController(ctx context.Context, m service.Manager, unit service.Unit,
 	if err != nil {
 		return result, serviceUnverified(info, unit, "start", observation)
 	}
-	generation, confirmed := readyGeneration(ctx, m, unit, baseline)
-	if !confirmed {
-		return result, serviceUnverified(info, unit, "start", observation)
-	}
 	data := map[string]any{
 		"unit": info, "registered": registered, "log": serviceLog(m.Name(), unit),
-		"ready": map[string]uint64{"generation": generation},
+		"ready": map[string]uint64{"generation": observation.Generation},
 	}
 	if linger, _ := service.Linger(); linger != nil {
 		data["linger"] = linger
 	}
 	return contract.Result{Code: code, Data: data}, nil
-}
-
-// WaitReady attests identity without returning the health payload. Tie the
-// generation read to a stable run record and the manager's active instance.
-func readyGeneration(ctx context.Context, m service.Manager, unit service.Unit, baseline *string) (uint64, bool) {
-	run, err := service.ReadRun(unit.BusRoot)
-	if err != nil || run == nil || baseline != nil && run.RunID == *baseline {
-		return 0, false
-	}
-	ready, err := cli.RootReady(ctx, unit.BusRoot)
-	if err != nil || !errors.Is(probeServiceStoreLock(unit.BusRoot), storage.ErrServerRunning) {
-		return 0, false
-	}
-	status, err := m.Active(ctx, unit.Name)
-	if err != nil || status.State != service.Active || m.Name() != "task_scheduler" && status.PID != run.PID {
-		return 0, false
-	}
-	after, err := service.ReadRun(unit.BusRoot)
-	return ready.Generation, err == nil && after != nil && *after == *run && ctx.Err() == nil
 }
 
 func startUnit(ctx context.Context, m service.Manager, unit, bus string, baseline *string, deadline time.Time) (service.Observed, error) {

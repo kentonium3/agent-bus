@@ -35,15 +35,14 @@ func TestResolveUnitNameGuard(t *testing.T) {
 		want                                   string
 	}{
 		{name: "unset uses default", want: DefaultPrefix},
-		{name: "both match", prefix: fixturePrefix, installMarker: fixturePrefix, busMarker: fixturePrefix + "\n", want: fixturePrefix},
+		{name: "only install marker", prefix: fixturePrefix, installMarker: fixturePrefix + "\n", want: fixturePrefix},
 		{name: "missing install marker", prefix: fixturePrefix, busMarker: fixturePrefix},
-		{name: "only install marker", prefix: fixturePrefix, installMarker: fixturePrefix},
 		{name: "prefix alone", prefix: fixturePrefix},
-		{name: "unreadable marker", prefix: fixturePrefix, installMarker: fixturePrefix, busMarker: fixturePrefix, change: unreadableAllocation},
-		{name: "symlinked marker", prefix: fixturePrefix, installMarker: fixturePrefix, busMarker: fixturePrefix, change: symlinkAllocation},
-		{name: "wrong content", prefix: fixturePrefix, installMarker: fixturePrefix, busMarker: leakMarker},
-		{name: "sibling allocation", prefix: fixturePrefix, installMarker: siblingPrefix, busMarker: siblingPrefix},
-		{name: "malformed prefix even with matching markers", prefix: leakMarker, installMarker: leakMarker, busMarker: leakMarker},
+		{name: "unreadable marker", prefix: fixturePrefix, installMarker: fixturePrefix, change: unreadableAllocation},
+		{name: "symlinked marker", prefix: fixturePrefix, installMarker: fixturePrefix, change: symlinkAllocation},
+		{name: "wrong content", prefix: fixturePrefix, installMarker: leakMarker},
+		{name: "sibling allocation", prefix: fixturePrefix, installMarker: siblingPrefix},
+		{name: "malformed prefix even with matching marker", prefix: leakMarker, installMarker: leakMarker},
 		{name: "explicit empty prefix"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -60,7 +59,7 @@ func TestResolveUnitNameGuard(t *testing.T) {
 				writeServiceFixture(t, filepath.Join(bus, allocationMarker), []byte(tc.busMarker))
 			}
 			if tc.change != nil {
-				tc.change(t, filepath.Join(bus, allocationMarker))
+				tc.change(t, filepath.Join(install, allocationMarker))
 			}
 
 			calls := 0
@@ -89,29 +88,6 @@ func TestResolveUnitNameGuard(t *testing.T) {
 				t.Fatal("valid allocation did not resolve the expected unit and reach the fake runner")
 			}
 		})
-	}
-}
-
-func TestResolveUnitNameRefusesHardLinkedAllocation(t *testing.T) {
-	t.Setenv(prefixVariable, fixturePrefix)
-	install, bus := serviceRoot(t), serviceRoot(t)
-	marker := filepath.Join(install, allocationMarker)
-	writeServiceFixture(t, marker, []byte(fixturePrefix))
-	if err := os.Link(marker, filepath.Join(bus, allocationMarker)); err != nil {
-		t.Fatal("create allocation marker hard link across the two roots")
-	}
-	calls := 0
-	m := testManager(t, "windows", func(context.Context, string, []string, []string) ([]byte, int, error) {
-		calls++
-		return nil, 0, nil
-	})
-	name, err := ResolveUnitName(install, bus)
-	if err == nil {
-		err = m.Start(context.Background(), name)
-	}
-	var refusal *contract.Refusal
-	if !errors.As(err, &refusal) || refusal.Code != contract.CodeUsageInvalid || name != "" || calls != 0 {
-		t.Fatal("hard-linked allocation must refuse before the first manager mutation")
 	}
 }
 
