@@ -77,11 +77,12 @@ type attachRequest struct {
 		Subject string
 		Value   string
 	}
-	status int
-	code   contract.Code
-	data   attachResult
-	raw    json.RawMessage
-	replay bool
+	status      int
+	code        contract.Code
+	data        attachResult
+	raw         json.RawMessage
+	replay      bool
+	completedAt time.Time
 }
 
 func (r attachRequest) read() bool {
@@ -242,6 +243,7 @@ func (f *attachAcceptance) record(w http.ResponseWriter, r *http.Request) {
 	request.code, request.raw, request.replay = envelope.Code, envelope.Data, envelope.Replayed
 	complete := func() {
 		f.mu.Lock()
+		request.completedAt = time.Now()
 		f.requests[index] = request
 		f.mu.Unlock()
 		f.signal()
@@ -349,11 +351,12 @@ type runningAttach struct {
 
 func (f *attachAcceptance) start() *runningAttach {
 	f.t.Helper()
-	return f.startAttach(true)
+	return f.startAttach(true, wake.AttachTiming{})
 }
 
-func (f *attachAcceptance) startAttach(checkShutdown bool) *runningAttach {
+func (f *attachAcceptance) startAttach(checkShutdown bool, timing wake.AttachTiming) *runningAttach {
 	f.t.Helper()
+	timing.Now = f.clock.Now
 	input, stdin := io.Pipe()
 	stdout, output := io.Pipe()
 	p := &runningAttach{f: f, input: stdin, exited: make(chan struct{}), drained: make(chan struct{})}
@@ -361,7 +364,7 @@ func (f *attachAcceptance) startAttach(checkShutdown bool) *runningAttach {
 	p.first = len(f.requests)
 	f.mu.Unlock()
 	go func() {
-		p.code = wake.MainWithClock([]string{"attach", "--conversation", attachConversation}, input, output, p, f.clock.Now)
+		p.code = wake.MainWithTiming([]string{"attach", "--conversation", attachConversation}, input, output, p, timing)
 		_ = output.Close()
 		close(p.exited)
 	}()
@@ -561,11 +564,12 @@ func (p *runningAttach) acknowledge(id, digest, nonce string) cli.Reply {
 func (p *runningAttach) mintReady(id, digest, nonce, candidateHash string) {
 	p.f.t.Helper()
 	before := requestCount(p.f)
+	cutoff := p.readinessCutoff(time.Now())
 	reply := p.acknowledge(id, digest, nonce)
 	if reply.Code != contract.CodeOK {
 		p.f.t.Fatalf("acknowledging the displayed instructions returned %s", reply.Code)
 	}
-	p.checkReady(before, id, candidateHash, reply.Data)
+	p.checkReady(before, cutoff, id, candidateHash, reply.Data)
 }
 
 func (p *runningAttach) acknowledgeTool(callID int, id, digest, nonce string) attachMessage {
@@ -589,26 +593,43 @@ func (p *runningAttach) acknowledgeTool(callID int, id, digest, nonce string) at
 	return reply
 }
 
-func (p *runningAttach) firstReadiness(start int) attachRequest {
-	p.f.t.Helper()
-	var observation attachRequest
+func (p *runningAttach) readinessCutoff(confirmation time.Time) time.Time {
 	// Confirmation is sampled every quarter second. wake.status and the first
 	// report each have separate dial/TLS, write and response-read budgets.
 	const nonceCadence = time.Second / 4
 	const phasesPerCall = 3
 	transport := time.Duration(p.f.responseTimeoutSeconds) * time.Second
 	observationCadence := time.Duration(attachExpiry.ObservationIntervalSeconds) * time.Second
-	ctx, cancel := context.WithTimeout(p.f.t.Context(), nonceCadence+2*phasesPerCall*transport+observationCadence)
+	return confirmation.Add(nonceCadence + 2*phasesPerCall*transport + observationCadence)
+}
+
+func (p *runningAttach) waitForFirstReadiness(start int, cutoff time.Time) (attachRequest, bool) {
+	var observation attachRequest
+	ctx, cancel := context.WithDeadline(p.f.t.Context(), cutoff)
 	defer cancel()
-	if !p.awaitContext(ctx, func() bool {
+	find := func() bool {
 		for _, req := range p.f.requests[start:] {
 			if req.path == observationPath && req.body.Subject == "wake_readiness" {
 				observation = req
-				return req.status != 0
+				return !req.completedAt.IsZero()
 			}
 		}
 		return false
-	}) {
+	}
+	if !p.awaitContext(ctx, find) {
+		// A timely report can be recorded just before ctx.Done wins the
+		// select. Resolve the race using the completion time in the history.
+		p.f.mu.Lock()
+		find()
+		p.f.mu.Unlock()
+	}
+	return observation, !observation.completedAt.IsZero() && !observation.completedAt.After(cutoff)
+}
+
+func (p *runningAttach) firstReadiness(start int, cutoff time.Time) attachRequest {
+	p.f.t.Helper()
+	observation, timely := p.waitForFirstReadiness(start, cutoff)
+	if !timely {
 		p.f.mu.Lock()
 		defer p.f.mu.Unlock()
 		var outcomes []string
@@ -618,16 +639,16 @@ func (p *runningAttach) firstReadiness(start int) attachRequest {
 			}
 		}
 		log := p.stderr.String()
-		p.f.t.Fatalf("no completed wake_readiness report; responses=%v; nonce_read_error=%t wake_status_error=%t report_error=%t",
-			outcomes, strings.Contains(log, "could not read the channel confirmation candidate"),
+		p.f.t.Fatalf("no wake_readiness report completed by cutoff %s (first completed at %v); responses=%v; nonce_read_error=%t wake_status_error=%t report_error=%t",
+			cutoff, observation.completedAt, outcomes, strings.Contains(log, "could not read the channel confirmation candidate"),
 			strings.Contains(log, "could not read wake.status"), strings.Contains(log, "could not report wake_readiness"))
 	}
 	return observation
 }
 
-func (p *runningAttach) assertReady(start int, session, candidateHash string) {
+func (p *runningAttach) assertReady(start int, cutoff time.Time, session, candidateHash string) attachRequest {
 	p.f.t.Helper()
-	report := p.firstReadiness(start)
+	report := p.firstReadiness(start, cutoff)
 	if candidateHash == "" || report.bearerHash != candidateHash || report.body.Value != "ready" ||
 		report.status != http.StatusOK || report.code != contract.CodeOK {
 		p.f.t.Fatalf("first wake_readiness report: matching bearer=%t value=%q HTTP %d %s",
@@ -643,6 +664,7 @@ func (p *runningAttach) assertReady(start int, session, candidateHash string) {
 		}
 		return nil
 	}))
+	return report
 }
 
 const readinessPhaseDelay = 4500 * time.Millisecond
@@ -658,6 +680,7 @@ func TestFirstAttachReadinessWaitsForBothResponses(t *testing.T) {
 		}
 		p := &runningAttach{f: f, exited: make(chan struct{})}
 		started := time.Now()
+		cutoff := p.readinessCutoff(started)
 		done := make(chan struct{})
 		defer func() { <-done }()
 		go func() {
@@ -666,7 +689,7 @@ func TestFirstAttachReadinessWaitsForBothResponses(t *testing.T) {
 			f.record(httptest.NewRecorder(), request(http.MethodPost, observationPath,
 				`{"subject":"wake_readiness","value":"ready"}`, ""))
 		}()
-		first := p.firstReadiness(0)
+		first := p.firstReadiness(0, cutoff)
 		if elapsed := time.Since(started); elapsed < 2*readinessPhaseDelay {
 			t.Fatalf("readiness returned after %s, before both response delays completed", elapsed)
 		}
@@ -677,20 +700,59 @@ func TestFirstAttachReadinessWaitsForBothResponses(t *testing.T) {
 		success := first
 		success.status, success.code, success.bearerHash = http.StatusOK, contract.CodeOK, wiringHash("example-candidate")
 		f.requests = append(f.requests, success)
-		if got := p.firstReadiness(0); got.status != first.status || got.code != first.code || got.bearerHash != first.bearerHash {
+		if got := p.firstReadiness(0, cutoff); got.status != first.status || got.code != first.code || got.bearerHash != first.bearerHash {
 			t.Fatal("a later success masked the first report")
 		}
 	})
 }
 
-func (p *runningAttach) checkReady(start int, id, candidateHash string, data json.RawMessage) {
+func TestFirstAttachReadinessUsesCompletionCutoff(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		offset time.Duration
+		timely bool
+	}{
+		{"before cutoff", -time.Millisecond, true},
+		{"at cutoff", 0, true},
+		{"after cutoff", time.Millisecond, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				f := &attachAcceptance{
+					wiringFixture: newWiringFixture(t), changed: make(chan struct{}, 1), responseTimeoutSeconds: 4,
+				}
+				p := &runningAttach{f: f, exited: make(chan struct{})}
+				cutoff := p.readinessCutoff(time.Now())
+				// The report starts before confirmation's watchdog expires.
+				// Delay its completion across the boundary inside the recorder.
+				f.intercept = func(http.ResponseWriter, *http.Request, attachRequest) bool {
+					time.Sleep(time.Until(cutoff.Add(tc.offset)))
+					return false
+				}
+				f.record(httptest.NewRecorder(), request(http.MethodPost, observationPath,
+					`{"subject":"wake_readiness","value":"ready"}`, ""))
+
+				// Resume the waiter with both a completed report and an expired
+				// watchdog. Only the recorded completion time decides the result.
+				time.Sleep(time.Until(cutoff.Add(2 * time.Millisecond)))
+				report, timely := p.waitForFirstReadiness(0, cutoff)
+				if want := cutoff.Add(tc.offset); !report.completedAt.Equal(want) || timely != tc.timely {
+					t.Fatalf("report completed at %v, timely=%t, want completion %v and timely=%t",
+						report.completedAt, timely, want, tc.timely)
+				}
+			})
+		})
+	}
+}
+
+func (p *runningAttach) checkReady(start int, cutoff time.Time, id, candidateHash string, data json.RawMessage) {
 	p.f.t.Helper()
 	var result attachResult
 	attachMust(p.f.t, json.Unmarshal(data, &result))
 	if result.Intent.ID != id || result.Session.ID == "" {
 		p.f.t.Fatal("acknowledgement did not mint the displayed intent")
 	}
-	p.assertReady(start, result.Session.ID, candidateHash)
+	p.assertReady(start, cutoff, result.Session.ID, candidateHash)
 }
 
 func (p *runningAttach) check(known bool, expected ...[2]string) {
@@ -872,11 +934,12 @@ func TestRunningAttachAcceptance(t *testing.T) {
 			t.Fatalf("MCP acknowledgement with the stale nonce returned %s, want forbidden", stale.Result.StructuredContent.Code)
 		}
 		before := requestCount(f)
+		cutoff := p.readinessCutoff(time.Now())
 		minted := p.acknowledgeTool(3, intent.ID, digest, fresh)
 		if minted.Result.IsError || minted.Result.StructuredContent.Code != contract.CodeOK {
 			t.Fatalf("MCP acknowledgement with the fresh nonce returned %s, want ok", minted.Result.StructuredContent.Code)
 		}
-		p.checkReady(before, intent.ID, f.agentRequest("offer").body.Hash, minted.Result.StructuredContent.Data)
+		p.checkReady(before, cutoff, intent.ID, f.agentRequest("offer").body.Hash, minted.Result.StructuredContent.Data)
 		presentation := [2]string{intent.ID, digest}
 		p.check(true, presentation, presentation)
 

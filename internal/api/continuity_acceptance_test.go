@@ -211,18 +211,27 @@ func TestAttachAutomaticContinuityAfterPolicyChange(t *testing.T) {
 
 func TestAttachContinuityIntentExpires(t *testing.T) {
 	const setupDelay = 3 * time.Second
-	const finalPollWindow = 2 * time.Second // The scheduler reserves its final poll at twice the one-second floor.
 	const schedulingSlack = time.Second
+	const responseTimeoutSeconds = 4
+	transport := responseTimeoutSeconds * time.Second
+	pollStall := transport / 2
+	// The scheduler reserves a final poll at twice the floor and uses half
+	// the remaining time for the delay. Leave a full response budget plus
+	// slack after simulating a transport stall longer than the old margin.
+	finalPollFloor := transport + pollStall + schedulingSlack
+	finalPollWindow := 2 * finalPollFloor
 	var joinReads atomic.Int32
+	var finalDispatch atomic.Bool
 	releaseInitial := make(chan struct{})
 	type completedPoll struct {
 		reply attachRequest
 		at    time.Time
+		final bool
 	}
 	heldPoll := make(chan completedPoll, 1)
 	cancelled := make(chan time.Time, 1)
 	var f *attachAcceptance
-	f = newAttachAcceptanceWithIntercept(t, func(_ http.ResponseWriter, request *http.Request, r attachRequest) bool {
+	f = newAttachAcceptanceWithTimeout(t, responseTimeoutSeconds, func(_ http.ResponseWriter, request *http.Request, r attachRequest) bool {
 		if !r.read() {
 			return false
 		}
@@ -235,9 +244,17 @@ func TestAttachContinuityIntentExpires(t *testing.T) {
 			case <-t.Context().Done():
 			}
 		case 2:
-			// The real handler has completed the final poll. Keep its response
-			// in flight until attach cancels the request.
-			heldPoll <- completedPoll{reply: r, at: f.clock.Now()}
+			stall := time.NewTimer(pollStall)
+			defer stall.Stop()
+			select {
+			case <-stall.C:
+			case <-request.Context().Done():
+				return true
+			case <-t.Context().Done():
+				return true
+			}
+			// The handler's response stays in flight until attach cancels it.
+			heldPoll <- completedPoll{reply: r, at: f.clock.Now(), final: finalDispatch.Load()}
 			select {
 			case <-request.Context().Done():
 				cancelled <- f.clock.Now()
@@ -251,7 +268,7 @@ func TestAttachContinuityIntentExpires(t *testing.T) {
 	cfg, err := f.local.ReadConfig()
 	attachMust(t, err)
 	// Allow time for MCP setup plus the CLI's dial, write and read phases.
-	intentLifetime := attachTimeout + 3*time.Duration(cfg.ResponseTimeoutSeconds)*time.Second
+	intentLifetime := attachTimeout + 3*transport + finalPollWindow
 	cfg.ResponseTimeoutSeconds = int((intentLifetime + attachTimeout) / time.Second)
 	attachMust(t, f.local.WriteConfig(cfg, nil))
 	warm := attachExpiry
@@ -261,7 +278,10 @@ func TestAttachContinuityIntentExpires(t *testing.T) {
 	attachMust(t, f.local.WritePolicy(attachConversation, warm))
 	wallStart := time.Now()
 	f.clock.wallStart.Store(&wallStart)
-	p := f.startAttach(false)
+	p := f.startAttach(false, wake.AttachTiming{
+		ContinuityPollFloor: finalPollFloor,
+		OnContinuityPoll:    finalDispatch.Store,
+	})
 	wait := p.joinRead(1)
 	assertContinuityJoin(t, wait, oldHash)
 	assertContinuityWaiting(t, wait, digest)
@@ -298,9 +318,12 @@ func TestAttachContinuityIntentExpires(t *testing.T) {
 	select {
 	case poll = <-heldPoll:
 	case <-handshake.Done():
-		t.Fatal("final poll did not complete server-side before the returned deadline")
+		t.Fatal("final poll did not reach the response hold before the returned deadline")
 	}
 	stopHandshake()
+	if !poll.final {
+		t.Fatal("held continuity poll was dispatched without the scheduler's final flag")
+	}
 	assertContinuityJoin(t, poll.reply, oldHash)
 	assertContinuityWaiting(t, poll.reply, digest)
 	if !poll.at.Before(deadline) || poll.reply.data.Intent.ID != intent ||
@@ -524,12 +547,13 @@ func assertContinuityReadiness(t *testing.T, p *runningAttach, original, candida
 		t.Fatal("attach reported readiness on the rotated bearer before fresh confirmation")
 	}
 	start := time.Now()
+	cutoff := p.readinessCutoff(start)
 	if wake.Main([]string{"attach", "--conversation", attachConversation, "--channel-nonce", challenge.Params.Meta.Nonce},
 		nil, nil, nil) != 0 {
 		t.Fatal("fresh channel confirmation failed")
 	}
-	p.assertReady(p.first+len(beforeEcho), original, candidateHash)
-	return time.Since(start)
+	report := p.assertReady(p.first+len(beforeEcho), cutoff, original, candidateHash)
+	return report.completedAt.Sub(start)
 }
 
 func assertContinuityPresentations(t *testing.T, p *runningAttach, intent string, expected ...[2]string) {
