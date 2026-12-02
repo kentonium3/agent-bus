@@ -124,6 +124,9 @@ func (c wakeTestClient) AttachJoin(_ context.Context, conversation string, scope
 }
 
 func TestLiveWorkersWhileReadIsHeld(t *testing.T) {
+	timing := intervals{heartbeat: 35 * time.Millisecond, observation: 90 * time.Millisecond, observationSeconds: 4}
+	// Leave room for scheduler delays and the local nonce handoff on CI.
+	const schedulingAllowance = time.Second
 	local, _, state := startLocal(t)
 	ctx, cancel := testContext(t, t.Context())
 	defer cancel()
@@ -159,7 +162,7 @@ func TestLiveWorkersWhileReadIsHeld(t *testing.T) {
 		hinted: make(map[string]bool), hold: seatless{}}
 	done := make(chan struct{})
 	go func() {
-		s.live(ctx, sessionView{ID: sessionID}, intervals{35 * time.Millisecond, 90 * time.Millisecond, 4}, "")
+		s.live(ctx, sessionView{ID: sessionID}, timing, "")
 		close(done)
 	}()
 	t.Cleanup(func() {
@@ -177,8 +180,11 @@ func TestLiveWorkersWhileReadIsHeld(t *testing.T) {
 	}
 	nonce := challenge()
 	awaitEvent(t, ctx, read, "held inbox read")
-	awaitEvent(t, ctx, beats, "session heartbeat")
-	awaitEvent(t, ctx, beats, "session heartbeat")
+	for range 2 {
+		heartbeat, stop := context.WithTimeout(ctx, timing.heartbeat+schedulingAllowance)
+		defer stop()
+		awaitEvent(t, heartbeat, beats, "session heartbeat")
+	}
 	wrong, err := cli.GenerateSecret()
 	must(t, err)
 	runCandidate(t, wrong)
@@ -191,8 +197,10 @@ func TestLiveWorkersWhileReadIsHeld(t *testing.T) {
 	}
 	runCandidate(t, replacement)
 	for range 2 {
-		report := awaitEvent(t, ctx, observations, "readiness report during held inbox read")
-		if report.Subject != "wake_readiness" || report.Interval != 4 {
+		readiness, stop := context.WithTimeout(ctx, timing.observation+schedulingAllowance)
+		defer stop()
+		report := awaitEvent(t, readiness, observations, "readiness report during held inbox read")
+		if report.Subject != "wake_readiness" || report.Interval != timing.observationSeconds {
 			t.Fatal("readiness used incorrect subject or expiry")
 		}
 	}

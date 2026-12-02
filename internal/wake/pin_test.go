@@ -367,14 +367,15 @@ func TestAttachMintRefusalsRetainDisplayedNonce(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			local, config, _ := startLocal(t)
+			const heartbeatSeconds = 1
 			// Use a one-second cached heartbeat instead of the 30-second default.
-			must(t, local.WritePolicy(conversation, core.Expiry{SessionLeaseSeconds: 90, HeartbeatSeconds: 1,
+			must(t, local.WritePolicy(conversation, core.Expiry{SessionLeaseSeconds: 90, HeartbeatSeconds: heartbeatSeconds,
 				RetirementSeconds: 300, ObservationIntervalSeconds: 2, HandoverLeaseSeconds: 30,
 				JoinIntentSeconds: 90, LaunchJoinSeconds: 90, StallNotBegunSeconds: 180}))
 			synctest.Test(t, func(t *testing.T) {
 				ctx, cancel := context.WithCancel(t.Context())
 				defer cancel()
-				policy := object{"digest": digest, "policy": object{"project": "example", "expiry": policyFixture(1, 2),
+				policy := object{"digest": digest, "policy": object{"project": "example", "expiry": policyFixture(heartbeatSeconds, 2),
 					"role": object{"role": "worker", "instructions": instructionsText}}}
 				mintRace := make(chan struct{})
 				var reads atomic.Int32
@@ -420,21 +421,23 @@ func TestAttachMintRefusalsRetainDisplayedNonce(t *testing.T) {
 					session, reply, _, nonce := s.join(ctx, cli.Conversation{Pending: true, Intent: intentID})
 					done <- result{session.ID, nonce, reply.Code}
 				}()
-				// The fake client replies immediately. A missing event deadlocks
-				// the synctest bubble and fails without a real-time watchdog.
-				line := awaitEvent(t, ctx, s.peer.out, "policy notification")
+				// Allow one heartbeat to reach the second poll, one to reconcile,
+				// and one of slack. This timeout runs on the bubble's virtual clock.
+				watchdog, stop := context.WithTimeout(ctx, 3*heartbeatSeconds*second)
+				defer stop()
+				line := awaitEvent(t, watchdog, s.peer.out, "policy notification")
 				nonce := line.message.Params.(object)["meta"].(object)["channel_nonce"].(string)
 				close(line.written)
-				awaitEvent(t, ctx, mintRace, "mint reconciliation poll")
+				awaitEvent(t, watchdog, mintRace, "mint reconciliation poll")
 				// Publish after the first ticker reread and before reconciliation
 				// expires. The bubble advances only while the goroutines block.
-				if !wait(ctx, second*3/8) {
+				if !wait(watchdog, second*3/8) {
 					t.Fatal("test cancelled before local mint")
 				}
 				writeConversationFixture(t, config, []object{}, []object{{
 					"conversation_ref": conversation, "session": sessionID, "project": "example", "role": "worker", "bearer": sessionBearer,
 				}})
-				got := awaitEvent(t, ctx, done, "mint reconciliation")
+				got := awaitEvent(t, watchdog, done, "mint reconciliation")
 				if got.session != sessionID || got.nonce != nonce || got.code != "" {
 					t.Fatal("attach did not bind the durable mint with the displayed nonce")
 				}

@@ -59,12 +59,12 @@ const defaultBusResponseTimeoutSeconds = 2
 // Each CLI request has separate dial/TLS, write and response-read budgets.
 const transportPhases = 3
 
-// In-memory fixtures with no operation timer use the test runner's deadline.
+// In-memory fixtures use the runner's deadline when set, or a finite fallback.
 func testContext(t *testing.T, parent context.Context) (context.Context, context.CancelFunc) {
 	if deadline, ok := t.Deadline(); ok {
 		return context.WithDeadline(parent, deadline)
 	}
-	return context.WithCancel(parent)
+	return context.WithTimeout(parent, 30*time.Second)
 }
 
 func awaitEvent[T any](t *testing.T, ctx context.Context, events <-chan T, what string) T {
