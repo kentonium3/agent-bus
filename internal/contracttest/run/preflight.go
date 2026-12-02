@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"iter"
 	"slices"
+	"strings"
 
 	"github.com/kentonium3/agent-bus/internal/contracttest/model"
 )
@@ -73,6 +74,9 @@ func (r *registry) visitPending(steps []model.Step, mode Mode, goos, vectorID st
 }
 
 func (r *registry) pendingStep(step model.Step, mode Mode, goos, vectorID string) string {
+	if osName, ok := strings.CutPrefix(stepSupport(step), "os:"); ok && osName != goos {
+		return "os:" + goos
+	}
 	switch step.Kind {
 	case storeKey, storeWriteKey:
 		if step.Store != nil || step.StoreWrite != nil {

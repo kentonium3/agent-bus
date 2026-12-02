@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:local.controller-run:1",
+  "title": "Controller run record, version 1",
+  "description": "The controller writes this owner-only record after binding its listener. It removes the record only after a successful carry write on a clean exit.",
+  "type": "object",
+  "required": ["schema_version", "run_id", "pid", "started_at"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": 1},
+    "run_id": {"type": "string", "pattern": "^[0-9a-f]{32}$"},
+    "pid": {"type": "integer", "minimum": 1},
+    "started_at": {"$ref": "urn:agent-bus:contract:common:1#/$defs/time"}
+  }
+}

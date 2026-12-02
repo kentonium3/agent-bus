@@ -34,6 +34,8 @@ type variables struct {
 	values           map[string]match.Value
 	providerDefaults map[string]bool
 	sessions         map[string]sessionScope
+	scopedJoins      map[instructionScope]scopedJoin
+	instructions     map[string]*instructionCapture
 	promises         map[string]*promisedBinding
 	wait             time.Duration
 	done             <-chan struct{}
@@ -44,6 +46,11 @@ func (v *variables) Lookup(name string) (match.Value, error) {
 		return match.Value{V: v.currentFormat}, nil
 	}
 	v.mu.Lock()
+	if capture := v.instructions[name]; capture != nil {
+		join, wait, done := capture.join, v.wait, v.done
+		v.mu.Unlock()
+		return capture.lookup(name, join, wait, done)
+	}
 	if value, ok := v.values[name]; ok {
 		v.mu.Unlock()
 		return value, nil
@@ -84,37 +91,25 @@ func (v *variables) promise(name string) {
 	}
 }
 
-func (v *variables) freshPromises(prefix string, suffixes []string) map[string]*promisedBinding {
+func (v *variables) captureInstructions(into string, scope instructionScope, reconnect bool) *instructionCapture {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	bindings := make(map[string]*promisedBinding, len(suffixes))
-	for _, suffix := range suffixes {
-		name := prefix + suffix
+	capture := &instructionCapture{into: into, scope: scope, ready: make(chan struct{}), reconnect: reconnect}
+	if !capture.reconnect {
+		capture.join = v.scopedJoins[scope]
+	}
+	for _, suffix := range []string{".intent", ".digest", ".nonce"} {
+		name := into + suffix
 		delete(v.values, name)
 		delete(v.providerDefaults, name)
 		v.failLocked(name, "binding superseded by a new provider launch")
-		future := &promisedBinding{ready: make(chan struct{})}
-		v.promises[name], bindings[name] = future, future
-	}
-	return bindings
-}
-
-// An earlier provider can still report events after another launch reuses its prefix.
-func (v *variables) resolvePromises(bindings map[string]*promisedBinding, values map[string]match.Value, reason string) {
-	v.mu.Lock()
-	defer v.mu.Unlock()
-	for name, future := range bindings {
-		if v.promises[name] != future {
-			return
+		delete(v.promises, name)
+		if previous := v.instructions[name]; previous != nil {
+			previous.finish(nil, "", "binding superseded by a new provider launch")
 		}
+		v.instructions[name] = capture
 	}
-	if reason == "" {
-		v.commitLocked(values)
-		return
-	}
-	for name := range bindings {
-		v.failLocked(name, reason)
-	}
+	return capture
 }
 
 // reason must be a value-free diagnostic.
@@ -163,6 +158,9 @@ func (v *variables) commit(bound map[string]match.Value) error {
 
 func (v *variables) commitLocked(bound map[string]match.Value) {
 	for name, value := range bound {
+		if v.instructions[name] != nil {
+			continue
+		}
 		value.Secret = value.Secret || match.IsSecretName(name) || v.values[name].Secret
 		v.values[name] = value
 		delete(v.providerDefaults, name)
@@ -180,10 +178,18 @@ func (v *variables) redact(message string) string {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	for _, value := range v.values {
-		if value.Secret {
-			if text, err := valueText(value.V); err == nil && text != "" {
-				message = strings.ReplaceAll(message, text, "<secret>")
-			}
+		message = redactValue(message, value)
+	}
+	for name, capture := range v.instructions {
+		message = redactValue(message, capture.values[name])
+	}
+	return message
+}
+
+func redactValue(message string, value match.Value) string {
+	if value.Secret {
+		if text, err := valueText(value.V); err == nil && text != "" {
+			return strings.ReplaceAll(message, text, "<secret>")
 		}
 	}
 	return message
@@ -218,14 +224,23 @@ type sessionScope struct {
 }
 
 func (v *variables) commitSession(bound map[string]match.Value, response []byte) error {
+	return v.commitResponse(bound, response, instructionScope{})
+}
+
+func (v *variables) commitResponse(bound map[string]match.Value, response []byte, scope instructionScope) error {
 	if _, exists := bound[match.CurrentFormat]; exists {
 		return errReservedFormat
 	}
 	var envelope struct {
-		Data struct {
+		Operation, Status string
+		Data              struct {
 			Session struct {
 				ID string
 				sessionScope
+			}
+			Intent struct {
+				ID, State, Deadline string
+				Scope               sessionScope
 			}
 		}
 	}
@@ -235,6 +250,19 @@ func (v *variables) commitSession(bound map[string]match.Value, response []byte)
 	defer v.mu.Unlock()
 	if session.ID != "" && session.Project != "" && session.Role != "" {
 		v.sessions[session.ID] = session.sessionScope
+	}
+	intent := envelope.Data.Intent
+	if scope.conversation != "" && envelope.Operation == "session.join" && envelope.Status == "ok" &&
+		intent.State == "awaiting_acknowledgement" && channelIntent.MatchString(intent.ID) &&
+		intent.Scope.Project != "" && intent.Scope.Role != "" {
+		deadline, _ := time.Parse(time.RFC3339Nano, intent.Deadline)
+		join := scopedJoin{id: intent.ID, deadline: deadline}
+		v.scopedJoins[scope] = join
+		for _, capture := range v.instructions {
+			if !capture.reconnect && capture.scope == scope && capture.join.id == "" {
+				capture.join = join
+			}
+		}
 	}
 	v.commitLocked(bound)
 	return nil
@@ -269,6 +297,8 @@ func (v *variables) seed(values map[string]match.Value) {
 	v.values = make(map[string]match.Value, len(values))
 	v.providerDefaults = make(map[string]bool)
 	v.sessions = make(map[string]sessionScope)
+	v.scopedJoins = make(map[instructionScope]scopedJoin)
+	v.instructions = make(map[string]*instructionCapture)
 	v.promises = make(map[string]*promisedBinding)
 	v.wait = promiseWait
 	v.commitLocked(values)

@@ -23,6 +23,12 @@ func applyStore(t *testing.T, format int) string {
 	parent, err := filepath.EvalSymlinks(t.TempDir())
 	maintenanceOK(t, err)
 	root := filepath.Join(parent, "store")
+	createApplyStore(t, root, format)
+	return root
+}
+
+func createApplyStore(t *testing.T, root string, format int) {
+	t.Helper()
 	maintenanceOK(t, platform.CreateOwnerOnlyDir(root))
 	store, err := storage.Create(root, storage.Meta{Hat: "example", BusOrigin: "https://bus.example.test"}, migrate.Families(), nil)
 	maintenanceOK(t, err)
@@ -32,7 +38,6 @@ func applyStore(t *testing.T, format int) string {
 			meta.FormatVersion, meta.IdentityEpoch = format, 0
 		})
 	}
-	return root
 }
 
 func editApplyStoreMeta(t *testing.T, root string, edit func(*storage.Meta)) {

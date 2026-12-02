@@ -16,6 +16,7 @@
             "ok",
             "unchanged",
             "restart_required",
+            "service_unverified",
             "approval_required",
             "approval_stale",
             "busy",
@@ -28,6 +29,7 @@
             "update_incomplete",
             "post_switch_check_failed",
             "rollback_unverified",
+            "previous_release_incomplete",
             "usage_invalid",
             "unsafe_location",
             "unsupported",
@@ -60,16 +62,52 @@
       }
     },
     {
-      "if": {"properties": {"code": {"const": "unsafe_location"}}},
-      "then": {"properties": {"data": {"$ref": "urn:agent-bus:contract:cli.install.plan.response:1#/$defs/unsafe_install_root"}}}
+      "if": {
+        "properties": {
+          "code": {
+            "const": "unsafe_location"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "urn:agent-bus:contract:cli.install.plan.response:1#/$defs/unsafe_install_root"
+          }
+        }
+      }
     },
     {
-      "if": {"properties": {"code": {"const": "unsupported"}}},
-      "then": {"properties": {"data": {"$ref": "urn:agent-bus:contract:cli.install.plan.response:1#/$defs/unsupported_platform"}}}
+      "if": {
+        "properties": {
+          "code": {
+            "const": "unsupported"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "urn:agent-bus:contract:cli.install.plan.response:1#/$defs/unsupported_platform"
+          }
+        }
+      }
     },
     {
-      "if": {"properties": {"code": {"const": "source_unreachable"}}},
-      "then": {"properties": {"data": {"$ref": "urn:agent-bus:contract:cli.install.plan.response:1#/$defs/source_failure"}}}
+      "if": {
+        "properties": {
+          "code": {
+            "const": "source_unreachable"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "urn:agent-bus:contract:cli.install.plan.response:1#/$defs/source_failure"
+          }
+        }
+      }
     },
     {
       "if": {
@@ -82,7 +120,23 @@
       "then": {
         "properties": {
           "data": {
-            "$ref": "urn:agent-bus:contract:cli.install.plan.response:1#/$defs/plan_data"
+            "type": "object",
+            "required": [
+              "plan",
+              "choices"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "plan": {
+                "$ref": "urn:agent-bus:contract:cli.install.plan.response:1#/$defs/plan_data/properties/plan"
+              },
+              "choices": {
+                "$ref": "urn:agent-bus:contract:cli.install.plan.response:1#/$defs/plan_data/properties/choices"
+              },
+              "controller": {
+                "$ref": "#/$defs/controller_restart"
+              }
+            }
           }
         }
       }
@@ -131,6 +185,9 @@
               "reason": {
                 "type": "string",
                 "minLength": 1
+              },
+              "controller": {
+                "$ref": "urn:agent-bus:contract:cli.install.apply.response:1#/$defs/controller_restart"
               }
             },
             "required": [
@@ -152,24 +209,7 @@
       "then": {
         "properties": {
           "data": {
-            "type": "object",
-            "properties": {
-              "operation_id": {
-                "$ref": "urn:agent-bus:contract:local.install-pointer:1#/$defs/operation_id"
-              },
-              "effects": {
-                "$ref": "urn:agent-bus:contract:local.update-journal:1#/$defs/effects"
-              },
-              "resume": {
-                "$ref": "urn:agent-bus:contract:local.update-journal:1#/$defs/resume"
-              }
-            },
-            "required": [
-              "operation_id",
-              "effects",
-              "resume"
-            ],
-            "additionalProperties": false
+            "$ref": "#/$defs/update_incomplete"
           }
         }
       }
@@ -203,6 +243,9 @@
                   "store_written",
                   "store_busy"
                 ]
+              },
+              "controller": {
+                "$ref": "urn:agent-bus:contract:cli.install.apply.response:1#/$defs/controller_restart"
               }
             },
             "required": [
@@ -277,11 +320,16 @@
                   "command": {
                     "type": "string",
                     "minLength": 1
+                  },
+                  "units": {
+                    "$ref": "#/$defs/restart_units"
                   }
                 },
-                "required": [
-                  "command"
-                ],
+                "if": {
+                  "required": ["units"],
+                  "properties": {"units": {"minItems": 2}}
+                },
+                "else": {"required": ["command"]},
                 "additionalProperties": false
               }
             },
@@ -290,8 +338,249 @@
             ],
             "additionalProperties": false
           }
+        },
+        "if": {
+          "properties": {
+            "data": {
+              "properties": {
+                "restart": {
+                  "required": ["units"],
+                  "properties": {"units": {"minItems": 2}}
+                }
+              }
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "next_step": {
+              "properties": {
+                "text": {"const": "Run the restart commands in data.restart.units."},
+                "command": {"type": "null"}
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "service_unverified"
+          }
+        }
+      },
+      "then": {"$ref": "#/$defs/unverified_response"}
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "busy"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "urn:agent-bus:contract:cli.install.apply.response:1#/$defs/busy"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "enum": [
+              "staging_failed",
+              "post_switch_check_failed",
+              "previous_release_incomplete"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "controller": {
+                    "$ref": "urn:agent-bus:contract:cli.install.apply.response:1#/$defs/controller_restart"
+                  }
+                }
+              }
+            ]
+          }
         }
       }
     }
-  ]
+  ],
+  "$defs": {
+    "update_incomplete": {
+      "type": "object",
+      "properties": {
+        "operation_id": {
+          "$ref": "urn:agent-bus:contract:local.install-pointer:1#/$defs/operation_id"
+        },
+        "effects": {
+          "$ref": "urn:agent-bus:contract:local.update-journal:1#/$defs/effects"
+        },
+        "resume": {
+          "$ref": "urn:agent-bus:contract:local.update-journal:1#/$defs/resume"
+        }
+      },
+      "required": [
+        "operation_id",
+        "effects",
+        "resume"
+      ],
+      "additionalProperties": false
+    },
+    "controller_restart": {
+      "type": "object",
+      "required": [
+        "code",
+        "command"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "enum": [
+            "ok",
+            "service_unverified"
+          ]
+        },
+        "command": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "unverified_response": {
+      "properties": {
+        "data": {"$ref": "#/$defs/unverified"},
+        "next_step": {"type": "object"}
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "next_step": {"properties": {"command": {"type": "string", "minLength": 1}}},
+            "data": {"not": {"required": ["command"]}}
+          }
+        },
+        {
+          "properties": {
+            "next_step": {
+              "properties": {
+                "text": {"const": "Read data.observed and the log in data.log, then run the recovery command in data.command."},
+                "command": {"type": "null"}
+              }
+            }
+          }
+        }
+      ]
+    },
+    "unverified": {
+      "type": "object",
+      "required": [
+        "unit",
+        "action",
+        "observed",
+        "waited_seconds",
+        "log"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "unit": {
+          "$ref": "urn:agent-bus:contract:cli.controller.start.response:1#/$defs/unit"
+        },
+        "action": {
+          "enum": [
+            "start",
+            "stop"
+          ]
+        },
+        "observed": {
+          "enum": [
+            "absent",
+            "inactive",
+            "activating",
+            "active",
+            "failed",
+            "unknown"
+          ]
+        },
+        "waited_seconds": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "log": {
+          "$ref": "urn:agent-bus:contract:cli.controller.start.response:1#/$defs/log"
+        },
+        "operation_id": {
+          "$ref": "urn:agent-bus:contract:local.install-pointer:1#/$defs/operation_id"
+        },
+        "effects": {
+          "$ref": "urn:agent-bus:contract:local.update-journal:1#/$defs/effects"
+        },
+        "command": {
+          "description": "The full retained-installer recovery command when it exceeds 300 characters.",
+          "type": "string",
+          "minLength": 301
+        }
+      }
+    },
+    "busy": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "required": [],
+          "additionalProperties": false,
+          "properties": {
+            "reason": {
+              "enum": [
+                "controller_running",
+                "status_unreadable"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "restart_units": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "unit",
+          "bus_root",
+          "command"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "unit": {
+            "$ref": "urn:agent-bus:contract:local.service-unit:1#/properties/unit"
+          },
+          "bus_root": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"
+          },
+          "command": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  }
 }

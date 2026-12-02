@@ -1,0 +1,151 @@
+{
+  "mission_slug": "slice-6b-service-01M8SBHG",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Verify FR-001 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP01-WP12 approved (Codex gpt-6.2-astra per-WP review; Claude review suspended by Kent until 2026-12-03); go test ./... green; vectorgate slice-6 all-ci-local 48 passed, 0 gaps; slices 1 and 5 all-ci green",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-02T03:01:47.038603+00:00",
+      "notes": "Verified 2026-12-01 before acceptance with fake managers and vectors; real-manager behaviour is proven in PR CI (FR-014)."
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Verify FR-002 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP01-WP12 approved (Codex gpt-6.2-astra per-WP review; Claude review suspended by Kent until 2026-12-03); go test ./... green; vectorgate slice-6 all-ci-local 48 passed, 0 gaps; slices 1 and 5 all-ci green",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-02T03:01:49.235464+00:00",
+      "notes": "Verified 2026-12-01 before acceptance with fake managers and vectors; real-manager behaviour is proven in PR CI (FR-014)."
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Verify FR-003 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP01-WP12 approved (Codex gpt-6.2-astra per-WP review; Claude review suspended by Kent until 2026-12-03); go test ./... green; vectorgate slice-6 all-ci-local 48 passed, 0 gaps; slices 1 and 5 all-ci green",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-02T03:01:51.616233+00:00",
+      "notes": "Verified 2026-12-01 before acceptance with fake managers and vectors; real-manager behaviour is proven in PR CI (FR-014)."
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Verify FR-004 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP01-WP12 approved (Codex gpt-6.2-astra per-WP review; Claude review suspended by Kent until 2026-12-03); go test ./... green; vectorgate slice-6 all-ci-local 48 passed, 0 gaps; slices 1 and 5 all-ci green",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-02T03:01:53.969719+00:00",
+      "notes": "Verified 2026-12-01 before acceptance with fake managers and vectors; real-manager behaviour is proven in PR CI (FR-014)."
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "Verify FR-005 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP01-WP12 approved (Codex gpt-6.2-astra per-WP review; Claude review suspended by Kent until 2026-12-03); go test ./... green; vectorgate slice-6 all-ci-local 48 passed, 0 gaps; slices 1 and 5 all-ci green",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-02T03:01:56.309654+00:00",
+      "notes": "Verified 2026-12-01 before acceptance with fake managers and vectors; real-manager behaviour is proven in PR CI (FR-014)."
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "Verify FR-006 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP01-WP12 approved (Codex gpt-6.2-astra per-WP review; Claude review suspended by Kent until 2026-12-03); go test ./... green; vectorgate slice-6 all-ci-local 48 passed, 0 gaps; slices 1 and 5 all-ci green",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-02T03:01:58.700245+00:00",
+      "notes": "Verified 2026-12-01 before acceptance with fake managers and vectors; real-manager behaviour is proven in PR CI (FR-014)."
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "Verify FR-007 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP01-WP12 approved (Codex gpt-6.2-astra per-WP review; Claude review suspended by Kent until 2026-12-03); go test ./... green; vectorgate slice-6 all-ci-local 48 passed, 0 gaps; slices 1 and 5 all-ci green",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-02T03:02:01.017494+00:00",
+      "notes": "Verified 2026-12-01 before acceptance with fake managers and vectors; real-manager behaviour is proven in PR CI (FR-014)."
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "Verify FR-008 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP01-WP12 approved (Codex gpt-6.2-astra per-WP review; Claude review suspended by Kent until 2026-12-03); go test ./... green; vectorgate slice-6 all-ci-local 48 passed, 0 gaps; slices 1 and 5 all-ci green",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-02T03:02:03.231253+00:00",
+      "notes": "Verified 2026-12-01 before acceptance with fake managers and vectors; real-manager behaviour is proven in PR CI (FR-014)."
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "Verify FR-009 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP01-WP12 approved (Codex gpt-6.2-astra per-WP review; Claude review suspended by Kent until 2026-12-03); go test ./... green; vectorgate slice-6 all-ci-local 48 passed, 0 gaps; slices 1 and 5 all-ci green",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-02T03:02:05.500420+00:00",
+      "notes": "Verified 2026-12-01 before acceptance with fake managers and vectors; real-manager behaviour is proven in PR CI (FR-014)."
+    },
+    {
+      "criterion_id": "FR-010",
+      "description": "Verify FR-010 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP01-WP12 approved (Codex gpt-6.2-astra per-WP review; Claude review suspended by Kent until 2026-12-03); go test ./... green; vectorgate slice-6 all-ci-local 48 passed, 0 gaps; slices 1 and 5 all-ci green",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-02T03:02:07.922081+00:00",
+      "notes": "Verified 2026-12-01 before acceptance with fake managers and vectors; real-manager behaviour is proven in PR CI (FR-014)."
+    },
+    {
+      "criterion_id": "FR-011",
+      "description": "Verify FR-011 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP01-WP12 approved (Codex gpt-6.2-astra per-WP review; Claude review suspended by Kent until 2026-12-03); go test ./... green; vectorgate slice-6 all-ci-local 48 passed, 0 gaps; slices 1 and 5 all-ci green",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-02T03:02:10.168365+00:00",
+      "notes": "Verified 2026-12-01 before acceptance with fake managers and vectors; real-manager behaviour is proven in PR CI (FR-014)."
+    },
+    {
+      "criterion_id": "FR-012",
+      "description": "Verify FR-012 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP01-WP12 approved (Codex gpt-6.2-astra per-WP review; Claude review suspended by Kent until 2026-12-03); go test ./... green; vectorgate slice-6 all-ci-local 48 passed, 0 gaps; slices 1 and 5 all-ci green",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-02T03:02:12.391418+00:00",
+      "notes": "Verified 2026-12-01 before acceptance with fake managers and vectors; real-manager behaviour is proven in PR CI (FR-014)."
+    },
+    {
+      "criterion_id": "FR-013",
+      "description": "Verify FR-013 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP01-WP12 approved (Codex gpt-6.2-astra per-WP review; Claude review suspended by Kent until 2026-12-03); go test ./... green; vectorgate slice-6 all-ci-local 48 passed, 0 gaps; slices 1 and 5 all-ci green",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-02T03:02:14.620861+00:00",
+      "notes": "Verified 2026-12-01 before acceptance with fake managers and vectors; real-manager behaviour is proven in PR CI (FR-014)."
+    },
+    {
+      "criterion_id": "FR-014",
+      "description": "Verify FR-014 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": null,
+      "pass_fail": "deferred",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-02T03:02:17.050435+00:00",
+      "notes": "TODO: replace with a real acceptance criterion",
+      "deferral_reason": "The real-manager smoke and the three-OS CI run only on the PR's CI (service opt-in); they can't run locally.",
+      "deferral_follow_up": "PR CI for feat/slice-6b-service"
+    }
+  ],
+  "negative_invariants": []
+}

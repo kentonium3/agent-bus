@@ -50,10 +50,20 @@
         "store": {"anyOf": [{"$ref": "#/$defs/store"}, {"type": "null"}]},
         "release": {"$ref": "#/$defs/release"},
         "from": {"anyOf": [{"$ref": "#/$defs/release_ref"}, {"type": "null"}]},
+        "controller": {"$ref": "#/$defs/controller"},
         "target_format": {"type": "integer", "minimum": 1},
         "steps": {
           "enum": [["stage", "switch", "check"], ["stage", "switch", "migrate", "check"]]
         }
+      }
+    },
+    "controller": {
+      "type": "object",
+      "required": ["unit", "manager"],
+      "additionalProperties": false,
+      "properties": {
+        "unit": {"$ref": "urn:agent-bus:contract:local.service-unit:1#/properties/unit"},
+        "manager": {"$ref": "urn:agent-bus:contract:local.service-unit:1#/properties/manager"}
       }
     },
     "scope": {
@@ -74,7 +84,7 @@
       "additionalProperties": false,
       "properties": {
         "format": {"type": "integer", "minimum": 1},
-        "generation": {"type": "integer", "minimum": 0},
+        "generation": {"type": "integer", "minimum": 0, "description": "Approved generation floor when the plan identifies a controller."},
         "hat": {"$ref": "urn:agent-bus:contract:common:1#/$defs/slug"},
         "bus_origin": {"$ref": "urn:agent-bus:contract:common:1#/$defs/origin"}
       }

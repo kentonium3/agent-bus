@@ -62,27 +62,32 @@ func Run(ctx context.Context, cfg Config) (err error) {
 		return err
 	}
 	// Both the HTTP server and background loops have stopped when serve returns.
+	var runID string
 	defer func() {
 		err = errors.Join(err, app.Status.WriteCarry())
+		if err == nil && runID != "" {
+			err = accessRunFile(root, runRecordName, true, nil)
+		}
 		logger.Log("info", "api", "shutdown", platform.Fields{})
 	}()
 	if ctx.Err() != nil {
 		return nil
 	}
 
-	address := ep.Listen
-	if cfg.Listen != "" {
-		address = cfg.Listen
-	}
 	server := newServer(newHandler(store, ep.Origin, clock, app), certificate)
-	listener, err := net.Listen("tcp", address)
+	listener, err := net.Listen("tcp", cmp.Or(cfg.Listen, ep.Listen))
 	if err != nil {
 		return errors.New("cannot listen for HTTPS")
 	}
 	defer listener.Close()
+	if runID, err = publishRunRecord(root, clock); err != nil {
+		return err
+	}
 	logger.Log("info", "api", "ready", platform.Fields{})
 	return serve(ctx, server, listener, app.Sweeper.Run, func(ctx context.Context) error {
 		return app.Status.Maintain(ctx, store)
+	}, func(ctx context.Context) error {
+		return pollStopRequest(ctx, root, runID, logger)
 	})
 }
 

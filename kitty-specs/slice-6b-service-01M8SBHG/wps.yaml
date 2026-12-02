@@ -1,0 +1,377 @@
+work_packages:
+- id: WP01
+  title: "Harness, tooling and vectorgate: service actions, allocation marker, prefix injection, exact cleanup, capability outcomes, local selection, redaction"
+  dependencies: []
+  owned_files:
+  - "internal/contracttest/validate/**"
+  - "internal/contracttest/run/service.go"
+  - "internal/contracttest/run/service_test.go"
+  - "internal/contracttest/run/registry.go"
+  - "internal/contracttest/run/cli.go"
+  - "internal/buildgate/vectorgate/**"
+  - "docs/design/slice-6-contracts/schemas/vector.schema.json"
+  requirement_refs:
+  - "FR-011"
+  - "FR-014"
+  - "C-004"
+  - "C-005"
+  cross_cutting: true
+  subtasks:
+  - "T001"
+  - "T002"
+  - "T003"
+  - "T004"
+  - "T005"
+  prompt_file: tasks/WP01-harness-tooling-vectorgate.md
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol
+- id: WP02
+  title: "Contract definitions without coverage: slice-6b surfaces, unit and run-record schemas, golden unit files"
+  dependencies:
+  - "WP01"
+  owned_files:
+  - "docs/design/slice-6-contracts/README.md"
+  - "docs/design/slice-6-contracts/surfaces.md"
+  - "docs/design/slice-6-contracts/schemas/local/service-unit.schema.json"
+  - "docs/design/slice-6-contracts/schemas/local/controller-run.schema.json"
+  - "docs/design/slice-6-contracts/units/systemd.service"
+  - "docs/design/slice-6-contracts/units/launchd.plist"
+  - "docs/design/slice-6-contracts/units/task.xml"
+  - "internal/contracttest/gates/slice6b_definitions_test.go"
+  requirement_refs:
+  - "FR-001"
+  - "FR-002"
+  - "FR-013"
+  - "C-007"
+  plan_concern_refs:
+  - "IC-01"
+  subtasks:
+  - "T006"
+  - "T007"
+  - "T008"
+  - "T009"
+  prompt_file: tasks/WP02-contract-definitions.md
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol
+- id: WP03
+  title: "Codes, response schemas, CR-1 widenings, vectors and freeze (shared-contract-file owner)"
+  dependencies:
+  - "WP02"
+  owned_files:
+  - "docs/design/slice-1-contracts/catalogue.json"
+  - "docs/design/slice-1-contracts/schemas/envelope.schema.json"
+  - "docs/design/slice-1-contracts/coverage-delegation.json"
+  - "docs/design/contract-standard.md"
+  - "docs/design/slice-6-contracts/schemas/cli/**"
+  - "docs/design/slice-6-contracts/schemas/local/update-journal.schema.json"
+  - "docs/design/slice-6-contracts/vectors/service.json"
+  - "docs/design/slice-6-contracts/vectors/install-service.json"
+  - "docs/design/slice-6-contracts/contract-tests.md"
+  - "docs/design/slice-1-contracts/freeze.md"
+  - "internal/contracttest/gates/testdata/freeze-rows.txt"
+  - "internal/contracttest/gates/testdata/frozen-vector-ids.txt"
+  - "internal/contracttest/gates/frozen_ids_test.go"
+  - "internal/contract/codes.go"
+  - "internal/contract/codes_test.go"
+  - "internal/schemacheck/check_test.go"
+  requirement_refs:
+  - "FR-001"
+  - "FR-010"
+  - "NFR-003"
+  - "C-007"
+  plan_concern_refs:
+  - "IC-01"
+  subtasks:
+  - "T010"
+  - "T011"
+  - "T012"
+  - "T013"
+  - "T014"
+  prompt_file: tasks/WP03-codes-vectors-freeze.md
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol
+- id: WP04
+  title: "Gate rows, platform user-file publication, service core (names, test prefix, unit type, rendering and goldens)"
+  dependencies:
+  - "WP03"
+  owned_files:
+  - "internal/buildgate/gates_test.go"
+  - "internal/platform/userfile.go"
+  - "internal/platform/userfile_unix.go"
+  - "internal/platform/userfile_windows.go"
+  - "internal/platform/userfile_test.go"
+  - "internal/service/doc.go"
+  - "internal/service/name.go"
+  - "internal/service/name_test.go"
+  - "internal/service/unit.go"
+  - "internal/service/render.go"
+  - "internal/service/render_test.go"
+  requirement_refs:
+  - "FR-002"
+  - "FR-011"
+  - "C-002"
+  - "SC-002"
+  plan_concern_refs:
+  - "IC-02"
+  subtasks:
+  - "T015"
+  - "T016"
+  - "T017"
+  - "T018"
+  prompt_file: tasks/WP04-gates-platform-service-core.md
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol
+- id: WP05
+  title: "CLI: controller start and stop commands, help text, bearer-free readiness read"
+  dependencies:
+  - "WP03"
+  owned_files:
+  - "internal/cli/commands.go"
+  - "internal/cli/help.go"
+  - "internal/cli/ready.go"
+  - "internal/cli/ready_test.go"
+  - "internal/cli/service_help_test.go"
+  requirement_refs:
+  - "FR-003"
+  - "FR-013"
+  plan_concern_refs:
+  - "IC-02"
+  - "IC-03"
+  subtasks:
+  - "T019"
+  - "T020"
+  - "T021"
+  prompt_file: tasks/WP05-cli-commands-readiness.md
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol
+- id: WP06
+  title: "Controller run record and run-bound graceful stop request"
+  dependencies:
+  - "WP03"
+  - "WP04"
+  owned_files:
+  - "internal/api/run.go"
+  - "internal/api/stoprequest.go"
+  - "internal/api/stoprequest_test.go"
+  requirement_refs:
+  - "FR-004"
+  - "FR-003"
+  plan_concern_refs:
+  - "IC-02"
+  subtasks:
+  - "T022"
+  - "T023"
+  - "T024"
+  prompt_file: tasks/WP06-run-record-stop-request.md
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol
+- id: WP07
+  title: "Service managers: systemd, launchd and Task Scheduler behind one interface"
+  dependencies:
+  - "WP04"
+  owned_files:
+  - "internal/service/manager.go"
+  - "internal/service/exec.go"
+  - "internal/service/systemd.go"
+  - "internal/service/launchd.go"
+  - "internal/service/taskscheduler.go"
+  - "internal/service/manager_test.go"
+  - "internal/service/systemd_test.go"
+  - "internal/service/launchd_test.go"
+  - "internal/service/taskscheduler_test.go"
+  requirement_refs:
+  - "FR-002"
+  - "FR-012"
+  - "C-003"
+  - "C-008"
+  plan_concern_refs:
+  - "IC-02"
+  subtasks:
+  - "T025"
+  - "T026"
+  - "T027"
+  - "T028"
+  - "T029"
+  prompt_file: tasks/WP07-service-managers.md
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol
+- id: WP08
+  title: "Service primitives: unit records, test-prefix guard, readiness and stop waits, linger"
+  dependencies:
+  - "WP05"
+  - "WP06"
+  - "WP07"
+  owned_files:
+  - "internal/service/record.go"
+  - "internal/service/record_test.go"
+  - "internal/service/guard.go"
+  - "internal/service/guard_test.go"
+  - "internal/service/wait.go"
+  - "internal/service/wait_test.go"
+  - "internal/service/linger.go"
+  - "internal/service/linger_test.go"
+  requirement_refs:
+  - "FR-003"
+  - "FR-004"
+  - "FR-009"
+  - "FR-011"
+  - "FR-012"
+  - "NFR-004"
+  plan_concern_refs:
+  - "IC-02"
+  subtasks:
+  - "T030"
+  - "T031"
+  - "T032"
+  - "T033"
+  - "T034"
+  prompt_file: tasks/WP08-service-primitives.md
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol
+- id: WP09
+  title: "controller start and controller stop; ownership; the restart seam"
+  dependencies:
+  - "WP08"
+  owned_files:
+  - "internal/install/controller_service.go"
+  - "internal/install/controller_service_test.go"
+  - "internal/install/restart.go"
+  - "internal/install/restart_test.go"
+  - "internal/install/render.go"
+  - "internal/install/render_test.go"
+  - "internal/install/handlers.go"
+  requirement_refs:
+  - "FR-003"
+  - "FR-004"
+  - "FR-005"
+  - "FR-013"
+  - "SC-004"
+  - "SC-005"
+  plan_concern_refs:
+  - "IC-03"
+  subtasks:
+  - "T035"
+  - "T036"
+  - "T037"
+  - "T038"
+  prompt_file: tasks/WP09-controller-start-stop.md
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol
+- id: WP10
+  title: "E4 apply: live plan, controller journal steps, finalizer, shared close paths, binary-only units"
+  dependencies:
+  - "WP09"
+  owned_files:
+  - "internal/install/apply.go"
+  - "internal/install/apply_test.go"
+  - "internal/install/plan.go"
+  - "internal/install/plan_test.go"
+  - "internal/install/approval.go"
+  - "internal/install/approval_test.go"
+  - "internal/install/journal.go"
+  - "internal/install/journal_test.go"
+  - "internal/install/live.go"
+  - "internal/install/live_test.go"
+  - "internal/install/service_steps.go"
+  - "internal/install/service_steps_test.go"
+  - "internal/install/finalize.go"
+  - "internal/install/finalize_test.go"
+  - "internal/install/rollback.go"
+  - "internal/install/rollback_test.go"
+  - "internal/install/rollback_store.go"
+  - "internal/install/rollback_store_test.go"
+  - "internal/install/compensate.go"
+  - "internal/install/compensate_test.go"
+  requirement_refs:
+  - "FR-006"
+  - "FR-007"
+  - "NFR-005"
+  - "SC-003"
+  plan_concern_refs:
+  - "IC-04"
+  subtasks:
+  - "T039"
+  - "T040"
+  - "T041"
+  - "T042"
+  - "T043"
+  - "T044"
+  prompt_file: tasks/WP10-apply-e4-finalizer.md
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol
+- id: WP11
+  title: "install rollback E4, live verify (E5), linger in install status (E3)"
+  dependencies:
+  - "WP10"
+  owned_files:
+  - "internal/install/rollback_cmd.go"
+  - "internal/install/rollback_cmd_test.go"
+  - "internal/install/verify.go"
+  - "internal/install/verify_test.go"
+  - "internal/install/status.go"
+  - "internal/install/status_test.go"
+  requirement_refs:
+  - "FR-006"
+  - "FR-008"
+  - "FR-009"
+  plan_concern_refs:
+  - "IC-04"
+  subtasks:
+  - "T045"
+  - "T046"
+  - "T047"
+  - "T048"
+  prompt_file: tasks/WP11-rollback-verify-status.md
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol
+- id: WP12
+  title: "CI, service smoke, mixed-version compatibility test and the aggregate gate"
+  dependencies:
+  - "WP11"
+  owned_files:
+  - ".github/workflows/ci.yml"
+  - "internal/e2e/service_smoke_test.go"
+  - "internal/e2e/service_helpers_test.go"
+  - "internal/e2e/install_compat_test.go"
+  requirement_refs:
+  - "FR-014"
+  - "NFR-001"
+  - "NFR-002"
+  - "NFR-004"
+  - "NFR-005"
+  - "SC-001"
+  - "SC-006"
+  plan_concern_refs:
+  - "IC-05"
+  subtasks:
+  - "T049"
+  - "T050"
+  - "T051"
+  - "T052"
+  prompt_file: tasks/WP12-ci-smoke-compat.md
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol

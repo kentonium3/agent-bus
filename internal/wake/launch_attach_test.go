@@ -83,7 +83,9 @@ func TestLaunchReadinessNeedsCurrentNonce(t *testing.T) {
 		}
 		return cli.Reply{Code: contract.CodeOK}, nil
 	}}
-	ctx, cancel := context.WithCancel(t.Context())
+	testCtx, stop := testContext(t, t.Context())
+	defer stop()
+	ctx, cancel := context.WithCancel(testCtx)
 	s := supervisor{local: local, client: client, conversation: conversation, second: 20 * time.Millisecond,
 		nonceDeadline: time.Now().Add(-time.Second), peer: mcpPeer{out: make(chan outputLine)}, log: &diagnostic{out: io.Discard}}
 	done := make(chan struct{})
@@ -93,7 +95,7 @@ func TestLaunchReadinessNeedsCurrentNonce(t *testing.T) {
 	}()
 	defer func() {
 		cancel()
-		awaitSignal(t, done)
+		awaitEvent(t, testCtx, done, "attach shutdown")
 	}()
 	challenge := func() string {
 		t.Helper()
@@ -104,7 +106,7 @@ func TestLaunchReadinessNeedsCurrentNonce(t *testing.T) {
 			nonce := line.message.Params.(map[string]any)["meta"].(map[string]any)["channel_nonce"].(string)
 			close(line.written)
 			return nonce
-		case <-time.After(time.Second):
+		case <-testCtx.Done():
 			t.Fatal("missing fresh nonce")
 		}
 		return ""
@@ -117,16 +119,12 @@ func TestLaunchReadinessNeedsCurrentNonce(t *testing.T) {
 		t.Fatal("reused a rejected nonce")
 	}
 	must(t, local.WriteNonce(conversation, current))
-	select {
-	case req := <-observations:
-		digest := sha256.Sum256([]byte(proof))
-		expected, err := core.LaunchReadinessConfirmation(hex.EncodeToString(digest[:]), testLaunch, sessionID, current, req.Body)
-		must(t, err)
-		if req.Query["launch_id"] != testLaunch || req.Query["launch_nonce"] != current || req.Query["launch_confirmation"] != expected {
-			t.Fatal("observation did not authenticate the current launch and nonce")
-		}
-	case <-time.After(time.Second):
-		t.Fatal("confirmed channel did not report readiness")
+	req := awaitEvent(t, ctx, observations, "confirmed channel readiness report")
+	digest := sha256.Sum256([]byte(proof))
+	expected, err := core.LaunchReadinessConfirmation(hex.EncodeToString(digest[:]), testLaunch, sessionID, current, req.Body)
+	must(t, err)
+	if req.Query["launch_id"] != testLaunch || req.Query["launch_nonce"] != current || req.Query["launch_confirmation"] != expected {
+		t.Fatal("observation did not authenticate the current launch and nonce")
 	}
 }
 
@@ -242,7 +240,9 @@ func TestOrdinaryAttachReadsHoldAfterAdoptingSeatedSession(t *testing.T) {
 	local, config, _ := startLocal(t)
 	makeOwnerDirs(t, config)
 	writeBusBearers(t, config, "https://bus.example.test", nil, false)
-	ctx, cancel := context.WithCancel(t.Context())
+	testCtx, stop := testContext(t, t.Context())
+	defer stop()
+	ctx, cancel := context.WithCancel(testCtx)
 	defer cancel()
 	seat := "example-seat"
 	seatView, err := json.Marshal(object{"seat": object{"id": seat, "hold": true, "bound_session": sessionID,
@@ -301,22 +301,18 @@ func TestOrdinaryAttachReadsHoldAfterAdoptingSeatedSession(t *testing.T) {
 			if code != "" {
 				t.Errorf("attach exited with %s", code)
 			}
-		case <-time.After(time.Second):
+		case <-testCtx.Done():
 			t.Error("attach did not stop")
 		}
 	}()
-	select {
-	case line := <-s.peer.out:
-		close(line.written)
-	case <-time.After(time.Second):
-		t.Fatal("adopted attach never challenged its channel")
-	}
-	awaitSignal(t, holdChecks) // Initial binding read.
+	line := awaitEvent(t, ctx, s.peer.out, "adopted attach channel challenge")
+	close(line.written)
+	awaitEvent(t, ctx, holdChecks, "initial seat binding read")
 	select {
 	case <-holdChecks: // The pending delivery performed its own hold read.
 	case <-s.peer.out:
 		t.Fatal("adopted attach bypassed the hold")
-	case <-time.After(time.Second):
+	case <-testCtx.Done():
 		t.Fatal("adopted attach never read the current hold")
 	}
 }
@@ -338,7 +334,9 @@ func testLaunchRestartRetriesOrdinaryContinuity(t *testing.T, retained bool) {
 	root := filepath.Join(config, "launches", testLaunch)
 	must(t, os.MkdirAll(root, 0700))
 	must(t, platform.WriteAtomic(filepath.Join(root, "proof"), []byte(proof), 0600))
-	ctx, cancel := context.WithCancel(t.Context())
+	testCtx, stop := testContext(t, t.Context())
+	defer stop()
+	ctx, cancel := context.WithCancel(testCtx)
 	defer cancel()
 	conversation, launch, _, valid := attachArgs([]string{"attach", "--launch-id", testLaunch, "--conversation", conversation})
 	if !valid {
@@ -414,7 +412,7 @@ func testLaunchRestartRetriesOrdinaryContinuity(t *testing.T, retained bool) {
 			if meta["channel_nonce"] == nil {
 				continue
 			}
-		case <-time.After(2 * time.Second):
+		case <-testCtx.Done():
 			t.Fatal("reattach never challenged its channel")
 		}
 		break
@@ -424,7 +422,7 @@ func testLaunchRestartRetriesOrdinaryContinuity(t *testing.T, retained bool) {
 	if retained {
 		wantCalls = 1
 	}
-	if code := <-done; code != "" || calls != wantCalls {
+	if code := awaitEvent(t, testCtx, done, "reattach shutdown"); code != "" || calls != wantCalls {
 		t.Fatalf("reattach ended with %s after %d rejoin requests", code, calls)
 	}
 }

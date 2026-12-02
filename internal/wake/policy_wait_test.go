@@ -136,7 +136,7 @@ func TestAttachPolicyWait(t *testing.T) {
 					t.Fatalf("dropped waiting reply returned %s", reply.Code)
 				}
 			}
-			peer := startPeer(t, 40*time.Millisecond)
+			peer := f.startPeer(t, 40*time.Millisecond)
 			peer.handshake()
 			notice := peer.next()
 			want := "agent-bus governance acknowledge --conversation " + conversation + " --intent " + scopedIntent + " --digest " + digest
@@ -150,7 +150,7 @@ func TestAttachPolicyWait(t *testing.T) {
 				initialJoins++
 			}
 			// The third fresh request starts only after the first two polls finish.
-			waitJoins := f.await("session.join", "", initialJoins+3, 2*time.Second)
+			waitJoins := f.await("session.join", "", initialJoins+3)
 			if trigger == "startup_replay" {
 				if waitJoins[0].Key != waitJoins[1].Key || len(f.requestsFor("session.refresh", "")) != 0 {
 					t.Fatal("startup did not replay the waiting receipt before refresh")
@@ -173,11 +173,9 @@ func TestAttachPolicyWait(t *testing.T) {
 			}
 
 			confirmation(t, peer.next())
-			select {
-			case <-liveRefresh:
-			case <-time.After(2 * time.Second):
-				t.Fatal("attach never refreshed the original session with the candidate")
-			}
+			ctx, cancel := peer.outputContext(1, 0)
+			defer cancel()
+			awaitEvent(t, ctx, liveRefresh, "refresh of original session with the candidate")
 			peer.input.Close()
 			log := peer.finish(0, f)
 			if strings.Count(log, want) != 1 || strings.Count(peer.stdout.String(), "your instructions as worker in example follow") != 1 {
@@ -362,9 +360,10 @@ func TestContinuityResumesOnOriginalBinding(t *testing.T) {
 				deadline := clock.start.Add(16 * time.Second)
 				waiting := continuityWaiting(t, deadline, digest)
 				newDigest := strings.Repeat("b", 64)
-				newPolicy := continuityWaiting(t, deadline.Add(time.Minute), newDigest)
+				republishedDeadline := deadline.Add(time.Minute)
+				newPolicy := continuityWaiting(t, republishedDeadline, newDigest)
 				joined := continuityReply(t, contract.CodeOK, joinFixture(scopedIntent, "joined", scopeFixture, nil, nil, sessionFixture()))
-				ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+				ctx, cancel := context.WithDeadline(t.Context(), republishedDeadline)
 				defer cancel()
 				type boundKey struct{}
 				binds, rejoins := 0, 0

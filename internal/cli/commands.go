@@ -112,7 +112,9 @@ var commands = slices.Concat([]command{
 	define("controller.restore", "", noBearer, 0, false, "root:P snapshot:NAME [confirm:DIGEST]", ""),
 	define("controller.run", "", noBearer, 0, false, "root:P", ""),
 	define("controller.snapshot", post, operatorBearer, 200, false, "", ""),
+	define("controller.start", "", noBearer, 0, false, "root:P"+installRootOption+" [wait-seconds:N] [restart]", ""),
 	define("controller.status", get, operatorBearer, 200, false, "[family:F] [after:ID] [limit:N]", ""),
+	define("controller.stop", "", noBearer, 0, false, "root:P"+installRootOption+" [wait-seconds:N]", ""),
 	define(
 		"install.configure",
 		"",
@@ -228,6 +230,11 @@ var commands = slices.Concat([]command{
 	define("wake.configure", post, sessionBearer, 200, true, "conversation:C [conduct:CONDUCT] [wake:MODE] [wake-group-progress:BOOL]", ""),
 	define("wake.status", get, sessionOrOperatorBearer, 200, false, "[conversation:C] [project:P] [session:ID] [include-departed]", ""),
 }, append(slice2Commands, seatCommands...))
+
+var commandDescriptions = map[string]string{
+	"controller.start": "Start the bus controller as a supervised service for --root (the bus service; to start an agent, use agent-bus start).",
+	"controller.stop":  "Stop the bus controller service for --root and wait until its store is free.",
+}
 
 func (c command) path() string {
 	if c.operation == "seat.start" {

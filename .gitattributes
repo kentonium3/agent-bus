@@ -28,4 +28,5 @@ kitty-specs/**/canary-evidence/** linguist-generated=true
 *.md text eol=lf
 *.yml text eol=lf
 *.yaml text eol=lf
+docs/design/slice-6-contracts/units/** text eol=lf
 internal/contracttest/gates/testdata/** text eol=lf

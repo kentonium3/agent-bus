@@ -198,7 +198,7 @@ func TestApplyPreflightBusy(t *testing.T) {
 	})
 	_, err = applyRelease(t.Context(), options, nil)
 	refusal := assertReleaseRefusal(t, err, contract.CodeBusy)
-	if refusal.RetryAfter != 1 || refusal.Data != nil {
+	if refusal.RetryAfter != 1 || refusal.Data.(map[string]string)["reason"] != "controller_running" {
 		t.Fatalf("busy response retry = %d, data = %v", refusal.RetryAfter, refusal.Data)
 	}
 	root := options["install-root"]

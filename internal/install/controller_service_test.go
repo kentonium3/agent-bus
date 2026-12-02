@@ -1,0 +1,705 @@
+package install
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/kentonium3/agent-bus/internal/cli"
+	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/contracttest/load"
+	"github.com/kentonium3/agent-bus/internal/contracttest/match"
+	"github.com/kentonium3/agent-bus/internal/platform"
+	"github.com/kentonium3/agent-bus/internal/service"
+	"github.com/kentonium3/agent-bus/internal/storage"
+)
+
+const (
+	serviceTestPrefix = "agent-bus-test-fixture-"
+	servicePriorRun   = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	serviceNextRun    = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+)
+
+type controllerFixture struct {
+	root, bus, name, exe, config   string
+	state                          service.State
+	registered, enabled            bool
+	unavailable, leaveRun          bool
+	calls                          int
+	mutations                      []string
+	available, start, active, stop func(context.Context) error
+	opts                           map[string]string
+	ready                          atomic.Bool
+	probes                         atomic.Int32
+	releaseStore                   func()
+}
+
+func newControllerFixture(t *testing.T, installed bool) *controllerFixture {
+	t.Helper()
+	if runtime.GOOS != "linux" {
+		t.Skip("systemd runner fixture")
+	}
+	f := newControllerServiceFixture(t, installed)
+	useControllerRunner(t, f.run)
+	return f
+}
+
+func newControllerServiceFixture(t *testing.T, installed bool) *controllerFixture {
+	t.Helper()
+	f := &controllerFixture{root: tempInstallRoot(t), bus: applyStore(t, 3), config: t.TempDir(), state: service.Absent}
+	if installed {
+		useApplyChild(t, applyFixtureChild)
+		opts, _ := rollbackApplyOptions(t, f.root, "", "1.0.0", 3)
+		applyFixture(t, opts, contract.CodeOK)
+	}
+	t.Setenv("AGENT_BUS_TEST_UNIT_PREFIX", serviceTestPrefix)
+	maintenanceOK(t, platform.WriteAtomic(filepath.Join(f.root, ".agent-bus-test-allocation"), []byte(serviceTestPrefix), 0600))
+	var err error
+	f.name, err = service.ResolveUnitName(f.root, f.bus)
+	maintenanceOK(t, err)
+	f.exe = filepath.Join(f.root, currentPointer, installedBinaryName())
+	f.opts = map[string]string{"install-root": f.root, "root": f.bus, "wait-seconds": "1"}
+	f.endpoint(t)
+	return f
+}
+
+func useControllerRunner(t *testing.T, run service.Runner) {
+	t.Helper()
+	prior := controllerManager
+	controllerManager = func(goos string, _ service.Runner) (service.Manager, error) {
+		return service.ForOS(goos, run)
+	}
+	t.Cleanup(func() { controllerManager = prior })
+}
+
+func (f *controllerFixture) endpoint(t *testing.T) {
+	t.Helper()
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f.probes.Add(1)
+		if !f.ready.Load() || r.URL.Path != "/v1/health/ready" {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		w.Write(contract.Envelope("health.ready", contract.Result{
+			Code: contract.CodeOK, Scope: &contract.Scope{Origin: "https://" + r.Host},
+			Data: json.RawMessage(`{"store":"ready","generation":7}`),
+		}))
+	}))
+	server.Config.ErrorLog = log.New(io.Discard, "", 0)
+	server.StartTLS()
+	t.Cleanup(server.Close)
+	trust := filepath.Join(f.bus, "trust.crt")
+	maintenanceOK(t, platform.WriteAtomic(trust, pem.EncodeToMemory(&pem.Block{
+		Type: "CERTIFICATE", Bytes: server.Certificate().Raw,
+	}), 0600))
+	raw, err := marshalEndpoint(endpoint{
+		SchemaVersion: 1, Hat: "example", Origin: server.URL, Listen: server.Listener.Addr().String(),
+		TrustRoot: trust, Certificate: filepath.Join(f.bus, "server.crt"), PrivateKey: filepath.Join(f.bus, "server.key"),
+	})
+	maintenanceOK(t, err)
+	maintenanceOK(t, platform.WriteAtomic(filepath.Join(f.bus, "endpoint.json"), raw, 0600))
+}
+
+func writeServiceRun(bus, id string) error {
+	raw, err := json.Marshal(service.RunRecord{SchemaVersion: 1, RunID: id, PID: 42, StartedAt: contract.FormatTime(time.Now())})
+	if err != nil {
+		return err
+	}
+	return platform.WriteAtomic(filepath.Join(bus, "controller.run"), raw, 0600)
+}
+
+func (f *controllerFixture) holdStore(t *testing.T) {
+	t.Helper()
+	unlock, err := storage.LockRoot(f.bus)
+	maintenanceOK(t, err)
+	f.releaseStore = sync.OnceFunc(func() { maintenanceOK(t, unlock()) })
+	t.Cleanup(f.releaseStore)
+}
+
+func (f *controllerFixture) run(ctx context.Context, _ string, args, _ []string) ([]byte, int, error) {
+	f.calls++
+	if _, ok := ctx.Deadline(); !ok || len(args) < 2 || args[0] != "--user" {
+		return nil, 1, errors.New("unexpected manager invocation")
+	}
+	action := args[1]
+	switch action {
+	case "show-environment":
+		if f.available != nil {
+			if err := f.available(ctx); err != nil {
+				return nil, 1, err
+			}
+		}
+		if f.unavailable {
+			return nil, 1, nil
+		}
+		return []byte("XDG_CONFIG_HOME=" + f.config), 0, nil
+	case "show":
+		if strings.HasPrefix(args[3], "ExecStart,") {
+			if !f.registered {
+				return nil, 1, nil
+			}
+			return fmt.Appendf(nil, "ExecStart={ path=%s ; argv[]=%q \"controller\" \"run\" \"--root\" %q ; }\n", f.exe, f.exe, f.bus), 0, nil
+		}
+		if f.active != nil {
+			if err := f.active(ctx); err != nil {
+				return nil, 1, err
+			}
+		}
+		if f.state == service.Absent {
+			return []byte("LoadState=not-found"), 1, nil
+		}
+		return fmt.Appendf(nil, "LoadState=loaded\nActiveState=%s\nMainPID=42", f.state), 0, nil
+	}
+	f.mutations = append(f.mutations, action)
+	switch action {
+	case "daemon-reload":
+		f.registered, f.state = true, service.Inactive
+	case "enable":
+		f.enabled = true
+	case "start":
+		f.state = service.Active
+		if f.start != nil {
+			return nil, 0, f.start(ctx)
+		}
+	case "disable":
+		f.enabled = false
+	case "stop":
+		if f.stop != nil {
+			if err := f.stop(ctx); err != nil {
+				return nil, 1, err
+			}
+		}
+		f.state = service.Inactive
+		f.ready.Store(false)
+		if f.releaseStore != nil {
+			f.releaseStore()
+		}
+		if !f.leaveRun {
+			err := os.Remove(filepath.Join(f.bus, "controller.run"))
+			if err != nil && !os.IsNotExist(err) {
+				return nil, 1, err
+			}
+		}
+	}
+	return nil, 0, nil
+}
+
+func (f *controllerFixture) startRun(t *testing.T, id string) func(context.Context) error {
+	t.Helper()
+	return func(context.Context) error {
+		f.holdStore(t)
+		f.ready.Store(true)
+		return writeServiceRun(f.bus, id)
+	}
+}
+
+func TestControllerWindowsFirstStartAndStop(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("requires Windows directory ACLs")
+	}
+	f := newControllerServiceFixture(t, true)
+	units := filepath.Join(f.root, "units")
+	file := filepath.Join(units, f.name+".xml")
+	if _, err := os.Stat(units); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("first start requires an install root without a units directory")
+	}
+	start := f.startRun(t, serviceNextRun)
+	useControllerRunner(t, func(ctx context.Context, _ string, args, _ []string) ([]byte, int, error) {
+		if len(args) != 4 {
+			t.Fatal("unexpected scheduler invocation")
+		}
+		script := args[3]
+		switch {
+		case strings.Contains(script, "Register-ScheduledTask"):
+			maintenanceOK(t, platform.CheckOwnerOnly(units))
+			_, err := os.Stat(file)
+			maintenanceOK(t, err)
+			f.state = service.Inactive
+		case strings.Contains(script, "Start-ScheduledTask"):
+			f.state, f.enabled = service.Active, true
+			return nil, 0, start(ctx)
+		case strings.Contains(script, "Stop-ScheduledTask"):
+			f.enabled = false
+		case strings.Contains(script, "$t.Actions"):
+			if f.state == service.Absent {
+				return nil, 3, nil
+			}
+			return fmt.Appendf(nil, "%s\r\ncontroller run --root \"%s\"\r\n", f.exe, f.bus), 0, nil
+		case strings.Contains(script, "$t.State"):
+			if f.state == service.Absent {
+				return nil, 3, nil
+			}
+			if f.state == service.Active {
+				_, err := os.Stat(filepath.Join(f.bus, "controller.stop"))
+				if errors.Is(err, os.ErrNotExist) {
+					return []byte("Running"), 0, nil
+				}
+				maintenanceOK(t, err)
+				maintenanceOK(t, os.Remove(filepath.Join(f.bus, "controller.run")))
+				f.releaseStore()
+				f.state = service.Inactive
+			}
+			return []byte("Ready"), 0, nil
+		case strings.Contains(script, "Get-ScheduledTask"):
+		default:
+			t.Fatal("unexpected scheduler script")
+		}
+		return nil, 0, nil
+	})
+
+	got, err := controllerStart(t.Context(), f.opts, nil)
+	maintenanceOK(t, err)
+	data := got.Data.(map[string]any)
+	if got.Code != contract.CodeOK || data["registered"] != "new" || !f.enabled {
+		t.Fatal("first start did not register and enable the task")
+	}
+	unit := data["unit"].(map[string]string)
+	if unit["file"] != file || unit["exec"] != f.exe {
+		t.Fatal("start response did not report native task paths")
+	}
+	raw, err := os.ReadFile(filepath.Join(units, f.name+".json"))
+	maintenanceOK(t, err)
+	var record service.Record
+	maintenanceOK(t, json.Unmarshal(raw, &record))
+	if record.Manager != "task_scheduler" || record.File != file || record.Exec != f.exe {
+		t.Fatal("task ownership record did not store native paths")
+	}
+	got, err = controllerStop(t.Context(), f.opts, nil)
+	maintenanceOK(t, err)
+	if got.Code != contract.CodeOK || got.Data.(map[string]any)["stop"] != "graceful" || f.enabled {
+		t.Fatal("stop did not gracefully shut down and disable the task")
+	}
+}
+
+func TestControllerStartAndStop(t *testing.T) {
+	f := newControllerFixture(t, true)
+	maintenanceOK(t, writeServiceRun(f.bus, servicePriorRun))
+	f.start = f.startRun(t, serviceNextRun)
+
+	got, err := controllerStart(t.Context(), f.opts, nil)
+	maintenanceOK(t, err)
+	data := got.Data.(map[string]any)
+	rec, err := service.ReadRecord(f.root, f.name)
+	maintenanceOK(t, err)
+	if got.Code != contract.CodeOK || data["registered"] != "new" || data["ready"].(map[string]uint64)["generation"] != 7 ||
+		rec == nil || rec.Exec != f.exe || !slices.Equal(f.mutations, []string{"daemon-reload", "enable", "start"}) {
+		t.Fatal("new service was not registered and confirmed")
+	}
+	f.mutations = nil
+	got, err = controllerStart(t.Context(), f.opts, nil)
+	maintenanceOK(t, err)
+	if got.Code != contract.CodeUnchanged || len(f.mutations) != 0 {
+		t.Fatal("matching running service was not confirmed without effects")
+	}
+
+	for _, want := range []string{"graceful", "unclean"} {
+		if want == "unclean" {
+			f.state, f.enabled, f.leaveRun = service.Activating, true, true
+			f.holdStore(t)
+			maintenanceOK(t, writeServiceRun(f.bus, serviceNextRun))
+		}
+		f.mutations = nil
+		got, err = controllerStop(t.Context(), f.opts, nil)
+		maintenanceOK(t, err)
+		if got.Code != contract.CodeOK || got.Data.(map[string]any)["stop"] != want ||
+			f.enabled || !slices.Equal(f.mutations, []string{"disable", "stop"}) {
+			t.Fatalf("service was not disabled and confirmed %s", want)
+		}
+	}
+	f.enabled, f.mutations = true, nil
+	got, err = controllerStop(t.Context(), f.opts, nil)
+	maintenanceOK(t, err)
+	if got.Code != contract.CodeUnchanged || f.enabled || !slices.Equal(f.mutations, []string{"disable", "stop"}) {
+		t.Fatal("inactive registered service was not disabled")
+	}
+}
+
+func TestControllerStartRestartsAndRefreshesOnlyOwnedUnit(t *testing.T) {
+	f := newControllerFixture(t, true)
+	f.start = f.startRun(t, servicePriorRun)
+	_, err := controllerStart(t.Context(), f.opts, nil)
+	maintenanceOK(t, err)
+
+	f.mutations = nil
+	expectedExe := f.exe
+	f.exe = filepath.Join(f.root, "other", installedBinaryName())
+	for _, handler := range []cli.Handler{controllerStart, controllerStop} {
+		_, err := handler(t.Context(), f.opts, nil)
+		ref := assertReleaseRefusal(t, err, contract.CodeControllerUnmanaged)
+		if ref.Data.(map[string]string)["reason"] != "other_install" || len(f.mutations) != 0 {
+			t.Fatal("mismatched command caused manager effects")
+		}
+	}
+	f.exe = expectedExe
+
+	f.opts["restart"] = "true"
+	f.start = f.startRun(t, serviceNextRun)
+	got, err := controllerStart(t.Context(), f.opts, nil)
+	maintenanceOK(t, err)
+	if got.Code != contract.CodeOK || got.Data.(map[string]any)["registered"] != "current" ||
+		!slices.Equal(f.mutations, []string{"disable", "stop", "enable", "start"}) {
+		t.Fatal("explicit restart did not stop and start the current unit")
+	}
+
+	delete(f.opts, "restart")
+	rec, err := service.ReadRecord(f.root, f.name)
+	maintenanceOK(t, err)
+	if rec == nil {
+		t.Fatal("missing registration record")
+	}
+	rec.ContentSHA256 = strings.Repeat("f", 64)
+	maintenanceOK(t, service.WriteRecord(f.root, *rec))
+	f.mutations = nil
+	f.start = f.startRun(t, servicePriorRun)
+	got, err = controllerStart(t.Context(), f.opts, nil)
+	maintenanceOK(t, err)
+	if got.Code != contract.CodeOK || got.Data.(map[string]any)["registered"] != "refreshed" ||
+		!slices.Equal(f.mutations, []string{"disable", "stop", "daemon-reload", "enable", "start"}) {
+		t.Fatal("refresh did not quiesce the old unit before replacing it")
+	}
+}
+
+func TestControllerStartRefusalsHaveNoEffects(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		code   contract.Code
+		reason string
+		calls  bool
+	}{
+		{"invalid wait", contract.CodeUsageInvalid, "", false},
+		{"invalid allocation", contract.CodeUsageInvalid, "", false},
+		{"empty install", contract.CodeReleaseInvalid, "", false},
+		{"open journal", contract.CodeUpdateIncomplete, "", false},
+		{"missing endpoint", contract.CodeRootNotFound, "", false},
+		{"held store", contract.CodeControllerUnmanaged, "not_ours", false},
+		{"foreign command", contract.CodeControllerUnmanaged, "other_install", true},
+		{"unknown state", contract.CodeServiceUnverified, "", true},
+		{"ready listener", contract.CodeControllerUnmanaged, "listener_in_use", true},
+		{"unavailable manager", contract.CodeServiceUnavailable, "no_user_manager", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newControllerFixture(t, tc.name != "empty install")
+			switch tc.name {
+			case "invalid wait":
+				f.opts["wait-seconds"] = "301"
+			case "invalid allocation":
+				maintenanceOK(t, os.Remove(filepath.Join(f.root, ".agent-bus-test-allocation")))
+			case "open journal":
+				opts, _ := rollbackApplyOptions(t, f.root, "", "1.1.0", 3)
+				useApplyCheckpoint(t, func(point string) error {
+					if point == "after approved" {
+						return errors.New("fixture interruption")
+					}
+					return nil
+				})
+				_, _ = applyRelease(t.Context(), opts, nil)
+				journal, err := findOpenJournal(f.root)
+				maintenanceOK(t, err)
+				if journal == nil {
+					t.Fatal("fixture did not open a journal")
+				}
+			case "missing endpoint":
+				maintenanceOK(t, os.Remove(filepath.Join(f.bus, "endpoint.json")))
+			case "held store":
+				f.holdStore(t)
+			case "foreign command":
+				f.registered, f.state = true, service.Active
+				f.exe = filepath.Join(f.root, "other", installedBinaryName())
+			case "unknown state":
+				f.state = service.Unknown
+			case "ready listener":
+				f.ready.Store(true)
+			case "unavailable manager":
+				f.unavailable = true
+			}
+			_, err := controllerStart(t.Context(), f.opts, nil)
+			refusal := assertReleaseRefusal(t, err, tc.code)
+			if data, _ := refusal.Data.(map[string]string); tc.reason != "" && data["reason"] != tc.reason {
+				t.Fatal("unexpected refusal reason")
+			}
+			if (f.calls != 0) != tc.calls || len(f.mutations) != 0 {
+				t.Fatal("unexpected manager effects on start refusal")
+			}
+			if _, err := os.Stat(filepath.Join(f.root, "units")); !os.IsNotExist(err) {
+				t.Fatal("start refusal created a unit record directory")
+			}
+		})
+	}
+}
+
+func TestControllerStartUnverifiedOmitsUnverifiedUnitFile(t *testing.T) {
+	f := newControllerFixture(t, true)
+	f.state = service.Unknown
+	const marker = "private-config-marker"
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(t.TempDir(), marker))
+	var stdout, stderr bytes.Buffer
+	exit := cli.MainWithHandlers([]string{"controller", "start", "--install-root", f.root, "--root", f.bus, "--json"},
+		nil, &stdout, &stderr, Handlers())
+	if strings.Contains(stdout.String(), marker) || strings.Contains(stderr.String(), marker) {
+		t.Fatal("controller start disclosed the caller's config marker")
+	}
+	var reply struct {
+		Code contract.Code
+		Data struct {
+			Unit map[string]string
+		}
+	}
+	maintenanceOK(t, json.Unmarshal(stdout.Bytes(), &reply))
+	if exit != contract.ExitCode(contract.CodeServiceUnverified) || reply.Code != contract.CodeServiceUnverified {
+		t.Fatal("unknown manager state did not return service_unverified")
+	}
+	if _, exists := reply.Data.Unit["file"]; exists {
+		t.Fatal("controller start reported an unverified unit file")
+	}
+	validateControllerServiceResponse(t, "start", stdout.Bytes())
+}
+
+func TestControllerStartAvailableDeadline(t *testing.T) {
+	f := newControllerFixture(t, true)
+	f.available = func(ctx context.Context) error {
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	_, err := controllerStart(ctx, f.opts, nil)
+	refusal := assertReleaseRefusal(t, err, contract.CodeServiceUnverified)
+	data := refusal.Data.(map[string]any)
+	if data["observed"] != service.Unknown || data["action"] != "start" ||
+		ctx.Err() != context.DeadlineExceeded || f.calls != 1 || len(f.mutations) != 0 {
+		t.Fatal("availability deadline did not report unknown before further manager calls")
+	}
+}
+
+func TestControllerStartRejectsStaleRun(t *testing.T) {
+	f := newControllerFixture(t, true)
+	maintenanceOK(t, writeServiceRun(f.bus, servicePriorRun))
+	f.start = f.startRun(t, servicePriorRun)
+	ctx, cancel := context.WithTimeout(t.Context(), 700*time.Millisecond)
+	defer cancel()
+	_, err := controllerStart(ctx, f.opts, nil)
+	ref := assertReleaseRefusal(t, err, contract.CodeServiceUnverified)
+	if ref.Data.(map[string]any)["observed"] != service.Active || f.probes.Load() != 1 {
+		t.Fatal("stale instance was accepted or readiness probed despite the baseline")
+	}
+}
+
+func TestControllerStopRefusals(t *testing.T) {
+	f := newControllerFixture(t, true)
+	got, err := controllerStop(t.Context(), f.opts, nil)
+	maintenanceOK(t, err)
+	if got.Code != contract.CodeUnchanged || got.Data.(map[string]any)["unit"] != nil || f.calls != 0 {
+		t.Fatal("stop looked up the manager without an ownership record")
+	}
+	f.holdStore(t)
+	_, err = controllerStop(t.Context(), f.opts, nil)
+	ref := assertReleaseRefusal(t, err, contract.CodeControllerUnmanaged)
+	if ref.Data.(map[string]string)["reason"] != "not_ours" || f.calls != 0 {
+		t.Fatal("stop touched the manager with an unmanaged store owner")
+	}
+	f.releaseStore()
+	f.start = f.startRun(t, serviceNextRun)
+	_, err = controllerStart(t.Context(), f.opts, nil)
+	maintenanceOK(t, err)
+	f.mutations = nil
+	f.state = service.Unknown
+	_, err = controllerStop(t.Context(), f.opts, nil)
+	if ref := assertReleaseRefusal(t, err, contract.CodeServiceUnverified); ref.Data.(map[string]any)["observed"] != service.Unknown ||
+		len(f.mutations) != 0 {
+		t.Fatal("unknown stop state caused effects")
+	}
+	f.state = service.Active
+	f.stop = func(ctx context.Context) error { <-ctx.Done(); return ctx.Err() }
+	ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
+	defer cancel()
+	_, err = controllerStop(ctx, f.opts, nil)
+	assertReleaseRefusal(t, err, contract.CodeServiceUnverified)
+	if ctx.Err() != context.DeadlineExceeded {
+		t.Fatal("stalled manager did not honor the command deadline")
+	}
+}
+
+func TestControllerStopWindowsForced(t *testing.T) {
+	bus := applyStore(t, 3)
+	maintenanceOK(t, writeServiceRun(bus, serviceNextRun))
+	unlock, err := storage.LockRoot(bus)
+	maintenanceOK(t, err)
+	release := sync.OnceFunc(func() { maintenanceOK(t, unlock()) })
+	t.Cleanup(release)
+	stopped := false
+	m, err := service.ForOS("windows", func(_ context.Context, _ string, args, _ []string) ([]byte, int, error) {
+		script := args[len(args)-1]
+		if strings.Contains(script, "Stop-ScheduledTask") {
+			raw, err := os.ReadFile(filepath.Join(bus, "controller.stop"))
+			if err != nil || !bytes.Contains(raw, []byte(serviceNextRun)) {
+				return nil, 1, errors.New("forced stop missing run-bound request")
+			}
+			stopped = true
+			release()
+		}
+		if stopped {
+			return []byte("Disabled"), 0, nil
+		}
+		return []byte("Running"), 0, nil
+	})
+	maintenanceOK(t, err)
+	got, observed, err := stopUnit(t.Context(), m, "fixture", bus, time.Now().Add(5*time.Second))
+	maintenanceOK(t, err)
+	if !stopped || got != "forced" || observed.State != service.Inactive {
+		t.Fatal("forced stop was not confirmed and reported")
+	}
+}
+
+func assertServiceBusy(t *testing.T, verb string, f *controllerFixture) {
+	t.Helper()
+	var out bytes.Buffer
+	exit := cli.MainWithHandlers([]string{"controller", verb, "--install-root", f.root, "--root", f.bus, "--json"},
+		nil, &out, io.Discard, Handlers())
+	var reply struct {
+		Code       contract.Code
+		RetryAfter int `json:"retry_after_seconds"`
+	}
+	maintenanceOK(t, json.Unmarshal(out.Bytes(), &reply))
+	if exit != contract.ExitCode(contract.CodeBusy) || reply.Code != contract.CodeBusy || reply.RetryAfter != 1 {
+		t.Fatal("controller lock contention did not return busy with retry metadata")
+	}
+	validateControllerServiceResponse(t, verb, out.Bytes())
+}
+
+func validateControllerServiceResponse(t *testing.T, verb string, raw []byte) {
+	t.Helper()
+	pkg, findings := load.Load("../../docs/design/slice-6-contracts")
+	if len(findings) != 0 {
+		t.Fatal("could not load service response schemas")
+	}
+	schema, err := load.NewCompiler(pkg).Compile("urn:agent-bus:contract:cli.controller." + verb + ".response:1")
+	maintenanceOK(t, err)
+	doc, err := match.Decode(raw)
+	maintenanceOK(t, err)
+	maintenanceOK(t, schema.Validate(doc))
+}
+
+func TestControllerStartSerializesApplyAndStop(t *testing.T) {
+	f := newControllerFixture(t, true)
+	update, _ := rollbackApplyOptions(t, f.root, "", "1.1.0", 3)
+	startPause, startEntered := make(chan struct{}), make(chan struct{})
+	readyPause, readyEntered := make(chan struct{}), make(chan struct{})
+	unpauseStart := sync.OnceFunc(func() { close(startPause) })
+	unpauseReady := sync.OnceFunc(func() { close(readyPause) })
+	var workers sync.WaitGroup
+	defer workers.Wait()
+	defer unpauseReady()
+	defer unpauseStart()
+	launch := f.startRun(t, serviceNextRun)
+	f.start = func(ctx context.Context) error {
+		close(startEntered)
+		select {
+		case <-startPause:
+			return launch(ctx)
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	f.active = func(ctx context.Context) error {
+		if f.state == service.Active {
+			close(readyEntered)
+			f.active = nil
+			select {
+			case <-readyPause:
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
+		return nil
+	}
+	var got contract.Result
+	var startErr error
+	workers.Go(func() { got, startErr = controllerStart(t.Context(), f.opts, nil) })
+	select {
+	case <-startEntered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("start did not reach the manager launch")
+	}
+	before, err := os.ReadDir(filepath.Join(f.root, journalDir))
+	maintenanceOK(t, err)
+	_, err = applyRelease(t.Context(), update, nil)
+	if ref := assertReleaseRefusal(t, err, contract.CodeBusy); ref.RetryAfter != 1 {
+		t.Fatal("concurrent apply omitted retry metadata")
+	}
+	open, err := findOpenJournal(f.root)
+	maintenanceOK(t, err)
+	after, err := os.ReadDir(filepath.Join(f.root, journalDir))
+	maintenanceOK(t, err)
+	if open != nil || len(before) != len(after) {
+		t.Fatal("contending apply opened a journal")
+	}
+	unpauseStart()
+	select {
+	case <-readyEntered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("start did not reach its readiness wait")
+	}
+	assertServiceBusy(t, "stop", f)
+	unpauseReady()
+	workers.Wait()
+	maintenanceOK(t, startErr)
+	if got.Code != contract.CodeOK || !f.enabled {
+		t.Fatal("paused start did not finish enabled and ready")
+	}
+	got, err = controllerStop(t.Context(), f.opts, nil)
+	maintenanceOK(t, err)
+	if got.Code != contract.CodeOK || f.enabled || f.state != service.Inactive {
+		t.Fatal("retrying stop did not quiesce the service")
+	}
+}
+
+func TestControllerStartRefusesWhileApplyOwnsLock(t *testing.T) {
+	f := newControllerFixture(t, true)
+	update, _ := rollbackApplyOptions(t, f.root, "", "1.1.0", 3)
+	pause, entered := make(chan struct{}), make(chan struct{})
+	unpause := sync.OnceFunc(func() { close(pause) })
+	var workers sync.WaitGroup
+	defer workers.Wait()
+	defer unpause()
+	useApplyCheckpoint(t, func(point string) error {
+		if point == "before retain installer" {
+			close(entered)
+			<-pause
+		}
+		return nil
+	})
+	var got contract.Result
+	var applyErr error
+	workers.Go(func() { got, applyErr = applyRelease(t.Context(), update, nil) })
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("apply did not acquire the install lock")
+	}
+	assertServiceBusy(t, "start", f)
+	if f.calls != 0 {
+		t.Fatal("start contacted the manager during apply")
+	}
+	unpause()
+	workers.Wait()
+	maintenanceOK(t, applyErr)
+	if got.Code != contract.CodeOK {
+		t.Fatal("apply did not finish after start refused")
+	}
+}

@@ -37,6 +37,7 @@
           "data": {
             "type": "object",
             "properties": {
+              "linger": {"$ref": "urn:agent-bus:contract:cli.controller.start.response:1#/$defs/linger"},
               "current": {
                 "anyOf": [
                   {
@@ -80,6 +81,7 @@
           "data": {
             "type": "object",
             "properties": {
+              "linger": {"$ref": "urn:agent-bus:contract:cli.controller.start.response:1#/$defs/linger"},
               "current": {
                 "anyOf": [
                   {

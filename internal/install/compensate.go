@@ -31,7 +31,7 @@ func (u *applySession) removeCompensatedFile(dir *platform.PublicationDir, name,
 		return u.interrupted("interrupted")
 	}
 	if name == currentPointer {
-		u.journal.Effects = []string{}
+		u.setApplyEffects()
 	}
 	if err := applyCheckpoint("after remove " + name); err != nil {
 		return err

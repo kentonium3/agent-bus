@@ -17,6 +17,12 @@ const (
 // supply handlers independently of the command's initialization order.
 func Handlers() cli.Handlers {
 	return cli.Handlers{
+		"controller.start": func(ctx context.Context, opts map[string]string, in io.Reader) (contract.Result, error) {
+			return controllerStartHandler(ctx, opts, in)
+		},
+		"controller.stop": func(ctx context.Context, opts map[string]string, in io.Reader) (contract.Result, error) {
+			return controllerStopHandler(ctx, opts, in)
+		},
 		"install.plan": planHandler,
 		applyOperation: func(ctx context.Context, opts map[string]string, in io.Reader) (contract.Result, error) {
 			return applyHandler(ctx, opts, in)
@@ -34,10 +40,12 @@ func Handlers() cli.Handlers {
 }
 
 var (
-	applyHandler    cli.Handler = installNotBuilt
-	statusHandler   cli.Handler = installNotBuilt
-	verifyHandler   cli.Handler = installNotBuilt
-	rollbackHandler cli.Handler = installNotBuilt
+	controllerStartHandler cli.Handler = controllerStart
+	controllerStopHandler  cli.Handler = controllerStop
+	applyHandler           cli.Handler = installNotBuilt
+	statusHandler          cli.Handler = installNotBuilt
+	verifyHandler          cli.Handler = installNotBuilt
+	rollbackHandler        cli.Handler = installNotBuilt
 )
 
 func installNotBuilt(context.Context, map[string]string, io.Reader) (contract.Result, error) {

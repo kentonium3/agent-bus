@@ -10,7 +10,7 @@ func physicalTempDir(t *testing.T) string {
 	t.Helper()
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
-		t.Fatal(err)
+		t.Fatal("failed to resolve temporary directory symlinks")
 	}
 	return dir
 }

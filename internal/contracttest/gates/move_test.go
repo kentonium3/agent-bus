@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-// D54 pins the moved vectors and the new acceptance and pipeline vectors to their suites.
+// D60 pins the moved vectors and the new acceptance and pipeline vectors to their suites.
 var sliceFourVectors = map[string]string{
 	"cli-start.json": `
 		start-happy start-launch-boundary start-launch-account-required start-overlap start-attempt start-attempt-paused start-paused

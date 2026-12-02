@@ -73,6 +73,9 @@
         "update_incomplete",
         "post_switch_check_failed",
         "rollback_unverified",
+        "service_unavailable",
+        "service_unverified",
+        "controller_unmanaged",
         "source_unreachable",
         "choice_required",
         "outcome_unknown",
@@ -1495,6 +1498,40 @@
                 }
               }
             }
+          },
+          {
+            "properties": {
+              "operation": { "const": "install.apply" },
+              "next_step": {
+                "properties": {
+                  "text": { "const": "Run the restart commands in data.restart.units." },
+                  "command": { "type": "null" }
+                }
+              },
+              "data": {
+                "type": "object",
+                "required": ["restart"],
+                "properties": {
+                  "restart": {
+                    "type": "object",
+                    "required": ["units"],
+                    "properties": {
+                      "units": {
+                        "type": "array",
+                        "minItems": 2,
+                        "items": {
+                          "type": "object",
+                          "required": ["command"],
+                          "properties": {
+                            "command": { "type": "string", "minLength": 1 }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           }
         ]
       }
@@ -1823,6 +1860,121 @@
             "properties": {
               "text": {
                 "const": "Inspect the active release. If data.reason is interrupted or store_busy, re-run the identical command to finish the rollback. If it is snapshot_unusable, repair the snapshot, then re-run. If it is store_written, apply a forward fix."
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "service_unavailable"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "then": {
+        "properties": {
+          "status": {
+            "const": "refused"
+          },
+          "message": {
+            "const": "The user's service manager could not be reached; nothing was registered or stopped."
+          },
+          "next_step": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "const": "Fix the cause in data.reason (on Linux, a user session or linger), then run the command again."
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "service_unverified"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "then": {
+        "properties": {
+          "status": {
+            "const": "uncertain"
+          },
+          "message": {
+            "const": "The service manager accepted the request, but the controller's state was not confirmed."
+          }
+        },
+        "oneOf": [
+          {
+            "properties": {
+              "next_step": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "const": "Read data.observed and the log in data.log, then run the command again."
+                  }
+                }
+              }
+            }
+          },
+          {
+            "properties": {
+              "operation": { "enum": ["install.apply", "install.rollback"] },
+              "next_step": {
+                "type": "object",
+                "properties": {
+                  "text": { "const": "Read data.observed and the log in data.log, then run the recovery command in data.command." },
+                  "command": { "type": "null" }
+                }
+              },
+              "data": {
+                "type": "object",
+                "required": ["command"],
+                "properties": {
+                  "command": { "type": "string", "minLength": 301 }
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "controller_unmanaged"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "then": {
+        "properties": {
+          "status": {
+            "const": "refused"
+          },
+          "message": {
+            "const": "A controller for this bus root runs outside install's service unit; nothing was stopped or started."
+          },
+          "next_step": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "const": "Stop that controller where it was started, then run the command again."
               }
             }
           }

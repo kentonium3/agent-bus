@@ -37,6 +37,21 @@
           "data": {
             "type": "object",
             "properties": {
+              "live": {
+                "type": "object",
+                "required": ["format", "binary_format", "generation", "version", "current"],
+                "additionalProperties": false,
+                "properties": {
+                  "format": {"type": "integer", "minimum": 1},
+                  "binary_format": {"type": "integer", "minimum": 1},
+                  "generation": {"type": "integer", "minimum": 0},
+                  "version": {"type": "string", "minLength": 1},
+                  "current": {
+                    "type": ["boolean", "null"],
+                    "description": "Whether the running version matches the installed manifest version. Null means unknown."
+                  }
+                }
+              },
               "current": {
                 "$ref": "urn:agent-bus:contract:local.install-pointer:1#/$defs/release"
               }

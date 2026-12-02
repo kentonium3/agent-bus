@@ -38,6 +38,9 @@ type supervisor struct {
 	fallbackLogged bool
 
 	wakesForPrinted bool
+
+	continuityPollFloor time.Duration
+	onContinuityPoll    func(final bool)
 }
 
 type joinResult struct {
@@ -233,6 +236,10 @@ func (s *supervisor) resumeContinuity(parent, bound context.Context, sessionID s
 		return cli.Reply{}, code
 	}
 	heartbeat := s.cachedHeartbeat()
+	floor := s.continuityPollFloor
+	if floor == 0 {
+		floor = s.second
+	}
 	poll := replayable(s.client, func(ctx context.Context) (cli.Reply, error) {
 		return s.client.AttachRejoin(ctx, s.conversation)
 	})
@@ -265,7 +272,7 @@ func (s *supervisor) resumeContinuity(parent, bound context.Context, sessionID s
 				presented[digest] = true
 			}
 		}
-		delay, final := intentPollDelay(s.intentRemaining(deadline), s.second, heartbeat, finalPoll)
+		delay, final := intentPollDelay(s.intentRemaining(deadline), floor, heartbeat, finalPoll)
 		if !wait(pollCtx, delay) || finalPoll {
 			if parent.Err() != nil {
 				return cli.Reply{}, ""
@@ -273,6 +280,9 @@ func (s *supervisor) resumeContinuity(parent, bound context.Context, sessionID s
 			return terminal("the continuity intent expired.", contract.CodeSessionExpired)
 		}
 		finalPoll = final
+		if s.onContinuityPoll != nil {
+			s.onContinuityPoll(finalPoll)
+		}
 		reply = s.retry(pollCtx, heartbeat, poll)
 		if pollCtx.Err() != nil || s.intentRemaining(deadline) <= 0 {
 			continue

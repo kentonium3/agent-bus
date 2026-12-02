@@ -52,7 +52,7 @@ func checkScope(root string) []string {
 		}
 		for _, rule := range scopePatterns {
 			for _, match := range rule.pattern.FindAllIndex(data, -1) {
-				if path == freezeMD && (rule.label == "seat operation" || rule.label == "launch child") && isD54FreezeRow(data, match[0]) {
+				if path == freezeMD && (rule.label == "seat operation" || rule.label == "launch child") && isD60FreezeRow(data, match[0]) {
 					continue
 				}
 				line := 1 + bytes.Count(data[:match[0]], []byte("\n"))
@@ -79,12 +79,12 @@ func checkScope(root string) []string {
 	return failures
 }
 
-func isD54FreezeRow(data []byte, offset int) bool {
+func isD60FreezeRow(data []byte, offset int) bool {
 	start := bytes.LastIndexByte(data[:offset], '\n') + 1
 	row, _, _ := bytes.Cut(data[start:], []byte("\n"))
-	// Only the ruled cross-slice wording in the frozen D54 row is in scope.
-	const digest = "1af6d8be2af6f3aa4d3cdc5eedffdff17b3badda07a08a5e1e6fa903058361f3"
-	return bytes.HasPrefix(row, []byte("| D54 |")) &&
+	// Only the ruled cross-slice wording in the frozen D60 row is in scope.
+	const digest = "ed7bfcfe5284a9d5099c17bb678ac3126544f3bb2771996003916fbf4973e246"
+	return bytes.HasPrefix(row, []byte("| D60 |")) &&
 		fmt.Sprintf("%x", sha256.Sum256(bytes.TrimSuffix(row, []byte("\r")))) == digest
 }
 

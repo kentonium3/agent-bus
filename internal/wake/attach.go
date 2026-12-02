@@ -24,16 +24,23 @@ func Main(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	return attach(args, stdin, stdout, stderr, time.Second)
 }
 
-// MainWithClock runs attach using the supplied clock for intent deadlines.
-func MainWithClock(args []string, stdin io.Reader, stdout, stderr io.Writer, now func() time.Time) int {
-	return attachWithClock(args, stdin, stdout, stderr, time.Second, now)
+// AttachTiming lets acceptance tests control intent deadlines and observe
+// continuity poll dispatches. Zero values use normal CLI timing.
+type AttachTiming struct {
+	Now                 func() time.Time
+	ContinuityPollFloor time.Duration
+	OnContinuityPoll    func(final bool)
+}
+
+func MainWithTiming(args []string, stdin io.Reader, stdout, stderr io.Writer, timing AttachTiming) int {
+	return attachWithTiming(args, stdin, stdout, stderr, time.Second, timing)
 }
 
 func attach(args []string, stdin io.Reader, stdout, stderr io.Writer, second time.Duration) int {
-	return attachWithClock(args, stdin, stdout, stderr, second, nil)
+	return attachWithTiming(args, stdin, stdout, stderr, second, AttachTiming{})
 }
 
-func attachWithClock(args []string, stdin io.Reader, stdout, stderr io.Writer, second time.Duration, now func() time.Time) int {
+func attachWithTiming(args []string, stdin io.Reader, stdout, stderr io.Writer, second time.Duration, timing AttachTiming) int {
 	log := diagnostic{out: stderr}
 	conversation, launch, candidate, ok := attachArgs(args)
 	if !ok {
@@ -75,7 +82,8 @@ func attachWithClock(args []string, stdin io.Reader, stdout, stderr io.Writer, s
 	}()
 	s := supervisor{
 		local: local, client: client, conversation: conversation,
-		second: second, now: now, peer: peer, log: &log, launch: launch,
+		second: second, now: timing.Now, peer: peer, log: &log, launch: launch,
+		continuityPollFloor: timing.ContinuityPollFloor, onContinuityPoll: timing.OnContinuityPoll,
 		hinted: make(map[string]bool),
 	}
 	workers.Go(func() {

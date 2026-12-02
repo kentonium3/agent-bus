@@ -1,6 +1,7 @@
 [
   {"code": "approval_required", "owner": "slice-6-contracts"},
   {"code": "channel_not_ready", "owner": "slice-4-contracts"},
+  {"code": "controller_unmanaged", "owner": "slice-6-contracts"},
   {"code": "downgrade_refused", "owner": "slice-6-contracts"},
   {"code": "no_previous_release", "owner": "slice-6-contracts"},
   {"code": "operator_stopped", "owner": "slice-4-contracts"},
@@ -10,6 +11,8 @@
   {"code": "release_untrusted", "owner": "slice-6-contracts"},
   {"code": "restart_required", "owner": "slice-6-contracts"},
   {"code": "rollback_unverified", "owner": "slice-6-contracts"},
+  {"code": "service_unavailable", "owner": "slice-6-contracts"},
+  {"code": "service_unverified", "owner": "slice-6-contracts"},
   {"code": "source_unreachable", "owner": "slice-6-contracts"},
   {"code": "staging_failed", "owner": "slice-6-contracts"},
   {"code": "staging_io_failed", "owner": "slice-6-contracts"},

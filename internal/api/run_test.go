@@ -8,6 +8,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -15,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
@@ -153,6 +155,12 @@ func startServer(t *testing.T, handler http.Handler, certificate tls.Certificate
 	t.Helper()
 	listener, dial := testListener(t)
 	server := newServer(handler, certificate)
+	stop := runTestServer(t, server, listener)
+	return server, listener.Addr().String(), dial, stop
+}
+
+func runTestServer(t *testing.T, server *http.Server, listener net.Listener) func() {
+	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	var err error
@@ -165,13 +173,63 @@ func startServer(t *testing.T, handler http.Handler, certificate tls.Certificate
 	}()
 	stop := func() {
 		cancel()
-		receive(t, done)
+		// A connection still reading TLS or HTTP headers need not be idle
+		// when shutdown starts. Allow the server's configured read budget.
+		budget := max(server.ReadHeaderTimeout, server.ReadTimeout)
+		shutdown, stop := context.WithTimeout(context.WithoutCancel(t.Context()), budget)
+		defer stop()
+		select {
+		case <-done:
+		case <-shutdown.Done():
+			t.Errorf("waiting for test HTTP server shutdown: %v", shutdown.Err())
+			return
+		}
 		if err != nil {
 			t.Errorf("server shutdown: %v", err)
 		}
 	}
 	t.Cleanup(stop)
-	return server, listener.Addr().String(), dial, stop
+	return stop
+}
+
+func TestServeShutdownWaitsForActiveRequest(t *testing.T) {
+	cert := testCertificate(t)
+	synctest.Test(t, func(t *testing.T) {
+		listener := &pipeListener{incoming: make(chan net.Conn), closed: make(chan struct{})}
+		entered, release := make(chan struct{}), make(chan struct{})
+		server := newServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			close(entered)
+			<-release
+			w.WriteHeader(http.StatusNoContent)
+		}), cert)
+		stop := runTestServer(t, server, listener)
+		client, err := listener.dial(t.Context(), "", "")
+		attachMust(t, err)
+		defer client.Close()
+		secured := tls.Client(client, &tls.Config{InsecureSkipVerify: true})
+		_, err = io.WriteString(secured, "GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+		attachMust(t, err)
+		drained := make(chan struct{})
+		go func() {
+			defer close(drained)
+			_, _ = io.Copy(io.Discard, secured)
+		}()
+		<-entered
+		go func() {
+			<-listener.closed
+			// Model an active request outlasting the former three-second
+			// fixture limit without sleeping in real time.
+			time.Sleep(4 * time.Second)
+			close(release)
+		}()
+		stop()
+		select {
+		case <-release:
+		default:
+			t.Fatal("shutdown returned before the active request was released")
+		}
+		<-drained
+	})
 }
 
 func TestServeHealthAndCancelDuringHeldRead(t *testing.T) {

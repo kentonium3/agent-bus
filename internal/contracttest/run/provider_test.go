@@ -603,6 +603,232 @@ func waitAttachExited(t *testing.T, x *executor, cursor int) {
 	}
 }
 
+func TestScopedInstructionPromises(t *testing.T) {
+	pkg := providerLoad(t, frozenProviderPackage())
+	for _, tc := range []struct {
+		id                    string
+		join, launch, consume int
+	}{
+		{"attach-wake-hint", 8, 3, 10},
+		{"attach-restart", 3, 4, 7},
+		{"attach-restart-expired", 3, 4, 7},
+		{"attach-wrong-nonce", 3, 4, 6},
+		{"attach-muted-replacement", 3, 4, 7},
+		{"attach-readiness-timing", 6, 7, 10},
+		{"attach-last-notified", 3, 4, 7},
+	} {
+		t.Run(tc.id, func(t *testing.T) {
+			vector := integrationVector(t, pkg, tc.id)
+			var args fakeProviderArgs
+			if err := json.Unmarshal(vector.Steps[tc.launch].Harness.Args, &args); err != nil {
+				t.Fatal(err)
+			}
+			join, ack := vector.Steps[tc.join], vector.Steps[tc.consume]
+			synctest.Test(t, func(t *testing.T) {
+				var vars variables
+				vars.seed(map[string]match.Value{
+					"w3.conv":            {V: providerConversation},
+					"menu.choice":        {V: "agent-bus session join --conversation " + providerConversation + " --project fixture --role worker"},
+					"worker.digest":      {V: providerDigest},
+					"rev1.worker.digest": {V: providerDigest},
+				})
+				start := time.Now()
+				scope := instructionScope{args.Actor, providerConversation}
+				launch := func() *instructionCapture {
+					return vars.captureInstructions(args.Into, scope, false)
+				}
+				var capture *instructionCapture
+				if tc.launch < tc.join {
+					capture = launch()
+				}
+				joinDoc, err := match.Decode(join.Raw)
+				if err != nil {
+					t.Fatal(err)
+				}
+				joinDoc, err = match.Substitute(joinDoc, join.Subst, &vars)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := json.Unmarshal(providerJSON(t, joinDoc), &join); err != nil {
+					t.Fatal(err)
+				}
+				deadline := start.Add(20 * time.Second)
+				if err := vars.commitResponse(map[string]match.Value{
+					join.Expect.Bind["/data/intent/id"]: {V: providerIntent},
+				}, scopedJoinReply(t, providerIntent, deadline), scopedJoinKey(join.CLI)); err != nil {
+					t.Fatal(err)
+				}
+				if capture == nil {
+					capture = launch()
+				}
+
+				event := instructionsEvent(t, providerIntent)
+				p := &providerInstance{changed: make(chan struct{})}
+				finished := make(chan struct{})
+				defer func() { <-finished }()
+				go func() {
+					defer close(finished)
+					// The attach poll completes after the 3 s head start and
+					// the former 10 s substitution timeout, before join expiry.
+					time.Sleep(14 * time.Second)
+					p.readEvents(strings.NewReader(string(event)), &vars, capture)
+				}()
+				time.Sleep(3 * time.Second)
+				doc, err := match.Decode(ack.Raw)
+				if err != nil {
+					t.Fatal(err)
+				}
+				bindings := &stepBindings{vars: &vars}
+				if _, err := match.Substitute(doc, ack.Subst, bindings); err != nil {
+					t.Fatalf("frozen acknowledgement substitution failed at %s: %v", time.Since(start), bindings.matcherError(err))
+				}
+				for suffix, want := range map[string]string{
+					".intent": providerIntent, ".digest": providerDigest, ".nonce": providerSentinel,
+				} {
+					got, err := vars.Lookup(args.Into + suffix)
+					if err != nil || got.V != want {
+						t.Fatalf("expected %s from the instructions event: %v", suffix, err)
+					}
+				}
+				if elapsed := time.Since(start); elapsed != 14*time.Second {
+					t.Fatalf("instructions released after %s, want 14s", elapsed)
+				}
+			})
+		})
+	}
+}
+
+func TestReconnectInstructionCaptureIgnoresScopedJoin(t *testing.T) {
+	var vars variables
+	vars.seed(map[string]match.Value{"wake.nonce": {V: "previous nonce", Secret: true}})
+	scope := instructionScope{"worker", providerConversation}
+	response := scopedJoinReply(t, providerIntent, time.Now().Add(-time.Second))
+	if err := vars.commitResponse(nil, response, scope); err != nil {
+		t.Fatal(err)
+	}
+	capture := vars.captureInstructions("wake", scope, true)
+	if err := vars.commitResponse(nil, response, scope); err != nil {
+		t.Fatal(err)
+	}
+	event := fakeprovider.Event{Kind: "notification", Params: providerJSON(t, providerStep{
+		"content": "Confirm this wake channel by running: agent-bus attach --conversation " + providerConversation +
+			" --channel-nonce " + providerSentinel,
+		"meta": providerStep{"channel_nonce": providerSentinel},
+	})}
+	p := &providerInstance{changed: make(chan struct{})}
+	p.readEvents(strings.NewReader(string(providerJSON(t, event))), &vars, capture)
+	nonce, err := vars.Lookup("wake.nonce")
+	if err != nil || nonce.V != providerSentinel || !nonce.Secret {
+		t.Fatal("reconnect must bind a fresh secret nonce independently of a scoped join")
+	}
+	if _, err := vars.Lookup("wake.intent"); err == nil {
+		t.Fatal("a reconnect notification supplied no join intent")
+	}
+}
+
+func scopedJoinReply(t *testing.T, intent string, deadline time.Time) []byte {
+	t.Helper()
+	return providerJSON(t, providerStep{
+		"operation": "session.join", "status": "ok",
+		"data": providerStep{"intent": providerStep{
+			"id": intent, "state": "awaiting_acknowledgement", "deadline": deadline,
+			"scope": providerStep{"project": "fixture", "role": "worker"},
+		}},
+	})
+}
+
+func instructionsEvent(t *testing.T, intent string) []byte {
+	t.Helper()
+	params := providerJSON(t, providerStep{
+		"content": "agent-bus governance acknowledge --conversation " + providerConversation +
+			" --intent " + intent + " --digest " + providerDigest + " --channel-nonce " + providerSentinel,
+		"meta": providerStep{"intent": intent, "digest": providerDigest, "channel_nonce": providerSentinel},
+	})
+	return providerJSON(t, fakeprovider.Event{Kind: "notification", Params: params})
+}
+
+func TestScopedInstructionPromiseStops(t *testing.T) {
+	const otherIntent = "j-fixture0000000000000000001"
+	const malformedInstructionEvent = `{"event":"notification","params":{"content":"agent-bus: your instructions as worker","meta":{"intent":"incomplete"}}}`
+	for _, tc := range []struct {
+		name string
+		run  func(t *testing.T, vars *variables, capture *instructionCapture, p *providerInstance, deadline time.Time)
+		want string
+		wait time.Duration
+	}{
+		{
+			name: "missing at absolute deadline",
+			run: func(t *testing.T, vars *variables, _ *instructionCapture, _ *providerInstance, _ time.Time) {
+				// A normal step binding cannot stand in for the event.
+				if err := vars.commit(map[string]match.Value{"wake.nonce": {V: "unvalidated"}}); err != nil {
+					t.Fatal(err)
+				}
+				time.Sleep(3 * time.Second)
+			},
+			want: "variable not bound in time", wait: 17 * time.Second,
+		},
+		{
+			name: "late event",
+			run: func(t *testing.T, vars *variables, capture *instructionCapture, p *providerInstance, deadline time.Time) {
+				time.Sleep(time.Until(deadline) + time.Second)
+				p.readEvents(strings.NewReader(string(instructionsEvent(t, providerIntent))), vars, capture)
+			},
+			want: "instructions notification arrived after scoped join deadline",
+		},
+		{
+			name: "different intent",
+			run: func(t *testing.T, vars *variables, capture *instructionCapture, p *providerInstance, _ time.Time) {
+				p.readEvents(strings.NewReader(string(instructionsEvent(t, otherIntent))), vars, capture)
+			},
+			want: "instructions notification intent differs from scoped join",
+		},
+		{
+			name: "malformed",
+			run: func(_ *testing.T, vars *variables, capture *instructionCapture, p *providerInstance, _ time.Time) {
+				p.readEvents(strings.NewReader(malformedInstructionEvent), vars, capture)
+			},
+			want: "instructions notification malformed",
+		},
+		{
+			name: "child exit",
+			run: func(_ *testing.T, vars *variables, capture *instructionCapture, p *providerInstance, _ time.Time) {
+				p.readEvents(strings.NewReader(`{"event":"attach_exited"}`+"\n"+malformedInstructionEvent), vars, capture)
+			},
+			want: "no instructions notification",
+		},
+		{
+			name: "cancellation",
+			run: func(_ *testing.T, vars *variables, _ *instructionCapture, _ *providerInstance, _ time.Time) {
+				done := make(chan struct{})
+				close(done)
+				vars.done = done
+			},
+			want: "execution canceled",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				var vars variables
+				vars.seed(nil)
+				scope := instructionScope{"worker", providerConversation}
+				deadline := time.Now().Add(20 * time.Second)
+				if err := vars.commitResponse(map[string]match.Value{"wake.intent": {V: providerIntent}},
+					scopedJoinReply(t, providerIntent, deadline), scope); err != nil {
+					t.Fatal(err)
+				}
+				capture := vars.captureInstructions("wake", scope, false)
+				p := &providerInstance{changed: make(chan struct{})}
+				tc.run(t, &vars, capture, p, deadline)
+				start := time.Now()
+				value, err := vars.Lookup("wake.nonce")
+				if elapsed := time.Since(start); elapsed != tc.wait || err == nil || err.Error() != tc.want || value.V != nil {
+					t.Fatalf("lookup returned %v at %s, want %q at %s", err, elapsed, tc.want, tc.wait)
+				}
+			})
+		})
+	}
+}
+
 func TestAttachRestartWaitsForDelivery(t *testing.T) {
 	pkg := providerLoad(t, frozenProviderPackage())
 	for _, id := range []string{"attach-restart", "attach-restart-expired"} {

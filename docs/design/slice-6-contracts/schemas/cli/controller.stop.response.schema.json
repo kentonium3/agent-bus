@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:cli.controller.stop.response:1",
+  "title": "controller.stop response, version 1",
+  "allOf": [
+    {"$ref": "urn:agent-bus:contract:envelope:1"},
+    {
+      "properties": {
+        "operation": {"const": "controller.stop"},
+        "code": {
+          "enum": [
+            "ok",
+            "unchanged",
+            "service_unverified",
+            "service_unavailable",
+            "controller_unmanaged",
+            "busy",
+            "root_not_found",
+            "usage_invalid",
+            "unsafe_location",
+            "unsupported",
+            "internal_error"
+          ]
+        }
+      }
+    },
+    {
+      "if": {"properties": {"code": {"const": "ok"}}},
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": ["unit", "log", "stop"],
+            "additionalProperties": false,
+            "properties": {
+              "unit": {"$ref": "urn:agent-bus:contract:cli.controller.start.response:1#/$defs/unit"},
+              "log": {"$ref": "urn:agent-bus:contract:cli.controller.start.response:1#/$defs/log"},
+              "stop": {"enum": ["graceful", "forced", "unclean"]}
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {"properties": {"code": {"const": "unchanged"}}},
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": ["unit"],
+            "additionalProperties": false,
+            "properties": {
+              "unit": {
+                "anyOf": [
+                  {"type": "null"},
+                  {"$ref": "urn:agent-bus:contract:cli.controller.start.response:1#/$defs/unit"}
+                ]
+              },
+              "log": {"$ref": "urn:agent-bus:contract:cli.controller.start.response:1#/$defs/log"}
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {"properties": {"code": {"const": "service_unverified"}}},
+      "then": {
+        "properties": {
+          "data": {
+            "allOf": [
+              {"$ref": "urn:agent-bus:contract:cli.controller.start.response:1#/$defs/unverified"},
+              {"properties": {"action": {"const": "stop"}}}
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {"properties": {"code": {"const": "service_unavailable"}}},
+      "then": {
+        "properties": {
+          "data": {"$ref": "urn:agent-bus:contract:cli.controller.start.response:1#/$defs/unavailable"}
+        }
+      }
+    },
+    {
+      "if": {"properties": {"code": {"const": "controller_unmanaged"}}},
+      "then": {
+        "properties": {
+          "data": {"$ref": "urn:agent-bus:contract:cli.controller.start.response:1#/$defs/unmanaged"}
+        }
+      }
+    },
+    {
+      "if": {"properties": {"code": {"const": "usage_invalid"}}},
+      "then": {
+        "properties": {
+          "data": {"$ref": "urn:agent-bus:contract:cli.controller.start.response:1#/$defs/usage_invalid"}
+        }
+      }
+    },
+    {
+      "if": {"properties": {"code": {"enum": ["busy", "root_not_found", "unsupported", "internal_error"]}}},
+      "then": {"properties": {"data": {"$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"}}}
+    },
+    {
+      "if": {"properties": {"code": {"const": "unsafe_location"}}},
+      "then": {
+        "properties": {
+          "data": {"$ref": "urn:agent-bus:contract:cli.install.plan.response:1#/$defs/unsafe_install_root"}
+        }
+      }
+    }
+  ]
+}

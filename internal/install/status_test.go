@@ -13,7 +13,69 @@ import (
 	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
+	"github.com/kentonium3/agent-bus/internal/service"
 )
+
+func TestInstallStatusLinger(t *testing.T) {
+	root := tempInstallRoot(t)
+	options, _ := rollbackApplyOptions(t, root, "", "1.0.0", 3)
+	prior := readStatusLinger
+	t.Cleanup(func() { readStatusLinger = prior })
+	for _, pending := range []bool{false, true} {
+		if pending {
+			crash := errors.New("after approval")
+			useApplyCheckpoint(t, func(point string) error {
+				if point == "after approved" {
+					return crash
+				}
+				return nil
+			})
+			_, err := applyRelease(t.Context(), options, nil)
+			if !errors.Is(err, crash) {
+				t.Fatalf("did not leave an open operation: %v", err)
+			}
+		}
+		for _, tc := range []struct {
+			info *service.LingerInfo
+			err  error
+		}{
+			{info: &service.LingerInfo{Enabled: true, Command: "loginctl enable-linger example"}},
+			{info: &service.LingerInfo{Enabled: false, Command: "loginctl enable-linger example"}},
+			{err: os.ErrNotExist},
+		} {
+			calls := 0
+			readStatusLinger = func() (*service.LingerInfo, error) {
+				calls++
+				return tc.info, tc.err
+			}
+			result, err := installStatus(t.Context(), options, nil)
+			data := result.Data
+			if pending {
+				data = assertReleaseRefusal(t, err, contract.CodeUpdateIncomplete).Data
+			} else {
+				maintenanceOK(t, err)
+				if result.Code != contract.CodeOK {
+					t.Fatalf("status result = %s", result.Code)
+				}
+			}
+			raw, err := json.Marshal(data)
+			maintenanceOK(t, err)
+			var fields map[string]json.RawMessage
+			maintenanceOK(t, json.Unmarshal(raw, &fields))
+			if runtime.GOOS != "linux" || tc.info == nil {
+				if _, present := fields["linger"]; present || runtime.GOOS != "linux" && calls != 0 {
+					t.Fatal("status exposed linger without a verified Linux account")
+				}
+				continue
+			}
+			var got service.LingerInfo
+			maintenanceOK(t, json.Unmarshal(fields["linger"], &got))
+			if got != *tc.info || calls != 1 {
+				t.Fatal("status did not report linger")
+			}
+		}
+	}
+}
 
 // The retained copy of this executable re-enters the real command parser and
 // handlers without test flags. Only the release's health probe is a fixture.

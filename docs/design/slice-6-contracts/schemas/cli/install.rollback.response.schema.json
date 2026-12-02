@@ -16,6 +16,7 @@
             "ok",
             "restart_required",
             "approval_required",
+            "service_unverified",
             "approval_stale",
             "busy",
             "no_previous_release",
@@ -77,6 +78,9 @@
                   ],
                   "additionalProperties": false
                 }
+              },
+              "controller": {
+                "$ref": "urn:agent-bus:contract:cli.install.apply.response:1#/$defs/controller_restart"
               }
             },
             "required": [
@@ -150,6 +154,9 @@
                   "store_written",
                   "store_busy"
                 ]
+              },
+              "controller": {
+                "$ref": "urn:agent-bus:contract:cli.install.apply.response:1#/$defs/controller_restart"
               }
             },
             "required": [
@@ -224,6 +231,9 @@
                   "command": {
                     "type": "string",
                     "minLength": 1
+                  },
+                  "units": {
+                    "$ref": "urn:agent-bus:contract:cli.install.apply.response:1#/$defs/restart_units"
                   }
                 },
                 "required": [
@@ -236,6 +246,82 @@
               "restart"
             ],
             "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "service_unverified"
+          }
+        }
+      },
+      "then": {
+        "$ref": "urn:agent-bus:contract:cli.install.apply.response:1#/$defs/unverified_response"
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "busy"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "urn:agent-bus:contract:cli.install.apply.response:1#/$defs/busy"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "previous_release_incomplete"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "controller": {
+                    "$ref": "urn:agent-bus:contract:cli.install.apply.response:1#/$defs/controller_restart"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "approval_required"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "not": {
+              "required": [
+                "controller"
+              ]
+            }
           }
         }
       }

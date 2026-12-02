@@ -53,16 +53,16 @@ func TestHintOnce(t *testing.T) {
 		}
 		f.page(w, req, false, items...)
 	})
-	p := startPeer(t, 80*time.Millisecond)
+	p := f.startPeer(t, 80*time.Millisecond)
 	p.handshake()
 	confirmation(t, p.next())
 	checkHint(t, p.next(), deliveryID)
-	f.await("message.read", "", 2, time.Second)
+	f.await("message.read", "", 2)
 	if len(f.requestsFor("observation.report", "wake_notification")) != 1 {
 		t.Fatal("duplicate deliveries generated an observation")
 	}
 	checkHint(t, p.next(), anotherDelivery)
-	reports := f.await("observation.report", "wake_notification", 2, time.Second)
+	reports := f.await("observation.report", "wake_notification", 2)
 	read := f.requestsFor("message.read", "")
 	if read[2].At.Sub(read[1].At) < 140*time.Millisecond {
 		t.Fatal("hinted-only inbox was polled without a back-off")
@@ -90,11 +90,11 @@ func TestPagingWithAfter(t *testing.T) {
 			f.page(w, req, false, itemFixture(anotherDelivery, "pending", 9))
 		}
 	})
-	p := startPeer(t, 65*time.Millisecond)
+	p := f.startPeer(t, 65*time.Millisecond)
 	p.handshake()
 	confirmation(t, p.next())
 	checkHint(t, p.next(), deliveryID, anotherDelivery)
-	read := f.await("message.read", "", 3, time.Second)
+	read := f.await("message.read", "", 3)
 	if read[0].Query.Get("after") != "" || read[1].Query.Get("after") != "7" || read[2].Query.Get("after") != "" {
 		t.Fatal("paging did not use the last message sequence or reset after the cycle")
 	}
@@ -111,17 +111,17 @@ func TestSeatlessSessionNotifies(t *testing.T) {
 	f := startBus(t, true)
 	f.policy(2, 4)
 	servePending(f)
-	p := startPeer(t, 40*time.Millisecond)
+	p := f.startPeer(t, 40*time.Millisecond)
 	p.handshake()
 	confirmation(t, p.next())
 	checkHint(t, p.next(), deliveryID)
-	f.await("observation.report", "wake_notification", 1, time.Second)
+	f.await("observation.report", "wake_notification", 1)
 	p.input.Close()
 	p.finish(0, f)
 }
 
 func TestHoldLeavesDeliveryPending(t *testing.T) {
-	ctx, cancel := context.WithCancel(t.Context())
+	ctx, cancel := testContext(t, t.Context())
 	defer cancel()
 	seat := "example-seat"
 	requests := make(chan cli.Request)
@@ -176,22 +176,22 @@ func TestHoldLeavesDeliveryPending(t *testing.T) {
 			if req.Conversation != conversation || req.Query["seat"] != seat {
 				t.Fatal("hold read was not scoped to the binding")
 			}
-			responses <- reply
-		case <-time.After(time.Second):
+			select {
+			case responses <- reply:
+			case <-ctx.Done():
+				t.Fatal("poller did not accept the hold reply")
+			}
+		case <-ctx.Done():
 			t.Fatal("eligible pending delivery did not trigger a hold check")
 		}
 	}
-	select {
-	case line := <-peer.out:
-		meta := line.message.Params.(map[string]any)["meta"].(map[string]any)
-		if ids, ok := meta["deliveries"].([]string); !ok || len(ids) != 1 || ids[0] != deliveryID {
-			t.Fatal("release did not hint the original delivery")
-		}
-		close(line.written)
-	case <-time.After(time.Second):
-		t.Fatal("releasing the hold did not hint the pending delivery")
+	line := awaitEvent(t, ctx, peer.out, "delivery hint after releasing the hold")
+	close(line.written)
+	meta := line.message.Params.(map[string]any)["meta"].(map[string]any)
+	if !reflect.DeepEqual(meta["deliveries"], []string{deliveryID}) {
+		t.Fatal("release did not hint the original delivery")
 	}
-	awaitSignal(t, notified)
+	awaitEvent(t, ctx, notified, "delivery hint observation")
 	w.stop()
 	if !s.hinted[deliveryID] {
 		t.Fatal("delivery was not recorded as hinted after release")
