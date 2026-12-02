@@ -127,8 +127,6 @@ jobs:
       - name: Vector gate (require zero harness gaps)
         id: gate
         shell: bash
-        env:
-          SLICE1_CHECK_IN_C_GAP: '1'
         run: |
           set -o pipefail
           log="$RUNNER_TEMP/vectorgate.txt"
