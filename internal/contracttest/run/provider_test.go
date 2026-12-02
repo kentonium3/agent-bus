@@ -3,6 +3,8 @@ package run
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,12 +13,14 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contracttest/fakeprovider"
 	"github.com/kentonium3/agent-bus/internal/contracttest/load"
 	"github.com/kentonium3/agent-bus/internal/contracttest/match"
 	"github.com/kentonium3/agent-bus/internal/contracttest/model"
+	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
@@ -599,6 +603,150 @@ func waitAttachExited(t *testing.T, x *executor, cursor int) {
 	}
 }
 
+func TestAttachRestartWaitsForDelivery(t *testing.T) {
+	pkg := providerLoad(t, frozenProviderPackage())
+	for _, id := range []string{"attach-restart", "attach-restart-expired"} {
+		t.Run(id, func(t *testing.T) {
+			vector := integrationVector(t, pkg, id)
+			testDelayedRestartDelivery(t, vector.Steps[10:12], vector.Pointer)
+		})
+	}
+}
+
+func testDelayedRestartDelivery(t *testing.T, steps []model.Step, pointer string) {
+	t.Helper()
+	const delivery = "d-synthetic00000000000000001"
+	synctest.Test(t, func(t *testing.T) {
+		x := &executor{}
+		x.vars.seed(map[string]match.Value{"d.w": {V: delivery}})
+		commands, control := io.Pipe()
+		defer commands.Close()
+		defer control.Close()
+		p := &providerInstance{control: json.NewEncoder(control), changed: make(chan struct{})}
+		x.provider().latest = p
+		input, output := io.Pipe()
+		defer input.Close()
+		go p.readEvents(input, &x.vars, nil)
+		finished := make(chan struct{})
+		defer close(finished)
+		wakeArgs := providerWakeArgs(providerConversation)
+		go func() {
+			defer output.Close()
+			var command fakeprovider.Control
+			if err := json.NewDecoder(commands).Decode(&command); err != nil || command.Op != "restart" {
+				t.Errorf("expected restart control, got %q (%v)", command.Op, err)
+				return
+			}
+			wire := json.NewEncoder(output)
+			_ = wire.Encode(fakeprovider.Event{Kind: "attach_exited"})
+			_ = wire.Encode(fakeprovider.Event{Kind: "config_read", Args: wakeArgs})
+			_ = wire.Encode(fakeprovider.Event{Kind: "handshake_done"})
+			time.Sleep(3500 * time.Millisecond)
+			_ = wire.Encode(fakeprovider.Event{Kind: "notification", Params: json.RawMessage(
+				`{"meta":{"deliveries":["d-other00000000000000000001"]}}`)})
+			time.Sleep(500 * time.Millisecond)
+			_ = wire.Encode(fakeprovider.Event{Kind: "notification", Params: json.RawMessage(
+				`{"meta":{"deliveries":["` + delivery + `"]}}`)})
+			<-finished
+		}()
+		if err := p.start(t.Context(), x, fakeprovider.Control{Op: "restart", Mode: "consented", Args: wakeArgs}); err != nil {
+			t.Fatal(err)
+		}
+		start := time.Now()
+		err := x.runSteps(t.Context(), steps, nil, pointer)
+		elapsed := time.Since(start)
+		t.Logf("matching provider event scheduled at 4s, assertion returned at %s", elapsed)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if elapsed != 4*time.Second {
+			t.Fatalf("assertion should return when the matching event arrives, got %s", elapsed)
+		}
+		missing := "d-missing00000000000000001"
+		start = time.Now()
+		err = handleFakeProviderAssert(t.Context(), x, providerAssertArgs{Include: &missing})
+		if elapsed := time.Since(start); !errors.Is(err, errDeliveryNotFound) || elapsed != 0 {
+			t.Fatalf("second inclusion returned %v after %s, want missing delivery immediately", err, elapsed)
+		}
+	})
+}
+
+func TestCachedWakeDeliveryMustArriveDuringFault(t *testing.T) {
+	pkg := providerLoad(t, filepath.Join("..", "..", "..", "docs", "design", "slice-4a-contracts"))
+	vector := integrationVector(t, pkg, "wake-notify-cached-on")
+	const delivery = "d-synthetic00000000000000001"
+	synctest.Test(t, func(t *testing.T) {
+		x := &executor{}
+		x.vars.seed(map[string]match.Value{
+			"d.fault-direct":   {V: delivery},
+			"d.unhinted-group": {V: "d-other00000000000000000001"},
+		})
+		p := &providerInstance{changed: make(chan struct{})}
+		x.provider().latest = p
+		lateEvent := providerJSON(t, fakeprovider.Event{Kind: "notification", Params: json.RawMessage(
+			`{"meta":{"deliveries":["` + delivery + `"]}}`)})
+		finished := make(chan struct{})
+		defer func() { <-finished }()
+		go func() {
+			defer close(finished)
+			// Model a product that emits the direct hint only after recovery.
+			time.Sleep(5 * time.Second)
+			p.readEvents(strings.NewReader(string(lateEvent)), &x.vars, nil)
+		}()
+		start := time.Now()
+		err := x.runSteps(t.Context(), vector.Steps[7:9], nil, vector.Pointer)
+		elapsed := time.Since(start)
+		if !errors.Is(err, errDeliveryNotFound) || elapsed != 4*time.Second {
+			t.Fatalf("fault-window assertion returned %v at %s, want missing delivery at 4s", err, elapsed)
+		}
+	})
+}
+
+func TestFakeProviderAssertDeliveryWaitBounds(t *testing.T) {
+	delivery := "d-synthetic00000000000000001"
+	for _, tc := range []struct {
+		name    string
+		args    providerAssertArgs
+		events  []fakeprovider.Event
+		elapsed time.Duration
+		want    string
+	}{
+		{
+			name: "missing delivery", args: providerAssertArgs{Include: &delivery},
+			elapsed: promiseWait, want: "fake_provider_assert: notification_deliveries_include not found",
+		},
+		{
+			name: "attach exited", args: providerAssertArgs{Include: &delivery},
+			events: []fakeprovider.Event{{Kind: "attach_exited"}},
+			want:   "fake_provider_assert: notification_deliveries_include not found",
+		},
+		{
+			name: "exclude checks immediately", args: providerAssertArgs{Exclude: &delivery},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				x := &executor{}
+				x.provider().latest = &providerInstance{
+					changed: make(chan struct{}), events: tc.events, restartDeliveryPending: true,
+				}
+				start := time.Now()
+				err := handleFakeProviderAssert(t.Context(), x, tc.args)
+				if elapsed := time.Since(start); elapsed != tc.elapsed {
+					t.Fatalf("assertion waited %s, want %s", elapsed, tc.elapsed)
+				}
+				got := ""
+				if err != nil {
+					got = err.Error()
+				}
+				if got != tc.want {
+					t.Fatalf("assertion got %q, want %q", got, tc.want)
+				}
+			})
+		})
+	}
+}
+
 func testProviderDeclined(t *testing.T, bins providerBinaries) {
 	for _, mode := range []string{"declined", "consented"} {
 		t.Run(mode, func(t *testing.T) {
@@ -844,14 +992,11 @@ func TestProviderPreflight(t *testing.T) {
 	candidate := func(args providerStep) *model.Vector {
 		return &model.Vector{Steps: testSteps(t, string(providerJSON(t, []providerStep{providerCandidate(args)})))}
 	}
-	for _, tc := range []struct {
-		args providerStep
-		want string
-	}{
-		{providerStep{"nonce": "n"}, "os:windows"},
-		{providerStep{"absent": true}, ""},
+	for _, args := range []providerStep{
+		{"nonce": "n"},
+		{"absent": true},
 	} {
-		if reason, pending := Preflight(nil, candidate(tc.args), Managed, "windows"); reason != tc.want || pending != (tc.want != "") {
+		if reason, pending := Preflight(nil, candidate(args), Managed, "windows"); reason != "" || pending {
 			t.Fatalf("Windows candidate preflight: %q, %t", reason, pending)
 		}
 	}
@@ -905,6 +1050,47 @@ func TestRecAckNonceLostWiring(t *testing.T) {
 		}
 	}
 	t.Fatal("missing rec-ack-nonce-lost replay")
+}
+
+func TestChannelCandidateAssertsOwnerAndNonce(t *testing.T) {
+	x := workspaceExecutor(t, t.TempDir())
+	x.vars.seed(map[string]match.Value{"worker.nonce": {V: providerSentinel, Secret: true}})
+	dirs, err := x.actor("worker")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(dirs.state, "agent-bus", "channel")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, providerConversation+".nonce")
+	args := candidateArgs{Actor: "worker", Conversation: providerConversation, Nonce: new("worker.nonce")}
+	check := func(want string) {
+		t.Helper()
+		err := handleChannelCandidateAssert(t.Context(), x, args)
+		if (err == nil && want != "") || (err != nil && err.Error() != want) {
+			t.Fatalf("candidate assertion = %v, want %q", err, want)
+		}
+	}
+	check("channel candidate file missing")
+	if err := x.changeFile("write_file", "", path, providerSentinel+"\n", "0640"); err != nil {
+		t.Fatal(err)
+	}
+	check("channel candidate file is not owner-only")
+	if err := platform.WriteAtomic(path, []byte("different\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	check("channel candidate nonce differs")
+	if err := platform.WriteAtomic(path, []byte(providerSentinel+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	check("")
+	args.Nonce, args.Absent = nil, new(true)
+	check("candidate file present")
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	check("")
 }
 
 func TestProviderCandidateSchema(t *testing.T) {

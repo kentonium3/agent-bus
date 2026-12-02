@@ -11,6 +11,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/cli"
@@ -357,87 +358,85 @@ func TestAttachMintRefusalsRetainDisplayedNonce(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			local, config, _ := startLocal(t)
-			ctx, cancel := context.WithCancel(t.Context())
-			defer cancel()
-			policy := object{"digest": digest, "policy": object{"project": "example", "expiry": policyFixture(1, 2),
-				"role": object{"role": "worker", "instructions": instructionsText}}}
-			mintRace := make(chan struct{})
-			var reads atomic.Int32
-			recorder := pinRecorder{known: true}
-			// The reconciliation window equals second, but the pause before the
-			// second read is the cached heartbeat (30 s by default) times second.
-			// A one-second heartbeat keeps that pause at one second-unit, so the
-			// window can be wide without lengthening any test wait.
+			// Use a one-second cached heartbeat instead of the 30-second default.
 			must(t, local.WritePolicy(conversation, core.Expiry{SessionLeaseSeconds: 90, HeartbeatSeconds: 1,
 				RetirementSeconds: 300, ObservationIntervalSeconds: 2, HandoverLeaseSeconds: 30,
 				JoinIntentSeconds: 90, LaunchJoinSeconds: 90, StallNotBegunSeconds: 180}))
-			const second = 400 * time.Millisecond
-			s := supervisor{local: local, conversation: conversation, second: second,
-				peer: mcpPeer{out: make(chan outputLine)}, log: &diagnostic{out: io.Discard},
-				client: wakeTestClient{
-					join: func(string, *cli.JoinScope) (cli.Reply, error) {
-						recorder.attach(t, "")
-						return cli.Reply{Code: contract.CodeResponseInvalid}, nil
-					},
-					call: func(callCtx context.Context, req cli.Request) (cli.Reply, error) {
-						var body object
-						if json.Unmarshal(req.Body, &body) != nil {
-							t.Error("invalid request")
-						}
-						pin, _ := body["from_intent"].(string)
-						recorder.attach(t, pin)
-						switch reads.Add(1) {
-						case 1:
-							return fakeJoinReply(contract.CodeOK, joinFixture(intentID, "awaiting_acknowledgement",
-								scopeFixture, acknowledgementFixture(intentID), policy, nil))
-						case 2:
-							close(mintRace)
-							if test.code == "" {
-								<-callCtx.Done()
-								return cli.Reply{}, callCtx.Err()
-							}
-							return fakeJoinReply(test.code, test.data)
-						default:
-							t.Error("mint reconciliation sent another network request")
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				policy := object{"digest": digest, "policy": object{"project": "example", "expiry": policyFixture(1, 2),
+					"role": object{"role": "worker", "instructions": instructionsText}}}
+				mintRace := make(chan struct{})
+				var reads atomic.Int32
+				recorder := pinRecorder{known: true}
+				const second = 400 * time.Millisecond
+				s := supervisor{local: local, conversation: conversation, second: second,
+					peer: mcpPeer{out: make(chan outputLine)}, log: &diagnostic{out: io.Discard},
+					client: wakeTestClient{
+						join: func(string, *cli.JoinScope) (cli.Reply, error) {
+							recorder.attach(t, "")
 							return cli.Reply{Code: contract.CodeResponseInvalid}, nil
-						}
-					},
-				}}
-			type result struct {
-				session, nonce string
-				code           contract.Code
-			}
-			done := make(chan result, 1)
-			go func() {
-				session, reply, _, nonce := s.join(ctx, cli.Conversation{Pending: true, Intent: intentID})
-				done <- result{session.ID, nonce, reply.Code}
-			}()
-			var nonce string
-			select {
-			case line := <-s.peer.out:
-				nonce = line.message.Params.(object)["meta"].(object)["channel_nonce"].(string)
-				close(line.written)
-			case <-time.After(2 * time.Second):
-				t.Fatal("no policy notification")
-			}
-			awaitSignal(t, mintRace)
-			// Publish after the immediate reread and at least one ticker reread
-			// (second/4), yet far inside the window (second): a scheduling delay
-			// of a full timer tick cannot push the publish past the deadline.
-			if !wait(ctx, second*3/8) {
-				t.Fatal("test cancelled before local mint")
-			}
-			writeConversationFixture(t, config, []object{}, []object{{
-				"conversation_ref": conversation, "session": sessionID, "project": "example", "role": "worker", "bearer": sessionBearer,
-			}})
-			select {
-			case got := <-done:
-				if got.session != sessionID || got.nonce != nonce || got.code != "" {
-					t.Fatal("attach did not bind the durable mint with the displayed nonce")
+						},
+						call: func(callCtx context.Context, req cli.Request) (cli.Reply, error) {
+							var body object
+							if json.Unmarshal(req.Body, &body) != nil {
+								t.Error("invalid request")
+							}
+							pin, _ := body["from_intent"].(string)
+							recorder.attach(t, pin)
+							switch reads.Add(1) {
+							case 1:
+								return fakeJoinReply(contract.CodeOK, joinFixture(intentID, "awaiting_acknowledgement",
+									scopeFixture, acknowledgementFixture(intentID), policy, nil))
+							case 2:
+								close(mintRace)
+								if test.code == "" {
+									<-callCtx.Done()
+									return cli.Reply{}, callCtx.Err()
+								}
+								return fakeJoinReply(test.code, test.data)
+							default:
+								t.Error("mint reconciliation sent another network request")
+								return cli.Reply{Code: contract.CodeResponseInvalid}, nil
+							}
+						},
+					}}
+				type result struct {
+					session, nonce string
+					code           contract.Code
 				}
-			case <-time.After(time.Second):
-				t.Fatal("attach did not reconcile the mint")
-			}
+				done := make(chan result, 1)
+				go func() {
+					session, reply, _, nonce := s.join(ctx, cli.Conversation{Pending: true, Intent: intentID})
+					done <- result{session.ID, nonce, reply.Code}
+				}()
+				var nonce string
+				select {
+				case line := <-s.peer.out:
+					nonce = line.message.Params.(object)["meta"].(object)["channel_nonce"].(string)
+					close(line.written)
+				case <-time.After(2 * time.Second):
+					t.Fatal("no policy notification")
+				}
+				awaitSignal(t, mintRace)
+				// Publish after the first ticker reread and before reconciliation
+				// expires. The bubble advances only while the goroutines block.
+				if !wait(ctx, second*3/8) {
+					t.Fatal("test cancelled before local mint")
+				}
+				writeConversationFixture(t, config, []object{}, []object{{
+					"conversation_ref": conversation, "session": sessionID, "project": "example", "role": "worker", "bearer": sessionBearer,
+				}})
+				select {
+				case got := <-done:
+					if got.session != sessionID || got.nonce != nonce || got.code != "" {
+						t.Fatal("attach did not bind the durable mint with the displayed nonce")
+					}
+				case <-time.After(time.Second):
+					t.Fatal("attach did not reconcile the mint")
+				}
+			})
 		})
 	}
 }

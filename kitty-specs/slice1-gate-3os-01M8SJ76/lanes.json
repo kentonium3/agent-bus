@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "mission_slug": "slice1-gate-3os-01M8SJ76",
+  "mission_id": "01M8SJ766XY4H0G399GR2QDZG2",
+  "mission_branch": "kitty/mission-slice1-gate-3os-01M8SJ76",
+  "target_branch": "feat/89-slice1-3os",
+  "lanes": [
+    {
+      "lane_id": "lane-a",
+      "wp_ids": [
+        "WP01"
+      ],
+      "write_scope": [
+        ".github/workflows/ci.yml",
+        "internal/buildgate/vectorgate/slice1_exclusions_test.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "workspace"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-b",
+      "wp_ids": [
+        "WP02"
+      ],
+      "write_scope": [
+        "internal/cli/**",
+        "internal/contracttest/run/**",
+        "internal/install/**",
+        "internal/platform/**",
+        "internal/wake/**"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup",
+        "workspace"
+      ],
+      "depends_on_lanes": [
+        "lane-a"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-c",
+      "wp_ids": [
+        "WP03"
+      ],
+      "write_scope": [
+        "docs/design/slice-1-contracts/README.md",
+        "internal/buildgate/vectorgate/slice1_seed_test.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup",
+        "workspace"
+      ],
+      "depends_on_lanes": [
+        "lane-b"
+      ],
+      "parallel_group": 2
+    }
+  ],
+  "computed_at": "2026-12-01T20:04:20.772777+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [],
+  "planning_commit_sha": "44e40cfc79bae1bf6607de6eca9db198fac63d77"
+}

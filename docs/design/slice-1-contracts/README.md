@@ -52,11 +52,13 @@ requires reading them.
 
 ## What a test runs against
 
-- **One binary**, `agent-bus`, built for the platform under test. It runs as the
-  server (`agent-bus controller run`), as the CLI, and as the per-conversation
+- **The candidate binary**, `agent-bus`, built for the platform under test.
+  It runs as the server (`agent-bus controller run`), as the CLI, and as the per-conversation
   wake channel (`agent-bus attach`, started by the fake provider from the
   per-conversation wake configuration written by `install configure`).
   Elsewhere the harness sends the wake channel's HTTP writes directly.
+- **A pinned format-2 binary**, built for the same platform and supplied as the
+  secondary executable for historical-store vectors.
 - **A fresh bus root** per vector, configured by the `root` fixture. Nothing is
   shared between vectors.
 - **One temporary home per actor.** Actors are `operator`, `lead`, `worker`,
@@ -68,7 +70,13 @@ requires reading them.
   server's certificate is for `bus.example.test`; clients dial the configured
   `connect` address and verify the name and the pinned trust root. No DNS entry
   is needed.
-- **Platform.** Linux with the Claude Code provider adapter. File modes are POSIX modes.
+- **Platforms.** The managed `all-ci` gate runs natively on Ubuntu, macOS and
+  Windows with the Claude Code provider adapter. Each leg builds both binaries
+  and fails on product failures and harness gaps. The gate reports approved OS
+  exclusions by vector ID and checks the exact exclusion set separately in the
+  test suite. The pin covers zero exclusions on Linux, one on macOS and three on
+  Windows. An excluded vector still runs on the platforms where it applies.
+  File modes in the vectors are specified as POSIX modes.
 
 ## The harness
 

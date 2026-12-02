@@ -1,0 +1,49 @@
+{
+  "mission_slug": "slice1-gate-3os-01M8SJ76",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Verify FR-001 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP01 7fe179d: 3-OS slice-1 vector matrix in .github/workflows/ci.yml; hosted: PR #94 runs on 3 OS (discovery run 46742343749)",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:orchestrator",
+      "verified_at": "2026-12-02T03:11:59.971119+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Verify FR-002 is satisfied",
+      "proof_type": "manual_review",
+      "evidence": "Lead check-ins A (21:07Z, dispositions for 16 exclusion pairs + failures) and B (00:03Z, 3 consecutive green Windows on 7dd1f95); WP02 fixes 890704e/674dbad/18a3f7f/6a5a981",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:orchestrator",
+      "verified_at": "2026-12-02T03:12:02.477951+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Verify FR-003 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/buildgate/vectorgate/slice1_exclusions_test.go pins exact vector/OS exclusions (final Linux 0, macOS 1, Windows 3), rejects extra and missing pairs",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:orchestrator",
+      "verified_at": "2026-12-02T03:12:04.912714+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Verify FR-004 is satisfied",
+      "proof_type": "manual_review",
+      "evidence": "Lead check-in C: seed A Windows red (cli-unknown-command, ced75ae), seed B macOS red (cli-unknown-option, 6d5e15a), clean aa6d67a all 16 green + 3 consecutive green Windows; all legs blocking (WP03 187b593)",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:orchestrator",
+      "verified_at": "2026-12-02T03:12:07.363168+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    }
+  ],
+  "negative_invariants": []
+}

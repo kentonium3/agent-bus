@@ -38,7 +38,7 @@ func (x *executor) actor(actor string) (actorDirs, error) {
 	dirs := actorDirs{filepath.Join(base, "home"), filepath.Join(base, "config"), filepath.Join(base, "state")}
 	for _, dir := range []string{dirs.home, dirs.config, dirs.state} {
 		if err := x.workspaceMkdir(dir, 0700); err != nil {
-			return actorDirs{}, errors.New("cannot create actor directories")
+			return actorDirs{}, err
 		}
 	}
 	return dirs, nil
