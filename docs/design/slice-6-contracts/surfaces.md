@@ -441,17 +441,19 @@ from a surviving header with the schema version, matching operation ID,
 A record damaged from byte 0 is treated as potentially open. Status refuses
 with its usual recovery advice, and repair keeps the record.
 
-`install repair` requires an install pointer, a current pointer, or a valid
-journal before acquiring the lock or changing permissions. It returns
+`install repair` requires a valid install pointer record, a current pointer
+to a verified release under `releases/`, or a valid journal before acquiring
+the lock or changing permissions. It returns
 `root_not_found` without install evidence. It corrects owner-only permissions
 on the install root tree and credential store before pruning install history. It
 keeps current and previous releases, the newest 20 closed journals, the journal
 named by the pointer while a previous release exists, the executing installer
 and open-operation dependencies. It reports changed and pruned paths. An
 unfixable path yields `protected_path_unsafe` with permission changes already
-made. Repair leaves journal and registration records and their directories
-untouched if they are group- or other-writable on Unix or lack an owner-only
-DACL on Windows. Inspect or recreate the named path before retrying. If the
+made. Repair refuses and skips pruning if an install pointer record, journal
+record, registration record, or executable under `releases/` or `installer/`
+is group- or other-writable on Unix or lacks an owner-only DACL on Windows.
+The operator inspects or reinstalls the named file before retrying. If the
 pointer disagrees with its record after a permission change, the result includes
 a reason for skipping pruning.
 

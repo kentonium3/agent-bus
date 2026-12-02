@@ -75,6 +75,9 @@ func repair(path string, protected []string, notes io.Writer) (result contract.R
 	if !hasInstallEvidence(root) {
 		return result, contract.Refuse(contract.CodeRootNotFound)
 	}
+	journal, units := filepath.Join(root, journalDir), filepath.Join(root, "units")
+	releases, installer := filepath.Join(root, "releases"), filepath.Join(root, "installer")
+	var untrusted []string
 	fix := func(path, role string, directory, optional bool) error {
 		info, err := os.Lstat(path)
 		if optional && os.IsNotExist(err) {
@@ -84,14 +87,36 @@ func repair(path string, protected []string, notes io.Writer) (result contract.R
 			return unsafe(path, role)
 		}
 		var changed bool
-		if path == filepath.Join(root, currentPointer) {
+		if repairPathMatches(path, filepath.Join(root, currentPointer)) {
 			if id, readErr := readCurrentRelease(root); readErr != nil || id == "" {
 				return unsafe(path, role)
 			}
 			changed, err = platform.RepairPointerOwnerOnly(path, info)
 		} else {
-			executable := filepath.Base(path) == installedBinaryName() &&
-				(repairWithin(filepath.Join(root, "releases"), path) || repairWithin(filepath.Join(root, "installer"), path))
+			parent, name := filepath.Dir(path), strings.ToLower(filepath.Base(path))
+			canonical := filepath.Join(parent, name)
+			relative, _ := filepath.Rel(root, path)
+			section, _, _ := strings.Cut(relative, string(filepath.Separator))
+			sectionPath := filepath.Join(root, section)
+			executable := name == installedBinaryName() && repairPathMatches(path, canonical) &&
+				(repairPathMatches(sectionPath, releases) || repairPathMatches(sectionPath, installer))
+			id, jsonRecord := strings.CutSuffix(name, ".json")
+			managedRecord := jsonRecord && stageOperationID.MatchString(id) && repairPathMatches(parent, journal) ||
+				service.IsRegistrationFile(name) && repairPathMatches(parent, units)
+			record := repairPathMatches(path, filepath.Join(root, pointerRecordFile)) ||
+				managedRecord && repairPathMatches(path, canonical)
+			if !directory && (executable || record) {
+				if runtime.GOOS == "windows" {
+					if platform.CheckOwnerOnly(path) != nil {
+						untrusted = append(untrusted, path)
+					}
+					return nil
+				}
+				if info.Mode().Perm()&0o022 != 0 {
+					untrusted = append(untrusted, path)
+					return nil
+				}
+			}
 			changed, err = platform.RepairOwnerOnly(path, info, executable)
 		}
 		if err != nil {
@@ -114,11 +139,14 @@ func repair(path string, protected []string, notes io.Writer) (result contract.R
 		return result, err
 	}
 	defer unlock()
+	if err = fix(units, install, true, true); err != nil {
+		return result, err
+	}
 	buses, err := service.RegisteredBusRoots(root, func(path string) {
 		fmt.Fprintf(notes, "Skipped untrusted registration %q\n", label(path))
 	})
 	if err != nil {
-		path := filepath.Join(root, "units")
+		path := units
 		var readErr *os.PathError
 		if errors.As(err, &readErr) {
 			path = readErr.Path
@@ -129,12 +157,10 @@ func repair(path string, protected []string, notes io.Writer) (result contract.R
 		rel, err := filepath.Rel(root, bus)
 		return err != nil || rel == "." || !filepath.IsLocal(rel)
 	})
-	var untrusted []string
 	excluded := func(path string) bool {
 		return slices.ContainsFunc(buses, func(bus string) bool { return repairWithin(bus, path) }) ||
 			slices.ContainsFunc(untrusted, func(record string) bool { return repairWithin(record, path) })
 	}
-	journal, units := filepath.Join(root, journalDir), filepath.Join(root, "units")
 	var inventory []string
 	err = filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
 		switch {
@@ -145,25 +171,11 @@ func repair(path string, protected []string, notes io.Writer) (result contract.R
 			return nil
 		case err != nil:
 			return unsafe(path, install)
-		case path == root || path == lock:
-			return nil
-		}
-		if repairWithin(journal, path) || repairWithin(units, path) {
-			if runtime.GOOS == "windows" {
-				if platform.CheckOwnerOnly(path) == nil {
-					return nil
-				}
-			} else if info, err := entry.Info(); err == nil && info.Mode().Perm()&0o022 == 0 {
-				return fix(path, install, entry.IsDir(), false)
-			}
-			untrusted = append(untrusted, path)
-			if entry.IsDir() {
-				return filepath.SkipDir
-			}
+		case path == root || repairPathMatches(path, lock) || repairPathMatches(path, units):
 			return nil
 		}
 		parent := filepath.Dir(path)
-		if entry.IsDir() && (parent == filepath.Join(root, "releases") || parent == filepath.Join(root, "installer")) {
+		if entry.IsDir() && (parent == releases || parent == installer) {
 			inventory = append(inventory, filepath.Join(filepath.Base(parent), entry.Name()))
 		}
 		return fix(path, install, entry.IsDir(), false)
@@ -216,10 +228,12 @@ func repair(path string, protected []string, notes io.Writer) (result contract.R
 }
 
 func hasInstallEvidence(root string) bool {
-	if info, err := os.Lstat(filepath.Join(root, pointerRecordFile)); err == nil && info.Mode().IsRegular() {
-		return true
+	if raw, err := readRepairEvidence(filepath.Join(root, pointerRecordFile)); err == nil {
+		if _, err := decodePointerRecord(raw); err == nil {
+			return true
+		}
 	}
-	if current, err := readCurrentRelease(root); err == nil && current != "" {
+	if current, err := readCurrentRelease(root); err == nil && pruneReleaseID(current) && hasCurrentReleaseEvidence(root, current) {
 		return true
 	}
 	dir := filepath.Join(root, journalDir)
@@ -237,16 +251,7 @@ func hasInstallEvidence(root string) bool {
 		if !ok || !stageOperationID.MatchString(id) {
 			continue
 		}
-		info, err := entry.Info()
-		if err != nil || !info.Mode().IsRegular() {
-			continue
-		}
-		file, _, err := platform.OpenVerifiedOwner(filepath.Join(dir, entry.Name()), info)
-		if err != nil {
-			continue
-		}
-		raw, err := io.ReadAll(file)
-		file.Close()
+		raw, err := readRepairEvidence(filepath.Join(dir, entry.Name()))
 		var journal updateJournal
 		if err == nil && decodeJournal(raw, &journal) == nil && journal.OperationID == id && journal.valid() {
 			return true
@@ -255,7 +260,61 @@ func hasInstallEvidence(root string) bool {
 	return false
 }
 
+// Evidence identifies an install before repair applies its permission checks.
+func readRepairEvidence(path string) ([]byte, error) {
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return nil, os.ErrInvalid
+	}
+	file, _, err := platform.OpenVerifiedOwner(path, info)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	return io.ReadAll(file)
+}
+
+func hasCurrentReleaseEvidence(root, id string) bool {
+	dir := filepath.Join(root, "releases", id)
+	target, err := filepath.EvalSymlinks(filepath.Join(root, currentPointer))
+	if err != nil || !service.SameRecordPath(target, dir) {
+		return false
+	}
+	file, err := directoryReleaseSource(dir).open(context.Background(), releaseManifestName)
+	if err != nil {
+		return false
+	}
+	defer file.Close()
+	raw, err := io.ReadAll(io.LimitReader(file, maxManifestSize+1))
+	if err != nil || len(raw) > maxManifestSize {
+		return false
+	}
+	manifest, err := decodeReleaseManifest(raw)
+	if err != nil {
+		return false
+	}
+	artefact, err := manifest.artefactFor(runtime.GOOS, runtime.GOARCH)
+	release := trustedRelease{Manifest: manifest, ManifestSHA256: releaseDigest(raw), Artefact: artefact, raw: raw}
+	return err == nil && release.ID() == id && verifyStagedRelease(dir, release)
+}
+
 func repairWithin(parent, path string) bool {
 	rel, err := filepath.Rel(parent, path)
 	return err == nil && filepath.IsLocal(rel)
+}
+
+// Match canonical install names on case-insensitive filesystems.
+func repairPathMatches(path, canonical string) bool {
+	if path == canonical {
+		return true
+	}
+	if !strings.EqualFold(path, canonical) {
+		return false
+	}
+	actual, err := os.Lstat(path)
+	if err != nil {
+		return false
+	}
+	expected, err := os.Lstat(canonical)
+	return err == nil && os.SameFile(actual, expected)
 }

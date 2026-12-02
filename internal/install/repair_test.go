@@ -74,7 +74,7 @@ func TestRepairSkipsRegisteredBus(t *testing.T) {
 	}
 }
 
-func TestRepairRefusesUntrustedRegistration(t *testing.T) {
+func TestRepairRefusesWritableRegistrationAndFixesUnitsDirectory(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("writable registration fixture uses POSIX mode bits")
 	}
@@ -96,29 +96,26 @@ func TestRepairRefusesUntrustedRegistration(t *testing.T) {
 			maintenanceOK(t, platform.CreateOwnerOnlyDir(units))
 			record := filepath.Join(units, unit+".json")
 			writeTestFile(t, record, string(raw), 0600)
-			untrusted, mode := record, os.FileMode(0666)
+			maintenanceOK(t, os.Chmod(units, 0770))
 			if name == "record" {
-				maintenanceOK(t, os.Chmod(units, 0755))
-			} else {
-				untrusted, mode = units, 0770
+				maintenanceOK(t, os.Chmod(record, 0666))
 			}
-			maintenanceOK(t, os.Chmod(untrusted, mode))
 			protected := cli.NewLocal(bus, filepath.Dir(root)).ProtectedPaths()
 			var notes bytes.Buffer
-			_, err = repair(root, protected, &notes)
-			refusal := assertReleaseRefusal(t, err, contract.CodeProtectedPathUnsafe)
-			if refusal.Data.(map[string]any)["path"] != platform.ToContractPath(untrusted) {
-				t.Fatalf("wrong unsafe path: %v", refusal.Data)
+			got, err := repair(root, protected, &notes)
+			if name == "record" {
+				assertRepairRefusedFile(t, err, record, raw, 0666)
+				if !strings.Contains(notes.String(), "Skipped untrusted registration \""+record+"\"") {
+					t.Fatalf("missing untrusted registration note in %q", &notes)
+				}
+			} else {
+				maintenanceOK(t, err)
+				if got.Code != contract.CodeOK {
+					t.Fatalf("repair code = %s", got.Code)
+				}
+				assertStageFile(t, record, raw)
 			}
-			info, err := os.Lstat(untrusted)
-			maintenanceOK(t, err)
-			if info.Mode().Perm() != mode {
-				t.Fatalf("unsafe registration path mode = %o, want %o", info.Mode().Perm(), mode)
-			}
-			assertStageFile(t, record, raw)
-			if !strings.Contains(notes.String(), "Skipped untrusted registration \""+untrusted+"\"") {
-				t.Fatalf("missing untrusted registration note in %q", &notes)
-			}
+			requireOwners(t, units)
 		})
 	}
 }
@@ -262,32 +259,139 @@ func TestRepairRefusesWritableJournalAndReportsOtherChanges(t *testing.T) {
 	}
 }
 
-func TestRepairRequiresInstallEvidence(t *testing.T) {
-	root := repairRoot(t)
-	dir := filepath.Join(root, journalDir)
-	maintenanceOK(t, platform.CreateOwnerOnlyDir(dir))
-	path := filepath.Join(dir, stageTestOperation(t)+".json")
-	writeTestFile(t, path, "unrelated data", 0600)
-	if runtime.GOOS != "windows" {
-		maintenanceOK(t, os.Chmod(root, 0755))
-		maintenanceOK(t, os.Chmod(path, 0755))
+func TestRepairRefusesWritableResumeInstaller(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("writable installer fixture uses POSIX mode bits")
 	}
-	rootBefore, err := os.Lstat(root)
+	opts, _ := approvedApply(t, "")
+	root := opts["install-root"]
+	pause := errors.New("interrupted after approval")
+	useApplyCheckpoint(t, func(point string) error {
+		if point == "after approved" {
+			return pause
+		}
+		return nil
+	})
+	_, err := applyRelease(t.Context(), opts, nil)
+	if !errors.Is(err, pause) {
+		t.Fatalf("apply did not leave an open journal: %v", err)
+	}
+	entry, err := findOpenJournal(root)
 	maintenanceOK(t, err)
-	fileBefore, err := os.Lstat(path)
+	if entry == nil {
+		t.Fatal("missing open journal")
+	}
+	path, err := platform.FromContractPath(entry.Resume.Executable)
 	maintenanceOK(t, err)
+	raw := []byte("modified installer")
+	maintenanceOK(t, os.Chmod(path, 0660))
+	maintenanceOK(t, os.WriteFile(path, raw, 0660))
 	protected := cli.NewLocal(filepath.Join(filepath.Dir(root), "absent"), filepath.Dir(root)).ProtectedPaths()
 	_, err = repair(root, protected, io.Discard)
-	assertReleaseRefusal(t, err, contract.CodeRootNotFound)
-	for name, before := range map[string]os.FileInfo{root: rootBefore, path: fileBefore} {
-		after, err := os.Lstat(name)
-		maintenanceOK(t, err)
-		if after.Mode() != before.Mode() || !os.SameFile(before, after) {
-			t.Fatalf("repair changed %s", name)
-		}
+	assertRepairRefusedFile(t, err, path, raw, 0660)
+}
+
+func TestRepairRefusesWritablePointerWithoutPruningRollback(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("writable pointer fixture uses POSIX mode bits")
 	}
-	assertStageFile(t, path, []byte("unrelated data"))
-	assertRemoveAbsent(t, filepath.Join(root, "install.lock"))
+	root := repairRoot(t)
+	useApplyChild(t, applyFixtureChild)
+	old, oldPlan := rollbackApplyOptions(t, root, "", "1.0.0", 3)
+	applyFixture(t, old, contract.CodeOK)
+	next, _ := rollbackApplyOptions(t, root, "", "1.1.0", 3)
+	applyFixture(t, next, contract.CodeOK)
+	pointer, err := readPointerRecord(root)
+	maintenanceOK(t, err)
+	rollbackJournal := filepath.Join(root, journalDir, pointer.OperationID+".json")
+	before, err := os.ReadFile(rollbackJournal)
+	maintenanceOK(t, err)
+	for i := range 20 {
+		entry := closedJournalFixture(t, root)
+		entry.Steps[0].At = pointer.UpdatedAt.Add(time.Duration(i+1) * time.Hour)
+		maintenanceOK(t, writeJournal(root, entry))
+	}
+	path := filepath.Join(root, pointerRecordFile)
+	pointer.Previous = nil
+	raw, err := json.Marshal(pointer)
+	maintenanceOK(t, err)
+	maintenanceOK(t, os.Chmod(path, 0666))
+	maintenanceOK(t, os.WriteFile(path, raw, 0666))
+	protected := cli.NewLocal(filepath.Join(filepath.Dir(root), "absent"), filepath.Dir(root)).ProtectedPaths()
+	_, err = repair(root, protected, io.Discard)
+	assertRepairRefusedFile(t, err, path, raw, 0666)
+	requireOwners(t, filepath.Join(root, "releases", oldPlan.Release.ID))
+	assertStageFile(t, rollbackJournal, before)
+}
+
+func assertRepairRefusedFile(t *testing.T, err error, path string, raw []byte, mode os.FileMode) {
+	t.Helper()
+	refusal := assertReleaseRefusal(t, err, contract.CodeProtectedPathUnsafe)
+	if refusal.Data.(map[string]any)["path"] != platform.ToContractPath(path) {
+		t.Fatalf("wrong unsafe path: %v", refusal.Data)
+	}
+	info, err := os.Lstat(path)
+	maintenanceOK(t, err)
+	if info.Mode().Perm() != mode {
+		t.Fatalf("refused path mode = %o, want %o", info.Mode().Perm(), mode)
+	}
+	assertStageFile(t, path, raw)
+}
+
+func TestRepairRequiresInstallEvidence(t *testing.T) {
+	for _, evidence := range []string{"invalid journal", "empty pointer record", "unrelated current pointer", "dangling current pointer"} {
+		t.Run(evidence, func(t *testing.T) {
+			root := repairRoot(t)
+			var candidate string
+			switch evidence {
+			case "invalid journal":
+				dir := filepath.Join(root, journalDir)
+				maintenanceOK(t, platform.CreateOwnerOnlyDir(dir))
+				candidate = filepath.Join(dir, stageTestOperation(t)+".json")
+				writeTestFile(t, candidate, "unrelated data", 0600)
+			case "empty pointer record":
+				candidate = filepath.Join(root, pointerRecordFile)
+				writeTestFile(t, candidate, "", 0600)
+			case "unrelated current pointer":
+				target := pruneFixtureDir(t, root, "releases", "dev")
+				maintenanceOK(t, platform.SwapPointer(root, currentPointer, filepath.Join("releases", filepath.Base(target))))
+				candidate = filepath.Join(root, currentPointer)
+			case "dangling current pointer":
+				if runtime.GOOS == "windows" {
+					t.Skip("fixture requires a symlink with an uncleaned target")
+				}
+				_, _, release, _ := stageTestRelease(t)
+				_, err := stageRelease(t.Context(), root, stageTestOperation(t), release)
+				maintenanceOK(t, err)
+				candidate = filepath.Join(root, currentPointer)
+				maintenanceOK(t, os.Symlink("releases/missing/../"+release.ID(), candidate))
+			}
+			path := filepath.Join(root, "build.sh")
+			writeTestFile(t, path, "project script", 0700)
+			if runtime.GOOS != "windows" {
+				maintenanceOK(t, os.Chmod(root, 0755))
+				maintenanceOK(t, os.Chmod(path, 0755))
+			}
+			before := map[string]os.FileInfo{}
+			for _, name := range []string{root, path, candidate} {
+				info, err := os.Lstat(name)
+				maintenanceOK(t, err)
+				before[name] = info
+			}
+			protected := cli.NewLocal(filepath.Join(filepath.Dir(root), "absent"), filepath.Dir(root)).ProtectedPaths()
+			_, err := repair(root, protected, io.Discard)
+			assertReleaseRefusal(t, err, contract.CodeRootNotFound)
+			for name, info := range before {
+				after, err := os.Lstat(name)
+				maintenanceOK(t, err)
+				if after.Mode() != info.Mode() || !os.SameFile(info, after) {
+					t.Fatalf("repair changed %s", name)
+				}
+			}
+			assertStageFile(t, path, []byte("project script"))
+			assertRemoveAbsent(t, filepath.Join(root, "install.lock"))
+		})
+	}
 }
 
 func TestRepairPointerDisagreementReportsPermissionAndSkipsPruning(t *testing.T) {
@@ -336,11 +440,10 @@ func TestRepairHealthyInstallDispatch(t *testing.T) {
 	root := repairRoot(t)
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
-	releases := filepath.Join(root, "releases")
-	maintenanceOK(t, platform.CreateOwnerOnlyDir(releases))
-	id := "1.0.0-000000000000"
-	maintenanceOK(t, platform.CreateOwnerOnlyDir(filepath.Join(releases, id)))
-	maintenanceOK(t, platform.SwapPointer(root, currentPointer, filepath.Join("releases", id)))
+	_, _, release, _ := stageTestRelease(t)
+	_, err := stageRelease(t.Context(), root, stageTestOperation(t), release)
+	maintenanceOK(t, err)
+	maintenanceOK(t, platform.SwapPointer(root, currentPointer, filepath.Join("releases", release.ID())))
 	got, err := Handlers()["install.repair"](context.Background(), map[string]string{"install-root": root}, nil)
 	maintenanceOK(t, err)
 	if got.Code != contract.CodeUnchanged {

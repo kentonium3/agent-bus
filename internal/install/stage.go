@@ -68,6 +68,24 @@ func stageRelease(ctx context.Context, installRoot, operation string, release tr
 				return refuse("cleanup overlaps a registered bus root")
 			}
 		}
+		info, err := releases.Lstat(name)
+		if os.IsNotExist(err) {
+			return nil
+		}
+		if err != nil || !info.IsDir() {
+			return refuse("cannot discard release directory")
+		}
+		entries, err := fs.ReadDir(releases.FS(), name)
+		if err != nil {
+			return refuse("cannot discard release directory")
+		}
+		for _, entry := range entries {
+			info, err := entry.Info()
+			if err != nil || !regularReleaseFile(info) ||
+				entry.Name() != installedBinaryName() && entry.Name() != releaseManifestName {
+				return refuse("unexpected release directory contents")
+			}
+		}
 		return discardRelease(releases.Root, name)
 	}
 	stagingName := ".staging-" + operation

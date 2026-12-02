@@ -73,6 +73,12 @@ var (
 	errRecordWrite = errors.New("could not write service unit record")
 )
 
+// IsRegistrationFile identifies a registration record by its filename.
+func IsRegistrationFile(name string) bool {
+	unit, ok := strings.CutSuffix(name, ".json")
+	return ok && recordName.MatchString(unit)
+}
+
 func (r Record) valid(root, unit string) bool {
 	if r.SchemaVersion != 1 || !recordName.MatchString(unit) || r.Unit != unit ||
 		!strings.HasSuffix(unit, "controller-"+Sha12(r.BusRoot)) ||
@@ -272,10 +278,10 @@ func RegisteredBusRoots(installRoot string, reportUntrusted ...func(string)) ([]
 	}
 	var roots []string
 	for _, entry := range entries {
-		unit, ok := strings.CutSuffix(entry.Name(), ".json")
-		if !ok || !recordName.MatchString(unit) {
+		if !IsRegistrationFile(entry.Name()) {
 			continue
 		}
+		unit := strings.TrimSuffix(entry.Name(), ".json")
 		recordPath := filepath.Join(path, entry.Name())
 		info, err := dir.Lstat(entry.Name())
 		if err != nil || !info.Mode().IsRegular() {

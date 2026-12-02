@@ -136,7 +136,7 @@ func TestStageIORefusal(t *testing.T) {
 	assertStageFile(t, releases, []byte("blocked"))
 }
 
-func TestStageDiscardsReleaseWithExtraEntries(t *testing.T) {
+func TestStageRefusesReleaseWithExtraEntries(t *testing.T) {
 	for _, subdirectory := range []bool{false, true} {
 		root, _, release, binary := stageTestRelease(t)
 		path, err := stageRelease(t.Context(), root, stageTestOperation(t), release)
@@ -151,14 +151,12 @@ func TestStageDiscardsReleaseWithExtraEntries(t *testing.T) {
 		} else {
 			writeReleaseFixtureFile(t, extra, []byte("unexpected sidecar"))
 		}
-		got, err := stageRelease(t.Context(), root, stageTestOperation(t), release)
-		if err != nil || got != path {
-			t.Fatalf("re-stage = %q, %v", got, err)
-		}
-		if _, err := os.Lstat(extra); !os.IsNotExist(err) {
-			t.Fatalf("unexpected entry after re-stage: %v", err)
-		}
-		assertStageFile(t, filepath.Join(got, installedBinaryName()), binary)
+		_, err = stageRelease(t.Context(), root, stageTestOperation(t), release)
+		assertReleaseRefusal(t, err, contract.CodeStagingIOFailed)
+		_, err = os.Lstat(extra)
+		maintenanceOK(t, err)
+		assertStageFile(t, filepath.Join(path, installedBinaryName()), binary)
+		assertStageFile(t, filepath.Join(path, releaseManifestName), release.raw)
 	}
 }
 
@@ -168,12 +166,15 @@ func TestStageCannotDiscardRelease(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	extra := filepath.Join(path, "extra.dll")
-	writeReleaseFixtureFile(t, extra, []byte("unexpected sidecar"))
+	binary := filepath.Join(path, installedBinaryName())
+	damaged := []byte("damaged binary")
+	maintenanceOK(t, os.WriteFile(binary, damaged, 0700))
 
 	saved := discardRelease
 	t.Cleanup(func() { discardRelease = saved })
+	called := false
 	discardRelease = func(_ *os.Root, name string) error {
+		called = true
 		if name != release.ID() {
 			t.Fatalf("discard target = %q", name)
 		}
@@ -182,13 +183,16 @@ func TestStageCannotDiscardRelease(t *testing.T) {
 
 	_, err = stageRelease(t.Context(), root, stageTestOperation(t), release)
 	refusal := assertReleaseRefusal(t, err, contract.CodeStagingIOFailed)
+	if !called {
+		t.Fatal("discard was not attempted for a recognized release layout")
+	}
 	if data, ok := refusal.Data.(map[string]string); !ok || data["reason"] != "cannot discard release directory" {
 		t.Fatalf("discard refusal data = %v", refusal.Data)
 	}
-	assertStageFile(t, extra, []byte("unexpected sidecar"))
+	assertStageFile(t, binary, damaged)
 }
 
-func TestReapplyKeepsRegisteredBusInRetainedRelease(t *testing.T) {
+func TestReapplyKeepsNestedBusBeforeAndAfterScopedRemoval(t *testing.T) {
 	root := tempInstallRoot(t)
 	useApplyChild(t, applyFixtureChild)
 	fakeUpdateManager(t, "systemd")
@@ -203,7 +207,7 @@ func TestReapplyKeepsRegisteredBusInRetainedRelease(t *testing.T) {
 
 	bus := filepath.Join(root, "releases", nextPlan.Release.ID, "suite")
 	createApplyStore(t, bus, storage.CurrentFormat)
-	machineOfflineRegistration(t, root, bus)
+	record := registerRemovalFixture(t, root, bus)
 	writeTestFile(t, filepath.Join(bus, operatorBearer), "test credential", 0600)
 	writeTestFile(t, filepath.Join(bus, "endpoint.json"), "test endpoint", 0600)
 	data, _, err := buildInstallPlan(t.Context(), next)
@@ -215,6 +219,22 @@ func TestReapplyKeepsRegisteredBusInRetainedRelease(t *testing.T) {
 	refusal := applyRollbackAttempt(t, next, contract.CodeStagingIOFailed)
 	if refusal.Data.(map[string]any)["reason"] != "cleanup overlaps a registered bus root" {
 		t.Fatalf("unexpected staging refusal: %v", refusal.Data)
+	}
+	remove := map[string]string{"install-root": root, "root": bus, "yes": "true"}
+	remove["approve"] = approveRemove(t, remove, nil)
+	removed, err := removeApproved(t.Context(), remove, nil)
+	maintenanceOK(t, err)
+	if removed.Code != contract.CodeOK {
+		t.Fatalf("scoped removal = %+v", removed)
+	}
+	assertRemoveAbsent(t, filepath.Join(root, "units", record.Unit+".json"))
+
+	data, _, err = buildInstallPlan(t.Context(), next)
+	maintenanceOK(t, err)
+	next["approve"] = data.Plan.Digest
+	refusal = applyRollbackAttempt(t, next, contract.CodeStagingIOFailed)
+	if refusal.Data.(map[string]any)["reason"] != "unexpected release directory contents" {
+		t.Fatalf("unexpected staging refusal after scoped removal: %v", refusal.Data)
 	}
 	assertStageFile(t, store, before)
 	assertStageFile(t, filepath.Join(bus, operatorBearer), []byte("test credential"))

@@ -91,12 +91,19 @@ func (p pointerRecord) valid() bool {
 // A missing record is the initial state. A malformed record must never be
 // used to choose a release, store or snapshot.
 func readPointerRecord(root string) (*pointerRecord, error) {
-	var record pointerRecord
-	err := readInstallRecord(filepath.Join(root, pointerRecordFile), &record)
+	raw, err := readOwnerFile(filepath.Join(root, pointerRecordFile))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
 	if err != nil {
+		return nil, err
+	}
+	return decodePointerRecord(raw)
+}
+
+func decodePointerRecord(raw []byte) (*pointerRecord, error) {
+	var record pointerRecord
+	if err := jsonv2.Unmarshal(raw, &record, jsonv2.RejectUnknownMembers(true)); err != nil {
 		return nil, err
 	}
 	if !record.valid() {
@@ -110,14 +117,6 @@ func writePointerRecord(root string, record pointerRecord) error {
 		return os.ErrInvalid
 	}
 	return writeInstallRecord(filepath.Join(root, pointerRecordFile), record)
-}
-
-func readInstallRecord(path string, target any) error {
-	raw, err := readOwnerFile(path)
-	if err != nil {
-		return err
-	}
-	return jsonv2.Unmarshal(raw, target, jsonv2.RejectUnknownMembers(true))
 }
 
 func writeInstallRecord(path string, record any) error {
