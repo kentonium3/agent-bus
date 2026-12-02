@@ -41,9 +41,8 @@ type journalStep struct {
 }
 
 type removalTarget struct {
-	Kind          string `json:"kind"`
-	Path          string `json:"path"`
-	ContentSHA256 string `json:"content_sha256,omitempty"`
+	Kind string `json:"kind"`
+	Path string `json:"path"`
 }
 
 func (a journalApproval) MarshalJSON() ([]byte, error) {
@@ -89,32 +88,8 @@ type updateJournal struct {
 	Migration *recordedMigration `json:"migration,omitempty"`
 }
 
-func (j updateJournal) MarshalJSON() ([]byte, error) {
-	type journalFields updateJournal
-	if j.Operation != removeOperation || j.hasResume() {
-		return json.Marshal(journalFields(j))
-	}
-	return json.Marshal(struct {
-		journalFields
-		Resume *resumeCommand `json:"resume"`
-	}{journalFields: journalFields(j)})
-}
-
 func decodeJournal(raw []byte, j *updateJournal) error {
-	if err := jsonv2.Unmarshal(raw, j, jsonv2.RejectUnknownMembers(true)); err != nil {
-		return err
-	}
-	// The zero Go value models whole removal. Require explicit JSON null
-	// so a missing or empty resume object cannot masquerade as that scope.
-	if j.Operation == removeOperation && !j.hasResume() {
-		var fields struct {
-			Resume json.RawMessage `json:"resume"`
-		}
-		if json.Unmarshal(raw, &fields) != nil || !bytes.Equal(fields.Resume, []byte("null")) {
-			return os.ErrInvalid
-		}
-	}
-	return nil
+	return jsonv2.Unmarshal(raw, j, jsonv2.RejectUnknownMembers(true))
 }
 
 func (j updateJournal) valid() bool {
@@ -122,6 +97,7 @@ func (j updateJournal) valid() bool {
 		(j.State == "open" && j.Result == nil || j.State == "closed" && j.Result != nil) &&
 		releaseDigestShape.Pattern.MatchString(j.Approval.Digest) && !j.Approval.ApprovedAt.IsZero() &&
 		j.Approval.Approver == operatorApprover && json.Valid(j.Plan) && len(j.Steps) > 0 &&
+		j.Resume.Executable != "" && len(j.Resume.Argv) > 0 && j.Resume.Command != "" &&
 		(j.Migration == nil || j.Migration.valid())) {
 		return false
 	}
@@ -140,14 +116,10 @@ func (j updateJournal) valid() bool {
 		return !slices.Contains(j.Effects, "store") && j.validRemoval()
 	case applyOperation, rollbackOperation:
 		suites := j.machineSuites()
-		return j.hasResume() && (len(suites) == 0 || !slices.Contains(j.Effects, "store")) && j.validUpdateSteps(suites)
+		return (len(suites) == 0 || !slices.Contains(j.Effects, "store")) && j.validUpdateSteps(suites)
 	default:
 		return false
 	}
-}
-
-func (j updateJournal) hasResume() bool {
-	return j.Resume.Executable != "" && len(j.Resume.Argv) > 0 && j.Resume.Command != ""
 }
 
 type journalSuite struct {
@@ -230,25 +202,13 @@ func (j updateJournal) validRemoval() bool {
 	}
 	if jsonv2.Unmarshal(j.Plan, &plan, jsonv2.RejectUnknownMembers(true)) != nil ||
 		plan.Operation != removeOperation || !journalPath(plan.InstallRoot) ||
-		plan.Remove == nil || plan.Keep == nil || plan.Suites == nil || j.Migration != nil ||
+		plan.Scope.Kind != "suite" || !journalPath(dereference(plan.Scope.BusRoot)) || len(plan.Suites) != 1 ||
+		plan.Remove == nil || j.Migration != nil ||
 		j.Result != nil && *j.Result != contract.CodeOK {
 		return false
 	}
-	switch plan.Scope.Kind {
-	case "suite":
-		if !journalPath(dereference(plan.Scope.BusRoot)) || !j.hasResume() || len(plan.Suites) != 1 {
-			return false
-		}
-	case "install":
-		if plan.Scope.BusRoot != nil || j.State != "open" ||
-			j.Resume.Executable != "" || j.Resume.Argv != nil || j.Resume.Command != "" {
-			return false
-		}
-	default:
-		return false
-	}
 	for _, target := range plan.Remove {
-		if !target.valid() {
+		if !journalPath(target.Path) || target.Kind != "unit" && target.Kind != "registration" {
 			return false
 		}
 	}
@@ -257,8 +217,8 @@ func (j updateJournal) validRemoval() bool {
 		return false
 	}
 	for _, step := range j.Steps[1:] {
-		if step.Target == nil || !slices.Contains(plan.Remove, *step.Target) || !step.validRemovalStep() ||
-			plan.Scope.Kind == "suite" && step.BusRoot != *plan.Scope.BusRoot {
+		if step.Target == nil || !slices.Contains(plan.Remove, *step.Target) ||
+			step.BusRoot != *plan.Scope.BusRoot || !step.validRemovalStep() {
 			return false
 		}
 	}
@@ -270,34 +230,17 @@ func journalPath(path string) bool {
 	return err == nil && filepath.IsAbs(native) && !strings.ContainsRune(native, 0)
 }
 
-func (t removalTarget) valid() bool {
-	if !journalPath(t.Path) {
-		return false
-	}
-	switch t.Kind {
-	case "provider_wake", "provider_skill":
-		return releaseDigestShape.Pattern.MatchString(t.ContentSHA256)
-	case "unit", "registration", "pointer", "release", "journal", "installer", "install_metadata", "install_root":
-		return t.ContentSHA256 == ""
-	}
-	return false
-}
-
 func (s journalStep) validRemovalStep() bool {
 	if s.From != nil || s.To != nil || s.PreStamp != nil || s.Direction != "" || s.Case != "" {
 		return false
 	}
 	switch s.Name {
 	case "controller_stopping", "controller_stopped", "unit_removing", "unit_removed":
-		if s.Target.Kind != "unit" || !journalPath(s.BusRoot) {
+		if s.Target.Kind != "unit" {
 			return false
 		}
 	case "registration_removing", "registration_removed":
-		if s.Target.Kind != "registration" || !journalPath(s.BusRoot) {
-			return false
-		}
-	case "asset_removing", "asset_removed":
-		if s.BusRoot != "" || s.Target.Kind == "unit" || s.Target.Kind == "registration" {
+		if s.Target.Kind != "registration" {
 			return false
 		}
 	default:

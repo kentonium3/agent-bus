@@ -105,9 +105,6 @@ func repair(path string, protected []string, notes io.Writer) (result contract.R
 		rel, err := filepath.Rel(root, bus)
 		return err != nil || rel == "." || !filepath.IsLocal(rel)
 	})
-	for _, bus := range buses {
-		fmt.Fprintln(notes, "Skipped registered bus root", platform.ToContractPath(bus))
-	}
 	excluded := func(path string) bool {
 		return slices.ContainsFunc(buses, func(bus string) bool { return repairWithin(bus, path) })
 	}

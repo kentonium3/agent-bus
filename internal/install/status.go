@@ -89,16 +89,10 @@ func pointerAgrees(current string, record *pointerRecord) bool {
 }
 
 func pendingInstall(root string, entry *updateJournal) *contract.Refusal {
-	if entry.Operation == removeOperation && !entry.hasResume() {
-		return installBusy("")
-	}
 	return incompleteUpdate(entry.OperationID, pendingEffects(root, entry), entry.Resume)
 }
 
 func pendingRemoval(ctx context.Context, entry *updateJournal, releases *statusReleases) *contract.Refusal {
-	if !entry.hasResume() {
-		return installBusy("")
-	}
 	var plan removePlan
 	if json.Unmarshal(entry.Plan, &plan) != nil {
 		return installBusy("")
@@ -107,7 +101,7 @@ func pendingRemoval(ctx context.Context, entry *updateJournal, releases *statusR
 	ctx, cancel := context.WithTimeout(ctx, serviceStepTimeout)
 	defer cancel()
 	for _, target := range plan.Remove {
-		if slices.Contains(effects, target.Kind) || removalAbsent(ctx, target, plan.Suites[0].Registration.Unit) {
+		if slices.Contains(effects, target.Kind) || removalAbsent(ctx, target, plan.Suites[0].Registration) {
 			removed = append(removed, target)
 			if !slices.Contains(effects, target.Kind) {
 				effects = append(effects, target.Kind)
@@ -125,19 +119,24 @@ func pendingRemoval(ctx context.Context, entry *updateJournal, releases *statusR
 	return contract.Refuse(contract.CodeUpdateIncomplete).WithCommand(entry.Resume.nextStepCommand()).WithData(data)
 }
 
-func removalAbsent(ctx context.Context, target removalTarget, unit string) bool {
-	path, _ := platform.FromContractPath(target.Path)
-	if _, err := os.Lstat(path); !os.IsNotExist(err) {
+func removalAbsent(ctx context.Context, target removalTarget, rec service.Record) bool {
+	path, err := platform.FromContractPath(target.Path)
+	if err != nil {
 		return false
 	}
 	if target.Kind == "registration" {
-		return true
+		_, err := os.Lstat(path)
+		return os.IsNotExist(err)
+	}
+	rec.File = path
+	if info, err := service.VerifyUnitFile(rec); err != nil || info != nil {
+		return false
 	}
 	m, err := controllerManager(runtime.GOOS, nil)
 	if err != nil {
 		return false
 	}
-	state, err := m.Active(ctx, unit)
+	state, err := m.Active(ctx, rec.Unit)
 	return err == nil && state.State == service.Absent
 }
 

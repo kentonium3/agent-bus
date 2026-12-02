@@ -55,7 +55,7 @@ func pruneInstall(root, executable, current string, record *pointerRecord, pins,
 			filepath.Join(journal, record.OperationID+".json"))
 	}
 	var closed []journalHistory
-	var open, wholeRemoval bool
+	var open bool
 	err := walkJournalHistory(root, func(history journalHistory) error {
 		if !history.ClosedAt.IsZero() {
 			closed = append(closed, history)
@@ -66,10 +66,6 @@ func pruneInstall(root, executable, current string, record *pointerRecord, pins,
 			return os.ErrInvalid
 		}
 		open = true
-		wholeRemoval = entry.Operation == removeOperation && !entry.hasResume()
-		if wholeRemoval {
-			return nil
-		}
 		pins = append(pins, filepath.Join(releases, ".staging-"+entry.OperationID),
 			filepath.Join(releases, ".failed-"+entry.OperationID))
 		if !journalPath(entry.Resume.Executable) {
@@ -87,29 +83,8 @@ func pruneInstall(root, executable, current string, record *pointerRecord, pins,
 			pin(dereference(step.To))
 		}
 		var plan map[string]any
-		if err := json.Unmarshal(entry.Plan, &plan); err != nil || plan["operation"] != entry.Operation {
+		if err := json.Unmarshal(entry.Plan, &plan); err != nil {
 			return os.ErrInvalid
-		}
-		if entry.Operation == applyOperation {
-			release, _ := plan["release"].(map[string]any)
-			id, _ := release["id"].(string)
-			source, _ := release["source"].(string)
-			if _, err := newReleaseSource(source, nil); err != nil || !pruneReleaseID(id) ||
-				plan["install_root"] != platform.ToContractPath(root) {
-				return os.ErrInvalid
-			}
-		}
-		if entry.Operation == applyOperation || entry.Operation == rollbackOperation {
-			for _, field := range []string{"from", "to"} {
-				if entry.Operation == applyOperation && (field == "to" || plan[field] == nil) {
-					continue
-				}
-				ref, _ := plan[field].(map[string]any)
-				id, _ := ref["release_id"].(string)
-				if !pruneReleaseID(id) {
-					return os.ErrInvalid
-				}
-			}
 		}
 		// The install root identifies the transaction. The remaining values
 		// include inputs and targets, including nested suite and removal paths.
@@ -132,7 +107,7 @@ func pruneInstall(root, executable, current string, record *pointerRecord, pins,
 		collect(plan)
 		return nil
 	})
-	if err != nil || wholeRemoval {
+	if err != nil {
 		return pruned, err
 	}
 	slices.SortFunc(closed, func(a, b journalHistory) int {

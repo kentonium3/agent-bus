@@ -55,11 +55,10 @@ func TestRepairSkipsRegisteredBus(t *testing.T) {
 	installFile := filepath.Join(root, "metadata")
 	writeTestFile(t, installFile, "fixture", 0600)
 	maintenanceOK(t, os.Chmod(installFile, 0644))
-	var notes bytes.Buffer
-	got, err := repair(root, protected, &notes)
+	got, err := repair(root, protected, io.Discard)
 	maintenanceOK(t, err)
-	if got.Code != contract.CodeOK || !strings.Contains(notes.String(), bus) {
-		t.Fatalf("repair code = %s, notes = %q", got.Code, &notes)
+	if got.Code != contract.CodeOK {
+		t.Fatalf("repair code = %s", got.Code)
 	}
 	requireOwners(t, installFile)
 	for name, want := range map[string]os.FileMode{

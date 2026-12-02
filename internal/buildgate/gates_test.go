@@ -40,7 +40,7 @@ var budgets = []budget{
 	{"status", 1700, []string{"internal/status"}},            // lead recalibration 2026-12-01 (4): 6a and 4a estimates after plan
 	{"api", 1900, []string{"internal/api"}},                  // lead recalibration 2026-12-01 (10): 6b WP06/WP07 measured
 	{"cli", 4620, []string{"internal/cli", "cmd/agent-bus"}}, // lead ruling 2026-12-02: 6c measured + ~3% (4,478)
-	{"install", 7800, []string{"internal/install"}},          // lead ruling 2026-12-02: 6c measured + ~3% (7,565)
+	{"install", 7690, []string{"internal/install"}},          // lead ruling 2026-12-02: 6c measured + ~3% (7,458 after the lean audit)
 	{"service", 2140, []string{"internal/service"}},          // lead ruling 2026-12-02: 6c measured + ~3% (2,069)
 	{"launcher", 2300, []string{"internal/launcher"}},
 	{"wake", 2100, []string{"internal/wake"}}, // lead recalibration 2026-12-01 (7): 4a after WP03, measured 1,748

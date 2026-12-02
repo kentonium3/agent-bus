@@ -384,7 +384,7 @@ func RemoveUnit(ctx context.Context, m Manager, root string, r Record) error {
 	if err != nil || !SameRecordPath(file, r.File) {
 		return errRecord
 	}
-	before, err := verifiedUnitFile(r)
+	before, err := VerifyUnitFile(r)
 	if err != nil {
 		return err
 	}
@@ -425,7 +425,12 @@ func RemoveUnit(ctx context.Context, m Manager, root string, r Record) error {
 	return nil
 }
 
-func verifiedUnitFile(r Record) (os.FileInfo, error) {
+// VerifyUnitFile checks that the owner-only unit file matches the recorded digest.
+// It returns nil file info and no error when the file is absent or unregistered.
+func VerifyUnitFile(r Record) (os.FileInfo, error) {
+	if r.File == "" {
+		return nil, nil
+	}
 	f, err := platform.OpenOwnerOnly(r.File)
 	if os.IsNotExist(err) {
 		return nil, nil
@@ -435,11 +440,8 @@ func verifiedUnitFile(r Record) (os.FileInfo, error) {
 	}
 	defer f.Close()
 	info, err := f.Stat()
-	if err != nil || platform.MatchOwnerPath(r.File, info) != nil {
-		return nil, errRecord
-	}
-	raw, err := io.ReadAll(io.LimitReader(f, 1<<20+1))
-	if err != nil || len(raw) > 1<<20 {
+	raw, readErr := io.ReadAll(io.LimitReader(f, 1<<20+1))
+	if err != nil || readErr != nil || len(raw) > 1<<20 || platform.MatchOwnerPath(r.File, info) != nil {
 		return nil, errRecord
 	}
 	if r.Manager == "task_scheduler" {
@@ -457,7 +459,7 @@ func unlinkUnitFile(ctx context.Context, r Record, before os.FileInfo) error {
 		return errRecord
 	}
 	defer dir.Close()
-	after, err := verifiedUnitFile(r)
+	after, err := VerifyUnitFile(r)
 	name := filepath.Base(r.File)
 	entry, statErr := dir.Lstat(name)
 	if err != nil || statErr != nil || after == nil || !os.SameFile(before, after) ||
@@ -478,7 +480,7 @@ func unlinkRecordFile(dir *os.Root, name string) error {
 // failed, the manager proves absence, and the published contents still match.
 func CleanFailedRegistration(ctx context.Context, m Manager, name, file, digest string) {
 	r := Record{Manager: m.Name(), File: file, ContentSHA256: digest}
-	if before, err := verifiedUnitFile(r); err == nil && before != nil {
+	if before, err := VerifyUnitFile(r); err == nil && before != nil {
 		if status, err := m.Active(ctx, name); err == nil && status.State == Absent {
 			_ = unlinkUnitFile(ctx, r, before)
 		}

@@ -39,14 +39,10 @@ func openRemovalFixture(t *testing.T, root, bus, executable string, keep ...stri
 	t.Helper()
 	entry := journalFixture(t, root)
 	entry.Operation = removeOperation
-	scope, suites := installScope{Kind: "install"}, []journalSuite{}
-	entry.Resume = resumeCommand{}
-	if bus != "" {
-		path := platform.ToContractPath(bus)
-		scope = installScope{Kind: "suite", BusRoot: &path}
-		suites = append(suites, journalSuite{BusRoot: path, State: "stopped"})
-		entry.Resume = newResumeCommand(executable, []string{"install", "remove", "--install-root", root, "--root", bus})
-	}
+	path := platform.ToContractPath(bus)
+	scope := installScope{Kind: "suite", BusRoot: &path}
+	suites := []journalSuite{{BusRoot: path, State: "stopped"}}
+	entry.Resume = newResumeCommand(executable, []string{"install", "remove", "--install-root", root, "--root", bus})
 	kept := []removalTarget{}
 	for _, path := range keep {
 		kept = append(kept, removalTarget{Kind: "release", Path: platform.ToContractPath(path)})
@@ -240,28 +236,20 @@ func TestRepairPreservesDoublePrefixedRelease(t *testing.T) {
 	}
 }
 
-func TestRepairPruningDefersToWholeRemovalOrUnclassifiedHistory(t *testing.T) {
-	for _, whole := range []bool{true, false} {
-		t.Run(fmt.Sprintf("whole removal=%t", whole), func(t *testing.T) {
-			root := repairRoot(t)
-			candidate := pruneFixtureInstaller(t, root, "123456789abc")
-			protected := cli.NewLocal(filepath.Join(filepath.Dir(root), "absent"), filepath.Dir(root)).ProtectedPaths()
-			if whole {
-				openRemovalFixture(t, root, "", "")
-			} else {
-				entry := closedJournalFixture(t, root)
-				maintenanceOK(t, writeJournal(root, entry))
-				writeTestFile(t, filepath.Join(root, journalDir, entry.OperationID+".json"), "unclassified", 0600)
-			}
-			got, err := repair(root, protected, io.Discard)
-			if whole && (err != nil || got.Code != contract.CodeUnchanged) || !whole && err == nil {
-				t.Fatalf("repair = %+v, %v", got, err)
-			}
-			requireOwners(t, candidate)
-			_, err = os.Lstat(filepath.Join(candidate, installedBinaryName()))
-			maintenanceOK(t, err)
-		})
+func TestRepairPruningDefersToUnclassifiedHistory(t *testing.T) {
+	root := repairRoot(t)
+	candidate := pruneFixtureInstaller(t, root, "123456789abc")
+	protected := cli.NewLocal(filepath.Join(filepath.Dir(root), "absent"), filepath.Dir(root)).ProtectedPaths()
+	entry := closedJournalFixture(t, root)
+	maintenanceOK(t, writeJournal(root, entry))
+	writeTestFile(t, filepath.Join(root, journalDir, entry.OperationID+".json"), "unclassified", 0600)
+	got, err := repair(root, protected, io.Discard)
+	if err == nil {
+		t.Fatalf("repair = %+v, %v", got, err)
 	}
+	requireOwners(t, candidate)
+	_, err = os.Lstat(filepath.Join(candidate, installedBinaryName()))
+	maintenanceOK(t, err)
 }
 
 func TestRepairRetainsOpenUpdateInputs(t *testing.T) {

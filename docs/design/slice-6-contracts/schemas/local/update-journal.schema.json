@@ -15,7 +15,7 @@
       "description": "Open journals have a null result. Apply and rollback close with ok or restart_required from restartResult. Apply closes with busy or approval_stale after store validation, and with staging_failed, staging_io_failed or source_unreachable on staging and source refusals. Compensation closes with post_switch_check_failed. Rollback closes with rollback_unverified or previous_release_incomplete. The service finalizer may close with service_unverified when it cannot confirm a restart after a successful update.",
       "enum": [null, "ok", "restart_required", "source_unreachable", "staging_failed", "staging_io_failed", "post_switch_check_failed", "rollback_unverified", "busy", "approval_stale", "previous_release_incomplete", "service_unverified"]
     },
-    "resume": {"oneOf": [{"$ref": "#/$defs/resume"}, {"type": "null"}]},
+    "resume": {"$ref": "#/$defs/resume"},
     "approval": {"$ref": "#/$defs/approval"},
     "plan": {},
     "steps": {"type": "array", "minItems": 1},
@@ -128,40 +128,6 @@
               }
             },
             {
-              "if": {
-                "properties": {
-                  "plan": {
-                    "properties": {
-                      "scope": {
-                        "properties": {
-                          "kind": {
-                            "const": "suite"
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-              },
-              "then": {
-                "properties": {
-                  "resume": {
-                    "$ref": "#/$defs/resume"
-                  }
-                }
-              },
-              "else": {
-                "properties": {
-                  "resume": {
-                    "type": "null"
-                  },
-                  "state": {
-                    "const": "open"
-                  }
-                }
-              }
-            },
-            {
               "not": {
                 "required": [
                   "migration"
@@ -181,25 +147,6 @@
                 "$ref": "#/$defs/step"
               }
             }
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "operation": {
-            "enum": [
-              "install.apply",
-              "install.rollback"
-            ]
-          }
-        }
-      },
-      "then": {
-        "properties": {
-          "resume": {
-            "$ref": "#/$defs/resume"
           }
         }
       }
@@ -476,7 +423,8 @@
         "at",
         "outcome",
         "code",
-        "target"
+        "target",
+        "bus_root"
       ],
       "additionalProperties": false,
       "properties": {
@@ -487,9 +435,7 @@
             "unit_removing",
             "unit_removed",
             "registration_removing",
-            "registration_removed",
-            "asset_removing",
-            "asset_removed"
+            "registration_removed"
           ]
         },
         "at": {
@@ -530,37 +476,8 @@
               "name": {
                 "enum": [
                   "controller_stopping",
-                  "controller_stopped",
                   "unit_removing",
-                  "unit_removed",
-                  "registration_removing",
-                  "registration_removed"
-                ]
-              }
-            }
-          },
-          "then": {
-            "required": [
-              "bus_root"
-            ]
-          },
-          "else": {
-            "not": {
-              "required": [
-                "bus_root"
-              ]
-            }
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "name": {
-                "enum": [
-                  "controller_stopping",
-                  "unit_removing",
-                  "registration_removing",
-                  "asset_removing"
+                  "registration_removing"
                 ]
               }
             }
@@ -650,38 +567,6 @@
                   "kind": {
                     "enum": [
                       "registration"
-                    ]
-                  }
-                }
-              }
-            }
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "name": {
-                "enum": [
-                  "asset_removing",
-                  "asset_removed"
-                ]
-              }
-            }
-          },
-          "then": {
-            "properties": {
-              "target": {
-                "properties": {
-                  "kind": {
-                    "enum": [
-                      "provider_wake",
-                      "provider_skill",
-                      "pointer",
-                      "release",
-                      "journal",
-                      "installer",
-                      "install_metadata",
-                      "install_root"
                     ]
                   }
                 }

@@ -1,10 +1,8 @@
 package install
 
 import (
-	"bytes"
 	"cmp"
 	"context"
-	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"io"
@@ -13,7 +11,6 @@ import (
 	"runtime"
 	"slices"
 	"time"
-	"unicode/utf16"
 
 	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -74,7 +71,7 @@ func removeApproved(ctx context.Context, opts map[string]string, protected []str
 	argv := []string{"install", "remove", "--install-root", root, "--root", bus, "--approve", approve, "--yes"}
 	var plan removePlan
 	if entry != nil {
-		if entry.Operation != removeOperation || !entry.hasResume() {
+		if entry.Operation != removeOperation {
 			return result, installBusy("")
 		}
 		if !yes || approve == "" || !slices.Equal(entry.Resume.Argv, argv) {
@@ -101,7 +98,7 @@ func removeApproved(ctx context.Context, opts map[string]string, protected []str
 		if !slices.Contains(plan.Remove, target) {
 			return result, os.ErrInvalid
 		}
-		if err := u.removedTarget("registration", "registration_removed", *plan.Scope.BusRoot, target); err != nil {
+		if err := u.saveRemovalStep("registration_removed", *plan.Scope.BusRoot, target, "registration"); err != nil {
 			return result, err
 		}
 		return u.closeRemoval(plan)
@@ -128,8 +125,8 @@ func removeApproved(ctx context.Context, opts map[string]string, protected []str
 		if plan.Suites[0].State != "running" || u.step("controller_stopped") != nil {
 			return result, suiteBusy(bus, "controller_running", "Stop the controller for data.bus_root where it was started, then retry.")
 		}
-		if err := verifyRemovalUnit(*rec); err != nil {
-			return result, err
+		if _, err := service.VerifyUnitFile(*rec); err != nil {
+			return result, removeUnsafe(rec.File)
 		}
 	}
 	if err := u.removeSuite(ctx, m, unit, *rec, running, plan.Remove); err != nil {
@@ -172,8 +169,9 @@ func (u *applySession) approveRemoval(plan removePlan, args []string, approve st
 			return result, contract.Refuse(contract.CodeApprovalStale).WithData(data)
 		}
 	}
-	if err := verifyRemovalUnit(plan.Suites[0].Registration); err != nil {
-		return result, err
+	rec := plan.Suites[0].Registration
+	if _, err := service.VerifyUnitFile(rec); err != nil {
+		return result, removeUnsafe(rec.File)
 	}
 	id, err := contract.NewID('o')
 	if err != nil {
@@ -186,44 +184,6 @@ func (u *applySession) approveRemoval(plan removePlan, args []string, approve st
 	u.journal = &updateJournal{SchemaVersion: 1, OperationID: id, Operation: removeOperation, State: "open",
 		Approval: journalApproval{digest, time.Now().UTC(), operatorApprover}, Plan: raw, Resume: newResumeCommand(exe, args)}
 	return result, u.saveStep(journalStep{Name: "approved"})
-}
-
-func verifyRemovalUnit(rec service.Record) error {
-	if rec.File == "" {
-		return nil
-	}
-	f, err := platform.OpenOwnerOnly(rec.File)
-	if os.IsNotExist(err) {
-		return nil
-	}
-	if err != nil {
-		return removeUnsafe(rec.File)
-	}
-	defer f.Close()
-	info, err := f.Stat()
-	raw, readErr := io.ReadAll(io.LimitReader(f, 1<<20+1))
-	if err != nil || readErr != nil || len(raw) > 1<<20 || platform.MatchOwnerPath(rec.File, info) != nil {
-		return removeUnsafe(rec.File)
-	}
-	if rec.Manager == "task_scheduler" {
-		// Task Scheduler stores UTF-16LE XML. Its record hashes the UTF-8 render.
-		if len(raw) < 2 || len(raw)%2 != 0 {
-			return removeUnsafe(rec.File)
-		}
-		words := make([]uint16, (len(raw)-2)/2)
-		if _, err := binary.Decode(raw[2:], binary.LittleEndian, words); err != nil {
-			return removeUnsafe(rec.File)
-		}
-		content := []byte(string(utf16.Decode(words)))
-		if !bytes.Equal(service.EncodeTaskFile(content), raw) {
-			return removeUnsafe(rec.File)
-		}
-		raw = content
-	}
-	if releaseDigest(raw) != rec.ContentSHA256 {
-		return removeUnsafe(rec.File)
-	}
-	return nil
 }
 
 func removalController(ctx context.Context, root, bus string, rec *service.Record) (service.Manager, service.Unit, bool, error) {
@@ -253,7 +213,7 @@ func removalController(ctx context.Context, root, bus string, rec *service.Recor
 
 func (u *applySession) removeSuite(ctx context.Context, m service.Manager, unit service.Unit, rec service.Record, running bool, targets []removalTarget) error {
 	if running {
-		if err := u.removalIntent("controller_stopping", rec.BusRoot, targets[0]); err != nil {
+		if err := u.saveRemovalStep("controller_stopping", rec.BusRoot, targets[0], ""); err != nil {
 			return err
 		}
 		deadline, _ := ctx.Deadline()
@@ -262,7 +222,7 @@ func (u *applySession) removeSuite(ctx context.Context, m service.Manager, unit 
 		}
 	}
 	if u.step("controller_stopping") != nil {
-		if err := u.removedTarget("controller", "controller_stopped", rec.BusRoot, targets[0]); err != nil {
+		if err := u.saveRemovalStep("controller_stopped", rec.BusRoot, targets[0], "controller"); err != nil {
 			return err
 		}
 	}
@@ -272,7 +232,7 @@ func (u *applySession) removeSuite(ctx context.Context, m service.Manager, unit 
 	}
 	defer lock.Unlock()
 	for _, target := range targets {
-		if err := u.removalIntent(target.Kind+"_removing", rec.BusRoot, target); err != nil {
+		if err := u.saveRemovalStep(target.Kind+"_removing", rec.BusRoot, target, ""); err != nil {
 			return err
 		}
 		if target.Kind == "unit" {
@@ -286,26 +246,24 @@ func (u *applySession) removeSuite(ctx context.Context, m service.Manager, unit 
 		if err := applyCheckpoint("after remove " + filepath.Base(path)); err != nil {
 			return err
 		}
-		if err := u.removedTarget(target.Kind, target.Kind+"_removed", rec.BusRoot, target); err != nil {
+		if err := u.saveRemovalStep(target.Kind+"_removed", rec.BusRoot, target, target.Kind); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (u *applySession) removalIntent(step, bus string, target removalTarget) error {
-	if u.step(step) != nil {
+func (u *applySession) saveRemovalStep(name, bus string, target removalTarget, effect string) error {
+	if u.step(name) != nil {
 		return nil
 	}
-	return u.saveStep(journalStep{Name: step, Outcome: "pending", BusRoot: bus, Target: &target})
-}
-
-func (u *applySession) removedTarget(effect, step, bus string, target removalTarget) error {
-	if u.step(step) != nil {
-		return nil
+	step := journalStep{Name: name, BusRoot: bus, Target: &target}
+	if effect == "" {
+		step.Outcome = "pending"
+	} else {
+		u.journal.Effects = append(u.journal.Effects, effect)
 	}
-	u.journal.Effects = append(u.journal.Effects, effect)
-	return u.saveStep(journalStep{Name: step, BusRoot: bus, Target: &target})
+	return u.saveStep(step)
 }
 
 func removeTarget(kind, path string) removalTarget {
