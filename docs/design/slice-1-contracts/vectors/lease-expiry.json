@@ -26,7 +26,7 @@
           "harness": {
             "action": "wait",
             "args": {
-              "seconds": 8
+              "seconds": 88
             }
           }
         },
@@ -190,7 +190,8 @@
             }
           }
         }
-      ]
+      ],
+      "setup": "lease-expiry-team"
     },
     {
       "id": "lx-rejoin",
@@ -212,7 +213,7 @@
           "harness": {
             "action": "wait",
             "args": {
-              "seconds": 8
+              "seconds": 88
             }
           }
         },
@@ -424,7 +425,8 @@
             }
           }
         }
-      ]
+      ],
+      "setup": "lease-expiry-team"
     },
     {
       "id": "lx-retired",
@@ -530,7 +532,7 @@
           "harness": {
             "action": "wait",
             "args": {
-              "seconds": 22
+              "seconds": 133
             }
           }
         },
@@ -842,7 +844,8 @@
             ]
           }
         }
-      ]
+      ],
+      "setup": "lease-expiry-team"
     },
     {
       "id": "lx-wake-stale",
@@ -875,7 +878,7 @@
           "harness": {
             "action": "wait",
             "args": {
-              "seconds": 7
+              "seconds": 8
             }
           }
         },
@@ -939,7 +942,8 @@
             }
           }
         }
-      ]
+      ],
+      "setup": "lease-expiry-team"
     },
     {
       "id": "lx-begin-before-expiry",
@@ -1076,7 +1080,7 @@
           "harness": {
             "action": "wait",
             "args": {
-              "seconds": 4
+              "seconds": 46
             }
           }
         },
@@ -1159,7 +1163,7 @@
           "harness": {
             "action": "wait",
             "args": {
-              "seconds": 3
+              "seconds": 46
             }
           }
         },
@@ -1252,9 +1256,10 @@
               "/data/deliveries/0/recipient": "worker.session"
             }
           },
-          "note": "About one second after the original lease deadline, and before the renewed one, the claim is still leased."
+          "note": "About 8 s after the original lease deadline and 38 s before the renewed one, the claim is still leased."
         }
-      ]
+      ],
+      "setup": "lease-expiry-team"
     },
     {
       "id": "lx-expired-before-sweep",
@@ -1287,7 +1292,7 @@
           "harness": {
             "action": "wait",
             "args": {
-              "seconds": 8
+              "seconds": 88
             }
           }
         },
@@ -1371,7 +1376,8 @@
             }
           }
         }
-      ]
+      ],
+      "setup": "lease-expiry-team"
     },
     {
       "id": "lx-lead-reads-renew",
@@ -1394,7 +1400,7 @@
           "harness": {
             "action": "wait",
             "args": {
-              "seconds": 4
+              "seconds": 46
             }
           },
           "note": "The lead's last renewal is its reads before the stop; no write follows."
@@ -1409,7 +1415,7 @@
             },
             "idempotency_key": null,
             "query": {
-              "wait_seconds": "4"
+              "wait_seconds": "46"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.message.read.request:1",
@@ -1439,17 +1445,17 @@
             "vars": {
               "/scope/session": "lead.session"
             },
-            "elapsed_min_seconds": 4
+            "elapsed_min_seconds": 46
           }
         },
         {
           "harness": {
             "action": "wait",
             "args": {
-              "seconds": 4
+              "seconds": 46
             }
           },
-          "note": "8 s since the stop and 4 s since the held read answered: past the lease if only writes renewed, inside it because the held read renewed at its final authorization."
+          "note": "The plain read follows 92 s of configured waits since initial authorization of the held read. The initial renewal alone would have expired 8 s earlier. Final authorization renewed the lease, leaving about 38 s."
         },
         {
           "http": {
@@ -1496,7 +1502,7 @@
           "harness": {
             "action": "wait",
             "args": {
-              "seconds": 4
+              "seconds": 46
             }
           }
         },
@@ -1567,9 +1573,10 @@
               "/data/sessions/0/agent": "lead.agent"
             }
           },
-          "note": "12 s after its last write, twice the 6 s test lease, the lead is still idle: its reads renewed it."
+          "note": "The lead is still idle 46 s after the plain read and 92 s after final authorization of the held read. The plain read renewed the lease, whose previous deadline passed about 8 s ago."
         }
-      ]
+      ],
+      "setup": "lease-expiry-team"
     },
     {
       "id": "lx-restart-floor",
@@ -1805,10 +1812,10 @@
           "harness": {
             "action": "wait",
             "args": {
-              "seconds": 10
+              "seconds": 88
             }
           },
-          "note": "Ten seconds stopped is at least 3 s past the old 6 s lease plus the 1 s sweep window."
+          "note": "With the server stopped, 88 s takes the sessions at least 4 s past their old deadlines before restart."
         },
         {
           "harness": {
@@ -1820,10 +1827,10 @@
           "harness": {
             "action": "wait",
             "args": {
-              "seconds": 2
+              "seconds": 3
             }
           },
-          "note": "At about R + 2, the lead refresh, operator status and alert read are about 4 s before the R + 6 floor."
+          "note": "At about R + 3, the lead refresh, operator status and alert read start with about 81 s before the R + 84 floor."
         },
         {
           "http": {
@@ -2020,10 +2027,10 @@
           "harness": {
             "action": "wait",
             "args": {
-              "seconds": 2
+              "seconds": 43
             }
           },
-          "note": "At about R + 4, the second lead refresh is about 2 s before the R + 6 floor."
+          "note": "At about R + 46, the second lead refresh has about 38 s before the R + 84 floor."
         },
         {
           "http": {
@@ -2081,10 +2088,10 @@
           "harness": {
             "action": "wait",
             "args": {
-              "seconds": 4
+              "seconds": 46
             }
           },
-          "note": "At about R + 8, the late checks have at least 1 s of margin after the R + 6 floor plus the 1 s sweep window, and about 2 s before the lead’s renewed lease ends."
+          "note": "At about R + 92, the worker is about 8 s past the R + 84 floor, and the lead has about 38 s left on its renewed lease."
         },
         {
           "http": {
@@ -2414,7 +2421,8 @@
             }
           }
         }
-      ]
+      ],
+      "setup": "lease-expiry-team"
     },
     {
       "id": "lx-restart-floor-live",
@@ -2576,10 +2584,10 @@
           "harness": {
             "action": "wait",
             "args": {
-              "seconds": 3
+              "seconds": 46
             }
           },
-          "note": "Three seconds stopped leaves about 3 s on the freshly renewed 6 s worker lease at restart. The status, stop and startup overhead can total up to 2 s while leaving at least 1 s before the old deadline."
+          "note": "After 46 s stopped, the old worker lease has about 38 s left for the restart to floor it."
         },
         {
           "harness": {
@@ -2591,10 +2599,10 @@
           "harness": {
             "action": "wait",
             "args": {
-              "seconds": 4
+              "seconds": 46
             }
           },
-          "note": "At about R + 4, the worker status and refresh are at least 1 s after the old lease deadline and about 2 s before the R + 6 floor."
+          "note": "At about R + 46, the worker status and refresh follow the old deadline by at least 8 s and precede the R + 84 floor by about 38 s."
         },
         {
           "http": {
@@ -2717,10 +2725,10 @@
           "harness": {
             "action": "wait",
             "args": {
-              "seconds": 4
+              "seconds": 46
             }
           },
-          "note": "At about R + 8, the reviewer check has at least 1 s of margin after the R + 6 floor plus the 1 s sweep window, and is about 2 s before the worker’s renewed lease ends."
+          "note": "At about R + 92, the reviewer is about 8 s past the R + 84 floor, and the worker has about 38 s left on its renewed lease."
         },
         {
           "http": {
@@ -2786,7 +2794,8 @@
             }
           }
         }
-      ]
+      ],
+      "setup": "lease-expiry-team"
     }
   ]
 }
