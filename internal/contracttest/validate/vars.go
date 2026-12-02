@@ -152,6 +152,7 @@ func checkHarnessVariables(h *model.HarnessStep, use, define func(string, string
 		Into            string
 		NotContainsVars []string `json:"not_contains_vars"`
 		ChannelNonce    *string  `json:"channel_nonce"`
+		StartRequest    bool     `json:"start_request"`
 		Nonce           *string
 	}
 	if json.Unmarshal(h.Args, &args) != nil {
@@ -189,8 +190,11 @@ func checkHarnessVariables(h *model.HarnessStep, use, define func(string, string
 		suffixes = []string{""}
 	case "read_attempt":
 		suffixes = []string{"", ".retry_key"}
+		if args.StartRequest {
+			suffixes = append(suffixes, ".request")
+		}
 	case "on_launch":
-		suffixes = []string{"", ".conv", ".intent", ".digest", ".nonce"}
+		suffixes = []string{"", ".conv", ".intent", ".digest", ".nonce", ".socket", ".terminal"}
 	case "fake_provider":
 		suffixes = []string{".conv", ".intent", ".digest", ".nonce"}
 	case "provider_handover":

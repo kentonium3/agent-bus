@@ -54,7 +54,14 @@ func findRetry(operation op.Op, call *op.Call, source op.KeySource, key string) 
 	if retry.scope == nil {
 		return retry, nil, errors.New("operation returned no retry scope")
 	}
-	retry.digest, err = contract.IntentSHA256(operation.Name, call.Body)
+	body := call.Body
+	if len(call.Query) != 0 {
+		body, err = contract.Canonical(map[string]any{"body": call.Body, "query": call.Query})
+		if err != nil {
+			return retry, nil, err
+		}
+	}
+	retry.digest, err = contract.IntentSHA256(operation.Name, body)
 	if err != nil {
 		return retry, nil, err
 	}
@@ -101,6 +108,7 @@ func (h *handler) replay(operation op.Op, call *op.Call, retry retryIntent, save
 		return result, 0, err
 	}
 	result = contract.Result{Code: contract.Code(saved.Result.Code), Data: saved.Result.Data}
+	call.Pending = saved.State == storage.ReceiptPending
 	if operation.Warnings != nil {
 		result.Warnings = operation.Warnings(call.Body, saved.Result.Data)
 	}
@@ -115,13 +123,17 @@ func (h *handler) replay(operation op.Op, call *op.Call, retry retryIntent, save
 	return result, saved.Result.HTTPStatus, call.Tx.Replay(retry.scope, retry.key)
 }
 
-func (retry retryIntent) reserve(operation op.Op, tx *storage.Tx, result *contract.Result, status int) error {
+func (retry retryIntent) reserve(operation op.Op, tx *storage.Tx, result *contract.Result, status int, pending bool) error {
 	data, err := contract.Canonical(result.Data)
 	if err != nil {
 		return err
 	}
 	result.Data = json.RawMessage(data)
-	return tx.Reserve(retry.scope, retry.key, storage.Reservation{
+	reserve := tx.Reserve
+	if pending {
+		reserve = tx.ReservePending
+	}
+	return reserve(retry.scope, retry.key, storage.Reservation{
 		Operation: operation.Name, IntentSHA256: retry.digest, Owner: operation.Owner,
 		Result: storage.ReservedResult{
 			Status: contract.Status(result.Code), Code: string(result.Code), HTTPStatus: status, Data: data,

@@ -2124,25 +2124,24 @@
               "role": "worker"
             }
           },
-          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
           "subst": {
             "/http/body/bearer_sha256": "sha256:worker.session_bearer"
           },
           "expect": {
-            "status": 422,
+            "status": 400,
             "schema": "urn:agent-bus:contract:op.session.join.response:1",
             "body": {
               "schema_version": 1,
               "operation": "session.join",
               "status": "refused",
-              "code": "unsupported",
-              "message": "This build does not support the requested option, platform or provider.",
+              "code": "request_invalid",
+              "message": "The request does not match its schema.",
               "data": {
-                "pointer": "/launch_id",
-                "supported": []
+                "pointer": "/launch_proof",
+                "reason": "missing"
               },
               "next_step": {
-                "text": "Choose a supported value from data.supported.",
+                "text": "Correct the member named by data.pointer, then send again.",
                 "command": null
               },
               "warnings": [],
@@ -2167,25 +2166,24 @@
               "project": "example-project"
             }
           },
-          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
           "subst": {
             "/http/body/bearer_sha256": "sha256:worker.session_bearer"
           },
           "expect": {
-            "status": 422,
+            "status": 400,
             "schema": "urn:agent-bus:contract:op.session.join.response:1",
             "body": {
               "schema_version": 1,
               "operation": "session.join",
               "status": "refused",
-              "code": "unsupported",
-              "message": "This build does not support the requested option, platform or provider.",
+              "code": "request_invalid",
+              "message": "The request does not match its schema.",
               "data": {
-                "pointer": "/launch_id",
-                "supported": []
+                "pointer": "/launch_proof",
+                "reason": "missing"
               },
               "next_step": {
-                "text": "Choose a supported value from data.supported.",
+                "text": "Correct the member named by data.pointer, then send again.",
                 "command": null
               },
               "warnings": [],
@@ -2210,25 +2208,24 @@
               "from_intent": "j-example0000000000000000099"
             }
           },
-          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
           "subst": {
             "/http/body/bearer_sha256": "sha256:worker.session_bearer"
           },
           "expect": {
-            "status": 422,
+            "status": 400,
             "schema": "urn:agent-bus:contract:op.session.join.response:1",
             "body": {
               "schema_version": 1,
               "operation": "session.join",
               "status": "refused",
-              "code": "unsupported",
-              "message": "This build does not support the requested option, platform or provider.",
+              "code": "request_invalid",
+              "message": "The request does not match its schema.",
               "data": {
-                "pointer": "/launch_id",
-                "supported": []
+                "pointer": "/launch_proof",
+                "reason": "missing"
               },
               "next_step": {
-                "text": "Choose a supported value from data.supported.",
+                "text": "Correct the member named by data.pointer, then send again.",
                 "command": null
               },
               "warnings": [],
@@ -2497,25 +2494,24 @@
               "launch_id": "l-example0000000000000000099"
             }
           },
-          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
           "subst": {
             "/http/body/bearer_sha256": "sha256:worker.session_bearer"
           },
           "expect": {
-            "status": 422,
+            "status": 400,
             "schema": "urn:agent-bus:contract:op.session.join.response:1",
             "body": {
               "schema_version": 1,
               "operation": "session.join",
               "status": "refused",
-              "code": "unsupported",
-              "message": "This build does not support the requested option, platform or provider.",
+              "code": "request_invalid",
+              "message": "The request does not match its schema.",
               "data": {
-                "pointer": "/launch_id",
-                "supported": []
+                "pointer": "/launch_proof",
+                "reason": "missing"
               },
               "next_step": {
-                "text": "Choose a supported value from data.supported.",
+                "text": "Correct the member named by data.pointer, then send again.",
                 "command": null
               },
               "warnings": [],

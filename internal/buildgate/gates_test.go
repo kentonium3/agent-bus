@@ -33,16 +33,16 @@ var budgets = []budget{
 	{"storage", 3350, []string{"internal/storage"}},                                       // lead recalibration 2026-12-01 (5): 6a after the R2 fold
 	{"identity", 1700, []string{"internal/identity"}},
 	{"governance", 1600, []string{"internal/governance"}},
-	{"membership", 3650, []string{"internal/membership"}}, // lead recalibration 2026-12-01 (6): 4a after WP02, measured 3,507
+	{"membership", 4800, []string{"internal/membership"}}, // lead recalibration 2026-12-02 (14): 4b after post-plan
 	{"messaging", 3200, []string{"internal/messaging"}},
 	{"roster", 500, []string{"internal/roster"}},
 	{"manager", 700, []string{"internal/manager"}},
-	{"status", 1700, []string{"internal/status"}}, // lead recalibration 2026-12-01 (4): 6a and 4a estimates after plan
-	{"api", 1750, []string{"internal/api"}},
-	{"cli", 4450, []string{"internal/cli", "cmd/agent-bus"}}, // lead recalibration 2026-12-01 (4): 6a and 4a estimates after plan
+	{"status", 1700, []string{"internal/status"}},            // lead recalibration 2026-12-01 (4): 6a and 4a estimates after plan
+	{"api", 1850, []string{"internal/api"}},                  // lead recalibration 2026-12-02 (13): 4b after post-plan
+	{"cli", 5450, []string{"internal/cli", "cmd/agent-bus"}}, // lead recalibration 2026-12-02 (15): 4b final after review folds
 	{"install", 5200, []string{"internal/install"}},
 	{"launcher", 2300, []string{"internal/launcher"}},
-	{"wake", 2100, []string{"internal/wake"}}, // lead recalibration 2026-12-01 (7): 4a after WP03, measured 1,748
+	{"wake", 2200, []string{"internal/wake"}}, // lead recalibration 2026-12-02 (13): 4b after post-plan
 }
 
 var excluded = []string{

@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:parked.4c.message.reconcile.request:1",
+  "title": "message.reconcile request body, version 1",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "delivery": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/delivery_id"
+    },
+    "facet": {
+      "enum": [
+        "handover",
+        "consumption"
+      ]
+    },
+    "outcome": {
+      "enum": [
+        "done",
+        "safe_to_retry"
+      ]
+    },
+    "evidence": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/evidence"
+    }
+  },
+  "required": [
+    "schema_version",
+    "delivery",
+    "facet",
+    "outcome",
+    "evidence"
+  ],
+  "additionalProperties": false
+}

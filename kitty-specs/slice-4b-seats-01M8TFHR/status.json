@@ -1,0 +1,217 @@
+{
+  "event_count": 99,
+  "last_event_id": "01M8VS8WY88K81JH1PY14BH28V",
+  "materialized_at": "2026-12-02T16:26:45.576670+00:00",
+  "mission_number": "12",
+  "mission_slug": "slice-4b-seats-01M8TFHR",
+  "mission_type": "software-dev",
+  "schema_version": 2,
+  "summary": {
+    "approved": 0,
+    "blocked": 0,
+    "canceled": 0,
+    "claimed": 0,
+    "done": 5,
+    "for_review": 0,
+    "in_progress": 0,
+    "in_review": 0,
+    "planned": 0
+  },
+  "work_packages": {
+    "WP01": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-astra:reviewer",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer",
+      "lane": "done",
+      "last_event_id": "01M8VS8KQN32CTZ482K1Y4N281",
+      "last_transition_at": "2026-12-02T16:26:36.149376+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "WP01 by Codex gpt-6.2-sol: 098f46a, 417c2ae, 96a7c2e, 418124a, ee08569 (contract cut, D54 provisional, harness doubles, gate reconciliation, review fixes).",
+        "APPROVE after the 2-round cap (Codex gpt-6.2-astra, medium, lean): round 1 five false-green blockers fixed (418124a); round 2 two items (bus-channel flag; tmux server-env security check) fixed in ee08569 WITHOUT a third round per Kent's cap (security folded; verified locally). Local evidence at ee08569: go test ./... green (all gates); validation 0 errors slices 1/4/4a/5/6; vectorgates 4a/5/6 green; native tmux 3.7c private-socket smoke ok. EXPECTED contracts-first state: slice-1 3 join vectors and slice-4 59 vectors fail until WP02-WP04 implement the product; WP05 must bring both to zero. Reviews: p1fix/s4b/wp01-review.md, wp01-review2.md"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/slice-4b-seats-01M8TFHR-coord/kitty-specs/slice-4b-seats-01M8TFHR/tasks/WP01-contract-cut-and-feasibility/review-cycle-1.md",
+        "reference": "review-cycle://slice-4b-seats-01M8TFHR/WP01-contract-cut-and-feasibility/review-cycle-1.md",
+        "reviewer": "codex:gpt-6.2-astra:reviewer",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 79535,
+      "shell_pid_created_at": "1796192390.75",
+      "subtasks": {
+        "T001": "done",
+        "T002": "done",
+        "T003": "done",
+        "T004": "done",
+        "T005": "done",
+        "T006": "done"
+      }
+    },
+    "WP02": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-astra:reviewer",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer",
+      "lane": "done",
+      "last_event_id": "01M8VS8P0JQ9WY4V3H19KYPMC5",
+      "last_transition_at": "2026-12-02T16:26:38.482846+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "WP02 by Codex gpt-6.2-sol: a0feaed, f8827b5, 836dd2d (seat lifecycle; round-2 fixes + lean cuts -107 lines).",
+        "APPROVE at the 2-round cap (Codex gpt-6.2-astra, medium, lean). Round 1: 3 blockers fixed in 836dd2d with regressions; lean audit cuts applied (-107 lines; membership 4,607 vs provisional 4,800). Round 2 left 1 likely item (readiness confirmation does not yet bind the nonce exchange) -> CARRIED INTO WP04's scope (it owns the nonce exchange), not a 3rd round; plausible notes (repeat-approval on second resume; D55 runtime CLI lockout) -> WP05/follow-up. Local evidence: go test ./... green except TestSizeGate (provisional gates applied at WP05). Reviews: p1fix/s4b/WP02-review.md, WP02-lean.md, WP02-review2.md"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/slice-4b-seats-01M8TFHR-coord/kitty-specs/slice-4b-seats-01M8TFHR/tasks/WP02-membership-and-api/review-cycle-1.md",
+        "reference": "review-cycle://slice-4b-seats-01M8TFHR/WP02-membership-and-api/review-cycle-1.md",
+        "reviewer": "codex:gpt-6.2-astra:reviewer",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 501176,
+      "shell_pid_created_at": "1796196635.44",
+      "subtasks": {
+        "T007": "done",
+        "T008": "done",
+        "T009": "done",
+        "T010": "done",
+        "T011": "done",
+        "T012": "done"
+      }
+    },
+    "WP03": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-astra:reviewer",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 1,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer",
+      "lane": "done",
+      "last_event_id": "01M8VS8RBGKZJMXYNYYW3QVQDE",
+      "last_transition_at": "2026-12-02T16:26:40.880796+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "WP03 by Codex gpt-6.2-sol: a57e0be, 00da1a3, 938078b, f1e2627.",
+        "APPROVE at the 2-round cap (Codex gpt-6.2-astra, medium, lean). Round 1: 9 blockers fixed in 938078b with regressions; lean cuts applied. Round 2: SECURITY search-path blocker folded + forbidden launcher->platform import edge removed in f1e2627 (no 3rd round; verified locally); 2 likely test false greens (native smoke wiring; consent vector target) CARRIED INTO WP05. Local evidence at f1e2627: go test ./... green except TestSizeGate (CLI 5,277 vs provisional 5,250; final at WP05); native tmux smoke PASS on Linux (tmux 3.7c). Reviews: p1fix/s4b/WP03-review.md, WP03-lean.md, WP03-review2.md",
+        "Incorporated lane-b at approval stamp (53779aa); freeze.md union per fbe6453; no functional change",
+        "Re-approved after lane-b incorporation 53779aa (Codex gpt-6.2-astra, medium): freeze union verified; no functional change. Review: p1fix/s4b/WP03-incorp-review.md"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/slice-4b-seats-01M8TFHR-coord/kitty-specs/slice-4b-seats-01M8TFHR/tasks/WP03-launcher-and-install/review-cycle-1.md",
+        "reference": "review-cycle://slice-4b-seats-01M8TFHR/WP03-launcher-and-install/review-cycle-1.md",
+        "reviewer": "codex:gpt-6.2-astra:reviewer",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 3408284,
+      "shell_pid_created_at": "1796227076.74",
+      "subtasks": {
+        "T013": "done",
+        "T014": "done",
+        "T015": "done",
+        "T016": "done",
+        "T017": "done",
+        "T018": "done"
+      }
+    },
+    "WP04": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-astra:reviewer",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 9,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer",
+      "lane": "done",
+      "last_event_id": "01M8VS8TNNJA44K4SHPT475XBN",
+      "last_transition_at": "2026-12-02T16:26:43.253970+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "WP04 by Codex gpt-6.2-sol: 9296931, c086954, 01642e5, 31a8104, 58608a8 (wake integration, nonce-bound readiness, holds, cross-WP fixes; slice-4 60/60 via orchestrator per-vector runs).",
+        "REJECT round 1 (Codex gpt-6.2-astra, medium): readiness MAC verified against a reporter-supplied nonce (needs server-held challenge state); continuity rejoin skips D25 workspace validation for seated gone sessions.",
+        "Round 2 candidate: aafb044 (D25 rejoin validation, profile path reuse, start --attempt rendering per lead 11:46Z), ddf50ec (server-held readiness challenge per lead 11:48Z, D57), 0974a7b (st-h store assertion). Slice-4 60/60 (r4 59 + st-h rerun pass).",
+        "REJECT round 2 (cap): fold the likely normal-use blocker (seated attach revival sends workspace_ref) + challenge-fetch retry; plausible pre-change-record readiness = note (pre-cutover). No 3rd review round.",
+        "Post-cap fixes d7a1f9d (seated reconnect omits workspace_ref; challenge-fetch retry).",
+        "APPROVE at the 2-round cap (Codex gpt-6.2-astra, medium, lean). R1: readiness reporter-nonce + D25 rejoin blockers -> server-held readiness challenge (lead 11:48Z, D57, secret, rotation) + D25 fix + start --attempt rendering (lead 11:46Z). R2: likely normal-use seated reconnect + challenge-fetch retry folded in d7a1f9d WITHOUT a 3rd round per Kent's cap; plausible pre-change-record readiness = note (pre-cutover). Local evidence at d7a1f9d: slice-4 60/60 (per-vector, 180 s), slices 1/4a/5/6 green, go test green except TestSizeGate (final at WP05). Reviews: p1fix/s4b/WP04-review.md, WP04-review2.md",
+        "Lane refreshed from mission branch per consolidate (finding 18); freeze union; no functional change",
+        "Re-approved after lane refresh (82b840cd9c1a346f0474b1ee05d1868e16a3f253) (Codex gpt-6.2-astra, medium): freeze union verified; no functional change. Review: p1fix/s4b/WP04-refresh-review.md",
+        "Lane refreshed from mission branch per consolidate (finding 18); freeze union; no functional change",
+        "Re-approved after lane refresh (6dfb702661d1bf4499a1cb3ea7f6f317c346459a) (Codex gpt-6.2-astra, medium): freeze union verified; no functional change. Review: p1fix/s4b/WP04-refresh-review.md",
+        "Lane refreshed from mission branch per consolidate (finding 18); freeze union; no functional change",
+        "Re-approved after lane refresh (d116272b998289b457c7c7681426888d45a89568) (Codex gpt-6.2-astra, medium): freeze union verified; no functional change. Review: p1fix/s4b/WP04-refresh-review.md",
+        "Lane refreshed from mission branch per consolidate (finding 18); freeze union; no functional change",
+        "Re-approved after lane refresh (064ff15288369829f6d8e53aebf488fb1bec0432) (Codex gpt-6.2-astra, medium): freeze union verified; no functional change. Review: p1fix/s4b/WP04-refresh-review.md",
+        "Lane refreshed from mission branch per consolidate (finding 18); freeze union; no functional change",
+        "Re-approved after lane refresh (e4ef880c6b76ea7fc9e69746999c8ee6869d5433) (Codex gpt-6.2-astra, medium): freeze union verified; no functional change. Review: p1fix/s4b/WP04-refresh-review.md",
+        "Lane refreshed from mission branch per consolidate (finding 18); freeze union; no functional change",
+        "Re-approved after lane refresh (2a5d6400f214ec7406be111ea71f6e09d6df0c12) (Codex gpt-6.2-astra, medium): freeze union verified; no functional change. Review: p1fix/s4b/WP04-refresh-review.md",
+        "Lane refreshed from mission branch per consolidate (finding 18); freeze union; no functional change",
+        "Re-approved after lane refresh (f67a65a155a88e8342bd1ab00985e73f7b737b9c) (Codex gpt-6.2-astra, medium): freeze union verified; no functional change. Review: p1fix/s4b/WP04-refresh-review.md"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/slice-4b-seats-01M8TFHR-coord/kitty-specs/slice-4b-seats-01M8TFHR/tasks/WP04-wake-integration/review-cycle-3.md",
+        "reference": "review-cycle://slice-4b-seats-01M8TFHR/WP04-wake-integration/review-cycle-3.md",
+        "reviewer": "codex:gpt-6.2-astra:reviewer",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 3604694,
+      "shell_pid_created_at": "1796228552.91",
+      "subtasks": {
+        "T019": "done",
+        "T020": "done",
+        "T021": "done",
+        "T022": "done",
+        "T023": "done"
+      }
+    },
+    "WP05": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-astra:reviewer",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 1,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer",
+      "lane": "done",
+      "last_event_id": "01M8VS8WY88K81JH1PY14BH28V",
+      "last_transition_at": "2026-12-02T16:26:45.576670+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "ef27b6a + fix pass 5b5a6aa",
+        "APPROVE round 2 (Codex gpt-6.2-astra, medium, lean). R1 blockers (sr-release-uncertain flake; size gate) + tmux floor note fixed in 5b5a6aa: root cause = harness used a stale 90 s readiness interval instead of the negotiated 2 s (regression added); cli gate 5,450 per lead recalibration (15) 2026-12-02 13:37Z; tmux floor 3.2 (new-session -e). Local at 5b5a6aa: slice-4 60/60 per-vector + gate 60/60 with 6-min per-vector deadline, sr-release-uncertain 10/10 repeats, go test fully green, slices 1/4a/5/6 green, native tmux smoke PASS. Reviews: p1fix/s4b/WP05-review.md, WP05-review2.md",
+        "Reopened at acceptance: astra (high) FR verification failed FR-005, FR-006, FR-013 (accept-verdicts.tsv).",
+        "Acceptance fix 13ddcba (FR-005, FR-006, FR-013 race)",
+        "Re-approved after acceptance fix 13ddcba. Astra (high) re-verification: FR-005 and FR-006 pass; FR-013 deferred to PR CI ubuntu leg per lead 15:54Z. Local at 13ddcba: slice-4 60/60 per-vector + gate, go test green, slices 1/4a/5/6 green, native smoke PASS. Evidence: p1fix/s4b/accept-verdicts.tsv, wp05-evidence/orch3."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/slice-4b-seats-01M8TFHR-coord/kitty-specs/slice-4b-seats-01M8TFHR/tasks/WP05-acceptance-and-freeze/review-cycle-1.md",
+        "reference": "review-cycle://slice-4b-seats-01M8TFHR/WP05-acceptance-and-freeze/review-cycle-1.md",
+        "reviewer": "codex:gpt-6.2-astra:reviewer",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 3385377,
+      "shell_pid_created_at": "1796226885.62",
+      "subtasks": {
+        "T024": "done",
+        "T025": "done",
+        "T026": "done",
+        "T027": "done",
+        "T028": "done",
+        "T029": "done"
+      }
+    }
+  }
+}

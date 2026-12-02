@@ -1,0 +1,225 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:parked.4c.envelope:1",
+  "title": "Parked Slice 4c lease refusal envelope",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "operation": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$"
+    },
+    "status": {
+      "const": "refused"
+    },
+    "code": {
+      "const": "lease_not_held"
+    },
+    "message": {
+      "const": "The caller does not hold the current lease on this delivery."
+    },
+    "data": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "next_step": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "const": "Claim again; reconcile any external effect before repeating it."
+        }
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "enum": [
+              "kind_synonym",
+              "no_eligible_candidate",
+              "scope_not_found",
+              "seat_state_changed",
+              "wake_not_observed"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "code": {
+                  "const": "scope_not_found"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "message": {
+                  "const": "The requested project or role is not available; choose from the listed choices."
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "code": {
+                  "const": "kind_synonym"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "message": {
+                  "const": "The kind was given as a synonym and was recorded under its canonical name."
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "code": {
+                  "const": "wake_not_observed"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "message": {
+                  "const": "No wake readiness has been observed for this session yet. Check project.roster for wake readiness before assigning wake-dependent work."
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "code": {
+                  "const": "seat_state_changed"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "message": {
+                  "const": "The seat's current state differs from the original result."
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "code": {
+                  "const": "no_eligible_candidate"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "message": {
+                  "const": "No candidate is eligible; refresh the roster, recruit, or defer the work."
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "exclusions": {
+      "type": "array",
+      "maxItems": 0
+    },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "result": {
+            "enum": [
+              "true",
+              "false",
+              "could_not_check"
+            ]
+          },
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "result",
+          "code"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "scope": {
+      "type": "object",
+      "properties": {
+        "origin": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/origin"
+        },
+        "project": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+        },
+        "session": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
+        },
+        "seat": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+        },
+        "root_sha256": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256",
+          "description": "The SHA-256 of the --root path as given: an unverified path is never echoed (WP17 XV-21)."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "replayed": {
+      "const": true
+    },
+    "attempt": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/attempt_ref"
+    },
+    "retry_after_seconds": {
+      "type": "integer",
+      "minimum": 1
+    }
+  },
+  "required": [
+    "schema_version",
+    "operation",
+    "status",
+    "code",
+    "message",
+    "data",
+    "next_step",
+    "warnings",
+    "exclusions"
+  ],
+  "additionalProperties": false
+}

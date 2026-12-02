@@ -9,14 +9,44 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 )
 
-type holdCheck interface {
-	held(context.Context, sessionView) bool
+type wakeSeat struct {
+	ID          string
+	Hold        *bool
+	Bound       string `json:"bound_session"`
+	Reservation struct {
+		ID           string `json:"launch_id"`
+		Conversation string `json:"conversation_ref"`
+	}
 }
 
-// Slice 1 sessions have no seats. Slice 4 can supply a seat.status check.
-type seatless struct{}
+func (s *supervisor) readSeat(ctx context.Context, session sessionView) (wakeSeat, contract.Code) {
+	reply, err := s.client.Call(ctx, cli.Request{
+		Operation: "seat.status", Conversation: s.conversation, Query: map[string]string{"seat": *session.Seat},
+	})
+	code := codeOf(reply, err)
+	var result struct{ Seat wakeSeat }
+	if code != contract.CodeOK {
+		return result.Seat, code
+	}
+	seat := &result.Seat
+	if json.Unmarshal(reply.Data, &result) != nil || seat.ID != *session.Seat || seat.Hold == nil {
+		return *seat, contract.CodeResponseInvalid
+	}
+	if seat.Bound != session.ID || seat.Reservation.Conversation != s.conversation ||
+		!contract.ValidLaunchID(seat.Reservation.ID) || session.launch != "" && seat.Reservation.ID != session.launch ||
+		s.launch != "" && seat.Reservation.ID != s.launch {
+		return *seat, contract.CodeStateConflict
+	}
+	return *seat, contract.CodeOK
+}
 
-func (seatless) held(context.Context, sessionView) bool { return false }
+func (s *supervisor) held(ctx context.Context, session sessionView) bool {
+	if session.Seat == nil {
+		return false
+	}
+	seat, code := s.readSeat(ctx, session)
+	return code != contract.CodeOK || *seat.Hold
+}
 
 type readPage struct {
 	Items []struct {
@@ -55,7 +85,7 @@ func (s *supervisor) poll(ctx context.Context, session sessionView, timing inter
 					}
 				}
 			}
-			if len(ids) > 0 && !s.hold.held(ctx, session) {
+			if len(ids) > 0 && !s.held(ctx, session) {
 				if !s.peer.notify(ctx, "agent-bus: new deliveries are pending; run agent-bus message read.",
 					map[string]any{"deliveries": ids}) {
 					return
@@ -63,7 +93,7 @@ func (s *supervisor) poll(ctx context.Context, session sessionView, timing inter
 				for _, id := range ids {
 					s.hinted[id] = true
 				}
-				s.observe(ctx, timing, "wake_notification", "notified")
+				s.observe(ctx, timing, "wake_notification", "notified", session, "")
 				continue
 			}
 			if !nonempty {

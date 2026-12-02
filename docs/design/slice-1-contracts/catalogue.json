@@ -565,6 +565,30 @@
       "message": "An internal fault interrupted the operation; its outcome is unverified.",
       "next_step": "Inspect state before retrying any write; report with the operation.",
       "owner": "any"
+    },
+    {
+      "code": "operator_stopped",
+      "status": "refused",
+      "exit": 2,
+      "http": [
+        409
+      ],
+      "retry": false,
+      "message": "An operator STOP prevents this action.",
+      "next_step": "Ask the operator to lift the STOP, then retry.",
+      "owner": "lifecycle"
+    },
+    {
+      "code": "channel_not_ready",
+      "status": "refused",
+      "exit": 2,
+      "http": [
+        409
+      ],
+      "retry": true,
+      "message": "The agent's channel is not ready to receive.",
+      "next_step": "Start the agent session with its channel, then retry.",
+      "owner": "lifecycle"
     }
   ],
   "warnings": [

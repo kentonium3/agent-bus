@@ -47,7 +47,12 @@ type candidate struct {
 	CapacityAvailable int                 `json:"capacity_available"`
 	IdleSince         *string             `json:"idle_since"`
 	Readiness         *core.ReadinessView `json:"readiness"`
-	Seat              *string             `json:"seat"`
+	Seat              *candidateSeat      `json:"seat"`
+}
+
+type candidateSeat struct {
+	ID    string `json:"id"`
+	State string `json:"state"`
 }
 
 type exclusion struct {

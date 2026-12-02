@@ -507,7 +507,8 @@
             }
           }
         }
-      ]
+      ],
+      "ci": false
     },
     {
       "id": "ho-guards",
@@ -532,12 +533,15 @@
               "to": [
                 "s-example0000000000000000023"
               ],
-              "body": "Example question."
+              "body": "Example question.",
+              "project": "example-project",
+              "session": "s-example0000000000000000023"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.message.send.request:1",
           "subst": {
-            "/http/body/to/0": "worker.session"
+            "/http/body/to/0": "worker.session",
+            "/http/body/session": "lead.session"
           },
           "expect": {
             "status": 201,
@@ -788,12 +792,15 @@
               "to": [
                 "s-example0000000000000000026"
               ],
-              "body": "Example question."
+              "body": "Example question.",
+              "project": "example-project",
+              "session": "s-example0000000000000000023"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.message.send.request:1",
           "subst": {
-            "/http/body/to/0": "reviewer.session"
+            "/http/body/to/0": "reviewer.session",
+            "/http/body/session": "lead.session"
           },
           "expect": {
             "status": 201,
@@ -915,7 +922,7 @@
           },
           "expect": {
             "status": 200,
-            "schema": "urn:agent-bus:contract:op.message.ack.response:1",
+            "schema": "urn:agent-bus:contract:parked.4c.message.ack.response:1",
             "body": {
               "schema_version": 1,
               "operation": "message.ack",
@@ -940,7 +947,8 @@
             }
           }
         }
-      ]
+      ],
+      "ci": false
     },
     {
       "id": "ho-uncertain",
@@ -969,12 +977,15 @@
               "to": [
                 "s-example0000000000000000023"
               ],
-              "body": "Example question."
+              "body": "Example question.",
+              "project": "example-project",
+              "session": "s-example0000000000000000023"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.message.send.request:1",
           "subst": {
-            "/http/body/to/0": "worker.session"
+            "/http/body/to/0": "worker.session",
+            "/http/body/session": "lead.session"
           },
           "expect": {
             "status": 201,
@@ -1365,7 +1376,7 @@
               }
             }
           },
-          "request_schema": "urn:agent-bus:contract:op.message.reconcile.request:1",
+          "request_schema": "urn:agent-bus:contract:parked.4c.message.reconcile.request:1",
           "subst": {
             "/http/body/delivery": "d.q"
           },
@@ -1407,7 +1418,7 @@
               }
             }
           },
-          "request_schema": "urn:agent-bus:contract:op.message.reconcile.request:1",
+          "request_schema": "urn:agent-bus:contract:parked.4c.message.reconcile.request:1",
           "subst": {
             "/http/body/delivery": "d.q"
           },
@@ -1450,7 +1461,7 @@
               }
             }
           },
-          "request_schema": "urn:agent-bus:contract:op.message.reconcile.request:1",
+          "request_schema": "urn:agent-bus:contract:parked.4c.message.reconcile.request:1",
           "subst": {
             "/http/body/delivery": "d.q",
             "/http/body/evidence/effect_key": "eff.q"
@@ -1500,7 +1511,8 @@
             }
           }
         }
-      ]
+      ],
+      "ci": false
     },
     {
       "id": "ho-retry-same-key",
@@ -1527,12 +1539,15 @@
               "to": [
                 "s-example0000000000000000023"
               ],
-              "body": "Example question."
+              "body": "Example question.",
+              "project": "example-project",
+              "session": "s-example0000000000000000023"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.message.send.request:1",
           "subst": {
-            "/http/body/to/0": "worker.session"
+            "/http/body/to/0": "worker.session",
+            "/http/body/session": "lead.session"
           },
           "expect": {
             "status": 201,
@@ -1699,7 +1714,7 @@
               }
             }
           },
-          "request_schema": "urn:agent-bus:contract:op.message.reconcile.request:1",
+          "request_schema": "urn:agent-bus:contract:parked.4c.message.reconcile.request:1",
           "subst": {
             "/http/body/delivery": "d.q"
           },
@@ -1742,7 +1757,7 @@
               }
             }
           },
-          "request_schema": "urn:agent-bus:contract:op.message.reconcile.request:1",
+          "request_schema": "urn:agent-bus:contract:parked.4c.message.reconcile.request:1",
           "subst": {
             "/http/body/delivery": "d.q"
           },
@@ -1786,7 +1801,7 @@
               }
             }
           },
-          "request_schema": "urn:agent-bus:contract:op.message.reconcile.request:1",
+          "request_schema": "urn:agent-bus:contract:parked.4c.message.reconcile.request:1",
           "subst": {
             "/http/body/delivery": "d.q",
             "/http/body/evidence/effect_key": "eff.q"
@@ -2032,7 +2047,8 @@
             "/harness/args/effect_key": "eff.q"
           }
         }
-      ]
+      ],
+      "ci": false
     },
     {
       "id": "ho-reconcile-scope",
@@ -2058,12 +2074,15 @@
               "to": [
                 "s-example0000000000000000023"
               ],
-              "body": "Example question."
+              "body": "Example question.",
+              "project": "example-project",
+              "session": "s-example0000000000000000023"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.message.send.request:1",
           "subst": {
-            "/http/body/to/0": "worker.session"
+            "/http/body/to/0": "worker.session",
+            "/http/body/session": "lead.session"
           },
           "expect": {
             "status": 201,
@@ -2218,7 +2237,7 @@
               }
             }
           },
-          "request_schema": "urn:agent-bus:contract:op.message.reconcile.request:1",
+          "request_schema": "urn:agent-bus:contract:parked.4c.message.reconcile.request:1",
           "subst": {
             "/http/body/delivery": "d.q",
             "/http/body/evidence/effect_key": "eff.q"
@@ -2470,7 +2489,7 @@
               "warnings": [
                 {
                   "code": "wake_not_observed",
-                  "message": "No wake readiness has been observed for this session yet; it is not eligible for wake-dependent work until it is."
+                  "message": "No wake readiness has been observed for this session yet. Check project.roster for wake readiness before assigning wake-dependent work."
                 }
               ],
               "exclusions": []
@@ -2510,7 +2529,7 @@
               }
             }
           },
-          "request_schema": "urn:agent-bus:contract:op.message.reconcile.request:1",
+          "request_schema": "urn:agent-bus:contract:parked.4c.message.reconcile.request:1",
           "subst": {
             "/http/body/delivery": "d.q",
             "/http/body/evidence/effect_key": "eff.q"
@@ -2549,7 +2568,7 @@
               "project": "example-other"
             }
           },
-          "request_schema": "urn:agent-bus:contract:op.project.configure.request:1",
+          "request_schema": "urn:agent-bus:contract:parked.4c.project.configure.request:1",
           "expect": {
             "status": 200,
             "schema": "urn:agent-bus:contract:op.project.configure.response:1",
@@ -2956,7 +2975,7 @@
               "intent": "j-example0000000000000000086"
             }
           },
-          "request_schema": "urn:agent-bus:contract:op.project.configure.request:1",
+          "request_schema": "urn:agent-bus:contract:parked.4c.project.configure.request:1",
           "subst": {
             "/http/body/intent": "lead2.intent"
           },
@@ -3066,7 +3085,7 @@
               "warnings": [
                 {
                   "code": "wake_not_observed",
-                  "message": "No wake readiness has been observed for this session yet; it is not eligible for wake-dependent work until it is."
+                  "message": "No wake readiness has been observed for this session yet. Check project.roster for wake readiness before assigning wake-dependent work."
                 }
               ],
               "exclusions": []
@@ -3106,7 +3125,7 @@
               }
             }
           },
-          "request_schema": "urn:agent-bus:contract:op.message.reconcile.request:1",
+          "request_schema": "urn:agent-bus:contract:parked.4c.message.reconcile.request:1",
           "subst": {
             "/http/body/delivery": "d.q",
             "/http/body/evidence/effect_key": "eff.q"
@@ -3150,7 +3169,7 @@
               }
             }
           },
-          "request_schema": "urn:agent-bus:contract:op.message.reconcile.request:1",
+          "request_schema": "urn:agent-bus:contract:parked.4c.message.reconcile.request:1",
           "subst": {
             "/http/body/delivery": "d.q",
             "/http/body/evidence/effect_key": "eff.q"
@@ -3200,7 +3219,8 @@
             }
           }
         }
-      ]
+      ],
+      "ci": false
     }
   ]
 }

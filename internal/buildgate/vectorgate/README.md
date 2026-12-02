@@ -28,3 +28,10 @@ legacy-approval, scoped-approval and rollback vectors use the stopped-store
 writer to add historical approval and credential rows. The rollback vector includes a
 deliberately corrupt credential and checks the original row digests in both the
 live database and the published source snapshot.
+
+Each managed vector has a six-minute deadline, including fixture steps and
+background work. If it expires, the gate records that vector as failed with
+`timed out` and continues to the next vector. Override with
+`--vector-timeout DURATION`. Slice 4 additionally uses
+`--require-zero-exclusions` and `--trace-steps` to record per-step outcomes
+without recording request or response payloads.

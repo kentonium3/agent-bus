@@ -16,7 +16,6 @@
             "ok",
             "state_conflict",
             "choice_required",
-            "unsupported",
             "not_found",
             "request_invalid",
             "request_too_large",
@@ -26,6 +25,8 @@
             "internal_error",
             "retry_key_reused",
             "forbidden",
+            "session_expired",
+            "not_member",
             "busy"
           ]
         }
@@ -65,6 +66,11 @@
                     "$ref": "urn:agent-bus:contract:common:1#/$defs/presented_policy"
                   }
                 ]
+              },
+              "readiness_challenge": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{43}$",
+                "description": "Secret returned only to the live bound session by the launch channel confirmation form."
               },
               "session": {
                 "oneOf": [

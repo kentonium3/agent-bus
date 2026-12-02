@@ -58,6 +58,19 @@ func TestRoutedOperationLogSchema(t *testing.T) {
 	}
 	check("http.unresolved", "/no-such-route", http.StatusNotFound)
 
+	t.Run("SeatJoinDeadlineRule", func(t *testing.T) {
+		logs.Reset()
+		logRules(logger, status.ComponentSweeper, []string{"join_deadline"})
+		var line struct{ Rule string }
+		if err := json.Unmarshal(logs.Bytes(), &line); err != nil {
+			t.Fatal(err)
+		}
+		if line.Rule != "join_deadline" {
+			t.Fatalf("logged rule = %q, want join_deadline", line.Rule)
+		}
+		checkControllerSchema(t, "local.log-line:1", logs.Bytes())
+	})
+
 	t.Run("LastChange", func(t *testing.T) {
 		pkg, findings := load.Load("../../docs/design/slice-5-contracts")
 		if len(findings) != 0 {

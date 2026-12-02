@@ -186,7 +186,10 @@ func (s *Service) Authorize(tx *storage.Tx, sessionID string, now time.Time) (co
 		if deadline.After(now) {
 			return s.sessionView(tx, &r)
 		}
-		if _, err := s.expireLease(tx, &r, deadline); err != nil {
+		if !tx.Writable() {
+			return empty, expiredSession()
+		}
+		if _, err := s.endLease(tx, &r, deadline, false); err != nil {
 			return empty, err
 		}
 	}
@@ -196,15 +199,21 @@ func (s *Service) Authorize(tx *storage.Tx, sessionID string, now time.Time) (co
 			return empty, err
 		}
 		if deadline.After(now) {
-			refusal := contract.Refuse(contract.CodeSessionExpired).WithCommand("agent-bus session join").Committing()
-			refusal.Header.Set("WWW-Authenticate", "Bearer")
-			return empty, refusal
+			return empty, expiredSession().Committing()
 		}
-		if err := s.retire(tx, &r, deadline); err != nil {
-			return empty, err
+		if tx.Writable() {
+			if err := s.retire(tx, &r, deadline); err != nil {
+				return empty, err
+			}
 		}
 	}
 	return empty, contract.Refuse(contract.CodeNotMember).Committing()
+}
+
+func expiredSession() *contract.Refusal {
+	refusal := contract.Refuse(contract.CodeSessionExpired).WithCommand("agent-bus session join")
+	refusal.Header.Set("WWW-Authenticate", "Bearer")
+	return refusal
 }
 
 func (s *Service) Renew(tx *storage.Tx, sessionID string, now time.Time) (core.SessionView, error) {

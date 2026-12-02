@@ -1,0 +1,41 @@
+{
+  "rows": {
+    "#101": {
+      "evidence_ref": "<auto-classified: no action required>",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "<auto-classified: pr_or_commit_ref>",
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#65": {
+      "evidence_ref": "Cited for context: #65 B3 stays parked per slice-4 ruling D6 (lead 2026-12-01 09:33Z); 4b does not address #65",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "Attach and CLI journal edge cases left after #62 (abnormal orderings)",
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#89": {
+      "evidence_ref": "Cited for context: #89 closed by #101 (129ba4e), this mission's base",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "Slice-1 vector gate on 3 OS (closed)",
+      "verdict": "not-applicable",
+      "wp": null
+    }
+  },
+  "schema_version": 1
+}

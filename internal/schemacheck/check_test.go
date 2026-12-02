@@ -265,13 +265,16 @@ func TestCatalogueEnvelope(t *testing.T) {
 	for _, item := range catalogue.(map[string]any)["codes"].([]any) {
 		catalogueCodes = append(catalogueCodes, item.(map[string]any)["code"].(string))
 	}
-	for _, code := range []string{"lease_not_held", "operator_stopped", "channel_not_ready"} {
-		if slices.Contains(catalogueCodes, code) {
-			t.Errorf("removed code %q is still in the catalogue", code)
-		}
+	if slices.Contains(catalogueCodes, "lease_not_held") {
+		t.Error("removed code lease_not_held is still in the catalogue")
 	}
-	if len(catalogueCodes) != 51 || !slices.Contains(catalogueCodes, "acknowledgement_required") {
-		t.Error("expected 51 catalogue codes including acknowledgement_required")
+	if len(catalogueCodes) != 53 {
+		t.Errorf("expected 53 catalogue codes, got %d", len(catalogueCodes))
+	}
+	for _, code := range []string{"acknowledgement_required", "operator_stopped", "channel_not_ready"} {
+		if !slices.Contains(catalogueCodes, code) {
+			t.Errorf("catalogue is missing %q", code)
+		}
 	}
 
 	envelope, err := readJSON(filepath.Join(root, "schemas", "envelope.schema.json"))
@@ -306,9 +309,13 @@ func TestLocalSchemas(t *testing.T) {
 	compiler := contractCompiler(t)
 	const wake = `{"mcpServers":{"agent-bus":{"command":"/usr/local/bin/agent-bus","env":{},"args":`
 	const conversation = `"00000000-0000-4000-8000-000000000012"`
+	const launch = `"l-example0000000000000000123"`
 	checkInstances(t, compileSchema(t, compiler, contractID+"local.wake-config:1"), []instanceCase{
 		{"conversation only", wake + `["attach","--conversation",` + conversation + `]}}}`, true},
-		{"old launch args", wake + `["attach","--launch-id","l-example0000000000000000123","--conversation",` + conversation + `]}}}`, false},
+		{"launch and conversation", wake + `["attach","--launch-id",` + launch + `,"--conversation",` + conversation + `]}}}`, true},
+		{"launch only", wake + `["attach","--launch-id",` + launch + `]}}}`, false},
+		{"invalid launch id", wake + `["attach","--launch-id","invalid","--conversation",` + conversation + `]}}}`, false},
+		{"extra launch arg", wake + `["attach","--launch-id",` + launch + `,"--conversation",` + conversation + `,"extra"]}}}`, false},
 	})
 
 	const client = `{"schema_version":1,"origin":"https://bus.example.test:8443","hat":"example-hat",

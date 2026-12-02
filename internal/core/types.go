@@ -181,3 +181,11 @@ type WakeSession struct {
 	State    string `json:"state"`
 	Presence string `json:"presence"`
 }
+
+type SeatReport struct {
+	LaunchID  string  `json:"launch_id"`
+	HoldEpoch uint64  `json:"hold_epoch"`
+	Dispatch  *string `json:"dispatch"`
+	Process   *string `json:"process"`
+	Applied   bool    `json:"applied"`
+}

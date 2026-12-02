@@ -46,7 +46,7 @@ func ruleChange(tx *storage.Tx, rule string) func() {
 	return func() { tx.Change(previous) }
 }
 
-func (s *Service) expireLease(tx *storage.Tx, r *sessionRecord, at time.Time) ([]contract.Effect, error) {
+func (s *Service) endLease(tx *storage.Tx, r *sessionRecord, at time.Time, stopped bool) ([]contract.Effect, error) {
 	if !r.live() {
 		return nil, fmt.Errorf("cannot expire lease in state %q", r.State)
 	}
@@ -58,10 +58,17 @@ func (s *Service) expireLease(tx *storage.Tx, r *sessionRecord, at time.Time) ([
 	if err != nil {
 		return nil, err
 	}
-	next := lease.Add(retirement).Truncate(time.Millisecond)
+	ended := lease
+	if stopped && at.Before(lease) {
+		ended = at
+		r.LeaseDeadline = contract.FormatTime(at)
+	}
+	next := ended.Add(retirement).Truncate(time.Millisecond)
 	formatted := contract.FormatTime(next)
 	r.State, r.RetireDeadline = "gone", &formatted
-	defer ruleChange(tx, core.RuleSessionLease)()
+	if !stopped {
+		defer ruleChange(tx, core.RuleSessionLease)()
+	}
 	if err := s.saveSession(tx, r); err != nil {
 		return nil, err
 	}
@@ -71,8 +78,13 @@ func (s *Service) expireLease(tx *storage.Tx, r *sessionRecord, at time.Time) ([
 	if err := s.replaceDeadline(tx, core.RuleRetirement, r.ID, nil, &next); err != nil {
 		return nil, err
 	}
+	if !stopped {
+		if err := s.seatSessionEnded(tx, *r); err != nil {
+			return nil, err
+		}
+	}
 	s.recordIdle(tx, r.ID, time.Time{}, false)
-	return s.deps.Holds.StallHeldBy(tx, r.ID, at)
+	return s.deps.Holds.StallHeldBy(tx, r.ID, ended)
 }
 
 func (s *Service) retire(tx *storage.Tx, r *sessionRecord, at time.Time) error {

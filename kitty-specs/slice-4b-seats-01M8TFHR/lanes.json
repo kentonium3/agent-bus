@@ -1,0 +1,143 @@
+{
+  "version": 1,
+  "mission_slug": "slice-4b-seats-01M8TFHR",
+  "mission_id": "01M8TFHR5ZNW2PSK19KPGN23CM",
+  "mission_branch": "kitty/mission-slice-4b-seats-01M8TFHR",
+  "target_branch": "feat/slice-4b-seats",
+  "lanes": [
+    {
+      "lane_id": "lane-a",
+      "wp_ids": [
+        "WP01"
+      ],
+      "write_scope": [
+        "docs/design/slice-1-contracts/catalogue.json",
+        "docs/design/slice-1-contracts/schemas/cli/governance.acknowledge.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/cli/session.join.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/common.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/governance.acknowledge*.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/session.join*.schema.json",
+        "docs/design/slice-1-contracts/schemas/local/attempt.schema.json",
+        "docs/design/slice-1-contracts/schemas/store/membership-*.schema.json",
+        "docs/design/slice-1-contracts/schemas/store/status-observations.schema.json",
+        "docs/design/slice-1-contracts/schemas/store/storage-retry_keys.schema.json",
+        "docs/design/slice-1-contracts/schemas/vector.schema.json",
+        "docs/design/slice-1-contracts/vectors/cli-join.json",
+        "docs/design/slice-1-contracts/vectors/join.json",
+        "docs/design/slice-4-contracts/*.md",
+        "docs/design/slice-4-contracts/catalogue.json",
+        "docs/design/slice-4-contracts/package.json",
+        "docs/design/slice-4-contracts/schemas/**/*.json",
+        "docs/design/slice-4-contracts/vectors/**/*.json",
+        "docs/design/slice-4a-contracts/schemas/**/*.json",
+        "docs/design/slice-5-contracts/schemas/http/controller.status.response.schema.json",
+        "docs/design/slice-5-contracts/schemas/vector.schema.json",
+        "internal/contract/catalogue*.go",
+        "internal/contract/codes*.go",
+        "internal/contracttest/fakeprovider/*.go",
+        "internal/contracttest/run/*.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-b",
+      "wp_ids": [
+        "WP02"
+      ],
+      "write_scope": [
+        "internal/api/*.go",
+        "internal/api/op/*.go",
+        "internal/core/*.go",
+        "internal/membership/*.go",
+        "internal/status/*.go",
+        "internal/storage/*.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup",
+        "workspace"
+      ],
+      "depends_on_lanes": [
+        "lane-a"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-c",
+      "wp_ids": [
+        "WP03"
+      ],
+      "write_scope": [
+        "cmd/agent-bus/*.go",
+        "internal/cli/*.go",
+        "internal/install/*.go",
+        "internal/launcher/*.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "workspace"
+      ],
+      "depends_on_lanes": [
+        "lane-a"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-d",
+      "wp_ids": [
+        "WP04"
+      ],
+      "write_scope": [
+        "internal/roster/*.go",
+        "internal/wake/*.go"
+      ],
+      "predicted_surfaces": [
+        "api"
+      ],
+      "depends_on_lanes": [
+        "lane-b",
+        "lane-c"
+      ],
+      "parallel_group": 2
+    },
+    {
+      "lane_id": "lane-e",
+      "wp_ids": [
+        "WP05"
+      ],
+      "write_scope": [
+        ".github/workflows/ci.yml",
+        "docs/design/slice-1-contracts/freeze.md",
+        "internal/buildgate/gates_test.go",
+        "internal/buildgate/vectorgate/*.go",
+        "internal/buildgate/vectorgate/README.md",
+        "internal/contracttest/gates/*.go",
+        "internal/contracttest/gates/testdata/freeze-rows.txt",
+        "internal/contracttest/gates/testdata/frozen-vector-ids.txt",
+        "internal/contracttest/gates/testdata/slice4b-*.txt",
+        "internal/contracttest/validate/*_test.go",
+        "internal/e2e/*.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering",
+        "legacy-cleanup",
+        "tests"
+      ],
+      "depends_on_lanes": [
+        "lane-d"
+      ],
+      "parallel_group": 3
+    }
+  ],
+  "computed_at": "2026-12-02T04:42:36.451936+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [],
+  "planning_commit_sha": "129ba4e743a3733494581a8461543f545c6067f7"
+}

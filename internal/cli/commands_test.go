@@ -17,13 +17,13 @@ func TestCommandTable(t *testing.T) {
 		"controller.run root",
 		"controller.snapshot",
 		"controller.status family after limit",
-		"install.configure origin hat machine trust-root-file operator-bearer-file connect wake-config provider-program",
+		"install.configure origin hat machine trust-root-file operator-bearer-file connect wake-config provider-program terminal-program launch-account account-switch-program",
 		"install.plan source sha256 root install-root",
 		"install.apply source sha256 root install-root approve yes",
 		"install.status install-root",
 		"install.verify install-root",
 		"install.rollback install-root approve yes",
-		"attach conversation channel-nonce",
+		"attach conversation channel-nonce launch-id",
 		"identity.issue max-registrations expires-in-seconds secret-out",
 		"identity.register registration-secret-file provider model capability",
 		"identity.revoke agent registration-key",
@@ -59,6 +59,12 @@ func TestCommandTable(t *testing.T) {
 		"program.status conversation program",
 		"identity.renew conversation",
 		"identity.list",
+		"seat.configure seat project role machine backend provider workspace remove",
+		"seat.pause seat release",
+		"seat.report seat launch-id hold-epoch dispatch process",
+		"seat.status seat conversation",
+		"seat.start seat project role new resume",
+		"session.stop seat",
 	}
 	if len(rows) != len(commands) {
 		t.Fatalf("got %d commands, want %d", len(commands), len(rows))
@@ -82,8 +88,8 @@ func TestCommandTable(t *testing.T) {
 			t.Errorf("%s options = %v, want %v", c.operation, names, expect)
 		}
 	}
-	if len(resultShapes) != 40 {
-		t.Errorf("got %d result shape rows, want 40", len(resultShapes))
+	if len(resultShapes) != 46 {
+		t.Errorf("got %d result shape rows, want 46", len(resultShapes))
 	}
 }
 

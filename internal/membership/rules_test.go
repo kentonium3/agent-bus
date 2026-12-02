@@ -129,8 +129,8 @@ func unvectoredStoreFixtures() map[string]any {
 			Choices: []intentChoice{{Number: 1, Label: "Example", Approver: "agent"}}, BearerSHA256: sha},
 		"acknowledgements": acknowledgementRecord{RecordMeta: ackMeta, Session: sessionID, Scope: "program:project",
 			Digest: sha, State: "stale", AcknowledgedAt: stamp},
-		"seats": seatRecord{RecordMeta: seatMeta, Project: exampleProject, Role: "worker", Machine: "example-machine",
-			Provider: "codex", Backend: "terminal", State: "vacant"},
+		"seats": seatRecord{RecordMeta: seatMeta, State: "vacant", seatConfiguration: seatConfiguration{
+			Project: exampleProject, Role: "worker", Machine: "example-machine", Provider: "codex", Backend: "terminal"}},
 		"session_by_conversation": sessionByConversationRecord{SchemaVersion: 1, Target: sessionID},
 	}
 }

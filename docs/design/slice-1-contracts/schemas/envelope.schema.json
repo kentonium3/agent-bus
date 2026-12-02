@@ -81,6 +81,8 @@
         "redirect_refused",
         "response_too_large",
         "could_not_check",
+        "operator_stopped",
+        "channel_not_ready",
         "internal_error"
       ]
     },

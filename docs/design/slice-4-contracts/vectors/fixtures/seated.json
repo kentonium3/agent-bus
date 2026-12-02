@@ -469,68 +469,19 @@
     },
     {
       "harness": {
-        "action": "set_time",
+        "action": "confirm_launch_nonce",
         "args": {
-          "into": "t.worker2.1",
-          "offset_seconds": 0
-        }
-      }
-    },
-    {
-      "http": {
-        "actor": "worker2",
-        "method": "POST",
-        "path": "/v1/observation/report",
-        "auth": {
-          "bearer": "worker2.session_bearer"
-        },
-        "idempotency_key": null,
-        "body": {
-          "schema_version": 1,
-          "observation_id": "o-example0000000000000000037",
-          "subject": "wake_readiness",
-          "value": "ready",
-          "observed_at": "2000-01-01T00:00:00.000Z",
-          "interval_seconds": 2
+          "actor": "worker2",
+          "into": "confirmed-worker2",
+          "launch": "l-example0000000000000000032",
+          "conversation": "00000000-0000-4000-8000-000000000033",
+          "session": "worker2.session",
+          "session_bearer": "worker2.session_bearer"
         }
       },
-      "request_schema": "urn:agent-bus:contract:op.observation.report.request:1",
       "subst": {
-        "/http/body/observation_id": "o.worker2.1",
-        "/http/body/observed_at": "t.worker2.1"
-      },
-      "expect": {
-        "status": 200,
-        "schema": "urn:agent-bus:contract:op.observation.report.response:1",
-        "body": {
-          "schema_version": 1,
-          "operation": "observation.report",
-          "status": "ok",
-          "code": "ok",
-          "message": "The operation completed.",
-          "data": {
-            "observation": {
-              "id": "o-example0000000000000000037",
-              "applied": true
-            },
-            "readiness": {
-              "value": "ready",
-              "observed_at": "2000-01-01T00:00:00.000Z",
-              "received_at": "2000-01-01T00:00:00.000Z",
-              "fresh": true
-            }
-          },
-          "next_step": null,
-          "warnings": [],
-          "exclusions": []
-        },
-        "ignore": [
-          "/data/readiness/observed_at",
-          "/data/readiness/received_at"
-        ],
-        "vars": {
-          "/data/observation/id": "o.worker2.1"
-        }
+        "/harness/args/launch": "launch.1",
+        "/harness/args/conversation": "launch.1.conv"
       }
     },
     {

@@ -8,6 +8,9 @@ import (
 	"strings"
 )
 
+// SeatStartCheckOnlyHeader permits a seat decision or replay without reserving a new launch.
+const SeatStartCheckOnlyHeader = "Agent-Bus-Seat-Start-Check-Only"
+
 var intentDefaults = map[string][]Field{
 	"message.send":       {{Name: "subject"}},
 	"observation.report": {{Name: "subject"}},

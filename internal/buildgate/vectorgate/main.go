@@ -14,13 +14,17 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
+	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contracttest/fakeprovider"
 	"github.com/kentonium3/agent-bus/internal/contracttest/load"
 	"github.com/kentonium3/agent-bus/internal/contracttest/model"
 	"github.com/kentonium3/agent-bus/internal/contracttest/run"
 )
+
+const defaultVectorTimeout = 6 * time.Minute
 
 func main() {
 	// The in-process runner installs this executable as the fake provider.
@@ -37,14 +41,22 @@ func gate(args []string, stdout, stderr io.Writer) int {
 	secondary := flags.String("secondary-bin", "", "format-2 agent-bus executable for vectors that select it")
 	selection := flags.String("select", "all-ci", "http-only or all-ci")
 	zeroGaps := flags.Bool("require-zero-gaps", false, "fail if any harness gaps remain")
+	zeroExclusions := flags.Bool("require-zero-exclusions", false, "fail if any vectors are excluded by OS")
+	timeout := flags.Duration("vector-timeout", defaultVectorTimeout, "deadline for each managed vector")
+	trace := flags.Bool("trace-steps", false, "report each attempted vector or fixture step without payloads")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
 		return 2
 	}
+	if *timeout <= 0 {
+		fmt.Fprintln(stderr, "--vector-timeout must be positive")
+		return 2
+	}
 	if *bin == "" || flags.NArg() != 1 || (*selection != "http-only" && *selection != "all-ci") {
-		fmt.Fprintln(stderr, "usage: vectorgate --bin PATH [--secondary-bin PATH] --select http-only|all-ci [--require-zero-gaps] PACKAGE")
+		fmt.Fprintln(stderr, "usage: vectorgate [flags] --bin PATH PACKAGE")
+		flags.PrintDefaults()
 		return 2
 	}
 
@@ -67,7 +79,16 @@ func gate(args []string, stdout, stderr io.Writer) int {
 	defer stop()
 	var report run.Report
 	if len(ids) > 0 {
-		report = run.Run(ctx, pkg, run.Options{CLI: *bin, SecondaryCLI: *secondary, Only: ids})
+		opts := run.Options{CLI: *bin, SecondaryCLI: *secondary, Only: ids, VectorTimeout: *timeout}
+		if *trace {
+			var mu sync.Mutex
+			opts.StepOutcome = func(id, pointer, outcome string) {
+				mu.Lock()
+				defer mu.Unlock()
+				fmt.Fprintf(stdout, "step %s %s %s\n", id, pointer, outcome)
+			}
+		}
+		report = run.Run(ctx, pkg, opts)
 	}
 	out, err := classify(report, expected, runtime.GOOS)
 	if err != nil {
@@ -78,6 +99,9 @@ func gate(args []string, stdout, stderr io.Writer) int {
 
 	if ctx.Err() != nil {
 		fmt.Fprintln(stderr, "runner interrupted")
+		return 1
+	}
+	if *zeroExclusions && len(out.excluded) > 0 {
 		return 1
 	}
 	return out.exitCode(*zeroGaps)

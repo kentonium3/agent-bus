@@ -49,7 +49,7 @@ func (c *Client) replay(
 	if !attemptRef.Pattern.MatchString(ref) {
 		return Reply{}, usage(expected)
 	}
-	unlock, err := c.local.lockAttempt(ref)
+	unlock, err := c.local.lockAttempt(ref, true)
 	if err != nil {
 		return Reply{}, err
 	}
@@ -196,12 +196,14 @@ func rotationWait(reply Reply, old sessionEntry) bool {
 			}
 		}
 	}
-	if json.Unmarshal(reply.Data, &view) != nil || view.Session != nil ||
-		view.Intent.State != "awaiting_acknowledgement" || !intentID.Pattern.MatchString(view.Intent.ID) ||
-		view.Intent.Scope == nil || view.Policy == nil {
+	if json.Unmarshal(reply.Data, &view) != nil || view.Session != nil || !intentID.Pattern.MatchString(view.Intent.ID) ||
+		view.Intent.Scope == nil || view.Intent.Scope.Project != old.Project || view.Intent.Scope.Role != old.Role {
 		return false
 	}
-	return view.Intent.Scope.Project == old.Project && view.Intent.Scope.Role == old.Role &&
+	if view.Intent.State == "awaiting_approval" {
+		return view.Intent.LaunchID != nil && contract.ValidLaunchID(*view.Intent.LaunchID) && view.Policy == nil
+	}
+	return view.Intent.State == "awaiting_acknowledgement" && view.Policy != nil &&
 		view.Policy.Policy.Project == old.Project && view.Policy.Policy.Role.Role == old.Role &&
 		hexDigest.Pattern.MatchString(view.Policy.Digest)
 }

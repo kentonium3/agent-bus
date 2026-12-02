@@ -1,0 +1,2750 @@
+{
+  "schema_version": 1,
+  "suite": "seat-pipeline",
+  "title": "Seat and stop protocol guards",
+  "surface": "http",
+  "vectors": [
+    {
+      "id": "seat-http-pipeline",
+      "title": "Seat and stop routes apply the shared HTTP request guards",
+      "cites": [
+        "pipeline"
+      ],
+      "setup": "team",
+      "steps": [
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/seat/configure",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null
+          },
+          "expect": {
+            "status": 405,
+            "schema": "urn:agent-bus:contract:op.seat.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.configure",
+              "status": "refused",
+              "code": "method_not_allowed",
+              "message": "The route does not accept this method.",
+              "data": null,
+              "next_step": {
+                "text": "Use a method listed in the Allow header.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "Allow": "POST"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/configure",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "guard-seat-configure-hc-version",
+            "body": {
+              "schema_version": 2,
+              "seat": "example-seat-b",
+              "project": "example-project",
+              "role": "worker",
+              "machine": "example-machine-worker3",
+              "backend": "terminal",
+              "provider": "claude_code",
+              "workspace": "/example/path"
+            }
+          },
+          "expect": {
+            "status": 400,
+            "schema": "urn:agent-bus:contract:op.seat.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.configure",
+              "status": "refused",
+              "code": "version_unsupported",
+              "message": "The contract or record version is not supported here.",
+              "data": null,
+              "next_step": {
+                "text": "Update the older of client and server to the same release.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/configure",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "guard-seat-configure-hc-too-large",
+            "body": {
+              "schema_version": 1,
+              "seat": "example-seat-b",
+              "project": "example-project",
+              "role": "worker",
+              "machine": "example-machine-worker3",
+              "backend": "terminal",
+              "provider": "claude_code",
+              "workspace": "/example/path"
+            },
+            "pad_to_bytes": 262145
+          },
+          "expect": {
+            "status": 413,
+            "schema": "urn:agent-bus:contract:op.seat.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.configure",
+              "status": "refused",
+              "code": "request_too_large",
+              "message": "The request exceeds the size limit.",
+              "data": {
+                "limit_bytes": 262144
+              },
+              "next_step": {
+                "text": "Reduce the request below data.limit_bytes.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/configure",
+            "auth": null,
+            "idempotency_key": "guard-seat-configure-unauthenticated",
+            "body": {
+              "schema_version": 1,
+              "seat": "example-seat-b",
+              "project": "example-project",
+              "role": "worker",
+              "machine": "example-machine-worker3",
+              "backend": "terminal",
+              "provider": "claude_code",
+              "workspace": "/example/path"
+            }
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.seat.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.configure",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/seat/pause",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null
+          },
+          "expect": {
+            "status": 405,
+            "schema": "urn:agent-bus:contract:op.seat.pause.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.pause",
+              "status": "refused",
+              "code": "method_not_allowed",
+              "message": "The route does not accept this method.",
+              "data": null,
+              "next_step": {
+                "text": "Use a method listed in the Allow header.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "Allow": "POST"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/pause",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "guard-seat-pause-hc-version",
+            "body": {
+              "schema_version": 2,
+              "seat": "example-missing",
+              "release": false
+            }
+          },
+          "expect": {
+            "status": 400,
+            "schema": "urn:agent-bus:contract:op.seat.pause.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.pause",
+              "status": "refused",
+              "code": "version_unsupported",
+              "message": "The contract or record version is not supported here.",
+              "data": null,
+              "next_step": {
+                "text": "Update the older of client and server to the same release.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/pause",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "guard-seat-pause-hc-too-large",
+            "body": {
+              "schema_version": 1,
+              "seat": "example-missing",
+              "release": false
+            },
+            "pad_to_bytes": 262145
+          },
+          "expect": {
+            "status": 413,
+            "schema": "urn:agent-bus:contract:op.seat.pause.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.pause",
+              "status": "refused",
+              "code": "request_too_large",
+              "message": "The request exceeds the size limit.",
+              "data": {
+                "limit_bytes": 262144
+              },
+              "next_step": {
+                "text": "Reduce the request below data.limit_bytes.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/pause",
+            "auth": null,
+            "idempotency_key": "guard-seat-pause-unauthenticated",
+            "body": {
+              "schema_version": 1,
+              "seat": "example-missing",
+              "release": false
+            }
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.seat.pause.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.pause",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/seat/report",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null
+          },
+          "expect": {
+            "status": 405,
+            "schema": "urn:agent-bus:contract:op.seat.report.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.report",
+              "status": "refused",
+              "code": "method_not_allowed",
+              "message": "The route does not accept this method.",
+              "data": null,
+              "next_step": {
+                "text": "Use a method listed in the Allow header.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "Allow": "POST"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/report",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "guard-seat-report-hc-version",
+            "body": {
+              "schema_version": 2,
+              "seat": "example-missing",
+              "launch_id": "l-example0000000000000000099",
+              "hold_epoch": 0,
+              "process": "absent"
+            }
+          },
+          "expect": {
+            "status": 400,
+            "schema": "urn:agent-bus:contract:op.seat.report.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.report",
+              "status": "refused",
+              "code": "version_unsupported",
+              "message": "The contract or record version is not supported here.",
+              "data": null,
+              "next_step": {
+                "text": "Update the older of client and server to the same release.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/report",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "guard-seat-report-hc-too-large",
+            "body": {
+              "schema_version": 1,
+              "seat": "example-missing",
+              "launch_id": "l-example0000000000000000099",
+              "hold_epoch": 0,
+              "process": "absent"
+            },
+            "pad_to_bytes": 262145
+          },
+          "expect": {
+            "status": 413,
+            "schema": "urn:agent-bus:contract:op.seat.report.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.report",
+              "status": "refused",
+              "code": "request_too_large",
+              "message": "The request exceeds the size limit.",
+              "data": {
+                "limit_bytes": 262144
+              },
+              "next_step": {
+                "text": "Reduce the request below data.limit_bytes.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/report",
+            "auth": null,
+            "idempotency_key": "guard-seat-report-unauthenticated",
+            "body": {
+              "schema_version": 1,
+              "seat": "example-missing",
+              "launch_id": "l-example0000000000000000099",
+              "hold_epoch": 0,
+              "process": "absent"
+            }
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.seat.report.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.report",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/seat/start",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null
+          },
+          "expect": {
+            "status": 405,
+            "schema": "urn:agent-bus:contract:op.seat.start.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.start",
+              "status": "refused",
+              "code": "method_not_allowed",
+              "message": "The route does not accept this method.",
+              "data": null,
+              "next_step": {
+                "text": "Use a method listed in the Allow header.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "Allow": "POST"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/start",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "guard-seat-start-hc-version",
+            "body": {
+              "schema_version": 2,
+              "seat": "example-seat-b",
+              "mode": "new",
+              "launch_proof_sha256": "00000000000000000000000000000000000000000000000000000000000000f1"
+            }
+          },
+          "expect": {
+            "status": 400,
+            "schema": "urn:agent-bus:contract:op.seat.start.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.start",
+              "status": "refused",
+              "code": "version_unsupported",
+              "message": "The contract or record version is not supported here.",
+              "data": null,
+              "next_step": {
+                "text": "Update the older of client and server to the same release.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/start",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "guard-seat-start-hc-too-large",
+            "body": {
+              "schema_version": 1,
+              "seat": "example-seat-b",
+              "mode": "new",
+              "launch_proof_sha256": "00000000000000000000000000000000000000000000000000000000000000f1"
+            },
+            "pad_to_bytes": 262145
+          },
+          "expect": {
+            "status": 413,
+            "schema": "urn:agent-bus:contract:op.seat.start.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.start",
+              "status": "refused",
+              "code": "request_too_large",
+              "message": "The request exceeds the size limit.",
+              "data": {
+                "limit_bytes": 262144
+              },
+              "next_step": {
+                "text": "Reduce the request below data.limit_bytes.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/start",
+            "auth": null,
+            "idempotency_key": "guard-seat-start-unauthenticated",
+            "body": {
+              "schema_version": 1,
+              "seat": "example-seat-b",
+              "mode": "new",
+              "launch_proof_sha256": "00000000000000000000000000000000000000000000000000000000000000f1"
+            }
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.seat.start.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.start",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/status",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null
+          },
+          "expect": {
+            "status": 405,
+            "schema": "urn:agent-bus:contract:op.seat.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.status",
+              "status": "refused",
+              "code": "method_not_allowed",
+              "message": "The route does not accept this method.",
+              "data": null,
+              "next_step": {
+                "text": "Use a method listed in the Allow header.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "Allow": "GET"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/seat/status",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "seat": "example-missing",
+              "padding": [
+                "################################################################################################################################################################################################################################################################################################################",
+                "################################################################################################################################################################################################################################################################################################################",
+                "################################################################################################################################################################################################################################################################################################################",
+                "################################################################################################################################################################################################################################################################################################################",
+                "################################################################################################################################################################################################################################################################################################################",
+                "################################################################################################################################################################################################################################################################################################################",
+                "################################################################################################################################################################################################################################################################################################################",
+                "################################################################################################################################################################################################################################################################################################################",
+                "################################################################################################################################################################################################################################################################################################################"
+              ]
+            }
+          },
+          "expect": {
+            "status": 413,
+            "schema": "urn:agent-bus:contract:op.seat.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.status",
+              "status": "refused",
+              "code": "request_too_large",
+              "message": "The request exceeds the size limit.",
+              "data": {
+                "limit_bytes": 8192
+              },
+              "next_step": {
+                "text": "Reduce the request below data.limit_bytes.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/seat/status",
+            "auth": null,
+            "idempotency_key": null,
+            "query": {
+              "seat": "example-missing"
+            }
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.seat.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.status",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/session/stop",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null
+          },
+          "expect": {
+            "status": 405,
+            "schema": "urn:agent-bus:contract:op.session.stop.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.stop",
+              "status": "refused",
+              "code": "method_not_allowed",
+              "message": "The route does not accept this method.",
+              "data": null,
+              "next_step": {
+                "text": "Use a method listed in the Allow header.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "Allow": "POST"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/session/stop",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "guard-session-stop-hc-version",
+            "body": {
+              "schema_version": 2,
+              "seat": "example-seat",
+              "launch_id": "l-example0000000000000000032",
+              "hold_epoch": 0,
+              "dispatch": "completed",
+              "process": "absent"
+            }
+          },
+          "expect": {
+            "status": 400,
+            "schema": "urn:agent-bus:contract:op.session.stop.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.stop",
+              "status": "refused",
+              "code": "version_unsupported",
+              "message": "The contract or record version is not supported here.",
+              "data": null,
+              "next_step": {
+                "text": "Update the older of client and server to the same release.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/session/stop",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "guard-session-stop-hc-too-large",
+            "body": {
+              "schema_version": 1,
+              "seat": "example-seat",
+              "launch_id": "l-example0000000000000000032",
+              "hold_epoch": 0,
+              "dispatch": "completed",
+              "process": "absent"
+            },
+            "pad_to_bytes": 262145
+          },
+          "expect": {
+            "status": 413,
+            "schema": "urn:agent-bus:contract:op.session.stop.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.stop",
+              "status": "refused",
+              "code": "request_too_large",
+              "message": "The request exceeds the size limit.",
+              "data": {
+                "limit_bytes": 262144
+              },
+              "next_step": {
+                "text": "Reduce the request below data.limit_bytes.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/session/stop",
+            "auth": null,
+            "idempotency_key": "guard-session-stop-unauthenticated",
+            "body": {
+              "schema_version": 1,
+              "seat": "example-seat",
+              "launch_id": "l-example0000000000000000032",
+              "hold_epoch": 0,
+              "dispatch": "completed",
+              "process": "absent"
+            }
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.session.stop.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.stop",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/configure",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "guard-lockout-reset-seat-configure",
+            "body": {
+              "schema_version": 2,
+              "seat": "example-seat-b",
+              "project": "example-project",
+              "role": "worker",
+              "machine": "example-machine-worker3",
+              "backend": "terminal",
+              "provider": "claude_code",
+              "workspace": "/example/path"
+            }
+          },
+          "expect": {
+            "status": 400,
+            "schema": "urn:agent-bus:contract:op.seat.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.configure",
+              "status": "refused",
+              "code": "version_unsupported",
+              "message": "The contract or record version is not supported here.",
+              "data": null,
+              "next_step": {
+                "text": "Update the older of client and server to the same release.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/seat/status",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "seat": "example-missing"
+            }
+          },
+          "expect": {
+            "status": 404,
+            "schema": "urn:agent-bus:contract:op.seat.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.status",
+              "status": "refused",
+              "code": "not_found",
+              "message": "The named object does not exist in the scope examined.",
+              "data": null,
+              "next_step": {
+                "text": "List the scope with the matching read command and check the id.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/configure",
+            "auth": null,
+            "idempotency_key": "guard-lockout-seed-1",
+            "body": {
+              "schema_version": 1,
+              "seat": "example-seat-b",
+              "project": "example-project",
+              "role": "worker",
+              "machine": "example-machine-worker3",
+              "backend": "terminal",
+              "provider": "claude_code",
+              "workspace": "/example/path"
+            }
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.seat.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.configure",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/configure",
+            "auth": null,
+            "idempotency_key": "guard-lockout-seed-2",
+            "body": {
+              "schema_version": 1,
+              "seat": "example-seat-b",
+              "project": "example-project",
+              "role": "worker",
+              "machine": "example-machine-worker3",
+              "backend": "terminal",
+              "provider": "claude_code",
+              "workspace": "/example/path"
+            }
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.seat.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.configure",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/configure",
+            "auth": null,
+            "idempotency_key": "guard-lockout-seed-3",
+            "body": {
+              "schema_version": 1,
+              "seat": "example-seat-b",
+              "project": "example-project",
+              "role": "worker",
+              "machine": "example-machine-worker3",
+              "backend": "terminal",
+              "provider": "claude_code",
+              "workspace": "/example/path"
+            }
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.seat.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.configure",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/configure",
+            "auth": null,
+            "idempotency_key": "guard-lockout-seed-4",
+            "body": {
+              "schema_version": 1,
+              "seat": "example-seat-b",
+              "project": "example-project",
+              "role": "worker",
+              "machine": "example-machine-worker3",
+              "backend": "terminal",
+              "provider": "claude_code",
+              "workspace": "/example/path"
+            }
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.seat.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.configure",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/configure",
+            "auth": null,
+            "idempotency_key": "guard-lockout-seed-5",
+            "body": {
+              "schema_version": 1,
+              "seat": "example-seat-b",
+              "project": "example-project",
+              "role": "worker",
+              "machine": "example-machine-worker3",
+              "backend": "terminal",
+              "provider": "claude_code",
+              "workspace": "/example/path"
+            }
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.seat.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.configure",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/seat/status",
+            "auth": null,
+            "idempotency_key": null,
+            "query": {
+              "seat": "example-missing"
+            }
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.seat.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.status",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/seat/status",
+            "auth": null,
+            "idempotency_key": null,
+            "query": {
+              "seat": "example-missing"
+            }
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.seat.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.status",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/seat/status",
+            "auth": null,
+            "idempotency_key": null,
+            "query": {
+              "seat": "example-missing"
+            }
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.seat.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.status",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/seat/status",
+            "auth": null,
+            "idempotency_key": null,
+            "query": {
+              "seat": "example-missing"
+            }
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.seat.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.status",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/seat/status",
+            "auth": null,
+            "idempotency_key": null,
+            "query": {
+              "seat": "example-missing"
+            }
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.seat.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.status",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/configure",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "guard-lockout-seat-configure",
+            "body": {
+              "schema_version": 1,
+              "seat": "example-seat-b",
+              "project": "example-project",
+              "role": "worker",
+              "machine": "example-machine-worker3",
+              "backend": "terminal",
+              "provider": "claude_code",
+              "workspace": "/example/path"
+            }
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.seat.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.configure",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "ignore": [
+              "/retry_after_seconds"
+            ]
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/pause",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "guard-lockout-seat-pause",
+            "body": {
+              "schema_version": 1,
+              "seat": "example-missing",
+              "release": false
+            }
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.seat.pause.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.pause",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "ignore": [
+              "/retry_after_seconds"
+            ]
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/report",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "guard-lockout-seat-report",
+            "body": {
+              "schema_version": 1,
+              "seat": "example-missing",
+              "launch_id": "l-example0000000000000000099",
+              "hold_epoch": 0,
+              "process": "absent"
+            }
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.seat.report.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.report",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "ignore": [
+              "/retry_after_seconds"
+            ]
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/start",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "guard-lockout-seat-start",
+            "body": {
+              "schema_version": 1,
+              "seat": "example-seat-b",
+              "mode": "new",
+              "launch_proof_sha256": "00000000000000000000000000000000000000000000000000000000000000f1"
+            }
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.seat.start.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.start",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "ignore": [
+              "/retry_after_seconds"
+            ]
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/seat/status",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "seat": "example-missing"
+            }
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.seat.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.status",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "ignore": [
+              "/retry_after_seconds"
+            ]
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/session/stop",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "guard-lockout-session-stop",
+            "body": {
+              "schema_version": 1,
+              "seat": "example-seat",
+              "launch_id": "l-example0000000000000000032",
+              "hold_epoch": 0,
+              "dispatch": "completed",
+              "process": "absent"
+            }
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.session.stop.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.stop",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "ignore": [
+              "/retry_after_seconds"
+            ]
+          }
+        }
+      ],
+      "ci": true
+    },
+    {
+      "id": "seat-cli-usage",
+      "title": "The session CLI returns the same own-status envelope",
+      "cites": [
+        "pipeline"
+      ],
+      "setup": "team_cli",
+      "steps": [
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "seat",
+              "status",
+              "--seat",
+              "example-seat",
+              "--root",
+              "/example/path",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/6": "missing.root"
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.seat.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.status",
+              "status": "refused",
+              "code": "root_not_found",
+              "message": "No bus root exists at the path examined.",
+              "data": null,
+              "next_step": {
+                "text": "Check --root against scope.root_sha256, the SHA-256 of the path given; initialise a new root with setup.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "root_sha256": "00000000000000000000000000000000000000000000000000000000000000e7"
+              }
+            },
+            "ignore": [
+              "/scope/root_sha256"
+            ]
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "seat",
+              "status",
+              "--seat",
+              "example-seat",
+              "--example-extra",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.seat.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.status",
+              "status": "refused",
+              "code": "usage_invalid",
+              "message": "The command line is not valid for this command.",
+              "data": null,
+              "next_step": {
+                "text": "agent-bus <command> --help for a resolved command path; agent-bus --help when the command is unresolved.",
+                "command": "agent-bus seat status --help"
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ],
+      "ci": true
+    },
+    {
+      "id": "seat-cli-server-error",
+      "title": "The CLI renders the server internal_error as uncertain",
+      "cites": [
+        "pipeline"
+      ],
+      "setup": "team_cli",
+      "steps": [
+        {
+          "harness": {
+            "action": "relay",
+            "args": {
+              "mode": "respond",
+              "match": {
+                "method": "GET",
+                "path": "/v1/seat/status"
+              },
+              "times": 1,
+              "response": {
+                "status": 500,
+                "body": {
+                  "schema_version": 1,
+                  "operation": "seat.status",
+                  "status": "uncertain",
+                  "code": "internal_error",
+                  "message": "An internal fault interrupted the operation; its outcome is unverified.",
+                  "data": null,
+                  "next_step": {
+                    "text": "Inspect state before retrying any write; report with the operation.",
+                    "command": null
+                  },
+                  "warnings": [],
+                  "exclusions": []
+                }
+              }
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "seat",
+              "status",
+              "--seat",
+              "example-seat",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 3,
+            "schema": "urn:agent-bus:contract:cli.seat.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.status",
+              "status": "uncertain",
+              "code": "internal_error",
+              "message": "An internal fault interrupted the operation; its outcome is unverified.",
+              "data": null,
+              "next_step": {
+                "text": "Inspect state before retrying any write; report with the operation.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ],
+      "ci": true
+    },
+    {
+      "id": "seat-cli-transport",
+      "title": "An unkeyed status read reports invalid, redirected, oversized, and unreachable replies",
+      "cites": [
+        "pipeline"
+      ],
+      "setup": "team_cli",
+      "steps": [
+        {
+          "harness": {
+            "action": "relay",
+            "args": {
+              "mode": "respond",
+              "match": {
+                "method": "GET",
+                "path": "/v1/seat/status"
+              },
+              "times": 1,
+              "response": {
+                "status": 200,
+                "body": {
+                  "invalid": true
+                }
+              }
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "seat",
+              "status",
+              "--seat",
+              "example-seat",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 3,
+            "schema": "urn:agent-bus:contract:cli.seat.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.status",
+              "status": "uncertain",
+              "code": "response_invalid",
+              "message": "The bus's reply was not a valid envelope.",
+              "data": null,
+              "next_step": {
+                "text": "Check that client and server are the same release; report if they are.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "relay",
+            "args": {
+              "mode": "respond",
+              "match": {
+                "method": "GET",
+                "path": "/v1/seat/status"
+              },
+              "times": 1,
+              "response": {
+                "status": 302,
+                "headers": {
+                  "Location": "https://elsewhere.example.test/"
+                },
+                "body": {}
+              }
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "seat",
+              "status",
+              "--seat",
+              "example-seat",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.seat.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.status",
+              "status": "refused",
+              "code": "redirect_refused",
+              "message": "The bus answered a read with a redirect, which the client never follows.",
+              "data": null,
+              "next_step": {
+                "text": "Check the configured origin.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "relay",
+            "args": {
+              "mode": "respond",
+              "match": {
+                "method": "GET",
+                "path": "/v1/seat/status"
+              },
+              "times": 1,
+              "response": {
+                "status": 200,
+                "body_bytes": 4194305
+              }
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "seat",
+              "status",
+              "--seat",
+              "example-seat",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.seat.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.status",
+              "status": "refused",
+              "code": "response_too_large",
+              "message": "The reply exceeds the client's read limit.",
+              "data": null,
+              "next_step": {
+                "text": "Narrow the read with --limit.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "set_cli_connect",
+            "args": {
+              "actor": "operator",
+              "connect": "localhost:1"
+            }
+          },
+          "subst": {
+            "/harness/args/connect": "closed.addr"
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "seat",
+              "status",
+              "--seat",
+              "example-seat",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 3,
+            "schema": "urn:agent-bus:contract:cli.seat.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.status",
+              "status": "uncertain",
+              "code": "bus_unreachable",
+              "message": "The bus could not be reached; nothing was checked.",
+              "data": null,
+              "next_step": {
+                "text": "Check the bus is running at the configured origin, then retry.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ],
+      "ci": true
+    },
+    {
+      "id": "seat-cli-trust",
+      "title": "An untrusted endpoint receives no seat status request",
+      "cites": [
+        "pipeline"
+      ],
+      "setup": "team_cli",
+      "steps": [
+        {
+          "harness": {
+            "action": "replace_trust_root",
+            "args": {
+              "actor": "operator"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "relay_reset_count",
+            "args": {}
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "seat",
+              "status",
+              "--seat",
+              "example-seat",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.seat.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.status",
+              "status": "refused",
+              "code": "insecure_endpoint",
+              "message": "The bus origin failed TLS, trust-root or name checks; no credential was sent.",
+              "data": null,
+              "next_step": {
+                "text": "Check the configured origin and trust root with the operator.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "relay_assert",
+            "args": {
+              "requests": 0
+            }
+          }
+        }
+      ],
+      "ci": true
+    },
+    {
+      "id": "seat-cli-interrupt-control",
+      "title": "The shared CLI cancellation path emits interrupted before any request",
+      "cites": [
+        "pipeline"
+      ],
+      "setup": "team_cli",
+      "steps": [
+        {
+          "harness": {
+            "action": "relay_reset_count",
+            "args": {}
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "message",
+              "send",
+              "--conversation",
+              "example-conv-worker",
+              "--kind",
+              "question",
+              "--to",
+              "s-example0000000000000000020",
+              "--body-file",
+              "-",
+              "--json"
+            ],
+            "stdin_hold": true,
+            "signal": {
+              "name": "SIGINT",
+              "after_seconds": 1
+            }
+          },
+          "subst": {
+            "/cli/argv/8": "lead.session"
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "refused",
+              "code": "interrupted",
+              "message": "Interrupted before any request was sent; nothing changed.",
+              "data": null,
+              "next_step": {
+                "text": "Run the command again.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "relay_assert",
+            "args": {
+              "requests": 0
+            }
+          }
+        }
+      ],
+      "ci": true
+    },
+    {
+      "id": "seat-http-retry-key-conflict",
+      "title": "The same key with a different intent is refused",
+      "cites": [
+        "pipeline"
+      ],
+      "setup": "team",
+      "steps": [
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/configure",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-guard-retry-000",
+            "body": {
+              "schema_version": 1,
+              "seat": "example-seat-b",
+              "project": "example-project",
+              "role": "worker",
+              "machine": "example-machine-worker3",
+              "backend": "terminal",
+              "provider": "claude_code",
+              "workspace": "/example/path"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.seat.configure.request:1",
+          "subst": {
+            "/http/body/workspace": "workspace.dir"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.seat.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "seat": {
+                  "id": "example-seat-b",
+                  "project": "example-project",
+                  "role": "worker",
+                  "machine": "example-machine-worker3",
+                  "backend": "terminal",
+                  "provider": "claude_code",
+                  "workspace": "/example/path",
+                  "state": "vacant",
+                  "hold": false,
+                  "hold_epoch": 0,
+                  "reservation": null,
+                  "bound_session": null,
+                  "readiness": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/seat/workspace": "workspace.dir"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/configure",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-guard-retry-000",
+            "body": {
+              "schema_version": 1,
+              "seat": "example-seat-b",
+              "project": "example-project",
+              "role": "worker",
+              "machine": "example-machine-worker3",
+              "backend": "terminal",
+              "provider": "claude_code",
+              "workspace": "/other/example"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.seat.configure.request:1",
+          "subst": {},
+          "expect": {
+            "status": 422,
+            "schema": "urn:agent-bus:contract:op.seat.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.configure",
+              "status": "refused",
+              "code": "retry_key_reused",
+              "message": "This retry key was already used for a different request.",
+              "data": null,
+              "next_step": {
+                "text": "Send the new request with a new retry key.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/pause",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-guard-retry-001",
+            "body": {
+              "schema_version": 1,
+              "seat": "example-seat-b",
+              "release": false
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.seat.pause.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.seat.pause.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.pause",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "seat": {
+                  "id": "example-seat-b",
+                  "project": "example-project",
+                  "role": "worker",
+                  "machine": "example-machine-worker3",
+                  "backend": "terminal",
+                  "provider": "claude_code",
+                  "workspace": "/example/path",
+                  "state": "vacant",
+                  "hold": true,
+                  "hold_epoch": 1,
+                  "reservation": null,
+                  "bound_session": null,
+                  "readiness": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/seat/workspace": "workspace.dir"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/pause",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-guard-retry-001",
+            "body": {
+              "schema_version": 1,
+              "seat": "example-seat-b",
+              "release": true
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.seat.pause.request:1",
+          "expect": {
+            "status": 422,
+            "schema": "urn:agent-bus:contract:op.seat.pause.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.pause",
+              "status": "refused",
+              "code": "retry_key_reused",
+              "message": "This retry key was already used for a different request.",
+              "data": null,
+              "next_step": {
+                "text": "Send the new request with a new retry key.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ],
+      "ci": true
+    },
+    {
+      "id": "seat-status-not-member",
+      "title": "Seat status refuses a session without current membership",
+      "cites": [
+        "FR-006",
+        "B9"
+      ],
+      "ci": true,
+      "steps": [
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/project/configure",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-auto-0281",
+            "body": {
+              "schema_version": 1,
+              "action": "create",
+              "project": "example-other"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:parked.4c.project.configure.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.project.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "project.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": {
+                  "id": "example-other",
+                  "enabled": true
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/governance/plan",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "body": {
+              "schema_version": 1,
+              "export": {
+                "schema_version": 1,
+                "source": {
+                  "name": "example-charter-export",
+                  "revision": "example-rev-1"
+                },
+                "project": "example-other",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": true,
+                    "instructions": "Example lead instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "assign",
+                      "roster",
+                      "remove",
+                      "reconcile",
+                      "observe"
+                    ]
+                  },
+                  {
+                    "role": "reviewer",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": false,
+                    "instructions": "Example reviewer instructions.",
+                    "grants": []
+                  },
+                  {
+                    "role": "worker",
+                    "limit": 3,
+                    "capacity": 2,
+                    "needs_approval": false,
+                    "instructions": "Example worker instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "work",
+                      "observe",
+                      "wake",
+                      "reconcile"
+                    ]
+                  }
+                ],
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 8
+                }
+              }
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.plan.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.plan.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.plan",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-other",
+                "project_digest": "0000000000000000000000000000000000000000000000000000000000000050",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000051"
+                  },
+                  {
+                    "role": "reviewer",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000038"
+                  },
+                  {
+                    "role": "worker",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000038"
+                  }
+                ],
+                "expected_revision": 0
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/roles/1/digest",
+              "/data/roles/2/digest"
+            ],
+            "bind": {
+              "/data/project_digest": "other.digest",
+              "/data/roles/0/digest": "other.lead.digest"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/governance/publish",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-auto-0282",
+            "body": {
+              "schema_version": 1,
+              "export": {
+                "schema_version": 1,
+                "source": {
+                  "name": "example-charter-export",
+                  "revision": "example-rev-1"
+                },
+                "project": "example-other",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": true,
+                    "instructions": "Example lead instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "assign",
+                      "roster",
+                      "remove",
+                      "reconcile",
+                      "observe"
+                    ]
+                  },
+                  {
+                    "role": "reviewer",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": false,
+                    "instructions": "Example reviewer instructions.",
+                    "grants": []
+                  },
+                  {
+                    "role": "worker",
+                    "limit": 3,
+                    "capacity": 2,
+                    "needs_approval": false,
+                    "instructions": "Example worker instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "work",
+                      "observe",
+                      "wake",
+                      "reconcile"
+                    ]
+                  }
+                ],
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 8
+                }
+              },
+              "approved_digest": "0000000000000000000000000000000000000000000000000000000000000050",
+              "expected_revision": 0
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.publish.request:1",
+          "subst": {
+            "/http/body/approved_digest": "other.digest"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.publish.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.publish",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-other",
+                "revision": 1,
+                "project_digest": "0000000000000000000000000000000000000000000000000000000000000050",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000051"
+                  },
+                  {
+                    "role": "reviewer",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000038"
+                  },
+                  {
+                    "role": "worker",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000038"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/roles/1/digest",
+              "/data/roles/2/digest"
+            ],
+            "vars": {
+              "/data/project_digest": "other.digest",
+              "/data/roles/0/digest": "other.lead.digest"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/configure",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-status-outside-project",
+            "body": {
+              "schema_version": 1,
+              "seat": "example-seat-other",
+              "project": "example-other",
+              "role": "worker",
+              "machine": "example-machine-worker2",
+              "backend": "terminal",
+              "provider": "claude_code",
+              "workspace": "/example/path"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.seat.configure.request:1",
+          "subst": {
+            "/http/body/workspace": "workspace.dir"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.seat.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "seat": {
+                  "id": "example-seat-other",
+                  "project": "example-other",
+                  "role": "worker",
+                  "machine": "example-machine-worker2",
+                  "backend": "terminal",
+                  "provider": "claude_code",
+                  "workspace": "/example/path",
+                  "state": "vacant",
+                  "hold": false,
+                  "hold_epoch": 0,
+                  "reservation": null,
+                  "bound_session": null,
+                  "readiness": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/seat/workspace": "workspace.dir"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "reviewer",
+            "method": "GET",
+            "path": "/v1/seat/status",
+            "auth": {
+              "bearer": "reviewer.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "seat": "example-seat-other"
+            }
+          },
+          "expect": {
+            "status": 403,
+            "schema": "urn:agent-bus:contract:op.seat.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.status",
+              "status": "refused",
+              "code": "not_member",
+              "message": "The session is not a member of this conversation.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the project lead to add this session, then send again.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ],
+      "setup": "seated"
+    },
+    {
+      "id": "seat-status-session-expired",
+      "title": "Seat status refuses an expired bearer",
+      "cites": [
+        "FR-006",
+        "CS-HTTP"
+      ],
+      "ci": true,
+      "steps": [
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "worker"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "wait",
+            "args": {
+              "seconds": 8
+            }
+          },
+          "note": "Matches the lease-expiry timing in lx-gone."
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/seat/status",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "seat": "example-seat"
+            }
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.seat.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.status",
+              "status": "refused",
+              "code": "session_expired",
+              "message": "The session's lease has ended.",
+              "data": null,
+              "next_step": {
+                "text": "Join again.",
+                "command": "agent-bus session join"
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        }
+      ],
+      "setup": "seated"
+    },
+    {
+      "id": "seat-cli-probe-unknown",
+      "title": "Seat status preserves could_not_check as an uncertain result",
+      "cites": [
+        "pipeline"
+      ],
+      "setup": "team_cli",
+      "steps": [
+        {
+          "harness": {
+            "action": "relay",
+            "args": {
+              "mode": "respond",
+              "match": {
+                "method": "GET",
+                "path": "/v1/seat/status"
+              },
+              "times": 1,
+              "response": {
+                "status": 503,
+                "body": {
+                  "schema_version": 1,
+                  "operation": "seat.status",
+                  "status": "uncertain",
+                  "code": "could_not_check",
+                  "message": "A check this result depends on could not run.",
+                  "data": {
+                    "seat": "example-seat"
+                  },
+                  "next_step": {
+                    "text": "Run the inspect command in next_step.command, then retry.",
+                    "command": "agent-bus seat status --seat example-seat"
+                  },
+                  "warnings": [],
+                  "exclusions": []
+                }
+              }
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "seat",
+              "status",
+              "--seat",
+              "example-seat",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 3,
+            "schema": "urn:agent-bus:contract:cli.seat.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.status",
+              "status": "uncertain",
+              "code": "could_not_check",
+              "message": "A check this result depends on could not run.",
+              "data": {
+                "seat": "example-seat"
+              },
+              "next_step": {
+                "text": "Run the inspect command in next_step.command, then retry.",
+                "command": "agent-bus seat status --seat example-seat"
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ],
+      "ci": true
+    }
+  ],
+  "setup": "team"
+}

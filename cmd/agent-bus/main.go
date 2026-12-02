@@ -19,6 +19,9 @@ func main() {
 }
 
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer, command, attach entryPoint) int {
+	if len(args) > 0 && args[0] == "launch-child" {
+		return cli.LaunchChildMain(args[1:], stdin, stdout, stderr)
+	}
 	if len(args) > 0 && args[0] == "attach" {
 		return attach(args, stdin, stdout, stderr)
 	}

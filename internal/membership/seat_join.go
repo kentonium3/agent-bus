@@ -1,0 +1,286 @@
+package membership
+
+import (
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+
+	"github.com/kentonium3/agent-bus/internal/api/op"
+	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/storage"
+)
+
+var errSeatContinuity = errors.New("saved seat continuity is invalid")
+
+func (s *Service) resumeSeat(c *op.Call, r seatRecord) (sessionRecord, error) {
+	if r.ConversationRef == nil || r.Workspace == nil {
+		return sessionRecord{}, errSeatContinuity
+	}
+	sessions, err := s.sessions(c.Tx, func(session sessionRecord) bool {
+		return session.State == "gone" && session.ConversationRef == *r.ConversationRef &&
+			session.Project == r.Project && session.Role == r.Role && session.Seat != nil && *session.Seat == r.ID
+	})
+	if err != nil {
+		return sessionRecord{}, err
+	}
+	if len(sessions) != 1 {
+		return sessionRecord{}, errSeatContinuity
+	}
+	session := sessions[0]
+	deadline, err := retirementDeadline(&session)
+	if err != nil {
+		return sessionRecord{}, err
+	}
+	if !deadline.After(c.Now) {
+		return sessionRecord{}, errSeatContinuity
+	}
+	intents, err := s.conversationIntents(c.Tx, session.Agent, session.ConversationRef)
+	if err != nil {
+		return sessionRecord{}, err
+	}
+	for _, intent := range intents {
+		if intent.State == intentJoined && intent.Session != nil && *intent.Session == session.ID &&
+			intent.LaunchID != nil && intent.Scope != nil && intent.Scope.Project == r.Project && intent.Scope.Role == r.Role {
+			if intent.Origin != s.deps.Origin || intent.Hat != s.deps.Hat {
+				continue
+			}
+			if err := s.seatPrincipal(c.Tx, r, intent.Principal.Agent, intent.Principal.Base); err != nil {
+				var refusal *contract.Refusal
+				if errors.As(err, &refusal) {
+					continue
+				}
+				return sessionRecord{}, err
+			}
+			return session, nil
+		}
+	}
+	return sessionRecord{}, errSeatContinuity
+}
+
+func (s *Service) seatPrincipal(tx *storage.Tx, seat seatRecord, agentID, base string) error {
+	raw, found, err := s.owned.In(tx).Get("agents", []any{agentID})
+	if err != nil {
+		return err
+	}
+	var agent agentRecord
+	if found {
+		if err := json.Unmarshal(raw, &agent); err != nil {
+			return err
+		}
+	}
+	if !found || agent.Machine != seat.Machine || agent.Provider != seat.Provider || base != "" && agent.Base != base {
+		return contract.Refuse(contract.CodeStateConflict)
+	}
+	return nil
+}
+
+func (s *Service) unboundLaunch(tx *storage.Tx, id, conversation string) (seatRecord, *seatLaunch, error) {
+	var matched seatRecord
+	var launch *seatLaunch
+	err := s.scanSeats(tx, func(r seatRecord) error {
+		if r.BoundSession != nil || r.Workspace == nil || (r.State != "starting" && r.State != "uncertain") {
+			return nil
+		}
+		if current := r.Reservation; current != nil && (id == "" || current.ID == id) && current.Conversation == conversation {
+			matched, launch = r, current
+		}
+		return nil
+	})
+	if err == nil && launch == nil && id != "" {
+		err = contract.Refuse(contract.CodeStateConflict)
+	}
+	return matched, launch, err
+}
+
+func (s *Service) joinLaunch(c *op.Call, body joinBody) (contract.Result, error) {
+	r, launch, err := s.unboundLaunch(c.Tx, body.LaunchID, body.ConversationRef)
+	digest := sha256.Sum256([]byte(body.LaunchProof))
+	hash := hex.EncodeToString(digest[:])
+	if refusal, ok := errors.AsType[*contract.Refusal](err); ok && refusal.Code == contract.CodeStateConflict && c.Principal.Kind == op.Session {
+		return contract.Result{}, s.launchReconnectHint(c, body, hash, refusal)
+	}
+	if err != nil {
+		return contract.Result{}, err
+	}
+	if subtle.ConstantTimeCompare([]byte(launch.Proof), []byte(hash)) != 1 ||
+		body.Project != "" && body.Project != r.Project || body.Role != "" && body.Role != r.Role ||
+		body.Choice != "" || body.WorkspaceRef != "" {
+		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
+	}
+	base := ""
+	if c.Principal.Kind == op.Base {
+		base = c.Principal.CredentialID
+	}
+	if err := s.seatPrincipal(c.Tx, r, c.Principal.AgentID, base); err != nil {
+		return contract.Result{}, err
+	}
+	if err := s.checkJoinHash(c.Tx, body.BearerSHA256); err != nil {
+		return contract.Result{}, err
+	}
+	body.Project, body.Role = r.Project, r.Role
+	intents, err := s.conversationIntents(c.Tx, c.Principal.AgentID, body.ConversationRef)
+	if err != nil {
+		return contract.Result{}, err
+	}
+	if body.FromIntent != "" {
+		current := newestIntent(intents)
+		if current.ID != body.FromIntent || !current.pending() || current.LaunchID == nil || *current.LaunchID != launch.ID ||
+			current.BearerSHA256 != body.BearerSHA256 || base != "" && current.Principal.Base != base {
+			return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
+		}
+	}
+	if launch.Mode == "resume" {
+		gone, err := s.resumeSeat(c, r)
+		if errors.Is(err, errSeatContinuity) || err == nil &&
+			(c.Principal.Kind != op.Session || c.Principal.SessionID != gone.ID || c.Principal.AgentID != gone.Agent) {
+			return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
+		}
+		if err != nil {
+			return contract.Result{}, err
+		}
+		return s.rejoin(c, body, &gone, intents)
+	}
+	if c.Principal.Kind != op.Base {
+		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
+	}
+	for _, pending := range intents {
+		if pending.pending() && pending.LaunchID != nil && *pending.LaunchID == launch.ID {
+			if pending.BearerSHA256 != body.BearerSHA256 || pending.Principal.Base != base {
+				return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
+			}
+			return s.pendingJoinResult(c, pending)
+		}
+	}
+	return s.newJoin(c, body, intents)
+}
+
+// A gone session may reconnect through ordinary continuity to its existing
+// launch. Refuse proof reuse and identify only that authenticated binding.
+func (s *Service) launchReconnectHint(c *op.Call, body joinBody, hash string, refusal *contract.Refusal) error {
+	session, found, err := s.loadSession(c.Tx, c.Principal.SessionID)
+	if err != nil {
+		return err
+	}
+	if found && session.State == "gone" && session.Seat != nil && session.ConversationRef == body.ConversationRef {
+		_, launch, err := s.boundLaunch(c.Tx, session)
+		if err != nil {
+			return err
+		}
+		if launch != nil && launch.ID == body.LaunchID && launch.Conversation == body.ConversationRef &&
+			subtle.ConstantTimeCompare([]byte(launch.Proof), []byte(hash)) == 1 {
+			return refusal.WithData(map[string]any{"launch": launch.seatLaunchView})
+		}
+	}
+	return refusal
+}
+
+func (s *Service) intentSeat(c *op.Call, intent intentRecord, resume bool) (seatRecord, error) {
+	r, launch, err := s.unboundLaunch(c.Tx, *intent.LaunchID, intent.ConversationRef)
+	if err != nil {
+		return r, err
+	}
+	if intent.Scope == nil || r.Project != intent.Scope.Project || r.Role != intent.Scope.Role ||
+		intent.Origin != s.deps.Origin || intent.Hat != s.deps.Hat || (launch.Mode == "resume") != resume {
+		return r, contract.Refuse(contract.CodeStateConflict)
+	}
+	return r, s.seatPrincipal(c.Tx, r, intent.Principal.Agent, intent.Principal.Base)
+}
+
+func (s *Service) clearSeatReadiness(tx *storage.Tx, sessionID string) error {
+	if s.deps.ClearReadiness == nil {
+		return errors.New("launch readiness invalidation is not wired")
+	}
+	return s.deps.ClearReadiness(tx, sessionID)
+}
+
+func (s *Service) bindSeat(c *op.Call, r seatRecord, session *sessionRecord) error {
+	session.Seat, r.BoundSession = &r.ID, &session.ID
+	r.ConversationRef = &session.ConversationRef
+	return s.rotateSeatReadiness(c, r, session.ID)
+}
+
+func (s *Service) rotateSeatReadiness(c *op.Call, r seatRecord, session string) error {
+	if err := s.clearSeatReadiness(c.Tx, session); err != nil {
+		return err
+	}
+	challenge, err := core.GenerateSecret()
+	if err != nil {
+		return err
+	}
+	r.Reservation.ReadinessChallenge = challenge
+	return s.saveSeat(c.Tx, r)
+}
+
+func (s *Service) launchChannelBinding(c *op.Call, body joinBody) (seatRecord, sessionRecord, error) {
+	if c.Principal.Kind != op.Session {
+		return seatRecord{}, sessionRecord{}, seatForbidden("session")
+	}
+	session, found, err := s.loadSession(c.Tx, c.Principal.SessionID)
+	if err != nil {
+		return seatRecord{}, session, err
+	}
+	if !found || session.Seat == nil || session.ConversationRef != body.ConversationRef {
+		return seatRecord{}, session, contract.Refuse(contract.CodeStateConflict)
+	}
+	seat, launch, err := s.boundLaunch(c.Tx, session)
+	if err != nil {
+		return seat, session, err
+	}
+	digest := sha256.Sum256([]byte(body.LaunchProof))
+	if launch == nil || launch.ID != body.LaunchID || launch.Conversation != body.ConversationRef ||
+		subtle.ConstantTimeCompare([]byte(launch.Proof), []byte(hex.EncodeToString(digest[:]))) != 1 ||
+		!s.seatLeaseCurrent(c, seat) {
+		return seat, session, contract.Refuse(contract.CodeStateConflict)
+	}
+	return seat, session, nil
+}
+
+func (s *Service) confirmLaunchChannel(c *op.Call) (contract.Result, error) {
+	var body joinBody
+	if err := json.Unmarshal(c.Body, &body); err != nil {
+		return contract.Result{}, err
+	}
+	seat, session, err := s.launchChannelBinding(c, body)
+	if err != nil {
+		return contract.Result{}, err
+	}
+	intents, err := s.conversationIntents(c.Tx, session.Agent, session.ConversationRef)
+	if err != nil {
+		return contract.Result{}, err
+	}
+	for _, intent := range intents {
+		if intent.State != intentJoined || intent.Session == nil || *intent.Session != session.ID {
+			continue
+		}
+		if body.ChannelConfirmation == "fresh" {
+			if err := s.rotateSeatReadiness(c, seat, session.ID); err != nil {
+				return contract.Result{}, err
+			}
+		}
+		view, err := s.sessionView(c.Tx, &session)
+		return joinResult(c, intent, nil, &view), err
+	}
+	return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
+}
+
+// Only the currently bound session can receive the challenge, including on replay.
+func (s *Service) projectLaunchChallenge(c *op.Call, result contract.Result) (contract.Result, error) {
+	var body joinBody
+	if err := json.Unmarshal(c.Body, &body); err != nil || body.ChannelConfirmation == "" {
+		return result, err
+	}
+	seat, _, err := s.launchChannelBinding(c, body)
+	if err != nil {
+		return result, err
+	}
+	var data joinData
+	if err := json.Unmarshal(result.Data.(json.RawMessage), &data); err != nil {
+		return result, err
+	}
+	data.ReadinessChallenge = seat.Reservation.ReadinessChallenge
+	result.Data = data
+	return result, nil
+}

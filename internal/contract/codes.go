@@ -40,6 +40,8 @@ const (
 	CodeRedirectRefused         Code = "redirect_refused"
 	CodeResponseTooLarge        Code = "response_too_large"
 	CodeCouldNotCheck           Code = "could_not_check"
+	CodeOperatorStopped         Code = "operator_stopped"
+	CodeChannelNotReady         Code = "channel_not_ready"
 	CodeInternalError           Code = "internal_error"
 	WarnScopeNotFound           Code = "scope_not_found"
 	WarnKindSynonym             Code = "kind_synonym"

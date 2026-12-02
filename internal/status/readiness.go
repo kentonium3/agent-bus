@@ -22,8 +22,12 @@ func (s *Service) readObservation(tx *storage.Tx, source, subject string) (*obse
 }
 
 func (s *Service) Readiness(tx *storage.Tx, sessionID string, now time.Time) (core.ReadinessView, error) {
+	return s.ReadinessForLaunch(tx, sessionID, "", now)
+}
+
+func (s *Service) ReadinessForLaunch(tx *storage.Tx, sessionID, launchID string, now time.Time) (core.ReadinessView, error) {
 	record, err := s.readObservation(tx, sessionID, wakeReadiness)
-	if err != nil || record == nil {
+	if err != nil || record == nil || launchID != "" && record.Value == "ready" && record.LaunchID != launchID {
 		return core.ReadinessView{}, err
 	}
 	receivedAt, err := contract.ParseTime(record.ReceivedAt)

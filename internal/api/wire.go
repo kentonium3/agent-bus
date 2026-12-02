@@ -83,8 +83,10 @@ func wire(store *storage.Store, clock platform.Clock, origin, hat string, logger
 	})
 	memberService = membership.New(store.Owner("membership"), clock, membership.Deps{
 		Policies: governanceService, Notifications: statusService, Origin: origin, Hat: hat,
+		SeatEvidence: statusService.RecordSeatEvidence, ClearReadiness: statusService.ClearReadiness,
 		Workspaces: governanceService, Programs: programViews{governanceService}, Readiness: statusService,
 	})
+	statusService.SetLaunchReadiness(memberService.ReadinessAllowed, memberService.ApplyLaunchReadiness)
 	identityService := identity.New(store.Owner("identity"), clock, identity.Deps{Agents: memberService})
 	notifier := &messaging.Notifier{}
 	messageService = messaging.New(store.Owner("messaging"), clock, messaging.Deps{
@@ -93,7 +95,7 @@ func wire(store *storage.Store, clock platform.Clock, origin, hat string, logger
 	// Roster derives its state from other owners and has no store bucket.
 	rosterService := roster.New(nil, clock, roster.Deps{
 		Sessions: memberService, Roles: governanceService, Load: messageService, Readiness: statusService,
-		Standing: memberService, Selections: membershipViews{memberService},
+		Holds: memberService, Standing: memberService, Selections: membershipViews{memberService},
 	})
 	managerService := manager.New(store.Owner("manager"), clock, manager.Deps{Publisher: messageService, Leads: memberService})
 	governanceService.SetIntents(memberService)

@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/core"
 )
 
 func (c *Client) Join(ctx context.Context, conversation string, scope *JoinScope) (Reply, error) {
@@ -19,7 +20,7 @@ func (c *Client) Join(ctx context.Context, conversation string, scope *JoinScope
 }
 
 func (c *Client) join(ctx context.Context, conversation string, scope *JoinScope, mode attachJoinMode) (Reply, error) {
-	req, err := joinRequest(conversation, scope, "")
+	req, err := c.boundJoinRequest(ctx, conversation, scope, "", mode != continuityAttachJoin)
 	if err != nil {
 		return Reply{}, err
 	}
@@ -32,20 +33,108 @@ func (c *Client) join(ctx context.Context, conversation string, scope *JoinScope
 
 // AttachPollRequest builds a fresh join pinned to the waiting intent.
 func AttachPollRequest(conversation, intent string) (Request, error) {
-	return joinRequest(conversation, nil, intent)
+	return joinRequest(conversation, nil, intent, "", "", true)
 }
 
-func joinRequest(conversation string, scope *JoinScope, fromIntent string) (Request, error) {
-	ref, err := workspaceReference()
+type launchBindingKey struct{}
+type seatedReconnectKey struct{}
+
+// WithLaunch pins the initial attach join to the launched conversation.
+// Attach should drop this context after binding and use ordinary continuity.
+func WithLaunch(ctx context.Context, id string) context.Context {
+	return context.WithValue(ctx, launchBindingKey{}, id)
+}
+
+// WithSeatedReconnect carries server-confirmed seat binding for older local
+// session entries that predate the stored seat.
+func WithSeatedReconnect(ctx context.Context) context.Context {
+	return context.WithValue(ctx, seatedReconnectKey{}, true)
+}
+
+// AttachLaunchPollRequest retains launch binding while the initial intent is pending.
+func (c *Client) AttachLaunchPollRequest(ctx context.Context, conversation, intent string) (Request, error) {
+	return c.boundJoinRequest(ctx, conversation, nil, intent, true)
+}
+
+func (c *Client) boundJoinRequest(ctx context.Context, conversation string, scope *JoinScope, intent string, includeWorkspace bool) (Request, error) {
+	id, _ := ctx.Value(launchBindingKey{}).(string)
+	if id == "" {
+		return joinRequest(conversation, scope, intent, "", "", includeWorkspace)
+	}
+	proof, err := c.local.launchProof(id)
 	if err != nil {
 		return Request{}, err
 	}
-	body := map[string]any{"schema_version": 1, "conversation_ref": conversation, "workspace_ref": ref}
+	return joinRequest(conversation, scope, intent, id, string(proof), false)
+}
+
+func (l *Local) launchProof(id string) ([]byte, error) {
+	if !contract.ValidLaunchID(id) {
+		return nil, contract.Refuse(contract.CodeRequestInvalid)
+	}
+	proof, err := readOwnerFile(filepath.Join(launchMaterial(l, id), "proof"))
+	if err != nil || !retryKey.Pattern.Match(proof) {
+		return nil, contract.Refuse(contract.CodeCredentialMissing)
+	}
+	return proof, nil
+}
+
+// LaunchReadinessQuery signs a confirmed nonce with the child-local proof.
+func (l *Local) LaunchReadinessQuery(launch, session, nonce string, body json.RawMessage) (map[string]string, error) {
+	proof, err := l.launchProof(launch)
+	if err != nil {
+		return nil, err
+	}
+	confirmation, err := core.LaunchReadinessConfirmation(sha256Hex(proof), launch, session, nonce, body)
+	return map[string]string{"launch_id": launch, "launch_nonce": nonce, "launch_confirmation": confirmation}, err
+}
+
+// LaunchChannelConfirmation uses the bound session directly. Its private
+// reply and retry key are kept in memory by attach.
+func (c *Client) LaunchChannelConfirmation(ctx context.Context, conversation, launch, key string, fresh bool) (Reply, error) {
+	if _, bound := ctx.Value(sessionBindingKey{}).(sessionBinding); !bound {
+		return Reply{}, contract.Refuse(contract.CodeNotMember)
+	}
+	proof, err := c.local.launchProof(launch)
+	if err != nil {
+		return Reply{}, err
+	}
+	cmd, _ := commandFor("session.join")
+	cmd.bearer = sessionBearer
+	run, _, err := c.writeTarget(ctx, cmd, nil, conversation, nil)
+	if err != nil {
+		return Reply{}, err
+	}
+	mode := "current"
+	if fresh {
+		mode = "fresh"
+	}
+	body := jsonValue(map[string]any{"schema_version": 1, "conversation_ref": conversation, "launch_id": launch,
+		"launch_proof": string(proof), "channel_confirmation": mode})
+	raw := send(ctx, run.dst, request{method: cmd.method, path: cmd.route, bearer: run.bearer, retryKey: key, body: body})
+	if err := raw.readError(); err != nil {
+		return Reply{}, err
+	}
+	return acceptReply(cmd, raw)
+}
+
+func joinRequest(conversation string, scope *JoinScope, fromIntent, launchID, proof string, includeWorkspace bool) (Request, error) {
+	body := map[string]any{"schema_version": 1, "conversation_ref": conversation}
+	if includeWorkspace {
+		ref, err := workspaceReference()
+		if err != nil {
+			return Request{}, err
+		}
+		body["workspace_ref"] = ref
+	}
 	if scope != nil {
 		body["project"], body["role"] = scope.Project, scope.Role
 	}
 	if fromIntent != "" {
 		body["from_intent"] = fromIntent
+	}
+	if launchID != "" {
+		body["launch_id"], body["launch_proof"] = launchID, proof
 	}
 	return Request{Operation: "session.join", Conversation: conversation, Body: jsonValue(body)}, nil
 }

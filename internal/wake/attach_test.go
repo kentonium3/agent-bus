@@ -111,8 +111,9 @@ func checkRefresh(t *testing.T, req busRequest, bearer string) {
 // that deny loopback sockets. The TLS test above exercises the real CLI.
 type wakeTestClient struct {
 	*cli.Client
-	call func(context.Context, cli.Request) (cli.Reply, error)
-	join func(string, *cli.JoinScope) (cli.Reply, error)
+	call    func(context.Context, cli.Request) (cli.Reply, error)
+	join    func(string, *cli.JoinScope) (cli.Reply, error)
+	confirm func(string, bool) (cli.Reply, error)
 }
 
 func (c wakeTestClient) Call(ctx context.Context, req cli.Request) (cli.Reply, error) {
@@ -121,6 +122,17 @@ func (c wakeTestClient) Call(ctx context.Context, req cli.Request) (cli.Reply, e
 
 func (c wakeTestClient) AttachJoin(_ context.Context, conversation string, scope *cli.JoinScope) (cli.Reply, error) {
 	return c.join(conversation, scope)
+}
+
+func (c wakeTestClient) LaunchChannelConfirmation(_ context.Context, _, _, key string, fresh bool) (cli.Reply, error) {
+	if c.confirm != nil {
+		return c.confirm(key, fresh)
+	}
+	nonce, err := cli.GenerateSecret()
+	if err != nil {
+		return cli.Reply{}, err
+	}
+	return cli.Reply{Code: contract.CodeOK, Data: json.RawMessage(`{"readiness_challenge":"` + nonce + `"}`)}, nil
 }
 
 func TestLiveWorkersWhileReadIsHeld(t *testing.T) {
@@ -148,7 +160,7 @@ func TestLiveWorkersWhileReadIsHeld(t *testing.T) {
 		return cli.Reply{Code: contract.CodeOK}, nil
 	}}
 	s := supervisor{local: local, client: client, conversation: conversation, second: 20 * time.Millisecond, peer: peer, log: &diagnostic{out: io.Discard},
-		hinted: make(map[string]bool), hold: seatless{}}
+		hinted: make(map[string]bool)}
 	done := make(chan struct{})
 	go func() {
 		s.live(ctx, sessionView{ID: sessionID}, intervals{35 * time.Millisecond, 90 * time.Millisecond, 4}, "")
@@ -251,7 +263,7 @@ func TestConfirmedAttachRejectsChangedBinding(t *testing.T) {
 				return cli.Reply{Code: contract.CodeOK}, nil
 			}}
 			s := supervisor{local: local, client: client, conversation: conversation, second: 100 * time.Millisecond,
-				peer: mcpPeer{out: make(chan outputLine)}, log: &diagnostic{out: io.Discard}, hold: seatless{}}
+				peer: mcpPeer{out: make(chan outputLine)}, log: &diagnostic{out: io.Discard}}
 			done := make(chan contract.Code, 1)
 			go func() { done <- s.run(ctx) }()
 			select {

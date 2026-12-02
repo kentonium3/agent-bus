@@ -15,16 +15,15 @@ type Provider interface {
 }
 type ClaudeCode struct{}
 type Launch struct {
-	ID, Program, Directory string
-	Args                   []string
+	ID, Program, Directory, Title string
+	Args, Environment             []string
 }
 type Process struct{ ID string }
 type Backend interface {
 	Start(ctx context.Context, spec Launch) (Process, error)
-	Probe(ctx context.Context, process Process) (bool, error)
+	Probe(ctx context.Context, process Process) Observation
 	Stop(ctx context.Context, process Process) error
 }
-type Terminal struct{}
 
 var _ Provider = ClaudeCode{}
 var _ Backend = Terminal{}

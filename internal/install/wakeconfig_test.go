@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -71,7 +72,7 @@ func TestInstallWakeReferences(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Servers.AgentBus.Args != [3]string{"attach", "--conversation", first} || cfg.Servers.AgentBus.Command != exe {
+	if !slices.Equal(cfg.Servers.AgentBus.Args, []string{"attach", "--conversation", first}) || cfg.Servers.AgentBus.Command != exe {
 		t.Fatal("incorrect wake file content")
 	}
 

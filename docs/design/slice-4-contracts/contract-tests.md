@@ -1,12 +1,9 @@
-# Slice-4 contract tests (deferred)
+# Slice 4b contract tests
 
-**Status: deferred.** This is slice 4’s headless-launch contract, parked at the slice-1 freeze. CI validates it with `contract-test validate --deferred`, which prints errors as warnings and never fails the build. Slice 1 does not implement this package.
-
-Run the Go contract runner from the repository root.
-
-```sh
-go run ./cmd/contract-test validate --deferred docs/design/slice-4-contracts
-```
+Run `go run ./cmd/contract-test validate docs/design/slice-4-contracts` from
+the repository root. The 34 original Slice 4b cases are explicitly active.
+The five `ho-*` cases, `st-i` and `sr-claim-paused` are indexed and inactive
+until Slice 4c.
 
 ## Seats: configure, start, report, pause, status
 
@@ -25,6 +22,10 @@ File `vectors/seat.json`, surface `http`, setup `team`.
 ## A seat-launched worker: readiness, hold epochs and case G
 
 File `vectors/seat-ready.json`, surface `http`, setup `seated`.
+
+Seated fixtures echo the server-issued challenge through the attach channel.
+Seat lifecycle tests cover valid-MAC fixed nonces, binding and rotation,
+format-3 reopen, and the absence of the secret from status and request logs.
 
 | Vector | What the test asserts | Codes asserted | Cites |
 |---|---|---|---|
@@ -58,7 +59,7 @@ File `vectors/cli-start.json`, surface `cli`, setup `team_cli`.
 |---|---|---|---|
 | `start-happy` | start --new launches with attach, binds by launch id and conversation, returns once ready | `ok` | SM-seat, launch-binding, controller-driven-launch, session-titles, workspace, attach |
 | `start-launch-boundary` | The launched child runs in its own account: it joins as the worker and holds no operator credential | `ok`, `credential_missing` | TD-lifecycle, launch-binding, ARCH-01, XV-02 |
-| `start-launch-account-required` | A start without a separate launch account is refused before any reservation or dispatch | `ok`, `unsafe_location` | TD-lifecycle, ARCH-01, XV-02 |
+| `start-launch-account-required` | The invoking user starts with child-only authority and no account switch | `ok` | TD-lifecycle, ARCH-01, XV-02 |
 | `start-overlap` | Two starts through the terminal seam: the second is busy, exactly one backend session (required vector 6) | `ok`, `busy` | CS-RV6, rule-c, E, SM-seat |
 | `start-attempt` | start --attempt after a lost reservation reply dispatches once, never twice | `ok`, `outcome_unknown`, `unchanged` | CS-RV6, start-replay, rule-b, SM-seat |
 | `start-attempt-paused` | A lost reservation reply, then an operator pause: the retry never dispatches | `outcome_unknown`, `ok`, `operator_stopped` | SM-seat, launch-binding, XV-10 |
@@ -97,6 +98,46 @@ File `vectors/join.json`, surface `http`, setup `project`.
 | Vector | What the test asserts | Codes asserted | Cites |
 |---|---|---|---|
 | `join-launch-wrong-principal` | A launch binds only the seat machine principal holding the child-private launch proof | `ok`, `state_conflict` | TD-membership, SM-join, s1 |
+
+## Slice 4b acceptance
+
+File `vectors/seat-acceptance.json`, surface `http`, setup `seated`.
+
+| Vector | What the test asserts |
+|---|---|
+| `accept-occupied-process-exited` | A previously live process has exited before an occupied start |
+| `accept-occupied-probe-stale` | Probe just beyond the freshness window leaves the original launch alone |
+| `accept-occupied-probe-future` | A future probe cannot prove the current launch live |
+| `accept-stop-scope` | Only an operator can record stop for the pinned launch |
+| `accept-stop-not-found` | A stop for an unknown seat is refused |
+| `accept-stop-stale-launch` | A stale stop targets only the original launch |
+| `accept-menu-order` | A scoped menu numbers individually selectable seats in ID order |
+| `accept-menu-fallback` | Invalid role input shows the deterministic fallback without reserving |
+| `accept-stop-lost-reply-replacement` | Replay the original stop after a replacement starts and refuse a fresh late stop |
+| `accept-start-abandonment-receipt` | Abandonment settles the original pending receipt before a ready replacement |
+| `accept-start-stop-receipt` | Stop-before-join settles the original pending receipt before a ready replacement |
+| `accept-waiter-exit-deadline` | A stopped waiter leaves its original unjoined launch uncertain after the deadline |
+| `accept-waiting-cli-abandonment` | Waiting start and attempt replay return original exit 2 after abandonment and a ready replacement |
+| `accept-waiting-cli-stop` | Waiting start and attempt replay return original exit 2 after stop and a ready replacement |
+| `accept-menu-select-cli` | Select the second seat and dispatch only its conversation |
+| `accept-resume-capacity-and-title` | A saved conversation resumes at capacity with the same title and waits for its new nonce |
+
+## Seat and stop protocol guards
+
+File `vectors/seat-pipeline.json`.
+
+| Vector | What the test asserts |
+|---|---|
+| `seat-http-pipeline` | Seat and stop routes apply the shared HTTP request guards |
+| `seat-cli-usage` | The session CLI returns the same own-status envelope |
+| `seat-cli-server-error` | The CLI renders the server internal_error as uncertain |
+| `seat-cli-transport` | An unkeyed status read reports invalid, redirected, oversized, and unreachable replies |
+| `seat-cli-trust` | An untrusted endpoint receives no seat status request |
+| `seat-cli-interrupt-control` | The shared CLI cancellation path emits interrupted before any request |
+| `seat-http-retry-key-conflict` | The same key with a different intent is refused |
+| `seat-status-not-member` | Seat status refuses a session without current membership |
+| `seat-status-session-expired` | Seat status refuses an expired bearer |
+| `seat-cli-probe-unknown` | Seat status preserves could_not_check as an uncertain result |
 
 ## Fixtures
 

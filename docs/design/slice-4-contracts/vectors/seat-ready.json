@@ -15,6 +15,15 @@
       ],
       "steps": [
         {
+          "harness": {
+            "action": "set_time",
+            "args": {
+              "into": "t.fresh",
+              "offset_seconds": 0
+            }
+          }
+        },
+        {
           "http": {
             "actor": "operator",
             "method": "POST",
@@ -27,7 +36,13 @@
               "schema_version": 1,
               "seat": "example-seat",
               "mode": "new",
-              "launch_proof_sha256": "00000000000000000000000000000000000000000000000000000000000000f1"
+              "launch_proof_sha256": "00000000000000000000000000000000000000000000000000000000000000f1",
+              "probe": {
+                "launch_id": "l-example0000000000000000032",
+                "hold_epoch": 0,
+                "outcome": "alive",
+                "observed_at": "2000-01-01T00:00:00.000Z"
+              }
             }
           },
           "request_schema": "urn:agent-bus:contract:op.seat.start.request:1",
@@ -102,7 +117,9 @@
             }
           },
           "subst": {
-            "/http/body/launch_proof_sha256": "sha256:launch.other.proof"
+            "/http/body/launch_proof_sha256": "sha256:launch.other.proof",
+            "/http/body/probe/launch_id": "launch.1",
+            "/http/body/probe/observed_at": "t.fresh"
           }
         },
         {
@@ -118,7 +135,13 @@
               "schema_version": 1,
               "seat": "example-seat",
               "mode": "new",
-              "launch_proof_sha256": "00000000000000000000000000000000000000000000000000000000000000f1"
+              "launch_proof_sha256": "00000000000000000000000000000000000000000000000000000000000000f1",
+              "probe": {
+                "launch_id": "l-example0000000000000000032",
+                "hold_epoch": 0,
+                "outcome": "alive",
+                "observed_at": "2000-01-01T00:00:00.000Z"
+              }
             }
           },
           "request_schema": "urn:agent-bus:contract:op.seat.start.request:1",
@@ -169,7 +192,34 @@
                   "dispatch": "completed",
                   "process": "alive"
                 },
-                "current": null
+                "current": {
+                  "id": "example-seat",
+                  "project": "example-project",
+                  "role": "worker",
+                  "machine": "example-machine-worker2",
+                  "backend": "terminal",
+                  "provider": "claude_code",
+                  "workspace": "/example/path",
+                  "state": "ready",
+                  "hold": false,
+                  "hold_epoch": 0,
+                  "reservation": {
+                    "launch_id": "l-example0000000000000000032",
+                    "conversation_ref": "00000000-0000-4000-8000-000000000033",
+                    "mode": "new",
+                    "reserved_at": "2000-01-01T00:00:00.000Z",
+                    "join_deadline": "2000-01-01T00:00:00.000Z",
+                    "dispatch": "completed",
+                    "process": "alive"
+                  },
+                  "bound_session": "s-example0000000000000000036",
+                  "readiness": {
+                    "value": "ready",
+                    "observed_at": "2000-01-01T00:00:00.000Z",
+                    "received_at": "2000-01-01T00:00:00.000Z",
+                    "fresh": true
+                  }
+                }
               },
               "next_step": null,
               "warnings": [],
@@ -182,7 +232,11 @@
               "/data/seat/readiness/observed_at",
               "/data/seat/readiness/received_at",
               "/data/launch/reserved_at",
-              "/data/launch/join_deadline"
+              "/data/launch/join_deadline",
+              "/data/current/reservation/reserved_at",
+              "/data/current/reservation/join_deadline",
+              "/data/current/readiness/observed_at",
+              "/data/current/readiness/received_at"
             ],
             "vars": {
               "/data/seat/workspace": "workspace.dir",
@@ -190,12 +244,18 @@
               "/data/seat/reservation/conversation_ref": "launch.1.conv",
               "/data/seat/bound_session": "worker2.session",
               "/data/launch/launch_id": "launch.1",
-              "/data/launch/conversation_ref": "launch.1.conv"
+              "/data/launch/conversation_ref": "launch.1.conv",
+              "/data/current/workspace": "workspace.dir",
+              "/data/current/reservation/launch_id": "launch.1",
+              "/data/current/reservation/conversation_ref": "launch.1.conv",
+              "/data/current/bound_session": "worker2.session"
             }
           },
-          "note": "An unchanged result is saved too; its replay is the same unchanged result.",
+          "note": "A settled unchanged replay preserves its historical result and includes the current seat view even when no state changed.",
           "subst": {
-            "/http/body/launch_proof_sha256": "sha256:launch.other.proof"
+            "/http/body/launch_proof_sha256": "sha256:launch.other.proof",
+            "/http/body/probe/launch_id": "launch.1",
+            "/http/body/probe/observed_at": "t.fresh"
           }
         },
         {
@@ -319,10 +379,11 @@
             }
           },
           "subst": {
-            "/http/body/launch_proof_sha256": "sha256:launch.other.proof"
+            "/http/body/launch_proof_sha256": "sha256:launch.1.proof"
           }
         }
-      ]
+      ],
+      "ci": true
     },
     {
       "id": "sr-negative-wake",
@@ -360,6 +421,15 @@
           }
         },
         {
+          "harness": {
+            "action": "set_time",
+            "args": {
+              "into": "t.negative",
+              "offset_seconds": 0
+            }
+          }
+        },
+        {
           "http": {
             "actor": "operator",
             "method": "POST",
@@ -372,7 +442,13 @@
               "schema_version": 1,
               "seat": "example-seat",
               "mode": "new",
-              "launch_proof_sha256": "00000000000000000000000000000000000000000000000000000000000000f1"
+              "launch_proof_sha256": "00000000000000000000000000000000000000000000000000000000000000f1",
+              "probe": {
+                "launch_id": "l-example0000000000000000032",
+                "hold_epoch": 0,
+                "outcome": "alive",
+                "observed_at": "2000-01-01T00:00:00.000Z"
+              }
             }
           },
           "request_schema": "urn:agent-bus:contract:op.seat.start.request:1",
@@ -397,10 +473,13 @@
             }
           },
           "subst": {
-            "/http/body/launch_proof_sha256": "sha256:launch.other.proof"
+            "/http/body/launch_proof_sha256": "sha256:launch.other.proof",
+            "/http/body/probe/launch_id": "launch.1",
+            "/http/body/probe/observed_at": "t.negative"
           }
         }
-      ]
+      ],
+      "ci": true
     },
     {
       "id": "sr-stale-wake",
@@ -438,6 +517,15 @@
           }
         },
         {
+          "harness": {
+            "action": "set_time",
+            "args": {
+              "into": "t.stale",
+              "offset_seconds": 0
+            }
+          }
+        },
+        {
           "http": {
             "actor": "operator",
             "method": "POST",
@@ -450,7 +538,13 @@
               "schema_version": 1,
               "seat": "example-seat",
               "mode": "new",
-              "launch_proof_sha256": "00000000000000000000000000000000000000000000000000000000000000f1"
+              "launch_proof_sha256": "00000000000000000000000000000000000000000000000000000000000000f1",
+              "probe": {
+                "launch_id": "l-example0000000000000000032",
+                "hold_epoch": 0,
+                "outcome": "alive",
+                "observed_at": "2000-01-01T00:00:00.000Z"
+              }
             }
           },
           "request_schema": "urn:agent-bus:contract:op.seat.start.request:1",
@@ -475,10 +569,13 @@
             }
           },
           "subst": {
-            "/http/body/launch_proof_sha256": "sha256:launch.other.proof"
+            "/http/body/launch_proof_sha256": "sha256:launch.other.proof",
+            "/http/body/probe/launch_id": "launch.1",
+            "/http/body/probe/observed_at": "t.stale"
           }
         }
-      ]
+      ],
+      "ci": true
     },
     {
       "id": "sr-hold-epoch",
@@ -943,7 +1040,8 @@
             }
           }
         }
-      ]
+      ],
+      "ci": true
     },
     {
       "id": "sr-case-g",
@@ -1200,7 +1298,8 @@
             }
           }
         }
-      ]
+      ],
+      "ci": true
     },
     {
       "id": "sr-release-uncertain",
@@ -1448,7 +1547,8 @@
             }
           }
         }
-      ]
+      ],
+      "ci": true
     },
     {
       "id": "sr-launch-taken",
@@ -1562,7 +1662,8 @@
           },
           "note": "Even with the launch's conversation reference, a bound launch takes no second session."
         }
-      ]
+      ],
+      "ci": true
     },
     {
       "id": "sr-remove-busy-seat",
@@ -1615,7 +1716,8 @@
             }
           }
         }
-      ]
+      ],
+      "ci": true
     },
     {
       "id": "sr-claim-paused",
@@ -1640,12 +1742,15 @@
               "to": [
                 "s-example0000000000000000036"
               ],
-              "body": "Example question."
+              "body": "Example question.",
+              "project": "example-project",
+              "session": "s-example0000000000000000023"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.message.send.request:1",
           "subst": {
-            "/http/body/to/0": "worker2.session"
+            "/http/body/to/0": "worker2.session",
+            "/http/body/session": "lead.session"
           },
           "expect": {
             "status": 201,
@@ -1818,7 +1923,8 @@
             }
           }
         }
-      ]
+      ],
+      "ci": false
     }
   ]
 }

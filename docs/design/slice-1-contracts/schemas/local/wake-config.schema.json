@@ -14,20 +14,46 @@
               "$ref": "urn:agent-bus:contract:common:1#/$defs/native_abs_path"
             },
             "args": {
-              "type": "array",
-              "prefixItems": [
+              "oneOf": [
                 {
-                  "const": "attach"
+                  "type": "array",
+                  "prefixItems": [
+                    {
+                      "const": "attach"
+                    },
+                    {
+                      "const": "--conversation"
+                    },
+                    {
+                      "$ref": "urn:agent-bus:contract:common:1#/$defs/conversation_ref"
+                    }
+                  ],
+                  "items": false,
+                  "minItems": 3
                 },
                 {
-                  "const": "--conversation"
-                },
-                {
-                  "$ref": "urn:agent-bus:contract:common:1#/$defs/conversation_ref"
+                  "type": "array",
+                  "prefixItems": [
+                    {
+                      "const": "attach"
+                    },
+                    {
+                      "const": "--launch-id"
+                    },
+                    {
+                      "$ref": "urn:agent-bus:contract:common:1#/$defs/launch_id"
+                    },
+                    {
+                      "const": "--conversation"
+                    },
+                    {
+                      "$ref": "urn:agent-bus:contract:common:1#/$defs/conversation_ref"
+                    }
+                  ],
+                  "items": false,
+                  "minItems": 5
                 }
-              ],
-              "items": false,
-              "minItems": 3
+              ]
             },
             "env": {
               "type": "object",

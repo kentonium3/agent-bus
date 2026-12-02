@@ -73,7 +73,13 @@
         "work.begin",
         "work.cancel",
         "work.finish",
-        "work.read"
+        "work.read",
+        "seat.configure",
+        "seat.pause",
+        "seat.report",
+        "seat.start",
+        "seat.status",
+        "session.stop"
       ]
     },
     "status": {
@@ -118,7 +124,9 @@
         "response_too_large",
         "could_not_check",
         "internal_error",
-        "unregistered"
+        "unregistered",
+        "operator_stopped",
+        "channel_not_ready"
       ]
     },
     "rule": {
@@ -126,6 +134,7 @@
         "session_lease",
         "retirement",
         "intent_deadline",
+        "join_deadline",
         "not_begun",
         "delivery_stalled",
         "session_lease_floor",

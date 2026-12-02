@@ -65,7 +65,7 @@ func (v *variables) Lookup(name string) (match.Value, error) {
 	defer v.mu.Unlock()
 	var value match.Value
 	switch {
-	case match.IsSecretName(name):
+	case match.IsSecretName(name), strings.HasPrefix(name, "launch.") && strings.HasSuffix(name, ".proof"):
 		value = match.Value{V: randomKey(), Secret: true}
 	case strings.HasPrefix(name, "o."):
 		value = match.Value{V: observationID()}
@@ -214,7 +214,7 @@ func (v *variables) texts(names []string) ([]string, error) {
 }
 
 type sessionScope struct {
-	Project, Role string
+	Project, Role, Seat string
 }
 
 func (v *variables) commitSession(bound map[string]match.Value, response []byte) error {

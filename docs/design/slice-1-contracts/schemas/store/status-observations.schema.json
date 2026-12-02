@@ -62,6 +62,9 @@
         "subject": {
           "const": "wake_readiness"
         },
+        "launch_id": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/launch_id"
+        },
         "observation_id": {
           "$ref": "urn:agent-bus:contract:common:1#/$defs/observation_id"
         },
