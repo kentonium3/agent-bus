@@ -1,7 +1,7 @@
 {
-  "event_count": 40,
-  "last_event_id": "01M8T3J96TXZSMJZTCFNVPTCX6",
-  "materialized_at": "2026-12-02T00:48:09.946986+00:00",
+  "event_count": 43,
+  "last_event_id": "01M8T3JPX9CXD3Y4QR7638EB5C",
+  "materialized_at": "2026-12-02T00:48:23.859882+00:00",
   "mission_number": "",
   "mission_slug": "slice1-gate-3os-01M8SJ76",
   "mission_type": "software-dev",
@@ -13,8 +13,8 @@
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 0,
-    "in_review": 1,
+    "in_progress": 1,
+    "in_review": 0,
     "planned": 0
   },
   "work_packages": {
@@ -52,14 +52,14 @@
     },
     "WP02": {
       "actor": "codex",
-      "agent": "codex:gpt-6.2-astra:reviewer",
+      "agent": null,
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
-      "force_count": 4,
+      "force_count": 5,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer",
-      "lane": "in_review",
-      "last_event_id": "01M8T3J96TXZSMJZTCFNVPTCX6",
-      "last_transition_at": "2026-12-02T00:48:09.946986+00:00",
+      "lane": "in_progress",
+      "last_event_id": "01M8T3JPX9CXD3Y4QR7638EB5C",
+      "last_transition_at": "2026-12-02T00:48:23.859882+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "WP02 implemented by Codex gpt-6.2-sol: bfe235f (Check-in A dispositions: 9 Windows pairs native, pin Linux 0/macOS 1/Windows 3; msg-role root cause = harness timing, heartbeat started after ~7 s setup vs 6 s lease) and e04fbe2 (attach-restart/-expired root cause = harness timing, single 3 s sample replaced by an event-driven wait for the exact delivery, 10 s bound). No vector changes. Hosted 3-OS proof at Check-in B.",
@@ -73,22 +73,23 @@
         "Cycle 4: 18a3f7f systematic lease-timing sweep (inventory of 321 vectors; all HARNESS timing; fixture lease heartbeats start at acknowledgement; test-only 3x stress mode; #85 registered_hash virtual time). 3x stress 321/321 green.",
         "APPROVE cycle 4 (Codex gpt-6.2-astra): 224 affected vectors checked incl. all lx-*, no masked expiry/renewal; stress test-only; #85 change test-only. Local evidence at 18a3f7f: go test green, vet darwin/windows, gofmt, vectorgates 1/4a/5/6 (321/28/76/37) 0 gaps/failures; 3x stress 321/321. Review: p1fix/m89/wp02-review4.md",
         "Reopened by the orchestrator on hosted Check-in C evidence: lx-* deliberate-expiry wall-clock flakes; lease lengthening + D53 per lead ruling 00:33Z. Recorded under the reviewer of record.",
-        "Cycle 5: b79313b lx-* leases 6->84 s with waits scaled (>=35 s before-expiry margin, >=3 s after), dedicated fixtures, D53 + pins, frozen-fields amendment (D36/D40 patterns). Out-of-map files authorized by lead ruling 00:33Z."
+        "Cycle 5: b79313b lx-* leases 6->84 s with waits scaled (>=35 s before-expiry margin, >=3 s after), dedicated fixtures, D53 + pins, frozen-fields amendment (D36/D40 patterns). Out-of-map files authorized by lead ruling 00:33Z.",
+        "REJECT cycle 5 round 1 (Codex gpt-6.2-astra, medium): stale join-response expectations in lease-expiry-team.json; lx-wake-stale 8 s wait is a false green (needs 88 s)."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
       "review_result": {
-        "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/slice1-gate-3os-01M8SJ76-coord/kitty-specs/slice1-gate-3os-01M8SJ76/tasks/WP02-dispositions-and-native-parity/review-cycle-5.md",
-        "reference": "review-cycle://slice1-gate-3os-01M8SJ76/WP02-dispositions-and-native-parity/review-cycle-5.md",
+        "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/slice1-gate-3os-01M8SJ76-coord/kitty-specs/slice1-gate-3os-01M8SJ76/tasks/WP02-dispositions-and-native-parity/review-cycle-6.md",
+        "reference": "review-cycle://slice1-gate-3os-01M8SJ76/WP02-dispositions-and-native-parity/review-cycle-6.md",
         "reviewer": "codex:gpt-6.2-astra:reviewer",
         "verdict": "changes_requested"
       },
-      "role": "reviewer",
-      "shell_pid": 2018962,
-      "shell_pid_created_at": "1796172487.22",
+      "role": "implementer",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
         "T005": "done",
-        "T006": "done",
+        "T006": "planned",
         "T007": "done",
         "T008": "done"
       }
