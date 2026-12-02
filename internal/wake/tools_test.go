@@ -306,7 +306,7 @@ func (r *acknowledgeRecorder) Acknowledge(ctx context.Context, c, id, d string, 
 func TestEnrollmentToolPresentation(t *testing.T) {
 	for _, result := range []contract.Code{contract.CodeOK, contract.CodeOutcomeUnknown} {
 		t.Run(string(result), func(t *testing.T) {
-			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+			ctx, cancel := testContext(t, t.Context())
 			defer cancel()
 			recorder := &acknowledgeRecorder{entered: make(chan string, 8), release: make(chan struct{}), code: result}
 			p := mcpPeer{tools: &channelTools{client: recorder, conversation: conversation}}
@@ -408,7 +408,7 @@ func (w *failedNotification) Write(b []byte) (int, error) {
 }
 
 func TestEnrollmentToolFailedOutput(t *testing.T) {
-	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	ctx, cancel := testContext(t, t.Context())
 	defer cancel()
 	release := make(chan struct{})
 	close(release)
@@ -490,18 +490,12 @@ func toolCallJSON(t *testing.T, id int, name string, args any) string {
 
 func readToolCall(t *testing.T, p mcpPeer, name string, args object) rpcMessage {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	ctx, cancel := testContext(t, t.Context())
 	defer cancel()
 	p.out = make(chan outputLine, 1)
 	line := toolCallJSON(t, 1, name, args)
 	p.read(ctx, strings.NewReader(line+"\n"), func(int) {})
-	select {
-	case out := <-p.out:
-		return out.message
-	case <-ctx.Done():
-		t.Fatal("tools/call did not reply")
-		return rpcMessage{}
-	}
+	return awaitEvent(t, ctx, p.out, "MCP tools/call reply").message
 }
 
 func bindToolPeer(t *testing.T, client *cli.Client, conversation, session string) mcpPeer {
@@ -566,7 +560,7 @@ func TestToolWireIdentityAndBoundReplay(t *testing.T) {
 		select {
 		case req := <-traffic:
 			return req
-		case <-time.After(time.Second):
+		default:
 			t.Fatal("tool sent no request to the recording server")
 			return toolWireRequest{}
 		}
@@ -652,10 +646,10 @@ func TestToolWireIdentityAndBoundReplay(t *testing.T) {
 
 func waitToolReply(t *testing.T, p *testPeer, id string) rpcMessage {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	ctx, cancel := p.outputContext(1, 0)
 	defer cancel()
 	for {
-		reply := p.nextWithContext(ctx)
+		reply := p.nextEvent(ctx, "MCP tool reply "+id)
 		if string(reply.ID) == id {
 			return rpcMessage{ID: reply.ID, Result: reply.Result, Error: reply.Error}
 		}
@@ -693,7 +687,7 @@ func TestEnrollmentToolWire(t *testing.T) {
 				}
 				next(w, r, req)
 			})
-			peer := startPeer(t, 45*time.Millisecond)
+			peer := f.startPeer(t, 45*time.Millisecond)
 			peer.handshake()
 			meta := peer.next().Params.Meta
 			nonce, _ := meta["channel_nonce"].(string)
@@ -707,7 +701,7 @@ func TestEnrollmentToolWire(t *testing.T) {
 				t.Fatal("a tool write reached the bus before enrollment")
 			}
 
-			other := startPeer(t, 45*time.Millisecond)
+			other := f.startPeer(t, 45*time.Millisecond)
 			other.send(toolCallJSON(t, 5, acknowledgeTool, meta))
 			assertToolResult(t, waitToolReply(t, other, "5"), contract.CodeForbidden)
 			other.input.Close()
@@ -752,7 +746,9 @@ func TestEnrollmentToolWire(t *testing.T) {
 			must(t, err)
 			code := supervisor.continuityWait(continuityCtx, continuityReply)
 			cancel()
-			awaitSignal(t, writerDone)
+			ctx, cancel := testContext(t, t.Context())
+			defer cancel()
+			awaitEvent(t, ctx, writerDone, "MCP writer completion")
 			if code != contract.CodeAcknowledgementRequired {
 				t.Fatalf("continuity did not present CLI instructions: %s", code)
 			}
@@ -769,7 +765,7 @@ func TestEnrollmentToolWire(t *testing.T) {
 			}
 
 			peer.send(toolCallJSON(t, 2, acknowledgeTool, meta))
-			request := f.await("governance.acknowledge", "", 1, time.Second)[0]
+			request := f.await("governance.acknowledge", "", 1)[0]
 			if request.Body["intent"] != scopedIntent || request.Body["digest"] != digest ||
 				request.Body["channel_nonce"] != nil || request.Bearer != baseBearer || request.Key == "" {
 				t.Fatal("enrollment did not use the CLI acknowledge path")
@@ -788,7 +784,7 @@ func TestEnrollmentToolWire(t *testing.T) {
 				t.Fatalf("duplicates made %d acknowledge requests", count)
 			}
 			if result == contract.CodeOK {
-				f.await("observation.report", "wake_readiness", 1, time.Second)
+				f.await("observation.report", "wake_readiness", 1)
 			}
 			peer.input.Close()
 			peer.finish(0, f)
