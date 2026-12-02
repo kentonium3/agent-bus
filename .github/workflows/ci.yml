@@ -219,7 +219,7 @@ jobs:
             printf '| %s | %s | %s |\n' "$1" "${2:-unavailable}" "$duration"
           }
           {
-            printf '### Slice-1 discovery (%s)\n\n' "$RUNNER_OS"
+            printf '### Slice-1 vector gate (%s)\n\n' "$RUNNER_OS"
             printf '%s\n' '| Step | Raw outcome | Elapsed |' '| --- | --- | --- |'
             step_row 'Candidate build' "$CANDIDATE_OUTCOME" "$CANDIDATE_SECONDS"
             step_row 'Format-2 build' "$FORMAT2_OUTCOME" "$FORMAT2_SECONDS"
@@ -235,7 +235,7 @@ jobs:
             fi
             if [[ -z "$MIGRATION_OUTCOME" || "$GATE_OUTCOME" == cancelled ]] ||
               grep -Fxq 'runner interrupted' "$RUNNER_TEMP/vectorgate.txt" 2>/dev/null; then
-              printf '\n%s\n' 'Discovery evidence is incomplete.'
+              printf '\n%s\n' 'Vector gate evidence is incomplete.'
             fi
 
             printf '\n%s\n' '#### Format-2 evidence for st-migrate-format-2'
@@ -251,7 +251,7 @@ jobs:
                 printf '\n%s\n' 'No format-2 child launch was recorded.'
               fi
               if ! grep -qF ': started ' "$RUNNER_TEMP/format2-launches.txt" 2>/dev/null; then
-                printf '%s\n' 'Discovery evidence is incomplete for format-2 invocation.'
+                printf '%s\n' 'Format-2 launch evidence is incomplete.'
               elif [[ "$TRACE_OUTCOME" == success ]]; then
                 printf '%s\n' 'The targeted rerun passed. Its launch trace applies only to the rerun.'
               fi

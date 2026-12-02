@@ -17,6 +17,15 @@ var (
 	stressFactor    = flag.Int("slice1-stress-factor", 3, "inter-step slowdown multiplier (2 or 3)")
 )
 
+// TestSlice1ManagedLeaseStress runs the managed Slice 1 vectors with added
+// inter-step delays. From the repository root, supply absolute paths to the
+// candidate and pinned format-2 binaries:
+//
+//	go test -count=1 -v -timeout=1h -run '^TestSlice1ManagedLeaseStress$' ./internal/contracttest/run \
+//	  -args -slice1-stress-bin /absolute/path/to/agent-bus \
+//	  -slice1-stress-format2-bin /absolute/path/to/agent-bus-format2 -slice1-stress-factor 3
+//
+// The 3x run takes about 26 minutes locally.
 func TestSlice1ManagedLeaseStress(t *testing.T) {
 	if *stressCLI == "" && *stressSecondary == "" {
 		t.Skip("explicit managed stress binaries required")
