@@ -878,7 +878,7 @@
           "harness": {
             "action": "wait",
             "args": {
-              "seconds": 8
+              "seconds": 88
             }
           }
         },

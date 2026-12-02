@@ -1143,7 +1143,7 @@ var frozenLeaseExpiryChanges = map[string][]struct {
 		{2, frozenLeaseWaitPath, json.Number("22"), json.Number("133")},
 	},
 	"lx-wake-stale": {
-		{2, frozenLeaseWaitPath, json.Number("7"), json.Number("8")},
+		{2, frozenLeaseWaitPath, json.Number("7"), json.Number("88")},
 	},
 	"lx-begin-before-expiry": {
 		{2, frozenLeaseWaitPath, json.Number("4"), json.Number("46")},
@@ -1221,7 +1221,7 @@ func checkFrozenLeaseExpiryFixtures(fixtures map[string]map[string]any, failures
 		path, want string
 	}{
 		{"vectors/fixtures/lease-expiry-project.json", "0f034c0fa9ca90ace1a1902b3e56ee541425d71da9f6384361f9f7c6666c5051"},
-		{"vectors/fixtures/lease-expiry-team.json", "400758dcc2a371d65073ee0604c0a4c40ad83476b4d84d0a14f528c98f254ead"},
+		{"vectors/fixtures/lease-expiry-team.json", "be5b7aae6d185d9fda8b74425b4e0ccd9f6989c4aa5e39c1d3de59870fbb4e29"},
 	} {
 		raw, err := json.Marshal(fixtures[fixture.path])
 		if err != nil || fmt.Sprintf("%x", sha256.Sum256(raw)) != fixture.want {

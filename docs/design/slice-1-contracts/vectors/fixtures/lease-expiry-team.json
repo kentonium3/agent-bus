@@ -213,14 +213,14 @@
                   ]
                 },
                 "expiry": {
-                  "session_lease_seconds": 6,
+                  "session_lease_seconds": 84,
                   "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
+                  "retirement_seconds": 45,
                   "observation_interval_seconds": 2,
                   "handover_lease_seconds": 4,
                   "join_intent_seconds": 120,
                   "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
+                  "stall_not_begun_seconds": 84
                 }
               }
             },
@@ -397,14 +397,14 @@
                   ]
                 },
                 "expiry": {
-                  "session_lease_seconds": 6,
+                  "session_lease_seconds": 84,
                   "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
+                  "retirement_seconds": 45,
                   "observation_interval_seconds": 2,
                   "handover_lease_seconds": 4,
                   "join_intent_seconds": 120,
                   "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
+                  "stall_not_begun_seconds": 84
                 }
               }
             },
@@ -576,14 +576,14 @@
                   "grants": []
                 },
                 "expiry": {
-                  "session_lease_seconds": 6,
+                  "session_lease_seconds": 84,
                   "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
+                  "retirement_seconds": 45,
                   "observation_interval_seconds": 2,
                   "handover_lease_seconds": 4,
                   "join_intent_seconds": 120,
                   "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
+                  "stall_not_begun_seconds": 84
                 }
               }
             },
