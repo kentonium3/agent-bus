@@ -40,17 +40,17 @@ func (r *registry) pendingReasons(chain []*model.Fixture, v *model.Vector, mode 
 			return
 		}
 		for _, fixture := range chain {
-			if !r.visitPending(fixture.Steps, mode, goos, yield) {
+			if !r.visitPending(fixture.Steps, mode, goos, "", yield) {
 				return
 			}
 		}
-		r.visitPending(v.Steps, mode, goos, yield)
+		r.visitPending(v.Steps, mode, goos, v.ID, yield)
 	}
 }
 
-func (r *registry) visitPending(steps []model.Step, mode Mode, goos string, yield func(string) bool) bool {
+func (r *registry) visitPending(steps []model.Step, mode Mode, goos, vectorID string, yield func(string) bool) bool {
 	for _, step := range steps {
-		if reason := r.pendingStep(step, mode, goos); reason != "" {
+		if reason := r.pendingStep(step, mode, goos, vectorID); reason != "" {
 			if !yield(reason) {
 				return false
 			}
@@ -60,7 +60,7 @@ func (r *registry) visitPending(steps []model.Step, mode Mode, goos string, yiel
 			(step.Harness.Action == "background" || step.Harness.Action == "schedule") {
 			var args groupArgs
 			_ = json.Unmarshal(step.Harness.Args, &args)
-			if !r.visitPending(args.Steps, mode, goos, yield) {
+			if !r.visitPending(args.Steps, mode, goos, vectorID, yield) {
 				return false
 			}
 		}
@@ -68,7 +68,7 @@ func (r *registry) visitPending(steps []model.Step, mode Mode, goos string, yiel
 	return true
 }
 
-func (r *registry) pendingStep(step model.Step, mode Mode, goos string) string {
+func (r *registry) pendingStep(step model.Step, mode Mode, goos, vectorID string) string {
 	switch step.Kind {
 	case storeKey, storeWriteKey:
 		if step.Store != nil || step.StoreWrite != nil {
@@ -95,7 +95,16 @@ func (r *registry) pendingStep(step model.Step, mode Mode, goos string) string {
 		return r.reason("cli:"+signal.On, step, mode, goos)
 	case "harness":
 		if step.Harness != nil {
-			return r.reason(step.Harness.Action, step, mode, goos)
+			action := step.Harness.Action
+			reason := r.reason(action, step, mode, goos)
+			// Slice 1 approved this loose-file control. Slice 4a uses the
+			// identical fixture step and still pins its Windows exclusion.
+			if vectorID == "cli-retry-key-file" && reason == "os:windows" && action == "write_file" {
+				if bits, err := fileFixtureMode(step); err == nil && bits == 0640 {
+					return ""
+				}
+			}
+			return reason
 		}
 	}
 	return ""

@@ -1,0 +1,72 @@
+{
+  "event_count": 52,
+  "last_event_id": "01M8TBV5TECZNMRYVV516DVKW1",
+  "materialized_at": "2026-12-02T03:12:49.998385+00:00",
+  "mission_number": "",
+  "mission_slug": "slice1-gate-3os-01M8SJ76",
+  "mission_type": "",
+  "summary": {
+    "approved": 0,
+    "blocked": 0,
+    "canceled": 0,
+    "claimed": 0,
+    "done": 3,
+    "for_review": 0,
+    "in_progress": 0,
+    "in_review": 0,
+    "planned": 0
+  },
+  "work_packages": {
+    "WP01": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer",
+      "lane": "done",
+      "last_event_id": "01M8TBV0TJB9BTDREPNN7F0PTD",
+      "last_transition_at": "2026-12-02T03:12:44.882837+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/slice1-gate-3os-01M8SJ76-coord/kitty-specs/slice1-gate-3os-01M8SJ76/tasks/WP01-discovery-and-baseline-pin/review-cycle-1.md",
+        "reference": "review-cycle://slice1-gate-3os-01M8SJ76/WP01-discovery-and-baseline-pin/review-cycle-1.md",
+        "reviewer": "codex:gpt-6.2-astra:reviewer",
+        "verdict": "approved"
+      },
+      "shell_pid": 488481,
+      "shell_pid_created_at": "1796157049.5"
+    },
+    "WP02": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer",
+      "force_count": 5,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer",
+      "lane": "done",
+      "last_event_id": "01M8TBV378GMW4V88PBXW286SA",
+      "last_transition_at": "2026-12-02T03:12:47.337015+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/slice1-gate-3os-01M8SJ76-coord/kitty-specs/slice1-gate-3os-01M8SJ76/tasks/WP02-dispositions-and-native-parity/review-cycle-2.md",
+        "reference": "review-cycle://slice1-gate-3os-01M8SJ76/WP02-dispositions-and-native-parity/review-cycle-2.md",
+        "reviewer": "codex:gpt-6.2-astra:reviewer",
+        "verdict": "approved"
+      },
+      "shell_pid": 2018962,
+      "shell_pid_created_at": "1796172487.22"
+    },
+    "WP03": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer",
+      "lane": "done",
+      "last_event_id": "01M8TBV5TECZNMRYVV516DVKW1",
+      "last_transition_at": "2026-12-02T03:12:49.998385+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/slice1-gate-3os-01M8SJ76-coord/kitty-specs/slice1-gate-3os-01M8SJ76/tasks/WP03-blocking-gate-and-ci-proof/review-cycle-1.md",
+        "reference": "review-cycle://slice1-gate-3os-01M8SJ76/WP03-blocking-gate-and-ci-proof/review-cycle-1.md",
+        "reviewer": "codex:gpt-6.2-astra:reviewer",
+        "verdict": "approved"
+      },
+      "shell_pid": 1807262,
+      "shell_pid_created_at": "1796169831.6"
+    }
+  }
+}

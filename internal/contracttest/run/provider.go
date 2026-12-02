@@ -18,15 +18,17 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contracttest/fakeprovider"
 	"github.com/kentonium3/agent-bus/internal/contracttest/match"
 	"github.com/kentonium3/agent-bus/internal/contracttest/model"
+	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
 const wakeSchema = "urn:agent-bus:contract:local.wake-config:1"
 
 var (
-	providerLauncher = os.Executable
-	channelIntent    = regexp.MustCompile(`^j-[0-9a-z]{26}$`)
-	channelDigest    = regexp.MustCompile(`^[0-9a-f]{64}$`)
-	errHandshake     = errors.New("fake provider did not complete the MCP handshake")
+	providerLauncher    = os.Executable
+	channelIntent       = regexp.MustCompile(`^j-[0-9a-z]{26}$`)
+	channelDigest       = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	errHandshake        = errors.New("fake provider did not complete the MCP handshake")
+	errDeliveryNotFound = errors.New("fake_provider_assert: notification_deliveries_include not found")
 )
 
 func init() {
@@ -34,13 +36,7 @@ func init() {
 	register(registration{"fake_provider_assert", withProviderArgs(handleFakeProviderAssert), nil})
 	register(registration{"attach_restart", withProviderArgs(handleAttachRestart), managedOnly})
 	register(registration{programsKey, nil, nil})
-	register(registration{"channel_candidate_assert", withProviderArgs(handleChannelCandidateAssert),
-		func(step model.Step, mode Mode, goos string) string {
-			if hasHarnessArg(step, "nonce") {
-				return nonWindows(step, mode, goos)
-			}
-			return ""
-		}})
+	register(registration{"channel_candidate_assert", withProviderArgs(handleChannelCandidateAssert), nil})
 }
 
 func withProviderArgs[T any](handle func(context.Context, *executor, T) error) handlerFunc {
@@ -235,10 +231,11 @@ type providerInstance struct {
 	control                 *json.Encoder
 	done                    chan struct{}
 
-	mu      sync.Mutex
-	changed chan struct{}
-	events  []fakeprovider.Event
-	closed  bool
+	mu                     sync.Mutex
+	changed                chan struct{}
+	events                 []fakeprovider.Event
+	closed                 bool
+	restartDeliveryPending bool
 }
 
 func (x *executor) launchProvider(args fakeProviderArgs, mode string, wakeArgs []string) (*providerInstance, error) {
@@ -427,6 +424,7 @@ func (p *providerInstance) start(ctx context.Context, x *executor, control fakep
 	if control.Op == "restart" {
 		p.mu.Lock()
 		cursor = len(p.events)
+		p.restartDeliveryPending = false
 		p.mu.Unlock()
 	}
 	ctx, cancel := context.WithTimeout(ctx, promiseWait+time.Duration(control.DownMS)*time.Millisecond)
@@ -474,6 +472,11 @@ func (p *providerInstance) start(ctx context.Context, x *executor, control fakep
 			}
 		case "handshake_done":
 			if configured {
+				if control.Op == "restart" {
+					p.mu.Lock()
+					p.restartDeliveryPending = true
+					p.mu.Unlock()
+				}
 				return nil
 			}
 			return errHandshake
@@ -491,16 +494,45 @@ type providerAssertArgs struct {
 	Exclude     *string  `json:"notification_deliveries_exclude"`
 }
 
-func handleFakeProviderAssert(_ context.Context, x *executor, args providerAssertArgs) error {
+func handleFakeProviderAssert(ctx context.Context, x *executor, args providerAssertArgs) error {
 	state := x.provider()
 	state.mu.Lock()
-	defer state.mu.Unlock()
 	p := state.latest
+	state.mu.Unlock()
 	if p == nil {
 		return errors.New("no fake provider started")
 	}
+
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	if args.Include == nil || !p.restartDeliveryPending {
+		defer p.mu.Unlock()
+		return x.assertProviderEvents(p, args)
+	}
+	// The replacement attach may still be recovering its session after the MCP
+	// handshake. Only its first delivery-inclusion assertion may wait for a hint.
+	p.restartDeliveryPending = false
+	p.mu.Unlock()
+	ctx, cancel := context.WithTimeout(ctx, promiseWait)
+	defer cancel()
+	for {
+		p.mu.Lock()
+		err := x.assertProviderEvents(p, args)
+		changed := p.changed
+		stopped := p.closed || (len(p.events) > 0 && p.events[len(p.events)-1].Kind == "attach_exited")
+		p.mu.Unlock()
+		if err != errDeliveryNotFound || stopped {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return err
+		case <-changed:
+		}
+	}
+}
+
+// The caller holds p.mu while checking the recorded events.
+func (x *executor) assertProviderEvents(p *providerInstance, args providerAssertArgs) error {
 	var initialized, menu, included, excluded bool
 	var configured []string
 	for _, event := range p.events {
@@ -532,7 +564,7 @@ func handleFakeProviderAssert(_ context.Context, x *executor, args providerAsser
 		return errors.New("fake_provider_assert: notification_menu_choice not found")
 	}
 	if args.Include != nil && !included {
-		return errors.New("fake_provider_assert: notification_deliveries_include not found")
+		return errDeliveryNotFound
 	}
 	if args.Exclude != nil && excluded {
 		return errors.New("fake_provider_assert: notification_deliveries_exclude found")
@@ -625,6 +657,9 @@ func handleChannelCandidateAssert(_ context.Context, x *executor, args candidate
 	if err != nil || !os.SameFile(info, opened) {
 		return errors.New("cannot inspect channel candidate file")
 	}
+	if err := platform.CheckOwnerOnlyFile(file); err != nil {
+		return errors.New("channel candidate file is not owner-only")
+	}
 	raw, err := io.ReadAll(file)
 	if err != nil {
 		return errors.New("cannot read channel candidate file")
@@ -633,9 +668,6 @@ func handleChannelCandidateAssert(_ context.Context, x *executor, args candidate
 	nonce, ok := value.V.(string)
 	if err != nil || !ok || strings.TrimSuffix(string(raw), "\n") != nonce {
 		return errors.New("channel candidate nonce differs")
-	}
-	if opened.Mode().Perm()&0077 != 0 {
-		return errors.New("channel candidate file is not owner-only")
 	}
 	return nil
 }
