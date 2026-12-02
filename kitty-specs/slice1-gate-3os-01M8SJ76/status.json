@@ -52,7 +52,7 @@
     },
     "WP02": {
       "actor": "codex",
-      "agent": null,
+      "agent": "codex:gpt-6.2-sol:implementer",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 4,
@@ -72,7 +72,8 @@
         "Reopened by the orchestrator on hosted Check-in B run 2 evidence: lease-timing flake; systematic sweep per lead ruling 22:43Z. Recorded under the reviewer of record.",
         "Cycle 4: 18a3f7f systematic lease-timing sweep (inventory of 321 vectors; all HARNESS timing; fixture lease heartbeats start at acknowledgement; test-only 3x stress mode; #85 registered_hash virtual time). 3x stress 321/321 green.",
         "APPROVE cycle 4 (Codex gpt-6.2-astra): 224 affected vectors checked incl. all lx-*, no masked expiry/renewal; stress test-only; #85 change test-only. Local evidence at 18a3f7f: go test green, vet darwin/windows, gofmt, vectorgates 1/4a/5/6 (321/28/76/37) 0 gaps/failures; 3x stress 321/321. Review: p1fix/m89/wp02-review4.md",
-        "Reopened by the orchestrator on hosted Check-in C evidence: lx-* deliberate-expiry wall-clock flakes; lease lengthening + D53 per lead ruling 00:33Z. Recorded under the reviewer of record."
+        "Reopened by the orchestrator on hosted Check-in C evidence: lx-* deliberate-expiry wall-clock flakes; lease lengthening + D53 per lead ruling 00:33Z. Recorded under the reviewer of record.",
+        "Cycle 5: b79313b lx-* leases 6->84 s with waits scaled (>=35 s before-expiry margin, >=3 s after), dedicated fixtures, D53 + pins, frozen-fields amendment (D36/D40 patterns). Out-of-map files authorized by lead ruling 00:33Z."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
