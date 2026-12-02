@@ -12,6 +12,8 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
+	"github.com/kentonium3/agent-bus/internal/service"
+	"github.com/kentonium3/agent-bus/internal/storage"
 	"github.com/kentonium3/agent-bus/internal/storage/migrate"
 )
 
@@ -77,7 +79,7 @@ func buildInstallPlan(ctx context.Context, options map[string]string) (planData,
 		if err != nil {
 			return data, release, contract.Refuse(contract.CodeUsageInvalid)
 		}
-		stamp, err := probePlanStore(busRoot)
+		stamp, controller, err := probePlanStore(ctx, root, busRoot)
 		if errors.Is(err, os.ErrNotExist) {
 			return data, release, contract.Refuse(contract.CodeUsageInvalid)
 		}
@@ -86,10 +88,8 @@ func buildInstallPlan(ctx context.Context, options map[string]string) (planData,
 		}
 		contractRoot := platform.ToContractPath(busRoot)
 		plan.Scope = installScope{Kind: "binary+store", BusRoot: &contractRoot}
-		plan.Store = &stamp
-		if stamp.Format < plan.TargetFormat {
-			plan.Steps = []string{"stage", "switch", "migrate", "check"}
-		}
+		plan.setStore(stamp)
+		plan.Controller = controller
 		if err := data.addChoice(plan, root, busRoot); err != nil {
 			return data, release, err
 		}
@@ -103,8 +103,8 @@ func (data *planData) addChoice(plan approvalPlan, installRoot, busRoot string) 
 		return err
 	}
 	args := installSourceArgs("apply", installRoot, plan.Release.Source, plan.Release.ManifestSHA256, busRoot)
-	args = append(args, "--approve", digest, "--yes")
 	data.Plan = digestedPlan{plan, digest}
+	args = append(args, "--approve", data.Plan.approvalArg(), "--yes")
 	data.Choices = append(data.Choices, planChoice{
 		Number: len(data.Choices) + 1, Release: plan.Release, Scope: plan.Scope, Digest: digest,
 		Approver: operatorApprover, Command: shellCommand("agent-bus", args, runtime.GOOS == "windows"),
@@ -120,14 +120,49 @@ func installSourceArgs(action, installRoot, source, pin, busRoot string) []strin
 	return args
 }
 
-func probePlanStore(root string) (storeStamp, error) {
+func (p *approvalPlan) setStore(stamp storeStamp) {
+	p.Store = &stamp
+	p.Steps = []string{"stage", "switch", "check"}
+	if stamp.Format < p.TargetFormat {
+		p.Steps = []string{"stage", "switch", "migrate", "check"}
+	}
+}
+
+func probePlanStore(ctx context.Context, root, bus string) (storeStamp, *planController, error) {
 	// The shared migration probe can create a missing legacy lock. Planning
 	// only probes roots that already have the stable lock file.
-	if _, err := os.Lstat(filepath.Join(root, platform.StoreLockFile)); err != nil {
-		return storeStamp{}, err
+	if _, err := os.Lstat(filepath.Join(bus, platform.StoreLockFile)); err != nil {
+		return storeStamp{}, nil, err
 	}
-	stamp, err := migrate.ReadStamp(root)
-	return storeStamp(stamp), err
+	stamp, err := migrate.ReadStamp(bus)
+	held := errors.Is(err, storage.ErrServerRunning)
+	if err != nil && !held {
+		return storeStamp{}, nil, err
+	}
+	// A pending retry can have released the lock without losing its ownership.
+	if resolved, resolveErr := filepath.EvalSymlinks(bus); resolveErr == nil {
+		bus = resolved
+	}
+	rec, lookupErr := service.Lookup(root, bus)
+	if lookupErr != nil {
+		return storeStamp{}, nil, lookupErr
+	}
+	if rec != nil {
+		managerCtx, cancel := context.WithTimeout(ctx, serviceStepTimeout)
+		defer cancel()
+		m, _, state := recordedUnit(managerCtx, root, bus, rec)
+		if m != nil && (serviceRunning(state) || state == service.Unknown) {
+			if held {
+				live, err := readLiveStamp(ctx, bus)
+				return live, &planController{rec.Unit, rec.Manager}, err
+			}
+			return storeStamp(stamp), &planController{rec.Unit, rec.Manager}, nil
+		}
+	}
+	if held {
+		return storeStamp{}, nil, installBusy("controller_running")
+	}
+	return storeStamp(stamp), nil, nil
 }
 
 func absoluteInstallPath(path string) (string, error) {

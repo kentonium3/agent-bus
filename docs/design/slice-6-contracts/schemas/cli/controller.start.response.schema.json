@@ -1,0 +1,227 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:cli.controller.start.response:1",
+  "title": "controller.start response, version 1",
+  "allOf": [
+    {"$ref": "urn:agent-bus:contract:envelope:1"},
+    {
+      "properties": {
+        "operation": {"const": "controller.start"},
+        "code": {
+          "enum": [
+            "ok",
+            "unchanged",
+            "service_unverified",
+            "service_unavailable",
+            "controller_unmanaged",
+            "busy",
+            "update_incomplete",
+            "release_invalid",
+            "root_not_found",
+            "usage_invalid",
+            "unsafe_location",
+            "unsupported",
+            "internal_error"
+          ]
+        }
+      }
+    },
+    {
+      "if": {"properties": {"code": {"const": "ok"}}},
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": ["unit", "log", "registered", "ready"],
+            "additionalProperties": false,
+            "properties": {
+              "unit": {"$ref": "urn:agent-bus:contract:cli.controller.start.response:1#/$defs/unit"},
+              "log": {"$ref": "urn:agent-bus:contract:cli.controller.start.response:1#/$defs/log"},
+              "registered": {"enum": ["new", "refreshed", "current"]},
+              "ready": {
+                "type": "object",
+                "required": ["generation"],
+                "additionalProperties": false,
+                "properties": {"generation": {"type": "integer", "minimum": 0}}
+              },
+              "linger": {"$ref": "#/$defs/linger"}
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {"properties": {"code": {"const": "unchanged"}}},
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": ["unit"],
+            "additionalProperties": false,
+            "properties": {
+              "unit": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/unit"}]},
+              "log": {"$ref": "#/$defs/log"},
+              "linger": {"$ref": "#/$defs/linger"},
+              "registered": {"enum": ["new", "refreshed", "current"]},
+              "ready": {
+                "type": "object",
+                "required": ["generation"],
+                "additionalProperties": false,
+                "properties": {"generation": {"type": "integer", "minimum": 0}}
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {"properties": {"code": {"const": "service_unverified"}}},
+      "then": {
+        "properties": {
+          "data": {
+            "allOf": [
+              {"$ref": "urn:agent-bus:contract:cli.controller.start.response:1#/$defs/unverified"},
+              {"properties": {"action": {"const": "start"}}}
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {"properties": {"code": {"const": "service_unavailable"}}},
+      "then": {
+        "properties": {
+          "data": {"$ref": "urn:agent-bus:contract:cli.controller.start.response:1#/$defs/unavailable"}
+        }
+      }
+    },
+    {
+      "if": {"properties": {"code": {"const": "controller_unmanaged"}}},
+      "then": {
+        "properties": {
+          "data": {"$ref": "urn:agent-bus:contract:cli.controller.start.response:1#/$defs/unmanaged"}
+        }
+      }
+    },
+    {
+      "if": {"properties": {"code": {"const": "usage_invalid"}}},
+      "then": {
+        "properties": {
+          "data": {"$ref": "urn:agent-bus:contract:cli.controller.start.response:1#/$defs/usage_invalid"}
+        }
+      }
+    },
+    {
+      "if": {"properties": {"code": {"enum": ["busy", "root_not_found", "unsupported", "internal_error"]}}},
+      "then": {"properties": {"data": {"$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"}}}
+    },
+    {
+      "if": {"properties": {"code": {"const": "unsafe_location"}}},
+      "then": {
+        "properties": {
+          "data": {"$ref": "urn:agent-bus:contract:cli.install.plan.response:1#/$defs/unsafe_install_root"}
+        }
+      }
+    },
+    {
+      "if": {"properties": {"code": {"const": "update_incomplete"}}},
+      "then": {
+        "properties": {
+          "data": {"$ref": "urn:agent-bus:contract:cli.install.apply.response:1#/$defs/update_incomplete"}
+        }
+      }
+    },
+    {
+      "if": {"properties": {"code": {"const": "release_invalid"}}},
+      "then": {"properties": {"data": {"type": "null"}}}
+    }
+  ],
+  "$defs": {
+    "unit": {
+      "$ref": "#/$defs/unit_location_optional",
+      "required": ["file"]
+    },
+    "unit_location_optional": {
+      "type": "object",
+      "required": ["name", "manager", "exec", "bus_root", "install_root"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {"$ref": "urn:agent-bus:contract:local.service-unit:1#/properties/unit"},
+        "manager": {"$ref": "urn:agent-bus:contract:local.service-unit:1#/properties/manager"},
+        "file": {"$ref": "urn:agent-bus:contract:common:1#/$defs/native_abs_path"},
+        "exec": {"$ref": "urn:agent-bus:contract:common:1#/$defs/native_abs_path"},
+        "bus_root": {"$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"},
+        "install_root": {"$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"}
+      }
+    },
+    "log": {
+      "description": "Linux journalctl command, macOS native log path, or null on Windows.",
+      "anyOf": [
+        {"type": "string", "pattern": "^journalctl --user -u "},
+        {"$ref": "urn:agent-bus:contract:common:1#/$defs/native_abs_path"},
+        {"type": "null"}
+      ]
+    },
+    "linger": {
+      "type": "object",
+      "required": ["enabled", "command"],
+      "additionalProperties": false,
+      "properties": {"enabled": {"type": "boolean"}, "command": {"type": "string", "minLength": 1}}
+    },
+    "unverified": {
+      "type": "object",
+      "required": ["unit", "action", "observed", "waited_seconds", "log"],
+      "additionalProperties": false,
+      "properties": {
+        "unit": {"$ref": "#/$defs/unit_location_optional"},
+        "action": {"enum": ["start", "stop"]},
+        "observed": {"enum": ["absent", "inactive", "activating", "active", "failed", "unknown"]},
+        "waited_seconds": {"type": "integer", "minimum": 0},
+        "log": {"$ref": "#/$defs/log"}
+      }
+    },
+    "unavailable": {
+      "type": "object",
+      "required": ["manager", "reason"],
+      "additionalProperties": false,
+      "properties": {
+        "manager": {"$ref": "urn:agent-bus:contract:local.service-unit:1#/properties/manager"},
+        "reason": {"enum": ["no_user_manager", "no_gui_domain", "scheduler_unavailable", "manager_missing"]},
+        "exit_code": {"type": "integer"},
+        "detail": {"enum": ["access_denied", "module_load_failed", "cim_failed", "command_failed", "interrupted", "launch_failed"]}
+      },
+      "dependentRequired": {
+        "exit_code": ["detail"],
+        "detail": ["exit_code"]
+      },
+      "dependentSchemas": {
+        "exit_code": {
+          "properties": {
+            "manager": {"const": "task_scheduler"},
+            "reason": {"const": "scheduler_unavailable"}
+          }
+        }
+      }
+    },
+    "unmanaged": {
+      "type": "object",
+      "required": ["root", "reason"],
+      "additionalProperties": false,
+      "properties": {
+        "root": {"$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"},
+        "reason": {"enum": ["not_ours", "other_install", "listener_in_use"]}
+      }
+    },
+    "usage_invalid": {
+      "anyOf": [
+        {"$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"},
+        {
+          "type": "object",
+          "required": ["reason"],
+          "additionalProperties": false,
+          "properties": {"reason": {"const": "unrepresentable_path"}}
+        }
+      ]
+    }
+  }
+}

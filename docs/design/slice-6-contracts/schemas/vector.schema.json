@@ -162,6 +162,7 @@
       ],
       "additionalProperties": false,
       "properties": {
+        "supported": {"$ref": "#/$defs/supported"},
         "http": {
           "type": "object",
           "required": [
@@ -269,7 +270,7 @@
           "additionalProperties": {
             "type": "string"
           },
-          "description": "Each source is a variable name, sha256:<secret>, template:<text>, unix_ms:<variable>, or argv:<variable>."
+          "description": "Each source is a variable name, sha256:<secret>, template:<text>, unix_ms:<variable>, or argv:<variable>. The harness supplies unit.prefix and service.runtime_dir only for service CI vectors."
         },
         "note": {
           "type": "string"
@@ -305,6 +306,7 @@
       ],
       "additionalProperties": false,
       "properties": {
+        "supported": {"$ref": "#/$defs/supported"},
         "cli": {
           "type": "object",
           "required": [
@@ -327,10 +329,6 @@
             "secondary_executable": {
               "const": "format_2",
               "description": "Run the step with the separately supplied and independently probed format-2 binary."
-            },
-            "env": {
-              "type": "object",
-              "additionalProperties": {"type": "string"}
             },
             "stdin_text": {
               "type": "string"
@@ -391,7 +389,7 @@
           "additionalProperties": {
             "type": "string"
           },
-          "description": "Each source is a variable name, sha256:<secret>, template:<text>, unix_ms:<variable>, or argv:<variable>."
+          "description": "Each source is a variable name, sha256:<secret>, template:<text>, unix_ms:<variable>, or argv:<variable>. The harness supplies unit.prefix and service.runtime_dir only for service CI vectors."
         },
         "note": {
           "type": "string"
@@ -465,6 +463,7 @@
       ],
       "additionalProperties": false,
       "properties": {
+        "supported": {"$ref": "#/$defs/supported"},
         "harness": {
           "type": "object",
           "required": [
@@ -521,7 +520,8 @@
                 "release_fixture",
                 "install_inspect",
                 "store_stamp",
-                "run_until_marker"
+                "run_until_marker",
+                "unit_inspect"
               ]
             },
             "args": {
@@ -529,6 +529,32 @@
             }
           },
           "allOf": [
+            {
+              "if": {"properties": {"action": {"const": "unit_inspect"}}},
+              "then": {
+                "properties": {
+                  "args": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["root", "install_root", "expect"],
+                    "properties": {
+                      "actor": {"type": "string", "pattern": "^[a-z0-9_.-]+$"},
+                      "root": {"type": "string"},
+                      "install_root": {"type": "string"},
+                      "expect": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "record": {"type": "object"},
+                          "state": {"enum": ["absent", "inactive", "activating", "active", "failed", "unknown"]},
+                          "file_sha256": {"type": "string"}
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
             {
               "if": {
                 "properties": {
@@ -1230,7 +1256,7 @@
           "additionalProperties": {
             "type": "string"
           },
-          "description": "Each source is a variable name, sha256:<secret>, template:<text>, unix_ms:<variable>, or argv:<variable>."
+          "description": "Each source is a variable name, sha256:<secret>, template:<text>, unix_ms:<variable>, or argv:<variable>. The harness supplies unit.prefix and service.runtime_dir only for service CI vectors."
         },
         "note": {
           "type": "string"
@@ -1244,6 +1270,7 @@
       ],
       "additionalProperties": false,
       "properties": {
+        "supported": {"$ref": "#/$defs/supported"},
         "store": {
           "type": "object",
           "required": [
@@ -1338,7 +1365,7 @@
           "additionalProperties": {
             "type": "string"
           },
-          "description": "Each source is a variable name, sha256:<secret>, template:<text>, unix_ms:<variable>, or argv:<variable>."
+          "description": "Each source is a variable name, sha256:<secret>, template:<text>, unix_ms:<variable>, or argv:<variable>. The harness supplies unit.prefix and service.runtime_dir only for service CI vectors."
         },
         "note": {
           "type": "string"
@@ -1352,6 +1379,7 @@
       ],
       "additionalProperties": false,
       "properties": {
+        "supported": {"$ref": "#/$defs/supported"},
         "store_write": {
           "type": "object",
           "required": [
@@ -1398,12 +1426,16 @@
           "additionalProperties": {
             "type": "string"
           },
-          "description": "Each source is a variable name, sha256:<secret>, template:<text>, unix_ms:<variable>, or argv:<variable>."
+          "description": "Each source is a variable name, sha256:<secret>, template:<text>, unix_ms:<variable>, or argv:<variable>. The harness supplies unit.prefix and service.runtime_dir only for service CI vectors."
         },
         "note": {
           "type": "string"
         }
       }
+    },
+    "supported": {
+      "enum": ["os:linux", "os:darwin", "os:windows", "service:ci-only"],
+      "description": "Run only on the named OS or with the guarded CI service-manager capability."
     },
     "expect_fields": {
       "type": "object",

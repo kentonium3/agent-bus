@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -35,16 +36,19 @@ func gate(args []string, stdout, stderr io.Writer) int {
 	flags.SetOutput(stderr)
 	bin := flags.String("bin", "", "agent-bus executable")
 	secondary := flags.String("secondary-bin", "", "format-2 agent-bus executable for vectors that select it")
-	selection := flags.String("select", "all-ci", "http-only or all-ci")
+	selection := flags.String("select", "all-ci", "http-only, all-ci, or all-ci-local")
 	zeroGaps := flags.Bool("require-zero-gaps", false, "fail if any harness gaps remain")
+	requireOptIn := flags.Bool("require-opt-in", false, "fail when service CI opt-in is missing")
+	allowCapability := flags.String("allow-capability", "", "allow service-manager capability absence on macOS without a GUI domain")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
 		return 2
 	}
-	if *bin == "" || flags.NArg() != 1 || (*selection != "http-only" && *selection != "all-ci") {
-		fmt.Fprintln(stderr, "usage: vectorgate --bin PATH [--secondary-bin PATH] --select http-only|all-ci [--require-zero-gaps] PACKAGE")
+	if *bin == "" || flags.NArg() != 1 || (*selection != "http-only" && *selection != "all-ci" && *selection != "all-ci-local") ||
+		(*allowCapability != "" && *allowCapability != "service-manager") {
+		fmt.Fprintln(stderr, "usage: vectorgate --bin PATH [--secondary-bin PATH] --select http-only|all-ci|all-ci-local [--require-zero-gaps] [--require-opt-in] [--allow-capability service-manager] PACKAGE")
 		return 2
 	}
 
@@ -69,7 +73,7 @@ func gate(args []string, stdout, stderr io.Writer) int {
 	if len(ids) > 0 {
 		report = run.Run(ctx, pkg, run.Options{CLI: *bin, SecondaryCLI: *secondary, Only: ids})
 	}
-	out, err := classify(report, expected, runtime.GOOS)
+	out, err := classify(report, expected, runtime.GOOS, capabilityPolicy{*requireOptIn, *allowCapability == "service-manager"})
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
@@ -93,17 +97,23 @@ func (out classification) exitCode(zeroGaps bool) int {
 type expectation struct {
 	runnerReason string
 	gapReason    string
+	service      bool
+	excludeLocal bool
 }
 
 func selectedIDs(expected map[string]expectation, goos string) []string {
 	ids := make([]string, 0, len(expected))
 	for id, want := range expected {
-		if !want.declaredOSExclusion(goos) {
+		if !want.excluded(goos) {
 			ids = append(ids, id)
 		}
 	}
 	slices.Sort(ids)
 	return ids
+}
+
+func (want expectation) excluded(goos string) bool {
+	return want.excludeLocal || want.declaredOSExclusion(goos)
 }
 
 func (want expectation) declaredOSExclusion(goos string) bool {
@@ -132,7 +142,8 @@ func selectVectors(pkg *model.Package, selection, goos string) (map[string]expec
 			if _, duplicate := expected[v.ID]; duplicate {
 				return nil, fmt.Errorf("duplicate selected id %s", v.ID)
 			}
-			var want expectation
+			want := expectation{service: run.RequiresService(chain, v)}
+			want.excludeLocal = selection == "all-ci-local" && want.service
 			for reason := range run.PendingReasons(chain, v, run.Managed, goos) {
 				if want.runnerReason == "" {
 					want.runnerReason = reason
@@ -174,10 +185,17 @@ func fixtures(pkg *model.Package, name string) ([]*model.Fixture, error) {
 }
 
 type classification struct {
-	passes, gaps, failures, excluded []run.VectorResult
+	passes, gaps, failures, excluded, accepted, localExcluded []run.VectorResult
 }
 
-func classify(report run.Report, expected map[string]expectation, goos string) (classification, error) {
+type capabilityPolicy struct {
+	requireOptIn, allowService bool
+}
+
+var schedulerDiagnostic = regexp.MustCompile(
+	`^scheduler_unavailable: powershell\.exe exit -?[0-9]{1,10} \((access_denied|module_load_failed|cim_failed|command_failed|interrupted|launch_failed|manager_missing)\)$`)
+
+func classify(report run.Report, expected map[string]expectation, goos string, policy capabilityPolicy) (classification, error) {
 	var out classification
 	if report.SetupError != "" {
 		return out, fmt.Errorf("runner setup error: %s", report.SetupError)
@@ -186,7 +204,7 @@ func classify(report run.Report, expected map[string]expectation, goos string) (
 	passed, failed, pending := 0, 0, 0
 	for _, v := range report.Results {
 		want, ok := expected[v.ID]
-		if !ok || seen[v.ID] || want.declaredOSExclusion(goos) {
+		if !ok || seen[v.ID] || want.excluded(goos) {
 			return out, fmt.Errorf("unexpected or duplicate result id %q", v.ID)
 		}
 		seen[v.ID] = true
@@ -205,14 +223,40 @@ func classify(report run.Report, expected map[string]expectation, goos string) (
 			} else {
 				out.failures = append(out.failures, v)
 			}
+		case run.CapabilityAbsent:
+			pending++
+			reason := v.Reason
+			if schedulerDiagnostic.MatchString(reason) {
+				reason = "scheduler_unavailable"
+			}
+			switch reason {
+			case "opt-in", "gui_domain", "no_user_manager", "scheduler_unavailable":
+				v.Reason = run.CapabilityAbsent + ": " + v.Reason
+			default:
+				return out, fmt.Errorf("%s: invalid service capability reason", v.ID)
+			}
+			switch {
+			case !want.service || (reason == "opt-in" && policy.requireOptIn):
+				out.failures = append(out.failures, v)
+			case policy.allowService && goos == "darwin" && reason == "gui_domain":
+				out.accepted = append(out.accepted, v)
+			case policy.allowService:
+				out.failures = append(out.failures, v)
+			default:
+				out.gaps = append(out.gaps, v)
+			}
 		default:
 			return out, fmt.Errorf("%s: invalid outcome %q", v.ID, v.Outcome)
 		}
 	}
 	for _, id := range slices.Sorted(maps.Keys(expected)) {
-		if want := expected[id]; want.declaredOSExclusion(goos) {
+		want := expected[id]
+		switch {
+		case want.excludeLocal:
+			out.localExcluded = append(out.localExcluded, run.VectorResult{ID: id, Reason: "excluded (" + run.ServiceCIOnly + ")"})
+		case want.declaredOSExclusion(goos):
 			out.excluded = append(out.excluded, run.VectorResult{ID: id, Reason: want.runnerReason})
-		} else if !seen[id] {
+		case !seen[id]:
 			return out, fmt.Errorf("missing result id %q", id)
 		}
 	}
@@ -223,13 +267,21 @@ func classify(report run.Report, expected map[string]expectation, goos string) (
 }
 
 func (out classification) print(w io.Writer) {
-	for _, group := range []struct {
+	type group struct {
 		name    string
 		results []run.VectorResult
-	}{
+	}
+	groups := []group{
 		{"passed", out.passes}, {"harness gaps", out.gaps}, {"product failures", out.failures},
 		{"declared OS exclusions", out.excluded},
-	} {
+	}
+	if len(out.localExcluded) > 0 {
+		groups = append(groups, group{"service exclusions", out.localExcluded})
+	}
+	if len(out.accepted) > 0 {
+		groups = append(groups, group{"allowed capability absences", out.accepted})
+	}
+	for _, group := range groups {
 		fmt.Fprintf(w, "%s (%d)\n", group.name, len(group.results))
 		for _, result := range group.results {
 			fmt.Fprintf(w, "  %s", result.ID)

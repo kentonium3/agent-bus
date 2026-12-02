@@ -28,3 +28,15 @@ legacy-approval, scoped-approval and rollback vectors use the stopped-store
 writer to add historical approval and credential rows. The rollback vector includes a
 deliberately corrupt credential and checks the original row digests in both the
 live database and the published source snapshot.
+
+For local slice-6 runs, select `all-ci-local`. It lists each vector that
+requires `service:ci-only` as `excluded (service:ci-only)`. Those exclusions
+do not count against `--require-zero-gaps`.
+
+CI runs `all-ci --require-zero-gaps --require-opt-in`. The runner requires
+both `AGENT_BUS_SERVICE_SMOKE=1` and `GITHUB_ACTIONS=true` before probing the
+service manager. On macOS, add `--allow-capability service-manager` to accept
+`capability_absent: gui_domain` when the runner lacks a GUI domain. The gate
+reports accepted capability absences separately. Other capability absences
+fail with this allowance enabled. Without the allowance they are gaps,
+except that `--require-opt-in` always fails a missing opt-in.

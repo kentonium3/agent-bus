@@ -1,7 +1,6 @@
 package install
 
 import (
-	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -11,15 +10,8 @@ import (
 	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
-func restartCommand(installRoot, busRoot string, windows bool) string {
-	if busRoot == "" {
-		return ""
-	}
-	executable := filepath.Join(installRoot, currentPointer, installedBinaryNameFor(windows))
-	if !windows {
-		executable = filepath.ToSlash(executable)
-	}
-	return shellCommand(executable, []string{"controller", "run", "--root", busRoot}, windows)
+func controllerStartCommand(executable, installRoot, busRoot string, windows bool) string {
+	return shellCommand(executable, []string{"controller", "start", "--root", busRoot, "--install-root", installRoot}, windows)
 }
 
 type resumeCommand struct {

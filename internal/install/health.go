@@ -111,7 +111,11 @@ func (u *applySession) migrateStore(ctx context.Context) (bool, error) {
 	}
 	newIntent := u.step("migrating") == nil
 	if newIntent {
-		if err := u.saveStep(journalStep{Name: "migrating", PreStamp: u.plan.Store}); err != nil {
+		pre := u.plan.Store
+		if switched := u.step("switched"); switched != nil && switched.PreStamp != nil {
+			pre = switched.PreStamp
+		}
+		if err := u.saveStep(journalStep{Name: "migrating", PreStamp: pre}); err != nil {
 			return false, err
 		}
 	}
@@ -120,7 +124,7 @@ func (u *applySession) migrateStore(ctx context.Context) (bool, error) {
 	if err != nil {
 		return false, u.evidenceUnavailable(err)
 	}
-	pre := *u.plan.Store
+	pre := *u.step("migrating").PreStamp
 	if !migrationObserved(pre, seen) && u.verifyCurrent(ctx) {
 		if err := lock.Unlock(); err != nil {
 			return false, u.evidenceUnavailable(err)
@@ -145,7 +149,7 @@ func (u *applySession) migrateStore(ctx context.Context) (bool, error) {
 	if !migrationObserved(pre, seen) {
 		return healthy, nil
 	}
-	u.journal.Effects = []string{"pointer", "store"}
+	u.setApplyEffects("pointer", "store")
 	evidence := captureMigration(pre, u.plan.TargetFormat, seen, filepath.Dir(lock.Path()))
 	if newIntent {
 		// A change observed before this operation ever called its child cannot

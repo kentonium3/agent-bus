@@ -1585,7 +1585,7 @@
               "exclusions": []
             },
             "bind": {"/data/restart/command": "restart.command"},
-            "vars": {"/next_step/command": "restart.command"}
+            "ignore": ["/next_step/command", "/next_step/text"]
           }
         },
         {
@@ -1711,7 +1711,7 @@
               "exclusions": []
             },
             "bind": {"/data/restart/command": "restart.command"},
-            "vars": {"/next_step/command": "restart.command"}
+            "ignore": ["/next_step/command", "/next_step/text"]
           }
         },
         {
@@ -1873,7 +1873,7 @@
               "status": "refused",
               "code": "busy",
               "message": "Another operation holds this resource.",
-              "data": null,
+              "data": {"reason": "controller_running"},
               "next_step": {
                 "text": "Retry after retry_after_seconds.",
                 "command": null

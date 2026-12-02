@@ -19,7 +19,8 @@
             "migration_required",
             "busy",
             "usage_invalid",
-            "internal_error"
+            "internal_error",
+            "unsafe_location"
           ]
         }
       }

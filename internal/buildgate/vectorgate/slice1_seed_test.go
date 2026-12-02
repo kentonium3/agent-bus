@@ -46,7 +46,7 @@ func TestSlice1ZeroGapExitStatus(t *testing.T) {
 				Total: 1, Passed: test.passed, Failed: test.failed, Pending: test.pending,
 				Results: []run.VectorResult{test.result},
 			}
-			out, err := classify(report, map[string]expectation{id: test.expected}, "linux")
+			out, err := classify(report, map[string]expectation{id: test.expected}, "linux", capabilityPolicy{})
 			if err != nil {
 				t.Fatal(err)
 			}

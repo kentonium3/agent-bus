@@ -62,13 +62,13 @@ func (u *applySession) prepareRollbackStore(lock *storage.LockedRoot, pre *store
 	snapshotDir := filepath.Join(root, "snapshots")
 	path, err := platform.FromContractPath(*proof.Snapshot)
 	if err != nil || filepath.Join(snapshotDir, filepath.Base(path)) != filepath.Clean(path) {
-		return restore, u.interrupted("snapshot_unusable")
+		return restore, u.unusableSnapshot()
 	}
 	name := filepath.Base(path)
 	manifest, err := migrate.ReadManifest(snapshotDir, name)
 	if err != nil || manifest.SHA256 != *proof.SnapshotSHA256 || manifest.FormatVersion != proof.PreStamp.Format ||
 		manifest.Generation < proof.IntentGeneration || manifest.Hat != seen.Hat || manifest.Origin != seen.BusOrigin {
-		return restore, u.interrupted("snapshot_unusable")
+		return restore, u.unusableSnapshot()
 	}
 	if !resuming && !reflect.DeepEqual(captureMigration(proof.PreStamp, proof.TargetFormat, seen, root), *proof) {
 		return restore, u.refuseStoreWrite()
@@ -96,7 +96,7 @@ func (u *applySession) prepareRollbackStore(lock *storage.LockedRoot, pre *store
 	restore.before = maintenanceState{hash: hash, generation: seen.Generation}
 	candidate, cleanup, err := verifiedRollbackCandidate(root, snapshotDir, name, manifest)
 	if err != nil {
-		return restore, u.interrupted("snapshot_unusable")
+		return restore, u.unusableSnapshot()
 	}
 	restore.candidate, restore.cleanup = candidate, cleanup
 	return restore, nil
@@ -173,11 +173,12 @@ func (u *applySession) putBackStore(lock *storage.LockedRoot, restore rollbackSt
 }
 
 func (u *applySession) refuseStoreWrite() error {
-	if err := u.close(contract.CodeRollbackUnverified); err != nil {
-		return err
+	return &terminalDecision{code: contract.CodeRollbackUnverified, reason: "store_written"}
+}
+
+func (u *applySession) unusableSnapshot() error {
+	if u.step("controller_stopping") != nil {
+		return &terminalDecision{code: contract.CodeRollbackUnverified, reason: "snapshot_unusable"}
 	}
-	return contract.Refuse(contract.CodeRollbackUnverified).WithData(map[string]any{
-		"reason": "store_written", "operation_id": u.journal.OperationID,
-		"effects": append([]string{}, u.journal.Effects...),
-	})
+	return u.interrupted("snapshot_unusable")
 }

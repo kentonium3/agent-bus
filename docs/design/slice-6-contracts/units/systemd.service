@@ -1,0 +1,16 @@
+# Managed by agent-bus install. Changes are replaced by controller start.
+[Unit]
+Description=agent-bus controller 02f6032c5e2f
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=simple
+ExecStart="/example/install root/current/agent-bus" "controller" "run" "--root" "/example/bus root"
+Restart=on-failure
+RestartSec=5
+RestartPreventExitStatus=2
+UMask=0077
+
+[Install]
+WantedBy=default.target

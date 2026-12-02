@@ -3,8 +3,11 @@ package validate
 import (
 	"encoding/json"
 	"fmt"
+	"path/filepath"
 	"testing"
 
+	"github.com/kentonium3/agent-bus/internal/contracttest/load"
+	"github.com/kentonium3/agent-bus/internal/contracttest/match"
 	"github.com/kentonium3/agent-bus/internal/contracttest/model"
 )
 
@@ -43,4 +46,52 @@ func TestSlice6HarnessBindings(t *testing.T) {
 			t.Fatalf("unexpected binding %q", name)
 		})
 	})
+}
+
+func TestSlice6ServiceStepSchema(t *testing.T) {
+	pkg, findings := load.Load(filepath.Join("..", "..", "..", "docs", "design", "slice-6-contracts"))
+	if len(findings) != 0 {
+		t.Fatalf("load slice 6: %v", findings)
+	}
+	schema, err := load.NewCompiler(pkg).Compile(vectorSchema + "#/$defs/harness_step")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, reason, extra string
+		valid               bool
+	}{
+		{"service inspection", "service:ci-only", "", true},
+		{"OS reason", "os:linux", "", true},
+		{"unknown field", "service:ci-only", `,"file":"/example/unit"`, false},
+		{"unknown reason", "service:always", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw := fmt.Sprintf(`{"supported":%q,"harness":{"action":"unit_inspect","args":{"root":"/example/bus","install_root":"/example/install","expect":{"state":"active"}%s}}}`, tc.reason, tc.extra)
+			doc, err := match.Decode([]byte(raw))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := schema.Validate(doc); (err == nil) != tc.valid {
+				t.Fatalf("valid=%v, got %v", tc.valid, err)
+			}
+		})
+	}
+}
+
+func TestSlice6ServiceVariables(t *testing.T) {
+	step := model.Step{
+		Pointer: "/steps/0",
+		CLI:     &model.CLIStep{Env: map[string]string{"XDG_RUNTIME_DIR": "service.runtime_dir"}},
+		Subst:   map[string]string{"/cli/env/AGENT_BUS_TEST_UNIT_PREFIX": "unit.prefix"},
+		Expect:  &model.Expect{Vars: map[string]string{"/data/unit/name": "unit.prefix"}},
+	}
+	group := vectorSteps{file: "vectors/service.json", steps: []model.Step{step}}
+	v := new(validation)
+	requireSingleFinding(t, v.checkStepVariables(group, make(map[string]bool)), group.file, "8",
+		"/steps/0/expect/vars/~1data~1unit~1name", "service variable may only be used in env or subst")
+	step.Expect.Vars = nil
+	step.Subst["/cli/env/AGENT_BUS_TEST_UNIT_PREFIX"] = "unit.unknown"
+	requireSingleFinding(t, v.checkStepVariables(group, make(map[string]bool)), group.file, "8",
+		"/steps/0/subst/~1cli~1env~1AGENT_BUS_TEST_UNIT_PREFIX", "variable used before it is defined")
 }

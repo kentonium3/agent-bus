@@ -3,6 +3,7 @@ package contract
 import (
 	"encoding/json"
 	"net/http"
+	"unicode/utf8"
 )
 
 type nextStep struct {
@@ -48,6 +49,18 @@ func encodeEnvelope(operation string, r Result, command string, retryAfter int, 
 			e.NextStep.Command = &command
 		} else if r.Code == CodeRestartRequired {
 			e.NextStep.Text = "Run the restart command in data.restart.command."
+			if operation == "install.apply" {
+				data, _ := r.Data.(map[string]any)
+				restart, _ := data["restart"].(map[string]any)
+				if units, _ := restart["units"].([]map[string]string); len(units) > 1 {
+					e.NextStep.Text = "Run the restart commands in data.restart.units."
+				}
+			}
+		} else if r.Code == CodeServiceUnverified && (operation == "install.apply" || operation == "install.rollback") {
+			data, _ := r.Data.(map[string]any)
+			if recovery, _ := data["command"].(string); utf8.RuneCountInString(recovery) > 300 {
+				e.NextStep.Text = "Read data.observed and the log in data.log, then run the recovery command in data.command."
+			}
 		}
 	}
 	if r.Code == CodeBusy {

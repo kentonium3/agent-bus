@@ -74,3 +74,32 @@ func TestPowerShellCallOperatorAndSingleQuotes(t *testing.T) {
 		t.Fatalf("PowerShell command = %q, want %q", got, want)
 	}
 }
+
+func TestControllerStartCommandViaHostShell(t *testing.T) {
+	windows := runtime.GOOS == "windows"
+	executable := filepath.Join(t.TempDir(), "installer’s 'binary")
+	body := "#!/bin/sh\nprintf '%s\\n' \"$@\"\n"
+	shell := "sh"
+	if windows {
+		executable += ".ps1"
+		body = "$args | ForEach-Object { [Console]::WriteLine($_) }\n"
+		shell = "powershell"
+	}
+	path, err := exec.LookPath(shell)
+	if err != nil {
+		t.Skip("host shell unavailable")
+	}
+	maintenanceOK(t, os.WriteFile(executable, []byte(body), 0700))
+	root := filepath.Join(t.TempDir(), "install's files")
+	bus := filepath.Join(t.TempDir(), "bus‘s 'store")
+	command := controllerStartCommand(executable, root, bus, windows)
+	args := []string{"-c", command}
+	if windows {
+		args = []string{"-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", command}
+	}
+	got, err := exec.CommandContext(t.Context(), path, args...).Output()
+	want := strings.Join([]string{"controller", "start", "--root", bus, "--install-root", root, ""}, "\n")
+	if err != nil || strings.ReplaceAll(string(got), "\r\n", "\n") != want {
+		t.Fatalf("shell did not preserve controller start arguments: %v", err)
+	}
+}

@@ -33,6 +33,10 @@ func Run(ctx context.Context, pkg *model.Package, opts Options) Report {
 }
 
 func runWithRegistry(ctx context.Context, pkg *model.Package, opts Options, reg *registry) Report {
+	return runWithManager(ctx, pkg, opts, reg, runManager)
+}
+
+func runWithManager(ctx context.Context, pkg *model.Package, opts Options, reg *registry, manager managerRun) (report Report) {
 	mode := NoTarget
 	switch {
 	case opts.CLI != "":
@@ -47,7 +51,15 @@ func runWithRegistry(ctx context.Context, pkg *model.Package, opts Options, reg 
 	})
 	suites := slices.Clone(pkg.Suites)
 	slices.SortStableFunc(suites, func(a, b *model.Suite) int { return strings.Compare(a.File, b.File) })
-	report := Report{Results: []VectorResult{}}
+	report = Report{Results: []VectorResult{}}
+	service := newServiceRun(ctx, runtime.GOOS, manager)
+	defer func() {
+		for _, finish := range service.finish {
+			if finish() != nil && report.SetupError == "" {
+				report.SetupError = "service run cleanup failed"
+			}
+		}
+	}()
 	for _, suite := range suites {
 		for i := range suite.Vectors {
 			v := &suite.Vectors[i]
@@ -55,6 +67,15 @@ func runWithRegistry(ctx context.Context, pkg *model.Package, opts Options, reg 
 				continue
 			}
 			chain, outcome, reason := preflightVector(pkg, suite, v, i, mode, reg)
+			var allocation *serviceAllocation
+			if outcome == "" && RequiresService(chain, v) {
+				switch {
+				case mode != Managed:
+					outcome, reason = "pending", "managed-only"
+				default:
+					allocation, outcome, reason = service.allocate()
+				}
+			}
 			if outcome == "" {
 				// Preflight-only selections need neither the anchor nor a CLI.
 				if format == "" {
@@ -65,10 +86,10 @@ func runWithRegistry(ctx context.Context, pkg *model.Package, opts Options, reg 
 					}
 					schemas = newSchemaCheck(pkg)
 				}
-				outcome, reason = runVector(ctx, pkg, v, i, chain, opts, format, schemas, reg, format2)
+				outcome, reason = runVector(ctx, pkg, v, i, chain, opts, format, schemas, reg, format2, allocation)
 			}
 			switch outcome {
-			case "pending":
+			case "pending", CapabilityAbsent:
 				report.Pending++
 			case "failed":
 				report.Failed++
@@ -134,7 +155,7 @@ func vectorPointer(v *model.Vector, index int) string {
 	return fmt.Sprintf("/vectors/%d", index)
 }
 
-func runVector(ctx context.Context, pkg *model.Package, v *model.Vector, index int, chain []*model.Fixture, opts Options, format json.Number, schemas schemaCheck, reg *registry, format2 func() (string, error)) (outcome, reason string) {
+func runVector(ctx context.Context, pkg *model.Package, v *model.Vector, index int, chain []*model.Fixture, opts Options, format json.Number, schemas schemaCheck, reg *registry, format2 func() (string, error), service *serviceAllocation) (outcome, reason string) {
 	if ctx.Err() != nil {
 		return "failed", "execution canceled"
 	}
@@ -142,11 +163,18 @@ func runVector(ctx context.Context, pkg *model.Package, v *model.Vector, index i
 	if err != nil {
 		return "failed", "cannot create vector workspace"
 	}
-	defer func() {
-		if os.RemoveAll(tmp) != nil && outcome == "passed" {
-			outcome, reason = "failed", "cannot remove vector workspace"
-		}
-	}()
+	if service == nil {
+		defer func() {
+			if os.RemoveAll(tmp) != nil && outcome == "passed" {
+				outcome, reason = "failed", "cannot remove vector workspace"
+			}
+		}()
+	} else {
+		service.finish = append(service.finish, func() error {
+			err := service.cleanup(ctx)
+			return errors.Join(err, os.RemoveAll(tmp))
+		})
+	}
 
 	workspace, err := os.OpenRoot(tmp)
 	if err != nil {
@@ -158,7 +186,7 @@ func runVector(ctx context.Context, pkg *model.Package, v *model.Vector, index i
 	defer cancel()
 	x := &executor{
 		ctx: ctx, cancel: cancel, tmp: tmp, workspace: workspace, cli: opts.CLI, schemas: schemas, reg: reg,
-		pkgRoot: pkg.Root, catalogue: pkg.Catalogue, format2: format2,
+		pkgRoot: pkg.Root, catalogue: pkg.Catalogue, format2: format2, service: service,
 		groups: make(map[string]*backgroundGroup), heartbeats: make(map[string]heartbeat),
 	}
 	x.vars.done = ctx.Done()
@@ -192,6 +220,9 @@ func runVector(ctx context.Context, pkg *model.Package, v *model.Vector, index i
 			x.closeHTTP()
 			relay()
 		}
+		if service != nil && service.cleanup(ctx) != nil {
+			outcome, reason = "failed", "service vector cleanup failed"
+		}
 		if cleanupFailed && outcome == "passed" {
 			outcome, reason = "failed", "part cleanup failed"
 		}
@@ -201,6 +232,14 @@ func runVector(ctx context.Context, pkg *model.Package, v *model.Vector, index i
 	relay, err = x.setupTarget(opts)
 	if err != nil {
 		return "failed", err.Error()
+	}
+	if service != nil {
+		if err := x.bindSecret("service.runtime_dir", service.runtimeDir); err != nil {
+			return "failed", err.Error()
+		}
+		if err := x.bind("unit.prefix", service.prefix); err != nil {
+			return "failed", err.Error()
+		}
 	}
 	for _, fixture := range chain {
 		err = x.runFixture(ctx, fixture)
@@ -239,6 +278,7 @@ func makeWorkspace() (string, error) {
 }
 
 type executor struct {
+	service   *serviceAllocation
 	ctx       context.Context
 	cancel    context.CancelFunc
 	tmp       string

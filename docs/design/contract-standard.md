@@ -448,6 +448,9 @@ sessions), `credentials`, `install` (install, update, rollback), `lifecycle`
 | `update_incomplete` | uncertain | no | Part of the update was applied and the operation stopped. | Re-run the identical command; it resumes the operation in `data.operation_id`. | install |
 | `post_switch_check_failed` | refused | no | The new release failed its check; the state before the update was restored and verified. | Report it; the failed release is kept aside for inspection. | install |
 | `rollback_unverified` | uncertain | no | A rollback ran but did not finish or could not be verified. | Inspect the active release. If `data.reason` is `interrupted` or `store_busy`, re-run the identical command to finish the rollback. If it is `snapshot_unusable`, repair the snapshot, then re-run. If it is `store_written`, apply a forward fix. | install |
+| `service_unavailable` | refused | no | The user's service manager could not be reached; nothing was registered or stopped. | Fix the cause in data.reason (on Linux, a user session or linger), then run the command again. | install |
+| `service_unverified` | uncertain | no | The service manager accepted the request, but the controller's state was not confirmed. | Read data.observed and the log in data.log, then run the command again. | install |
+| `controller_unmanaged` | refused | no | A controller for this bus root runs outside install's service unit; nothing was stopped or started. | Stop that controller where it was started, then run the command again. | install |
 | `source_unreachable` | uncertain | yes | The release source could not be checked. | Check the source is reachable, then run the check again. | install |
 
 These codes have no HTTP status: install, update and rollback are local file

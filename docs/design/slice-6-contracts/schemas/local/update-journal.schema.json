@@ -12,7 +12,8 @@
     "operation": {"enum": ["install.apply", "install.rollback"]},
     "state": {"enum": ["open", "closed"]},
     "result": {
-      "enum": [null, "ok", "restart_required", "source_unreachable", "staging_failed", "staging_io_failed", "post_switch_check_failed", "rollback_unverified"]
+      "description": "Open journals have a null result. Apply and rollback close with ok or restart_required from restartResult. Apply closes with busy or approval_stale after store validation, and with staging_failed, staging_io_failed or source_unreachable on staging and source refusals. Compensation closes with post_switch_check_failed. Rollback closes with rollback_unverified or previous_release_incomplete. The service finalizer may close with service_unverified when it cannot confirm a restart after a successful update.",
+      "enum": [null, "ok", "restart_required", "source_unreachable", "staging_failed", "staging_io_failed", "post_switch_check_failed", "rollback_unverified", "busy", "approval_stale", "previous_release_incomplete", "service_unverified"]
     },
     "resume": {"$ref": "#/$defs/resume"},
     "approval": {"$ref": "#/$defs/approval"},
@@ -47,7 +48,7 @@
     "effects": {
       "type": "array",
       "uniqueItems": true,
-      "items": {"enum": ["pointer", "store"]}
+      "items": {"enum": ["pointer", "store", "controller"]}
     },
     "approval": {
       "type": "object",
@@ -68,12 +69,14 @@
           "enum": [
             "approved", "staged", "switching", "switched", "migrating", "migrated", "checked",
             "rolling_back", "restoring_store", "rollback_store_restored", "rollback_switched",
-            "rollback_verified", "current_removed", "pointer_record_removed"
+            "rollback_verified", "current_removed", "pointer_record_removed",
+            "controller_stopping", "controller_stopped", "finalizing", "controller_starting", "controller_started"
           ]
         },
         "at": {"$ref": "urn:agent-bus:contract:common:1#/$defs/time"},
-        "outcome": {"type": "string", "minLength": 1},
+        "outcome": {"type": "string", "description": "For finalizing, the reason for the terminal decision, or an empty string when there is no reason. For controller_starting, prior_run:<run_id> or prior_run:none, reused on replay."},
         "code": {
+          "description": "For finalizing, the terminal code. For controller_started, the restart outcome (ok or service_unverified).",
           "anyOf": [{"type": "null"}, {"$ref": "urn:agent-bus:contract:envelope:1#/properties/code"}]
         },
         "from": {"type": ["string", "null"]},
@@ -83,6 +86,10 @@
         "case": {"enum": ["a", "b"]}
       },
       "allOf": [
+        {
+          "if": {"properties": {"name": {"const": "finalizing"}}},
+          "else": {"properties": {"outcome": {"minLength": 1}}}
+        },
         {
           "if": {"properties": {"name": {"const": "switching"}}},
           "then": {"required": ["from", "to"]}
@@ -107,7 +114,8 @@
         "to": {"$ref": "urn:agent-bus:contract:cli.install.plan.response:1#/$defs/release_ref"},
         "case": {"enum": ["a", "b"]},
         "root": {"anyOf": [{"$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"}, {"type": "null"}]},
-        "snapshot": {"type": ["string", "null"]}
+        "snapshot": {"type": ["string", "null"]},
+        "controller": {"$ref": "urn:agent-bus:contract:cli.install.plan.response:1#/$defs/controller"}
       }
     }
   }

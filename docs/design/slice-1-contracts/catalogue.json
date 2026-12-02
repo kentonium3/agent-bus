@@ -471,6 +471,36 @@
       "owner": "install"
     },
     {
+      "code": "service_unavailable",
+      "status": "refused",
+      "exit": 2,
+      "http": null,
+      "retry": false,
+      "message": "The user's service manager could not be reached; nothing was registered or stopped.",
+      "next_step": "Fix the cause in data.reason (on Linux, a user session or linger), then run the command again.",
+      "owner": "install"
+    },
+    {
+      "code": "service_unverified",
+      "status": "uncertain",
+      "exit": 3,
+      "http": null,
+      "retry": false,
+      "message": "The service manager accepted the request, but the controller's state was not confirmed.",
+      "next_step": "Read data.observed and the log in data.log, then run the command again.",
+      "owner": "install"
+    },
+    {
+      "code": "controller_unmanaged",
+      "status": "refused",
+      "exit": 2,
+      "http": null,
+      "retry": false,
+      "message": "A controller for this bus root runs outside install's service unit; nothing was stopped or started.",
+      "next_step": "Stop that controller where it was started, then run the command again.",
+      "owner": "install"
+    },
+    {
       "code": "source_unreachable",
       "status": "uncertain",
       "exit": 3,

@@ -59,16 +59,51 @@ func (x *executor) commandWithBinary(ctx context.Context, binary, actor string, 
 	env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dirs.home,
 		"XDG_CONFIG_HOME=" + dirs.config, "XDG_STATE_HOME=" + dirs.state}
 	if runtime.GOOS == "windows" {
-		env = append(env, "SystemRoot="+os.Getenv("SystemRoot"))
+		if x.service != nil && len(args) >= 2 && (args[0] == "install" ||
+			args[0] == "controller" && (args[1] == "start" || args[1] == "stop")) {
+			// The product's scheduler child needs the runner's Windows environment.
+			env = append(os.Environ(), env...)
+		} else {
+			env = append(env, "SystemRoot="+os.Getenv("SystemRoot"))
+		}
 	}
 	for name, value := range extra {
-		if !strings.HasPrefix(strings.ToUpper(name), "AGENT_BUS_") {
-			env = append(env, name+"="+value)
+		upper := strings.ToUpper(name)
+		if strings.HasPrefix(upper, "AGENT_BUS_") {
+			continue
+		}
+		if x.service != nil {
+			switch upper {
+			case runtimeVariable:
+				if runtime.GOOS == "linux" {
+					env = append(env, runtimeVariable+"="+x.service.runtimeDir)
+				}
+				continue
+			case "HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "SYSTEMROOT", "PATH", "TMPDIR", "TMP", "TEMP":
+				continue
+			}
+		}
+		env = append(env, name+"="+value)
+	}
+	if x.service != nil {
+		env = append(env, prefixVariable+"="+x.service.prefix)
+		// The workspace is created directly under the harness temp directory
+		// and resolved to its physical path before running any vector steps.
+		temp := filepath.Dir(x.tmp)
+		if runtime.GOOS == "windows" {
+			env = append(env, "TMP="+temp, "TEMP="+temp)
+		} else {
+			env = append(env, "TMPDIR="+temp)
 		}
 	}
 	child := exec.CommandContext(ctx, binary, args...)
 	child.Dir, child.Env = dirs.home, env
 	child.WaitDelay = 2 * time.Second
+	if x.service != nil {
+		if err := x.service.prepare(x, child, dirs, args); err != nil {
+			return nil, err
+		}
+	}
 	return child, nil
 }
 

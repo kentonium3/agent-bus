@@ -61,5 +61,8 @@ const (
 	CodeUpdateIncomplete          Code = "update_incomplete"
 	CodePostSwitchCheckFailed     Code = "post_switch_check_failed"
 	CodeRollbackUnverified        Code = "rollback_unverified"
+	CodeServiceUnavailable        Code = "service_unavailable"
+	CodeServiceUnverified         Code = "service_unverified"
+	CodeControllerUnmanaged       Code = "controller_unmanaged"
 	CodeSourceUnreachable         Code = "source_unreachable"
 )

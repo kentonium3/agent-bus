@@ -229,7 +229,9 @@
               "warnings": [],
               "exclusions": []
             },
-            "vars": {"/data/current/release_id": "new.release_id", "/data/current/manifest_sha256": "new.manifest_sha256", "/data/previous/release_id": "old.release_id", "/data/previous/manifest_sha256": "old.manifest_sha256"}
+            "vars": {"/data/current/release_id": "new.release_id", "/data/current/manifest_sha256": "new.manifest_sha256", "/data/previous/release_id": "old.release_id", "/data/previous/manifest_sha256": "old.manifest_sha256"},
+            "templates": {"/data/current/version": "1.1.0", "/data/previous/version": "1.0.0"},
+            "ignore": ["/data"]
           }
         }
       ]
@@ -388,7 +390,7 @@
               "exclusions": []
             },
             "bind": {"/data/restart/command": "restart.command"},
-            "vars": {"/next_step/command": "restart.command"}
+            "ignore": ["/next_step/command", "/next_step/text"]
           }
         },
         {

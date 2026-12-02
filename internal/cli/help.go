@@ -14,7 +14,11 @@ func printHelp(w io.Writer, c command) int {
 			fmt.Fprintln(&help, " ", entry.path())
 		}
 	} else {
-		fmt.Fprintf(&help, "Usage: agent-bus %s [options]\n\nOptions\n", c.path())
+		fmt.Fprintf(&help, "Usage: agent-bus %s [options]\n\n", c.path())
+		if description := commandDescriptions[c.operation]; description != "" {
+			fmt.Fprintf(&help, "%s\n\n", description)
+		}
+		help.WriteString("Options\n")
 		for _, opt := range c.options {
 			fmt.Fprintf(&help, "  --%s", opt.name)
 			if opt.kind != "" {
