@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
 func taskStep(script, out string, code int) runnerStep {
@@ -151,7 +152,14 @@ func TestTaskSchedulerRegisterAndFreshRemoval(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Setenv("AGENT_BUS_TEST_UNRELATED", leakMarker)
 			u := managerUnit(t)
-			u.InstallRoot = filepath.Join(u.InstallRoot, "install’s root")
+			parent, err := filepath.EvalSymlinks(u.InstallRoot)
+			if err != nil {
+				t.Fatal("could not resolve the install parent")
+			}
+			u.InstallRoot = filepath.Join(parent, "install’s root")
+			if err := platform.CreateOwnerOnlyDir(u.InstallRoot); err != nil {
+				t.Fatal("could not create the fresh install root")
+			}
 			u.BusRoot = filepath.Join(u.InstallRoot, "bus’s root")
 			u.SID = "S-1-5-21-1000"
 			file := taskXMLPath(u)

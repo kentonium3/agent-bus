@@ -60,10 +60,11 @@ func serviceTestAllocation(t *testing.T, f *fakeServiceManager) (*executor, *ser
 	if a == nil {
 		t.Fatalf("expected service allocation, got %s: %s", outcome, reason)
 	}
-	tmp, err := filepath.EvalSymlinks(t.TempDir())
+	tmp, err := makeWorkspace()
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { os.RemoveAll(tmp) })
 	root, err := os.OpenRoot(tmp)
 	if err != nil {
 		t.Fatal(err)
@@ -109,6 +110,47 @@ func TestServiceCapabilityProbeOnceAndRedacted(t *testing.T) {
 				t.Fatal("probe ran more than once or mutated a manager")
 			}
 		})
+	}
+}
+
+func TestServiceChildUsesHarnessTempDir(t *testing.T) {
+	temp, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal("cannot resolve the custom temp directory")
+	}
+	for _, name := range []string{"TMPDIR", "TMP", "TEMP"} {
+		t.Setenv(name, temp)
+	}
+	t.Setenv("HARNESS_TEMP_TEST_UNRELATED", serviceMarkerText)
+
+	x, _ := serviceTestAllocation(t, &fakeServiceManager{})
+	if filepath.Dir(x.tmp) != temp {
+		t.Fatal("workspace was not allocated under the custom temp directory")
+	}
+	cmd, err := x.command(t.Context(), "operator", nil, map[string]string{
+		"TMPDIR": "other", "TMP": "other", "TEMP": "other",
+	})
+	if err != nil {
+		t.Fatal("cannot construct the service-vector child")
+	}
+	want := map[string]string{"TMPDIR": temp}
+	if runtime.GOOS == "windows" {
+		want = map[string]string{"TMP": temp, "TEMP": temp}
+	}
+	for _, entry := range cmd.Env {
+		name, value, _ := strings.Cut(entry, "=")
+		switch name {
+		case "TMPDIR", "TMP", "TEMP":
+			if want[name] != value || value == "" {
+				t.Fatal("child received an unexpected temp setting")
+			}
+			delete(want, name)
+		case "HARNESS_TEMP_TEST_UNRELATED":
+			t.Fatal("child inherited an unrelated parent setting")
+		}
+	}
+	if len(want) != 0 {
+		t.Fatal("child is missing a platform temp setting")
 	}
 }
 

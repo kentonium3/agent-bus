@@ -73,7 +73,7 @@ func (x *executor) commandWithBinary(ctx context.Context, binary, actor string, 
 					env = append(env, runtimeVariable+"="+x.service.runtimeDir)
 				}
 				continue
-			case "HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "SYSTEMROOT", "PATH":
+			case "HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "SYSTEMROOT", "PATH", "TMPDIR", "TMP", "TEMP":
 				continue
 			}
 		}
@@ -81,6 +81,14 @@ func (x *executor) commandWithBinary(ctx context.Context, binary, actor string, 
 	}
 	if x.service != nil {
 		env = append(env, prefixVariable+"="+x.service.prefix)
+		// The workspace is created directly under the harness temp directory
+		// and resolved to its physical path before running any vector steps.
+		temp := filepath.Dir(x.tmp)
+		if runtime.GOOS == "windows" {
+			env = append(env, "TMP="+temp, "TEMP="+temp)
+		} else {
+			env = append(env, "TMPDIR="+temp)
+		}
 	}
 	child := exec.CommandContext(ctx, binary, args...)
 	child.Dir, child.Env = dirs.home, env

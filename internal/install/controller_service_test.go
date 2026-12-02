@@ -55,6 +55,13 @@ func newControllerFixture(t *testing.T, installed bool) *controllerFixture {
 	if runtime.GOOS != "linux" {
 		t.Skip("systemd runner fixture")
 	}
+	f := newControllerServiceFixture(t, installed)
+	useControllerRunner(t, f.run)
+	return f
+}
+
+func newControllerServiceFixture(t *testing.T, installed bool) *controllerFixture {
+	t.Helper()
 	f := &controllerFixture{root: tempInstallRoot(t), bus: applyStore(t, 3), config: t.TempDir(), state: service.Absent}
 	if installed {
 		useApplyChild(t, applyFixtureChild)
@@ -68,14 +75,17 @@ func newControllerFixture(t *testing.T, installed bool) *controllerFixture {
 	maintenanceOK(t, err)
 	f.exe = filepath.Join(f.root, currentPointer, installedBinaryName())
 	f.opts = map[string]string{"install-root": f.root, "root": f.bus, "wait-seconds": "1"}
-
-	prior := controllerManager
-	controllerManager = func(goos string, _ service.Runner) (service.Manager, error) {
-		return service.ForOS(goos, f.run)
-	}
-	t.Cleanup(func() { controllerManager = prior })
 	f.endpoint(t)
 	return f
+}
+
+func useControllerRunner(t *testing.T, run service.Runner) {
+	t.Helper()
+	prior := controllerManager
+	controllerManager = func(goos string, _ service.Runner) (service.Manager, error) {
+		return service.ForOS(goos, run)
+	}
+	t.Cleanup(func() { controllerManager = prior })
 }
 
 func (f *controllerFixture) endpoint(t *testing.T) {
@@ -196,6 +206,78 @@ func (f *controllerFixture) startRun(t *testing.T, id string) func(context.Conte
 		f.holdStore(t)
 		f.ready.Store(true)
 		return writeServiceRun(f.bus, id)
+	}
+}
+
+func TestControllerWindowsFirstStartAndStop(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("requires Windows directory ACLs")
+	}
+	f := newControllerServiceFixture(t, true)
+	units := filepath.Join(f.root, "units")
+	file := filepath.Join(units, f.name+".xml")
+	if _, err := os.Stat(units); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("first start requires an install root without a units directory")
+	}
+	start := f.startRun(t, serviceNextRun)
+	useControllerRunner(t, func(ctx context.Context, _ string, args, _ []string) ([]byte, int, error) {
+		if len(args) != 4 {
+			t.Fatal("unexpected scheduler invocation")
+		}
+		script := args[3]
+		switch {
+		case strings.Contains(script, "Register-ScheduledTask"):
+			maintenanceOK(t, platform.CheckOwnerOnly(units))
+			_, err := os.Stat(file)
+			maintenanceOK(t, err)
+			f.state = service.Inactive
+		case strings.Contains(script, "Start-ScheduledTask"):
+			f.state, f.enabled = service.Active, true
+			return nil, 0, start(ctx)
+		case strings.Contains(script, "Stop-ScheduledTask"):
+			f.enabled = false
+		case strings.Contains(script, "$t.Actions"):
+			if f.state == service.Absent {
+				return nil, 3, nil
+			}
+			return fmt.Appendf(nil, "%s\r\ncontroller run --root \"%s\"\r\n", f.exe, f.bus), 0, nil
+		case strings.Contains(script, "$t.State"):
+			if f.state == service.Absent {
+				return nil, 3, nil
+			}
+			if f.state == service.Active {
+				_, err := os.Stat(filepath.Join(f.bus, "controller.stop"))
+				if errors.Is(err, os.ErrNotExist) {
+					return []byte("Running"), 0, nil
+				}
+				maintenanceOK(t, err)
+				maintenanceOK(t, os.Remove(filepath.Join(f.bus, "controller.run")))
+				f.releaseStore()
+				f.state = service.Inactive
+			}
+			return []byte("Ready"), 0, nil
+		case strings.Contains(script, "Get-ScheduledTask"):
+		default:
+			t.Fatal("unexpected scheduler script")
+		}
+		return nil, 0, nil
+	})
+
+	got, err := controllerStart(t.Context(), f.opts, nil)
+	maintenanceOK(t, err)
+	if got.Code != contract.CodeOK || got.Data.(map[string]any)["registered"] != "new" || !f.enabled {
+		t.Fatal("first start did not register and enable the task")
+	}
+	record, err := service.ReadRecord(f.root, f.name)
+	maintenanceOK(t, err)
+	if record == nil || record.Manager != "task_scheduler" || record.File != platform.ToContractPath(file) ||
+		record.Exec != platform.ToContractPath(f.exe) {
+		t.Fatal("could not read back the task ownership record")
+	}
+	got, err = controllerStop(t.Context(), f.opts, nil)
+	maintenanceOK(t, err)
+	if got.Code != contract.CodeOK || got.Data.(map[string]any)["stop"] != "graceful" || f.enabled {
+		t.Fatal("stop did not gracefully shut down and disable the task")
 	}
 }
 

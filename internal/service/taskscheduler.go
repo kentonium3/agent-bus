@@ -71,7 +71,15 @@ func (m *taskScheduler) Register(ctx context.Context, u Unit, content []byte) (s
 		strings.HasPrefix(filepath.ToSlash(root), "//") {
 		return "", &ErrUnrepresentable{Reason: "unrepresentable_path"}
 	}
-	file := filepath.Join(root, "units", u.Name+".xml")
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	dir, err := PrepareRecordDir(root)
+	if err != nil {
+		return "", err
+	}
+	defer dir.Close()
+	file := filepath.Join(dir.Name(), u.Name+".xml")
 	if err := publishUnit(ctx, file, EncodeTaskFile(content)); err != nil {
 		return "", err
 	}

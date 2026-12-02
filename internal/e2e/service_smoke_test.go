@@ -57,6 +57,14 @@ func (a *smokeAllocation) requireReady(t *testing.T) {
 	}
 }
 
+func (a *smokeAllocation) configureOperator(t *testing.T) {
+	t.Helper()
+	a.run(t, a.head, contract.CodeOK, "install", "configure",
+		"--origin", origin, "--hat", hat, "--machine", "example-operator",
+		"--trust-root-file", filepath.Join(a.root, "trust-root.crt"),
+		"--operator-bearer-file", filepath.Join(a.root, "operator.bearer"), "--connect", a.listen)
+}
+
 func (a *smokeAllocation) noRestartOnExit2(t *testing.T) {
 	t.Helper()
 	a.control(t, "start", contract.CodeOK)
@@ -113,10 +121,7 @@ func (a *smokeAllocation) gracefulCounters(t *testing.T) {
 	if err != nil || run == nil {
 		t.Fatal("could not read the running controller identity")
 	}
-	a.run(t, a.head, contract.CodeOK, "install", "configure",
-		"--origin", origin, "--hat", hat, "--machine", "example-operator",
-		"--trust-root-file", filepath.Join(a.root, "trust-root.crt"),
-		"--operator-bearer-file", filepath.Join(a.root, "operator.bearer"), "--connect", a.listen)
+	a.configureOperator(t)
 	const counter = "codes.method_not_allowed"
 	if a.counter(t, counter) != 0 {
 		t.Fatal("the test counter must start at zero")
@@ -231,6 +236,7 @@ func (a *smokeAllocation) powershell(t *testing.T, script string, env ...string)
 func (a *smokeAllocation) measureDowntime(t *testing.T) {
 	t.Helper()
 	a.control(t, "start", contract.CodeOK)
+	a.configureOperator(t)
 	_, digest := a.apply(t, "0.5.0", true, contract.CodeOK)
 	j := a.journal(t, digest, contract.CodeOK)
 	times := j.requireControllerUpdate(t)
