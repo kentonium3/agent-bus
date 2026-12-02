@@ -94,7 +94,8 @@ func TestServiceCapabilityProbeOnceAndRedacted(t *testing.T) {
 	t.Setenv("AGENT_BUS_SERVICE_SMOKE", "1")
 	t.Setenv("GITHUB_ACTIONS", "true")
 	for _, tc := range []struct{ goos, reason string }{
-		{"linux", "no_user_manager"}, {"darwin", "gui_domain"}, {"windows", "scheduler_unavailable"},
+		{"linux", "no_user_manager"}, {"darwin", "gui_domain"},
+		{"windows", "scheduler_unavailable: powershell.exe exit -1 (launch_failed)"},
 	} {
 		t.Run(tc.goos, func(t *testing.T) {
 			t.Setenv("SystemRoot", t.TempDir())
@@ -110,6 +111,29 @@ func TestServiceCapabilityProbeOnceAndRedacted(t *testing.T) {
 				t.Fatal("probe ran more than once or mutated a manager")
 			}
 		})
+	}
+}
+
+func TestServiceSchedulerEnvironment(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("SystemRoot", root)
+	for _, key := range []string{"USERPROFILE", "SystemDrive", "windir", "PSModulePath", "PATH", "TEMP", "TMP", "AGENT_BUS_TEST_UNRELATED"} {
+		t.Setenv(key, serviceMarkerText)
+	}
+	system := filepath.Join(root, "System32")
+	shell := filepath.Join(system, "WindowsPowerShell", "v1.0")
+	called := false
+	s := newServiceRun(t.Context(), "windows", func(_ context.Context, _ bool, env []string, program string, _ ...string) ([]byte, error) {
+		called = true
+		want := []string{"SystemRoot=" + root, "windir=" + root, "SystemDrive=" + filepath.VolumeName(root),
+			"PATH=" + system + ";" + shell, "PSModulePath=" + filepath.Join(shell, "Modules"), "AGENT_BUS_TASK_NAME=fixture"}
+		if program != filepath.Join(shell, "powershell.exe") || !slices.Equal(env, want) {
+			t.Fatal("unexpected PowerShell executable or child environment")
+		}
+		return nil, nil
+	})
+	if _, err := s.scheduler(t.Context(), false, "fixture", "fixture"); err != nil || !called {
+		t.Fatal("scheduler did not reach the manager")
 	}
 }
 

@@ -70,10 +70,10 @@ function Unregister-ScheduledTask { exit 99 }
 			m := testManager(t, "windows", func(ctx context.Context, program string, args, env []string) ([]byte, int, error) {
 				assertManagerProgram(t, "windows", program)
 				if len(args) != 4 || args[0] != "-NoProfile" || args[1] != "-NonInteractive" ||
-					args[2] != "-Command" || (args[3] != taskActive && args[3] != taskRemove) {
+					args[2] != "-Command" || (args[3] != taskActive && args[3] != taskRemove && args[3] != taskProbe) {
 					t.Fatal("unexpected PowerShell invocation")
 				}
-				return runManager(ctx, program, append(args[:3:3], mock+args[3]),
+				return runTaskPowerShell(ctx, program, append(args[:3:3], mock+args[3]),
 					append(env, "AGENT_BUS_TEST_LOOKUP_ERROR="+tc.id))
 			})
 			ctx := context.Background()
@@ -91,6 +91,21 @@ function Unregister-ScheduledTask { exit 99 }
 				}
 			} else if status.State != Unknown || activeErr == nil || removeErr == nil || statErr != nil {
 				t.Fatal("lookup failure did not propagate and preserve the XML copy")
+			} else if tc.id == "HRESULT 0x80070005" &&
+				(activeErr.Error() != "powershell.exe exit 1 (access_denied)" ||
+					removeErr.Error() != "powershell.exe exit 1 (access_denied)") {
+				t.Fatal("lookup failure did not expose the redacted access-denied diagnostic")
+			}
+			if tc.id == "HRESULT 0x80070005" {
+				var refusal *contract.Refusal
+				if !errors.As(m.Available(ctx), &refusal) || refusal.Code != contract.CodeServiceUnavailable {
+					t.Fatal("scheduler probe did not return the expected refusal")
+				}
+				data, ok := refusal.Data.(map[string]any)
+				if !ok || len(data) != 4 || data["manager"] != "task_scheduler" ||
+					data["reason"] != "scheduler_unavailable" || data["exit_code"] != 1 || data["detail"] != "access_denied" {
+					t.Fatal("scheduler probe did not return the expected redacted diagnostic")
+				}
 			}
 		})
 	}
@@ -217,7 +232,10 @@ func schedulerCall(t *testing.T, script, name, file string, exit int, check func
 			t.Fatal("scheduler command is not constant")
 		}
 		root := filepath.Dir(filepath.Dir(filepath.Dir(filepath.Dir(program))))
-		want := []string{"SystemRoot=" + root, "PATH=" + filepath.Join(root, "System32"),
+		system := filepath.Join(root, "System32")
+		shell := filepath.Join(system, "WindowsPowerShell", "v1.0")
+		want := []string{"SystemRoot=" + root, "windir=" + root, "SystemDrive=" + filepath.VolumeName(root),
+			"PATH=" + system + ";" + shell, "PSModulePath=" + filepath.Join(shell, "Modules"),
 			"AGENT_BUS_TASK_NAME=" + name, "AGENT_BUS_TASK_XML=" + file}
 		if !slices.Equal(env, want) {
 			t.Fatal("unexpected scheduler child environment")

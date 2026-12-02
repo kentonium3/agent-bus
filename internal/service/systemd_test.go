@@ -74,6 +74,7 @@ func TestSystemdUnitFile(t *testing.T) {
 				probe.out += "\nXDG_CONFIG_HOME=$'" + quote.Replace(config) + "'"
 			}
 			want := filepath.Join(config, "systemd", "user", u.Name+".service")
+			prepareUnitFileParent(t, want)
 			show := systemdStep("show", "-p", "LoadState,ActiveState,SubState,MainPID", u.Name+".service")
 			show.out = "LoadState=loaded\nActiveState=active"
 			m := fakeManager(t, "linux", probe, systemdStep("daemon-reload"), probe, show,

@@ -49,7 +49,16 @@ func serviceSmokeEnv(t *testing.T) service.Manager {
 		}
 	}
 	manager, err := service.ForOS(runtime.GOOS, nil)
-	if err != nil || manager.Available(ctx) != nil {
+	if err != nil {
+		t.Fatal("service manager prerequisite failed")
+	}
+	if err := manager.Available(ctx); err != nil {
+		var refusal *contract.Refusal
+		if errors.As(err, &refusal) {
+			if data, ok := refusal.Data.(map[string]any); ok && refusal.Code == contract.CodeServiceUnavailable {
+				t.Fatalf("service manager prerequisite failed: powershell.exe exit %d (%s)", data["exit_code"], data["detail"])
+			}
+		}
 		t.Fatal("service manager prerequisite failed")
 	}
 	return manager

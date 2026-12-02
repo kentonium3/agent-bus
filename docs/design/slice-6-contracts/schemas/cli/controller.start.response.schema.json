@@ -186,7 +186,21 @@
       "additionalProperties": false,
       "properties": {
         "manager": {"$ref": "urn:agent-bus:contract:local.service-unit:1#/properties/manager"},
-        "reason": {"enum": ["no_user_manager", "no_gui_domain", "scheduler_unavailable", "manager_missing"]}
+        "reason": {"enum": ["no_user_manager", "no_gui_domain", "scheduler_unavailable", "manager_missing"]},
+        "exit_code": {"type": "integer"},
+        "detail": {"enum": ["access_denied", "module_load_failed", "cim_failed", "command_failed", "interrupted", "launch_failed"]}
+      },
+      "dependentRequired": {
+        "exit_code": ["detail"],
+        "detail": ["exit_code"]
+      },
+      "dependentSchemas": {
+        "exit_code": {
+          "properties": {
+            "manager": {"const": "task_scheduler"},
+            "reason": {"const": "scheduler_unavailable"}
+          }
+        }
       }
     },
     "unmanaged": {

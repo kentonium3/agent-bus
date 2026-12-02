@@ -39,6 +39,13 @@ func runManager(ctx context.Context, capture bool, env []string, program string,
 	defer cancel()
 	cmd := exec.CommandContext(ctx, program, args...)
 	cmd.Env, cmd.WaitDelay = env, 2*time.Second
+	if filepath.Base(program) == "powershell.exe" {
+		out, err := platform.PowerShellOutput(ctx, cmd)
+		if !capture {
+			return nil, err
+		}
+		return out, err
+	}
 	if capture {
 		// Set stderr explicitly so Output does not attach it to an ExitError.
 		cmd.Stderr = io.Discard
@@ -87,9 +94,10 @@ func (s *serviceRun) prerequisite(ctx context.Context) string {
 		}
 		return "gui_domain"
 	case "windows":
-		if _, err := s.scheduler(ctx, false, "", `Get-ScheduledTask -TaskPath '\' | Out-Null`); err == nil {
-			return ""
+		if _, err := s.scheduler(ctx, false, "", `Get-ScheduledTask -TaskPath '\' | Out-Null`); err != nil {
+			return "scheduler_unavailable: " + err.Error()
 		}
+		return ""
 	}
 	return "scheduler_unavailable"
 }
@@ -111,12 +119,18 @@ func (s *serviceRun) systemd(ctx context.Context, capture bool, args ...string) 
 func (s *serviceRun) scheduler(ctx context.Context, capture bool, name, script string) ([]byte, error) {
 	systemRoot := os.Getenv("SystemRoot")
 	if s.goos == runtime.GOOS && !filepath.IsAbs(systemRoot) {
-		return nil, errors.New("cannot locate scheduled task manager")
+		return nil, errors.New("powershell.exe exit -1 (manager_missing)")
 	}
-	systemDir := filepath.Join(systemRoot, "System32")
-	env := []string{"SystemRoot=" + systemRoot, "PATH=" + systemDir, "AGENT_BUS_TASK_NAME=" + name}
-	exe := filepath.Join(systemDir, "WindowsPowerShell", "v1.0", "powershell.exe")
-	return s.run(ctx, capture, env, exe, "-NoProfile", "-NonInteractive", "-Command", `$ErrorActionPreference = 'Stop'; `+script)
+	exe, env := platform.PowerShellEnvironment(systemRoot)
+	out, err := s.run(ctx, capture, append(env, "AGENT_BUS_TASK_NAME="+name), exe,
+		"-NoProfile", "-NonInteractive", "-Command", `$ErrorActionPreference = 'Stop'; `+script)
+	if err != nil {
+		if _, ok := err.(*platform.PowerShellError); ok {
+			return nil, err
+		}
+		return nil, errors.New("powershell.exe exit -1 (launch_failed)")
+	}
+	return out, nil
 }
 
 type serviceUnit struct {

@@ -57,8 +57,10 @@ func TestLaunchdPlistReadbackAndRemoval(t *testing.T) {
 	}
 	assertManagerRefusal(t, m.Available(ctx), contract.CodeServiceUnavailable,
 		map[string]string{"manager": "launchd", "reason": "no_gui_domain"})
+	want := filepath.Join(m.(*launchd).home, "Library", "LaunchAgents", u.Name+".plist")
+	prepareUnitFileParent(t, want)
 	file, err := m.Register(ctx, u, content)
-	if err != nil || file != filepath.Join(m.(*launchd).home, "Library", "LaunchAgents", u.Name+".plist") {
+	if err != nil || file != want {
 		t.Fatal("plist publication failed")
 	}
 	assertReadback(t, m, u)

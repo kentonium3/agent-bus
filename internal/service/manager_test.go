@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"os"
 	"path"
 	"path/filepath"
 	"slices"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
 const (
@@ -87,6 +89,17 @@ func managerUnit(t *testing.T) Unit {
 		Name: testUnitName, Exe: "/fixture/current/agent-bus",
 		BusRoot:     filepath.Join(root, "bus with space"),
 		InstallRoot: root, Log: filepath.Join(root, "logs", "controller.log"),
+	}
+}
+
+func prepareUnitFileParent(t *testing.T, file string) {
+	t.Helper()
+	dir := filepath.Dir(file)
+	if err := os.MkdirAll(filepath.Dir(dir), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := platform.CreateOwnerOnlyDir(dir); err != nil {
+		t.Fatal(err)
 	}
 }
 

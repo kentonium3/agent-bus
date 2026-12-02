@@ -12,7 +12,10 @@ import (
 const userFileName = "controller.unit"
 
 func TestPublishUserFile(t *testing.T) {
-	dir := t.TempDir()
+	dir := filepath.Join(t.TempDir(), "units")
+	if err := CreateOwnerOnlyDir(dir); err != nil {
+		t.Fatal(err)
+	}
 	if runtime.GOOS != "windows" {
 		setUserFileDirMode(t, dir, 0755)
 	}
@@ -58,10 +61,13 @@ func TestPublishUserFileRefusesWritableParent(t *testing.T) {
 }
 
 func TestPublishUserFileRefusesLinkedParent(t *testing.T) {
-	root := t.TempDir()
+	root := filepath.Join(t.TempDir(), "publication")
 	dir := filepath.Join(root, "units")
 	link := filepath.Join(root, "linked-units")
-	if err := os.Mkdir(dir, 0755); err != nil {
+	if err := CreateOwnerOnlyDir(root); err != nil {
+		t.Fatal(err)
+	}
+	if err := CreateOwnerOnlyDir(dir); err != nil {
 		t.Fatal(err)
 	}
 	if runtime.GOOS == "windows" {

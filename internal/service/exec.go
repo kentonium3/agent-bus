@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
 type Runner func(ctx context.Context, program string, args []string, env []string) (stdout []byte, exitCode int, err error)
@@ -59,6 +60,9 @@ func (m managerExec) call(ctx context.Context, env []string, args ...string) ([]
 		return nil, 0, ctx.Err()
 	}
 	if err != nil {
+		if _, ok := err.(*platform.PowerShellError); ok {
+			return nil, code, err
+		}
 		return nil, 0, managerFailure(m.base, code)
 	}
 	return out, code, nil

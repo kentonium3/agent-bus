@@ -50,9 +50,13 @@ func TestInstallRestartEnvelopeCommandBoundary(t *testing.T) {
 		t.Fatalf("loading contract schemas: %v", findings)
 	}
 	compiler := load.NewCompiler(pkg)
+	tempBase := "/tmp"
+	if runtime.GOOS == "windows" {
+		tempBase = ""
+	}
 	for _, limit := range []int{300, 301} {
 		t.Run(strconv.Itoa(limit), func(t *testing.T) {
-			parent, err := os.MkdirTemp("", "ab-")
+			parent, err := os.MkdirTemp(tempBase, "ab-")
 			maintenanceOK(t, err)
 			t.Cleanup(func() { maintenanceOK(t, os.RemoveAll(parent)) })
 			physical, err := filepath.EvalSymlinks(parent)
@@ -73,7 +77,7 @@ func TestInstallRestartEnvelopeCommandBoundary(t *testing.T) {
 			}
 			root += strings.Repeat("x", padding/2)
 			bus += strings.Repeat("x", padding%2)
-			maintenanceOK(t, os.Rename(applyStore(t, 3), bus))
+			createApplyStore(t, bus, 3)
 			maintenanceOK(t, platform.CreateOwnerOnlyDir(root))
 			retained, err = retainInstaller(root)
 			maintenanceOK(t, err)

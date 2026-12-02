@@ -26,6 +26,7 @@ func TestInstallCompat(t *testing.T) {
 	}
 	a := newSmokeAllocation(t, manager, "")
 	a.control(t, "start", contract.CodeOK)
+	a.configureOperator(t)
 	_, digest := a.apply(t, "0.5.0", true, contract.CodeOK)
 	a.journal(t, digest, contract.CodeOK).requireControllerUpdate(t)
 	a.stop(t)

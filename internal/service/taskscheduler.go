@@ -4,9 +4,15 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
+	"time"
+
+	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
 const (
@@ -27,7 +33,7 @@ const (
 
 type taskScheduler struct {
 	managerExec
-	root string
+	env []string
 }
 
 func newTaskScheduler(run Runner) *taskScheduler {
@@ -39,17 +45,34 @@ func newTaskScheduler(run Runner) *taskScheduler {
 		}
 	}
 	var program string
+	var env []string
 	if filepath.IsAbs(root) && !strings.HasPrefix(filepath.ToSlash(root), "//") {
-		program = filepath.Join(root, "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+		program, env = platform.PowerShellEnvironment(root)
 	}
-	return &taskScheduler{managerExec: executable(program, "powershell.exe", run), root: root}
+	manager := executable(program, "powershell.exe", run)
+	if run == nil && !manager.missing {
+		manager.run = runTaskPowerShell
+	}
+	return &taskScheduler{managerExec: manager, env: env}
+}
+
+func runTaskPowerShell(ctx context.Context, program string, args, env []string) ([]byte, int, error) {
+	cmd := exec.CommandContext(ctx, program, args...)
+	cmd.Env, cmd.WaitDelay = env, 50*time.Millisecond
+	out, err := platform.PowerShellOutput(ctx, cmd)
+	if failure, ok := err.(*platform.PowerShellError); ok {
+		if failure.ExitCode() == taskNotFound {
+			return nil, taskNotFound, nil
+		}
+		return nil, failure.ExitCode(), failure
+	}
+	return out, 0, err
 }
 
 func (*taskScheduler) Name() string { return "task_scheduler" }
 
 func (m *taskScheduler) command(ctx context.Context, script, name, file string) ([]byte, int, error) {
-	env := []string{"SystemRoot=" + m.root, "PATH=" + filepath.Join(m.root, "System32"),
-		"AGENT_BUS_TASK_NAME=" + name, "AGENT_BUS_TASK_XML=" + file}
+	env := slices.Concat(m.env, []string{"AGENT_BUS_TASK_NAME=" + name, "AGENT_BUS_TASK_XML=" + file})
 	return m.call(ctx, env, "-NoProfile", "-NonInteractive", "-Command", script)
 }
 
@@ -59,7 +82,14 @@ func (m *taskScheduler) action(ctx context.Context, script, name, file string) e
 }
 
 func (m *taskScheduler) Available(ctx context.Context) error {
-	return m.available(m.action(ctx, taskProbe, "", ""), m.Name(), "scheduler_unavailable")
+	err := m.action(ctx, taskProbe, "", "")
+	if failure, ok := err.(*platform.PowerShellError); ok {
+		return contract.Refuse(contract.CodeServiceUnavailable).WithData(map[string]any{
+			"manager": m.Name(), "reason": "scheduler_unavailable",
+			"exit_code": failure.ExitCode(), "detail": failure.Reason(),
+		})
+	}
+	return m.available(err, m.Name(), "scheduler_unavailable")
 }
 
 func (m *taskScheduler) Register(ctx context.Context, u Unit, content []byte) (string, error) {

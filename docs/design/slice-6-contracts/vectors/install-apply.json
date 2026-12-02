@@ -1585,7 +1585,7 @@
               "exclusions": []
             },
             "bind": {"/data/restart/command": "restart.command"},
-            "vars": {"/next_step/command": "restart.command"}
+            "ignore": ["/next_step/command", "/next_step/text"]
           }
         },
         {
@@ -1711,7 +1711,7 @@
               "exclusions": []
             },
             "bind": {"/data/restart/command": "restart.command"},
-            "vars": {"/next_step/command": "restart.command"}
+            "ignore": ["/next_step/command", "/next_step/text"]
           }
         },
         {

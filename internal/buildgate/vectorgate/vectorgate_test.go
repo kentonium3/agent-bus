@@ -229,6 +229,7 @@ func TestServiceCapabilityPolicy(t *testing.T) {
 		{"linux", "gui_domain", true, true, false, false},
 		{"windows", "gui_domain", true, true, false, false},
 		{"windows", "scheduler_unavailable", true, true, false, false},
+		{"windows", "scheduler_unavailable: powershell.exe exit 1 (module_load_failed)", true, true, false, false},
 	} {
 		report := run.Report{Total: 1, Pending: 1, Results: []run.VectorResult{
 			{ID: "service", Outcome: run.CapabilityAbsent, Reason: tc.reason},
@@ -248,7 +249,7 @@ func TestServiceCapabilityPolicy(t *testing.T) {
 
 func TestServiceCapabilityOutputRejectsRawReason(t *testing.T) {
 	report := run.Report{Total: 1, Pending: 1, Results: []run.VectorResult{
-		{ID: "service", Outcome: run.CapabilityAbsent, Reason: "AB_SECRET_MARKER_6b"},
+		{ID: "service", Outcome: run.CapabilityAbsent, Reason: "scheduler_unavailable: powershell.exe exit 1 (AB_SECRET_MARKER_6b)"},
 	}}
 	out, err := classify(report, map[string]expectation{"service": {service: true}}, "darwin", capabilityPolicy{true, true})
 	var output bytes.Buffer

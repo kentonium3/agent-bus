@@ -29,7 +29,7 @@ const embeddedContracts = "docs/design/slice-1-contracts"
 
 var budgets = []budget{
 	{"contract", 1250, []string{"internal/contract", "internal/core", embeddedContracts}}, // lead recalibration 2026-12-01 (6): 4a and 6a combined
-	{"platform", 1650, []string{"internal/platform"}},                                     // lead recalibration 2026-12-01 (9): 6b WP04 measured
+	{"platform", 1750, []string{"internal/platform"}},                                     // lead recalibration 2026-12-02 (12): 6b CI fix, PowerShell environment
 	{"storage", 3350, []string{"internal/storage"}},                                       // lead recalibration 2026-12-01 (5): 6a after the R2 fold
 	{"identity", 1700, []string{"internal/identity"}},
 	{"governance", 1600, []string{"internal/governance"}},

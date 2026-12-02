@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -191,6 +192,9 @@ type capabilityPolicy struct {
 	requireOptIn, allowService bool
 }
 
+var schedulerDiagnostic = regexp.MustCompile(
+	`^scheduler_unavailable: powershell\.exe exit -?[0-9]{1,10} \((access_denied|module_load_failed|cim_failed|command_failed|interrupted|launch_failed|manager_missing)\)$`)
+
 func classify(report run.Report, expected map[string]expectation, goos string, policy capabilityPolicy) (classification, error) {
 	var out classification
 	if report.SetupError != "" {
@@ -222,9 +226,12 @@ func classify(report run.Report, expected map[string]expectation, goos string, p
 		case run.CapabilityAbsent:
 			pending++
 			reason := v.Reason
+			if schedulerDiagnostic.MatchString(reason) {
+				reason = "scheduler_unavailable"
+			}
 			switch reason {
 			case "opt-in", "gui_domain", "no_user_manager", "scheduler_unavailable":
-				v.Reason = run.CapabilityAbsent + ": " + reason
+				v.Reason = run.CapabilityAbsent + ": " + v.Reason
 			default:
 				return out, fmt.Errorf("%s: invalid service capability reason", v.ID)
 			}
