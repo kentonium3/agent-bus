@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:local.journal-closed:1",
+  "title": "durable journal closed marker, version 1",
+  "description": "The operation ID matches the basename of journal/<operation>.closed. Publish only after durable journal closure.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "operation_id",
+    "closed_at"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "operation_id": {
+      "$ref": "urn:agent-bus:contract:local.install-pointer:1#/$defs/operation_id"
+    },
+    "closed_at": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+    }
+  }
+}

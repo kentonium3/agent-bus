@@ -5,6 +5,7 @@
   {"code": "no_previous_release", "owner": "slice-6-contracts"},
   {"code": "post_switch_check_failed", "owner": "slice-6-contracts"},
   {"code": "previous_release_incomplete", "owner": "slice-6-contracts"},
+  {"code": "protected_path_unsafe", "owner": "slice-6-contracts"},
   {"code": "release_invalid", "owner": "slice-6-contracts"},
   {"code": "release_untrusted", "owner": "slice-6-contracts"},
   {"code": "restart_required", "owner": "slice-6-contracts"},

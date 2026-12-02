@@ -1,0 +1,247 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:cli.install.repair.response:1",
+  "title": "install repair response, version 1",
+  "allOf": [
+    {
+      "$ref": "urn:agent-bus:contract:envelope:1"
+    },
+    {
+      "properties": {
+        "operation": {
+          "const": "install.repair"
+        },
+        "code": {
+          "enum": [
+            "ok",
+            "unchanged",
+            "protected_path_unsafe",
+            "busy",
+            "usage_invalid",
+            "internal_error"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "ok"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "permissions",
+              "pruned"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "permissions": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/permission"
+                }
+              },
+              "pruned": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "path",
+                    "kind"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "path": {
+                      "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"
+                    },
+                    "kind": {
+                      "enum": [
+                        "release",
+                        "journal",
+                        "installer"
+                      ]
+                    }
+                  }
+                }
+              },
+              "prune_skipped_reason": {
+                "const": "Pruning skipped because current disagrees with install-pointer.json. Run agent-bus install status for the same install root."
+              }
+            },
+            "anyOf": [
+              {
+                "properties": {
+                  "permissions": {
+                    "minItems": 1
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "pruned": {
+                    "minItems": 1
+                  }
+                }
+              }
+            ],
+            "if": {
+              "required": [
+                "prune_skipped_reason"
+              ]
+            },
+            "then": {
+              "properties": {
+                "permissions": {
+                  "minItems": 1
+                },
+                "pruned": {
+                  "maxItems": 0
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "unchanged"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "permissions",
+              "pruned"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "permissions": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/permission"
+                },
+                "maxItems": 0
+              },
+              "pruned": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "path",
+                    "kind"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "path": {
+                      "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"
+                    },
+                    "kind": {
+                      "enum": [
+                        "release",
+                        "journal",
+                        "installer"
+                      ]
+                    }
+                  }
+                },
+                "maxItems": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "protected_path_unsafe"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "path",
+              "role",
+              "permissions"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "path": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"
+              },
+              "role": {
+                "enum": [
+                  "install_root",
+                  "credential_store"
+                ]
+              },
+              "permissions": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/permission"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "enum": [
+              "busy",
+              "usage_invalid",
+              "internal_error"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "null"
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "permission": {
+      "type": "object",
+      "required": [
+        "path",
+        "role"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"
+        },
+        "role": {
+          "enum": [
+            "install_root",
+            "credential_store"
+          ]
+        }
+      }
+    }
+  }
+}

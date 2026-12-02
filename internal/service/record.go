@@ -1,12 +1,17 @@
 package service
 
 import (
+	"context"
+	"crypto/sha256"
 	json "encoding/json/v2"
 	"errors"
+	"fmt"
+	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
+	"runtime"
 	"strings"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -20,10 +25,44 @@ type Record struct {
 	Manager       string `json:"manager"`
 	BusRoot       string `json:"bus_root"`
 	InstallRoot   string `json:"install_root"`
-	File          string `json:"file"`
+	File          string `json:"-"`
 	Exec          string `json:"exec"`
-	ContentSHA256 string `json:"content_sha256"`
+	ContentSHA256 string `json:"-"`
 	RegisteredAt  string `json:"registered_at"`
+}
+
+const NoManager = "none"
+
+type recordFields Record
+type recordWire struct {
+	recordFields
+	File   *string `json:"file"`
+	Digest *string `json:"content_sha256"`
+}
+
+func (r Record) MarshalJSON() ([]byte, error) {
+	w := recordWire{recordFields: recordFields(r)}
+	if r.Manager != NoManager {
+		w.File, w.Digest = &r.File, &r.ContentSHA256
+	}
+	return json.Marshal(w)
+}
+
+func (r *Record) UnmarshalJSON(raw []byte) error {
+	// Seed non-nil fields so missing members differ from explicit nulls.
+	w := recordWire{File: new(string), Digest: new(string)}
+	if json.Unmarshal(raw, &w, json.RejectUnknownMembers(true)) != nil {
+		return errRecord
+	}
+	*r = Record(w.recordFields)
+	if r.Manager == NoManager && w.File == nil && w.Digest == nil {
+		return nil
+	}
+	if r.Manager == NoManager || w.File == nil || w.Digest == nil {
+		return errRecord
+	}
+	r.File, r.ContentSHA256 = *w.File, *w.Digest
+	return nil
 }
 
 var (
@@ -37,16 +76,21 @@ var (
 func (r Record) valid(root, unit string) bool {
 	if r.SchemaVersion != 1 || !recordName.MatchString(unit) || r.Unit != unit ||
 		!strings.HasSuffix(unit, "controller-"+Sha12(r.BusRoot)) ||
-		r.InstallRoot != platform.ToContractPath(root) || !recordDigest.MatchString(r.ContentSHA256) {
+		!SameRecordPath(r.InstallRoot, platform.ToContractPath(root)) {
 		return false
 	}
 	bus, err := platform.FromContractPath(r.BusRoot)
 	if err != nil || !filepath.IsAbs(bus) || platform.ToContractPath(bus) != r.BusRoot ||
-		!filepath.IsAbs(r.File) || !filepath.IsAbs(r.Exec) || strings.ContainsRune(r.File, 0) || strings.ContainsRune(r.Exec, 0) {
+		!filepath.IsAbs(r.Exec) || strings.ContainsRune(r.Exec, 0) {
 		return false
 	}
 	_, err = contract.ParseTime(r.RegisteredAt)
-	return err == nil && (r.Manager == "systemd" || r.Manager == "launchd" || r.Manager == "task_scheduler")
+	if r.Manager == NoManager {
+		return err == nil && r.File == "" && r.ContentSHA256 == ""
+	}
+	return err == nil && filepath.IsAbs(r.File) && !strings.ContainsRune(r.File, 0) &&
+		recordDigest.MatchString(r.ContentSHA256) &&
+		(r.Manager == "systemd" || r.Manager == "launchd" || r.Manager == "task_scheduler")
 }
 
 // PrepareRecordDir creates the owner-only units directory. Call it before
@@ -65,7 +109,7 @@ func PrepareRecordDir(installRoot string) (*platform.PublicationDir, error) {
 
 func WriteRecord(installRoot string, r Record) error {
 	root, err := filepath.Abs(installRoot)
-	if err != nil || !r.valid(root, r.Unit) {
+	if err != nil || !r.valid(root, r.Unit) || !r.allocated(root) {
 		return errRecord
 	}
 	dir, err := PrepareRecordDir(installRoot)
@@ -77,10 +121,7 @@ func WriteRecord(installRoot string, r Record) error {
 	if err != nil {
 		return errRecordWrite
 	}
-	if err := dir.Verify(); err != nil {
-		return errRecordWrite
-	}
-	if err := platform.WriteAtomicStrict(filepath.Join(dir.Name(), r.Unit+".json"), raw, 0600); err != nil {
+	if dir.Verify() != nil || platform.WriteAtomicStrict(filepath.Join(dir.Name(), r.Unit+".json"), raw, 0600) != nil {
 		return errRecordWrite
 	}
 	return nil
@@ -126,12 +167,35 @@ func readRecord(dir *os.Root, unit string) (*Record, error) {
 	return &r, nil
 }
 
+func SameRecordPath(a, b string) bool {
+	return a == b || runtime.GOOS == "windows" && strings.EqualFold(a, b)
+}
+
+func (r Record) allocated(root string) bool {
+	bus, err := platform.FromContractPath(r.BusRoot)
+	if err != nil {
+		return false
+	}
+	name, err := ResolveUnitName(root, bus)
+	return err == nil && name == r.Unit
+}
+
 func Lookup(installRoot, busRoot string) (*Record, error) {
+	if physical, err := filepath.EvalSymlinks(busRoot); err == nil {
+		busRoot = physical
+	} else if !os.IsNotExist(err) {
+		return nil, errRecord
+	}
 	unit, err := ResolveUnitName(installRoot, busRoot)
 	if err != nil {
 		return nil, err
 	}
-	return ReadRecord(installRoot, unit)
+	bus := platform.ToContractPath(busRoot)
+	r, err := ReadRecord(installRoot, unit)
+	if r != nil && !SameRecordPath(r.BusRoot, bus) {
+		return nil, errRecord
+	}
+	return r, err
 }
 
 func List(installRoot string) ([]Record, error) {
@@ -143,12 +207,7 @@ func List(installRoot string) ([]Record, error) {
 		return nil, errRecordRead
 	}
 	defer dir.Close()
-	file, err := dir.Open(".")
-	if err != nil {
-		return nil, errRecordRead
-	}
-	defer file.Close()
-	entries, err := file.ReadDir(-1)
+	entries, err := fs.ReadDir(dir.FS(), ".")
 	if err != nil {
 		return nil, errRecordRead
 	}
@@ -164,6 +223,264 @@ func List(installRoot string) ([]Record, error) {
 			}
 		}
 	}
-	slices.SortFunc(records, func(a, b Record) int { return strings.Compare(a.Unit, b.Unit) })
 	return records, nil
+}
+
+// RegisteredBusRoots reads the exclusion inventory for repair before the unit
+// directory and records have been restored to owner-only permissions. The
+// caller holds the install lock. Reporters receive untrusted registration paths.
+func RegisteredBusRoots(installRoot string, reportUntrusted ...func(string)) ([]string, error) {
+	path := filepath.Join(installRoot, "units")
+	readError := func(path string) error {
+		return &os.PathError{Op: "read registration", Path: path, Err: errRecordRead}
+	}
+	before, err := os.Lstat(path)
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil || !before.IsDir() {
+		return nil, readError(path)
+	}
+	owner, verified, err := platform.OpenVerifiedOwner(path, before)
+	if err != nil {
+		return nil, readError(path)
+	}
+	defer owner.Close()
+	if runtime.GOOS != "windows" && verified.Mode().Perm()&0o022 != 0 {
+		for _, report := range reportUntrusted {
+			report(path)
+		}
+		return nil, nil
+	}
+	dir, err := os.OpenRoot(path)
+	if err != nil {
+		return nil, readError(path)
+	}
+	defer dir.Close()
+	opened, err := dir.Stat(".")
+	if err != nil || !os.SameFile(verified, opened) {
+		return nil, readError(path)
+	}
+	entries, err := fs.ReadDir(dir.FS(), ".")
+	if err != nil {
+		return nil, readError(path)
+	}
+	var roots []string
+	for _, entry := range entries {
+		unit, ok := strings.CutSuffix(entry.Name(), ".json")
+		if !ok || !recordName.MatchString(unit) {
+			continue
+		}
+		recordPath := filepath.Join(path, entry.Name())
+		info, err := dir.Lstat(entry.Name())
+		if err != nil || !info.Mode().IsRegular() {
+			return nil, readError(recordPath)
+		}
+		file, verified, err := platform.OpenVerifiedOwner(recordPath, info)
+		var r Record
+		if err == nil {
+			if runtime.GOOS != "windows" && verified.Mode().Perm()&0o022 != 0 ||
+				runtime.GOOS == "windows" && platform.CheckOwnerOnlyFile(file) != nil {
+				err = os.ErrPermission
+			} else if json.UnmarshalRead(file, &r) != nil {
+				file.Close()
+				return nil, readError(recordPath)
+			}
+			file.Close()
+		} else if err != os.ErrPermission {
+			return nil, readError(recordPath)
+		}
+		// Accept the legacy Windows path spelling also supported by readRecord.
+		for _, field := range []*string{&r.File, &r.Exec} {
+			if native, err := platform.FromContractPath(*field); err == nil && platform.ToContractPath(native) == *field {
+				*field = native
+			}
+		}
+		bus, _ := platform.FromContractPath(r.BusRoot)
+		if err != nil || !r.valid(installRoot, unit) || filepath.Clean(bus) != bus || strings.ContainsRune(bus, 0) {
+			for _, report := range reportUntrusted {
+				report(recordPath)
+			}
+			continue
+		}
+		roots = append(roots, bus)
+	}
+	return roots, nil
+}
+
+// RemoveRecord unlinks only the approved registration under the install lock.
+func RemoveRecord(root string, expected Record) error {
+	if !expected.valid(root, expected.Unit) || !expected.allocated(root) {
+		return errRecord
+	}
+	path := filepath.Join(root, "units")
+	dir, err := platform.OpenOwnerRoot(path)
+	if os.IsNotExist(err) {
+		if _, err := os.Lstat(path); os.IsNotExist(err) {
+			return nil
+		}
+		return errRecord
+	}
+	if err != nil {
+		return errRecordRead
+	}
+	defer dir.Close()
+	name := expected.Unit + ".json"
+	info, err := dir.Lstat(name)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	actual, readErr := readRecord(dir, expected.Unit)
+	if err != nil || readErr != nil || actual == nil || *actual != expected ||
+		platform.MatchOwnerPath(filepath.Join(dir.Name(), name), info) != nil {
+		return errRecord
+	}
+	return unlinkRecordFile(dir, name)
+}
+
+// CheckUnitSlot checks the file an unregistered controller would publish.
+func CheckUnitSlot(ctx context.Context, m Manager, u Unit, ready bool) error {
+	unavailable := false
+	if !ready {
+		status, err := m.Active(ctx, u.Name)
+		unavailable = err != nil
+		if err == nil && status.State != Absent ||
+			unavailable && (ctx.Err() != nil || m.Available(ctx) == nil) {
+			return errRecord
+		}
+	}
+	file, err := unitFile(ctx, m, u.InstallRoot, u.Name)
+	if _, linux := m.(*systemd); linux && err != nil && unavailable && ctx.Err() == nil {
+		var config string
+		config, err = os.UserConfigDir()
+		file = filepath.Join(config, "systemd", "user", u.Name+".service")
+	}
+	_, statErr := os.Lstat(file)
+	if err != nil || !filepath.IsAbs(file) || !os.IsNotExist(statErr) {
+		return errRecord
+	}
+	return nil
+}
+
+func unitFile(ctx context.Context, m Manager, root, name string) (string, error) {
+	switch m := m.(type) {
+	case *systemd:
+		return m.unitFile(ctx, name)
+	case *launchd:
+		return m.file(name), nil
+	case *taskScheduler:
+		return filepath.Join(root, "units", name+".xml"), nil
+	}
+	return "", errRecord
+}
+
+// RemoveUnit removes a verified, quiescent controller unit. The caller holds
+// the install and store locks. A retry can finish unlinking an unloaded unit.
+func RemoveUnit(ctx context.Context, m Manager, root string, r Record) error {
+	if !r.valid(root, r.Unit) || !r.allocated(root) || r.Manager != m.Name() {
+		return errRecord
+	}
+	file, err := unitFile(ctx, m, root, r.Unit)
+	if err != nil || !SameRecordPath(file, r.File) {
+		return errRecord
+	}
+	before, err := verifiedUnitFile(r)
+	if err != nil {
+		return err
+	}
+	status, err := m.Active(ctx, r.Unit)
+	if err != nil || status.State != Absent && status.State != Inactive && status.State != Failed {
+		return errRecord
+	}
+	if status.State != Absent {
+		var exe string
+		var args []string
+		if system, ok := m.(*systemd); ok {
+			exe, args, err = system.registered(ctx, r.Unit, r.File)
+		} else {
+			exe, args, err = m.Registered(ctx, r.Unit)
+		}
+		bus, _ := platform.FromContractPath(r.BusRoot)
+		if err != nil || !SameCommand(exe, args, r.Exec, bus) || before == nil && r.Manager != "systemd" {
+			return errRecord
+		}
+		switch m := m.(type) {
+		case *launchd:
+			err = m.action(ctx, "bootout", m.domain+"/"+r.Unit)
+		case *taskScheduler:
+			err = m.unregister(ctx, r.Unit)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	if before != nil {
+		if err := unlinkUnitFile(ctx, r, before); err != nil {
+			return err
+		}
+	}
+	if m, ok := m.(*systemd); ok && (before != nil || status.State != Absent) {
+		return m.action(ctx, "daemon-reload")
+	}
+	return nil
+}
+
+func verifiedUnitFile(r Record) (os.FileInfo, error) {
+	f, err := platform.OpenOwnerOnly(r.File)
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, errRecord
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || platform.MatchOwnerPath(r.File, info) != nil {
+		return nil, errRecord
+	}
+	raw, err := io.ReadAll(io.LimitReader(f, 1<<20+1))
+	if err != nil || len(raw) > 1<<20 {
+		return nil, errRecord
+	}
+	if r.Manager == "task_scheduler" {
+		raw = taskFileContent(raw)
+	}
+	if raw == nil || fmt.Sprintf("%x", sha256.Sum256(raw)) != r.ContentSHA256 {
+		return nil, errRecord
+	}
+	return info, nil
+}
+
+func unlinkUnitFile(ctx context.Context, r Record, before os.FileInfo) error {
+	dir, err := os.OpenRoot(filepath.Dir(r.File))
+	if err != nil {
+		return errRecord
+	}
+	defer dir.Close()
+	after, err := verifiedUnitFile(r)
+	name := filepath.Base(r.File)
+	entry, statErr := dir.Lstat(name)
+	if err != nil || statErr != nil || after == nil || !os.SameFile(before, after) ||
+		!os.SameFile(after, entry) || ctx.Err() != nil {
+		return errRecord
+	}
+	return unlinkRecordFile(dir, name)
+}
+
+func unlinkRecordFile(dir *os.Root, name string) error {
+	if err := dir.Remove(name); err != nil && !os.IsNotExist(err) {
+		return errRecordWrite
+	}
+	return nil
+}
+
+// CleanFailedRegistration removes a published file only when provisioning
+// failed, the manager proves absence, and the published contents still match.
+func CleanFailedRegistration(ctx context.Context, m Manager, name, file, digest string) {
+	r := Record{Manager: m.Name(), File: file, ContentSHA256: digest}
+	if before, err := verifiedUnitFile(r); err == nil && before != nil {
+		if status, err := m.Active(ctx, name); err == nil && status.State == Absent {
+			_ = unlinkUnitFile(ctx, r, before)
+		}
+	}
 }

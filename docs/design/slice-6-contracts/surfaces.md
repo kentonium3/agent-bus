@@ -86,6 +86,10 @@ The approval digest is SHA-256 of RFC 8785 canonical JSON:
 `operation` is `install.apply`. Roots are normalized contract paths.
 For binary scope, `bus_root` and `store` are null. `from` is null on a
 first install, otherwise it is `{release_id, manifest_sha256}`.
+For a registered machine, the digest input also includes the ordered
+`suites` array. Each entry binds identity, controller state, store format
+and any store follow-up command. The empty registry uses the original digest
+input.
 Choices start at 1 and include the chosen release, scope, digest,
 `approver: "operator"` and the exact command with `--approve` and `--yes`.
 6a offers one release per source. A changed digest returns
@@ -407,13 +411,40 @@ A normal write between approval and stop is accepted by design (lead
 ruling 2026-12-01 18:10Z). The approval covers the release, the scope, the
 store format and the store identity, not the absence of ordinary writes.
 
-### Binary-only apply
+## Machine install lifecycle
 
-Binary-only apply restarts nothing. With an active unit of this install,
-it returns `restart_required` with `data.restart.units` as
-`[{unit, bus_root, command}]`. Each command is the restart seam below with
-`--restart` appended. A single command within the 300-character limit
-also appears in `next_step.command`.
+`install register --root R` registers a configured suite in place using its
+unit record. A suite without an OS unit has manager `none`. Controller start
+upgrades that record when it provisions a unit.
+
+Rootless `install plan` and `install apply` cover all registered suites.
+The preview binds the ordered suite list and shows separate store follow-up
+commands. A foreign running controller blocks the machine choice. A rooted
+preview lists the machine choice first when available and still offers the
+scoped choice. An approved machine update stops running owned controllers,
+switches the verified release once and checks each controller for readiness
+after restart. Initially stopped controllers stay stopped. Use `--root`
+for store-scoped install work.
+
+G3 covers only `install remove --root R` in slice 6c. The preview lists what
+will be removed and kept, an approval digest, and the exact command with
+`--approve <digest> --yes`. Approved removal stops the owned controller and
+removes its unit and registration. All bus data, other suites, and shared
+install assets stay in place. Whole-install removal is tracked in
+kentonium3/agent-bus#103.
+
+`install status` reports observed effects and the original resume command for
+an open update or scoped removal. A validated closure marker lets status skip
+unreadable closed history when finding the open operation.
+
+`install repair` corrects owner-only permissions on the install root tree and
+credential store before checking whether it can prune install history. It
+keeps current and previous releases, the newest 20 closed journals, the journal
+named by the pointer while a previous release exists, the executing installer
+and open-operation dependencies. It reports changed and pruned paths. An
+unfixable path yields `protected_path_unsafe` with permission changes already
+made. Repair the named path and retry. If the pointer disagrees with its record
+after a permission change, the result includes a reason for skipping pruning.
 
 ### Restart seam
 
@@ -473,3 +504,17 @@ vectors. In CI, `--require-opt-in` makes missing opt-in a failure. On
 macOS only a verified missing `gui/<uid>` domain qualifies as a CI
 capability gap. Manager output and environment values never appear in
 results, logs or CI output.
+
+### Windows owner-only audit
+
+| Stage | Paths to check |
+|---|---|
+| Install and interrupted/replayed apply | Install root, install.lock, releases dir, staging/published/failed dirs and manifest/binary, pointer and pointer temp junctions, pointer record, journal dir/entries/closed markers, installer dir/hash copy/temp and their executable. Check representative owner-only atomic replacement temps at the platform seam while open. |
+| Controller configure and install configure | Configured bus root, store lock and store.db, endpoint.json, trust-root.crt, tls-server.crt, tls-server.private, operator.bearer, client config directory/client.json/bearers.json and bearer lock, configured wake file and its private parent directories and write temps. Exercise a real bearer provisioning write. |
+| Start and stop | Test allocation marker, units dir, unit JSON, Task Scheduler XML copy, controller.run and controller.stop files while present during graceful stop, plus counters carry if published by the stopped controller. Audit installer-owned service log directory/file where present (launchd); OS-owned logs and the scheduler's internal files use native manager policy. |
+| Remove and repair | Scoped-removal journals and resume, repaired install-root and credential-store security descriptors, and preserved bus data, credentials and endpoint. Reparse and foreign-owner failures are negative controls. |
+
+Strict install writes use write-through `MoveFileEx`. The nonstrict
+`Root.Rename` fallback keeps shared-open replacement available, flushes the
+replaced file and attempts to flush its directory. A filesystem can reject the
+directory flush. Ordinary-user acceptance is a separate manual check.

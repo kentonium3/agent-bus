@@ -1,0 +1,185 @@
+{
+  "mission_slug": "slice-6c-machine-01M8TQB2",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Registering a configured suite without a unit writes one durable manager-none unit record. Replay preserves the record, the next machine preview lists the suite, and controller start promotes it to managed ownership that a later register replay preserves. Bus data stays in place.",
+      "proof_type": "automated_test",
+      "evidence": "All 8 WPs approved (Codex astra reviews); integrated go test ./... green; vectorgate --require-zero-gaps slice-6 all-ci-local 56/0/0, slice-1 321/0/0, 4a 28/0/0, 5 76/0/0",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-02T14:02:56.339879+00:00",
+      "notes": "Verified 2026-12-02 before acceptance with fake managers and real-binary vectors; real-manager steps run in PR CI under AGENT_BUS_SERVICE_SMOKE."
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Rootless install plan lists every registered suite and shows numbered release and scope choices with the approver, digest and exact apply command. Execute the emitted root-specific restore preview for the eligible release, verify the migration follow-up for the other format direction, and confirm a lower-version release is refused even with a compatible snapshot.",
+      "proof_type": "automated_test",
+      "evidence": "All 8 WPs approved (Codex astra reviews); integrated go test ./... green; vectorgate --require-zero-gaps slice-6 all-ci-local 56/0/0, slice-1 321/0/0, 4a 28/0/0, 5 76/0/0",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-02T14:02:58.720486+00:00",
+      "notes": "Verified 2026-12-02 before acceptance with fake managers and real-binary vectors; real-manager steps run in PR CI under AGENT_BUS_SERVICE_SMOKE."
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "A running foreign controller, including one on a manager-none registered suite, makes rootless plan return busy with a stop instruction. If it appears after preview, apply recheck refuses before any journal write, controller stop or pointer change.",
+      "proof_type": "automated_test",
+      "evidence": "All 8 WPs approved (Codex astra reviews); integrated go test ./... green; vectorgate --require-zero-gaps slice-6 all-ci-local 56/0/0, slice-1 321/0/0, 4a 28/0/0, 5 76/0/0",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-02T14:03:01.149236+00:00",
+      "notes": "Verified 2026-12-02 before acceptance with fake managers and real-binary vectors; real-manager steps run in PR CI under AGENT_BUS_SERVICE_SMOKE."
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Approved machine apply stops and quiesces each running owned controller, switches to the verified release once and records a fresh ready run for each stopped suite. Initially inactive suites stay inactive and have no start journal entry. Stores stay unchanged and no migration or restore runs.",
+      "proof_type": "automated_test",
+      "evidence": "All 8 WPs approved (Codex astra reviews); integrated go test ./... green; vectorgate --require-zero-gaps slice-6 all-ci-local 56/0/0, slice-1 321/0/0, 4a 28/0/0, 5 76/0/0",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-02T14:03:03.549560+00:00",
+      "notes": "Verified 2026-12-02 before acceptance with fake managers and real-binary vectors; real-manager steps run in PR CI under AGENT_BUS_SERVICE_SMOKE."
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "After interruption, status supplies the original resume command. Running it reconciles journalled per-suite stop and restart effects with actual state and avoids a second switch. An unready suite is reported and finalization continues for the others. The shared finalizer preserves the primary result and the existing scoped outcomes.",
+      "proof_type": "automated_test",
+      "evidence": "All 8 WPs approved (Codex astra reviews); integrated go test ./... green; vectorgate --require-zero-gaps slice-6 all-ci-local 56/0/0, slice-1 321/0/0, 4a 28/0/0, 5 76/0/0",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-02T14:03:05.942475+00:00",
+      "notes": "Verified 2026-12-02 before acceptance with fake managers and real-binary vectors; real-manager steps run in PR CI under AGENT_BUS_SERVICE_SMOKE."
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "Scoped and rootless removal previews list the assets to remove and keep, the digest and exact command. New execution requires --approve with the current digest and --yes. A provider file replaced at the same path survives both stale approval and partial replay, and unexpected children prevent directory deletion.",
+      "proof_type": "automated_test",
+      "evidence": "All 8 WPs approved (Codex astra reviews); integrated go test ./... green; vectorgate --require-zero-gaps slice-6 all-ci-local 56/0/0, slice-1 321/0/0, 4a 28/0/0, 5 76/0/0; scoped preview vectors in6c-remove-suite-resume, in6c-remove-stale, in6c-remove-foreign",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-02T14:03:27.216335+00:00",
+      "notes": "Verified 2026-12-02. Scoped previews only: rootless (whole-install) removal was cut by lead ruling 2026-12-02 (kentonium3/agent-bus#103); see FR-008."
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "Approved scoped removal stops the selected running owned controller, removes its unit when present and deletes its registration. Its store, credentials and endpoint survive along with other suites and shared install assets. Foreign ownership refuses before deletion.",
+      "proof_type": "automated_test",
+      "evidence": "All 8 WPs approved (Codex astra reviews); integrated go test ./... green; vectorgate --require-zero-gaps slice-6 all-ci-local 56/0/0, slice-1 321/0/0, 4a 28/0/0, 5 76/0/0",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-02T14:03:08.276621+00:00",
+      "notes": "Verified 2026-12-02 before acceptance with fake managers and real-binary vectors; real-manager steps run in PR CI under AGENT_BUS_SERVICE_SMOKE."
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "Approved whole-install removal removes registrations, owned units, provider assets, pointer, releases, journals and remaining metadata, and deletes the root last. Rerun completes partial removal, using fresh approval for the remaining layout when needed. After interruption immediately after unlinking install.lock, the old approval returns approval_stale, fresh empty-root approval completes removal in one invocation, and the next call returns unchanged without recreating the root. An absent root returns unchanged and all bus data survives. On Windows the installed image refuses before effects and the same approved arguments succeed from an outside copy.",
+      "proof_type": "automated_test",
+      "evidence": null,
+      "pass_fail": "deferred",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-02T14:03:29.553172+00:00",
+      "notes": "WP05 T019, T020, T021, T022, T023 and WP08 T034. Vector in6c-remove-install-rerun.",
+      "deferral_reason": "Whole-install removal was cut from slice 6c by lead ruling 2026-12-02 (lean rule): rare, and it carried most of the removal weight. G3 amended to scoped removal only (freeze row D62).",
+      "deferral_follow_up": "kentonium3/agent-bus#103"
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "Interrupt scoped removal after unit deletion and verify the in-root journal records the effect. Status reports that effect and the original resume command. Running the command completes removal and preserves the protected data of both suites.",
+      "proof_type": "automated_test",
+      "evidence": "All 8 WPs approved (Codex astra reviews); integrated go test ./... green; vectorgate --require-zero-gaps slice-6 all-ci-local 56/0/0, slice-1 321/0/0, 4a 28/0/0, 5 76/0/0",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-02T14:03:10.548654+00:00",
+      "notes": "Verified 2026-12-02 before acceptance with fake managers and real-binary vectors; real-manager steps run in PR CI under AGENT_BUS_SERVICE_SMOKE."
+    },
+    {
+      "criterion_id": "FR-010",
+      "description": "Install repair needs no approval and restores owner-only permissions on the install tree and credential store, including protected owner-only DACLs on Windows. An unsafe path returns non-retryable protected_path_unsafe with exit 2, the path and role, earlier permission changes and repair-then-retry guidance. Pruning has yet to begin.",
+      "proof_type": "automated_test",
+      "evidence": "All 8 WPs approved (Codex astra reviews); integrated go test ./... green; vectorgate --require-zero-gaps slice-6 all-ci-local 56/0/0, slice-1 321/0/0, 4a 28/0/0, 5 76/0/0",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-02T14:03:12.953522+00:00",
+      "notes": "Verified 2026-12-02 before acceptance with fake managers and real-binary vectors; real-manager steps run in PR CI under AGENT_BUS_SERVICE_SMOKE."
+    },
+    {
+      "criterion_id": "FR-011",
+      "description": "Repair reports every permission change and deletion. It retains current and previous releases, the newest 20 closed journals, the older pointer-linked journal when a previous release exists, open journals and their dependencies, and the running installer. Eligible older releases, journals and stale installer copies are pruned, and requested rollback still works. When current disagrees with install-pointer.json after permission corrections, repair returns ok with the corrections listed, skips all pruning, and reports prune_skipped_reason directing the operator to run agent-bus install status for the same install root.",
+      "proof_type": "automated_test",
+      "evidence": "All 8 WPs approved (Codex astra reviews); integrated go test ./... green; vectorgate --require-zero-gaps slice-6 all-ci-local 56/0/0, slice-1 321/0/0, 4a 28/0/0, 5 76/0/0",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-02T14:03:15.366344+00:00",
+      "notes": "Verified 2026-12-02 before acceptance with fake managers and real-binary vectors; real-manager steps run in PR CI under AGENT_BUS_SERVICE_SMOKE."
+    },
+    {
+      "criterion_id": "FR-012",
+      "description": "Status finds a real open operation and its resume command despite an unreadable older journal with a verified closed marker. Unreadable history with unknown state fails closed.",
+      "proof_type": "automated_test",
+      "evidence": "All 8 WPs approved (Codex astra reviews); integrated go test ./... green; vectorgate --require-zero-gaps slice-6 all-ci-local 56/0/0, slice-1 321/0/0, 4a 28/0/0, 5 76/0/0",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-02T14:03:17.730522+00:00",
+      "notes": "Verified 2026-12-02 before acceptance with fake managers and real-binary vectors; real-manager steps run in PR CI under AGENT_BUS_SERVICE_SMOKE."
+    },
+    {
+      "criterion_id": "FR-013",
+      "description": "A failed release check with a damaged previous release returns a valid previous_release_incomplete refusal, omits rollback_verified and leaves a terminal journal. A separately pinned forward release can then be planned, approved and applied. The intact twin returns post_switch_check_failed with verified compensation.",
+      "proof_type": "automated_test",
+      "evidence": "All 8 WPs approved (Codex astra reviews); integrated go test ./... green; vectorgate --require-zero-gaps slice-6 all-ci-local 56/0/0, slice-1 321/0/0, 4a 28/0/0, 5 76/0/0",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-02T14:03:20.161276+00:00",
+      "notes": "Verified 2026-12-02 before acceptance with fake managers and real-binary vectors; real-manager steps run in PR CI under AGENT_BUS_SERVICE_SMOKE."
+    },
+    {
+      "criterion_id": "FR-014",
+      "description": "Windows CI records owner-only DACL checks while each listed path exists during install, configure, start/stop, replay, repair and removal. The audit checks the pointer junction itself and covers unexpected reparse points and foreign ownership as refusal controls.",
+      "proof_type": "automated_test",
+      "evidence": null,
+      "pass_fail": "deferred",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-02T14:03:31.863837+00:00",
+      "notes": "WP01 T003, WP06 T025 and WP08 T033, T034. TestInstallACLWindows and the Windows CI path matrix. Ordinary-user acceptance is manual.",
+      "deferral_reason": "The Windows owner-only DACL audit (TestInstallACLWindows, build tag install_acl_rehearsal) runs only on the Windows CI runner; it compiles and vets locally. The PR's Windows CI run records the per-stage evidence.",
+      "deferral_follow_up": "kentonium3/agent-bus#21"
+    },
+    {
+      "criterion_id": "FR-015",
+      "description": "The slice-1 and slice-6 packages validate the new CLI response, local record and journal schemas and vectors. The catalogue has one CLI-only protected_path_unsafe entry scoped to the install tree and credential store, with coverage delegated to slice 6. The pins verify the new and retained vector IDs and the freeze rows for the G3 amendment, CR-1 and measured D62.",
+      "proof_type": "automated_test",
+      "evidence": "All 8 WPs approved (Codex astra reviews); integrated go test ./... green; vectorgate --require-zero-gaps slice-6 all-ci-local 56/0/0, slice-1 321/0/0, 4a 28/0/0, 5 76/0/0",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-02T14:03:22.568210+00:00",
+      "notes": "Verified 2026-12-02 before acceptance with fake managers and real-binary vectors; real-manager steps run in PR CI under AGENT_BUS_SERVICE_SMOKE."
+    },
+    {
+      "criterion_id": "NFR-001",
+      "description": "The Slice-6 CI gate passes on Linux, macOS and Windows with real-manager coverage under AGENT_BUS_SERVICE_SMOKE. The only allowed service-manager gap is macOS without a verified gui/<uid> session.",
+      "proof_type": "automated_test",
+      "evidence": null,
+      "pass_fail": "deferred",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-02T14:03:34.184663+00:00",
+      "notes": "WP08 T032, T033, T034. Linux/macOS/Windows Slice-6 CI matrix with vectorgate all-ci, require-zero-gaps and require-opt-in, plus the Windows ACL test.",
+      "deferral_reason": "The 3-OS CI gate with real-manager coverage runs only in GitHub Actions; locally the Linux vectorgate is 56/0/0 with the Windows and darwin builds and vet clean. The PR's CI run is the evidence.",
+      "deferral_follow_up": "Follow-up: the slice-6c PR CI run on Linux, macOS and Windows"
+    },
+    {
+      "criterion_id": "NFR-002",
+      "description": "The full existing contract vector regression passes across the active packages, including the retained D61 ID with its pinned expectations and the four scoped controls. Each new code has one catalogue entry and at least one slice-6 vector. Frozen vector IDs and freeze rows verify.",
+      "proof_type": "automated_test",
+      "evidence": "All 8 WPs approved (Codex astra reviews); integrated go test ./... green; vectorgate --require-zero-gaps slice-6 all-ci-local 56/0/0, slice-1 321/0/0, 4a 28/0/0, 5 76/0/0",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-02T14:03:24.848269+00:00",
+      "notes": "Verified 2026-12-02 before acceptance with fake managers and real-binary vectors; real-manager steps run in PR CI under AGENT_BUS_SERVICE_SMOKE."
+    }
+  ],
+  "negative_invariants": []
+}

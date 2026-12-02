@@ -1,0 +1,2144 @@
+{
+  "schema_version": 1,
+  "suite": "install-remove",
+  "title": "Slice 6c remove contracts",
+  "surface": "cli",
+  "setup": "",
+  "vectors": [
+    {
+      "id": "in6c-remove-suite-resume",
+      "title": "Scoped removal resumes the retained command after deleting the unit and preserves the other suite and both buses",
+      "cites": [
+        "FR-015"
+      ],
+      "steps": [
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "controller",
+              "configure",
+              "--root",
+              "/example/path",
+              "--hat",
+              "example-hat",
+              "--origin",
+              "https://bus.example.test:8443",
+              "--listen",
+              "localhost:1",
+              "--json"
+            ],
+            "env": {
+              "AGENT_BUS_TEST_UNIT_PREFIX": "agent-bus-test-fixture-",
+              "XDG_RUNTIME_DIR": "/example/path"
+            }
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.controller.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "root": "/example/path",
+                "hat": "example-hat",
+                "origin": "https://bus.example.test:8443",
+                "listen": "localhost:1",
+                "trust_root_file": "/example/path",
+                "operator_bearer_file": "/example/path",
+                "endpoint_file": "/example/path",
+                "operator_id": "c-example0000000000000000001"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/listen": "server.listen",
+              "/data/root": "root"
+            },
+            "ignore": [
+              "/data/operator_bearer_file",
+              "/data/endpoint_file",
+              "/data/operator_id"
+            ],
+            "bind": {
+              "/data/trust_root_file": "trust_root_file"
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "root",
+            "/cli/argv/10": "server.listen",
+            "/cli/env/AGENT_BUS_TEST_UNIT_PREFIX": "unit.prefix",
+            "/cli/env/XDG_RUNTIME_DIR": "service.runtime_dir"
+          },
+          "supported": "service:ci-only"
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "controller",
+              "configure",
+              "--root",
+              "/example/path",
+              "--hat",
+              "example-hat",
+              "--origin",
+              "https://bus.example.test:8443",
+              "--listen",
+              "localhost:1",
+              "--json"
+            ],
+            "env": {
+              "AGENT_BUS_TEST_UNIT_PREFIX": "agent-bus-test-fixture-",
+              "XDG_RUNTIME_DIR": "/example/path"
+            }
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.controller.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "root": "/example/path",
+                "hat": "example-hat",
+                "origin": "https://bus.example.test:8443",
+                "listen": "localhost:1",
+                "trust_root_file": "/example/path",
+                "operator_bearer_file": "/example/path",
+                "endpoint_file": "/example/path",
+                "operator_id": "c-example0000000000000000001"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/listen": "other.listen"
+            },
+            "ignore": [
+              "/data/trust_root_file",
+              "/data/operator_bearer_file",
+              "/data/endpoint_file",
+              "/data/operator_id",
+              "/data/root"
+            ],
+            "bind": {
+              "/data/root": "other.root"
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "template:{workspace.dir}/suite-b",
+            "/cli/argv/10": "other.listen",
+            "/cli/env/AGENT_BUS_TEST_UNIT_PREFIX": "unit.prefix",
+            "/cli/env/XDG_RUNTIME_DIR": "service.runtime_dir"
+          },
+          "supported": "service:ci-only"
+        },
+        {
+          "harness": {
+            "action": "release_fixture",
+            "args": {
+              "into": "old",
+              "binary": "primary",
+              "version": "1.0.0",
+              "store_format": 3
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "install",
+              "plan",
+              "--install-root",
+              "/example/path",
+              "--source",
+              "/example/path",
+              "--sha256",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "--json"
+            ],
+            "env": {
+              "AGENT_BUS_TEST_UNIT_PREFIX": "agent-bus-test-fixture-",
+              "XDG_RUNTIME_DIR": "/example/path"
+            }
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.install.plan.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.plan",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "plan": {
+                  "operation": "install.apply",
+                  "install_root": "/example/path",
+                  "scope": {
+                    "kind": "binary",
+                    "bus_root": null
+                  },
+                  "store": null,
+                  "release": {
+                    "id": "1.0.0-000000000000",
+                    "version": "1.0.0",
+                    "store_format": 3,
+                    "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "source": "/example/path"
+                  },
+                  "from": null,
+                  "target_format": 3,
+                  "steps": [
+                    "stage",
+                    "switch",
+                    "check"
+                  ],
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "release": {
+                      "id": "1.0.0-000000000000",
+                      "version": "1.0.0",
+                      "store_format": 3,
+                      "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                      "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                      "source": "/example/path"
+                    },
+                    "scope": {
+                      "kind": "binary",
+                      "bus_root": null
+                    },
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "approver": "operator",
+                    "command": "agent-bus install apply"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/plan/digest": "old.approval",
+              "/data/choices/0/command": "old.approval.command"
+            },
+            "vars": {
+              "/data/choices/0/digest": "old.approval",
+              "/data/plan/release/id": "old.release_id",
+              "/data/plan/release/manifest_sha256": "old.manifest_sha256",
+              "/data/plan/release/source": "old.dir",
+              "/data/choices/0/release/id": "old.release_id",
+              "/data/choices/0/release/manifest_sha256": "old.manifest_sha256",
+              "/data/choices/0/release/source": "old.dir"
+            },
+            "ignore": [
+              "/data/plan/install_root",
+              "/data/plan/release/artefact_sha256",
+              "/data/choices/0/release/artefact_sha256"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "template:{workspace.dir}/install",
+            "/cli/argv/6": "old.dir",
+            "/cli/argv/8": "old.manifest_sha256",
+            "/cli/env/AGENT_BUS_TEST_UNIT_PREFIX": "unit.prefix",
+            "/cli/env/XDG_RUNTIME_DIR": "service.runtime_dir"
+          },
+          "supported": "service:ci-only"
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "install",
+              "apply",
+              "--install-root",
+              "/example/path",
+              "--source",
+              "/example/path",
+              "--sha256",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "--approve",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "--yes",
+              "--json"
+            ],
+            "env": {
+              "AGENT_BUS_TEST_UNIT_PREFIX": "agent-bus-test-fixture-",
+              "XDG_RUNTIME_DIR": "/example/path"
+            }
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.install.apply.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.apply",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": null,
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "template:{workspace.dir}/install",
+            "/cli/argv/6": "old.dir",
+            "/cli/argv/8": "old.manifest_sha256",
+            "/cli/argv/10": "old.approval",
+            "/cli/env/AGENT_BUS_TEST_UNIT_PREFIX": "unit.prefix",
+            "/cli/env/XDG_RUNTIME_DIR": "service.runtime_dir"
+          },
+          "supported": "service:ci-only"
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "controller",
+              "start",
+              "--root",
+              "/example/path",
+              "--install-root",
+              "/example/path",
+              "--json"
+            ],
+            "env": {
+              "AGENT_BUS_TEST_UNIT_PREFIX": "agent-bus-test-fixture-",
+              "XDG_RUNTIME_DIR": "/example/path"
+            }
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.controller.start.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.start",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "unit": {
+                  "name": "agent-bus-test-fixture-controller-000000000000",
+                  "manager": "systemd",
+                  "file": "C:\\example\\controller.unit",
+                  "exec": "C:\\example\\agent-bus.exe",
+                  "bus_root": "/example/path",
+                  "install_root": "/example/path"
+                },
+                "log": null,
+                "registered": "new",
+                "ready": {
+                  "generation": 1
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data"
+            ],
+            "bind": {
+              "/data/unit/name": "service.name",
+              "/data/unit/manager": "service.manager",
+              "/data/unit/file": "service.file",
+              "/data/unit/exec": "service.exec"
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "root",
+            "/cli/argv/6": "template:{workspace.dir}/install",
+            "/cli/env/AGENT_BUS_TEST_UNIT_PREFIX": "unit.prefix",
+            "/cli/env/XDG_RUNTIME_DIR": "service.runtime_dir"
+          },
+          "supported": "service:ci-only"
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "install",
+              "register",
+              "--install-root",
+              "/example/path",
+              "--root",
+              "/example/path",
+              "--json"
+            ],
+            "env": {
+              "AGENT_BUS_TEST_UNIT_PREFIX": "agent-bus-test-fixture-",
+              "XDG_RUNTIME_DIR": "/example/path"
+            }
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.install.register.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.register",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "registration": {
+                  "schema_version": 1,
+                  "unit": "agent-bus-controller-000000000001",
+                  "manager": "none",
+                  "bus_root": "/example/path",
+                  "install_root": "/example/path",
+                  "file": null,
+                  "exec": "/example/path",
+                  "content_sha256": null,
+                  "registered_at": "2026-12-01T18:00:00.001Z"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/registration": "other",
+              "/data/registration/unit": "other.unit"
+            },
+            "ignore": [
+              "/data/registration/exec",
+              "/data/registration/registered_at",
+              "/data/registration/unit",
+              "/data/registration/install_root",
+              "/data/registration/bus_root"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "template:{workspace.dir}/install",
+            "/cli/argv/6": "template:{workspace.dir}/suite-b",
+            "/cli/env/AGENT_BUS_TEST_UNIT_PREFIX": "unit.prefix",
+            "/cli/env/XDG_RUNTIME_DIR": "service.runtime_dir"
+          },
+          "supported": "service:ci-only"
+        },
+        {
+          "harness": {
+            "action": "install_inspect",
+            "args": {
+              "install_root": "/example/path",
+              "into": "before",
+              "files": {
+                "bus1_store": "/example/path",
+                "bus1_credential": "/example/path",
+                "bus1_endpoint": "/example/path",
+                "bus0_credential": "/example/path",
+                "bus0_endpoint": "/example/path"
+              }
+            }
+          },
+          "subst": {
+            "/harness/args/install_root": "template:{workspace.dir}/install",
+            "/harness/args/files/bus1_store": "template:{workspace.dir}/suite-b/store.db",
+            "/harness/args/files/bus1_credential": "template:{workspace.dir}/suite-b/operator.bearer",
+            "/harness/args/files/bus1_endpoint": "template:{workspace.dir}/suite-b/endpoint.json",
+            "/harness/args/files/bus0_credential": "template:{root}/operator.bearer",
+            "/harness/args/files/bus0_endpoint": "template:{root}/endpoint.json"
+          },
+          "supported": "service:ci-only"
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "install",
+              "remove",
+              "--install-root",
+              "/example/path",
+              "--root",
+              "/example/path",
+              "--json"
+            ],
+            "env": {
+              "AGENT_BUS_TEST_UNIT_PREFIX": "agent-bus-test-fixture-",
+              "XDG_RUNTIME_DIR": "/example/path"
+            }
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.install.remove.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.remove",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "plan": {
+                  "operation": "install.remove",
+                  "install_root": "/example/path",
+                  "scope": {
+                    "kind": "suite",
+                    "bus_root": "/example/path"
+                  },
+                  "suites": [
+                    {
+                      "registration": {
+                        "schema_version": 1,
+                        "unit": "agent-bus-controller-000000000001",
+                        "manager": "systemd",
+                        "bus_root": "/example/path",
+                        "install_root": "/example/path",
+                        "file": "/example/path",
+                        "exec": "/example/path",
+                        "content_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                        "registered_at": "2026-12-01T18:00:00.001Z"
+                      },
+                      "state": "running"
+                    }
+                  ],
+                  "remove": [],
+                  "keep": [],
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "approver": "operator",
+                    "scope": {
+                      "kind": "suite",
+                      "bus_root": "/example/path"
+                    },
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "command": "agent-bus install remove"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/plan/digest": "remove.approval",
+              "/data/choices/0/command": "remove.command"
+            },
+            "vars": {
+              "/data/choices/0/digest": "remove.approval",
+              "/data/plan/scope/bus_root": "root",
+              "/data/choices/0/scope/bus_root": "root"
+            },
+            "ignore": [
+              "/data/plan/install_root",
+              "/data/plan/suites",
+              "/data/plan/remove",
+              "/data/plan/keep"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "template:{workspace.dir}/install",
+            "/cli/argv/6": "root",
+            "/cli/env/AGENT_BUS_TEST_UNIT_PREFIX": "unit.prefix",
+            "/cli/env/XDG_RUNTIME_DIR": "service.runtime_dir"
+          },
+          "supported": "service:ci-only"
+        },
+        {
+          "harness": {
+            "action": "install_fixture",
+            "args": {
+              "kind": "partial_remove",
+              "install_root": "/example/path",
+              "root": "/example/path",
+              "command": "agent-bus install remove",
+              "approval": "0000000000000000000000000000000000000000000000000000000000000000",
+              "scope": "suite"
+            }
+          },
+          "subst": {
+            "/harness/args/install_root": "template:{workspace.dir}/install",
+            "/harness/args/root": "root",
+            "/harness/args/command": "remove.command",
+            "/harness/args/approval": "remove.approval"
+          },
+          "supported": "service:ci-only"
+        },
+        {
+          "harness": {
+            "action": "unit_inspect",
+            "args": {
+              "root": "/example/path",
+              "install_root": "/example/path",
+              "expect": {
+                "state": "absent"
+              }
+            }
+          },
+          "subst": {
+            "/harness/args/root": "root",
+            "/harness/args/install_root": "template:{workspace.dir}/install"
+          },
+          "supported": "service:ci-only"
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "install",
+              "status",
+              "--install-root",
+              "/example/path",
+              "--json"
+            ],
+            "env": {
+              "AGENT_BUS_TEST_UNIT_PREFIX": "agent-bus-test-fixture-",
+              "XDG_RUNTIME_DIR": "/example/path"
+            }
+          },
+          "expect": {
+            "exit": 3,
+            "schema": "urn:agent-bus:contract:cli.install.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.status",
+              "status": "uncertain",
+              "code": "update_incomplete",
+              "message": "Part of the update was applied and the operation stopped.",
+              "data": {
+                "current": {
+                  "release_id": "1.0.0-000000000000",
+                  "version": "1.0.0",
+                  "store_format": 3,
+                  "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "root": null,
+                  "migration": null
+                },
+                "previous": null,
+                "operation_id": "u-00000000000000000000000001",
+                "effects": [
+                  "controller",
+                  "unit"
+                ],
+                "resume": {
+                  "executable": "/example/path",
+                  "argv": [
+                    "install",
+                    "remove"
+                  ],
+                  "command": "agent-bus install remove"
+                },
+                "operation": "install.remove",
+                "scope": "suite",
+                "removed": [
+                  {
+                    "kind": "unit",
+                    "path": "/example/path"
+                  }
+                ]
+              },
+              "next_step": {
+                "text": "Re-run the identical command; it resumes the operation in data.operation_id.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/operation_id": "pending.id",
+              "/data/resume/command": "resume.command",
+              "/data/effects": "pending.effects",
+              "/data/removed": "pending.removed"
+            },
+            "ignore": [
+              "/data",
+              "/next_step/command"
+            ],
+            "templates": {
+              "/data/scope": "suite",
+              "/data/operation": "install.remove"
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "template:{workspace.dir}/install",
+            "/cli/env/AGENT_BUS_TEST_UNIT_PREFIX": "unit.prefix",
+            "/cli/env/XDG_RUNTIME_DIR": "service.runtime_dir"
+          },
+          "supported": "service:ci-only"
+        },
+        {
+          "harness": {
+            "action": "install_inspect",
+            "args": {
+              "install_root": "/example/path",
+              "expect": {
+                "journal": {
+                  "resume": {
+                    "command": "agent-bus install remove"
+                  },
+                  "effects": []
+                },
+                "targets": {
+                  "items": [],
+                  "required_kinds": [
+                    "unit"
+                  ]
+                }
+              }
+            }
+          },
+          "subst": {
+            "/harness/args/install_root": "template:{workspace.dir}/install",
+            "/harness/args/expect/journal/resume/command": "resume.command",
+            "/harness/args/expect/journal/effects": "pending.effects",
+            "/harness/args/expect/targets/items": "pending.removed"
+          },
+          "supported": "service:ci-only"
+        },
+        {
+          "harness": {
+            "action": "install_inspect",
+            "args": {
+              "install_root": "/example/path",
+              "expect": {},
+              "files": {
+                "store": "/example/path"
+              },
+              "into": "after.quiescence"
+            }
+          },
+          "subst": {
+            "/harness/args/install_root": "template:{workspace.dir}/install",
+            "/harness/args/files/store": "template:{root}/store.db"
+          },
+          "supported": "service:ci-only"
+        },
+        {
+          "harness": {
+            "action": "install_command",
+            "args": {
+              "actor": "operator",
+              "install_root": "/example/path",
+              "command": "agent-bus install remove",
+              "operation": "install.remove",
+              "code": "ok"
+            }
+          },
+          "subst": {
+            "/harness/args/install_root": "template:{workspace.dir}/install",
+            "/harness/args/command": "resume.command"
+          },
+          "supported": "service:ci-only"
+        },
+        {
+          "harness": {
+            "action": "unit_inspect",
+            "args": {
+              "root": "/example/path",
+              "install_root": "/example/path",
+              "expect": {
+                "state": "absent"
+              }
+            }
+          },
+          "subst": {
+            "/harness/args/root": "root",
+            "/harness/args/install_root": "template:{workspace.dir}/install"
+          },
+          "supported": "service:ci-only"
+        },
+        {
+          "harness": {
+            "action": "install_inspect",
+            "args": {
+              "install_root": "/example/path",
+              "expect": {
+                "registrations": {
+                  "removed": null,
+                  "other": {
+                    "schema_version": 1,
+                    "unit": "agent-bus-controller-000000000001",
+                    "manager": "none",
+                    "bus_root": "/example/path",
+                    "install_root": "/example/path",
+                    "file": null,
+                    "exec": "/example/path",
+                    "content_sha256": null,
+                    "registered_at": "2026-12-01T18:00:00.001Z"
+                  }
+                },
+                "same_files_as": {},
+                "journal": {
+                  "state": "closed",
+                  "operation": "install.remove",
+                  "result": "ok"
+                }
+              },
+              "files": {
+                "bus1_store": "/example/path",
+                "bus1_credential": "/example/path",
+                "bus1_endpoint": "/example/path",
+                "bus0_credential": "/example/path",
+                "bus0_endpoint": "/example/path"
+              },
+              "roots": {
+                "removed": "/example/path",
+                "other": "/example/path"
+              }
+            }
+          },
+          "subst": {
+            "/harness/args/install_root": "template:{workspace.dir}/install",
+            "/harness/args/expect/registrations/other": "other",
+            "/harness/args/expect/same_files_as": "before",
+            "/harness/args/roots/removed": "root",
+            "/harness/args/roots/other": "template:{workspace.dir}/suite-b",
+            "/harness/args/files/bus1_store": "template:{workspace.dir}/suite-b/store.db",
+            "/harness/args/files/bus1_credential": "template:{workspace.dir}/suite-b/operator.bearer",
+            "/harness/args/files/bus1_endpoint": "template:{workspace.dir}/suite-b/endpoint.json",
+            "/harness/args/files/bus0_credential": "template:{root}/operator.bearer",
+            "/harness/args/files/bus0_endpoint": "template:{root}/endpoint.json"
+          },
+          "supported": "service:ci-only"
+        },
+        {
+          "harness": {
+            "action": "install_inspect",
+            "args": {
+              "install_root": "/example/path",
+              "expect": {
+                "same_files_as": {}
+              },
+              "files": {
+                "store": "/example/path"
+              }
+            }
+          },
+          "subst": {
+            "/harness/args/install_root": "template:{workspace.dir}/install",
+            "/harness/args/files/store": "template:{root}/store.db",
+            "/harness/args/expect/same_files_as": "after.quiescence"
+          },
+          "supported": "service:ci-only"
+        },
+        {
+          "harness": {
+            "action": "release_fixture",
+            "args": {
+              "into": "new",
+              "binary": "primary",
+              "version": "1.1.0",
+              "store_format": 3
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "install",
+              "plan",
+              "--install-root",
+              "/example/path",
+              "--source",
+              "/example/path",
+              "--sha256",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "--json"
+            ],
+            "env": {
+              "AGENT_BUS_TEST_UNIT_PREFIX": "agent-bus-test-fixture-",
+              "XDG_RUNTIME_DIR": "/example/path"
+            }
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.install.plan.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.plan",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "plan": {
+                  "operation": "install.apply",
+                  "install_root": "/example/path",
+                  "scope": {
+                    "kind": "binary",
+                    "bus_root": null
+                  },
+                  "store": null,
+                  "release": {
+                    "id": "1.1.0-000000000000",
+                    "version": "1.1.0",
+                    "store_format": 3,
+                    "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "source": "/example/path"
+                  },
+                  "from": {
+                    "release_id": "1.0.0-000000000000",
+                    "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  "target_format": 3,
+                  "steps": [
+                    "stage",
+                    "stop",
+                    "switch",
+                    "check",
+                    "start"
+                  ],
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "suites": [
+                    {
+                      "bus_root": "/example/path",
+                      "unit": "agent-bus-controller-000000000001",
+                      "manager": "none",
+                      "state": "stopped",
+                      "store": {
+                        "format": 3,
+                        "hat": "example-hat",
+                        "bus_origin": "https://bus.example.test:8443"
+                      },
+                      "store_action": null
+                    }
+                  ]
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "release": {
+                      "id": "1.1.0-000000000000",
+                      "version": "1.1.0",
+                      "store_format": 3,
+                      "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                      "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                      "source": "/example/path"
+                    },
+                    "scope": {
+                      "kind": "binary",
+                      "bus_root": null
+                    },
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "approver": "operator",
+                    "command": "agent-bus install apply"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/plan/digest": "new.approval",
+              "/data/choices/0/command": "new.approval.command"
+            },
+            "vars": {
+              "/data/choices/0/digest": "new.approval",
+              "/data/plan/suites/0/bus_root": "other.root",
+              "/data/plan/suites/0/unit": "other.unit",
+              "/data/plan/release/id": "new.release_id",
+              "/data/plan/release/manifest_sha256": "new.manifest_sha256",
+              "/data/plan/release/source": "new.dir",
+              "/data/choices/0/release/id": "new.release_id",
+              "/data/choices/0/release/manifest_sha256": "new.manifest_sha256",
+              "/data/choices/0/release/source": "new.dir",
+              "/data/plan/from/release_id": "old.release_id",
+              "/data/plan/from/manifest_sha256": "old.manifest_sha256"
+            },
+            "ignore": [
+              "/data/plan/install_root",
+              "/data/plan/release/artefact_sha256",
+              "/data/choices/0/release/artefact_sha256"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "template:{workspace.dir}/install",
+            "/cli/argv/6": "new.dir",
+            "/cli/argv/8": "new.manifest_sha256",
+            "/cli/env/AGENT_BUS_TEST_UNIT_PREFIX": "unit.prefix",
+            "/cli/env/XDG_RUNTIME_DIR": "service.runtime_dir"
+          },
+          "supported": "service:ci-only"
+        }
+      ]
+    },
+    {
+      "id": "in6c-remove-stale",
+      "title": "Adding a managed unit invalidates a scoped removal approval without deleting anything",
+      "cites": [
+        "FR-015"
+      ],
+      "steps": [
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "controller",
+              "configure",
+              "--root",
+              "/example/path",
+              "--hat",
+              "example-hat",
+              "--origin",
+              "https://bus.example.test:8443",
+              "--listen",
+              "localhost:1",
+              "--json"
+            ],
+            "env": {
+              "AGENT_BUS_TEST_UNIT_PREFIX": "agent-bus-test-fixture-",
+              "XDG_RUNTIME_DIR": "/example/path"
+            }
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.controller.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "root": "/example/path",
+                "hat": "example-hat",
+                "origin": "https://bus.example.test:8443",
+                "listen": "localhost:1",
+                "trust_root_file": "/example/path",
+                "operator_bearer_file": "/example/path",
+                "endpoint_file": "/example/path",
+                "operator_id": "c-example0000000000000000001"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/listen": "server.listen",
+              "/data/root": "root"
+            },
+            "ignore": [
+              "/data/operator_bearer_file",
+              "/data/endpoint_file",
+              "/data/operator_id"
+            ],
+            "bind": {
+              "/data/trust_root_file": "trust_root_file"
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "root",
+            "/cli/argv/10": "server.listen",
+            "/cli/env/AGENT_BUS_TEST_UNIT_PREFIX": "unit.prefix",
+            "/cli/env/XDG_RUNTIME_DIR": "service.runtime_dir"
+          },
+          "supported": "service:ci-only"
+        },
+        {
+          "harness": {
+            "action": "release_fixture",
+            "args": {
+              "into": "old",
+              "binary": "primary",
+              "version": "1.0.0",
+              "store_format": 3
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "install",
+              "plan",
+              "--install-root",
+              "/example/path",
+              "--source",
+              "/example/path",
+              "--sha256",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "--json"
+            ],
+            "env": {
+              "AGENT_BUS_TEST_UNIT_PREFIX": "agent-bus-test-fixture-",
+              "XDG_RUNTIME_DIR": "/example/path"
+            }
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.install.plan.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.plan",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "plan": {
+                  "operation": "install.apply",
+                  "install_root": "/example/path",
+                  "scope": {
+                    "kind": "binary",
+                    "bus_root": null
+                  },
+                  "store": null,
+                  "release": {
+                    "id": "1.0.0-000000000000",
+                    "version": "1.0.0",
+                    "store_format": 3,
+                    "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "source": "/example/path"
+                  },
+                  "from": null,
+                  "target_format": 3,
+                  "steps": [
+                    "stage",
+                    "switch",
+                    "check"
+                  ],
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "release": {
+                      "id": "1.0.0-000000000000",
+                      "version": "1.0.0",
+                      "store_format": 3,
+                      "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                      "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                      "source": "/example/path"
+                    },
+                    "scope": {
+                      "kind": "binary",
+                      "bus_root": null
+                    },
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "approver": "operator",
+                    "command": "agent-bus install apply"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/plan/digest": "old.approval",
+              "/data/choices/0/command": "old.approval.command"
+            },
+            "vars": {
+              "/data/choices/0/digest": "old.approval",
+              "/data/plan/release/id": "old.release_id",
+              "/data/plan/release/manifest_sha256": "old.manifest_sha256",
+              "/data/plan/release/source": "old.dir",
+              "/data/choices/0/release/id": "old.release_id",
+              "/data/choices/0/release/manifest_sha256": "old.manifest_sha256",
+              "/data/choices/0/release/source": "old.dir"
+            },
+            "ignore": [
+              "/data/plan/install_root",
+              "/data/plan/release/artefact_sha256",
+              "/data/choices/0/release/artefact_sha256"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "template:{workspace.dir}/install",
+            "/cli/argv/6": "old.dir",
+            "/cli/argv/8": "old.manifest_sha256",
+            "/cli/env/AGENT_BUS_TEST_UNIT_PREFIX": "unit.prefix",
+            "/cli/env/XDG_RUNTIME_DIR": "service.runtime_dir"
+          },
+          "supported": "service:ci-only"
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "install",
+              "apply",
+              "--install-root",
+              "/example/path",
+              "--source",
+              "/example/path",
+              "--sha256",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "--approve",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "--yes",
+              "--json"
+            ],
+            "env": {
+              "AGENT_BUS_TEST_UNIT_PREFIX": "agent-bus-test-fixture-",
+              "XDG_RUNTIME_DIR": "/example/path"
+            }
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.install.apply.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.apply",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": null,
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "template:{workspace.dir}/install",
+            "/cli/argv/6": "old.dir",
+            "/cli/argv/8": "old.manifest_sha256",
+            "/cli/argv/10": "old.approval",
+            "/cli/env/AGENT_BUS_TEST_UNIT_PREFIX": "unit.prefix",
+            "/cli/env/XDG_RUNTIME_DIR": "service.runtime_dir"
+          },
+          "supported": "service:ci-only"
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "install",
+              "register",
+              "--install-root",
+              "/example/path",
+              "--root",
+              "/example/path",
+              "--json"
+            ],
+            "env": {
+              "AGENT_BUS_TEST_UNIT_PREFIX": "agent-bus-test-fixture-",
+              "XDG_RUNTIME_DIR": "/example/path"
+            }
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.install.register.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.register",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "registration": {
+                  "schema_version": 1,
+                  "unit": "agent-bus-controller-000000000001",
+                  "manager": "none",
+                  "bus_root": "/example/path",
+                  "install_root": "/example/path",
+                  "file": null,
+                  "exec": "/example/path",
+                  "content_sha256": null,
+                  "registered_at": "2026-12-01T18:00:00.001Z"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/registration": "registration",
+              "/data/registration/unit": "registration.unit"
+            },
+            "vars": {
+              "/data/registration/bus_root": "root"
+            },
+            "ignore": [
+              "/data/registration/exec",
+              "/data/registration/registered_at",
+              "/data/registration/unit",
+              "/data/registration/install_root"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "template:{workspace.dir}/install",
+            "/cli/argv/6": "root",
+            "/cli/env/AGENT_BUS_TEST_UNIT_PREFIX": "unit.prefix",
+            "/cli/env/XDG_RUNTIME_DIR": "service.runtime_dir"
+          },
+          "supported": "service:ci-only"
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "install",
+              "remove",
+              "--install-root",
+              "/example/path",
+              "--root",
+              "/example/path",
+              "--json"
+            ],
+            "env": {
+              "AGENT_BUS_TEST_UNIT_PREFIX": "agent-bus-test-fixture-",
+              "XDG_RUNTIME_DIR": "/example/path"
+            }
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.install.remove.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.remove",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "plan": {
+                  "operation": "install.remove",
+                  "install_root": "/example/path",
+                  "scope": {
+                    "kind": "suite",
+                    "bus_root": "/example/path"
+                  },
+                  "suites": [
+                    {
+                      "registration": {
+                        "schema_version": 1,
+                        "unit": "agent-bus-controller-000000000001",
+                        "manager": "none",
+                        "bus_root": "/example/path",
+                        "install_root": "/example/path",
+                        "file": null,
+                        "exec": "/example/path",
+                        "content_sha256": null,
+                        "registered_at": "2026-12-01T18:00:00.001Z"
+                      },
+                      "state": "stopped"
+                    }
+                  ],
+                  "remove": [
+                    {
+                      "kind": "registration",
+                      "path": "/example/path"
+                    }
+                  ],
+                  "keep": [],
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "approver": "operator",
+                    "scope": {
+                      "kind": "suite",
+                      "bus_root": "/example/path"
+                    },
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "command": "agent-bus install remove"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/plan/digest": "remove.approval",
+              "/data/choices/0/command": "remove.command",
+              "/data/plan/remove/0/path": "remove.registration"
+            },
+            "vars": {
+              "/data/choices/0/digest": "remove.approval",
+              "/data/plan/scope/bus_root": "root",
+              "/data/choices/0/scope/bus_root": "root"
+            },
+            "ignore": [
+              "/data/plan/install_root",
+              "/data/plan/suites",
+              "/data/plan/keep"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "template:{workspace.dir}/install",
+            "/cli/argv/6": "root",
+            "/cli/env/AGENT_BUS_TEST_UNIT_PREFIX": "unit.prefix",
+            "/cli/env/XDG_RUNTIME_DIR": "service.runtime_dir"
+          },
+          "supported": "service:ci-only"
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "controller",
+              "start",
+              "--root",
+              "/example/path",
+              "--install-root",
+              "/example/path",
+              "--json"
+            ],
+            "env": {
+              "AGENT_BUS_TEST_UNIT_PREFIX": "agent-bus-test-fixture-",
+              "XDG_RUNTIME_DIR": "/example/path"
+            }
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.controller.start.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.start",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "unit": {
+                  "name": "agent-bus-test-fixture-controller-000000000000",
+                  "manager": "systemd",
+                  "file": "C:\\example\\controller.unit",
+                  "exec": "C:\\example\\agent-bus.exe",
+                  "bus_root": "/example/path",
+                  "install_root": "/example/path"
+                },
+                "log": null,
+                "registered": "new",
+                "ready": {
+                  "generation": 1
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data"
+            ],
+            "bind": {
+              "/data/unit/name": "service.name",
+              "/data/unit/manager": "service.manager",
+              "/data/unit/file": "service.file",
+              "/data/unit/exec": "service.exec"
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "root",
+            "/cli/argv/6": "template:{workspace.dir}/install",
+            "/cli/env/AGENT_BUS_TEST_UNIT_PREFIX": "unit.prefix",
+            "/cli/env/XDG_RUNTIME_DIR": "service.runtime_dir"
+          },
+          "supported": "service:ci-only"
+        },
+        {
+          "harness": {
+            "action": "install_inspect",
+            "args": {
+              "install_root": "/example/path",
+              "into": "before",
+              "files": {
+                "bus0_credential": "/example/path",
+                "bus0_endpoint": "/example/path",
+                "installers": "/example/path",
+                "journals": "/example/path",
+                "units": "/example/path",
+                "releases": "/example/path"
+              }
+            }
+          },
+          "subst": {
+            "/harness/args/install_root": "template:{workspace.dir}/install",
+            "/harness/args/files/bus0_credential": "template:{root}/operator.bearer",
+            "/harness/args/files/bus0_endpoint": "template:{root}/endpoint.json",
+            "/harness/args/files/installers": "template:{workspace.dir}/install/installer",
+            "/harness/args/files/journals": "template:{workspace.dir}/install/journal",
+            "/harness/args/files/units": "template:{workspace.dir}/install/units",
+            "/harness/args/files/releases": "template:{workspace.dir}/install/releases"
+          },
+          "supported": "service:ci-only"
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "install",
+              "remove",
+              "--install-root",
+              "/example/path",
+              "--root",
+              "/example/path",
+              "--approve",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "--yes",
+              "--json"
+            ],
+            "env": {
+              "AGENT_BUS_TEST_UNIT_PREFIX": "agent-bus-test-fixture-",
+              "XDG_RUNTIME_DIR": "/example/path"
+            }
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.install.remove.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.remove",
+              "status": "refused",
+              "code": "approval_stale",
+              "message": "The approval does not match the current plan.",
+              "data": {
+                "plan": {
+                  "operation": "install.remove",
+                  "install_root": "/example/path",
+                  "scope": {
+                    "kind": "suite",
+                    "bus_root": "/example/path"
+                  },
+                  "suites": [
+                    {
+                      "registration": {
+                        "schema_version": 1,
+                        "unit": "agent-bus-controller-000000000001",
+                        "manager": "systemd",
+                        "bus_root": "/example/path",
+                        "install_root": "/example/path",
+                        "file": "/example/path",
+                        "exec": "/example/path",
+                        "content_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                        "registered_at": "2026-12-01T18:00:00.001Z"
+                      },
+                      "state": "running"
+                    }
+                  ],
+                  "remove": [
+                    {
+                      "kind": "unit",
+                      "path": "/example/path"
+                    },
+                    {
+                      "kind": "registration",
+                      "path": "/example/path"
+                    }
+                  ],
+                  "keep": [],
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "approver": "operator",
+                    "scope": {
+                      "kind": "suite",
+                      "bus_root": "/example/path"
+                    },
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "command": "agent-bus install remove"
+                  }
+                ]
+              },
+              "next_step": {
+                "text": "Plan again and ask for a fresh approval.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/plan/digest": "remove.fresh_approval",
+              "/data/choices/0/command": "remove.fresh_command"
+            },
+            "vars": {
+              "/data/choices/0/digest": "remove.fresh_approval",
+              "/data/plan/scope/bus_root": "root",
+              "/data/choices/0/scope/bus_root": "root",
+              "/data/plan/remove/1/path": "remove.registration"
+            },
+            "ignore": [
+              "/data/plan/install_root",
+              "/data/plan/suites",
+              "/data/plan/keep",
+              "/data/plan/remove/0/path"
+            ],
+            "differs": {
+              "/data/plan/digest": "remove.approval"
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "template:{workspace.dir}/install",
+            "/cli/argv/6": "root",
+            "/cli/env/AGENT_BUS_TEST_UNIT_PREFIX": "unit.prefix",
+            "/cli/env/XDG_RUNTIME_DIR": "service.runtime_dir",
+            "/cli/argv/8": "remove.approval"
+          },
+          "supported": "service:ci-only"
+        },
+        {
+          "harness": {
+            "action": "unit_inspect",
+            "args": {
+              "root": "/example/path",
+              "install_root": "/example/path",
+              "expect": {
+                "state": "active"
+              }
+            }
+          },
+          "subst": {
+            "/harness/args/root": "root",
+            "/harness/args/install_root": "template:{workspace.dir}/install"
+          },
+          "supported": "service:ci-only"
+        },
+        {
+          "harness": {
+            "action": "install_inspect",
+            "args": {
+              "install_root": "/example/path",
+              "expect": {
+                "same_as": {}
+              },
+              "files": {
+                "bus0_credential": "/example/path",
+                "bus0_endpoint": "/example/path",
+                "installers": "/example/path",
+                "journals": "/example/path",
+                "units": "/example/path",
+                "releases": "/example/path"
+              }
+            }
+          },
+          "subst": {
+            "/harness/args/install_root": "template:{workspace.dir}/install",
+            "/harness/args/files/bus0_credential": "template:{root}/operator.bearer",
+            "/harness/args/files/bus0_endpoint": "template:{root}/endpoint.json",
+            "/harness/args/expect/same_as": "before",
+            "/harness/args/files/installers": "template:{workspace.dir}/install/installer",
+            "/harness/args/files/journals": "template:{workspace.dir}/install/journal",
+            "/harness/args/files/units": "template:{workspace.dir}/install/units",
+            "/harness/args/files/releases": "template:{workspace.dir}/install/releases"
+          },
+          "supported": "service:ci-only"
+        }
+      ]
+    },
+    {
+      "id": "in6c-remove-foreign",
+      "title": "A manually started controller blocks approved scoped removal before any deletions",
+      "cites": [
+        "FR-015"
+      ],
+      "steps": [
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "controller",
+              "configure",
+              "--root",
+              "/example/path",
+              "--hat",
+              "example-hat",
+              "--origin",
+              "https://bus.example.test:8443",
+              "--listen",
+              "localhost:1",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.controller.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "root": "/example/path",
+                "hat": "example-hat",
+                "origin": "https://bus.example.test:8443",
+                "listen": "localhost:1",
+                "trust_root_file": "/example/path",
+                "operator_bearer_file": "/example/path",
+                "endpoint_file": "/example/path",
+                "operator_id": "c-example0000000000000000001"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/listen": "server.listen",
+              "/data/root": "root"
+            },
+            "ignore": [
+              "/data/operator_bearer_file",
+              "/data/endpoint_file",
+              "/data/operator_id"
+            ],
+            "bind": {
+              "/data/trust_root_file": "trust_root_file"
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "root",
+            "/cli/argv/10": "server.listen"
+          }
+        },
+        {
+          "harness": {
+            "action": "release_fixture",
+            "args": {
+              "into": "old",
+              "binary": "primary",
+              "version": "1.0.0",
+              "store_format": 3
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "install",
+              "plan",
+              "--install-root",
+              "/example/path",
+              "--source",
+              "/example/path",
+              "--sha256",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.install.plan.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.plan",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "plan": {
+                  "operation": "install.apply",
+                  "install_root": "/example/path",
+                  "scope": {
+                    "kind": "binary",
+                    "bus_root": null
+                  },
+                  "store": null,
+                  "release": {
+                    "id": "1.0.0-000000000000",
+                    "version": "1.0.0",
+                    "store_format": 3,
+                    "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "source": "/example/path"
+                  },
+                  "from": null,
+                  "target_format": 3,
+                  "steps": [
+                    "stage",
+                    "switch",
+                    "check"
+                  ],
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "release": {
+                      "id": "1.0.0-000000000000",
+                      "version": "1.0.0",
+                      "store_format": 3,
+                      "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                      "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                      "source": "/example/path"
+                    },
+                    "scope": {
+                      "kind": "binary",
+                      "bus_root": null
+                    },
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "approver": "operator",
+                    "command": "agent-bus install apply"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/plan/digest": "old.approval",
+              "/data/choices/0/command": "old.approval.command"
+            },
+            "vars": {
+              "/data/choices/0/digest": "old.approval",
+              "/data/plan/release/id": "old.release_id",
+              "/data/plan/release/manifest_sha256": "old.manifest_sha256",
+              "/data/plan/release/source": "old.dir",
+              "/data/choices/0/release/id": "old.release_id",
+              "/data/choices/0/release/manifest_sha256": "old.manifest_sha256",
+              "/data/choices/0/release/source": "old.dir"
+            },
+            "ignore": [
+              "/data/plan/install_root",
+              "/data/plan/release/artefact_sha256",
+              "/data/choices/0/release/artefact_sha256"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "template:{workspace.dir}/install",
+            "/cli/argv/6": "old.dir",
+            "/cli/argv/8": "old.manifest_sha256"
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "install",
+              "apply",
+              "--install-root",
+              "/example/path",
+              "--source",
+              "/example/path",
+              "--sha256",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "--approve",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "--yes",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.install.apply.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.apply",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": null,
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "template:{workspace.dir}/install",
+            "/cli/argv/6": "old.dir",
+            "/cli/argv/8": "old.manifest_sha256",
+            "/cli/argv/10": "old.approval"
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "install",
+              "register",
+              "--install-root",
+              "/example/path",
+              "--root",
+              "/example/path",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.install.register.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.register",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "registration": {
+                  "schema_version": 1,
+                  "unit": "agent-bus-controller-000000000001",
+                  "manager": "none",
+                  "bus_root": "/example/path",
+                  "install_root": "/example/path",
+                  "file": null,
+                  "exec": "/example/path",
+                  "content_sha256": null,
+                  "registered_at": "2026-12-01T18:00:00.001Z"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/registration": "registration",
+              "/data/registration/unit": "registration.unit"
+            },
+            "vars": {
+              "/data/registration/bus_root": "root"
+            },
+            "ignore": [
+              "/data/registration/exec",
+              "/data/registration/registered_at",
+              "/data/registration/unit",
+              "/data/registration/install_root"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "template:{workspace.dir}/install",
+            "/cli/argv/6": "root"
+          },
+          "supported": "service:ci-only"
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "install",
+              "remove",
+              "--install-root",
+              "/example/path",
+              "--root",
+              "/example/path",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.install.remove.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.remove",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "plan": {
+                  "operation": "install.remove",
+                  "install_root": "/example/path",
+                  "scope": {
+                    "kind": "suite",
+                    "bus_root": "/example/path"
+                  },
+                  "suites": [
+                    {
+                      "registration": {
+                        "schema_version": 1,
+                        "unit": "agent-bus-controller-000000000001",
+                        "manager": "none",
+                        "bus_root": "/example/path",
+                        "install_root": "/example/path",
+                        "file": null,
+                        "exec": "/example/path",
+                        "content_sha256": null,
+                        "registered_at": "2026-12-01T18:00:00.001Z"
+                      },
+                      "state": "stopped"
+                    }
+                  ],
+                  "remove": [
+                    {
+                      "kind": "registration",
+                      "path": "/example/path"
+                    }
+                  ],
+                  "keep": [],
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "approver": "operator",
+                    "scope": {
+                      "kind": "suite",
+                      "bus_root": "/example/path"
+                    },
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "command": "agent-bus install remove"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/plan/digest": "remove.approval",
+              "/data/choices/0/command": "remove.command"
+            },
+            "vars": {
+              "/data/choices/0/digest": "remove.approval",
+              "/data/plan/scope/bus_root": "root",
+              "/data/choices/0/scope/bus_root": "root"
+            },
+            "ignore": [
+              "/data/plan/install_root",
+              "/data/plan/suites",
+              "/data/plan/keep",
+              "/data/plan/remove/0/path"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "template:{workspace.dir}/install",
+            "/cli/argv/6": "root"
+          }
+        },
+        {
+          "harness": {
+            "action": "install_inspect",
+            "args": {
+              "install_root": "/example/path",
+              "into": "before",
+              "files": {
+                "bus0_credential": "/example/path",
+                "bus0_endpoint": "/example/path",
+                "installers": "/example/path",
+                "journals": "/example/path",
+                "units": "/example/path",
+                "releases": "/example/path"
+              }
+            }
+          },
+          "subst": {
+            "/harness/args/install_root": "template:{workspace.dir}/install",
+            "/harness/args/files/bus0_credential": "template:{root}/operator.bearer",
+            "/harness/args/files/bus0_endpoint": "template:{root}/endpoint.json",
+            "/harness/args/files/installers": "template:{workspace.dir}/install/installer",
+            "/harness/args/files/journals": "template:{workspace.dir}/install/journal",
+            "/harness/args/files/units": "template:{workspace.dir}/install/units",
+            "/harness/args/files/releases": "template:{workspace.dir}/install/releases"
+          }
+        },
+        {
+          "harness": {
+            "action": "server_start",
+            "args": {}
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "install",
+              "remove",
+              "--install-root",
+              "/example/path",
+              "--root",
+              "/example/path",
+              "--approve",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "--yes",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.install.remove.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.remove",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": {
+                "reason": "controller_running",
+                "bus_root": "/example/path",
+                "instruction": "Stop the controller for data.bus_root where it was started, then retry."
+              },
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 1
+            },
+            "vars": {
+              "/data/bus_root": "root"
+            },
+            "ignore": [
+              "/retry_after_seconds"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "template:{workspace.dir}/install",
+            "/cli/argv/6": "root",
+            "/cli/argv/8": "remove.approval"
+          }
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "harness": {
+            "action": "install_inspect",
+            "args": {
+              "install_root": "/example/path",
+              "expect": {
+                "same_as": {}
+              },
+              "files": {
+                "bus0_credential": "/example/path",
+                "bus0_endpoint": "/example/path",
+                "installers": "/example/path",
+                "journals": "/example/path",
+                "units": "/example/path",
+                "releases": "/example/path"
+              }
+            }
+          },
+          "subst": {
+            "/harness/args/install_root": "template:{workspace.dir}/install",
+            "/harness/args/files/bus0_credential": "template:{root}/operator.bearer",
+            "/harness/args/files/bus0_endpoint": "template:{root}/endpoint.json",
+            "/harness/args/expect/same_as": "before",
+            "/harness/args/files/installers": "template:{workspace.dir}/install/installer",
+            "/harness/args/files/journals": "template:{workspace.dir}/install/journal",
+            "/harness/args/files/units": "template:{workspace.dir}/install/units",
+            "/harness/args/files/releases": "template:{workspace.dir}/install/releases"
+          }
+        }
+      ]
+    }
+  ]
+}

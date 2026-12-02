@@ -10,9 +10,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contracttest/releasefixture"
@@ -44,8 +46,8 @@ func run(args []string) int {
 		fmt.Fprintln(os.Stderr, "cannot read stall release configuration")
 		return 1
 	}
-	if len(args) >= 2 && args[0] == "controller" && args[1] == "migrate" {
-		claimed, err := claimArm(dir, source, args[2:])
+	if slices.Equal(args, []string{"--help"}) || len(args) >= 2 && args[0] == "controller" && args[1] == "migrate" {
+		claimed, err := claimArm(dir, source, args)
 		if err == nil && claimed != "" {
 			err = stall(claimed)
 			if err == nil {
@@ -59,6 +61,12 @@ func run(args []string) int {
 			fmt.Fprintln(os.Stderr, "stall release barrier failed")
 			return 1
 		}
+	}
+	if runtime.GOOS != "windows" && len(args) >= 2 && args[0] == "controller" && args[1] == "run" {
+		// The controller run record must use the PID tracked by the manager.
+		_ = syscall.Exec(string(real), append([]string{string(real)}, args...), os.Environ())
+		fmt.Fprintln(os.Stderr, "cannot run real binary")
+		return 1
 	}
 	child := exec.Command(string(real), args...)
 	child.Stdin, child.Stdout, child.Stderr = os.Stdin, os.Stdout, os.Stderr
@@ -86,12 +94,16 @@ func claimArm(dir, source string, flags []string) (string, error) {
 		}
 		probe := slices.Contains(flags, "--journal") || slices.Contains(flags, "--plan")
 		switch strings.TrimSpace(string(mode)) {
+		case "binary_probe":
+			if !slices.Equal(flags, []string{"--help"}) {
+				return "", nil
+			}
 		case "probe":
 			if !probe {
 				return "", nil
 			}
 		case "migrate":
-			if probe {
+			if probe || slices.Equal(flags, []string{"--help"}) {
 				return "", nil
 			}
 		default:

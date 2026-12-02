@@ -439,6 +439,7 @@ sessions), `credentials`, `install` (install, update, rollback), `lifecycle`
 |---|---|---|---|---|---|
 | `downgrade_refused` | refused | no | The target is older than the current release or its rollback floor. | Choose a release at or above `data.floor`. | install |
 | `no_previous_release` | refused | no | There is no previous release to roll back to. | none needed; the current release stays active. | install |
+| `protected_path_unsafe` | refused (CLI only) | no | A path in the install root tree or credential store lacks owner-only protection. | Repair ownership and owner-only permissions of `data.path`, then re-run. | install |
 | `previous_release_incomplete` | refused | no | The previous release is incomplete and cannot be restored. | Update to a complete release instead of rolling back. | install |
 | `release_invalid` | refused | no | The release package failed verification. | Fetch the release again from its source; do not bypass verification. | install |
 | `release_untrusted` | refused | no | The release's digest does not match the operator's pin. | Check the pin with the release's publisher out of band; do not bypass it. | install |
@@ -489,7 +490,7 @@ attempt reference, and re-running with it resends the retained retry key
 `redirect_refused` or `response_too_large`. A 4xx or 5xx answer that carries an envelope is passed
 through with the server's own code. There is no generic "HTTP refused" code.
 
-The catalogue has **59 codes**. `choice_required` was added on 2026-11-28 under
+The catalogue has **60 codes**. `choice_required` was added on 2026-11-28 under
 the change rule in [Versioning](#versioning), with the slice-1 contracts, which
 carry its registry entry and vectors (owner `store`, bound to `membership`).
 The other code the target design requested, `acknowledgement_required`, stays

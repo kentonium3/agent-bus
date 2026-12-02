@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "title": "Slice-1 catalogue subset with warning codes",
-  "source": "contract-standard refusal catalogue (59 codes), slice-1 subset",
+  "source": "contract-standard refusal catalogue (60 codes), slice-1 subset",
   "codes": [
     {
       "code": "ok",
@@ -398,6 +398,16 @@
       "retry": false,
       "message": "The previous release is incomplete and cannot be restored.",
       "next_step": "Update to a complete release instead of rolling back.",
+      "owner": "install"
+    },
+    {
+      "code": "protected_path_unsafe",
+      "status": "refused",
+      "exit": 2,
+      "http": null,
+      "retry": false,
+      "message": "A path in the install root tree or credential store lacks owner-only protection.",
+      "next_step": "Repair ownership and owner-only permissions of data.path, then re-run.",
       "owner": "install"
     },
     {

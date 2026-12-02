@@ -7,7 +7,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
+	"syscall"
 
 	"github.com/kentonium3/agent-bus/internal/contracttest/releasefixture"
 )
@@ -17,6 +19,15 @@ func main() {
 }
 
 func run(args []string) int {
+	controllerRun := len(args) >= 2 && args[0] == "controller" && args[1] == "run"
+	if controllerRun {
+		if i := slices.Index(args, "--root"); i >= 2 && i+1 < len(args) {
+			if info, err := os.Lstat(filepath.Join(args[i+1], "fixture-unready")); err == nil && info.Mode().IsRegular() {
+				fmt.Fprintln(os.Stderr, "controller startup refused by release fixture")
+				return 1
+			}
+		}
+	}
 	if len(args) >= 2 && args[0] == "controller" && args[1] == "migrate" && slices.Contains(args[2:], "--journal") {
 		fmt.Fprintln(os.Stderr, "strict-open probe refused by release fixture")
 		return 1
@@ -38,6 +49,12 @@ func run(args []string) int {
 	}
 	if err != nil || !filepath.IsAbs(string(real)) {
 		fmt.Fprintln(os.Stderr, "cannot read wrapper release configuration")
+		return 1
+	}
+	if controllerRun && runtime.GOOS != "windows" {
+		// The controller run record must use the PID tracked by the manager.
+		_ = syscall.Exec(string(real), append([]string{string(real)}, args...), os.Environ())
+		fmt.Fprintln(os.Stderr, "cannot run wrapped binary")
 		return 1
 	}
 	child := exec.Command(string(real), args...)

@@ -78,6 +78,9 @@ func stageRelease(ctx context.Context, installRoot, operation string, release tr
 	if err := releases.Verify(); err != nil {
 		return "", stagingIOFailed()
 	}
+	if err := applyCheckpoint("before publish release"); err != nil {
+		return "", err
+	}
 	if err := platform.PublishDir(staging, final); err != nil {
 		if cleanup := os.RemoveAll(staging); cleanup != nil {
 			return "", errors.Join(stagingIOFailed(), cleanup)

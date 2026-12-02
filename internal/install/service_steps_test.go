@@ -18,11 +18,12 @@ import (
 
 type updateManager struct {
 	service.Manager
-	name        string
-	states      map[string]service.State
-	units       map[string]service.Unit
-	mutations   []string
-	start, stop func() error
+	name              string
+	states            map[string]service.State
+	units             map[string]service.Unit
+	mutations         []string
+	start, stop       func() error
+	startFor, stopFor func(string) error
 }
 
 func (m *updateManager) Name() string { return m.name }
@@ -50,6 +51,9 @@ func (m *updateManager) Stop(_ context.Context, name string) error {
 	}
 	m.mutations = append(m.mutations, "stop")
 	m.states[name] = service.Inactive
+	if m.stopFor != nil {
+		return m.stopFor(name)
+	}
 	if m.name == "launchd" {
 		m.states[name] = service.Absent // launchd stop is bootout, which unloads the label
 	}
@@ -59,6 +63,9 @@ func (m *updateManager) Stop(_ context.Context, name string) error {
 func (m *updateManager) Start(_ context.Context, name string) error {
 	m.mutations = append(m.mutations, "enable", "start")
 	m.states[name] = service.Active
+	if m.startFor != nil {
+		return m.startFor(name)
+	}
 	if m.start != nil {
 		return m.start()
 	}

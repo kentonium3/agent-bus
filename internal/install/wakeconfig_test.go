@@ -310,3 +310,24 @@ func TestWakeShapeAcceptsNativeCommands(t *testing.T) {
 		}
 	}
 }
+
+func TestRepairWakePublicationStagesOwnerOnly(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "wake.json")
+	publication, err := prepareWake(path)
+	maintenanceOK(t, err)
+	saved := linkWakeConfig
+	t.Cleanup(func() { linkWakeConfig = saved })
+	var staged string
+	linkWakeConfig = func(source, target string) error {
+		staged = filepath.Dir(source)
+		requireOwners(t, staged)
+		requireOwners(t, source)
+		return saved(source, target)
+	}
+	maintenanceOK(t, publication.publish(path))
+	if staged == "" {
+		t.Fatal("fresh wake config bypassed private staging")
+	}
+	requireMissing(t, staged)
+	requireOwners(t, path)
+}

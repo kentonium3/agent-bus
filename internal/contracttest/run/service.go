@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"os/user"
@@ -150,7 +151,7 @@ type serviceAllocation struct {
 }
 
 func (a *serviceAllocation) root(x *executor, path string) (string, error) {
-	rel, err := x.workspacePath(path)
+	rel, err := x.installPath(path)
 	if err != nil || rel == "." || path == "" || (!filepath.IsAbs(path) && !(runtime.GOOS == "windows" && strings.HasPrefix(path, "/"))) {
 		return "", errServiceAllocation
 	}
@@ -228,6 +229,10 @@ func (a *serviceAllocation) unitName(bus string) string {
 	return fmt.Sprintf("%scontroller-%x", a.prefix, digest[:6])
 }
 
+func (a *serviceAllocation) allocatedUnit(bus, install string) serviceUnit {
+	return serviceUnit{a.unitName(bus), bus, install}
+}
+
 func (a *serviceAllocation) ownsUnit(unit serviceUnit) bool {
 	return a.prefix != "" && strings.HasPrefix(unit.name, a.prefix) &&
 		unit.name == a.unitName(unit.bus) && a.hasMarker(unit.bus) && a.hasMarker(unit.install)
@@ -249,7 +254,7 @@ func (a *serviceAllocation) prepare(x *executor, cmd *exec.Cmd, dirs actorDirs, 
 	if a.prefix == "" || !slices.Contains(cmd.Env, prefixVariable+"="+a.prefix) {
 		return errors.New("harness error: missing child service prefix")
 	}
-	if len(args) < 2 || (args[0] != "controller" && args[0] != "install") {
+	if len(args) < 2 || (args[0] != "controller" && args[0] != "install") || args[0] == "install" && args[1] == "configure" {
 		return nil
 	}
 
@@ -280,18 +285,55 @@ func (a *serviceAllocation) prepare(x *executor, cmd *exec.Cmd, dirs actorDirs, 
 		if args[0] == "controller" {
 			return errServiceAllocation
 		}
-		// A binary-only operation can reach only a unit already registered
-		// by an earlier command in this allocation.
-		return nil
+		// Rootless machine operations may discover several records.
+		return a.verifyRegistry(x, install)
 	}
 	if bus == install || a.mark(bus) != nil || a.mark(install) != nil {
 		return errServiceAllocation
 	}
-	unit := serviceUnit{a.unitName(bus), bus, install}
+	unit := a.allocatedUnit(bus, install)
 	if !a.ownsUnit(unit) {
 		return errServiceAllocation
 	}
 	a.units[unit] = true
+	return nil
+}
+
+func (a *serviceAllocation) verifyRegistry(x *executor, install string) error {
+	dir, err := x.installPath(filepath.Join(install, "units"))
+	if err != nil {
+		return errServiceAllocation
+	}
+	entries, err := fs.ReadDir(x.workspace.FS(), filepath.ToSlash(dir))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return errServiceAllocation
+	}
+	for _, entry := range entries {
+		name, ok := strings.CutSuffix(entry.Name(), ".json")
+		if !ok {
+			continue
+		}
+		path, err := x.installPath(filepath.Join(dir, entry.Name()))
+		if err != nil {
+			return errServiceAllocation
+		}
+		record, err := inspectJSON(x.workspace, path)
+		if err != nil || record["unit"] != name || record["install_root"] != platform.ToContractPath(install) {
+			return errServiceAllocation
+		}
+		bus, _ := record["bus_root"].(string)
+		relative, err := x.installPath(bus)
+		if err != nil {
+			return errServiceAllocation
+		}
+		unit := serviceUnit{name, filepath.Join(x.tmp, relative), install}
+		if !a.units[unit] || !a.ownsUnit(unit) {
+			return errServiceAllocation
+		}
+	}
 	return nil
 }
 
@@ -507,7 +549,7 @@ func handleUnitInspect(ctx context.Context, x *executor, step model.Step, _ []by
 	if err != nil {
 		return err
 	}
-	unit := serviceUnit{a.unitName(bus), bus, install}
+	unit := a.allocatedUnit(bus, install)
 	if !a.ownsUnit(unit) {
 		return errServiceAllocation
 	}
@@ -552,7 +594,7 @@ func handleUnitInspect(ctx context.Context, x *executor, step model.Step, _ []by
 }
 
 func (x *executor) servicePath(path string) (string, error) {
-	rel, err := x.workspacePath(path)
+	rel, err := x.installPath(path)
 	if err != nil {
 		return "", errServiceAllocation
 	}

@@ -37,14 +37,9 @@ func controllerService(ctx context.Context, options map[string]string, action st
 		}
 	}
 	givenRoot := options["root"]
-	bus, err := absoluteInstallPath(givenRoot)
-	if givenRoot == "" || err != nil {
-		return result, contract.Refuse(contract.CodeUsageInvalid)
-	}
-	if resolved, err := filepath.EvalSymlinks(bus); err == nil {
-		bus = resolved
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return result, contract.Refuse(contract.CodeUsageInvalid)
+	bus, err := canonicalServiceRoot(givenRoot)
+	if err != nil {
+		return result, err
 	}
 	root, err := normalizedInstallRoot(options["install-root"])
 	if err != nil {
@@ -57,14 +52,11 @@ func controllerService(ctx context.Context, options map[string]string, action st
 	}
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(wait+5)*time.Second)
 	defer cancel()
-	name, err := service.ResolveUnitName(root, bus)
+	unit, err := controllerUnit(root, bus)
 	if err != nil {
 		return result, err
 	}
-	unit := service.Unit{Name: name, Exe: filepath.Join(root, currentPointer, installedBinaryName()), BusRoot: bus, InstallRoot: root}
-	if runtime.GOOS == "darwin" {
-		unit.Log = filepath.Join(root, "logs", name+".log")
-	}
+
 	if unit.Check(runtime.GOOS) != nil {
 		return result, contract.Refuse(contract.CodeUsageInvalid).WithData(map[string]string{"reason": "unrepresentable_path"})
 	}
@@ -87,31 +79,28 @@ func controllerService(ctx context.Context, options map[string]string, action st
 	}
 
 	if action == "start" {
-		entry, err := findOpenJournal(root)
-		if err != nil {
+		if err := serviceStartInstall(ctx, root, contract.CodeReleaseInvalid); err != nil {
 			return result, err
-		}
-		if entry != nil {
-			return result, pendingInstall(root, entry)
-		}
-		current, record, err := readInstallPointer(root)
-		session := applySession{root: root}
-		if err != nil || record == nil || !pointerAgrees(current, record) || !session.verifyPrevious(ctx, record.Current) {
-			return result, contract.Refuse(contract.CodeReleaseInvalid)
 		}
 	}
 	if _, err := os.Lstat(filepath.Join(bus, "endpoint.json")); errors.Is(err, os.ErrNotExist) {
-		return result, contract.Refuse(contract.CodeRootNotFound).
-			WithScope(&contract.Scope{RootSHA256: releaseDigest([]byte(givenRoot))})
+		return result, serviceRootNotFound(givenRoot)
 	} else if err != nil {
 		return result, err
 	}
 
-	rec, err := service.ReadRecord(root, name)
+	rec, err := service.Lookup(root, bus)
 	if err != nil {
 		return result, err
 	}
-	if rec == nil {
+	if rec != nil {
+		unit.Name = rec.Unit
+		unit.BusRoot, _ = platform.FromContractPath(rec.BusRoot)
+		if rec.Manager == service.NoManager && !service.SameRecordPath(rec.Exec, unit.Exe) {
+			return result, unmanagedService(bus, "other_install")
+		}
+	}
+	if rec == nil || rec.Manager == service.NoManager {
 		if err := probeServiceStore(bus); err != nil {
 			return result, err
 		}
@@ -144,10 +133,59 @@ func controllerService(ctx context.Context, options map[string]string, action st
 	if state == service.Unknown {
 		return result, serviceUnverified(info, unit, action, service.Observed{State: state})
 	}
+	if (rec == nil || rec.Manager == service.NoManager) && service.CheckUnitSlot(ctx, m, unit, true) != nil {
+		return result, unmanagedService(bus, "other_install")
+	}
 	if action == "stop" {
 		return stopController(ctx, m, unit, info, state, registered)
 	}
 	return launchController(ctx, m, unit, info, rec, state, options["restart"] != "")
+}
+
+func controllerUnit(root, bus string) (service.Unit, error) {
+	name, err := service.ResolveUnitName(root, bus)
+	if err != nil {
+		return service.Unit{}, err
+	}
+	unit := service.Unit{Name: name, Exe: filepath.Join(root, currentPointer, installedBinaryName()), BusRoot: bus, InstallRoot: root}
+	if runtime.GOOS == "darwin" {
+		unit.Log = filepath.Join(root, "logs", name+".log")
+	}
+	return unit, nil
+}
+
+func canonicalServiceRoot(given string) (string, error) {
+	bus, err := absoluteInstallPath(given)
+	if given == "" || err != nil {
+		return "", contract.Refuse(contract.CodeUsageInvalid)
+	}
+	if resolved, err := filepath.EvalSymlinks(bus); err == nil {
+		bus = resolved
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return "", contract.Refuse(contract.CodeUsageInvalid)
+	}
+	return bus, nil
+}
+
+func serviceRootNotFound(given string) *contract.Refusal {
+	return contract.Refuse(contract.CodeRootNotFound).
+		WithScope(&contract.Scope{RootSHA256: releaseDigest([]byte(given))})
+}
+
+func serviceStartInstall(ctx context.Context, root string, invalid contract.Code) error {
+	entry, err := findOpenJournal(root)
+	if err != nil {
+		return err
+	}
+	if entry != nil {
+		return pendingInstall(root, entry)
+	}
+	current, record, err := readInstallPointer(root)
+	session := applySession{root: root}
+	if err != nil || record == nil || !pointerAgrees(current, record) || !session.verifyPrevious(ctx, record.Current) {
+		return contract.Refuse(invalid)
+	}
+	return nil
 }
 
 func serviceInstallLocation(root string) *contract.Refusal {
@@ -182,7 +220,7 @@ func probeServiceStoreLock(bus string) error {
 func ourUnit(ctx context.Context, m service.Manager, unit service.Unit, rec *service.Record) (service.State, bool, error) {
 	exe, args, readErr := m.Registered(ctx, unit.Name)
 	if readErr == nil && (rec == nil || rec.Manager != m.Name() ||
-		rec.Exec != unit.Exe || !service.SameCommand(exe, args, unit.Exe, unit.BusRoot)) {
+		!service.SameRecordPath(rec.Exec, unit.Exe) || !service.SameCommand(exe, args, rec.Exec, unit.BusRoot)) {
 		return service.Unknown, false, unmanagedService(unit.BusRoot, "other_install")
 	}
 	status, err := m.Active(ctx, unit.Name)
@@ -253,9 +291,12 @@ func launchController(ctx context.Context, m service.Manager, unit service.Unit,
 		if refresh {
 			// The install lock scopes registration to this install root. Concurrent
 			// first registration for the same bus from different install roots is
-			// a documented limit. Moving or sharing a unit is deferred to slice 6c.
+			// a documented limit. Moving or sharing a unit is deferred.
 			file, err := m.Register(ctx, unit, content)
 			if err != nil {
+				if file != "" && rec != nil && rec.Manager == service.NoManager {
+					service.CleanFailedRegistration(ctx, m, unit.Name, file, digest)
+				}
 				return result, err
 			}
 			info["file"] = file
@@ -268,7 +309,7 @@ func launchController(ctx context.Context, m service.Manager, unit service.Unit,
 				return result, err
 			}
 			registered = "refreshed"
-			if rec == nil {
+			if rec == nil || rec.Manager == service.NoManager {
 				registered = "new"
 			}
 		}
@@ -363,7 +404,7 @@ func serviceUnitData(m service.Manager, unit service.Unit, rec *service.Record) 
 		"name": unit.Name, "manager": m.Name(), "exec": unit.Exe,
 		"bus_root": platform.ToContractPath(unit.BusRoot), "install_root": platform.ToContractPath(unit.InstallRoot),
 	}
-	if rec != nil {
+	if rec != nil && rec.Manager != service.NoManager {
 		info["file"] = rec.File
 	}
 	return info

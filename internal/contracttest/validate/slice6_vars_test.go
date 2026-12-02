@@ -95,3 +95,26 @@ func TestSlice6ServiceVariables(t *testing.T) {
 	requireSingleFinding(t, v.checkStepVariables(group, make(map[string]bool)), group.file, "8",
 		"/steps/0/subst/~1cli~1env~1AGENT_BUS_TEST_UNIT_PREFIX", "variable used before it is defined")
 }
+
+func TestSlice6NamedSuiteInputs(t *testing.T) {
+	bind := model.Step{
+		Harness: &model.HarnessStep{Action: "install_inspect", Args: json.RawMessage(`{"into":"runs.before"}`)},
+	}
+	use := model.Step{
+		Pointer: "/steps/1",
+		Subst: map[string]string{
+			"/harness/args/roots/a":                  "template:{workspace.dir}/suite-a",
+			"/harness/args/roots/b":                  "template:{workspace.dir}/suite-b",
+			"/harness/args/expect/runs/a/fresh_from": "runs.before",
+			"/harness/args/expect/runs/b/fresh_from": "runs.before",
+		},
+	}
+	v := new(validation)
+	group := vectorSteps{file: "vectors/install-machine.json", steps: []model.Step{bind, use}}
+	if got := v.checkStepVariables(group, map[string]bool{"workspace.dir": true}); len(got) != 0 {
+		t.Fatalf("named suite inputs did not resolve: %v", got)
+	}
+	use.Subst["/harness/args/roots/b"] = "template:{unknown.root}/suite-b"
+	requireSingleFinding(t, v.checkStepVariables(group, map[string]bool{"workspace.dir": true}), group.file, "8",
+		"/steps/1/subst/~1harness~1args~1roots~1b", "variable used before it is defined")
+}

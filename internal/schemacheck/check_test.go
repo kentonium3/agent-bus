@@ -46,8 +46,8 @@ func TestSlice6Schemas(t *testing.T) {
 	if err := errors.Join(append(problems, extensionProblems...)...); err != nil {
 		t.Fatal(err)
 	}
-	if len(schemas) != 13 {
-		t.Fatalf("found %d slice-6 schemas, want 13", len(schemas))
+	if len(schemas) != 17 {
+		t.Fatalf("found %d slice-6 schemas, want 17", len(schemas))
 	}
 	for address, document := range extension {
 		base[address] = document
@@ -83,6 +83,7 @@ func TestSlice6Schemas(t *testing.T) {
 	})
 	checkManagedUpdateJournal(t, compiler)
 	checkInstallServiceResponses(t, compiler)
+	checkMachineInstallContracts(t, compiler)
 }
 
 func checkManagedUpdateJournal(t *testing.T, compiler *jsonschema.Compiler) {
@@ -110,9 +111,68 @@ func checkManagedUpdateJournal(t *testing.T, compiler *jsonschema.Compiler) {
 		]
 	}`
 	success := fmt.Sprintf(journal, strings.Repeat("0", 64))
-	checkInstances(t, compileSchema(t, compiler, contractID+"local.update-journal:1"), []instanceCase{
+	schema := compileSchema(t, compiler, contractID+"local.update-journal:1")
+	machine := strings.NewReplacer(
+		`"scope":{"kind":"binary+store","bus_root":"/bus"},`, `"scope":{"kind":"binary","bus_root":null},`,
+		`"store":{"format":3,"generation":4,"hat":"example","bus_origin":"https://bus.example.test"},`, `"store":null,`,
+		`"controller":{"unit":"agent-bus-controller-000000000001","manager":"systemd"},`,
+		`"suites":[{"bus_root":"/bus","unit":"agent-bus-controller-000000000001","manager":"systemd","state":"running",
+			"store":{"format":3,"hat":"example","bus_origin":"https://bus.example.test"},"store_action":null}],`,
+		`["stage","switch","check"]`, `["stage","stop","switch","check","start"]`,
+		`"name":"controller_stopping",`, `"name":"controller_stopping","bus_root":"/bus",`,
+		`"name":"controller_stopped",`, `"name":"controller_stopped","bus_root":"/bus",`,
+		`"name":"controller_starting",`, `"name":"controller_starting","bus_root":"/bus",`,
+		`"name":"controller_started",`, `"name":"controller_started","bus_root":"/bus",`,
+	).Replace(success)
+	checkInstances(t, schema, []instanceCase{
 		{"successful managed update with no terminal reason", success, true},
 		{"empty stop outcome", strings.Replace(success, `"outcome":"graceful"`, `"outcome":""`, 1), false},
+		{"machine service steps identify the operated suite", machine, true},
+		{"machine stop missing its suite", strings.Replace(machine, `"name":"controller_stopping","bus_root":"/bus",`, `"name":"controller_stopping",`, 1), false},
+		{"scoped stop with a machine key", strings.Replace(success, `"name":"controller_stopping",`, `"name":"controller_stopping","bus_root":"/bus",`, 1), false},
+		{"machine decision keyed by suite", strings.Replace(machine, `"name":"finalizing",`, `"name":"finalizing","bus_root":"/bus",`, 1), false},
+		{"machine migration milestone", strings.Replace(machine, `"name":"controller_stopped","bus_root":"/bus",`, `"name":"migrated",`, 1), false},
+	})
+}
+
+func checkMachineInstallContracts(t *testing.T, compiler *jsonschema.Compiler) {
+	t.Helper()
+	const unit = `{"name":"agent-bus-controller-000000000001","manager":"systemd","file":"/units/fixture.service",
+		"exec":"/install/current/agent-bus","bus_root":"/bus","install_root":"/install"}`
+	start := contractID + "cli.controller.start.response:1#/$defs/unit"
+	checkInstances(t, compileSchema(t, compiler, start), []instanceCase{
+		{"real service manager", unit, true},
+		{"record-only manager cannot start or stop", strings.Replace(unit, `"systemd"`, `"none"`, 1), false},
+	})
+
+	const suite = `{"bus_root":"/bus","unit":"agent-bus-controller-000000000001",
+		"stop":"graceful","restart":"ready","command":null}`
+	unverified := strings.Replace(suite, `"ready"`, `"unverified"`, 1)
+	checkInstances(t, compileSchema(t, compiler, contractID+"cli.install.apply.response:1#/$defs/suite_result"), []instanceCase{
+		{"ready without recovery command", suite, true},
+		{"ready with recovery command", strings.Replace(suite, "null", `"agent-bus controller start"`, 1), false},
+		{"unverified without recovery command", unverified, false},
+		{"unverified with recovery command", strings.Replace(unverified, "null", `"agent-bus controller start"`, 1), true},
+		{"unverified stop without recovery command", strings.Replace(suite, `"graceful"`, `"unverified"`, 1), false},
+	})
+
+	const target = `{"kind":"provider_wake","path":"/install/providers/wake/fixture.json"`
+	digest := `,"content_sha256":"` + strings.Repeat("0", 64) + `"`
+	remove := contractID + "cli.install.remove.response:1#/$defs/"
+	checkInstances(t, compileSchema(t, compiler, remove+"target"), []instanceCase{
+		{"provider file missing digest", target + "}", false},
+		{"directory with digest", strings.Replace(target, "provider_wake", "install_metadata", 1) + digest + "}", false},
+		{"protected target cannot be removed", strings.Replace(target, "provider_wake", "store", 1) + "}", false},
+	})
+
+	const pending = `{"operation":"install.remove","scope":"suite","operation_id":"u-00000000000000000000000001",
+		"effects":["unit"],"removed":[]`
+	const resume = `,"resume":{"executable":"/install/installer","argv":["install","remove"],"command":"/install/installer install remove"}`
+	whole := strings.Replace(pending, `"suite"`, `"install"`, 1)
+	checkInstances(t, compileSchema(t, compiler, remove+"pending"), []instanceCase{
+		{"scoped removal includes original resume", pending + resume + "}", true},
+		{"scoped removal without resume", pending + "}", false},
+		{"whole removal with resume", whole + resume + "}", false},
 	})
 }
 
@@ -354,8 +414,13 @@ func TestCatalogueEnvelope(t *testing.T) {
 			t.Errorf("removed code %q is still in the catalogue", code)
 		}
 	}
-	if len(catalogueCodes) != 54 || !slices.Contains(catalogueCodes, "acknowledgement_required") {
-		t.Error("expected 54 catalogue codes including acknowledgement_required")
+	if len(catalogueCodes) != 55 {
+		t.Errorf("expected 55 catalogue codes, got %d", len(catalogueCodes))
+	}
+	for _, code := range []string{"acknowledgement_required", "protected_path_unsafe"} {
+		if !slices.Contains(catalogueCodes, code) {
+			t.Errorf("expected code %q in the catalogue", code)
+		}
 	}
 
 	envelope, err := readJSON(filepath.Join(root, "schemas", "envelope.schema.json"))

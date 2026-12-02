@@ -1,0 +1,52 @@
+{
+  "accept_commit": "8baa6ce9f91ddd053d6d4bd06364e05f786603ab",
+  "acceptance_history": [
+    {
+      "accept_commit": "8baa6ce9f91ddd053d6d4bd06364e05f786603ab",
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-12-02T14:03:51.846818+00:00",
+      "accepted_by": "kgale",
+      "accepted_from_commit": "9e20a29186d9ca9c7f6872d9c83b1b1d5d12eff1",
+      "path_conventions_waived": {
+        "reason": "Go repo layout (registry row spec-kitty/spec-kitty#2330)"
+      }
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-12-02T14:03:51.846818+00:00",
+  "accepted_by": "kgale",
+  "accepted_from_commit": "9e20a29186d9ca9c7f6872d9c83b1b1d5d12eff1",
+  "contracts": "none",
+  "contracts_rationale": "Implementation work packages deliver the interfaces and vectors in docs/design/slice-6-contracts and the delegated catalogue, envelope, and freeze rows in docs/design/slice-1-contracts.",
+  "coordination_branch": "kitty/mission-slice-6c-machine-01M8TQB2",
+  "create_return_branch": "feat/slice-6c-machine",
+  "created_at": "2026-12-02T06:33:45.048047+00:00",
+  "flattened": false,
+  "friendly_name": "Slice 6c: machine registration, update, remove and repair",
+  "mid8": "01M8TQB2",
+  "mission_base_sha": "e7355a33fcac01efbf7afd09d95f3d5c15a852d8",
+  "mission_branch": "kitty/mission-slice-6c-machine-01M8TQB2",
+  "mission_id": "01M8TQB2AB2HDQ6XKQ04F4XKF1",
+  "mission_number": 12,
+  "mission_slug": "slice-6c-machine-01M8TQB2",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "Slice 6 of the agent-bus control suite is cut in three. 6a built install plan, apply, status, verify and rollback behind one pointer; 6b added the OS service units, controller start and stop, and the stop and start around a store-scoped update. 6c registers a bus root on an install (the unit record is the registration, plus install register for a bus without a unit), adds the machine form of install plan and apply that carries every registered bus, adds install remove for one bus or the whole install (never bus data, with plan and approval), adds install repair for owner-only protected paths and pruning old releases and journals, and audits the Windows owner-only permissions (issue 21). Endpoint move is deferred to slice 7.",
+  "purpose_tldr": "Finish the install family for a machine: register a bus on an install, update every registered bus at once, remove a bus or the whole install without touching bus data, repair private-path permissions and prune old history.",
+  "slug": "slice-6c-machine-01M8TQB2",
+  "status_phase": "1",
+  "target_branch": "feat/slice-6c-machine",
+  "topology": "lanes_with_coord",
+  "topology_decision": {
+    "code_lane_count": 8,
+    "from": "single_branch",
+    "rule": "lanes_with_coord",
+    "target_protected": false,
+    "to": "lanes_with_coord",
+    "wp_count": 8
+  },
+  "topology_settled": true,
+  "topology_source": "default",
+  "vcs": "git",
+  "vcs_locked_at": "2026-12-02T08:30:45.859941+00:00"
+}

@@ -43,6 +43,15 @@ func applyRelease(ctx context.Context, options map[string]string, _ io.Reader) (
 	if err != nil {
 		return result, err
 	}
+	if _, err := os.Lstat(root); errors.Is(err, os.ErrNotExist) {
+		data, _, err := buildInstallPlan(ctx, options)
+		if err != nil {
+			return result, err
+		}
+		if _, err := checkPlanApproval(data, options["approve"], options["yes"] != ""); err != nil {
+			return result, err
+		}
+	}
 	if err := os.MkdirAll(filepath.Dir(root), 0700); err != nil {
 		return result, stagingIOFailed()
 	}
@@ -80,8 +89,9 @@ func applyRelease(ctx context.Context, options map[string]string, _ io.Reader) (
 			return result, incompleteUpdate(entry.OperationID, update.observedEffects(), entry.Resume)
 		}
 		if step := update.step("finalizing"); step != nil {
-			if update.plan.Controller == nil || update.step("controller_stopping") == nil || step.Code == nil ||
-				*step.Code == contract.CodeApprovalStale && step.PreStamp == nil {
+			if step.Code == nil || len(update.plan.Suites) == 0 &&
+				(update.plan.Controller == nil || update.step("controller_stopping") == nil ||
+					*step.Code == contract.CodeApprovalStale && step.PreStamp == nil) {
 				return result, os.ErrInvalid
 			}
 			return update.finish(ctx, terminalDecision{code: *step.Code, reason: step.Outcome, stamp: step.PreStamp})
@@ -125,7 +135,7 @@ func applyRelease(ctx context.Context, options map[string]string, _ io.Reader) (
 		if !update.verifyCurrent(ctx) {
 			return result, activeReleaseInvalid()
 		}
-		if sameScope && !update.needsMigration() {
+		if len(update.plan.Suites) > 0 || sameScope && !update.needsMigration() {
 			return contract.Result{Code: contract.CodeUnchanged}, nil
 		}
 	}
@@ -142,7 +152,7 @@ func (u *applySession) validatePlan() error {
 	}
 	switch {
 	case p.Scope.Kind == "binary" && p.Scope.BusRoot == nil && p.Store == nil && p.Controller == nil:
-	case p.Scope.Kind == "binary+store" && p.Scope.BusRoot != nil && p.Store != nil:
+	case p.Scope.Kind == "binary+store" && p.Scope.BusRoot != nil && p.Store != nil && len(p.Suites) == 0:
 		root, err := platform.FromContractPath(*p.Scope.BusRoot)
 		if err != nil || !filepath.IsAbs(root) || p.Store.Format < 1 {
 			return os.ErrInvalid
@@ -362,7 +372,7 @@ func (u *applySession) stageAndSwitch(ctx context.Context, release trustedReleas
 	if u.step("staged") == nil {
 		if u.plan.Controller != nil {
 			managerCtx, cancel := context.WithTimeout(ctx, serviceStepTimeout)
-			m, _, state := u.updateUnit(managerCtx)
+			m, _, state := u.scopedUnit().updateUnit(managerCtx)
 			cancel()
 			if m == nil || state == service.Unknown {
 				return &terminalDecision{code: contract.CodeServiceUnverified, reason: "stop"}
@@ -372,13 +382,24 @@ func (u *applySession) stageAndSwitch(ctx context.Context, release trustedReleas
 			return err
 		}
 	}
-	if !published && !u.verifyRelease(ctx, path) {
+	if !published && len(u.plan.Suites) == 0 && !u.verifyRelease(ctx, path) {
 		return u.failStaging(contract.Refuse(contract.CodeStagingFailed))
 	}
 	if u.plan.Controller != nil {
 		if err := u.stopOurController(ctx); err != nil {
 			return err
 		}
+	}
+	if len(u.plan.Suites) != 0 && !published {
+		unlock, err := u.quiesceMachine(ctx)
+		if err != nil {
+			return err
+		}
+		defer func() {
+			if err := unlock(); err != nil {
+				resultErr = u.evidenceUnavailable(err)
+			}
+		}()
 	}
 	switched := journalStep{Name: "switched"}
 	if u.busRoot != "" {
@@ -451,7 +472,9 @@ func (u *applySession) stageAndSwitch(ctx context.Context, release trustedReleas
 	if !verified && !published {
 		return u.failStaging(contract.Refuse(contract.CodeStagingFailed))
 	}
-	if verified {
+	// The strict pointer record publication also syncs the install directory
+	// when replay finds a pointer that was already swapped.
+	if verified && !(len(u.plan.Suites) > 0 && published) {
 		swapErr := swapApplyPointer(u.root, currentPointer, target)
 		if err := applyCheckpoint("after pointer"); err != nil {
 			return err
@@ -627,11 +650,21 @@ func (u *applySession) observedEffects() []string {
 }
 
 func (u *applySession) setApplyEffects(effects ...string) {
-	u.journal.Effects = u.withControllerEffect(append([]string{}, effects...))
+	u.journal.Effects = append([]string{}, effects...)
+	if len(u.plan.Suites) == 0 {
+		u.journal.Effects = u.withControllerEffect(u.journal.Effects)
+	}
 }
 
 func (u *applySession) withControllerEffect(effects []string) []string {
-	if u.step("controller_stopping") != nil && u.step("controller_started") == nil && !slices.Contains(effects, "controller") {
+	pending := u.step("controller_stopping") != nil && u.step("controller_started") == nil
+	if len(u.plan.Suites) > 0 {
+		pending = slices.ContainsFunc(u.plan.Suites, func(s machineSuite) bool {
+			return u.journal.stepForBus("controller_stopping", s.BusRoot) != nil &&
+				u.journal.stepForBus("controller_started", s.BusRoot) == nil
+		})
+	}
+	if pending && !slices.Contains(effects, "controller") {
 		return append(effects, "controller")
 	}
 	return effects
