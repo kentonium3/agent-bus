@@ -106,14 +106,18 @@ func (j updateJournal) valid() bool {
 			return false
 		}
 		switch effect {
-		case "pointer", "store", "controller", "unit", "registration", "provider_assets", "releases", "journals", "installer":
+		case "controller", "unit", "registration":
+		case "pointer", "store", "provider_assets", "releases", "journals", "installer":
+			if j.Operation == removeOperation {
+				return false
+			}
 		default:
 			return false
 		}
 	}
 	switch j.Operation {
 	case removeOperation:
-		return !slices.Contains(j.Effects, "store") && j.validRemoval()
+		return j.validRemoval()
 	case applyOperation, rollbackOperation:
 		suites := j.machineSuites()
 		return (len(suites) == 0 || !slices.Contains(j.Effects, "store")) && j.validUpdateSteps(suites)

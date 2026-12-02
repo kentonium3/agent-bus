@@ -124,6 +124,9 @@
                     null,
                     "ok"
                   ]
+                },
+                "effects": {
+                  "items": {"enum": ["controller", "unit", "registration"]}
                 }
               }
             },

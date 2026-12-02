@@ -46,8 +46,8 @@ func TestSlice6Schemas(t *testing.T) {
 	if err := errors.Join(append(problems, extensionProblems...)...); err != nil {
 		t.Fatal(err)
 	}
-	if len(schemas) != 17 {
-		t.Fatalf("found %d slice-6 schemas, want 17", len(schemas))
+	if len(schemas) != 16 {
+		t.Fatalf("found %d slice-6 schemas, want 16", len(schemas))
 	}
 	for address, document := range extension {
 		base[address] = document

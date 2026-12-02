@@ -8,7 +8,10 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
+	"strings"
+	"unicode"
 
 	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -40,17 +43,38 @@ func repair(path string, protected []string, notes io.Writer) (result contract.R
 		return result, contract.Refuse(contract.CodeUsageInvalid)
 	}
 	permissions := []repairEntry{}
+	label := func(path string) string {
+		return strings.Map(func(r rune) rune {
+			if unicode.IsControl(r) || r == '\u2028' || r == '\u2029' {
+				return unicode.ReplacementChar
+			}
+			return r
+		}, platform.ToContractPath(path))
+	}
 	unsafe := func(path, role string) error {
 		return contract.Refuse(contract.CodeProtectedPathUnsafe).WithData(map[string]any{
-			"path": platform.ToContractPath(path), "role": role, "permissions": permissions,
+			"path": label(path), "role": role, "permissions": permissions,
 		})
 	}
 	const install, credentials = "install_root", "credential_store"
 	parent, err := filepath.EvalSymlinks(filepath.Dir(root))
+	if os.IsNotExist(err) {
+		return result, contract.Refuse(contract.CodeRootNotFound)
+	}
 	if err != nil || !localVolume(root) || !localVolume(parent) || filepath.Dir(root) == root {
 		return result, unsafe(root, install)
 	}
 	root = filepath.Join(parent, filepath.Base(root))
+	info, err := os.Lstat(root)
+	if os.IsNotExist(err) {
+		return result, contract.Refuse(contract.CodeRootNotFound)
+	}
+	if err != nil || !info.IsDir() {
+		return result, unsafe(root, install)
+	}
+	if !hasInstallEvidence(root) {
+		return result, contract.Refuse(contract.CodeRootNotFound)
+	}
 	fix := func(path, role string, directory, optional bool) error {
 		info, err := os.Lstat(path)
 		if optional && os.IsNotExist(err) {
@@ -74,7 +98,7 @@ func repair(path string, protected []string, notes io.Writer) (result contract.R
 			return unsafe(path, role)
 		}
 		if changed {
-			permissions = append(permissions, repairEntry{Path: platform.ToContractPath(path), Role: role})
+			permissions = append(permissions, repairEntry{Path: label(path), Role: role})
 		}
 		return nil
 	}
@@ -91,7 +115,7 @@ func repair(path string, protected []string, notes io.Writer) (result contract.R
 	}
 	defer unlock()
 	buses, err := service.RegisteredBusRoots(root, func(path string) {
-		fmt.Fprintf(notes, "Skipped untrusted registration %q\n", platform.ToContractPath(path))
+		fmt.Fprintf(notes, "Skipped untrusted registration %q\n", label(path))
 	})
 	if err != nil {
 		path := filepath.Join(root, "units")
@@ -105,9 +129,12 @@ func repair(path string, protected []string, notes io.Writer) (result contract.R
 		rel, err := filepath.Rel(root, bus)
 		return err != nil || rel == "." || !filepath.IsLocal(rel)
 	})
+	var untrusted []string
 	excluded := func(path string) bool {
-		return slices.ContainsFunc(buses, func(bus string) bool { return repairWithin(bus, path) })
+		return slices.ContainsFunc(buses, func(bus string) bool { return repairWithin(bus, path) }) ||
+			slices.ContainsFunc(untrusted, func(record string) bool { return repairWithin(record, path) })
 	}
+	journal, units := filepath.Join(root, journalDir), filepath.Join(root, "units")
 	var inventory []string
 	err = filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
 		switch {
@@ -119,6 +146,20 @@ func repair(path string, protected []string, notes io.Writer) (result contract.R
 		case err != nil:
 			return unsafe(path, install)
 		case path == root || path == lock:
+			return nil
+		}
+		if repairWithin(journal, path) || repairWithin(units, path) {
+			if runtime.GOOS == "windows" {
+				if platform.CheckOwnerOnly(path) == nil {
+					return nil
+				}
+			} else if info, err := entry.Info(); err == nil && info.Mode().Perm()&0o022 == 0 {
+				return fix(path, install, entry.IsDir(), false)
+			}
+			untrusted = append(untrusted, path)
+			if entry.IsDir() {
+				return filepath.SkipDir
+			}
 			return nil
 		}
 		parent := filepath.Dir(path)
@@ -145,6 +186,9 @@ func repair(path string, protected []string, notes io.Writer) (result contract.R
 			return result, err
 		}
 	}
+	if len(untrusted) > 0 {
+		return result, unsafe(untrusted[0], install)
+	}
 	code := contract.CodeUnchanged
 	pruned := []prunedEntry{}
 	data := map[string]any{"permissions": permissions, "pruned": pruned}
@@ -169,6 +213,46 @@ func repair(path string, protected []string, notes io.Writer) (result contract.R
 		code = contract.CodeOK
 	}
 	return contract.Result{Code: code, Data: data}, nil
+}
+
+func hasInstallEvidence(root string) bool {
+	if info, err := os.Lstat(filepath.Join(root, pointerRecordFile)); err == nil && info.Mode().IsRegular() {
+		return true
+	}
+	if current, err := readCurrentRelease(root); err == nil && current != "" {
+		return true
+	}
+	dir := filepath.Join(root, journalDir)
+	if info, err := os.Lstat(dir); err != nil || !info.IsDir() {
+		return false
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false
+	}
+	// A readable journal can establish the install's presence even when its
+	// permissions prevent repair from trusting it for recovery or pruning.
+	for _, entry := range entries {
+		id, ok := strings.CutSuffix(entry.Name(), ".json")
+		if !ok || !stageOperationID.MatchString(id) {
+			continue
+		}
+		info, err := entry.Info()
+		if err != nil || !info.Mode().IsRegular() {
+			continue
+		}
+		file, _, err := platform.OpenVerifiedOwner(filepath.Join(dir, entry.Name()), info)
+		if err != nil {
+			continue
+		}
+		raw, err := io.ReadAll(file)
+		file.Close()
+		var journal updateJournal
+		if err == nil && decodeJournal(raw, &journal) == nil && journal.OperationID == id && journal.valid() {
+			return true
+		}
+	}
+	return false
 }
 
 func repairWithin(parent, path string) bool {

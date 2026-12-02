@@ -226,9 +226,8 @@ func List(installRoot string) ([]Record, error) {
 	return records, nil
 }
 
-// RegisteredBusRoots reads the exclusion inventory for repair before the unit
-// directory and records have been restored to owner-only permissions. The
-// caller holds the install lock. Reporters receive untrusted registration paths.
+// RegisteredBusRoots reads the exclusion inventory for repair and staging.
+// The caller holds the install lock. Reporters receive untrusted registration paths.
 func RegisteredBusRoots(installRoot string, reportUntrusted ...func(string)) ([]string, error) {
 	path := filepath.Join(installRoot, "units")
 	readError := func(path string) error {
@@ -240,6 +239,12 @@ func RegisteredBusRoots(installRoot string, reportUntrusted ...func(string)) ([]
 	}
 	if err != nil || !before.IsDir() {
 		return nil, readError(path)
+	}
+	if runtime.GOOS == "windows" && platform.CheckOwnerOnly(path) != nil {
+		for _, report := range reportUntrusted {
+			report(path)
+		}
+		return nil, nil
 	}
 	owner, verified, err := platform.OpenVerifiedOwner(path, before)
 	if err != nil {
@@ -287,7 +292,7 @@ func RegisteredBusRoots(installRoot string, reportUntrusted ...func(string)) ([]
 				return nil, readError(recordPath)
 			}
 			file.Close()
-		} else if err != os.ErrPermission {
+		} else if err != os.ErrPermission && (runtime.GOOS != "windows" || platform.CheckOwnerOnly(recordPath) == nil) {
 			return nil, readError(recordPath)
 		}
 		// Accept the legacy Windows path spelling also supported by readRecord.

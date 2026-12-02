@@ -16,6 +16,7 @@
             "ok",
             "unchanged",
             "protected_path_unsafe",
+            "root_not_found",
             "busy",
             "usage_invalid",
             "internal_error"
@@ -207,6 +208,7 @@
         "properties": {
           "code": {
             "enum": [
+              "root_not_found",
               "busy",
               "usage_invalid",
               "internal_error"

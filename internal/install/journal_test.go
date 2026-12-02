@@ -172,6 +172,13 @@ func TestJournalScopedRemoval(t *testing.T) {
 		t.Fatal("incorrect on-disk resume for scoped removal")
 	}
 	bad := entry
+	for _, effect := range []string{"pointer", "store", "provider_assets", "releases", "journals", "installer"} {
+		bad.Effects = []string{effect}
+		if err := writeJournal(root, bad); !errors.Is(err, os.ErrInvalid) {
+			t.Fatalf("writer accepted %s for scoped removal: %v", effect, err)
+		}
+	}
+	bad = entry
 	bad.Resume = resumeCommand{}
 	if err := writeJournal(root, bad); !errors.Is(err, os.ErrInvalid) {
 		t.Fatalf("writer accepted the wrong resume for scoped removal: %v", err)

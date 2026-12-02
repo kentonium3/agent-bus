@@ -217,6 +217,7 @@ func TestPruneRunningInstallerAndAbandonedCopy(t *testing.T) {
 
 func TestRepairPreservesDoublePrefixedRelease(t *testing.T) {
 	root := repairRoot(t)
+	maintenanceOK(t, writeJournal(root, closedJournalFixture(t, root)))
 	id := stageTestOperation(t)
 	path := pruneFixtureDir(t, root, "releases", ".staging-.failed-"+id)
 	file := filepath.Join(path, installedBinaryName())
@@ -242,6 +243,7 @@ func TestRepairPruningDefersToUnclassifiedHistory(t *testing.T) {
 	protected := cli.NewLocal(filepath.Join(filepath.Dir(root), "absent"), filepath.Dir(root)).ProtectedPaths()
 	entry := closedJournalFixture(t, root)
 	maintenanceOK(t, writeJournal(root, entry))
+	maintenanceOK(t, writeJournal(root, closedJournalFixture(t, root)))
 	writeTestFile(t, filepath.Join(root, journalDir, entry.OperationID+".json"), "unclassified", 0600)
 	got, err := repair(root, protected, io.Discard)
 	if err == nil {

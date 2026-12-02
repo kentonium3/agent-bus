@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
 func stageTestOperation(t *testing.T) string {
@@ -185,6 +186,40 @@ func TestStageCannotDiscardRelease(t *testing.T) {
 		t.Fatalf("discard refusal data = %v", refusal.Data)
 	}
 	assertStageFile(t, extra, []byte("unexpected sidecar"))
+}
+
+func TestReapplyKeepsRegisteredBusInRetainedRelease(t *testing.T) {
+	root := tempInstallRoot(t)
+	useApplyChild(t, applyFixtureChild)
+	fakeUpdateManager(t, "systemd")
+	old, oldPlan := rollbackApplyOptions(t, root, "", "1.0.0", storage.CurrentFormat)
+	applyFixture(t, old, contract.CodeOK)
+	next, nextPlan := rollbackApplyOptions(t, root, "", "1.1.0", storage.CurrentFormat)
+	applyFixture(t, next, contract.CodeOK)
+	rollback, _ := approveRequestedRollback(t, root)
+	_, err := rollbackRelease(t.Context(), rollback, nil)
+	maintenanceOK(t, err)
+	assertApplyPointer(t, root, oldPlan.Release.ID)
+
+	bus := filepath.Join(root, "releases", nextPlan.Release.ID, "suite")
+	createApplyStore(t, bus, storage.CurrentFormat)
+	machineOfflineRegistration(t, root, bus)
+	writeTestFile(t, filepath.Join(bus, operatorBearer), "test credential", 0600)
+	writeTestFile(t, filepath.Join(bus, "endpoint.json"), "test endpoint", 0600)
+	data, _, err := buildInstallPlan(t.Context(), next)
+	maintenanceOK(t, err)
+	next["approve"] = data.Plan.Digest
+	store := filepath.Join(bus, maintenanceDB)
+	before, err := os.ReadFile(store)
+	maintenanceOK(t, err)
+	refusal := applyRollbackAttempt(t, next, contract.CodeStagingIOFailed)
+	if refusal.Data.(map[string]any)["reason"] != "cleanup overlaps a registered bus root" {
+		t.Fatalf("unexpected staging refusal: %v", refusal.Data)
+	}
+	assertStageFile(t, store, before)
+	assertStageFile(t, filepath.Join(bus, operatorBearer), []byte("test credential"))
+	assertStageFile(t, filepath.Join(bus, "endpoint.json"), []byte("test endpoint"))
+	assertApplyPointer(t, root, oldPlan.Release.ID)
 }
 
 func TestStageRejectsNonPrivateFileModes(t *testing.T) {

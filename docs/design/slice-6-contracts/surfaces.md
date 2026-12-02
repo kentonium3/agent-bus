@@ -434,17 +434,26 @@ install assets stay in place. Whole-install removal is tracked in
 kentonium3/agent-bus#103.
 
 `install status` reports observed effects and the original resume command for
-an open update or scoped removal. A validated closure marker lets status skip
-unreadable closed history when finding the open operation.
+an open update or scoped removal. Closure evidence lives in the journal record.
+If the record's tail is damaged, status can still recognize closed history
+from a surviving header with the schema version, matching operation ID,
+`state: "closed"`, and complete `steps`. The last step supplies the close time.
+A record damaged from byte 0 is treated as potentially open. Status refuses
+with its usual recovery advice, and repair keeps the record.
 
-`install repair` corrects owner-only permissions on the install root tree and
-credential store before checking whether it can prune install history. It
+`install repair` requires an install pointer, a current pointer, or a valid
+journal before acquiring the lock or changing permissions. It returns
+`root_not_found` without install evidence. It corrects owner-only permissions
+on the install root tree and credential store before pruning install history. It
 keeps current and previous releases, the newest 20 closed journals, the journal
 named by the pointer while a previous release exists, the executing installer
 and open-operation dependencies. It reports changed and pruned paths. An
 unfixable path yields `protected_path_unsafe` with permission changes already
-made. Repair the named path and retry. If the pointer disagrees with its record
-after a permission change, the result includes a reason for skipping pruning.
+made. Repair leaves journal and registration records and their directories
+untouched if they are group- or other-writable on Unix or lack an owner-only
+DACL on Windows. Inspect or recreate the named path before retrying. If the
+pointer disagrees with its record after a permission change, the result includes
+a reason for skipping pruning.
 
 ### Restart seam
 
@@ -509,7 +518,7 @@ results, logs or CI output.
 
 | Stage | Paths to check |
 |---|---|
-| Install and interrupted/replayed apply | Install root, install.lock, releases dir, staging/published/failed dirs and manifest/binary, pointer and pointer temp junctions, pointer record, journal dir/entries/closed markers, installer dir/hash copy/temp and their executable. Check representative owner-only atomic replacement temps at the platform seam while open. |
+| Install and interrupted/replayed apply | Install root, install.lock, releases dir, staging/published/failed dirs and manifest/binary, pointer and pointer temp junctions, pointer record, journal dir and records, installer dir/hash copy/temp and their executable. Check representative owner-only atomic replacement temps at the platform seam while open. |
 | Controller configure and install configure | Configured bus root, store lock and store.db, endpoint.json, trust-root.crt, tls-server.crt, tls-server.private, operator.bearer, client config directory/client.json/bearers.json and bearer lock, configured wake file and its private parent directories and write temps. Exercise a real bearer provisioning write. |
 | Start and stop | Test allocation marker, units dir, unit JSON, Task Scheduler XML copy, controller.run and controller.stop files while present during graceful stop, plus counters carry if published by the stopped controller. Audit installer-owned service log directory/file where present (launchd); OS-owned logs and the scheduler's internal files use native manager policy. |
 | Remove and repair | Scoped-removal journals and resume, repaired install-root and credential-store security descriptors, and preserved bus data, credentials and endpoint. Reparse and foreign-owner failures are negative controls. |

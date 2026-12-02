@@ -547,9 +547,6 @@ func (u *applySession) stage(ctx context.Context, path string, release trustedRe
 				return u.failStaging(err)
 			}
 		}
-		if err := dir.RemoveAll(".staging-" + u.journal.OperationID); err != nil {
-			return u.failStaging(stagingIOFailed())
-		}
 		if _, err := stageRelease(ctx, u.root, u.journal.OperationID, release); err != nil {
 			return u.failStaging(err)
 		}
