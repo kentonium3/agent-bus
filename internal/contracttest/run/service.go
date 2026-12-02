@@ -35,11 +35,16 @@ var errServiceAllocation = errors.New("harness error: invalid service allocation
 type managerRun func(context.Context, bool, []string, string, ...string) ([]byte, error)
 
 func runManager(ctx context.Context, capture bool, env []string, program string, args ...string) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	powerShell := filepath.Base(program) == "powershell.exe"
+	timeout := 20 * time.Second
+	if powerShell {
+		timeout = platform.PowerShellTimeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, program, args...)
 	cmd.Env, cmd.WaitDelay = env, 2*time.Second
-	if filepath.Base(program) == "powershell.exe" {
+	if powerShell {
 		out, err := platform.PowerShellOutput(ctx, cmd)
 		if !capture {
 			return nil, err
@@ -121,8 +126,8 @@ func (s *serviceRun) scheduler(ctx context.Context, capture bool, name, script s
 	if s.goos == runtime.GOOS && !filepath.IsAbs(systemRoot) {
 		return nil, errors.New("powershell.exe exit -1 (manager_missing)")
 	}
-	exe, env := platform.PowerShellEnvironment(systemRoot)
-	out, err := s.run(ctx, capture, append(env, "AGENT_BUS_TASK_NAME="+name), exe,
+	env := append(os.Environ(), "AGENT_BUS_TASK_NAME="+name)
+	out, err := s.run(ctx, capture, env, platform.PowerShellPath(systemRoot),
 		"-NoProfile", "-NonInteractive", "-Command", `$ErrorActionPreference = 'Stop'; `+script)
 	if err != nil {
 		if _, ok := err.(*platform.PowerShellError); ok {
@@ -291,7 +296,12 @@ func (a *serviceAllocation) prepare(x *executor, cmd *exec.Cmd, dirs actorDirs, 
 }
 
 func (a *serviceAllocation) cleanup(ctx context.Context) error {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Second)
+	timeout := 20 * time.Second
+	if a.goos == "windows" {
+		// Each unit can need a state query and a removal command.
+		timeout = 2 * (platform.PowerShellTimeout + 2*time.Second) * time.Duration(len(a.units))
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), timeout)
 	defer cancel()
 	var err error
 	for unit := range a.units {

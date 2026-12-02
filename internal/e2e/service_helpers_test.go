@@ -34,7 +34,11 @@ func serviceSmokeOptIn(t *testing.T) {
 func serviceSmokeEnv(t *testing.T) service.Manager {
 	t.Helper()
 	serviceSmokeOptIn(t)
-	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	timeout := 20 * time.Second
+	if runtime.GOOS == "windows" {
+		timeout = platform.PowerShellTimeout + 2*time.Second
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), timeout)
 	defer cancel()
 	if runtime.GOOS == "darwin" {
 		cmd := exec.CommandContext(ctx, "/bin/launchctl", "print", fmt.Sprintf("gui/%d", os.Getuid()))
@@ -91,9 +95,13 @@ func newSmokeAllocation(t *testing.T, manager service.Manager, suffix string) *s
 		"XDG_CONFIG_HOME=" + filepath.Join(home, "config"),
 		"XDG_STATE_HOME=" + filepath.Join(home, "state"),
 	}
-	for _, key := range []string{"PATH", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "SystemRoot", "TMPDIR", "TMP", "TEMP"} {
-		if value, ok := os.LookupEnv(key); ok {
-			env = append(env, key+"="+value)
+	if runtime.GOOS == "windows" {
+		env = append(os.Environ(), env...)
+	} else {
+		for _, key := range []string{"PATH", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "TMPDIR", "TMP", "TEMP"} {
+			if value, ok := os.LookupEnv(key); ok {
+				env = append(env, key+"="+value)
+			}
 		}
 	}
 	a := &smokeAllocation{
@@ -139,7 +147,11 @@ func (a *smokeAllocation) requireAllocation(t *testing.T) {
 func (a *smokeAllocation) remove(t *testing.T) {
 	t.Helper()
 	a.requireAllocation(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	timeout := 45 * time.Second
+	if runtime.GOOS == "windows" {
+		timeout = 4 * (platform.PowerShellTimeout + 2*time.Second)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	status, err := a.manager.Active(ctx, a.unit)
 	if err != nil {

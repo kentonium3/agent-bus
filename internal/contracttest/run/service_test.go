@@ -117,17 +117,21 @@ func TestServiceCapabilityProbeOnceAndRedacted(t *testing.T) {
 func TestServiceSchedulerEnvironment(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("SystemRoot", root)
-	for _, key := range []string{"USERPROFILE", "SystemDrive", "windir", "PSModulePath", "PATH", "TEMP", "TMP", "AGENT_BUS_TEST_UNRELATED"} {
-		t.Setenv(key, serviceMarkerText)
+	t.Setenv("AGENT_BUS_TEST_UNRELATED", serviceMarkerText)
+	taskNameKey := "AGENT_BUS_TASK_NAME"
+	if runtime.GOOS == "windows" {
+		taskNameKey = strings.ToLower(taskNameKey)
 	}
-	system := filepath.Join(root, "System32")
-	shell := filepath.Join(system, "WindowsPowerShell", "v1.0")
+	t.Setenv(taskNameKey, serviceMarkerText)
 	called := false
 	s := newServiceRun(t.Context(), "windows", func(_ context.Context, _ bool, env []string, program string, _ ...string) ([]byte, error) {
 		called = true
-		want := []string{"SystemRoot=" + root, "windir=" + root, "SystemDrive=" + filepath.VolumeName(root),
-			"PATH=" + system + ";" + shell, "PSModulePath=" + filepath.Join(shell, "Modules"), "AGENT_BUS_TASK_NAME=fixture"}
-		if program != filepath.Join(shell, "powershell.exe") || !slices.Equal(env, want) {
+		cmd := exec.Cmd{Env: env}
+		effective := cmd.Environ()
+		if program != filepath.Join(root, "System32", "WindowsPowerShell", "v1.0", "powershell.exe") ||
+			!slices.Contains(effective, "AGENT_BUS_TEST_UNRELATED="+serviceMarkerText) ||
+			!slices.Contains(effective, "AGENT_BUS_TASK_NAME=fixture") ||
+			slices.Contains(effective, taskNameKey+"="+serviceMarkerText) {
 			t.Fatal("unexpected PowerShell executable or child environment")
 		}
 		return nil, nil
@@ -175,6 +179,25 @@ func TestServiceChildUsesHarnessTempDir(t *testing.T) {
 	}
 	if len(want) != 0 {
 		t.Fatal("child is missing a platform temp setting")
+	}
+}
+
+func TestWindowsServiceCLIInheritsSchedulerEnvironment(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("Windows service CLI environment")
+	}
+	t.Setenv("AGENT_BUS_TEST_UNRELATED", serviceMarkerText)
+	t.Setenv("agent_bus_test_unit_prefix", serviceMarkerText)
+	x, a := serviceTestAllocation(t, &fakeServiceManager{})
+	cmd, err := x.command(t.Context(), "operator", []string{"install", "plan"}, nil)
+	if err != nil {
+		t.Fatal("cannot construct the Windows service-vector child")
+	}
+	effective := cmd.Environ()
+	if !slices.Contains(effective, "AGENT_BUS_TEST_UNRELATED="+serviceMarkerText) ||
+		!slices.Contains(effective, prefixVariable+"="+a.prefix) ||
+		slices.Contains(effective, "agent_bus_test_unit_prefix="+serviceMarkerText) {
+		t.Fatal("Windows service CLI did not inherit the runner environment with the guarded prefix")
 	}
 }
 

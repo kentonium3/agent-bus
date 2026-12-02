@@ -8,20 +8,15 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
-// PowerShellEnvironment builds the native Windows PowerShell invocation from
-// SystemRoot. ScheduledTasks and its CIM cmdlets are in the system module tree.
-func PowerShellEnvironment(systemRoot string) (program string, env []string) {
-	systemDir := filepath.Join(systemRoot, "System32")
-	powerShellDir := filepath.Join(systemDir, "WindowsPowerShell", "v1.0")
-	return filepath.Join(powerShellDir, "powershell.exe"), []string{
-		"SystemRoot=" + systemRoot,
-		"windir=" + systemRoot,
-		"SystemDrive=" + filepath.VolumeName(systemRoot),
-		"PATH=" + systemDir + ";" + powerShellDir,
-		"PSModulePath=" + filepath.Join(powerShellDir, "Modules"),
-	}
+// PowerShellTimeout bounds an invocation, including cold module loading.
+const PowerShellTimeout = 60 * time.Second
+
+// PowerShellPath locates native Windows PowerShell under SystemRoot.
+func PowerShellPath(systemRoot string) string {
+	return filepath.Join(systemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
 }
 
 // PowerShellError contains only a process exit code and a fixed diagnostic.
@@ -40,6 +35,7 @@ func (e *PowerShellError) Reason() string { return e.reason }
 // PowerShellOutput lets os/exec capture a bounded stderr sample on failure.
 // Only stdout on success or a redacted diagnostic crosses this boundary.
 func PowerShellOutput(ctx context.Context, cmd *exec.Cmd) ([]byte, error) {
+	cmd.WaitDelay = 2 * time.Second
 	out, err := cmd.Output()
 	if err == nil {
 		return out, nil

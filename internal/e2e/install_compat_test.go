@@ -60,11 +60,13 @@ func TestInstallCompat(t *testing.T) {
 		t.Fatal("restart command does not start the controller with the retained installer")
 	}
 	shell, args := "sh", []string{"-c", command}
+	timeout := 45 * time.Second
 	if runtime.GOOS == "windows" {
 		shell, args = "powershell", []string{"-NoProfile", "-Command", command}
+		timeout = platform.PowerShellTimeout
 	}
 	a.requireAllocation(t)
-	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), timeout)
 	defer cancel()
 	if a.command(ctx, shell, args...).Run() != nil {
 		t.Fatal("the rendered restart command failed in the native shell")

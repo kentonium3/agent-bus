@@ -5,11 +5,13 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
@@ -166,6 +168,12 @@ func TestTaskSchedulerRegisterAndFreshRemoval(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			t.Setenv("AGENT_BUS_TEST_UNRELATED", leakMarker)
+			taskNameKey, taskXMLKey := "AGENT_BUS_TASK_NAME", "AGENT_BUS_TASK_XML"
+			if runtime.GOOS == "windows" {
+				taskNameKey, taskXMLKey = strings.ToLower(taskNameKey), strings.ToLower(taskXMLKey)
+			}
+			t.Setenv(taskNameKey, leakMarker)
+			t.Setenv(taskXMLKey, leakMarker)
 			u := managerUnit(t)
 			parent, err := filepath.EvalSymlinks(u.InstallRoot)
 			if err != nil {
@@ -181,6 +189,13 @@ func TestTaskSchedulerRegisterAndFreshRemoval(t *testing.T) {
 			content, err := Render("windows", u)
 			if err != nil {
 				t.Fatal("could not render task fixture")
+			}
+			if bytes.Contains(content, []byte(leakMarker)) {
+				t.Fatal("inherited environment value reached the rendered task XML")
+			}
+			const registerFromFile = `Register-ScheduledTask -TaskPath '\' -TaskName $env:AGENT_BUS_TASK_NAME -Xml (Get-Content -LiteralPath $env:AGENT_BUS_TASK_XML -Raw) -Force | Out-Null`
+			if taskRegister != taskPreamble+registerFromFile || strings.Contains(taskPreamble, "env:") {
+				t.Fatal("registration must pass the published XML directly to the task cmdlet")
 			}
 			wantXML := EncodeTaskFile(content)
 			register := schedulerCall(t, taskRegister, u.Name, file, 0, func() {
@@ -221,7 +236,7 @@ func schedulerCall(t *testing.T, script, name, file string, exit int, check func
 			t.Error("expected one scheduler call")
 		}
 	})
-	return testManager(t, "windows", func(_ context.Context, program string, args, env []string) ([]byte, int, error) {
+	return testManager(t, "windows", func(ctx context.Context, program string, args, env []string) ([]byte, int, error) {
 		assertManagerProgram(t, "windows", program)
 		if called {
 			t.Fatal("unexpected additional scheduler call")
@@ -231,14 +246,26 @@ func schedulerCall(t *testing.T, script, name, file string, exit int, check func
 			(file != "" && strings.Contains(script, file)) {
 			t.Fatal("scheduler command is not constant")
 		}
-		root := filepath.Dir(filepath.Dir(filepath.Dir(filepath.Dir(program))))
-		system := filepath.Join(root, "System32")
-		shell := filepath.Join(system, "WindowsPowerShell", "v1.0")
-		want := []string{"SystemRoot=" + root, "windir=" + root, "SystemDrive=" + filepath.VolumeName(root),
-			"PATH=" + system + ";" + shell, "PSModulePath=" + filepath.Join(shell, "Modules"),
-			"AGENT_BUS_TASK_NAME=" + name, "AGENT_BUS_TASK_XML=" + file}
-		if !slices.Equal(env, want) {
-			t.Fatal("unexpected scheduler child environment")
+		for _, arg := range args {
+			if strings.Contains(arg, leakMarker) {
+				t.Fatal("inherited environment value reached a PowerShell argument")
+			}
+		}
+		if deadline, ok := ctx.Deadline(); !ok || time.Until(deadline) <= 20*time.Second || time.Until(deadline) > 60*time.Second {
+			t.Fatal("scheduler call did not receive the 60-second cap")
+		}
+		cmd := exec.Cmd{Env: env}
+		effective := cmd.Environ()
+		if !slices.Contains(effective, "AGENT_BUS_TEST_UNRELATED="+leakMarker) ||
+			!slices.Contains(effective, "AGENT_BUS_TASK_NAME="+name) ||
+			!slices.Contains(effective, "AGENT_BUS_TASK_XML="+file) {
+			t.Fatal("scheduler did not inherit the marker and override its task settings")
+		}
+		for _, entry := range effective {
+			key, value, _ := strings.Cut(entry, "=")
+			if value == leakMarker && (strings.EqualFold(key, "AGENT_BUS_TASK_NAME") || strings.EqualFold(key, "AGENT_BUS_TASK_XML")) {
+				t.Fatal("scheduler inherited stale task settings")
+			}
 		}
 		check()
 		return []byte(leakMarker), exit, nil

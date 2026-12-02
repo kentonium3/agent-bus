@@ -50,6 +50,9 @@ func (m *updateManager) Stop(_ context.Context, name string) error {
 	}
 	m.mutations = append(m.mutations, "stop")
 	m.states[name] = service.Inactive
+	if m.name == "launchd" {
+		m.states[name] = service.Absent // launchd stop is bootout, which unloads the label
+	}
 	return nil
 }
 

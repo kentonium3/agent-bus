@@ -58,7 +58,9 @@ func checkReply(t *testing.T, step, operation string, args []string, raw []byte,
 			contract.CodeRequestInvalid, contract.CodeCredentialMissing, contract.CodeUnauthenticated,
 			contract.CodeInsecureEndpoint, contract.CodeForbidden, contract.CodeStateConflict, contract.CodeNotFound,
 			contract.CodeRecordCorrupt, contract.CodeChoiceRequired, contract.CodeRoleVacant,
-			contract.CodeResponseInvalid, contract.CodeBusUnreachable, contract.CodeInternalError:
+			contract.CodeResponseInvalid, contract.CodeBusUnreachable, contract.CodeInternalError,
+			contract.CodeServiceUnverified, contract.CodeServiceUnavailable, contract.CodeControllerUnmanaged,
+			contract.CodeRestartRequired, contract.CodeUnsafeLocation, contract.CodeUpdateIncomplete:
 			gotCode = string(reply.Code)
 		}
 		switch reply.Status {

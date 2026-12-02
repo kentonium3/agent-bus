@@ -59,7 +59,13 @@ func (x *executor) commandWithBinary(ctx context.Context, binary, actor string, 
 	env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dirs.home,
 		"XDG_CONFIG_HOME=" + dirs.config, "XDG_STATE_HOME=" + dirs.state}
 	if runtime.GOOS == "windows" {
-		env = append(env, "SystemRoot="+os.Getenv("SystemRoot"))
+		if x.service != nil && len(args) >= 2 && (args[0] == "install" ||
+			args[0] == "controller" && (args[1] == "start" || args[1] == "stop")) {
+			// The product's scheduler child needs the runner's Windows environment.
+			env = append(os.Environ(), env...)
+		} else {
+			env = append(env, "SystemRoot="+os.Getenv("SystemRoot"))
+		}
 	}
 	for name, value := range extra {
 		upper := strings.ToUpper(name)

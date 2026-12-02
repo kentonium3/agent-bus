@@ -5,10 +5,8 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
-	"errors"
 	"io"
 	"net/http"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -19,6 +17,7 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/service"
 )
 
@@ -197,11 +196,11 @@ func (a *smokeAllocation) actionReadback(t *testing.T) {
 	manager, err := service.ForOS("windows", func(ctx context.Context, program string, args, env []string) ([]byte, int, error) {
 		cmd := a.command(ctx, program, args...)
 		cmd.Env = env
-		out, err := cmd.Output()
+		cmd.Stderr = nil // Capture stderr for fixed-category diagnostics only.
+		out, err := platform.PowerShellOutput(ctx, cmd)
 		raw = out
-		var exit *exec.ExitError
-		if errors.As(err, &exit) {
-			return out, exit.ExitCode(), nil
+		if failure, ok := err.(*platform.PowerShellError); ok {
+			return nil, failure.ExitCode(), failure
 		}
 		return out, 0, err
 	})
@@ -224,7 +223,7 @@ exit $process.ExitCode`, "SMOKE_EXE="+exe, "SMOKE_ARGS="+line)
 
 func (a *smokeAllocation) powershell(t *testing.T, script string, env ...string) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), platform.PowerShellTimeout)
 	defer cancel()
 	cmd := a.command(ctx, "powershell", "-NoProfile", "-NonInteractive", "-Command", "$ErrorActionPreference = 'Stop'; "+script)
 	cmd.Env = append(append([]string{}, a.env...), env...)

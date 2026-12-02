@@ -228,7 +228,8 @@ agent-bus controller stop --root P [--install-root P] [--wait-seconds N]
 `--install-root` defaults to `<ClientStateDir>/install`. `--wait-seconds`
 accepts integers from 1 through 300 and defaults to 30. Each invocation
 has one deadline of the wait plus five seconds. Each manager call gets
-the lesser of the remaining time and 20 seconds. Both commands hold the
+the lesser of the remaining time and its cap, 60 seconds for Windows
+PowerShell and 20 seconds for the other managers. Both commands hold the
 install lock through mutation and confirmation. Store-lock probes release
 the lock immediately on acquisition.
 

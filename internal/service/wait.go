@@ -87,7 +87,8 @@ func waitService(ctx context.Context, m Manager, unit, bus, action string, basel
 	start, nextManager := time.Now(), time.Time{}
 	tick := time.NewTicker(250 * time.Millisecond)
 	defer tick.Stop()
-	windows := m.Name() == "task_scheduler"
+	manager := m.Name()
+	windows, launchd := manager == "task_scheduler", manager == "launchd"
 	interval := time.Second
 	if windows {
 		interval *= 2
@@ -117,12 +118,14 @@ func waitService(ctx context.Context, m Manager, unit, bus, action string, basel
 					return o, nil
 				}
 			case "stop":
-				if err != nil || last == Unknown {
+				if err != nil || last == Unknown && !launchd {
 					return unverified(action, Unknown, start)
 				}
 			}
 		}
-		if action == "stop" && quiescent(ctx, last, bus) {
+		// A launchd job can still be listed while bootout is settling, with or
+		// without a readable process state. Require the label to be unloaded.
+		if action == "stop" && (!launchd || last == Absent) && quiescent(ctx, last, bus) {
 			return observed(last, start), nil
 		}
 		select {

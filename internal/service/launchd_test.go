@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 )
@@ -156,16 +158,61 @@ func TestLaunchdStartStopOrder(t *testing.T) {
 			}
 		})
 	}
-	for _, exit := range []int{0, 7, 113} {
+	for _, exit := range []int{0, 3, 7, 113} {
 		m := fakeManager(t, "darwin",
 			runnerStep{[]string{"disable", launchTarget}, "", 0},
 			runnerStep{[]string{"bootout", launchTarget}, leakMarker, exit})
 		want := exit
-		if exit == 113 {
+		if exit == 3 || exit == 113 {
 			want = 0
 		}
 		assertLaunchdActionExit(t, m.Stop(ctx, testUnitName), want)
 	}
+}
+
+func TestLaunchdBootoutIOErrorRequiresConfirmedAbsence(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		code int
+	}{
+		{"unloaded", 113},
+		{"still loaded", 0},
+		{"query failed", 7},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := fakeManager(t, "darwin",
+				runnerStep{[]string{"disable", launchTarget}, "", 0},
+				runnerStep{[]string{"bootout", launchTarget}, leakMarker, 5},
+				runnerStep{[]string{"print", launchTarget}, leakMarker, tc.code})
+			err := m.Stop(t.Context(), testUnitName)
+			if tc.code == 113 {
+				if err != nil {
+					t.Fatal("bootout did not accept confirmed absence")
+				}
+			} else if err == nil || err.Error() != "launchctl exit 5" {
+				t.Fatal("bootout did not preserve the redacted failure")
+			}
+		})
+	}
+}
+
+func TestLaunchdWaitStoppedRequiresUnloadedJob(t *testing.T) {
+	bus := serviceRoot(t)
+	synctest.Test(t, func(t *testing.T) {
+		m := fakeManager(t, "darwin",
+			runnerStep{[]string{"disable", launchTarget}, "", 0},
+			runnerStep{[]string{"bootout", launchTarget}, "", 0},
+			runnerStep{[]string{"print", launchTarget}, "\tstate = exiting\n\tpid = 42", 0},
+			runnerStep{[]string{"print", launchTarget}, "\tstate = not running\n\tlast exit code = 0", 0},
+			runnerStep{[]string{"print", launchTarget}, "", 113})
+		if err := m.Stop(t.Context(), testUnitName); err != nil {
+			t.Fatal("could not stop the job")
+		}
+		got, err := WaitStopped(t.Context(), m, testUnitName, bus, time.Now().Add(5*time.Second))
+		if err != nil || got.State != Absent || got.WaitedSeconds < 2 {
+			t.Fatal("stop did not wait for launchd to unload the job")
+		}
+	})
 }
 
 func assertLaunchdActionExit(t *testing.T, err error, code int) {

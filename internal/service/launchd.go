@@ -32,8 +32,18 @@ func (m *launchd) action(ctx context.Context, verb, target string, args ...strin
 		return managerFailure(m.base, -1)
 	}
 	_, code, err := m.call(ctx, nil, append([]string{verb, target}, args...)...)
-	if verb == "bootout" && (code == 113 || code == 3) {
-		return err
+	if verb == "bootout" && err == nil {
+		switch code {
+		case 113, 3:
+			return nil
+		case 5:
+			// A generic I/O error leaves the job state ambiguous. Require a
+			// fresh query confirming the label is gone.
+			_, printCode, printErr := m.call(ctx, nil, "print", target)
+			if printErr == nil && (printCode == 113 || printCode == 3) {
+				return nil
+			}
+		}
 	}
 	return m.checked(code, err)
 }

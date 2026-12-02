@@ -7,9 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strings"
-	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
@@ -33,7 +31,6 @@ const (
 
 type taskScheduler struct {
 	managerExec
-	env []string
 }
 
 func newTaskScheduler(run Runner) *taskScheduler {
@@ -45,20 +42,20 @@ func newTaskScheduler(run Runner) *taskScheduler {
 		}
 	}
 	var program string
-	var env []string
 	if filepath.IsAbs(root) && !strings.HasPrefix(filepath.ToSlash(root), "//") {
-		program, env = platform.PowerShellEnvironment(root)
+		program = platform.PowerShellPath(root)
 	}
 	manager := executable(program, "powershell.exe", run)
+	manager.timeout = platform.PowerShellTimeout
 	if run == nil && !manager.missing {
 		manager.run = runTaskPowerShell
 	}
-	return &taskScheduler{managerExec: manager, env: env}
+	return &taskScheduler{managerExec: manager}
 }
 
 func runTaskPowerShell(ctx context.Context, program string, args, env []string) ([]byte, int, error) {
 	cmd := exec.CommandContext(ctx, program, args...)
-	cmd.Env, cmd.WaitDelay = env, 50*time.Millisecond
+	cmd.Env = env
 	out, err := platform.PowerShellOutput(ctx, cmd)
 	if failure, ok := err.(*platform.PowerShellError); ok {
 		if failure.ExitCode() == taskNotFound {
@@ -72,7 +69,8 @@ func runTaskPowerShell(ctx context.Context, program string, args, env []string) 
 func (*taskScheduler) Name() string { return "task_scheduler" }
 
 func (m *taskScheduler) command(ctx context.Context, script, name, file string) ([]byte, int, error) {
-	env := slices.Concat(m.env, []string{"AGENT_BUS_TASK_NAME=" + name, "AGENT_BUS_TASK_XML=" + file})
+	// os/exec uses the last value for duplicate keys, case-insensitively on Windows.
+	env := append(os.Environ(), "AGENT_BUS_TASK_NAME="+name, "AGENT_BUS_TASK_XML="+file)
 	return m.call(ctx, env, "-NoProfile", "-NonInteractive", "-Command", script)
 }
 

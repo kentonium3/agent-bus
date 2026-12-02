@@ -21,10 +21,11 @@ type managerExec struct {
 	program, base string
 	run           Runner
 	missing       bool
+	timeout       time.Duration
 }
 
 func executable(program, base string, run Runner) managerExec {
-	m := managerExec{program: program, base: base, run: run, missing: program == ""}
+	m := managerExec{program: program, base: base, run: run, missing: program == "", timeout: 20 * time.Second}
 	if run == nil && !m.missing {
 		info, err := os.Stat(program)
 		m.missing = err != nil || !info.Mode().IsRegular()
@@ -47,22 +48,25 @@ func runManager(ctx context.Context, program string, args, env []string) ([]byte
 }
 
 func (m managerExec) call(ctx context.Context, env []string, args ...string) ([]byte, int, error) {
-	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	callCtx, cancel := context.WithTimeout(ctx, m.timeout)
 	defer cancel()
-	if err := ctx.Err(); err != nil {
+	if err := callCtx.Err(); err != nil {
 		return nil, 0, err
 	}
 	if m.missing {
 		return nil, 0, managerFailure(m.base, -1)
 	}
-	out, code, err := m.run(ctx, m.program, args, env)
-	if ctx.Err() != nil {
-		return nil, 0, ctx.Err()
+	out, code, err := m.run(callCtx, m.program, args, env)
+	if err := ctx.Err(); err != nil {
+		return nil, 0, err
+	}
+	if _, ok := err.(*platform.PowerShellError); ok {
+		return nil, code, err
+	}
+	if err := callCtx.Err(); err != nil {
+		return nil, 0, err
 	}
 	if err != nil {
-		if _, ok := err.(*platform.PowerShellError); ok {
-			return nil, code, err
-		}
 		return nil, 0, managerFailure(m.base, code)
 	}
 	return out, code, nil
