@@ -16,7 +16,6 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/launcher"
-	"github.com/kentonium3/agent-bus/internal/storage"
 	"github.com/kentonium3/agent-bus/internal/wake"
 )
 
@@ -24,16 +23,33 @@ const acknowledgePath = "/v1/governance/acknowledge"
 
 func TestAttachAutomaticContinuityAfterPolicyChange(t *testing.T) {
 	for _, scenario := range []struct {
-		name            string
-		lost, republish bool
+		name                           string
+		lost, republish, slowReadiness bool
 	}{
 		{name: "waiting_reply_delivered"},
 		{name: "waiting_reply_lost", lost: true},
 		{name: "policy_republished", republish: true},
+		{name: "policy_republished_slow_readiness", republish: true, slowReadiness: true},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
-			var dropWait atomic.Bool
-			f := newAttachAcceptanceWithIntercept(t, func(w http.ResponseWriter, _ *http.Request, r attachRequest) bool {
+			var dropWait, delayStatus, delayReport atomic.Bool
+			responseSeconds := 4
+			if scenario.slowReadiness {
+				responseSeconds = 6 // Each delayed response fits its own read budget.
+				delayStatus.Store(true)
+				delayReport.Store(true)
+			}
+			f := newAttachAcceptanceWithTimeout(t, responseSeconds, func(w http.ResponseWriter, request *http.Request, r attachRequest) bool {
+				if r.path == wakeStatusPath && delayStatus.CompareAndSwap(true, false) ||
+					r.path == observationPath && r.body.Subject == "wake_readiness" && delayReport.CompareAndSwap(true, false) {
+					timer := time.NewTimer(readinessPhaseDelay)
+					defer timer.Stop()
+					select {
+					case <-request.Context().Done():
+					case <-timer.C:
+					}
+					return false
+				}
 				if !r.read() || r.code != contract.CodeOK || r.data.Intent.State != "awaiting_acknowledgement" ||
 					!dropWait.CompareAndSwap(true, false) {
 					return false
@@ -152,7 +168,10 @@ func TestAttachAutomaticContinuityAfterPolicyChange(t *testing.T) {
 				t.Fatalf("attach did not freshly rejoin the original session on the captured intent and candidate: %s", joined.raw)
 			}
 
-			assertContinuityReadiness(t, p, original, wait.body.Hash)
+			elapsed := assertContinuityReadiness(t, p, original, wait.body.Hash)
+			if scenario.slowReadiness && (delayStatus.Load() || delayReport.Load() || elapsed < 2*readinessPhaseDelay) {
+				t.Fatalf("readiness completed in %s without both response delays", elapsed)
+			}
 			p.stop()
 			if t.Failed() {
 				t.FailNow()
@@ -191,51 +210,136 @@ func TestAttachAutomaticContinuityAfterPolicyChange(t *testing.T) {
 }
 
 func TestAttachContinuityIntentExpires(t *testing.T) {
-	const intentSeconds = 2
-	var waitingReplies atomic.Int32
+	const setupDelay = 3 * time.Second
+	const schedulingSlack = time.Second
+	const responseTimeoutSeconds = 4
+	transport := responseTimeoutSeconds * time.Second
+	pollStall := transport / 2
+	// The scheduler reserves a final poll at twice the floor and uses half
+	// the remaining time for the delay. Leave a full response budget plus
+	// slack after simulating a transport stall longer than the old margin.
+	finalPollFloor := transport + pollStall + schedulingSlack
+	finalPollWindow := 2 * finalPollFloor
+	var joinReads atomic.Int32
+	var finalDispatch atomic.Bool
+	releaseInitial := make(chan struct{})
+	type completedPoll struct {
+		reply attachRequest
+		at    time.Time
+		final bool
+	}
+	heldPoll := make(chan completedPoll, 1)
 	cancelled := make(chan time.Time, 1)
 	var f *attachAcceptance
-	f = newAttachAcceptanceWithIntercept(t, func(_ http.ResponseWriter, request *http.Request, r attachRequest) bool {
-		if !r.read() || r.code != contract.CodeOK || r.data.Intent.State != "awaiting_acknowledgement" ||
-			waitingReplies.Add(1) != 2 {
+	f = newAttachAcceptanceWithTimeout(t, responseTimeoutSeconds, func(_ http.ResponseWriter, request *http.Request, r attachRequest) bool {
+		if !r.read() {
 			return false
 		}
-		// The real handler has completed the final poll. Withhold its response
-		// so only cancellation of the HTTP request can release it.
-		select {
-		case <-request.Context().Done():
-			cancelled <- f.clock.Now()
-		case <-t.Context().Done():
+		switch joinReads.Add(1) {
+		case 1:
+			select {
+			case <-releaseInitial:
+				return false
+			case <-request.Context().Done():
+			case <-t.Context().Done():
+			}
+		case 2:
+			stall := time.NewTimer(pollStall)
+			defer stall.Stop()
+			select {
+			case <-stall.C:
+			case <-request.Context().Done():
+				return true
+			case <-t.Context().Done():
+				return true
+			}
+			// The handler's response stays in flight until attach cancels it.
+			heldPoll <- completedPoll{reply: r, at: f.clock.Now(), final: finalDispatch.Load()}
+			select {
+			case <-request.Context().Done():
+				cancelled <- f.clock.Now()
+			case <-t.Context().Done():
+			}
+		default:
+			return false
 		}
 		return true
 	})
+	cfg, err := f.local.ReadConfig()
+	attachMust(t, err)
+	// Allow time for MCP setup plus the CLI's dial, write and read phases.
+	intentLifetime := attachTimeout + 3*transport + finalPollWindow
+	f.responseTimeoutSeconds = int((intentLifetime + attachTimeout) / time.Second)
+	cfg.ResponseTimeoutSeconds = f.responseTimeoutSeconds
+	attachMust(t, f.local.WriteConfig(cfg, nil))
 	warm := attachExpiry
 	warm.HeartbeatSeconds = 30
-	warm.JoinIntentSeconds = intentSeconds
+	warm.JoinIntentSeconds = int(intentLifetime / time.Second)
 	original, oldHash, digest := seedContinuity(t, f, warm)
 	attachMust(t, f.local.WritePolicy(attachConversation, warm))
 	wallStart := time.Now()
 	f.clock.wallStart.Store(&wallStart)
-	p := f.startExpecting(2)
+	p := f.startAttach(false, wake.AttachTiming{
+		ContinuityPollFloor: finalPollFloor,
+		OnContinuityPoll:    finalDispatch.Store,
+	})
 	wait := p.joinRead(1)
 	assertContinuityJoin(t, wait, oldHash)
 	assertContinuityWaiting(t, wait, digest)
 	intent := wait.data.Intent.ID
-	command := displayedContinuityCommand(t, p, intent, digest, 3)
 	deadline, err := contract.ParseTime(wait.data.Intent.Deadline)
 	attachMust(t, err)
-	poll := p.joinRead(2)
-	assertContinuityJoin(t, poll, oldHash)
-	assertContinuityWaiting(t, poll, digest)
-	if poll.data.Intent.ID != intent || poll.data.Intent.Deadline != wait.data.Intent.Deadline ||
-		poll.replay || poll.key == wait.key || poll.body.Hash != wait.body.Hash {
+	setup, stopSetup := context.WithTimeout(t.Context(), deadline.Sub(f.clock.Now()))
+	defer stopSetup()
+	delay := time.NewTimer(setupDelay)
+	defer delay.Stop()
+	select {
+	case <-delay.C:
+	case <-setup.Done():
+		t.Fatal("continuity intent expired during setup")
+	case <-p.exited:
+		t.Fatalf("attach exited with code %d during setup", p.code)
+	}
+	stopSetup()
+	// Release the initial reply inside the reservation window. Attach has
+	// received no earlier waiting reply, so its first follow-up reserves
+	// the final poll. Advance the fixture clock to skip the rest of the lease.
+	reserveAt := deadline.Add(-finalPollWindow)
+	now := f.clock.Now()
+	if !now.Before(reserveAt) {
+		t.Fatal("continuity setup exhausted the final poll reservation window")
+	}
+	advancedStart := wallStart.Add(now.Sub(reserveAt))
+	f.clock.wallStart.Store(&advancedStart)
+	handshake, stopHandshake := context.WithTimeout(t.Context(), deadline.Sub(f.clock.Now()))
+	defer stopHandshake()
+	close(releaseInitial)
+	command := displayedContinuityCommandUntil(t, p, handshake, intent, digest, 3)
+	var poll completedPoll
+	select {
+	case poll = <-heldPoll:
+	case <-handshake.Done():
+		t.Fatal("final poll did not reach the response hold before the returned deadline")
+	}
+	stopHandshake()
+	if !poll.final {
+		t.Fatal("held continuity poll was dispatched without the scheduler's final flag")
+	}
+	assertContinuityJoin(t, poll.reply, oldHash)
+	assertContinuityWaiting(t, poll.reply, digest)
+	if !poll.at.Before(deadline) || poll.reply.data.Intent.ID != intent ||
+		poll.reply.data.Intent.Deadline != wait.data.Intent.Deadline ||
+		poll.reply.replay || poll.reply.key == wait.key || poll.reply.body.Hash != wait.body.Hash {
 		t.Fatal("final pre-deadline poll did not preserve the original intent and candidate under a fresh key")
 	}
-	// Allow scheduling slack while staying inside the CLI's 4-second HTTP timeout.
-	timeout := time.NewTimer(deadline.Sub(f.clock.Now()) + time.Second)
+	// Keep stdin open so only natural expiry can produce the required exit.
+	timeout := time.NewTimer(deadline.Add(schedulingSlack).Sub(f.clock.Now()))
 	defer timeout.Stop()
 	select {
 	case <-p.exited:
+		if p.code != 2 {
+			t.Fatalf("attach exited with code %d, want 2", p.code)
+		}
 		if now := f.clock.Now(); now.Before(deadline) {
 			t.Fatalf("attach exited at %s before the original deadline %s", now, deadline)
 		}
@@ -244,7 +348,7 @@ func TestAttachContinuityIntentExpires(t *testing.T) {
 	}
 	select {
 	case at := <-cancelled:
-		if at.Before(deadline) || at.After(deadline.Add(time.Second)) {
+		if at.Before(deadline) || at.After(deadline.Add(schedulingSlack)) {
 			t.Fatalf("in-flight poll cancelled at %s, want original deadline %s", at, deadline)
 		}
 	case <-timeout.C:
@@ -261,7 +365,7 @@ func TestAttachContinuityIntentExpires(t *testing.T) {
 			t.Errorf("attach continued with acknowledgement or promotion after expiry: %s %s", r.path, r.code)
 		}
 	}
-	if n := waitingReplies.Load(); n != 2 {
+	if n := joinReads.Load(); n != 2 {
 		t.Errorf("attach made %d waiting decisions, want the initial reply and final bounded poll", n)
 	}
 	state, err := f.local.ReadConversation(attachConversation)
@@ -332,22 +436,40 @@ func assertContinuityWaiting(t *testing.T, r attachRequest, digest string) {
 
 func displayedContinuityCommand(t *testing.T, p *runningAttach, intent, digest string, revision int) string {
 	t.Helper()
-	message := p.notification(intent, digest, fmt.Sprintf("Attach instructions for revision %d.", revision))
-	if message.Params.Meta.Nonce != "" {
-		t.Fatal("continuity policy carried an enrollment nonce")
-	}
+	ctx, cancel := context.WithTimeout(t.Context(), attachTimeout)
+	defer cancel()
+	return displayedContinuityCommandUntil(t, p, ctx, intent, digest, revision)
+}
+
+func displayedContinuityCommandUntil(t *testing.T, p *runningAttach, ctx context.Context, intent, digest string, revision int) string {
+	t.Helper()
+	instructions := fmt.Sprintf("Attach instructions for revision %d.", revision)
 	expected := continuityCommand(intent, digest)
-	var displayed string
-	p.await("displayed continuity acknowledgement command", func() bool {
+	var message *attachMessage
+	if !p.awaitContext(ctx, func() bool {
+		for _, candidate := range p.messages {
+			if candidate.Method == launcher.ClaudeChannelMethod && candidate.Params.Meta.Intent == intent &&
+				candidate.Params.Meta.Digest == digest && strings.Contains(candidate.Params.Content, instructions) {
+				message = &candidate
+				break
+			}
+		}
+		if message == nil {
+			return false
+		}
 		for line := range strings.SplitSeq(p.stderr.String(), "\n") {
 			if line == expected {
-				displayed = line
 				return true
 			}
 		}
 		return false
-	})
-	return displayed
+	}) {
+		t.Fatal("attach did not display continuity instructions and acknowledgement command before the deadline")
+	}
+	if message.Params.Meta.Nonce != "" {
+		t.Fatal("continuity policy carried an enrollment nonce")
+	}
+	return expected
 }
 
 func requestCount(f *attachAcceptance) int {
@@ -402,7 +524,7 @@ func assertContinuityAcknowledgement(t *testing.T, window []attachRequest, statu
 	}
 }
 
-func assertContinuityReadiness(t *testing.T, p *runningAttach, original, candidateHash string) {
+func assertContinuityReadiness(t *testing.T, p *runningAttach, original, candidateHash string) time.Duration {
 	t.Helper()
 	challenge := p.notification("", "", "Confirm this wake channel by running:")
 	if challenge.Params.Meta.Nonce == "" {
@@ -419,34 +541,20 @@ func assertContinuityReadiness(t *testing.T, p *runningAttach, original, candida
 		return false
 	})
 	isReadiness := func(r attachRequest) bool {
-		return r.path == "/v1/observation/report" && r.bearerHash == candidateHash && r.body.Subject == "wake_readiness"
+		return r.path == observationPath && r.bearerHash == candidateHash && r.body.Subject == "wake_readiness"
 	}
 	beforeEcho := requestWindow(p.f, p.first)
 	if slices.ContainsFunc(beforeEcho, isReadiness) {
 		t.Fatal("attach reported readiness on the rotated bearer before fresh confirmation")
 	}
+	start := time.Now()
+	cutoff := p.readinessCutoff(start)
 	if wake.Main([]string{"attach", "--conversation", attachConversation, "--channel-nonce", challenge.Params.Meta.Nonce},
 		nil, nil, nil) != 0 {
 		t.Fatal("fresh channel confirmation failed")
 	}
-	p.await("later readiness report on the rotated bearer", func() bool {
-		for _, r := range p.f.requests[p.first+len(beforeEcho):] {
-			if isReadiness(r) && r.body.Value == "ready" && r.status == http.StatusOK && r.code == contract.CodeOK {
-				return true
-			}
-		}
-		return false
-	})
-	attachMust(t, p.f.store.View(func(tx *storage.Tx) error {
-		ready, err := p.f.h.app.Status.Readiness(tx, original, p.f.clock.Now())
-		if err != nil {
-			return err
-		}
-		if ready.Value == nil || *ready.Value != "ready" || !ready.Fresh {
-			return fmt.Errorf("session %s did not reach fresh wake_readiness=ready", original)
-		}
-		return nil
-	}))
+	report := p.assertReady(p.first+len(beforeEcho), cutoff, original, candidateHash)
+	return report.completedAt.Sub(start)
 }
 
 func assertContinuityPresentations(t *testing.T, p *runningAttach, intent string, expected ...[2]string) {

@@ -149,13 +149,11 @@ func TestPollPreferenceDecisions(t *testing.T) {
 				s.poll(ctx, sessionView{ID: sessionID}, intervals{heartbeat: heartbeat}, nil, &preferenceCache{})
 			})
 			defer poller.stop()
+			ctx, cancel := testContext(t, t.Context())
+			defer cancel()
 			checkpoint := func() {
 				t.Helper()
-				select {
-				case <-completed:
-				case <-time.After(time.Second):
-					t.Fatal("poll did not complete")
-				}
+				awaitEvent(t, ctx, completed, "poll cycle completion")
 			}
 
 			checkpoint()
@@ -212,7 +210,7 @@ func TestWakeStatusMembershipFailureEndsPoll(t *testing.T) {
 			}}
 			s := supervisor{client: client, peer: mcpPeer{out: make(chan outputLine)}, hold: seatless{}}
 			failures := make(chan contract.Code, 1)
-			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+			ctx, cancel := testContext(t, t.Context())
 			defer cancel()
 			s.poll(ctx, sessionView{ID: sessionID}, intervals{heartbeat: 20 * time.Millisecond}, failures, &preferenceCache{
 				last: notifyPreferences{Wake: "on"},
@@ -240,15 +238,15 @@ func TestConfirmedQuietAttachPrintsWakesForOnce(t *testing.T) {
 			f.normal(w, r, req)
 		}
 	})
-	p := startPeer(t, 50*time.Millisecond)
+	p := f.startPeer(t, 50*time.Millisecond)
 	p.handshake()
 	nonce := confirmation(t, p.next())
-	f.await("message.read", "", 1, time.Second)
+	f.await("message.read", "", 1)
 	if len(f.requestsFor("wake.status", "")) != 0 {
 		t.Fatal("quiet, unconfirmed attach queried wake.status")
 	}
 	runCandidate(t, nonce)
-	f.await("observation.report", "wake_readiness", 3, time.Second)
+	f.await("observation.report", "wake_readiness", 3)
 	p.input.Close()
 	log := p.finish(0, f)
 	const prefix = "agent-bus: wakes_for "

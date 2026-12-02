@@ -2,7 +2,6 @@ package wake
 
 import (
 	"bytes"
-	"context"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -29,7 +28,7 @@ func confirmation(t *testing.T, msg peerMessage) string {
 func TestWrongNonce(t *testing.T) {
 	f := startBus(t, true)
 	f.policy(2, 4)
-	p := startPeer(t, 40*time.Millisecond)
+	p := f.startPeer(t, 40*time.Millisecond)
 	p.handshake()
 	first := confirmation(t, p.next())
 	wrong, err := cli.GenerateSecret()
@@ -40,12 +39,12 @@ func TestWrongNonce(t *testing.T) {
 		t.Fatal("new confirmation reused a previous nonce")
 	}
 	assertCandidateAbsent(t, f)
-	f.await("session.refresh", "", 3, time.Second)
+	f.await("session.refresh", "", 3)
 	if len(f.requestsFor("observation.report", "wake_readiness")) != 0 {
 		t.Fatal("wrong nonce produced a readiness report")
 	}
 	runCandidate(t, second)
-	f.await("observation.report", "wake_readiness", 1, time.Second)
+	f.await("observation.report", "wake_readiness", 1)
 	assertCandidateAbsent(t, f)
 	p.input.Close()
 	p.finish(0, f)
@@ -80,7 +79,7 @@ func TestAcknowledgeNonce(t *testing.T) {
 			if reply.Code != contract.CodeOK {
 				t.Fatalf("fixture join returned %s", reply.Code)
 			}
-			p := startPeer(t, 45*time.Millisecond)
+			p := f.startPeer(t, 45*time.Millisecond)
 			p.handshake()
 			msg := p.next()
 			nonce, _ := msg.Params.Meta["channel_nonce"].(string)
@@ -98,7 +97,7 @@ func TestAcknowledgeNonce(t *testing.T) {
 				wrong := strings.Repeat("b", 43)
 				candidate = &wrong
 			}
-			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+			ctx, cancel := p.outputContext(1, 0)
 			defer cancel()
 			reply, err = client.Acknowledge(ctx, conversation, scopedIntent, digest, candidate)
 			must(t, err)
@@ -106,12 +105,12 @@ func TestAcknowledgeNonce(t *testing.T) {
 				t.Fatalf("acknowledge returned %s", reply.Code)
 			}
 			if mode == "matching" {
-				f.await("observation.report", "wake_readiness", 1, time.Second)
+				f.await("observation.report", "wake_readiness", 1)
 			} else {
 				if confirmation(t, p.next()) == nonce {
 					t.Fatal("acknowledgement triggered a reused challenge")
 				}
-				f.await("session.refresh", "", 1, time.Second)
+				f.await("session.refresh", "", 1)
 				if len(f.requestsFor("observation.report", "wake_readiness")) != 0 {
 					t.Fatal("uncertified acknowledgement created readiness")
 				}

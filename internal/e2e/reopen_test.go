@@ -6,13 +6,19 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/http/httptrace"
+	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -136,21 +142,109 @@ func (r *rehearsal) request(ctx context.Context, client *http.Client, operation,
 	if key != "" {
 		req.Header.Set("Idempotency-Key", key)
 	}
+	const (
+		connectionNew = iota + 1
+		connectionReused
+	)
+	var connection atomic.Uint32
+	req = req.WithContext(httptrace.WithClientTrace(req.Context(), &httptrace.ClientTrace{
+		GotConn: func(info httptrace.GotConnInfo) {
+			if info.Reused {
+				connection.Store(connectionReused)
+			} else {
+				connection.Store(connectionNew)
+			}
+		},
+	}))
+	start := time.Now()
+	timing := func() string {
+		reuse := "unassigned"
+		switch connection.Load() {
+		case connectionNew:
+			reuse = "new"
+		case connectionReused:
+			reuse = "reused"
+		}
+		return fmt.Sprintf("duration=%s connection=%s", time.Since(start), reuse)
+	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return envelope{}, fmt.Errorf("%s HTTP request failed (%T)", operation, err)
+		return envelope{}, fmt.Errorf("%s HTTP request failed (%s %s)", operation, sanitizedRehearsalHTTPError(err), timing())
 	}
 	defer resp.Body.Close()
 	var reply envelope
 	raw, err := io.ReadAll(http.MaxBytesReader(nil, resp.Body, 1<<20))
-	if err != nil || json.Unmarshal(raw, &reply) != nil {
-		return envelope{}, fmt.Errorf("%s returned invalid JSON (HTTP %d)", operation, resp.StatusCode)
+	if err != nil {
+		return envelope{}, fmt.Errorf("%s could not read the response (HTTP %d %s %s)",
+			operation, resp.StatusCode, sanitizedRehearsalHTTPError(err), timing())
+	}
+	if err := json.Unmarshal(raw, &reply); err != nil {
+		return envelope{}, fmt.Errorf("%s returned invalid JSON (HTTP %d %s %s)",
+			operation, resp.StatusCode, sanitizedRehearsalHTTPError(err), timing())
 	}
 	if reply.SchemaVersion != 1 || reply.Operation != operation || reply.Status != "ok" ||
 		reply.Code != contract.CodeOK || resp.StatusCode != wantStatus {
-		return envelope{}, fmt.Errorf("%s expected HTTP %d and an ok envelope, got HTTP %d", operation, wantStatus, resp.StatusCode)
+		return envelope{}, fmt.Errorf("%s expected HTTP %d and an ok envelope, got HTTP %d (%s)",
+			operation, wantStatus, resp.StatusCode, timing())
 	}
 	return reply, nil
+}
+
+func sanitizedRehearsalHTTPError(err error) string {
+	// The error text can contain the URL, socket addresses, or response data.
+	inner := err
+	for next := errors.Unwrap(inner); next != nil; next = errors.Unwrap(inner) {
+		inner = next
+	}
+	class := fmt.Sprintf("%T", inner)
+	var networkError net.Error
+	switch {
+	case errors.Is(err, context.Canceled):
+		class = "canceled"
+	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &networkError) && networkError.Timeout():
+		class = "timeout"
+	case errors.Is(err, io.EOF):
+		class = "EOF"
+	case errors.Is(err, io.ErrUnexpectedEOF):
+		class = "unexpected_EOF"
+	}
+	var errno syscall.Errno
+	if errors.As(err, &errno) {
+		return fmt.Sprintf("inner_error=%s errno=%d", class, errno)
+	}
+	return fmt.Sprintf("inner_error=%s errno=none", class)
+}
+
+type rehearsalRoundTripper func(*http.Request) (*http.Response, error)
+
+func (send rehearsalRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
+	return send(req)
+}
+
+func TestRehearsalRequestSanitizesTransportFailure(t *testing.T) {
+	const sensitive = "private-endpoint"
+	r := rehearsal{listen: sensitive}
+	client := &http.Client{Transport: rehearsalRoundTripper(func(req *http.Request) (*http.Response, error) {
+		if trace := httptrace.ContextClientTrace(req.Context()); trace != nil {
+			trace.GotConn(httptrace.GotConnInfo{Reused: true})
+		}
+		return nil, &net.OpError{Op: sensitive, Err: &os.SyscallError{Syscall: sensitive, Err: syscall.ECONNRESET}}
+	})}
+	_, err := r.request(t.Context(), client, "message.send", "", "", []byte("{}"), http.StatusCreated)
+	if err == nil {
+		t.Fatal("expected the injected transport failure")
+	}
+	diagnostic := err.Error()
+	if strings.Contains(diagnostic, sensitive) {
+		t.Fatal("transport diagnostic exposed request or socket details")
+	}
+	for _, want := range []string{
+		"inner_error=syscall.Errno", fmt.Sprintf("errno=%d", syscall.ECONNRESET), "duration=", "connection=reused",
+	} {
+		if !strings.Contains(diagnostic, want) {
+			t.Errorf("transport diagnostic %q is missing %q", diagnostic, want)
+		}
+	}
 }
 
 func (r *rehearsal) readyGeneration(ctx context.Context, client *http.Client) (uint64, error) {
@@ -196,7 +290,7 @@ func (r *rehearsal) buildOIPopulation(t *testing.T, ctx context.Context) {
 		}
 	}
 	stamp := contract.FormatTime(time.Now())
-	runPopulationWrites(t, ctx, oiObservations, func(ctx context.Context, i int) error {
+	r.runPopulationWrites(t, ctx, oiObservations, func(ctx context.Context, i int) error {
 		subject, value := "wake_readiness", "ready"
 		if i%2 == 1 {
 			subject, value = "wake_notification", "notified"
@@ -206,24 +300,25 @@ func (r *rehearsal) buildOIPopulation(t *testing.T, ctx context.Context) {
 		_, err := r.request(ctx, client, "observation.report", bearers[i/2], "", body, http.StatusOK)
 		return err
 	})
-	runPopulationWrites(t, ctx, oiObligations, func(ctx context.Context, i int) error {
+	r.runPopulationWrites(t, ctx, oiObligations, func(ctx context.Context, i int) error {
 		_, err := r.request(ctx, client, "work.assign", bearers[0], fmt.Sprintf("oi56-assignment-%06d", i),
 			assignBodies[i%len(assignBodies)], http.StatusCreated)
 		return err
 	})
 	// work.assign contributes one request message per obligation.
-	runPopulationWrites(t, ctx, oiMessages-oiObligations, func(ctx context.Context, i int) error {
+	r.runPopulationWrites(t, ctx, oiMessages-oiObligations, func(ctx context.Context, i int) error {
 		_, err := r.request(ctx, client, "message.send", bearers[0], fmt.Sprintf("oi56-discussion-%06d", i),
 			sendBodies[i%len(sendBodies)], http.StatusCreated)
 		return err
 	})
 }
 
-func runPopulationWrites(t *testing.T, parent context.Context, count int, write func(context.Context, int) error) {
+func (r *rehearsal) runPopulationWrites(t *testing.T, parent context.Context, count int, write func(context.Context, int) error) {
 	t.Helper()
 	ctx, cancel := context.WithCancelCause(parent)
 	defer cancel(nil)
 	var wg sync.WaitGroup
+	var completed atomic.Int64
 	const concurrency = 8
 	for offset := range concurrency {
 		wg.Go(func() {
@@ -232,12 +327,19 @@ func runPopulationWrites(t *testing.T, parent context.Context, count int, write 
 					cancel(err)
 					return
 				}
+				completed.Add(1)
 			}
 		})
 	}
 	wg.Wait()
 	if err := context.Cause(ctx); err != nil {
-		t.Fatalf("population write phase (%d operations) did not complete: %v", count, err)
+		status := "exit not observed"
+		select {
+		case <-r.server.done:
+			status = r.server.cmd.ProcessState.String()
+		default:
+		}
+		t.Fatalf("population write phase failed (completed=%d/%d controller_status=%q): %v", completed.Load(), count, status, err)
 	}
 }
 
