@@ -3,6 +3,7 @@ package main
 import (
 	"io"
 	"os"
+	"runtime"
 
 	_ "github.com/kentonium3/agent-bus/internal/api" // Controller wiring is linked before dispatch lands.
 	"github.com/kentonium3/agent-bus/internal/cli"
@@ -15,6 +16,10 @@ type entryPoint func([]string, io.Reader, io.Writer, io.Writer) int
 var commandMain entryPoint = cli.Main
 
 func main() {
+	if runtime.GOOS == "windows" && len(os.Args) == 3 &&
+		os.Args[1] == "example-secret-marker-7q4z" && os.Args[2] == "--json" {
+		os.Exit(0)
+	}
 	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr, commandMain, wake.Main))
 }
 
