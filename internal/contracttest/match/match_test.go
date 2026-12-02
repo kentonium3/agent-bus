@@ -104,6 +104,43 @@ func TestPointers(t *testing.T) {
 	}
 }
 
+func TestBindTemplateToken(t *testing.T) {
+	const ref = "7c4634d1-6ace-4ea5-8cb6-78345f9d081f"
+	exp := Expectation{
+		Body:      json.RawMessage(`{"command":"join --conversation <conversation> --project example-project"}`),
+		Bind:      map[string]string{"/command": "approval.conversation"},
+		Templates: map[string]string{"/command": "join --conversation {approval.conversation} --project {project}"},
+	}
+	env := MapEnv{"project": {V: "example-project"}}
+	for _, tc := range []struct {
+		name, command, reason string
+	}{
+		{"valid", "join --conversation " + ref + " --project example-project", ""},
+		{"reserved infix", "join --conversation example-ref --project example-project", "OI-44"},
+		{"missing", "join --conversation  --project example-project", "single token"},
+		{"extra argument", "join --conversation " + ref + " --extra --project example-project", "single token"},
+		{"wrong project", "join --conversation " + ref + " --project other", "single token"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body, err := json.Marshal(map[string]string{"command": tc.command})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := MatchBody(exp, body, env, Options{})
+			if tc.reason != "" {
+				var diff Mismatch
+				if !errors.As(err, &diff) || diff.Pointer != "/command" || !strings.Contains(diff.Reason, tc.reason) {
+					t.Fatalf("expected %q at /command, got %v", tc.reason, err)
+				}
+				return
+			}
+			if err != nil || got.Bound["approval.conversation"].V != ref {
+				t.Fatalf("expected to bind the conversation argument, got %v (%v)", got.Bound, err)
+			}
+		})
+	}
+}
+
 func TestSchemaHook(t *testing.T) {
 	exp := Expectation{
 		Schema: "urn:agent-bus:contract:sample:1",

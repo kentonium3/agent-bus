@@ -83,7 +83,7 @@ func isD60FreezeRow(data []byte, offset int) bool {
 	start := bytes.LastIndexByte(data[:offset], '\n') + 1
 	row, _, _ := bytes.Cut(data[start:], []byte("\n"))
 	// Only the ruled cross-slice wording in the frozen D60 row is in scope.
-	const digest = "61fedb2969cc26f6096ce927a014b9869cf6788b0843582832c44dcf7d983afe"
+	const digest = "3df9251f0c06922c54da7de0aab92066eddf72068266caaf9d6c1fba9947d90b"
 	return bytes.HasPrefix(row, []byte("| D60 |")) &&
 		fmt.Sprintf("%x", sha256.Sum256(bytes.TrimSuffix(row, []byte("\r")))) == digest
 }

@@ -655,7 +655,10 @@
             "status": 409,
             "schema": "urn:agent-bus:contract:op.seat.start.response:1",
             "bind": {
-              "/data/choices/0/command": "approval.join_command"
+              "/data/choices/0/command": "approval.conversation"
+            },
+            "templates": {
+              "/data/choices/0/command": "agent-bus session join --conversation {approval.conversation} --project example-project --role lead"
             },
             "body": {
               "schema_version": 1,

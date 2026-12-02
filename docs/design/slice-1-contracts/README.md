@@ -120,7 +120,8 @@ The runner checks bound minted values at run time. A join-menu command can
 echo caller-supplied values containing `example`. Its template checks the
 full command, and the minting rule applies to the intent id bound separately.
 The exemption applies only to `menu.choice`. Every other bound variable,
-including `menu.intent`, is checked as a minted value.
+including `menu.intent`, is checked as a minted value. A template binding
+checks the captured token for the reserved infix.
 
 ## Vector files
 
@@ -204,7 +205,10 @@ expects exit 1 and nothing else.
 same members at every level, no extra members, the same array lengths and
 order, the same values), after these rules, in this order:
 
-1. `bind` (pointer to variable): the actual value is stored, not compared.
+1. `bind` (pointer to variable): the actual value is stored. If a template at
+   the same pointer includes the binding name once, capture the single
+   non-whitespace token at that placeholder. Other variables in the template
+   must already be available at that point in binding order.
 2. `ignore` (pointers): the actual subtree is not compared; it must exist.
 3. `vars` (pointer to variable): the actual value equals the variable's.
 4. `templates` (pointer to text): the actual string equals the text with each

@@ -27,6 +27,8 @@ import (
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
+var seatUUIDv4 = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
+
 type testSeatResult struct {
 	Seat struct {
 		ID, State   string
@@ -254,7 +256,6 @@ func testSeatLifecycleReopensAndFences(t *testing.T, releasePath, dispatch strin
 	}
 
 	launch := post("seat/start", "owner-1", start).Launch
-	uuidV4 := regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
 	var late struct{ Intent core.IntentView }
 	f.ok(f.post("session/join", wiringBase, "late-join", map[string]any{
 		"launch_id": launch.ID, "launch_proof": proof, "conversation_ref": launch.Conversation,
@@ -353,7 +354,7 @@ func testSeatLifecycleReopensAndFences(t *testing.T, releasePath, dispatch strin
 	f.ok(f.post("governance/publish", wiringOperator, "publish-seat-policy", body), 200, nil)
 
 	next := post("seat/start", "owner-2", start).Launch
-	if !uuidV4.MatchString(launch.Conversation) || !uuidV4.MatchString(next.Conversation) || launch.Conversation == next.Conversation {
+	if !seatUUIDv4.MatchString(launch.Conversation) || !seatUUIDv4.MatchString(next.Conversation) || launch.Conversation == next.Conversation {
 		t.Fatalf("fresh conversations must be distinct UUIDv4 values: %s, %s", launch.Conversation, next.Conversation)
 	}
 	code("state_conflict", 409, "governance/acknowledge", wiringBase, "late-seat-ack", map[string]any{"intent": late.Intent.ID, "digest": f.digest})
@@ -860,8 +861,8 @@ func TestSeatFreshJoinUsesReservedWorkspaceAndCurrentApproval(t *testing.T) {
 			Conversation  string `json:"conversation_ref"`
 		}
 		attachMust(t, json.Unmarshal(req.Body, &join))
-		if join.Project != wiringProject || join.Role != "worker" || len(join.Conversation) != 36 || join.Conversation != req.Conversation {
-			t.Fatalf("offered join parsed to the wrong scope: %+v", join)
+		if join.Project != wiringProject || join.Role != "worker" || !seatUUIDv4.MatchString(join.Conversation) || join.Conversation != req.Conversation {
+			t.Fatalf("offered join must include the expected scope and a UUIDv4 conversation: %+v", join)
 		}
 	})
 	join := map[string]any{
