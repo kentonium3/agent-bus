@@ -1,0 +1,15 @@
+work_packages:
+  - id: WP01
+    title: Bind reviewed source and retain manual-only grouping
+    dependencies: []
+    owned_files:
+      - .github/workflows/issue-queue.yml
+      - docs/triage/README.md
+    requirement_refs: [FR-001, FR-002, FR-003, NFR-001, C-001, C-002, C-003, SC-001, SC-002]
+    plan_concern_refs: [IC-01]
+    subtasks: [T001, T002, T003]
+    prompt_file: tasks/WP01-reviewed-source-manual-grouping.md
+    agent_profile: implementer-ivan
+    role: implementer
+    agent: codex
+    model: gpt-6.2-sol

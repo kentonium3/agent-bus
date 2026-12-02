@@ -1,0 +1,3 @@
+# Verification handoff
+
+Wait for the orchestrator-provided final reviewed shared SHA. Finalize and validate the narrow occurrence map, update the caller SHA and guide URL SHA, remove the weekly grouping cron and schedule-to-group expression, retain manual group choice and daily catch-up/intake, then run the existing static workflow/schema, diff, hygiene and independent review checks described in plan.md. The orchestrator publishes with automation disabled, updates provider trust if required and runs new grouping canaries before conditional activation. Only the three user-named repositories are authorized; broader rollout stays on hold.

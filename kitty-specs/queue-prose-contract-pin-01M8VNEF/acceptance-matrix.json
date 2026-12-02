@@ -1,0 +1,39 @@
+{
+  "mission_slug": "queue-prose-contract-pin-01M8VNEF",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Both existing source references identify the exact orchestrator-reviewed 6ded revision.",
+      "proof_type": "automated_test",
+      "evidence": "kitty-specs/queue-prose-contract-pin-01M8VNEF/wp-review.md",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:reviewer-renata",
+      "verified_at": "2026-12-02T18:18:09.377836+00:00",
+      "notes": "Exact two-pin assertion, old-baseline and each pin restoration controls pass."
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Existing policy, label rubric, permissions, guards, inputs and takeover remain unchanged.",
+      "proof_type": "automated_test",
+      "evidence": "kitty-specs/queue-prose-contract-pin-01M8VNEF/wp-review.md",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:reviewer-renata",
+      "verified_at": "2026-12-02T18:18:13.328959+00:00",
+      "notes": "Actual final shared validator accepts unchanged policy; caps remain2/2/3; paired with positive FR001/003."
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Grouping is manual only while existing issue intake and daily catch-up remain available.",
+      "proof_type": "automated_test",
+      "evidence": "kitty-specs/queue-prose-contract-pin-01M8VNEF/wp-review.md",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:reviewer-renata",
+      "verified_at": "2026-12-02T18:18:16.592644+00:00",
+      "notes": "Sole17 4 schedule and manualgroup option retained; weekly cron and schedule-group branch absent; restoration controls reject."
+    }
+  ],
+  "negative_invariants": []
+}
