@@ -14,13 +14,16 @@ requirement_refs:
 planning_base_branch: feat/89-slice1-3os
 merge_target_branch: feat/89-slice1-3os
 branch_strategy: Planning artifacts for this mission were generated on feat/89-slice1-3os. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/89-slice1-3os unless the human explicitly redirects the landing branch.
+base_branch: kitty/mission-slice1-gate-3os-01M8SJ76
+base_commit: 38779dbf8c877b4f4965b64a532c1167e4af508b
+created_at: '2026-12-02T00:03:55.128503+00:00'
 subtasks:
 - T009
 - T012
 - T013
+agent: codex
 history: []
 agent_profile: implementer-ivan
-agent: codex
 authoritative_surface: docs/design/slice-1-contracts/
 create_intent:
 - internal/buildgate/vectorgate/slice1_seed_test.go
