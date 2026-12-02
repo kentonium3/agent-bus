@@ -142,8 +142,17 @@ func (v *variables) bindSecret(name string, value any) error {
 func (v *variables) storedString(name string) string {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	value, _ := v.values[name].V.(string)
-	return value
+	value := v.values[name]
+	if capture := v.instructions[name]; capture != nil {
+		select {
+		case <-capture.ready:
+			value, _ = capture.result(name, capture.join)
+		default:
+			return ""
+		}
+	}
+	text, _ := value.V.(string)
+	return text
 }
 
 func (v *variables) commit(bound map[string]match.Value) error {

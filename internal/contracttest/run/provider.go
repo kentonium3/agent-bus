@@ -359,29 +359,31 @@ type instructionCapture struct {
 	err      error
 }
 
-func (c *instructionCapture) lookup(name string, join scopedJoin, wait time.Duration, done <-chan struct{}) (match.Value, error) {
-	result := func() (match.Value, error) {
-		if c.err != nil {
-			return match.Value{}, c.err
-		}
-		if join.id != "" {
-			if c.intent != join.id {
-				return match.Value{}, bindingError("instructions notification intent differs from scoped join")
-			}
-			if !c.received.Before(join.deadline) {
-				return match.Value{}, bindingError("instructions notification arrived after scoped join deadline")
-			}
-		}
-		value, ok := c.values[name]
-		if !ok {
-			return match.Value{}, bindingError("variable not supplied by notification")
-		}
-		return value, nil
+// result reads the capture after ready has closed.
+func (c *instructionCapture) result(name string, join scopedJoin) (match.Value, error) {
+	if c.err != nil {
+		return match.Value{}, c.err
 	}
+	if join.id != "" {
+		if c.intent != join.id {
+			return match.Value{}, bindingError("instructions notification intent differs from scoped join")
+		}
+		if !c.received.Before(join.deadline) {
+			return match.Value{}, bindingError("instructions notification arrived after scoped join deadline")
+		}
+	}
+	value, ok := c.values[name]
+	if !ok {
+		return match.Value{}, bindingError("variable not supplied by notification")
+	}
+	return value, nil
+}
+
+func (c *instructionCapture) lookup(name string, join scopedJoin, wait time.Duration, done <-chan struct{}) (match.Value, error) {
 	// A timely event remains usable after the deadline has passed.
 	select {
 	case <-c.ready:
-		return result()
+		return c.result(name, join)
 	default:
 	}
 	if join.id != "" {
@@ -391,13 +393,13 @@ func (c *instructionCapture) lookup(name string, join scopedJoin, wait time.Dura
 	defer timer.Stop()
 	select {
 	case <-c.ready:
-		return result()
+		return c.result(name, join)
 	case <-timer.C:
 		// The event may have been recorded before expiry while this goroutine
 		// was waiting to be scheduled.
 		select {
 		case <-c.ready:
-			return result()
+			return c.result(name, join)
 		default:
 			return match.Value{}, bindingError("variable not bound in time")
 		}

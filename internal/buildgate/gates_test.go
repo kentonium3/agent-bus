@@ -38,8 +38,8 @@ var budgets = []budget{
 	{"roster", 500, []string{"internal/roster"}},
 	{"manager", 700, []string{"internal/manager"}},
 	{"status", 1700, []string{"internal/status"}},            // lead recalibration 2026-12-01 (4): 6a and 4a estimates after plan
-	{"api", 1850, []string{"internal/api"}},                  // lead recalibration 2026-12-02 (13): 4b after post-plan
-	{"cli", 5450, []string{"internal/cli", "cmd/agent-bus"}}, // lead recalibration 2026-12-02 (15): 4b final after review folds
+	{"api", 1875, []string{"internal/api"}},                  // lead recalibration 2026-12-02 (16): main integration with 6b (ceiling; whichever of 4b and 6c merges second re-measures)
+	{"cli", 5500, []string{"internal/cli", "cmd/agent-bus"}}, // lead recalibration 2026-12-02 (16): main integration with 6b (ceiling; whichever of 4b and 6c merges second re-measures)
 	{"install", 5800, []string{"internal/install"}},          // lead recalibration 2026-12-01 (7): 6b after plan
 	{"service", 1700, []string{"internal/service"}},          // lead recalibration 2026-12-01 (11): 6b WP08 measured
 	{"launcher", 2300, []string{"internal/launcher"}},

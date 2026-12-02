@@ -15,6 +15,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/cli"
@@ -280,21 +281,27 @@ func TestOperatorTerminalLaunchUsesIsolatedState(t *testing.T) {
 }
 
 func TestWaitLaunchNonceStartsBeforePublication(t *testing.T) {
-	x := &executor{}
-	x.vars.seed(nil)
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	result := make(chan error, 1)
-	go func() { result <- waitLaunchNonce(ctx, x, providerNonce{Into: "resume"}) }()
-	select {
-	case err := <-result:
-		t.Fatalf("nonce wait returned before publication: %v", err)
-	default:
-	}
-	x.vars.bindSecret("resume.nonce", randomKey())
-	if err := <-result; err != nil {
-		t.Fatal(err)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		x := &executor{}
+		x.vars.seed(nil)
+		result := make(chan error, 1)
+		go func() { result <- waitLaunchNonce(t.Context(), x, providerNonce{Into: "resume"}) }()
+		synctest.Wait()
+		select {
+		case err := <-result:
+			t.Fatalf("nonce wait returned before publication: %v", err)
+		default:
+		}
+		capture := x.vars.captureInstructions("resume", instructionScope{"worker", providerConversation}, true)
+		capture.bind(&x.vars, channelNotification{
+			Content: "Confirm this wake channel by running: agent-bus attach --conversation " + providerConversation +
+				" --channel-nonce " + providerSentinel,
+			Meta: map[string]json.RawMessage{"channel_nonce": providerJSON(t, providerSentinel)},
+		})
+		if err := <-result; err != nil {
+			t.Fatal(err)
+		}
+	})
 }
 
 func TestTerminalProviderUsesObservedCommandAndContext(t *testing.T) {
