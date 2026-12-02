@@ -1,8 +1,8 @@
 # Mission Specification: Reviewed queue prose contract pin
 
-**Mission Branch**: `kitty/mission-queue-prose-contract-pin-01M8VNEF`  
-**Created**: 2026-12-02  
-**Status**: Ready for planning  
+**Mission Branch**: `kitty/mission-queue-prose-contract-pin-01M8VNEF`
+**Created**: 2026-12-02
+**Status**: Ready for planning
 **Input**: Finish the approved queue pilot, correct the confirmed shared prose-contract inconsistency, and retain the conditional agent-bus-only activation gate.
 
 ## Confirmed Intent and Assumptions

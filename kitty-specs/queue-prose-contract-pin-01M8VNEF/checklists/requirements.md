@@ -1,7 +1,7 @@
 # Specification Quality Checklist: Reviewed queue prose contract pin
 
-**Purpose**: Validate readiness for the bounded integration plan.  
-**Created**: 2026-12-02  
+**Purpose**: Validate readiness for the bounded integration plan.
+**Created**: 2026-12-02
 **Mission**: [Specification](../spec.md)
 
 - [x] User value, primary scenario, exception paths and invariants are explicit.

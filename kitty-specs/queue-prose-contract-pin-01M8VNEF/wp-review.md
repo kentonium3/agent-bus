@@ -1,8 +1,8 @@
 # Native WP01 independent review
 
-**Reviewer model/profile**: GPT-6.2-astra / Reviewer Renata  
-**Author model/profile**: GPT-6.2-sol / Implementer Ivan  
-**Recorded range**: `e116f66e3a4c7eda5463c4644a62aaafcb5c2ae4..17962d780687df9d8ed89d31729218aad630a820`  
+**Reviewer model/profile**: GPT-6.2-astra / Reviewer Renata
+**Author model/profile**: GPT-6.2-sol / Implementer Ivan
+**Recorded range**: `e116f66e3a4c7eda5463c4644a62aaafcb5c2ae4..17962d780687df9d8ed89d31729218aad630a820`
 **Verdict**: APPROVE, no material findings. Reviewer performed read-only review; orchestrator records the canonical verdict.
 
 FR-001 passes: both current refs identify exact reviewed source `6dedce93940dfab275e25003e087303b335173c5`; baseline negative control rejects. FR-002 passes: repository/main guards, activation gate, permissions, guarded manual controls, takeover false, policy, labels and priority rubric preserved; the actual final-source validator accepts unchanged policy and caps 2/2/3. FR-003 passes: issue intake retained, sole daily 04:17 UTC schedule selects catch-up, weekly grouping cron and branch removed, group selectable only manually.
