@@ -27,7 +27,7 @@ func seedLaunchJournal(t *testing.T, client *Client, journal launchJournal) {
 		t.Fatal(err)
 	}
 	defer unlock()
-	if err := os.WriteFile(path, jsonValue(journal), 0600); err != nil {
+	if err := platform.WriteAtomic(path, jsonValue(journal), 0600); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -333,7 +333,12 @@ func TestTerminalProviderUsesObservedCommandAndContext(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("terminal launch harness uses a Unix shell")
 	}
-	x := workspaceExecutor(t, t.TempDir())
+	// Exercise the alias a runner can use for its temp directory (for example /var on macOS).
+	alias := filepath.Join(t.TempDir(), "workspace")
+	if err := os.Symlink(t.TempDir(), alias); err != nil {
+		t.Fatal(err)
+	}
+	x := workspaceExecutor(t, alias)
 	x.ctx = t.Context()
 	worker, err := x.actor("worker")
 	if err != nil {
@@ -351,8 +356,12 @@ func TestTerminalProviderUsesObservedCommandAndContext(t *testing.T) {
 	}
 	// The fixture actor differs from the observed launch context.
 	args := fakeProviderArgs{Actor: "operator", launch: &launch}
+	physicalHome, err := filepath.EvalSymlinks(worker.home)
+	if err != nil {
+		t.Fatal(err)
+	}
 	program := "#!/bin/sh\n" +
-		"[ \"$1\" = --resume ] && [ \"$2\" = saved ] && [ \"$PWD\" = " + quoteShell(worker.home) + " ] && " +
+		"[ \"$1\" = --resume ] && [ \"$2\" = saved ] && [ \"$(pwd -P)\" = " + quoteShell(physicalHome) + " ] && " +
 		"[ \"$XDG_CONFIG_HOME\" = " + quoteShell(worker.config) + " ] && " +
 		"[ \"$XDG_STATE_HOME\" = " + quoteShell(worker.state) + " ]\n"
 	if err := os.WriteFile(x.providerPath(), []byte(program), 0700); err != nil {
@@ -363,7 +372,7 @@ func TestTerminalProviderUsesObservedCommandAndContext(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := child.Run(); err != nil {
-		t.Fatal("provider did not receive the observed arguments or context")
+		t.Fatalf("provider did not receive the observed arguments or context: %v", err)
 	}
 	launch.Env = append(launch.Env, "XDG_CONFIG_HOME="+operator.config)
 	if _, err := x.providerCommand(args); err == nil {

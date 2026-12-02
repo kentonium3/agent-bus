@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
 // Launch records the synthetic terminal invocation and conversation identity.
@@ -124,7 +126,7 @@ func privateSocket(dir, socket string) bool {
 		return false
 	}
 	info, err := os.Stat(parent)
-	if err != nil || !info.IsDir() || info.Mode().Perm()&0077 != 0 {
+	if err != nil || !info.IsDir() || platform.CheckOwnerOnly(parent) != nil {
 		return false
 	}
 	if info, err := os.Lstat(socket); err == nil && info.Mode()&os.ModeSocket == 0 || err != nil && !errors.Is(err, os.ErrNotExist) {

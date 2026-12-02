@@ -7,13 +7,21 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
-func TestTerminalDispatchBarrierAndExactStop(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.Chmod(dir, 0700); err != nil {
+func privateTerminalDir(t *testing.T) string {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "terminal")
+	if err := platform.CreateOwnerOnlyDir(dir); err != nil {
 		t.Fatal(err)
 	}
+	return dir
+}
+
+func TestTerminalDispatchBarrierAndExactStop(t *testing.T) {
+	dir := privateTerminalDir(t)
 	control, err := json.Marshal(TerminalControl{Mode: "hold", Actor: "worker"})
 	if err != nil {
 		t.Fatal(err)
@@ -91,10 +99,7 @@ func TestTerminalDispatchBarrierAndExactStop(t *testing.T) {
 }
 
 func TestTerminalPrivateSocketAndResume(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.Chmod(dir, 0700); err != nil {
-		t.Fatal(err)
-	}
+	dir := privateTerminalDir(t)
 	socket := filepath.Join(dir, "socket")
 	other := filepath.Join(dir, "other")
 	const conversation = "00000000-0000-4000-8000-000000000033"
@@ -151,10 +156,7 @@ func TestTerminalRequiresBusChannel(t *testing.T) {
 		{"wrong channel target", []string{"--resume", "conversation", "--channels", "server:other"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			dir := t.TempDir()
-			if err := os.Chmod(dir, 0700); err != nil {
-				t.Fatal(err)
-			}
+			dir := privateTerminalDir(t)
 			args := []string{dir, "worker", "-S", filepath.Join(dir, "socket"), "-f", "/dev/null",
 				"new-session", "-d", "-s", "ab-test", "-c", dir, "--", "provider", "--mcp-config", "wake.json"}
 			if got := terminal(append(args, tc.options...), nil, io.Discard, io.Discard); got != 2 {

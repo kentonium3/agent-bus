@@ -196,7 +196,7 @@ func TestSeatRecordKeepsFormat3Reservation(t *testing.T) {
 		}
 		return nil
 	})
-	actor := op.Principal{Kind: op.Operator, CredentialID: "c-00000000000000000000000001"}
+	actor := op.Principal{Kind: op.Operator, CredentialID: exampleID('c', 1)}
 	if _, err := callMembership(t, store, actor, exampleTime, s.reportSeat, map[string]any{
 		"seat": "occupied", "launch_id": "l-00000000000000000000000001", "hold_epoch": 0, "process": "alive",
 	}); err != nil {
