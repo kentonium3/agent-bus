@@ -78,7 +78,7 @@ func TestAttachPinsAfterSelectionCommitsBeforeReply(t *testing.T) {
 		default:
 		}
 	})
-	p := startPeer(t, 50*time.Millisecond)
+	p := f.startPeer(t, 50*time.Millisecond)
 	p.handshake()
 	if p.next().Params.Meta["intent"] != intentID {
 		t.Fatal("attach did not learn A")
@@ -100,16 +100,23 @@ func TestAttachPinsAfterSelectionCommitsBeforeReply(t *testing.T) {
 		selection, selectionErr = client.Call(t.Context(), cli.Request{Operation: "session.join", Conversation: conversation,
 			Body: []byte(`{"schema_version":1,"conversation_ref":"` + conversation + `","project":"example","role":"worker","from_intent":"` + intentID + `"}`)})
 	}()
-	t.Cleanup(func() { unblock(); awaitSignal(t, done) })
-	awaitSignal(t, committed)
-	awaitSignal(t, stale)
+	t.Cleanup(func() {
+		unblock()
+		shutdown, stop := p.shutdownContext()
+		defer stop()
+		awaitEvent(t, shutdown, done, "scoped selection shutdown")
+	})
+	ctx, cancel := p.outputContext(3, defaultSeconds*f.second)
+	defer cancel()
+	awaitEvent(t, ctx, committed, "scoped selection commit")
+	awaitEvent(t, ctx, stale, "stale response on previous pin")
 	state, err := f.local.ReadConversation(conversation)
 	must(t, err)
 	if state.Intent != intentID {
 		t.Fatal("B became local before the selection response was released")
 	}
 	unblock()
-	awaitSignal(t, done)
+	awaitEvent(t, ctx, done, "scoped selection response")
 	must(t, selectionErr)
 	if selection.Code != contract.CodeOK || p.next().Params.Meta["intent"] != scopedIntent {
 		t.Fatal("attach did not present B after the selection response")
@@ -123,7 +130,7 @@ func TestAttachPinsAfterSelectionCommitsBeforeReply(t *testing.T) {
 		t.Fatal("handoff retired A despite its retained attempt")
 	}
 	before := len(f.snapshot())
-	restarted := startPeer(t, 50*time.Millisecond)
+	restarted := f.startPeer(t, 50*time.Millisecond)
 	restarted.handshake()
 	if restarted.next().Params.Meta["intent"] != scopedIntent {
 		t.Fatal("restart did not present B")
@@ -216,10 +223,12 @@ func TestAttachPinsThroughApprovalChanges(t *testing.T) {
 			if seed.Code != contract.CodeOK {
 				t.Fatalf("seed join: %s", seed.Code)
 			}
-			p := startPeer(t, 40*time.Millisecond)
+			p := f.startPeer(t, 40*time.Millisecond)
 			p.handshake()
-			awaitSignal(t, waiting)
-			awaitSignal(t, waiting)
+			ctx, cancel := p.outputContext(2, 2*defaultSeconds*f.second)
+			defer cancel()
+			awaitEvent(t, ctx, waiting, "first pinned approval poll")
+			awaitEvent(t, ctx, waiting, "second pinned approval poll")
 			mu.Lock()
 			approved = true
 			mu.Unlock()
@@ -228,13 +237,13 @@ func TestAttachPinsThroughApprovalChanges(t *testing.T) {
 			if shown.Params.Meta["intent"] != intentID || shown.Params.Meta["digest"] != digest || nonce == "" {
 				t.Fatal("attach did not present the original intent's policy with a nonce")
 			}
-			f.await("session.join", "", 6, 4*time.Second)
+			f.await("session.join", "", 6)
 			mintedReply, err := client.Acknowledge(t.Context(), conversation, intentID, digest, &nonce)
 			must(t, err)
 			if mintedReply.Code != contract.CodeOK {
 				t.Fatalf("acknowledgement: %s", mintedReply.Code)
 			}
-			f.await("observation.report", "wake_readiness", 1, 2*time.Second)
+			f.await("observation.report", "wake_readiness", 1)
 			p.input.Close()
 			p.finish(0, f)
 			if strings.Count(p.stdout.String(), instructionsText[:16]) != 1 {
@@ -256,7 +265,7 @@ func TestAttachPinsThroughApprovalChanges(t *testing.T) {
 
 func TestAttachNotifiesReofferAfterAcceptance(t *testing.T) {
 	local, _, _ := startLocal(t)
-	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	ctx, cancel := testContext(t, t.Context())
 	defer cancel()
 	const accept = choiceCommand + " --choice accept_offer"
 	const menu = "agent-bus: accept or decline the offer.\n" + accept
@@ -411,15 +420,12 @@ func TestAttachMintRefusalsRetainDisplayedNonce(t *testing.T) {
 					session, reply, _, nonce := s.join(ctx, cli.Conversation{Pending: true, Intent: intentID})
 					done <- result{session.ID, nonce, reply.Code}
 				}()
-				var nonce string
-				select {
-				case line := <-s.peer.out:
-					nonce = line.message.Params.(object)["meta"].(object)["channel_nonce"].(string)
-					close(line.written)
-				case <-time.After(2 * time.Second):
-					t.Fatal("no policy notification")
-				}
-				awaitSignal(t, mintRace)
+				// The fake client replies immediately. A missing event deadlocks
+				// the synctest bubble and fails without a real-time watchdog.
+				line := awaitEvent(t, ctx, s.peer.out, "policy notification")
+				nonce := line.message.Params.(object)["meta"].(object)["channel_nonce"].(string)
+				close(line.written)
+				awaitEvent(t, ctx, mintRace, "mint reconciliation poll")
 				// Publish after the first ticker reread and before reconciliation
 				// expires. The bubble advances only while the goroutines block.
 				if !wait(ctx, second*3/8) {
@@ -428,13 +434,9 @@ func TestAttachMintRefusalsRetainDisplayedNonce(t *testing.T) {
 				writeConversationFixture(t, config, []object{}, []object{{
 					"conversation_ref": conversation, "session": sessionID, "project": "example", "role": "worker", "bearer": sessionBearer,
 				}})
-				select {
-				case got := <-done:
-					if got.session != sessionID || got.nonce != nonce || got.code != "" {
-						t.Fatal("attach did not bind the durable mint with the displayed nonce")
-					}
-				case <-time.After(time.Second):
-					t.Fatal("attach did not reconcile the mint")
+				got := awaitEvent(t, ctx, done, "mint reconciliation")
+				if got.session != sessionID || got.nonce != nonce || got.code != "" {
+					t.Fatal("attach did not bind the durable mint with the displayed nonce")
 				}
 			})
 		})
@@ -504,7 +506,7 @@ func TestRunningMenuPollSelectsLocallyCommittedScopedIntent(t *testing.T) {
 	writeConversationFixture(t, config, []object{a}, []object{})
 
 	pollStarted, release := make(chan struct{}), make(chan struct{})
-	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	ctx, cancel := testContext(t, t.Context())
 	defer cancel()
 	var polls int
 	var nextPin string
@@ -553,7 +555,7 @@ func TestRunningMenuPollSelectsLocallyCommittedScopedIntent(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal("attach did not show the menu")
 	}
-	awaitSignal(t, pollStarted)
+	awaitEvent(t, ctx, pollStarted, "interleaved menu poll")
 	writeConversationFixture(t, config, []object{a, pending(scopedIntent, "example456", scopeFixture)}, []object{})
 	close(release)
 	select {
@@ -603,7 +605,7 @@ func TestRestartMenuPollSelectsLocallyCommittedScopedIntent(t *testing.T) {
 		t.Fatalf("late menu poll returned %s", reply.Code)
 	}
 	before := len(f.requestsFor("session.join", ""))
-	p := startPeer(t, 10*time.Millisecond)
+	p := f.startPeer(t, 10*time.Millisecond)
 	p.handshake()
 	shown := p.next()
 	p.input.Close()

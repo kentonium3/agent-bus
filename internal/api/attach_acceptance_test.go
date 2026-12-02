@@ -324,7 +324,7 @@ func (f *attachAcceptance) agentJoin(key, pin, choice string) core.IntentView {
 	req.Body, err = json.Marshal(body)
 	attachMust(f.t, err)
 	req.RetryKey = attachAgentKey + key
-	ctx, cancel := context.WithTimeout(f.t.Context(), attachTimeout)
+	ctx, cancel := context.WithTimeout(f.t.Context(), f.transportBudget())
 	defer cancel()
 	reply, err := f.client.Call(ctx, req)
 	attachMust(f.t, err)
@@ -391,10 +391,12 @@ func (f *attachAcceptance) startAttach(checkShutdown bool, timing wake.AttachTim
 		}()
 		_ = stdin.Close() // EOF cancels wake.Main's context.
 		defer stdout.Close()
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(f.t.Context()), f.transportBudget())
+		defer cancel()
 		for _, done := range []<-chan struct{}{p.exited, p.drained} {
 			select {
 			case <-done:
-			case <-time.After(attachTimeout):
+			case <-ctx.Done():
 				f.t.Error("timed out stopping attach and draining MCP")
 				return
 			}
@@ -425,10 +427,12 @@ func (p *runningAttach) send(line string) {
 	p.f.t.Helper()
 	done := make(chan error, 1)
 	go func() { _, err := fmt.Fprintln(p.input, line); done <- err }()
+	ctx, cancel := context.WithTimeout(p.f.t.Context(), p.f.transportBudget())
+	defer cancel()
 	select {
 	case err := <-done:
 		attachMust(p.f.t, err)
-	case <-time.After(attachTimeout):
+	case <-ctx.Done():
 		p.f.t.Fatal("timed out writing to attach MCP input")
 	}
 }
@@ -437,7 +441,12 @@ func (p *runningAttach) send(line string) {
 // because the complete request and notification history remains available.
 func (p *runningAttach) await(what string, ready func() bool) {
 	p.f.t.Helper()
-	ctx, cancel := context.WithTimeout(p.f.t.Context(), attachTimeout)
+	p.awaitWithin(p.f.transportBudget(), what, ready)
+}
+
+func (p *runningAttach) awaitWithin(budget time.Duration, what string, ready func() bool) {
+	p.f.t.Helper()
+	ctx, cancel := context.WithTimeout(p.f.t.Context(), budget)
 	defer cancel()
 	if p.awaitContext(ctx, ready) {
 		return
@@ -451,7 +460,8 @@ func (p *runningAttach) await(what string, ready func() bool) {
 }
 
 func (p *runningAttach) awaitContext(ctx context.Context, ready func() bool) bool {
-	exited := p.exited
+	// The scanner can still publish a parsed event after wake.Main exits.
+	drained := p.drained
 	for {
 		p.f.mu.Lock()
 		ok := ready()
@@ -459,13 +469,13 @@ func (p *runningAttach) awaitContext(ctx context.Context, ready func() bool) boo
 		if ok {
 			return true
 		}
-		if exited == nil {
+		if drained == nil {
 			return false
 		}
 		select {
 		case <-p.f.changed:
-		case <-exited:
-			exited = nil
+		case <-drained:
+			drained = nil
 		case <-ctx.Done():
 			return false
 		}
@@ -475,7 +485,7 @@ func (p *runningAttach) awaitContext(ctx context.Context, ready func() bool) boo
 func (p *runningAttach) joinRead(n int) attachRequest {
 	p.f.t.Helper()
 	var got attachRequest
-	p.await(fmt.Sprintf("completed attach join read %d", n), func() bool {
+	p.awaitWithin(p.joinPollBudget(), fmt.Sprintf("completed attach join read %d", n), func() bool {
 		count := 0
 		for _, req := range p.f.requests[p.first:] {
 			if req.read() {
@@ -496,7 +506,7 @@ func (p *runningAttach) joinRead(n int) attachRequest {
 func (p *runningAttach) joinState(start int, id, state string) int {
 	p.f.t.Helper()
 	var found int
-	p.await(state+" on attach intent "+id, func() bool {
+	p.awaitWithin(p.joinPollBudget(), state+" on attach intent "+id, func() bool {
 		n := 0
 		for _, req := range p.f.requests[p.first:] {
 			if req.read() {
@@ -520,7 +530,7 @@ func (p *runningAttach) notification(id, digest, text string) attachMessage {
 func (p *runningAttach) nthNotification(id, digest, text string, occurrence int) attachMessage {
 	p.f.t.Helper()
 	var got attachMessage
-	p.await(fmt.Sprintf("notification %d with %q for %s", occurrence, text, id), func() bool {
+	p.awaitWithin(p.joinPollBudget(), fmt.Sprintf("notification %d with %q for %s", occurrence, text, id), func() bool {
 		count := 0
 		for _, msg := range p.messages {
 			if msg.Method == launcher.ClaudeChannelMethod && msg.Params.Meta.Intent == id &&
@@ -554,7 +564,7 @@ func (p *runningAttach) nthInstructions(id, digest string, occurrence int) strin
 
 func (p *runningAttach) acknowledge(id, digest, nonce string) cli.Reply {
 	p.f.t.Helper()
-	ctx, cancel := context.WithTimeout(p.f.t.Context(), attachTimeout)
+	ctx, cancel := context.WithTimeout(p.f.t.Context(), p.f.transportBudget())
 	defer cancel()
 	reply, err := p.f.client.Acknowledge(ctx, attachConversation, id, digest, &nonce)
 	attachMust(p.f.t, err)
@@ -593,14 +603,23 @@ func (p *runningAttach) acknowledgeTool(callID int, id, digest, nonce string) at
 	return reply
 }
 
+// Each call has individual budgets for dial/TLS, write and response read.
+func (f *attachAcceptance) transportBudget() time.Duration {
+	const phasesPerCall = 3
+	return phasesPerCall * time.Duration(f.responseTimeoutSeconds) * time.Second
+}
+
+func (p *runningAttach) joinPollBudget() time.Duration {
+	// A poll for the old state may be in flight when the policy changes.
+	return 2 * (p.f.transportBudget() + time.Duration(attachExpiry.HeartbeatSeconds)*time.Second)
+}
+
 func (p *runningAttach) readinessCutoff(confirmation time.Time) time.Time {
 	// Confirmation is sampled every quarter second. wake.status and the first
-	// report each have separate dial/TLS, write and response-read budgets.
+	// report each have their own transport budget.
 	const nonceCadence = time.Second / 4
-	const phasesPerCall = 3
-	transport := time.Duration(p.f.responseTimeoutSeconds) * time.Second
 	observationCadence := time.Duration(attachExpiry.ObservationIntervalSeconds) * time.Second
-	return confirmation.Add(nonceCadence + 2*phasesPerCall*transport + observationCadence)
+	return confirmation.Add(nonceCadence + 2*p.f.transportBudget() + observationCadence)
 }
 
 func (p *runningAttach) waitForFirstReadiness(start int, cutoff time.Time) (attachRequest, bool) {
@@ -678,7 +697,7 @@ func TestFirstAttachReadinessWaitsForBothResponses(t *testing.T) {
 				return false
 			},
 		}
-		p := &runningAttach{f: f, exited: make(chan struct{})}
+		p := &runningAttach{f: f, drained: make(chan struct{})}
 		started := time.Now()
 		cutoff := p.readinessCutoff(started)
 		done := make(chan struct{})
@@ -721,7 +740,7 @@ func TestFirstAttachReadinessUsesCompletionCutoff(t *testing.T) {
 				f := &attachAcceptance{
 					wiringFixture: newWiringFixture(t), changed: make(chan struct{}, 1), responseTimeoutSeconds: 4,
 				}
-				p := &runningAttach{f: f, exited: make(chan struct{})}
+				p := &runningAttach{f: f, drained: make(chan struct{})}
 				cutoff := p.readinessCutoff(time.Now())
 				// The report starts before confirmation's watchdog expires.
 				// Delay its completion across the boundary inside the recorder.

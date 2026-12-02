@@ -108,7 +108,11 @@ func TestAttachPollsOffer(t *testing.T) {
 	for _, outcome := range []string{"accepted", "declined", "cancelled", "context cancelled"} {
 		t.Run(outcome, func(t *testing.T) {
 			local, _, _ := startLocal(t)
-			ctx, cancel := context.WithCancel(t.Context())
+			ctx, cancel := testContext(t, t.Context())
+			// Cancellation ends the operation. Cleanup has its own context
+			// under the same test-runner deadline.
+			shutdown, stop := testContext(t, context.WithoutCancel(t.Context()))
+			defer stop()
 			menu := menuFixture()
 			offer := []object{
 				{"number": 1, "label": "Accept the offer", "command": accept, "approver": "agent"},
@@ -189,20 +193,15 @@ func TestAttachPollsOffer(t *testing.T) {
 				_, reply, _, _ := s.join(ctx, state)
 				code = reply.Code
 			}()
-			t.Cleanup(func() {
+			defer func() {
 				cancel()
-				<-done
-			})
+				awaitEvent(t, shutdown, done, "join worker shutdown")
+			}()
 			next := func() string {
 				t.Helper()
-				select {
-				case line := <-s.peer.out:
-					close(line.written)
-					return line.message.Params.(map[string]any)["content"].(string)
-				case <-time.After(time.Second):
-					t.Fatal("no attach notification")
-				}
-				return ""
+				line := awaitEvent(t, ctx, s.peer.out, "attach notification")
+				close(line.written)
+				return line.message.Params.(map[string]any)["content"].(string)
 			}
 			if outcome == "accepted" && !strings.Contains(next(), instructionsText) {
 				t.Fatal("did not show the original policy before slot loss")
@@ -218,7 +217,7 @@ func TestAttachPollsOffer(t *testing.T) {
 				if !strings.Contains(next(), "--channel-nonce ") {
 					t.Fatal("accepting the offer did not reissue the acknowledgement challenge")
 				}
-				awaitSignal(t, polled)
+				awaitEvent(t, ctx, polled, "attach pinned poll")
 				cancel()
 			case "declined":
 				if _, commands, _ := strings.Cut(next(), "\n"); commands != choiceCommand {
@@ -226,28 +225,24 @@ func TestAttachPollsOffer(t *testing.T) {
 				}
 				fallthrough
 			case "context cancelled":
-				awaitSignal(t, polled)
+				awaitEvent(t, ctx, polled, "attach pinned poll")
 				cancel()
 			}
-			select {
-			case <-done:
-				want := contract.Code("")
-				if outcome == "cancelled" {
-					want = contract.CodeStateConflict
-				}
-				if code != want {
-					t.Fatalf("attach exited with %s, want %s", code, want)
-				}
-			case <-time.After(time.Second):
-				t.Fatal("attach kept polling after cancellation")
+			awaitEvent(t, shutdown, done, "attach polling shutdown")
+			want := contract.Code("")
+			if outcome == "cancelled" {
+				want = contract.CodeStateConflict
+			}
+			if code != want {
+				t.Fatalf("attach exited with %s, want %s", code, want)
 			}
 		})
 	}
 }
 
 func TestFirstJoinResumesAfterInterleavedPoll(t *testing.T) {
-	const budget = 10 * time.Second
-	f, _ := joinBusWithResponseTimeout(t, int(budget/time.Second)+5)
+	const responseTimeoutSeconds = 15
+	f, _ := joinBusWithResponseTimeout(t, responseTimeoutSeconds)
 	reached := make(chan int, 1)
 	release := make(chan struct{})
 	releaseOnce := sync.OnceFunc(func() { close(release) })
@@ -266,19 +261,22 @@ func TestFirstJoinResumesAfterInterleavedPoll(t *testing.T) {
 		}
 		handleJoin(w, r, req)
 	})
-	p := startPeer(t, 125*time.Millisecond)
+	p := f.startPeer(t, 125*time.Millisecond)
 	p.handshake()
 	menu := p.next()
 	if menu.Params.Meta["intent"] != intentID || !strings.Contains(menu.Params.Content, choiceCommand) {
 		t.Fatal("attach did not show the join menu")
 	}
 	client := cli.NewClient(f.local, nil)
-	ctx, cancel := context.WithTimeout(t.Context(), budget)
+	// The held selection must be released before its transport read deadline.
+	ctx, cancel := context.WithTimeout(t.Context(), f.transport)
 	defer cancel()
 	done := make(chan struct{})
 	t.Cleanup(func() {
 		releaseOnce()
-		awaitSignal(t, done)
+		shutdown, stop := p.shutdownContext()
+		defer stop()
+		awaitEvent(t, shutdown, done, "interleaved scoped join shutdown")
 	})
 	var reply cli.Reply
 	var joinErr error
@@ -321,7 +319,7 @@ func TestFirstJoinResumesAfterInterleavedPoll(t *testing.T) {
 	if reply.Code != contract.CodeOK {
 		t.Fatalf("operator choice returned %s", reply.Code)
 	}
-	instructions := p.nextWithContext(ctx)
+	instructions := p.nextEvent(ctx, "scoped join instructions after interleaved poll")
 	if instructions.Method != "notifications/claude/channel" || instructions.Params.Meta["intent"] != scopedIntent ||
 		!strings.Contains(instructions.Params.Content, instructionsText) {
 		t.Fatal("interleaved poll did not lead to scoped join instructions")
@@ -437,7 +435,7 @@ func joinBusWithResponseTimeout(t *testing.T, responseTimeoutSeconds int) (*fake
 
 func TestFirstJoinAndResume(t *testing.T) {
 	f, _ := joinBus(t)
-	p := startPeer(t, 125*time.Millisecond)
+	p := f.startPeer(t, 125*time.Millisecond)
 	p.handshake()
 	menu := p.next()
 	_, choices, _ := strings.Cut(menu.Params.Content, "\n")
@@ -508,7 +506,7 @@ func TestSessionExitCodes(t *testing.T) {
 				}
 				f.normal(w, r, req)
 			})
-			p := startPeer(t, 40*time.Millisecond)
+			p := f.startPeer(t, 40*time.Millisecond)
 			p.handshake()
 			if !strings.Contains(p.finish(2, f), "agent-bus: "+string(tc.code)+"\n") {
 				t.Fatal("exit diagnostic did not name the refusal code")
@@ -532,15 +530,17 @@ func TestContinuity(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			f := startBus(t, true)
-			f.policy(2, 4)
+			const heartbeat = 2
+			const second = 75 * time.Millisecond
+			f.policy(heartbeat, 4)
+			expireAt := int32(1)
+			if duringLive {
+				expireAt = 2
+			}
 			var refreshes atomic.Int32
 			f.setHandler(func(w http.ResponseWriter, r *http.Request, req busRequest) {
 				switch req.Operation {
 				case "session.refresh":
-					expireAt := int32(1)
-					if duringLive {
-						expireAt = 2
-					}
 					if refreshes.Add(1) == expireAt {
 						f.reply(w, req, contract.CodeSessionExpired, nil)
 						return
@@ -551,21 +551,26 @@ func TestContinuity(t *testing.T) {
 				}
 				f.normal(w, r, req)
 			})
-			p := startPeer(t, 75*time.Millisecond)
+			p := f.startPeer(t, second)
 			p.handshake()
 			var previous string
 			if duringLive {
-				previous = confirmation(t, p.next())
+				initial, cancel := p.outputContext(1, 0)
+				defer cancel()
+				previous = confirmation(t, p.nextEvent(initial, "initial live confirmation"))
 			}
-			if confirmation(t, p.next()) == previous {
+			// Expiry is detected by a refresh, followed by a rejoin and rebind.
+			cadence := time.Duration(expireAt-1) * heartbeat * second
+			rebound, cancel := p.outputContext(2, cadence)
+			defer cancel()
+			if confirmation(t, p.nextEvent(rebound, "continuity confirmation after rejoin")) == previous {
 				t.Fatal("continuity did not request fresh confirmation")
 			}
-			rejoin := f.await("session.join", "", 1, time.Second)[0]
+			rejoin := f.await("session.join", "", 1)[0]
 			if rejoin.Bearer != sessionBearer || rejoin.Body["project"] != "example" || rejoin.Body["role"] != "worker" {
 				t.Fatal("continuity did not use the session bearer and its scope")
 			}
-			after := f.await("session.refresh", "", int(refreshes.Load())+1, time.Second)
-			req := after[len(after)-1]
+			req := f.await("session.refresh", "", int(expireAt)+1)[expireAt]
 			hash := sha256.Sum256([]byte(req.Bearer))
 			if req.Bearer == sessionBearer || hex.EncodeToString(hash[:]) != rejoin.Body["bearer_sha256"] {
 				t.Fatal("continuity did not install the replacement bearer")
@@ -614,11 +619,11 @@ func TestRotationReplayOnRestart(t *testing.T) {
 			if reply.Code != contract.CodeOutcomeUnknown {
 				t.Fatalf("lost reply setup returned %s", reply.Code)
 			}
-			p := startPeer(t, 75*time.Millisecond)
+			p := f.startPeer(t, 75*time.Millisecond)
 			p.handshake()
 			if replayOK {
 				confirmation(t, p.next())
-				refresh := f.await("session.refresh", "", 1, time.Second)[0]
+				refresh := f.await("session.refresh", "", 1)[0]
 				if refresh.Bearer == sessionBearer || refresh.Bearer == baseBearer {
 					t.Fatal("refresh did not use the promoted bearer")
 				}
@@ -660,7 +665,7 @@ func TestRetryRefresh(t *testing.T) {
 		}
 		f.normal(w, r, req)
 	})
-	p := startPeer(t, 60*time.Millisecond)
+	p := f.startPeer(t, 60*time.Millisecond)
 	p.handshake()
 	confirmation(t, p.next())
 	got := f.requestsFor("session.refresh", "")
@@ -773,7 +778,7 @@ func TestApprovalFinalPollStopsAtIntentDeadline(t *testing.T) {
 				waiting := intentFixture(intentID, "awaiting_approval", scopeFixture)
 				waiting["deadline"] = contract.FormatTime(deadline)
 				var polls []time.Time
-				ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+				ctx, cancel := context.WithDeadline(t.Context(), deadline.Add(clock.second))
 				defer cancel()
 				s := supervisor{local: local, conversation: conversation, second: time.Second, now: clock.Now,
 					log: &diagnostic{out: io.Discard}, client: wakeTestClient{

@@ -19,20 +19,20 @@ func TestRestart(t *testing.T) {
 	f := startBus(t, true)
 	f.policy(2, 4)
 	servePending(f)
-	first := startPeer(t, 100*time.Millisecond)
+	first := f.startPeer(t, 100*time.Millisecond)
 	first.handshake()
 	nonce := confirmation(t, first.next())
 	checkHint(t, first.next(), deliveryID)
 	first.input.Close()
 	first.finish(0, f)
 
-	next := startPeer(t, 100*time.Millisecond)
+	next := f.startPeer(t, 100*time.Millisecond)
 	next.handshake()
 	if confirmation(t, next.next()) == nonce {
 		t.Fatal("restart reused the earlier challenge")
 	}
 	checkHint(t, next.next(), deliveryID)
-	refreshes := f.await("session.refresh", "", 2, time.Second)
+	refreshes := f.await("session.refresh", "", 2)
 	for _, req := range refreshes {
 		checkRefresh(t, req, sessionBearer)
 	}
@@ -48,10 +48,10 @@ func TestRestart(t *testing.T) {
 func TestMutedReplacement(t *testing.T) {
 	f := startBus(t, true)
 	f.policy(2, 2)
-	first := startPeer(t, 50*time.Millisecond)
+	first := f.startPeer(t, 50*time.Millisecond)
 	first.handshake()
 	runCandidate(t, confirmation(t, first.next()))
-	report := f.await("observation.report", "wake_readiness", 1, time.Second)[0]
+	report := f.await("observation.report", "wake_readiness", 1)[0]
 	checkObservation(t, report, "wake_readiness", "ready", 2)
 	if report.Bearer != sessionBearer {
 		t.Fatal("readiness used the wrong session credential")
@@ -61,10 +61,10 @@ func TestMutedReplacement(t *testing.T) {
 	before := len(f.requestsFor("observation.report", "wake_readiness"))
 	refreshes := len(f.requestsFor("session.refresh", ""))
 
-	next := startPeer(t, 50*time.Millisecond)
+	next := f.startPeer(t, 50*time.Millisecond)
 	next.handshake()
 	confirmation(t, next.next())
-	f.await("session.refresh", "", refreshes+5, 2*time.Second)
+	f.await("session.refresh", "", refreshes+5)
 	next.input.Close()
 	next.finish(0, f)
 	if len(f.requestsFor("observation.report", "wake_readiness")) != before {
@@ -75,10 +75,10 @@ func TestMutedReplacement(t *testing.T) {
 func TestPollNeverDelaysHeartbeat(t *testing.T) {
 	f := startBus(t, true)
 	f.policy(2, 4)
-	p := startPeer(t, time.Second)
+	p := f.startPeer(t, time.Second)
 	p.handshake()
 	confirmation(t, p.next())
-	read := f.await("message.read", "", 1, time.Second)[0]
+	read := f.await("message.read", "", 1)[0]
 	if read.Query.Get("wait_seconds") != "30" {
 		t.Fatal("poll did not request a 30-second hold")
 	}
@@ -86,7 +86,7 @@ func TestPollNeverDelaysHeartbeat(t *testing.T) {
 	if string(p.next().ID) != `"while-polling"` {
 		t.Fatal("ping was delayed by the held poll")
 	}
-	refresh := f.await("session.refresh", "", 3, 5*time.Second)
+	refresh := f.await("session.refresh", "", 3)
 	for _, req := range refresh {
 		checkRefresh(t, req, sessionBearer)
 	}
@@ -125,7 +125,7 @@ func (c wakeTestClient) AttachJoin(_ context.Context, conversation string, scope
 
 func TestLiveWorkersWhileReadIsHeld(t *testing.T) {
 	local, _, state := startLocal(t)
-	ctx, cancel := context.WithCancel(t.Context())
+	ctx, cancel := testContext(t, t.Context())
 	defer cancel()
 	peer := mcpPeer{out: make(chan outputLine)}
 	read := make(chan struct{})
@@ -134,7 +134,11 @@ func TestLiveWorkersWhileReadIsHeld(t *testing.T) {
 	client := wakeTestClient{call: func(ctx context.Context, req cli.Request) (cli.Reply, error) {
 		switch req.Operation {
 		case "session.refresh":
-			beats <- struct{}{}
+			select {
+			case beats <- struct{}{}:
+			case <-ctx.Done():
+				return cli.Reply{}, ctx.Err()
+			}
 		case "message.read":
 			close(read)
 			<-ctx.Done()
@@ -143,7 +147,11 @@ func TestLiveWorkersWhileReadIsHeld(t *testing.T) {
 			if json.Unmarshal(req.Body, &report) != nil {
 				t.Error("invalid observation")
 			}
-			observations <- report
+			select {
+			case observations <- report:
+			case <-ctx.Done():
+				return cli.Reply{}, ctx.Err()
+			}
 		}
 		return cli.Reply{Code: contract.CodeOK}, nil
 	}}
@@ -156,24 +164,21 @@ func TestLiveWorkersWhileReadIsHeld(t *testing.T) {
 	}()
 	t.Cleanup(func() {
 		cancel()
-		awaitSignal(t, done)
+		shutdown, stop := testContext(t, context.WithoutCancel(t.Context()))
+		defer stop()
+		awaitEvent(t, shutdown, done, "live worker shutdown")
 	})
 	challenge := func() string {
 		t.Helper()
-		select {
-		case line := <-peer.out:
-			nonce := line.message.Params.(map[string]any)["meta"].(map[string]any)["channel_nonce"].(string)
-			close(line.written)
-			return nonce
-		case <-time.After(time.Second):
-			t.Fatal("live session sent no confirmation")
-		}
-		return ""
+		line := awaitEvent(t, ctx, peer.out, "live confirmation")
+		nonce := line.message.Params.(map[string]any)["meta"].(map[string]any)["channel_nonce"].(string)
+		close(line.written)
+		return nonce
 	}
 	nonce := challenge()
-	awaitSignal(t, read)
-	awaitSignal(t, beats)
-	awaitSignal(t, beats)
+	awaitEvent(t, ctx, read, "held inbox read")
+	awaitEvent(t, ctx, beats, "session heartbeat")
+	awaitEvent(t, ctx, beats, "session heartbeat")
 	wrong, err := cli.GenerateSecret()
 	must(t, err)
 	runCandidate(t, wrong)
@@ -186,28 +191,13 @@ func TestLiveWorkersWhileReadIsHeld(t *testing.T) {
 	}
 	runCandidate(t, replacement)
 	for range 2 {
-		select {
-		case report := <-observations:
-			if report.Subject != "wake_readiness" || report.Interval != 4 {
-				t.Fatal("readiness used incorrect subject or expiry")
-			}
-		case <-time.After(time.Second):
-			t.Fatal("long poll blocked a readiness report")
+		report := awaitEvent(t, ctx, observations, "readiness report during held inbox read")
+		if report.Subject != "wake_readiness" || report.Interval != 4 {
+			t.Fatal("readiness used incorrect subject or expiry")
 		}
 	}
 	if _, err := os.Stat(filepath.Join(state, "channel", conversation+".nonce")); !os.IsNotExist(err) {
 		t.Fatal("successful comparison did not consume the candidate")
-	}
-	cancel()
-	awaitSignal(t, done)
-}
-
-func awaitSignal(t *testing.T, signal <-chan struct{}) {
-	t.Helper()
-	select {
-	case <-signal:
-	case <-time.After(time.Second):
-		t.Fatal("worker did not make progress")
 	}
 }
 
@@ -227,7 +217,7 @@ func TestConfirmedAttachRejectsChangedBinding(t *testing.T) {
 				must(t, platform.WriteAtomic(filepath.Join(configDir, "bearers.json"), data, 0600))
 			}
 			publish(sessionID, sessionBearer)
-			ctx, cancel := context.WithCancel(t.Context())
+			ctx, cancel := testContext(t, t.Context())
 			defer cancel()
 			confirmed, replaced := make(chan struct{}), make(chan struct{})
 			probe := cli.NewClient(local, nil)
@@ -254,28 +244,19 @@ func TestConfirmedAttachRejectsChangedBinding(t *testing.T) {
 				peer: mcpPeer{out: make(chan outputLine)}, log: &diagnostic{out: io.Discard}, hold: seatless{}}
 			done := make(chan contract.Code, 1)
 			go func() { done <- s.run(ctx) }()
-			select {
-			case line := <-s.peer.out:
-				nonce := line.message.Params.(map[string]any)["meta"].(map[string]any)["channel_nonce"].(string)
-				close(line.written)
-				must(t, local.WriteNonce(conversation, nonce))
-			case <-time.After(time.Second):
-				t.Fatal("attach did not challenge")
-			}
-			awaitSignal(t, confirmed)
+			line := awaitEvent(t, ctx, s.peer.out, "attach confirmation")
+			nonce := line.message.Params.(map[string]any)["meta"].(map[string]any)["channel_nonce"].(string)
+			close(line.written)
+			must(t, local.WriteNonce(conversation, nonce))
+			awaitEvent(t, ctx, confirmed, "confirmation readiness report")
 			nextID := "s-" + strings.Repeat("2", 26)
 			if rotated {
 				nextID = sessionID
 			}
 			publish(nextID, "example-replacement-bearer")
 			close(replaced)
-			select {
-			case code := <-done:
-				if code != contract.CodeNotMember {
-					t.Errorf("attach returned %s after its binding changed", code)
-				}
-			case <-time.After(time.Second):
-				t.Fatal("confirmed attach continued after its binding changed")
+			if code := awaitEvent(t, ctx, done, "attach exit after binding changed"); code != contract.CodeNotMember {
+				t.Errorf("attach returned %s after its binding changed", code)
 			}
 		})
 	}

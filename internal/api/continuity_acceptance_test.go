@@ -269,7 +269,8 @@ func TestAttachContinuityIntentExpires(t *testing.T) {
 	attachMust(t, err)
 	// Allow time for MCP setup plus the CLI's dial, write and read phases.
 	intentLifetime := attachTimeout + 3*transport + finalPollWindow
-	cfg.ResponseTimeoutSeconds = int((intentLifetime + attachTimeout) / time.Second)
+	f.responseTimeoutSeconds = int((intentLifetime + attachTimeout) / time.Second)
+	cfg.ResponseTimeoutSeconds = f.responseTimeoutSeconds
 	attachMust(t, f.local.WriteConfig(cfg, nil))
 	warm := attachExpiry
 	warm.HeartbeatSeconds = 30

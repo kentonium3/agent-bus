@@ -69,16 +69,16 @@ func TestJoinPolicyOverridesCachedTiming(t *testing.T) {
 func TestReadinessTiming(t *testing.T) {
 	f := startBus(t, true)
 	f.policy(2, 4)
-	p := startPeer(t, 100*time.Millisecond)
+	p := f.startPeer(t, 100*time.Millisecond)
 	p.handshake()
 	nonce := confirmation(t, p.next())
-	f.await("session.refresh", "", 2, time.Second)
+	f.await("session.refresh", "", 2)
 	if len(f.requestsFor("observation.report", "wake_readiness")) != 0 {
 		t.Fatal("readiness was reported before confirmation")
 	}
 	start := time.Now()
 	runCandidate(t, nonce)
-	reports := f.await("observation.report", "wake_readiness", 2, 2*time.Second)
+	reports := f.await("observation.report", "wake_readiness", 2)
 	if first := reports[0].At.Sub(start); first > 360*time.Millisecond {
 		t.Fatalf("first readiness was delayed by %v", first)
 	}

@@ -56,6 +56,29 @@ const (
 
 const defaultBusResponseTimeoutSeconds = 2
 
+// Each CLI request has separate dial/TLS, write and response-read budgets.
+const transportPhases = 3
+
+// In-memory fixtures with no operation timer use the test runner's deadline.
+func testContext(t *testing.T, parent context.Context) (context.Context, context.CancelFunc) {
+	if deadline, ok := t.Deadline(); ok {
+		return context.WithDeadline(parent, deadline)
+	}
+	return context.WithCancel(parent)
+}
+
+func awaitEvent[T any](t *testing.T, ctx context.Context, events <-chan T, what string) T {
+	t.Helper()
+	select {
+	case event := <-events:
+		return event
+	case <-ctx.Done():
+		t.Fatalf("waiting for %s: %v", what, ctx.Err())
+		var zero T
+		return zero
+	}
+}
+
 func startLocal(t *testing.T) (*cli.Local, string, string) {
 	t.Helper()
 	t.Setenv("HOME", t.TempDir())
@@ -78,14 +101,16 @@ func (c wakeTestClock) Now() time.Time {
 }
 
 type fakeBus struct {
-	local    *cli.Local
-	state    string
-	handler  func(http.ResponseWriter, *http.Request, busRequest)
-	mu       sync.Mutex
-	requests []busRequest
-	changed  chan struct{}
-	schemas  map[string]*jsonschema.Schema
-	t        *testing.T
+	transport, second      time.Duration
+	heartbeat, observation int
+	local                  *cli.Local
+	state                  string
+	handler                func(http.ResponseWriter, *http.Request, busRequest)
+	mu                     sync.Mutex
+	requests               []busRequest
+	changed                chan struct{}
+	schemas                map[string]*jsonschema.Schema
+	t                      *testing.T
 }
 
 type busRequest struct {
@@ -104,7 +129,9 @@ func startBusWithResponseTimeout(t *testing.T, withSession bool, responseTimeout
 	t.Helper()
 	loopbackAvailable(t)
 	local, configDir, state := startLocal(t)
-	f := &fakeBus{local: local, state: state, t: t, changed: make(chan struct{}, 1), schemas: replySchemas(t)}
+	f := &fakeBus{local: local, state: state, t: t, changed: make(chan struct{}, 1), schemas: replySchemas(t),
+		transport: time.Duration(responseTimeoutSeconds) * time.Second,
+		heartbeat: defaultSeconds, observation: defaultSeconds}
 	server := httptest.NewUnstartedServer(http.HandlerFunc(f.serve))
 	t.Cleanup(server.Close)
 	server.Config.ErrorLog = log.New(io.Discard, "", 0)
@@ -282,19 +309,22 @@ func (f *fakeBus) requestsFor(op, subject string) []busRequest {
 	return out
 }
 
-func (f *fakeBus) await(op, subject string, count int, timeout time.Duration) []busRequest {
+func (f *fakeBus) await(op, subject string, count int) []busRequest {
 	f.t.Helper()
-	timer := time.NewTimer(timeout)
-	defer timer.Stop()
+	missing := count - len(f.requestsFor(op, subject))
+	cadence := f.heartbeat
+	if subject == "wake_readiness" {
+		cadence = f.observation
+	}
+	budget := time.Duration(max(1, missing)) * (transportPhases*f.transport + time.Duration(cadence)*f.second)
+	ctx, cancel := context.WithTimeout(f.t.Context(), budget)
+	defer cancel()
+	what := fmt.Sprintf("%d %s requests (%s)", count, op, subject)
 	for {
 		if matching := f.requestsFor(op, subject); len(matching) >= count {
 			return matching
 		}
-		select {
-		case <-f.changed:
-		case <-timer.C:
-			f.t.Fatalf("timed out waiting for %d %s requests (%s)", count, op, subject)
-		}
+		awaitEvent(f.t, ctx, f.changed, what)
 	}
 }
 
@@ -307,6 +337,7 @@ func policyFixture(heartbeat, interval int) object {
 
 func (f *fakeBus) policy(heartbeat, interval int) {
 	f.t.Helper()
+	f.heartbeat, f.observation = heartbeat, interval
 	dir := filepath.Join(f.state, "policy")
 	raw, err := json.Marshal(policyFixture(heartbeat, interval))
 	must(f.t, err)
@@ -381,6 +412,7 @@ type peerMessage struct {
 }
 
 type testPeer struct {
+	bus      *fakeBus
 	t        *testing.T
 	input    *io.PipeWriter
 	output   *io.PipeReader
@@ -395,18 +427,28 @@ type testPeer struct {
 
 func startPeer(t *testing.T, second time.Duration) *testPeer {
 	t.Helper()
+	return newTestPeer(t, second, nil)
+}
+
+func (f *fakeBus) startPeer(t *testing.T, second time.Duration) *testPeer {
+	t.Helper()
+	f.second = second
+	return newTestPeer(t, second, f)
+}
+
+func newTestPeer(t *testing.T, second time.Duration, f *fakeBus) *testPeer {
+	t.Helper()
 	in, input := io.Pipe()
 	output, out := io.Pipe()
-	p := &testPeer{t: t, input: input, output: output, messages: make(chan peerMessage, 256), result: make(chan int, 1), scanned: make(chan struct{})}
+	p := &testPeer{bus: f, t: t, input: input, output: output, messages: make(chan peerMessage, 256), result: make(chan int, 1), scanned: make(chan struct{})}
 	t.Cleanup(func() {
 		p.input.Close()
 		p.output.Close()
 		if !p.exited {
-			select {
-			case <-p.result:
-			case <-time.After(3 * time.Second):
-				t.Error("attach did not shut down during cleanup")
-			}
+			ctx, cancel := p.shutdownContext()
+			defer cancel()
+			awaitEvent(t, ctx, p.result, "attach shutdown during cleanup")
+			awaitEvent(t, ctx, p.scanned, "MCP stdout drain during cleanup")
 		}
 	})
 	go func() {
@@ -450,36 +492,50 @@ func (p *testPeer) send(line string) {
 	p.t.Helper()
 	done := make(chan error, 1)
 	go func() { _, err := fmt.Fprintln(p.input, line); done <- err }()
-	select {
-	case err := <-done:
-		must(p.t, err)
-	case <-time.After(3 * time.Second):
-		p.t.Fatal("peer stdin stalled")
+	ctx, cancel := testContext(p.t, p.t.Context())
+	defer cancel()
+	must(p.t, awaitEvent(p.t, ctx, done, "peer stdin write"))
+}
+
+// Most attach notifications follow a short chain of requests: recovery or a
+// poll, a join or refresh, and inbox/preference reads. Explicit scenarios can
+// supply their own context, such as the continuity confirmation below.
+func (p *testPeer) outputContext(calls int, delay time.Duration) (context.Context, context.CancelFunc) {
+	if p.bus == nil {
+		return testContext(p.t, p.t.Context())
 	}
+	return context.WithTimeout(p.t.Context(), time.Duration(calls*transportPhases)*p.bus.transport+delay)
+}
+
+func (p *testPeer) shutdownContext() (context.Context, context.CancelFunc) {
+	ctx := context.WithoutCancel(p.t.Context())
+	if p.bus == nil {
+		return testContext(p.t, ctx)
+	}
+	return context.WithTimeout(ctx, transportPhases*p.bus.transport)
 }
 
 func (p *testPeer) next() peerMessage {
 	p.t.Helper()
-	ctx, cancel := context.WithTimeout(p.t.Context(), 3*time.Second)
+	var cadence time.Duration
+	if p.bus != nil {
+		cadence = time.Duration(max(p.bus.heartbeat, p.bus.observation)) * p.bus.second
+	}
+	ctx, cancel := p.outputContext(4, cadence)
 	defer cancel()
-	return p.nextWithContext(ctx)
+	return p.nextEvent(ctx, "next MCP message")
 }
 
-func (p *testPeer) nextWithContext(ctx context.Context) peerMessage {
+func (p *testPeer) nextEvent(ctx context.Context, what string) peerMessage {
 	p.t.Helper()
-	select {
-	case msg, ok := <-p.messages:
-		if !ok {
-			p.t.Fatal("peer stdout closed early")
-		}
-		if nonce, ok := msg.Params.Meta["channel_nonce"].(string); ok {
-			p.nonces = append(p.nonces, nonce)
-		}
-		return msg
-	case <-ctx.Done():
-		p.t.Fatal("timed out waiting for MCP output")
+	msg := awaitEvent(p.t, ctx, p.messages, what)
+	if msg.Version == "" {
+		p.t.Fatalf("peer stdout closed while waiting for %s", what)
 	}
-	return peerMessage{}
+	if nonce, ok := msg.Params.Meta["channel_nonce"].(string); ok {
+		p.nonces = append(p.nonces, nonce)
+	}
+	return msg
 }
 
 func (p *testPeer) handshake() {
@@ -493,16 +549,14 @@ func (p *testPeer) handshake() {
 
 func (p *testPeer) finish(code int, buses ...*fakeBus) string {
 	p.t.Helper()
-	select {
-	case got := <-p.result:
-		p.exited = true
-		if got != code {
-			p.t.Fatalf("attach exit %d, want %d", got, code)
-		}
-	case <-time.After(2 * time.Second):
-		p.t.Fatal("attach did not exit promptly")
+	ctx, cancel := p.shutdownContext()
+	defer cancel()
+	got := awaitEvent(p.t, ctx, p.result, "attach exit")
+	p.exited = true
+	if got != code {
+		p.t.Fatalf("attach exit %d, want %d", got, code)
 	}
-	awaitSignal(p.t, p.scanned)
+	awaitEvent(p.t, ctx, p.scanned, "MCP stdout drain")
 	stderr, stdout := p.stderr.String(), p.stdout.String()
 	for _, nonce := range p.nonces {
 		if strings.Contains(stderr, nonce) {
