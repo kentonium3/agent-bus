@@ -1,0 +1,31 @@
+target:
+  term: 8d9f00ef865ccd1f6999f29ed603415520450412
+  replacement: 6dedce93940dfab275e25003e087303b335173c5
+  operation: rename
+categories:
+  code_symbols:
+    action: do_not_change
+  import_paths:
+    action: do_not_change
+  filesystem_paths:
+    action: do_not_change
+  serialized_keys:
+    action: do_not_change
+  cli_commands:
+    action: do_not_change
+  user_facing_strings:
+    action: do_not_change
+  tests_fixtures:
+    action: do_not_change
+  logs_telemetry:
+    action: do_not_change
+exceptions:
+- path: .github/workflows/issue-queue.yml
+  action: manual_review
+  reason: Update exact reviewed source SHA and remove explicitly authorized weekly
+    automatic grouping cron and its mode branch; preserve intake, daily catchup, manual
+    group, gate, labels, policy and permissions.
+- path: docs/triage/README.md
+  action: manual_review
+  reason: Update matching source guide SHA and document manual-only grouping and authorized
+    three-repository rollout boundary; preserve taxonomy and historical citations.
