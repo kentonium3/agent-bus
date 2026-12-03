@@ -43,6 +43,7 @@ func gate(args []string, stdout, stderr io.Writer) int {
 	selection := flags.String("select", "all-ci", "http-only, all-ci, or all-ci-local")
 	zeroGaps := flags.Bool("require-zero-gaps", false, "fail if any harness gaps remain")
 	zeroExclusions := flags.Bool("require-zero-exclusions", false, "fail if any vectors are excluded by OS")
+	logical := flags.Bool("logical-time", false, "drive a candidate built with -tags contractclock")
 	timeout := flags.Duration("vector-timeout", defaultVectorTimeout, "deadline for each managed vector")
 	trace := flags.Bool("trace-steps", false, "report each attempted vector or fixture step without payloads")
 	requireOptIn := flags.Bool("require-opt-in", false, "fail when service CI opt-in is missing")
@@ -85,7 +86,7 @@ func gate(args []string, stdout, stderr io.Writer) int {
 	if len(ids) > 0 {
 		var mu sync.Mutex
 		opts := run.Options{
-			CLI: *bin, SecondaryCLI: *secondary, Only: ids, VectorTimeout: *timeout,
+			CLI: *bin, SecondaryCLI: *secondary, Only: ids, VectorTimeout: *timeout, LogicalTime: *logical,
 			StepOutcome: func(id, pointer, outcome, reason string) {
 				if !*trace && outcome != "failed" {
 					return

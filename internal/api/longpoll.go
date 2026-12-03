@@ -34,6 +34,11 @@ func (h *handler) execute(ctx context.Context, operation op.Op, input requestInp
 		return out, err
 	}
 
+	if input.afterPollScan != nil {
+		if err := input.afterPollScan(); err != nil {
+			return reply{}, err
+		}
+	}
 	deadline := out.pollUntil
 	timer := time.NewTimer(time.Until(deadline))
 	defer timer.Stop()

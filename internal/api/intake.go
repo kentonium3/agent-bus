@@ -14,6 +14,7 @@ const (
 )
 
 type requestInput struct {
+	afterPollScan            func() error
 	body                     json.RawMessage
 	rawQuery, peer           string
 	getBody                  bool

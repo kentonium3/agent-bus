@@ -7,6 +7,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
@@ -198,5 +199,72 @@ func TestLongPollDeadlineWithEmptyResult(t *testing.T) {
 	w := receive(t, startPoll(t, testHandler(store, app)))
 	if elapsed := time.Since(started); w.Code != 200 || elapsed < 2*time.Second || elapsed > 3*time.Second {
 		t.Fatalf("empty poll: HTTP %d after %s", w.Code, elapsed)
+	}
+}
+
+// Exercises the 46 s poll and following 46 s wait of lx-lead-reads-renew
+// with the real authorization and renewal gate. Suppressing only the final
+// renewal must leave the next read beyond the 84 s lease.
+func TestHeldLeadPollRequiresFinalRenewal(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		suppress bool
+		want     int
+	}{
+		{"renew", false, http.StatusOK},
+		{"suppress-final", true, http.StatusUnauthorized},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				f := newWiringFixture(t)
+				clock := &adjustableClock{at: f.h.clock.Now()}
+				f.h.clock = clock
+				body, _ := f.publication(1)
+				export := body["export"].(map[string]any)
+				expiry := export["expiry"].(core.Expiry)
+				expiry.SessionLeaseSeconds = 84
+				export["expiry"] = expiry
+				var plan struct {
+					ProjectDigest string `json:"project_digest"`
+					Roles         []struct{ Digest string }
+				}
+				f.ok(f.post("governance/plan", wiringOperator, "", map[string]any{"export": export}), 200, &plan)
+				body["approved_digest"] = plan.ProjectDigest
+				f.ok(f.post("governance/publish", wiringOperator, "held-read-publish", body), 200, nil)
+				f.digest = plan.Roles[0].Digest
+				const bearer = "example-held-session"
+				f.mint(f.join(bearer, "example-held-workspace"), bearer)
+				members := f.h.app.Membership
+				scanned := false
+				f.h.app.SessionGate = &fakeSessionGate{SessionGate: members,
+					RenewFunc: func(tx *storage.Tx, id string, now time.Time) (core.SessionView, error) {
+						if tc.suppress && scanned {
+							return core.SessionView{}, nil
+						}
+						return members.RenewRead(tx, id, now)
+					},
+				}
+				f.h.afterPollScan = func(*http.Request) error {
+					scanned = true
+					time.Sleep(46 * time.Second)
+					clock.at = clock.at.Add(46 * time.Second)
+					return nil
+				}
+				clock.at = clock.at.Add(46 * time.Second)
+				started := time.Now()
+				f.ok(respond(f.h, request("GET", "/v1/message/read?wait_seconds=46", "", bearer)), 200, nil)
+				if !scanned || time.Since(started) < 46*time.Second {
+					t.Fatal("expected the first scan and the full wall hold")
+				}
+				f.h.app.SessionGate = members
+				clock.at = clock.at.Add(46 * time.Second)
+				next := respond(f.h, request("GET", "/v1/message/read?wait_seconds=0", "", bearer))
+				if tc.suppress {
+					assertRefusal(t, next, "message.read", contract.Refuse(contract.CodeSessionExpired).WithCommand("agent-bus session join"))
+				} else {
+					f.ok(next, tc.want, nil)
+				}
+			})
+		})
 	}
 }

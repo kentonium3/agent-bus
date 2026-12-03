@@ -40,6 +40,7 @@ type supervisor struct {
 	wakesForPrinted bool
 
 	continuityPollFloor time.Duration
+	onRefresh           func(time.Time)
 	onContinuityPoll    func(final bool)
 }
 

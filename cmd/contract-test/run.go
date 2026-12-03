@@ -18,7 +18,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contracttest/run"
 )
 
-const runUsage = "run [(--cli PATH [--listen-host HOST] [--secondary-bin PATH] | --server URL)] [--only ID[,ID...]] [--json] <pkg>"
+const runUsage = "run [(--cli PATH [--listen-host HOST] [--secondary-bin PATH] [--logical-time] | --server URL)] [--only ID[,ID...]] [--json] <pkg>"
 
 func init() {
 	register("run", command{Usage: runUsage, Run: runCommand})
@@ -36,6 +36,7 @@ func runCommandWithRunner(args []string, stdout, stderr io.Writer, runner func(c
 	flags.StringVar(&opts.SecondaryCLI, "secondary-bin", "", "")
 	flags.StringVar(&opts.ListenHost, "listen-host", "", "")
 	flags.StringVar(&opts.Server, "server", "", "")
+	flags.BoolVar(&opts.LogicalTime, "logical-time", false, "")
 	only := flags.String("only", "", "")
 	asJSON := flags.Bool("json", false, "")
 	usage := func(message string) int {
@@ -55,6 +56,8 @@ func runCommandWithRunner(args []string, stdout, stderr io.Writer, runner func(c
 		return usage("--cli and --server are mutually exclusive")
 	case given["listen-host"] && !given["cli"]:
 		return usage("--listen-host requires --cli")
+	case given["logical-time"] && !given["cli"]:
+		return usage("--logical-time requires --cli")
 	case given["secondary-bin"] && !given["cli"]:
 		return usage("--secondary-bin requires --cli")
 	case given["cli"] && opts.CLI == "":

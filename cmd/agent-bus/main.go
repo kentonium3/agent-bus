@@ -13,9 +13,10 @@ type entryPoint func([]string, io.Reader, io.Writer, io.Writer) int
 
 // commandMain is replaced by the local-operation dispatcher when WP11 lands.
 var commandMain entryPoint = cli.Main
+var attachMain entryPoint = wake.Main
 
 func main() {
-	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr, commandMain, wake.Main))
+	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr, commandMain, attachMain))
 }
 
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer, command, attach entryPoint) int {

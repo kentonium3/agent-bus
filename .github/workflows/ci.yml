@@ -116,7 +116,7 @@ jobs:
           EXE=
           if [[ "$RUNNER_OS" == Windows ]]; then EXE=.exe; fi
           printf 'EXE=%s\n' "$EXE" >> "$GITHUB_ENV"
-          go build -o "$RUNNER_TEMP/agent-bus$EXE" ./cmd/agent-bus
+          go build -tags contractclock -o "$RUNNER_TEMP/agent-bus$EXE" ./cmd/agent-bus
       - name: Build pinned format-2 agent-bus
         id: format2
         working-directory: format2-source
@@ -134,7 +134,7 @@ jobs:
           SECONDS=0
           trap 'printf "seconds=%s\n" "$SECONDS" >> "$GITHUB_OUTPUT"' EXIT
           gate_status=0
-          go run ./internal/buildgate/vectorgate --bin "$RUNNER_TEMP/agent-bus$EXE" --secondary-bin "$RUNNER_TEMP/agent-bus-format2$EXE" --select all-ci --require-zero-gaps docs/design/slice-1-contracts 2>&1 | tee "$log" || gate_status=$?
+          go run ./internal/buildgate/vectorgate --logical-time --bin "$RUNNER_TEMP/agent-bus$EXE" --secondary-bin "$RUNNER_TEMP/agent-bus-format2$EXE" --select all-ci --require-zero-gaps docs/design/slice-1-contracts 2>&1 | tee "$log" || gate_status=$?
           if [[ -s "$log" ]]; then
             awk '
               /^passed \([0-9]+\)$/                 { group = "passed" }
@@ -198,7 +198,7 @@ jobs:
           }
           GO
           go build -o "$RUNNER_TEMP/trace-format2$EXE" "$RUNNER_TEMP/trace-format2.go" 2>&1 | tee "$RUNNER_TEMP/format2-diagnostic.txt"
-          go run ./cmd/contract-test run --cli "$RUNNER_TEMP/agent-bus$EXE" --secondary-bin "$RUNNER_TEMP/trace-format2$EXE" --only st-migrate-format-2 --json docs/design/slice-1-contracts 2>&1 | tee -a "$RUNNER_TEMP/format2-diagnostic.txt"
+          go run ./cmd/contract-test run --logical-time --cli "$RUNNER_TEMP/agent-bus$EXE" --secondary-bin "$RUNNER_TEMP/trace-format2$EXE" --only st-migrate-format-2 --json docs/design/slice-1-contracts 2>&1 | tee -a "$RUNNER_TEMP/format2-diagnostic.txt"
       - name: Vector gate summary
         if: always()
         env:
@@ -289,7 +289,7 @@ jobs:
           EXE=
           if [[ "$RUNNER_OS" == Windows ]]; then EXE=.exe; fi
           printf 'EXE=%s\n' "$EXE" >> "$GITHUB_ENV"
-          go build -o "$RUNNER_TEMP/agent-bus$EXE" ./cmd/agent-bus
+          go build -tags contractclock -o "$RUNNER_TEMP/agent-bus$EXE" ./cmd/agent-bus
       - name: Build pinned format-2 agent-bus
         working-directory: format2-source
         shell: bash
@@ -298,7 +298,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          go run ./internal/buildgate/vectorgate --bin "$RUNNER_TEMP/agent-bus$EXE" --secondary-bin "$RUNNER_TEMP/agent-bus-format2$EXE" --select all-ci --require-zero-gaps docs/design/slice-4a-contracts | tee "$RUNNER_TEMP/vectorgate-slice4a.txt"
+          go run ./internal/buildgate/vectorgate --logical-time --bin "$RUNNER_TEMP/agent-bus$EXE" --secondary-bin "$RUNNER_TEMP/agent-bus-format2$EXE" --select all-ci --require-zero-gaps docs/design/slice-4a-contracts | tee "$RUNNER_TEMP/vectorgate-slice4a.txt"
       - name: Slice-4a vector summary
         if: always()
         shell: bash
@@ -332,7 +332,7 @@ jobs:
           path: format2-source
           persist-credentials: false
       - name: Build agent-bus
-        run: go build -o "$RUNNER_TEMP/agent-bus" ./cmd/agent-bus
+        run: go build -tags contractclock -o "$RUNNER_TEMP/agent-bus" ./cmd/agent-bus
       - name: Build pinned format-2 agent-bus
         working-directory: format2-source
         run: go build -o "$RUNNER_TEMP/agent-bus-format2" ./cmd/agent-bus
@@ -342,7 +342,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          go run ./internal/buildgate/vectorgate --bin "$RUNNER_TEMP/agent-bus" --secondary-bin "$RUNNER_TEMP/agent-bus-format2" --select all-ci --require-zero-gaps --require-zero-exclusions --trace-steps docs/design/slice-4-contracts 2>&1 | tee "$RUNNER_TEMP/vectorgate-slice4.txt"
+          go run ./internal/buildgate/vectorgate --logical-time --bin "$RUNNER_TEMP/agent-bus" --secondary-bin "$RUNNER_TEMP/agent-bus-format2" --select all-ci --require-zero-gaps --require-zero-exclusions --trace-steps docs/design/slice-4-contracts 2>&1 | tee "$RUNNER_TEMP/vectorgate-slice4.txt"
           grep -Fx 'passed (60)' "$RUNNER_TEMP/vectorgate-slice4.txt"
           # The gate verifies all pipeline assertions. Require the D64 lockout
           # step evidence explicitly so it cannot disappear from the captured log.
@@ -434,7 +434,7 @@ jobs:
           EXE=
           if [[ "$RUNNER_OS" == Windows ]]; then EXE=.exe; fi
           printf 'EXE=%s\n' "$EXE" >> "$GITHUB_ENV"
-          go build -o "$RUNNER_TEMP/agent-bus$EXE" ./cmd/agent-bus
+          go build -tags contractclock -o "$RUNNER_TEMP/agent-bus$EXE" ./cmd/agent-bus
       - name: Build pinned format-2 agent-bus
         working-directory: format2-source
         shell: bash
@@ -443,7 +443,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          go run ./internal/buildgate/vectorgate --bin "$RUNNER_TEMP/agent-bus$EXE" --secondary-bin "$RUNNER_TEMP/agent-bus-format2$EXE" --select all-ci --require-zero-gaps docs/design/slice-5-contracts | tee "$RUNNER_TEMP/vectorgate-slice5.txt"
+          go run ./internal/buildgate/vectorgate --logical-time --bin "$RUNNER_TEMP/agent-bus$EXE" --secondary-bin "$RUNNER_TEMP/agent-bus-format2$EXE" --select all-ci --require-zero-gaps docs/design/slice-5-contracts | tee "$RUNNER_TEMP/vectorgate-slice5.txt"
       - name: Run restore, migration, compaction, and strict reopen rehearsals
         shell: bash
         run: |

@@ -29,6 +29,7 @@ type promisedBinding struct {
 }
 
 type variables struct {
+	now              func() time.Time
 	currentFormat    json.Number // Set once before any vector steps run.
 	mu               sync.Mutex
 	values           map[string]match.Value
@@ -94,7 +95,11 @@ func (v *variables) promise(name string) {
 func (v *variables) captureInstructions(into string, scope instructionScope, reconnect bool) *instructionCapture {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	capture := &instructionCapture{into: into, scope: scope, ready: make(chan struct{}), reconnect: reconnect}
+	now := v.now
+	if now == nil {
+		now = time.Now
+	}
+	capture := &instructionCapture{now: now, into: into, scope: scope, ready: make(chan struct{}), reconnect: reconnect}
 	if !capture.reconnect {
 		capture.join = v.scopedJoins[scope]
 	}

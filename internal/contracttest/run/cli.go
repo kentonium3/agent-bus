@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/contracttest/clockwire"
 	"github.com/kentonium3/agent-bus/internal/contracttest/match"
 	"github.com/kentonium3/agent-bus/internal/contracttest/model"
 )
@@ -100,6 +101,12 @@ func (x *executor) commandWithBinary(ctx context.Context, binary, actor string, 
 			env = append(env, "TMP="+temp, "TEMP="+temp)
 		} else {
 			env = append(env, "TMPDIR="+temp)
+		}
+	}
+	if x.clock.wire != "" && binary == x.cli {
+		env = append(env, clockwire.Env+"="+string(x.clock.wire))
+		if x.vectorID == "accept-waiter-exit-deadline" && len(args) > 0 && args[0] == "start" {
+			env = append(env, clockwire.ElapsedEnv+"=1")
 		}
 	}
 	child := exec.CommandContext(ctx, binary, args...)

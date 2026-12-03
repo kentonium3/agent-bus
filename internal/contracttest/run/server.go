@@ -7,10 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"sync"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/contracttest/clockwire"
 	"github.com/kentonium3/agent-bus/internal/contracttest/match"
 	"github.com/kentonium3/agent-bus/internal/contracttest/model"
 )
@@ -65,6 +68,11 @@ func (x *executor) startServerLocked(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if x.clock.wire != "" {
+		if err := os.Remove(filepath.Join(string(x.clock.wire), clockwire.Controller)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
 	server := &serverProcess{child: child, done: make(chan struct{})}
 	child.Stdout, child.Stderr = &server.stdout, &server.stderr
 	// Keep stdin open for the server's lifetime.
@@ -77,7 +85,17 @@ func (x *executor) startServerLocked(ctx context.Context) error {
 		return errors.New("cannot start server")
 	}
 	x.server = server
-	return x.waitReady(ctx, server.done)
+	if err := x.waitReady(ctx, server.done); err != nil {
+		return err
+	}
+	if x.clock.wire != "" {
+		check, cancel := context.WithTimeout(ctx, promiseWait)
+		defer cancel()
+		if _, err := x.clock.wire.Wait(check, clockwire.Controller, time.Time{}); err != nil {
+			return errClockCandidate
+		}
+	}
+	return nil
 }
 
 func (s *serverProcess) wait() {

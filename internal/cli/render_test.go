@@ -48,7 +48,7 @@ func TestInterruptBlockedStdin(t *testing.T) {
 			reading := make(chan struct{})
 			done := make(chan error, 1)
 			go func() {
-				_, err := inv.call(ctx, observedStdin{reader, reading}, io.Discard)
+				_, err := inv.call(ctx, observedStdin{reader, reading}, io.Discard, nil)
 				done <- err
 			}()
 			select {

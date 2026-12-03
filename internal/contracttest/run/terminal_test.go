@@ -139,7 +139,7 @@ func TestReleaseUncertainWithDelayedReadinessHeartbeat(t *testing.T) {
 		go func() {
 			defer close(h.done)
 			<-h.stop
-			x.heartbeatRound(h.stop, args)
+			_ = x.heartbeatRound(x.ctx, h.stop, args)
 		}()
 		return nil
 	}
