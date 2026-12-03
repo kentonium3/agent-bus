@@ -77,7 +77,11 @@ var (
 // replace the units directory at a named boundary of RegisteredBusRoots.
 var registrationSwapHook func(boundary, path string)
 
-const registrationCaptured, registrationOpened = "captured", "opened"
+const (
+	registrationCaptured    = "captured"
+	registrationOpened      = "opened"
+	registrationUnprotected = "unprotected"
+)
 
 // IsRegistrationFile identifies a registration record by its filename.
 func IsRegistrationFile(name string) bool {
@@ -270,6 +274,9 @@ func RegisteredBusRoots(installRoot string, reportUntrusted ...func(string)) ([]
 	}
 	if runtime.GOOS == "windows" && platform.CheckOwnerOnly(path) != nil {
 		report(path)
+		if registrationSwapHook != nil {
+			registrationSwapHook(registrationUnprotected, path)
+		}
 		// Never return an empty successful inventory for a replacement.
 		if after, err := platform.CaptureIdentity(path); err != nil || !os.SameFile(before, after) {
 			return nil, readError(path)

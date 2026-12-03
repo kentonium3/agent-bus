@@ -4,8 +4,9 @@ import "testing"
 
 // Boundaries at which RegisteredBusRoots dispatches registrationSwapHook.
 const (
-	RegistrationCaptured = registrationCaptured
-	RegistrationOpened   = registrationOpened
+	RegistrationCaptured    = registrationCaptured
+	RegistrationOpened      = registrationOpened
+	RegistrationUnprotected = registrationUnprotected
 )
 
 // SetRegistrationSwapHook installs hook for one serial test. The hook runs

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -226,5 +227,96 @@ func runRegistrationSwap(t *testing.T, boundary string, swap bool) {
 	}
 	if sentinel != sentinelBefore {
 		t.Errorf("swap at %s let repair walk the install tree and rewrite the sentinel DACL", boundary)
+	}
+}
+
+// TestRegisteredBusRootsOwnerOnlyShortcutSwap widens the units DACL so
+// RegisteredBusRoots takes its Windows owner-only shortcut, then replaces
+// units with an equivalent twin at that shortcut's identity recheck. The swap
+// must return the read error for units, not an empty inventory. The unchanged
+// control takes the same shortcut and returns an empty inventory.
+func TestRegisteredBusRootsOwnerOnlyShortcutSwap(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("registration directory swap fixtures use Windows file identity and DACLs")
+	}
+	for _, swap := range []bool{true, false} {
+		name := "unchanged"
+		if swap {
+			name = "swap"
+		}
+		t.Run(name, func(t *testing.T) { runOwnerOnlyShortcutSwap(t, swap) })
+	}
+}
+
+func runOwnerOnlyShortcutSwap(t *testing.T, swap bool) {
+	f := registrationSwapFixture(t)
+	for _, dir := range []string{f.units, f.twin} {
+		widenFixtureDACL(t, dir)
+		if platform.CheckOwnerOnly(dir) == nil {
+			t.Fatalf("fixture %s is still owner-only, so the shortcut would not run", dir)
+		}
+	}
+	originalID, twinID := mustFixtureID(t, f.units), mustFixtureID(t, f.twin)
+	if originalID == twinID {
+		t.Fatal("units and its twin share an identity")
+	}
+	if fixtureSecurity(t, f.units) != fixtureSecurity(t, f.twin) {
+		t.Fatal("units and its twin differ in owner or DACL")
+	}
+	if !maps.Equal(swapFixtureContents(t, f.units), swapFixtureContents(t, f.twin)) {
+		t.Fatal("units and its twin differ in contents")
+	}
+
+	var boundaries []string
+	swapped := false
+	service.SetRegistrationSwapHook(t, func(at, path string) {
+		if !service.SameRecordPath(path, f.units) {
+			return
+		}
+		boundaries = append(boundaries, at)
+		if at != service.RegistrationUnprotected || !swap {
+			return
+		}
+		if err := os.Rename(f.units, f.displaced); err != nil {
+			t.Errorf("displace units at %s: %v", at, err)
+			return
+		}
+		if err := os.Rename(f.twin, f.units); err != nil {
+			t.Errorf("move twin into units at %s: %v", at, err)
+			return
+		}
+		replaced, err := fixtureID(f.units)
+		swapped = err == nil && replaced == twinID
+	})
+	var reported []string
+	roots, err := service.RegisteredBusRoots(f.root, func(path string) { reported = append(reported, path) })
+
+	// The shortcut boundary fires only inside the owner-only branch, and the
+	// verified open boundary never fires once the branch returns.
+	want := []string{service.RegistrationCaptured, service.RegistrationUnprotected}
+	if !slices.Equal(boundaries, want) {
+		t.Fatalf("hook boundaries %v, want %v: the owner-only shortcut was not taken", boundaries, want)
+	}
+	if len(reported) != 1 || !service.SameRecordPath(reported[0], f.units) {
+		t.Errorf("reported %q, want only %s", reported, f.units)
+	}
+	if roots != nil {
+		t.Errorf("returned inventory %q, want none", roots)
+	}
+	if !swap {
+		if err != nil {
+			t.Fatalf("unchanged control returned %v, want an empty successful inventory", err)
+		}
+		if mustFixtureID(t, f.units) != originalID {
+			t.Error("unchanged control replaced units")
+		}
+		return
+	}
+	if !swapped {
+		t.Fatal("units was not replaced by its twin at the shortcut recheck")
+	}
+	var pathErr *os.PathError
+	if !errors.As(err, &pathErr) || pathErr.Op != "read registration" || !service.SameRecordPath(pathErr.Path, f.units) {
+		t.Errorf("swap returned %v, want the registration read error for %s", err, f.units)
 	}
 }
