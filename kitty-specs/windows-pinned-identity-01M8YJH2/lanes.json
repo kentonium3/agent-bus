@@ -31,7 +31,9 @@
       ],
       "write_scope": [
         "internal/install/repair.go",
-        "internal/install/repair_swap_windows_test.go",
+        "internal/install/repair_swap_fixture_stub_test.go",
+        "internal/install/repair_swap_fixture_windows_test.go",
+        "internal/install/repair_swap_test.go",
         "internal/install/repair_test.go"
       ],
       "predicted_surfaces": [
@@ -52,7 +54,9 @@
       "write_scope": [
         "internal/service/record.go",
         "internal/service/record_swap_export_test.go",
-        "internal/service/record_swap_windows_test.go",
+        "internal/service/record_swap_fixture_stub_test.go",
+        "internal/service/record_swap_fixture_windows_test.go",
+        "internal/service/record_swap_test.go",
         "internal/service/record_test.go"
       ],
       "predicted_surfaces": [
@@ -73,7 +77,9 @@
       ],
       "write_scope": [
         "internal/install/hosted_feature.go",
-        "internal/install/hosted_feature_swap_windows_test.go",
+        "internal/install/hosted_feature_swap_fixture_stub_test.go",
+        "internal/install/hosted_feature_swap_fixture_windows_test.go",
+        "internal/install/hosted_feature_swap_test.go",
         "internal/install/hosted_feature_test.go"
       ],
       "predicted_surfaces": [
@@ -93,7 +99,9 @@
       ],
       "write_scope": [
         "internal/install/stage.go",
-        "internal/install/stage_swap_windows_test.go",
+        "internal/install/stage_swap_fixture_stub_test.go",
+        "internal/install/stage_swap_fixture_windows_test.go",
+        "internal/install/stage_swap_test.go",
         "internal/install/stage_test.go"
       ],
       "predicted_surfaces": [
@@ -108,7 +116,7 @@
       "parallel_group": 2
     }
   ],
-  "computed_at": "2026-12-03T19:00:48.855316+00:00",
+  "computed_at": "2026-12-03T19:06:26.757212+00:00",
   "computed_from": "dependency_graph+ownership",
   "planning_artifact_wps": [],
   "planning_commit_sha": "96b1135b999888549bc304d587014a3a14265f82"
