@@ -140,8 +140,7 @@ func TestAttachPolicyWait(t *testing.T) {
 			peer.handshake()
 			notice := peer.next()
 			want := "agent-bus governance acknowledge --conversation " + conversation + " --intent " + scopedIntent + " --digest " + digest
-			wantInstructions := "agent-bus: your instructions as worker in example follow. " + instructionsText
-			if notice.Method != launcher.ClaudeChannelMethod || notice.Params.Content != wantInstructions ||
+			if notice.Method != launcher.ClaudeChannelMethod || notice.Params.Content != fixtureInstructionsPrompt ||
 				len(notice.Params.Meta) != 2 || notice.Params.Meta["intent"] != scopedIntent || notice.Params.Meta["digest"] != digest {
 				t.Fatal("unexpected MCP instructions notification")
 			}
@@ -178,7 +177,7 @@ func TestAttachPolicyWait(t *testing.T) {
 			awaitEvent(t, ctx, liveRefresh, "refresh of original session with the candidate")
 			peer.input.Close()
 			log := peer.finish(0, f)
-			if strings.Count(log, want) != 1 || strings.Count(peer.stdout.String(), "your instructions as worker in example follow") != 1 {
+			if strings.Count(log, want) != 1 || strings.Count(peer.stdout.String(), "your instructions as worker in example are quoted below") != 1 {
 				t.Fatal("attach did not show the policy and exact command once")
 			}
 			state, err := f.local.ReadConversation(conversation)

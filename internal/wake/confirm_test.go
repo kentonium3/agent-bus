@@ -85,8 +85,8 @@ func TestAcknowledgeNonce(t *testing.T) {
 			nonce, _ := msg.Params.Meta["channel_nonce"].(string)
 			if !nonceForm.MatchString(nonce) || !reflect.DeepEqual(msg.Params.Meta, object{"intent": scopedIntent, "digest": digest, "channel_nonce": nonce}) ||
 				msg.Method != "notifications/claude/channel" ||
-				msg.Params.Content != "agent-bus: your instructions as worker in example follow. "+instructionsText+
-					" Acknowledge them by running: agent-bus governance acknowledge --conversation "+conversation+" --intent "+scopedIntent+" --digest "+digest+" --channel-nonce "+nonce {
+				msg.Params.Content != fixtureInstructionsPrompt+
+					"\nAcknowledge them by running:\nagent-bus governance acknowledge --conversation "+conversation+" --intent "+scopedIntent+" --digest "+digest+" --channel-nonce "+nonce {
 				t.Fatal("incorrect instructions notification")
 			}
 			var candidate *string

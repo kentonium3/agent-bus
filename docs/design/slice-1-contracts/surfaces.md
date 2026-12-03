@@ -1609,10 +1609,13 @@ Diagnostics go to stderr.
      the refresh), or the continuity rejoin after `session_expired`, answers
      `awaiting_acknowledgement` with no session because the policy changed
      while the session was gone, attach settles that waiting reply, sends the
-     role's replacement instructions in one channel notification (no channel
-     nonce), prints the `governance acknowledge` command with conversation,
-     intent and digest on stderr, and exits 2. After the agent acknowledges, a
-     restarted attach completes the continuity rejoin.
+     role's replacement instructions in one channel notification using the
+     quoted block in step 3 ([D68](freeze.md)), ending at `(end of instructions)`
+     with no trailing newline. Its `params.meta` is
+     `{"intent": <intent id>, "digest": <role digest>}`. Attach prints the
+     `governance acknowledge` command with conversation, intent and digest on
+     stderr, and exits 2. After the agent acknowledges, a restarted attach
+     completes the continuity rejoin.
    - **Resume a join:** With a pending join and no session entry for `C`,
      attach uses the base bearer, the pending entry's prospective secret
      hash, and its current intent ID as `from_intent`, with no `choice`.
@@ -1641,13 +1644,27 @@ Diagnostics go to stderr.
    carries the acknowledgement command, digest and nonce. For an intent
    `awaiting_acknowledgement`, attach generates a **channel nonce** (32 random
    bytes, base64url without padding, held only in process memory) and sends
-   the provider one notification:
-   `{"jsonrpc": "2.0", "method": "notifications/claude/channel", "params":
-   {"content": "agent-bus: your instructions as <role> in <project>
-   follow. <the role's instructions, verbatim> Acknowledge them by running:
-   agent-bus governance acknowledge --conversation <C> --intent <intent id>
-   --digest <role digest> --channel-nonce <nonce>", "meta": {"intent":
-   <intent id>, "digest": <role digest>, "channel_nonce": <nonce>}}}`.
+   the provider one `notifications/claude/channel` notification with
+   `params.meta` equal to
+   `{"intent": <intent id>, "digest": <role digest>, "channel_nonce": <nonce>}`.
+   Its decoded `params.content` has this format ([D68](freeze.md)):
+
+   ```text
+   agent-bus: your instructions as <role> in <project> are quoted below, one "> " prefix per line.
+   > <first instruction line>
+   > <next instruction line>
+
+   (end of instructions)
+   Acknowledge them by running:
+   agent-bus governance acknowledge --conversation <C> --intent <intent id> --digest <role digest> --channel-nonce <nonce>
+   ```
+
+   Split the instructions at CRLF, CR, LF, U+0085, U+2028 and U+2029,
+   treating CRLF as one break. Prefix each nonempty line with `> ` and
+   render each empty line as `>`, including the empty line from a trailing
+   break. Join the rendered lines with LF and leave one unquoted blank line
+   before the end marker. The command occupies the final line with no
+   trailing newline.
 
    On reconnect, rejoin with continuity, or an acknowledgement outside the
    channel, attach requests confirmation for the live session with a fresh

@@ -346,8 +346,7 @@ func (s *supervisor) continuityWait(ctx context.Context, reply cli.Reply) contra
 		return contract.CodeResponseInvalid
 	}
 	policy, digest := joined.Policy.Policy, joined.Policy.Digest
-	content := fmt.Sprintf("agent-bus: your instructions as %s in %s follow. %s",
-		policy.Role.Role, policy.Project, policy.Role.Instructions)
+	content := quoteInstructions(policy.Role.Role, policy.Project, policy.Role.Instructions)
 	if !s.peer.notify(ctx, content, map[string]any{"intent": joined.Intent.ID, "digest": digest}) {
 		return ""
 	}
