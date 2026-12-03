@@ -25,7 +25,7 @@
       "wp": null
     },
     "#126": {
-      "evidence_ref": "<link or commit>",
+      "evidence_ref": "Deferred round-2 hand-offs and FR-012/FR-013 (lead ruling 2026-12-03 18:45Z)",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -33,7 +33,7 @@
       "scope": null,
       "source_file": "spec.md",
       "title": "<fill at WP-implementation time>",
-      "verdict": "unknown",
+      "verdict": "deferred-with-followup",
       "wp": null
     }
   },
