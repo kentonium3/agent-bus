@@ -65,7 +65,7 @@ type recordedRelease struct {
 
 func (r recordedRelease) valid() bool {
 	if !validReleaseVersion(r.Version) || !releaseDigestShape.Pattern.MatchString(r.ManifestSHA256) ||
-		r.ReleaseID != r.Version+"-"+r.ManifestSHA256[:12] || r.StoreFormat < 1 {
+		r.ReleaseID != releaseID(r.Version, r.ManifestSHA256) || r.StoreFormat < 1 {
 		return false
 	}
 	if r.Root == nil {

@@ -172,8 +172,11 @@ func (u *applySession) putBackStore(lock *storage.LockedRoot, restore rollbackSt
 	return u.completeRollbackStep("rollback_store_restored")
 }
 
+var rollbackStoreWritten = terminalDecision{code: contract.CodeRollbackUnverified, reason: "store_written"}
+
 func (u *applySession) refuseStoreWrite() error {
-	return &terminalDecision{code: contract.CodeRollbackUnverified, reason: "store_written"}
+	decision := rollbackStoreWritten
+	return &decision
 }
 
 func (u *applySession) unusableSnapshot() error {

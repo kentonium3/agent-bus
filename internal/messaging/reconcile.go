@@ -18,6 +18,22 @@ var (
 		required("outcome", enum("done", "safe_to_retry")), required("evidence", evidenceShape))
 )
 
+// Keep the wire type anonymous so reconciliation returns the original decode errors.
+type retryEvidenceWire = struct {
+	Kind      string
+	EffectKey string `json:"effect_key"`
+	Reference string
+}
+
+type retryEvidence retryEvidenceWire
+
+func (e retryEvidence) supportsRetry(effectKey string) bool {
+	matchesKey := e.EffectKey == effectKey
+	return (e.Kind == "holder_no_effect" && (e.EffectKey == "" || matchesKey)) ||
+		(e.Kind == "destination_absent" && matchesKey) ||
+		(e.Kind == "destination_idempotent" && matchesKey && e.Reference != "")
+}
+
 func (s *Service) reconcile(c *op.Call) (contract.Result, error) {
 	var request struct {
 		Delivery, Outcome string
@@ -63,25 +79,11 @@ func (s *Service) reconcile(c *op.Call) (contract.Result, error) {
 	if !ok || obligation.State != "open" {
 		return contract.Result{}, conflict
 	}
-	var evidence struct {
-		Kind      string
-		EffectKey string `json:"effect_key"`
-		Reference string
-	}
-	if err := json.Unmarshal(request.Evidence, &evidence); err != nil {
+	var evidence retryEvidence
+	if err := json.Unmarshal(request.Evidence, (*retryEvidenceWire)(&evidence)); err != nil {
 		return contract.Result{}, err
 	}
-	matchesKey := evidence.EffectKey == d.EffectKey
-	safe := false
-	switch evidence.Kind {
-	case "holder_no_effect":
-		safe = d.Claim != nil && d.Claim.Holder == id && (evidence.EffectKey == "" || matchesKey)
-	case "destination_absent":
-		safe = matchesKey
-	case "destination_idempotent":
-		safe = matchesKey && evidence.Reference != ""
-	}
-	if !safe {
+	if (evidence.Kind == "holder_no_effect" && !heldBy(d, id)) || !evidence.supportsRetry(d.EffectKey) {
 		return contract.Result{}, conflict
 	}
 	d.Consumption, d.Claim = "pending", nil

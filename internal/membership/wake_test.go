@@ -133,3 +133,16 @@ func TestWakeConfigureRejectsEmptyAndNull(t *testing.T) {
 		}
 	}
 }
+
+func TestWakeConfigureLeaseWindow(t *testing.T) {
+	testLeaseWindows(t, func(t *testing.T, s *Service, tx *storage.Tx, id string, at time.Time) error {
+		call := &op.Call{Tx: tx, Now: at, Principal: op.Principal{Kind: op.Session, SessionID: id},
+			Body: json.RawMessage(`{"schema_version":1,"wake":"off"}`)}
+		result, err := s.wakeConfigureOp().Handle(call)
+		if err == nil && (result.Code != contract.CodeOK || call.Renewed == nil ||
+			call.Renewed.LeaseDeadline != readSession(t, s, tx, id).LeaseDeadline) {
+			t.Fatalf("wake configure result = %+v, renewed = %+v", result, call.Renewed)
+		}
+		return err
+	}, "example.command")
+}

@@ -51,7 +51,7 @@ var (
 	}, Check: checkObservationValue}
 	readinessShape    = wakeRecordShape(wakeReadiness, enum("ready", "not_ready"), contract.Member{Name: "launch_id", Shape: launchIDShape})
 	notificationShape = wakeRecordShape(wakeNotification, enum("notified"))
-	seatReportShape   = recordShape(
+	seatReportShape   = storage.RecordShape(nil,
 		required("source", pattern(`^seat:[a-z][a-z0-9-]{0,47}$`)),
 		required("subject", enum(seatReport)),
 		required("received_at", timeShape),
@@ -65,27 +65,11 @@ var (
 		required("content_sha256", contentSHA256),
 	)
 	observationsShape = &contract.Shape{Kind: contract.ObjectKind, Open: true, Version: true, Check: checkObservationRecord}
-	countersShape     = recordShape(required("value", nonnegative))
+	countersShape     = storage.RecordShape(nil, required("value", nonnegative))
 )
 
-func recordShape(fields ...contract.Member) *contract.Shape {
-	common := []contract.Member{
-		required("id", &contract.Shape{Kind: contract.String, HasMinLen: true, MinLen: 1, HasMaxLen: true, MaxLen: 300}),
-		required("revision", positive),
-		required("generation", positive),
-		required("created_at", timeShape),
-		required("updated_at", timeShape),
-		required("last_change", &contract.Shape{Kind: contract.ObjectKind, Members: []contract.Member{
-			required("by", enum("command", "rule")),
-			required("name", pattern(`^[a-z][a-z0-9_.]{0,63}$`)),
-			required("actor", &contract.Shape{Kind: contract.String, Nullable: true, HasMaxLen: true, MaxLen: 64}),
-		}}),
-	}
-	return &contract.Shape{Kind: contract.ObjectKind, Version: true, Members: append(common, fields...)}
-}
-
 func wakeRecordShape(subject string, value *contract.Shape, extra ...contract.Member) *contract.Shape {
-	return recordShape(append([]contract.Member{
+	return storage.RecordShape(nil, append([]contract.Member{
 		required("source", sessionID),
 		required("subject", enum(subject)),
 		required("observation_id", observationID),

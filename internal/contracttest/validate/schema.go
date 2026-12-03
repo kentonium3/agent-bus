@@ -105,44 +105,10 @@ func (v *validation) referenceProblem(base *url.URL, ref string) string {
 	if schema == nil {
 		return fmt.Sprintf("no local schema for %q", address.String())
 	}
-	if !resolvesPointer(schema.Doc, fragment) {
+	if _, err := match.Get(schema.Doc, fragment); err != nil {
 		return fmt.Sprintf("unresolved $ref %q: no target at %s", ref, fragment)
 	}
 	return ""
-}
-
-func resolvesPointer(doc any, pointer string) bool {
-	if pointer == "" {
-		return true
-	}
-	if !strings.HasPrefix(pointer, "/") {
-		return false
-	}
-	for _, part := range strings.Split(pointer[1:], "/") {
-		for i := 0; i < len(part); i++ {
-			if part[i] == '~' && (i+1 == len(part) || (part[i+1] != '0' && part[i+1] != '1')) {
-				return false
-			}
-		}
-		part = strings.NewReplacer("~1", "/", "~0", "~").Replace(part)
-		switch node := doc.(type) {
-		case map[string]any:
-			var exists bool
-			doc, exists = node[part]
-			if !exists {
-				return false
-			}
-		case []any:
-			i, err := strconv.Atoi(part)
-			if err != nil || i < 0 || i >= len(node) || part != strconv.Itoa(i) {
-				return false
-			}
-			doc = node[i]
-		default:
-			return false
-		}
-	}
-	return true
 }
 
 func (v *validation) checkVectorFiles() []model.Finding {

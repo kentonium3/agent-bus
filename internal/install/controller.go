@@ -18,15 +18,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
-type endpoint struct {
-	SchemaVersion int    `json:"schema_version"`
-	Hat           string `json:"hat"`
-	Origin        string `json:"origin"`
-	Listen        string `json:"listen"`
-	TrustRoot     string `json:"trust_root_file"`
-	Certificate   string `json:"tls_certificate_file"`
-	PrivateKey    string `json:"tls_private_file"`
-}
+type endpoint = contract.EndpointFile
 
 var (
 	slugShape   = pattern(`^[a-z][a-z0-9-]{0,47}$`)
@@ -37,11 +29,7 @@ var (
 	// provider consumes directly (POSIX, drive-letter or UNC form). Contract
 	// paths elsewhere stay slash-rooted (pathShape) via platform.ToContractPath.
 	nativePathShape = &contract.Shape{Kind: contract.String, Pattern: regexp.MustCompile(`^(/|[A-Za-z]:[\\/]|\\\\[^\\/\r\n\x{2028}\x{2029}]+[\\/])[^\r\n\x{2028}\x{2029}]*$`), HasMaxLen: true, MaxLen: 4096}
-	endpointShape   = &contract.Shape{Kind: contract.ObjectKind, Version: true, Members: []contract.Member{
-		required("schema_version", &contract.Shape{Kind: contract.Integer}),
-		required("hat", slugShape), required("origin", originShape), required("listen", listenShape),
-		required("trust_root_file", pathShape), required("tls_certificate_file", pathShape), required("tls_private_file", pathShape),
-	}}
+	endpointShape   = contract.EndpointFileShape
 )
 
 func pattern(expr string) *contract.Shape {

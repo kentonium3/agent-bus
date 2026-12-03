@@ -78,18 +78,5 @@ func (s *Service) CancelRestoreIntents(tx *storage.Tx, previous *storage.Store) 
 }
 
 func (s *Service) clearRestoreAcknowledgements(tx *storage.Tx) error {
-	bucket := s.owned.In(tx)
-	var keys [][]any
-	if err := bucket.Scan("acknowledgements", nil, func(key []any, _ []byte) error {
-		keys = append(keys, key)
-		return nil
-	}); err != nil {
-		return err
-	}
-	for _, key := range keys {
-		if err := bucket.Delete("acknowledgements", key); err != nil {
-			return err
-		}
-	}
-	return nil
+	return s.owned.In(tx).DeleteScanned("acknowledgements", nil)
 }

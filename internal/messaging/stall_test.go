@@ -155,6 +155,61 @@ func TestNotBegunDueBounds(t *testing.T) {
 	})
 }
 
+func TestDeleteNotBegunUsesAllStoredDeadlinesAfterPolicyChange(t *testing.T) {
+	f := newWorkTest(t)
+	f.update(func(tx *storage.Tx) error {
+		return f.service.deleteNotBegun(tx, "absent-delivery")
+	})
+	seconds := 42
+	policyReads := 0
+	f.service.deps.Policy.(*fakePolicy).ExpiryFunc = func(*storage.Tx, string) (core.Expiry, bool, error) {
+		policyReads++
+		return core.Expiry{StallNotBegunSeconds: seconds}, true, nil
+	}
+	_, delivery := f.assign(nil)
+	_, otherDelivery := f.assign(nil)
+	firstDeadline := exampleTime.Add(42 * time.Second)
+	secondDeadline := firstDeadline.Add(time.Second)
+	otherRule := []any{uint64(firstDeadline.UnixMilli()), core.RuleDeliveryStalled, delivery}
+	otherSubject := notBegunKey(otherDelivery, firstDeadline)
+	f.update(func(tx *storage.Tx) error {
+		if err := f.service.addNotBegun(tx, delivery, secondDeadline); err != nil {
+			return err
+		}
+		return f.service.owned.In(tx).PutIndex("deadlines", otherRule, nil)
+	})
+	seconds = 60
+	readsBeforeDelete := policyReads
+	f.update(func(tx *storage.Tx) error {
+		bucket := f.service.owned.In(tx)
+		for _, deadline := range []time.Time{firstDeadline, secondDeadline} {
+			_, found, err := bucket.Get("deadlines", notBegunKey(delivery, deadline))
+			if err != nil || !found {
+				t.Fatalf("target deadline missing before delete: found=%v, error=%v", found, err)
+			}
+		}
+		return f.service.deleteNotBegun(tx, delivery)
+	})
+	if policyReads == 0 || policyReads != readsBeforeDelete {
+		t.Fatalf("expiry policy reads before delete = %d, after = %d", readsBeforeDelete, policyReads)
+	}
+	f.view(func(tx *storage.Tx) error {
+		var remaining [][]any
+		err := f.service.owned.In(tx).Scan("deadlines", nil, func(key []any, _ []byte) error {
+			remaining = append(remaining, key)
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+		want := [][]any{otherRule, otherSubject}
+		if !reflect.DeepEqual(remaining, want) {
+			t.Fatalf("deadlines after delete = %v, want %v", remaining, want)
+		}
+		return nil
+	})
+}
+
 func TestNotBegunAppliesOnlyToLiveOpenPendingWork(t *testing.T) {
 	for _, tc := range []struct {
 		name, consumption, obligation, session string

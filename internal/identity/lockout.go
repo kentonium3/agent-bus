@@ -129,17 +129,5 @@ func (s *Service) ClearAuthFailures(tx *storage.Tx, peer string) error {
 }
 
 func clearLockouts(bucket *storage.Bucket) error {
-	var keys [][]any
-	if err := bucket.Scan("lockouts", nil, func(key []any, _ []byte) error {
-		keys = append(keys, key)
-		return nil
-	}); err != nil {
-		return err
-	}
-	for _, key := range keys {
-		if err := bucket.Delete("lockouts", key); err != nil {
-			return err
-		}
-	}
-	return nil
+	return bucket.DeleteScanned("lockouts", nil)
 }

@@ -93,14 +93,7 @@ func object(fields ...contract.Member) *contract.Shape {
 func versioned(fields ...contract.Member) *contract.Shape {
 	return &contract.Shape{Kind: contract.ObjectKind, Version: true, Members: fields}
 }
-func record(fields ...contract.Member) *contract.Shape {
-	change := object(required("by", enum("command", "rule")), required("name", pattern(`^[a-z][a-z0-9_.]{0,63}$`)),
-		required("actor", nullable(boundedText(0, 64))))
-	return versioned(append([]contract.Member{
-		required("id", boundedText(1, 300)), required("revision", sequenceShape), required("generation", sequenceShape),
-		required("created_at", timeShape), required("updated_at", timeShape), required("last_change", change),
-	}, fields...)...)
-}
+func record(fields ...contract.Member) *contract.Shape { return storage.RecordShape(nil, fields...) }
 
 func messagingFamilies() []storage.Family {
 	return []storage.Family{

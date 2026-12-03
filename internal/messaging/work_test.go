@@ -332,6 +332,133 @@ func TestWorkStalledEvidence(t *testing.T) {
 	}
 }
 
+func TestWorkRetryEvidenceDecisions(t *testing.T) {
+	const key, wrong, reference = retryTestKey, retryTestWrongKey, "example-reference"
+	for _, tc := range []struct {
+		name, state, outcome, kind, supplied, reference string
+		legacy, successor                               bool
+		code                                            contract.Code
+	}{
+		{"pending begin ignores wrong key", "pending", "", "holder_no_effect", wrong, "", false, false, contract.CodeOK},
+		{"leased begin ignores wrong key", "leased", "", "holder_no_effect", wrong, "", false, false, contract.CodeUnchanged},
+		{"leased finish appends wrong key", "leased", "completed", "holder_no_effect", wrong, "", false, false, contract.CodeOK},
+		{"stalled begin rejects wrong key", "stalled", "", "holder_no_effect", wrong, "", false, false, contract.CodeStateConflict},
+		{"stalled finish rejects wrong key", "stalled", "completed", "holder_no_effect", wrong, "", false, false, contract.CodeStateConflict},
+		{"stalled failed finish rejects wrong key", "stalled", "failed", "holder_no_effect", wrong, "", false, false, contract.CodeStateConflict},
+		{"stalled begin lacks evidence", "stalled", "", "", "", "", false, false, contract.CodeStateConflict},
+		{"stalled finish lacks evidence", "stalled", "failed", "", "", "", false, false, contract.CodeStateConflict},
+		{"holder omitted key", "stalled", "", "holder_no_effect", "", "", false, false, contract.CodeOK},
+		{"holder matching key", "stalled", "", "holder_no_effect", key, "", false, false, contract.CodeOK},
+		{"holder can fail", "stalled", "failed", "holder_no_effect", "", "", false, false, contract.CodeOK},
+		{"holder cannot complete with no effect", "stalled", "completed", "holder_no_effect", key, "", false, false, contract.CodeStateConflict},
+		{"successor cannot begin as holder", "stalled", "", "holder_no_effect", key, "", false, true, contract.CodeNotFound},
+		{"successor cannot finish as holder", "stalled", "failed", "holder_no_effect", key, "", false, true, contract.CodeNotFound},
+		{"absence with matching key", "stalled", "", "destination_absent", key, "", false, false, contract.CodeOK},
+		{"absence without key", "stalled", "", "destination_absent", "", "", false, false, contract.CodeStateConflict},
+		{"absence fails with key", "stalled", "failed", "destination_absent", key, "", false, false, contract.CodeOK},
+		{"legacy absence", "stalled", "", "destination_absent", "", "", true, false, contract.CodeOK},
+		{"legacy idempotence", "stalled", "", "destination_idempotent", "", reference, true, false, contract.CodeOK},
+		{"idempotence with reference", "stalled", "", "destination_idempotent", key, reference, false, false, contract.CodeOK},
+		{"idempotence without reference", "stalled", "", "destination_idempotent", key, "", false, false, contract.CodeStateConflict},
+		{"idempotence cannot finish", "stalled", "failed", "destination_idempotent", key, reference, false, false, contract.CodeStateConflict},
+		{"recovered result cannot begin", "stalled", "", "recovered_result", key, reference, false, false, contract.CodeStateConflict},
+		{"recovered result completes without binding", "stalled", "completed", "recovered_result", "", "", false, false, contract.CodeOK},
+		{"recovered result completes with matching key", "stalled", "completed", "recovered_result", key, "", false, false, contract.CodeOK},
+		{"recovered result rejects wrong key", "stalled", "completed", "recovered_result", wrong, reference, false, false, contract.CodeStateConflict},
+		{"recovered result fails with binding", "stalled", "failed", "recovered_result", key, reference, false, false, contract.CodeOK},
+		{"recovered result cannot fail without reference", "stalled", "failed", "recovered_result", key, "", false, false, contract.CodeStateConflict},
+		{"recovered result cannot fail without key", "stalled", "failed", "recovered_result", "", reference, false, false, contract.CodeStateConflict},
+		{"wrong kind at begin", "stalled", "", "provider_received", key, "", false, false, contract.CodeStateConflict},
+		{"wrong kind at finish", "stalled", "failed", "provider_received", key, "", false, false, contract.CodeStateConflict},
+		{"malformed begin", "stalled", "", "malformed", "", "", false, false, contract.CodeStateConflict},
+		{"malformed finish", "stalled", "failed", "malformed", "", "", false, false, contract.CodeStateConflict},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newWorkTest(t)
+			storedKey := key
+			if tc.legacy {
+				useLegacyEffectKeyFixture(f.messagingTest)
+				storedKey = ""
+			}
+			request, delivery := f.assign(nil)
+			var epoch uint64
+			if tc.state != "pending" {
+				f.begin(delivery)
+				epoch = 1
+			}
+			if tc.state == "stalled" {
+				f.stall()
+			}
+			seedRetryEvidence(f.messagingTest, delivery, storedKey)
+			rows := f.storedRows()
+			caller := workerID
+			if tc.successor {
+				caller = otherID
+			}
+			name, body := "work.begin", data{"delivery": delivery}
+			if tc.outcome != "" {
+				name, body = "work.finish", data{"request": request.ID, "outcome": tc.outcome, "body": "Example result."}
+			}
+			raw := retryTestEvidence(tc.kind, tc.supplied, tc.reference)
+			if raw != nil {
+				body["evidence"] = raw
+			}
+			var operation op.Op
+			for _, definition := range f.service.workOps() {
+				if definition.Name == name {
+					operation = definition
+					break
+				}
+			}
+			result, err := callRetryEvidence(f.messagingTest, operation, principal(caller, "work"), body, tc.kind == "malformed")
+			requireRetryResult(t, result, err, tc.code)
+
+			wantState, wantObligation := tc.state, "open"
+			var appended json.RawMessage
+			switch {
+			case tc.code == contract.CodeOK && tc.outcome != "":
+				wantState, wantObligation, appended = "acknowledged", tc.outcome, raw
+				detail := result.Data.(data)
+				if detail["delivery"].(deliveryProjection).Consumption != wantState ||
+					detail["obligation"].(data)["state"] != wantObligation {
+					t.Errorf("finish response = %+v", detail)
+				}
+			case tc.code == contract.CodeOK || tc.code == contract.CodeUnchanged:
+				wantState = "leased"
+				if tc.code == contract.CodeOK {
+					epoch++
+				}
+				wantEvidence := []json.RawMessage{json.RawMessage(priorRetryEvidence)}
+				if tc.state == "stalled" {
+					appended = raw
+					wantEvidence = append(wantEvidence, raw)
+				}
+				detail := result.Data.(data)["delivery"].(data)
+				if detail["consumption"] != wantState || detail["claim_epoch"] != epoch ||
+					!reflect.DeepEqual(detail["evidence"], wantEvidence) {
+					t.Errorf("begin response = %+v", detail)
+				}
+			}
+			if tc.code != contract.CodeOK {
+				f.assertRowsUnchanged(rows)
+			}
+			f.view(func(tx *storage.Tx) error {
+				d, found, err := f.service.loadDelivery(tx, delivery)
+				if err != nil || !found || d.Consumption != wantState || d.ClaimEpoch != epoch ||
+					(epoch == 0 && d.Claim != nil) || (epoch != 0 && !heldBy(d, workerID)) {
+					t.Fatalf("stored delivery = %+v, %t, %v", d, found, err)
+				}
+				o, found, err := f.service.loadObligation(tx, request.ID, workerID)
+				if err != nil || !found || o.State != wantObligation {
+					t.Fatalf("stored obligation = %+v, %t, %v", o, found, err)
+				}
+				checkStoredRetryEvidence(t, d.Evidence, appended)
+				return nil
+			})
+		})
+	}
+}
+
 func TestWorkCancel(t *testing.T) {
 	f := newWorkTest(t)
 	pending, _ := f.assign(nil)

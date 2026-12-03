@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"runtime"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -102,6 +103,8 @@ func TestRequestedRollbackServiceReplay(t *testing.T) {
 			}
 
 			useApplyCheckpoint(t, func(string) error { return nil })
+			storePath, recordPath := filepath.Join(f.bus, maintenanceDB), filepath.Join(f.root, pointerRecordFile)
+			storeBefore, recordBefore := snapshot(t, storePath), snapshot(t, recordPath)
 			result, err := rollbackRelease(t.Context(), options, nil)
 			data := result.Data
 			wantID := oldID
@@ -117,6 +120,8 @@ func TestRequestedRollbackServiceReplay(t *testing.T) {
 				if data.(map[string]any)["reason"] != tc.reason {
 					t.Fatal("resume lost the terminal reason")
 				}
+				requireUnchanged(t, storePath, storeBefore)
+				requireUnchanged(t, recordPath, recordBefore)
 			}
 			assertApplyPointer(t, f.root, wantID)
 			raw, err := os.ReadFile(filepath.Join(f.root, journalDir, entry.OperationID+".json"))
@@ -138,6 +143,24 @@ func TestRequestedRollbackServiceReplay(t *testing.T) {
 				t.Fatal("rollback did not report the confirmed restart")
 			}
 		})
+	}
+}
+
+func TestRequestedRollbackStoreWrittenBeforeJournal(t *testing.T) {
+	f, _, current := scopedRollbackFixture(t)
+	options, _ := approveRequestedRollback(t, f.root)
+	record, err := readPointerRecord(f.root)
+	maintenanceOK(t, err)
+	dir := filepath.Join(f.root, journalDir)
+	maintenanceOK(t, os.Remove(filepath.Join(dir, record.OperationID+".json")))
+	files := map[string]string{"root": f.bus, "install-root": f.root}
+	before := rollbackLiveFiles(t, files)
+	journals := directoryBytes(t, dir)
+	_, err = Handlers()[rollbackOperation](t.Context(), options, nil)
+	requireRefusal(t, err, contract.CodeRollbackUnverified, map[string]string{"reason": "store_written"})
+	assertApplyPointer(t, f.root, current)
+	if !reflect.DeepEqual(before, rollbackLiveFiles(t, files)) || !reflect.DeepEqual(journals, directoryBytes(t, dir)) {
+		t.Fatal("early refusal changed the live files or journals")
 	}
 }
 
@@ -376,7 +399,9 @@ func TestRequestedRollbackRestoresJournalSnapshot(t *testing.T) {
 				editApplyStoreMeta(t, bus, func(meta *storage.Meta) { meta.Generation++ })
 				writeRollbackCarry(t, bus, rollbackTestCarry)
 				before := rollbackLiveFiles(t, options)
+				dir := filepath.Join(root, journalDir)
 				for range 2 {
+					journals := directoryBytes(t, dir)
 					_, err = handler(t.Context(), approval, nil)
 					got := assertReleaseRefusal(t, err, contract.CodeRollbackUnverified)
 					if !reflect.DeepEqual(got.Data, map[string]string{"reason": "store_written"}) {
@@ -384,6 +409,24 @@ func TestRequestedRollbackRestoresJournalSnapshot(t *testing.T) {
 					}
 					if !reflect.DeepEqual(before, rollbackLiveFiles(t, options)) {
 						t.Fatal("refusal changed files outside the journal")
+					}
+					after := directoryBytes(t, dir)
+					if len(after) != len(journals)+1 {
+						t.Fatal("terminal refusal did not create exactly one journal")
+					}
+					for name, raw := range after {
+						if prior, exists := journals[name]; exists {
+							if !slices.Equal(prior, raw) {
+								t.Fatal("terminal refusal modified a prior journal")
+							}
+							continue
+						}
+						entry, err := readJournal(root, strings.TrimSuffix(name, ".json"))
+						maintenanceOK(t, err)
+						if entry.Operation != rollbackOperation || entry.State != "closed" ||
+							entry.Result == nil || *entry.Result != contract.CodeRollbackUnverified || len(entry.Effects) != 0 {
+							t.Fatal("terminal refusal did not close the rollback journal without effects")
+						}
 					}
 				}
 				return

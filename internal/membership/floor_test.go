@@ -56,3 +56,38 @@ func TestRestartFloorValues(t *testing.T) {
 		return checkDue(s, tx, retirement, want...)
 	})
 }
+
+func TestRestartFloorLeaseWindow(t *testing.T) {
+	testLeaseWindows(t, func(_ *testing.T, s *Service, tx *storage.Tx, _ string, at time.Time) error {
+		return s.RestartFloor(tx, at)
+	}, core.RuleSessionLeaseFloor)
+}
+
+func TestRestartFloorPreservesEqualAndLaterDeadlines(t *testing.T) {
+	s, store := sessionStore(t)
+	at := exampleTime.Add(3*time.Minute + 1001*time.Microsecond)
+	floor := exampleTime.Add(3*time.Minute + 90*time.Second + time.Millisecond)
+	later := floor.Add(time.Millisecond)
+	equalID := seedSession(t, s, store, 1, "idle", "worker", floor)
+	laterID := seedSession(t, s, store, 2, "idle", "worker", later)
+	before := generation(t, store)
+	mustUpdate(t, store, at, func(tx *storage.Tx) error { return s.RestartFloor(tx, at) })
+	mustView(t, store, func(tx *storage.Tx) error {
+		if tx.Generation() != before {
+			t.Errorf("generation = %d, want %d", tx.Generation(), before)
+		}
+		for _, id := range []string{equalID, laterID} {
+			r := readSession(t, s, tx, id)
+			if r.Revision != 1 || r.LastChange.Name != "example.command" || r.UpdatedAt != contract.FormatTime(exampleTime) {
+				t.Errorf("session %s was rewritten: %+v", id, r.RecordMeta)
+			}
+			idle, err := s.IdleSince(tx, id)
+			if err != nil || idle == nil || !idle.Equal(exampleTime) {
+				t.Errorf("idle origin for %s = %v, %v", id, idle, err)
+			}
+		}
+		return checkDue(s, tx, later,
+			core.Due{Deadline: floor, Rule: core.RuleSessionLease, Subject: equalID, Owner: "membership"},
+			core.Due{Deadline: later, Rule: core.RuleSessionLease, Subject: laterID, Owner: "membership"})
+	})
+}

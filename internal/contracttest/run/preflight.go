@@ -2,6 +2,8 @@ package run
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"iter"
 	"slices"
 	"strings"
@@ -119,12 +121,18 @@ func (r *registry) pendingStep(step model.Step, mode Mode, goos, vectorID string
 }
 
 func fixtureChain(pkg *model.Package, name string) ([]*model.Fixture, bool) {
+	chain, err := FixtureChain(pkg, name)
+	return chain, err == nil
+}
+
+// FixtureChain returns fixtures in parent-first order. An empty name selects no fixture.
+func FixtureChain(pkg *model.Package, name string) ([]*model.Fixture, error) {
 	var chain []*model.Fixture
 	seen := make(map[string]bool)
 	for name != "" {
 		f := pkg.Fixtures[name]
 		if f == nil || seen[name] {
-			return nil, false
+			return nil, fmt.Errorf("invalid fixture chain at %q", name)
 		}
 		seen[name] = true
 		chain = append(chain, f)
@@ -133,9 +141,9 @@ func fixtureChain(pkg *model.Package, name string) ([]*model.Fixture, bool) {
 		}
 		name = *f.Extends
 		if name == "" {
-			return nil, false
+			return nil, errors.New("empty parent fixture")
 		}
 	}
 	slices.Reverse(chain)
-	return chain, true
+	return chain, nil
 }

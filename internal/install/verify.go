@@ -14,8 +14,6 @@ import (
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
-func init() { verifyHandler = verifyInstall }
-
 type liveVerification struct {
 	Format       int    `json:"format"`
 	BinaryFormat int    `json:"binary_format"`

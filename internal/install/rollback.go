@@ -17,8 +17,6 @@ import (
 	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
-func init() { autoRollback = rollbackFailedApply }
-
 const rollbackCarry = "counters.carry.json"
 
 func rollbackFailedApply(ctx context.Context, u *applySession) (contract.Result, error) {

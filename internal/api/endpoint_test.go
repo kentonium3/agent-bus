@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -78,6 +79,42 @@ func TestReadEndpointWindowsKeyPair(t *testing.T) {
 		writeEndpoint(t, root, strings.Replace(raw, path, "/a/b", 1))
 		_, err := readEndpointWithPath(root, decode)
 		assertRootNotFound(t, root, err)
+	}
+}
+
+func TestEndpointValidationPrecedesConversion(t *testing.T) {
+	for _, tc := range []struct {
+		name, raw, pointer, reason string
+		code                       contract.Code
+	}{
+		{"version", strings.Replace(endpointFixture, `"schema_version":1`, `"schema_version":2`, 1), "", "", contract.CodeVersionUnsupported},
+		{"version before fields", strings.Replace(endpointFixture, `"schema_version":1`, `"schema_version":2,"extra":0`, 1), "", "", contract.CodeVersionUnsupported},
+		{"duplicate before version", strings.Replace(endpointFixture, `"schema_version":1`, `"schema_version":2,"schema_version":2`, 1), "", "duplicate_member", contract.CodeRequestInvalid},
+		{"missing", strings.Replace(endpointFixture, `"hat":"example",`, "", 1), "/hat", "missing", contract.CodeRequestInvalid},
+		{"extra", strings.Replace(endpointFixture, `"hat":"example"`, `"hat":"example","extra":0`, 1), "", "unknown_member", contract.CodeRequestInvalid},
+		{"case folded", strings.Replace(endpointFixture, `"hat"`, `"Hat"`, 1), "", "case_folded", contract.CodeRequestInvalid},
+		{"origin before listen", strings.NewReplacer("https:", "http:", "localhost:0", "invalid").Replace(endpointFixture), "/origin", "format", contract.CodeRequestInvalid},
+		{"listen", strings.Replace(endpointFixture, "localhost:0", "invalid", 1), "/listen", "format", contract.CodeRequestInvalid},
+		{"trust path", strings.Replace(endpointFixture, "/C:/example/trust.crt", "relative", 1), "/trust_root_file", "format", contract.CodeRequestInvalid},
+		{"certificate path", strings.Replace(endpointFixture, "/C:/example/server.crt", `/invalid\npath`, 1), "/tls_certificate_file", "format", contract.CodeRequestInvalid},
+		{"key path", strings.Replace(endpointFixture, "/C:/example/server.private", "/"+strings.Repeat("a", 4096), 1), "/tls_private_file", "format", contract.CodeRequestInvalid},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := physicalTempDir(t)
+			writeEndpoint(t, root, tc.raw)
+			_, err := readEndpointWithPath(root, func(string) (string, error) {
+				t.Fatal("conversion ran before endpoint validation")
+				return "", nil
+			})
+			var refusal *contract.Refusal
+			var wantData any
+			if tc.reason != "" {
+				wantData = map[string]any{"pointer": tc.pointer, "reason": tc.reason}
+			}
+			if !errors.As(err, &refusal) || refusal.Code != tc.code || !reflect.DeepEqual(refusal.Data, wantData) {
+				t.Fatalf("validation error = %v, want %s with data %v", err, tc.code, wantData)
+			}
+		})
 	}
 }
 

@@ -66,3 +66,24 @@ func TestInstallPointerRecordAndMigrationEvidence(t *testing.T) {
 		t.Fatalf("incomplete chain write = %v", err)
 	}
 }
+
+func TestRecordedReleaseID(t *testing.T) {
+	const prefix = "0123456789ab"
+	digest := prefix + strings.Repeat("c", 52)
+	for _, tc := range []struct {
+		name, id, digest string
+		valid            bool
+	}{
+		{"match", "1.12.3-rc.1-0123456789ab", digest, true},
+		{"mismatch", "1.12.3-rc.1-0123456789ac", digest, false},
+		{"short digest", "1.12.3-rc.1-0123456789ab", prefix[:11], false},
+		{"invalid digest tail", "1.12.3-rc.1-0123456789ab", digest[:63] + "G", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			record := recordedRelease{releaseRef: releaseRef{tc.id, tc.digest}, Version: "1.12.3-rc.1", StoreFormat: 3}
+			if got := record.valid(); got != tc.valid {
+				t.Errorf("valid = %t, want %t", got, tc.valid)
+			}
+		})
+	}
+}

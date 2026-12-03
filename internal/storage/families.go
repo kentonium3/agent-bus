@@ -12,23 +12,19 @@ import (
 var ownerNames = [...]string{"storage", "identity", "governance", "membership", "messaging", "manager", "status"}
 
 var (
-	textShape    = &contract.Shape{Kind: contract.String}
-	intShape     = &contract.Shape{Kind: contract.Integer}
-	positive     = &contract.Shape{Kind: contract.Integer, HasMin: true, Min: 1}
-	timestamp    = pattern(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$`)
-	nullableTime = &contract.Shape{Kind: contract.String, Pattern: timestamp.Pattern, Nullable: true}
-	changeShape  = &contract.Shape{Kind: contract.ObjectKind, Members: []contract.Member{
-		member("by", enum("command", "rule")),
-		member("name", pattern(`^[a-z][a-z0-9_.]{0,63}$`)),
-		member("actor", &contract.Shape{Kind: contract.String, Nullable: true, HasMaxLen: true, MaxLen: 64}),
-	}}
+	textShape      = &contract.Shape{Kind: contract.String}
+	intShape       = &contract.Shape{Kind: contract.Integer}
+	positive       = &contract.Shape{Kind: contract.Integer, HasMin: true, Min: 1}
+	timestamp      = pattern(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$`)
+	nullableTime   = &contract.Shape{Kind: contract.String, Pattern: timestamp.Pattern, Nullable: true}
+	changeName     = regexp.MustCompile(`^[a-z][a-z0-9_.]{0,63}$`)
 	metaShape      = formatMetaShape(0)
-	migrationShape = recordShape(
+	migrationShape = RecordShape(nil,
 		member("from_version", intShape), member("to_version", intShape), member("snapshot", textShape),
 		member("generation_before", intShape), member("generation_after", intShape),
 		member("started_at", timestamp), member("finished_at", nullableTime), member("result", enum("applied", "failed")),
 	)
-	retryShape = recordShape(
+	retryShape = RecordShape(nil,
 		member("operation", textShape), member("intent_sha256", pattern(`^[0-9a-f]{64}$`)),
 		member("owner", enum("identity", "governance", "membership", "messaging", "status")),
 		member("state", enum("committed", "in_progress")), member("committed_at", timestamp),
@@ -58,7 +54,7 @@ func formatMetaShape(format int) *contract.Shape {
 			Kind: contract.Integer, HasMin: true, Min: 1, HasMax: true, Max: MaxIdentityEpoch,
 		}))
 	}
-	return recordShape(fields...)
+	return RecordShape(nil, fields...)
 }
 
 func pattern(expr string) *contract.Shape {
@@ -73,14 +69,27 @@ func member(name string, shape *contract.Shape) contract.Member {
 	return contract.Member{Name: name, Shape: shape, Required: true}
 }
 
-func recordShape(fields ...contract.Member) *contract.Shape {
+// RecordShape builds a versioned record envelope. A nil id accepts strings of length 1–300.
+func RecordShape(id *contract.Shape, fields ...contract.Member) *contract.Shape {
+	if id == nil {
+		id = &contract.Shape{Kind: contract.String, HasMinLen: true, MinLen: 1, HasMaxLen: true, MaxLen: 300}
+	}
+	revision, generation := *positive, *positive
+	createdAt, updatedAt := *timestamp, *timestamp
 	common := []contract.Member{
-		member("id", &contract.Shape{Kind: contract.String, HasMinLen: true, MinLen: 1, HasMaxLen: true, MaxLen: 300}),
-		member("revision", positive), member("generation", positive), member("created_at", timestamp),
-		member("updated_at", timestamp), member("last_change", changeShape),
+		member("id", id),
+		member("revision", &revision), member("generation", &generation),
+		member("created_at", &createdAt), member("updated_at", &updatedAt),
+		member("last_change", &contract.Shape{Kind: contract.ObjectKind, Members: []contract.Member{
+			member("by", enum("command", "rule")),
+			member("name", &contract.Shape{Kind: contract.String, Pattern: changeName}),
+			member("actor", &contract.Shape{Kind: contract.String, Nullable: true, HasMaxLen: true, MaxLen: 64}),
+		}}),
 	}
 	return &contract.Shape{Kind: contract.ObjectKind, Version: true, Members: append(common, fields...)}
 }
+
+func recordShape(fields ...contract.Member) *contract.Shape { return RecordShape(nil, fields...) }
 
 // MigrationRecordShape supplies the common version-1 envelope shared by frozen records.
 func MigrationRecordShape(fields ...contract.Member) *contract.Shape { return recordShape(fields...) }

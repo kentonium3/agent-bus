@@ -2,15 +2,214 @@ package messaging
 
 import (
 	"encoding/json"
+	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
+
+const (
+	priorRetryEvidence = `{"kind":"provider_received","note":"Previous evidence."}`
+	retryTestKey       = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	retryTestWrongKey  = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+)
+
+func retryTestEvidence(kind, key, reference string) json.RawMessage {
+	if kind == "" {
+		return nil
+	}
+	if kind == "malformed" {
+		return json.RawMessage(`{"kind":7}`)
+	}
+	raw := `{"kind":"` + kind + `","note":"Example evidence."`
+	if key != "" {
+		raw += `,"effect_key":"` + key + `"`
+	}
+	if reference != "" {
+		raw += `,"reference":"` + reference + `"`
+	}
+	return json.RawMessage(raw + "}")
+}
+
+func seedRetryEvidence(f *messagingTest, delivery, key string) {
+	f.t.Helper()
+	f.update(func(tx *storage.Tx) error {
+		d, found, err := f.service.loadDelivery(tx, delivery)
+		if err != nil || !found {
+			f.t.Fatalf("delivery lookup = %t, %v", found, err)
+		}
+		d.EffectKey = key
+		d.Evidence = []json.RawMessage{json.RawMessage(priorRetryEvidence)}
+		return f.service.saveDelivery(tx, &d)
+	})
+}
+
+func useLegacyEffectKeyFixture(f *messagingTest) {
+	f.t.Helper()
+	// The live storage shape requires a hash. Allow an empty key only in
+	// this isolated store so the handlers can reach their legacy branches.
+	families := Families()
+	for i, family := range families {
+		if family.Name == "messaging/deliveries" {
+			shape := *family.Shape
+			shape.Members = slices.Clone(shape.Members)
+			for j, field := range shape.Members {
+				if field.Name == "effect_key" {
+					shape.Members[j].Shape = &contract.Shape{Kind: contract.String}
+				}
+			}
+			families[i].Shape = &shape
+		}
+	}
+	f.store = tempStore(f.t, families, nil)
+	f.service.owned = f.store.Owner("messaging")
+}
+
+func callRetryEvidence(f *messagingTest, operation op.Op, caller op.Principal, body data, malformed bool) (contract.Result, error) {
+	f.t.Helper()
+	body["schema_version"] = 1
+	raw, err := json.Marshal(body)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	_, refusal := contract.Decode(raw, operation.Shape)
+	if malformed {
+		if refusal == nil || refusal.Code != contract.CodeRequestInvalid {
+			f.t.Fatalf("malformed evidence at request boundary = %v", refusal)
+		}
+		// Deliberately call the handler directly as well to pin its decode behavior.
+	} else if refusal != nil {
+		f.t.Fatalf("valid case failed request shape: %+v", refusal)
+	}
+	var result contract.Result
+	err = f.store.Update(func(tx *storage.Tx) error {
+		stamp(tx)
+		before := tx.Generation()
+		var err error
+		result, err = operation.Handle(&op.Call{Tx: tx, Now: tx.Now(), Principal: caller, Body: raw})
+		if err != nil && tx.Generation() != before {
+			f.t.Fatalf("%s wrote before refusing", operation.Name)
+		}
+		return err
+	})
+	return result, err
+}
+
+func requireRetryResult(t *testing.T, result contract.Result, err error, code contract.Code) {
+	t.Helper()
+	switch code {
+	case contract.CodeOK, contract.CodeUnchanged:
+		if err != nil || result.Code != code {
+			t.Fatalf("result = %+v, %v, want %s", result, err, code)
+		}
+	default:
+		var refusal *contract.Refusal
+		if !errors.As(err, &refusal) || refusal.Code != code || refusal.Data != nil || refusal.Commit {
+			t.Fatalf("refusal = %#v, want %s", err, code)
+		}
+	}
+}
+
+func checkStoredRetryEvidence(t *testing.T, got []json.RawMessage, appended json.RawMessage) {
+	t.Helper()
+	want := []json.RawMessage{json.RawMessage(priorRetryEvidence)}
+	if appended != nil {
+		canonical, err := contract.Canonical(appended)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want = append(want, canonical)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("stored evidence = %s, want %s", got, want)
+	}
+}
+
+func TestReconcileRetryEvidenceDecisions(t *testing.T) {
+	const key, wrong = retryTestKey, retryTestWrongKey
+	for _, tc := range []struct {
+		name, caller, kind, supplied, reference string
+		legacy                                  bool
+		code                                    contract.Code
+	}{
+		{"holder omitted", workerID, "holder_no_effect", "", "", false, contract.CodeOK},
+		{"holder matching", workerID, "holder_no_effect", key, "", false, contract.CodeOK},
+		{"holder differing", workerID, "holder_no_effect", wrong, "", false, contract.CodeStateConflict},
+		{"successor cannot attest as holder", otherID, "holder_no_effect", key, "", false, contract.CodeStateConflict},
+		{"successor can attest destination", otherID, "destination_absent", key, "", false, contract.CodeOK},
+		{"absent omitted", workerID, "destination_absent", "", "", false, contract.CodeStateConflict},
+		{"absent differing", workerID, "destination_absent", wrong, "", false, contract.CodeStateConflict},
+		{"idempotence with reference", workerID, "destination_idempotent", key, "example-reference", false, contract.CodeOK},
+		{"idempotence without reference", workerID, "destination_idempotent", key, "", false, contract.CodeStateConflict},
+		{"legacy absence", workerID, "destination_absent", "", "", true, contract.CodeOK},
+		{"legacy idempotence", workerID, "destination_idempotent", "", "example-reference", true, contract.CodeOK},
+		{"recovered result", workerID, "recovered_result", key, "example-reference", false, contract.CodeStateConflict},
+		{"wrong kind", workerID, "provider_received", key, "", false, contract.CodeStateConflict},
+		{"malformed", workerID, "malformed", "", "", false, contract.CodeRequestInvalid},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newMessagingTest(t)
+			storedKey := key
+			if tc.legacy {
+				useLegacyEffectKeyFixture(f)
+				storedKey = ""
+			}
+			if tc.caller == otherID {
+				successor := f.sessions[otherID]
+				successor.Role = "lead"
+				f.sessions[otherID] = successor
+			}
+			delivery, _ := stalledWork(f, "open")
+			seedRetryEvidence(f, delivery.ID, storedKey)
+			rows := f.storedRows()
+			raw := retryTestEvidence(tc.kind, tc.supplied, tc.reference)
+			body := data{"delivery": delivery.ID, "facet": "consumption", "outcome": "safe_to_retry", "evidence": raw}
+			result, err := callRetryEvidence(f, f.operation("message.reconcile"), principal(tc.caller, "reconcile"), body, tc.kind == "malformed")
+			if tc.kind == "malformed" {
+				var decode *json.UnmarshalTypeError
+				if !errors.As(err, &decode) || decode.Value != "number" || decode.Struct != "" || decode.Field != "kind" {
+					t.Fatalf("reconcile decode error = %#v", err)
+				}
+			} else {
+				requireRetryResult(t, result, err, tc.code)
+			}
+			wantState := "stalled"
+			var appended json.RawMessage
+			if tc.code == contract.CodeOK {
+				wantState, appended = "pending", raw
+				detail := result.Data.(data)["delivery"].(data)
+				if detail["consumption"] != wantState {
+					t.Errorf("reconcile response delivery = %+v", detail)
+				}
+				if evidence, visible := detail["evidence"]; tc.caller == otherID {
+					if visible {
+						t.Error("successor lead saw evidence")
+					}
+				} else if !reflect.DeepEqual(evidence, []json.RawMessage{json.RawMessage(priorRetryEvidence), raw}) {
+					t.Errorf("response evidence = %v", evidence)
+				}
+			} else {
+				f.assertRowsUnchanged(rows)
+			}
+			f.view(func(tx *storage.Tx) error {
+				d, found, err := f.service.loadDelivery(tx, delivery.ID)
+				if err != nil || !found || d.Consumption != wantState || d.ClaimEpoch != 1 ||
+					(wantState == "pending" && d.Claim != nil) || (wantState == "stalled" && !heldBy(d, workerID)) {
+					t.Fatalf("delivery after reconcile = %+v, %t, %v", d, found, err)
+				}
+				checkStoredRetryEvidence(t, d.Evidence, appended)
+				return nil
+			})
+		})
+	}
+}
 
 func TestReconcileShape(t *testing.T) {
 	assertRequestShape(t, "reconcile", reconcileShape)

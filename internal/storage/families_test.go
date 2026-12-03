@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -55,6 +56,52 @@ func TestStorageShapesMatchSchemas(t *testing.T) {
 			`,"from_version":0,"to_version":1,"snapshot":"example","generation_before":0,"generation_after":1,` +
 			`"started_at":"2000-01-01T00:00:00.000Z","finished_at":null,"result":"applied"}`},
 	)
+}
+
+func TestStorageMigrationRecordEnvelope(t *testing.T) {
+	_, families, err := newStore(nil)
+	mustOK(t, err)
+	var shape *contract.Shape
+	for _, family := range families {
+		if family.Name == "storage/migrations" && family.Kind == Record {
+			shape = family.Shape
+			break
+		}
+	}
+	if shape == nil {
+		t.Fatal("missing registered migration record shape")
+	}
+	const at = `"2000-01-01T00:00:00.000Z"`
+	const base = `{"schema_version":1,"id":"example","revision":1,"generation":1,` +
+		`"created_at":` + at + `,"updated_at":` + at + `,"last_change":{"by":"rule","name":"storage.migrate","actor":null},` +
+		`"from_version":1,"to_version":2,"snapshot":"example","generation_before":1,"generation_after":2,` +
+		`"started_at":` + at + `,"finished_at":null,"result":"applied"}`
+	if _, refusal := contract.Decode([]byte(base), shape); refusal != nil {
+		t.Fatalf("valid migration envelope refused: %v", refusal)
+	}
+	for _, tc := range []struct {
+		name, old, replacement, pointer, reason string
+	}{
+		{"version before metadata", `"schema_version":1,"id":"example",`, "", "/schema_version", "missing"},
+		{"id before revision", `"id":"example","revision":1,`, "", "/id", "missing"},
+		{"generation before creation", `"generation":1,"created_at":` + at + `,`, "", "/generation", "missing"},
+		{"metadata before family fields", `"last_change":{"by":"rule","name":"storage.migrate","actor":null},"from_version":1,`, "", "/last_change", "missing"},
+		{"family field still required", `"finished_at":null,`, "", "/finished_at", "missing"},
+		{"revision overflow", `"revision":1`, `"revision":9223372036854775808`, "/revision", "format"},
+		{"generation overflow", `"generation":1`, `"generation":9223372036854775808`, "/generation", "format"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw := strings.Replace(base, tc.old, tc.replacement, 1)
+			_, refusal := contract.Decode([]byte(raw), shape)
+			if refusal == nil {
+				t.Fatalf("accepted record, want refusal at %q", tc.pointer)
+			}
+			data, _ := refusal.Data.(map[string]any)
+			if refusal.Code != contract.CodeRequestInvalid || data["pointer"] != tc.pointer || data["reason"] != tc.reason {
+				t.Fatalf("got %s with data %v, want request_invalid at %q (%s)", refusal.Code, data, tc.pointer, tc.reason)
+			}
+		})
+	}
 }
 
 type shapeExample struct {
