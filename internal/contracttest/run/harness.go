@@ -128,7 +128,7 @@ func handleWait(ctx context.Context, x *executor, _ model.Step, args harnessArgs
 	if err != nil || delay < 0 {
 		return errors.New("invalid wait duration")
 	}
-	if x.clock.logical {
+	if x.clock.isLogical() {
 		return x.waitLogical(ctx, delay)
 	}
 	return pause(ctx, delay)

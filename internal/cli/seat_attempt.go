@@ -5,9 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-	"path/filepath"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
@@ -124,7 +122,6 @@ func (c *Client) seatWrite(ctx context.Context, w writeCommand) (Reply, error) {
 		_ = c.record(&run.attempt, "unknown")
 		return withAttempt(reply, cmd, ref, false), nil
 	}
-	reply = hostedRefusalRoot(reply, w.Request.Root, cfg)
 	reserved, owned := ownedReservation(reply)
 	if hosted && owned && reply.Code == contract.CodeBusy {
 		// A retained hosted receipt can still be replayed without dispatching.
@@ -165,32 +162,6 @@ func (c *Client) seatWrite(ctx context.Context, w writeCommand) (Reply, error) {
 		return result, err
 	}
 	return run.waitSeat(ctx, w.Request.Root, child, reserved, intent.Seat, initial)
-}
-
-func hostedRefusalRoot(reply Reply, root string, cfg Config) Reply {
-	if reply.Code != contract.CodeDisabled && reply.Code != contract.CodeCouldNotCheck ||
-		!strings.Contains(reply.Command, " --root ROOT") {
-		return reply
-	}
-	if root == "" && filepath.Base(cfg.TrustRootFile) == "trust-root.crt" {
-		dir := filepath.Dir(cfg.TrustRootFile)
-		if ep, err := readEndpoint(dir); err == nil && ep.Origin == cfg.Origin && ep.Hat == cfg.Hat &&
-			ep.TrustRootFile == cfg.TrustRootFile {
-			root = dir
-		}
-	}
-	if root != "" {
-		reply.Command = strings.Replace(reply.Command, " --root ROOT", " --root "+launcher.ShellCommand(root), 1)
-		// Preserve the controller's exact refusal envelope while replacing the template.
-		var fields map[string]json.RawMessage
-		var step map[string]json.RawMessage
-		if json.Unmarshal(reply.Raw, &fields) == nil && json.Unmarshal(fields["next_step"], &step) == nil && step != nil {
-			step["command"] = jsonValue(reply.Command)
-			fields["next_step"] = jsonValue(step)
-			reply.Raw = jsonValue(fields)
-		}
-	}
-	return reply
 }
 
 func (run *writeRun) prepareSeatWrite(ctx context.Context, w writeCommand, child launcher.Child, mode string) (Reply, error) {

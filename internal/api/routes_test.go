@@ -9,7 +9,7 @@ import (
 
 func TestTransportTable(t *testing.T) {
 	store := tempStore(t, Families(), nil)
-	app := wire(store, platform.SystemClock{}, testOrigin, "example", nil, t.TempDir())
+	app := wire(store, store.Owner("membership"), platform.SystemClock{}, testOrigin, "example", nil, t.TempDir(), Config{})
 	table := routes(append(healthOps(), app.Ops...))
 	if len(table) != 46 {
 		t.Errorf("registered %d routes, want 46", len(table))

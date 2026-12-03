@@ -52,22 +52,13 @@ type launchJournal struct {
 	Target  *launchTarget `json:"target,omitempty"`
 }
 
-var launchJournalShape = versioned(object(
-	required("launch_id", pattern(`^l-[0-9a-z]{26}$`)), required("attempt", attemptRef),
-	required("hold_epoch", integer),
-	required("dispatch_end", nullable(object(
-		required("outcome", hostedEnum("completed", "abandoned")), required("observed_at", attemptTime),
-	))),
-	optional("target", object(required("account", str), required("switch_program", str), required("endpoint", pattern(`(?s).+`)))),
-))
-
 func readDispatchJournal(path, id string) (launchJournal, error) {
 	var journal launchJournal
 	raw, err := readOwnerFile(path)
 	if err != nil {
 		return journal, err
 	}
-	if _, invalid := contract.Decode(raw, launchJournalShape); invalid != nil || json.Unmarshal(raw, &journal) != nil || journal.Version != 1 || journal.ID != id ||
+	if json.Unmarshal(raw, &journal) != nil || journal.Version != 1 || journal.ID != id ||
 		!attemptRef.Pattern.MatchString(journal.Attempt) || journal.Epoch < 0 {
 		return launchJournal{}, contract.Refuse(contract.CodeRecordCorrupt)
 	}

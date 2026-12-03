@@ -1,7 +1,7 @@
 # Slice 4 contract tests
 
 Run `go run ./cmd/contract-test validate docs/design/slice-4-contracts` from
-the repository root. There are 68 active cases on Linux and macOS, including
+the repository root. There are 66 active cases on Linux and macOS, including
 60 inherited cases.
 Slice 4c amends `seat-configure` in place. The five `ho-*` cases, `st-i`
 and `sr-claim-paused` remain parked for Slice 4d. See the

@@ -51,7 +51,7 @@ func newWiringFixtureOnStore(t *testing.T, store *storage.Store) wiringFixture {
 func newWiringFixtureWithConfig(t *testing.T, store *storage.Store, cfg Config) wiringFixture {
 	t.Helper()
 	clock := cfg.clock()
-	app := wire(store, clock, testOrigin, "example", nil, cfg.Root)
+	app := wire(store, store.Owner("membership"), clock, testOrigin, "example", nil, cfg.Root, Config{})
 	if err := store.Update(func(tx *storage.Tx) error {
 		tx.SetNow(clock.Now())
 		tx.Change(storage.Change{By: "command", Name: "test.seed"})

@@ -18,7 +18,7 @@ type ResetResult = struct {
 
 // Reset removes authority and stalls open work on the offline restore candidate.
 func Reset(store *storage.Store, in ResetInput) (ResetResult, error) {
-	app := wire(store, in.Clock, in.Origin, in.Hat, nil, "")
+	app := wire(store, store.Owner("membership"), in.Clock, in.Origin, in.Hat, nil, "", Config{})
 	var committed ResetResult
 	err := store.Update(func(tx *storage.Tx) error {
 		if err := app.Status.FlushCounters(tx); err != nil {

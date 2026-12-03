@@ -893,13 +893,10 @@
               "data": null,
               "next_step": {
                 "text": "Enable it with the command in `next_step.command`, if the operator agrees.",
-                "command": "agent-bus controller configure --root /example/root --hosted-backend on --hosted-program <absolute-t3-program> --hosted-home <absolute-t3-home>"
+                "command": "agent-bus controller configure --root ROOT --hosted-backend on --hosted-program <absolute-t3-program> --hosted-home <absolute-t3-home>"
               },
               "warnings": [],
               "exclusions": []
-            },
-            "templates": {
-              "/next_step/command": "agent-bus controller configure --root {root} --hosted-backend on --hosted-program <absolute-t3-program> --hosted-home <absolute-t3-home>"
             }
           }
         },
@@ -963,13 +960,10 @@
               "data": null,
               "next_step": {
                 "text": "Enable it with the command in `next_step.command`, if the operator agrees.",
-                "command": "agent-bus controller configure --root /example/root --hosted-backend on --hosted-program <absolute-t3-program> --hosted-home <absolute-t3-home>"
+                "command": "agent-bus controller configure --root ROOT --hosted-backend on --hosted-program <absolute-t3-program> --hosted-home <absolute-t3-home>"
               },
               "warnings": [],
               "exclusions": []
-            },
-            "templates": {
-              "/next_step/command": "agent-bus controller configure --root {root} --hosted-backend on --hosted-program <absolute-t3-program> --hosted-home <absolute-t3-home>"
             }
           }
         },
@@ -1107,13 +1101,10 @@
               "data": null,
               "next_step": {
                 "text": "Enable it with the command in `next_step.command`, if the operator agrees.",
-                "command": "agent-bus controller configure --root /example/root --hosted-backend on --hosted-program <absolute-t3-program> --hosted-home <absolute-t3-home>"
+                "command": "agent-bus controller configure --root ROOT --hosted-backend on --hosted-program <absolute-t3-program> --hosted-home <absolute-t3-home>"
               },
               "warnings": [],
               "exclusions": []
-            },
-            "templates": {
-              "/next_step/command": "agent-bus controller configure --root {root} --hosted-backend on --hosted-program <absolute-t3-program> --hosted-home <absolute-t3-home>"
             }
           }
         },
@@ -1177,13 +1168,10 @@
               "data": null,
               "next_step": {
                 "text": "Enable it with the command in `next_step.command`, if the operator agrees.",
-                "command": "agent-bus controller configure --root /example/root --hosted-backend on --hosted-program <absolute-t3-program> --hosted-home <absolute-t3-home>"
+                "command": "agent-bus controller configure --root ROOT --hosted-backend on --hosted-program <absolute-t3-program> --hosted-home <absolute-t3-home>"
               },
               "warnings": [],
               "exclusions": []
-            },
-            "templates": {
-              "/next_step/command": "agent-bus controller configure --root {root} --hosted-backend on --hosted-program <absolute-t3-program> --hosted-home <absolute-t3-home>"
             }
           }
         },
@@ -1405,13 +1393,10 @@
               "data": null,
               "next_step": {
                 "text": "Enable it with the command in `next_step.command`, if the operator agrees.",
-                "command": "agent-bus controller configure --root /example/root --hosted-backend on"
+                "command": "agent-bus controller configure --root ROOT --hosted-backend on"
               },
               "warnings": [],
               "exclusions": []
-            },
-            "templates": {
-              "/next_step/command": "agent-bus controller configure --root {root} --hosted-backend on"
             }
           }
         },
@@ -1475,13 +1460,10 @@
               "data": null,
               "next_step": {
                 "text": "Enable it with the command in `next_step.command`, if the operator agrees.",
-                "command": "agent-bus controller configure --root /example/root --hosted-backend on"
+                "command": "agent-bus controller configure --root ROOT --hosted-backend on"
               },
               "warnings": [],
               "exclusions": []
-            },
-            "templates": {
-              "/next_step/command": "agent-bus controller configure --root {root} --hosted-backend on"
             }
           }
         },
@@ -1619,13 +1601,10 @@
               "data": null,
               "next_step": {
                 "text": "Enable it with the command in `next_step.command`, if the operator agrees.",
-                "command": "agent-bus controller configure --root /example/root --hosted-backend on"
+                "command": "agent-bus controller configure --root ROOT --hosted-backend on"
               },
               "warnings": [],
               "exclusions": []
-            },
-            "templates": {
-              "/next_step/command": "agent-bus controller configure --root {root} --hosted-backend on"
             }
           }
         },
@@ -1689,13 +1668,10 @@
               "data": null,
               "next_step": {
                 "text": "Enable it with the command in `next_step.command`, if the operator agrees.",
-                "command": "agent-bus controller configure --root /example/root --hosted-backend on"
+                "command": "agent-bus controller configure --root ROOT --hosted-backend on"
               },
               "warnings": [],
               "exclusions": []
-            },
-            "templates": {
-              "/next_step/command": "agent-bus controller configure --root {root} --hosted-backend on"
             }
           }
         },
@@ -4812,13 +4788,10 @@
               },
               "next_step": {
                 "text": "Run the inspect command in next_step.command, then retry.",
-                "command": "agent-bus controller status --root /example/root"
+                "command": "agent-bus controller status --root ROOT"
               },
               "warnings": [],
               "exclusions": []
-            },
-            "templates": {
-              "/next_step/command": "agent-bus controller status --root {root}"
             }
           }
         },
@@ -4939,13 +4912,10 @@
               },
               "next_step": {
                 "text": "Run the inspect command in next_step.command, then retry.",
-                "command": "agent-bus controller status --root /example/root"
+                "command": "agent-bus controller status --root ROOT"
               },
               "warnings": [],
               "exclusions": []
-            },
-            "templates": {
-              "/next_step/command": "agent-bus controller status --root {root}"
             }
           }
         },
@@ -5753,13 +5723,10 @@
               },
               "next_step": {
                 "text": "Run the inspect command in next_step.command, then retry.",
-                "command": "agent-bus controller status --root /example/root"
+                "command": "agent-bus controller status --root ROOT"
               },
               "warnings": [],
               "exclusions": []
-            },
-            "templates": {
-              "/next_step/command": "agent-bus controller status --root {root}"
             }
           }
         },
@@ -5909,13 +5876,10 @@
               },
               "next_step": {
                 "text": "Run the inspect command in next_step.command, then retry.",
-                "command": "agent-bus controller status --root /example/root"
+                "command": "agent-bus controller status --root ROOT"
               },
               "warnings": [],
               "exclusions": []
-            },
-            "templates": {
-              "/next_step/command": "agent-bus controller status --root {root}"
             }
           }
         },

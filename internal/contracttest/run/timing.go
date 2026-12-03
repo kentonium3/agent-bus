@@ -64,7 +64,7 @@ func (x *executor) serverRunning() bool {
 }
 
 func (x *executor) sweepClock(ctx context.Context) error {
-	if x.clock.wire == "" || !x.serverRunning() {
+	if x.clock.wire == "" || !x.clock.isLogical() || !x.serverRunning() {
 		return nil
 	}
 	x.advanceMu.Lock()

@@ -38,15 +38,7 @@ type components struct {
 // Families supplies the complete product registration set for the controller.
 func Families() []storage.Family { return migrate.Families() }
 
-func wire(store *storage.Store, clock platform.Clock, origin, hat string, logger *platform.Logger, root string, configs ...Config) *components {
-	var cfg Config
-	if len(configs) != 0 {
-		cfg = configs[0]
-	}
-	return wireWithMembership(store, store.Owner("membership"), clock, origin, hat, logger, root, cfg)
-}
-
-func wireWithMembership(store *storage.Store, membershipOwner *storage.Owned, clock platform.Clock, origin, hat string, logger *platform.Logger, root string, cfg Config) *components {
+func wire(store *storage.Store, membershipOwner *storage.Owned, clock platform.Clock, origin, hat string, logger *platform.Logger, root string, cfg Config) *components {
 	governanceService := governance.New(store.Owner("governance"), clock, governance.Deps{Source: governance.SpecKittyExport{}})
 	var memberService *membership.Service
 	var messageService *messaging.Service

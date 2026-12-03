@@ -153,7 +153,7 @@ func reopenNoticeFixture(f wiringFixture, root string) wiringFixture {
 
 	f.store = openRestoreStore(f.t, root)
 	clock := f.h.clock
-	app := wire(f.store, clock, testOrigin, "example", nil, root)
+	app := wire(f.store, f.store.Owner("membership"), clock, testOrigin, "example", nil, root, Config{})
 	if err := app.start(f.store, clock); err != nil {
 		f.t.Fatal(err)
 	}

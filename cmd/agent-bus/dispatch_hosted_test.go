@@ -27,6 +27,10 @@ import (
 	"github.com/kentonium3/agent-bus/internal/install"
 )
 
+func hostedControllerConfig(root string, check install.HostedTargetCheck) api.Config {
+	return withHosted(api.Config{Root: root}, check)
+}
+
 func TestHostedSwitchFenceVector(t *testing.T) {
 	t.Run("hc-switch-refused", func(t *testing.T) {
 		root := os.Getenv("AGENT_BUS_4C_FENCE_ROOT")

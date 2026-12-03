@@ -80,7 +80,7 @@ func Run(ctx context.Context, cfg Config) (err error) {
 	if err != nil {
 		return errors.New("cannot load server TLS key pair")
 	}
-	app := wire(store, clock, ep.Origin, ep.Hat, logger, root.Name(), cfg)
+	app := wire(store, store.Owner("membership"), clock, ep.Origin, ep.Hat, logger, root.Name(), cfg)
 	logger.SetOperations(logOperations(app.Ops))
 	if err := app.start(store, clock); err != nil {
 		return err

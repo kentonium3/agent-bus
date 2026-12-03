@@ -146,8 +146,8 @@ Off returns `disabled` (HTTP 409, CLI exit 2) with null data and the fixed
 catalogue literals. First use offers
 `agent-bus controller configure --root ROOT --hosted-backend on --hosted-program <absolute-t3-program> --hosted-home <absolute-t3-home>`.
 An existing record offers the shorter command through `--hosted-backend on`.
-The CLI fills the known root with the normal command quoting. Raw HTTP uses
-`ROOT`. Unsafe fresh authenticated hosted admission returns
+HTTP and CLI guidance use the ROOT placeholder, never a resolved path
+(lead no-path ruling 2026-12-03). Unsafe fresh authenticated hosted admission returns
 `unsafe_location` (HTTP 500, CLI exit 2) with only the existing symbolic
 role. Malformed configure returns `record_corrupt` and malformed admission
 returns `could_not_check`. A safe but policy-refused admission returns
@@ -155,7 +155,8 @@ returns `could_not_check`. A safe but policy-refused admission returns
 standing visibility changes and queue operations remain deferred.
 
 The D63 journal retains its original forms with and without a terminal target.
-Hosted create and recovery are deferred until the launch policy can open.
+The open branch of `HostedLaunchAllowed()` is unimplemented in membership and
+controller admission. Hosted create and recovery belong to the seam-flip work.
 
 ## Handover
 

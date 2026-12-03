@@ -101,6 +101,9 @@ func (s *Service) startSeat(c *op.Call) (contract.Result, error) {
 		return contract.Result{}, missingSeat(err)
 	}
 	if r.Backend == "hosted" {
+		if core.HostedLaunchAllowed() {
+			return contract.Result{}, errors.New("starting a hosted launch is unimplemented")
+		}
 		c.HostedStartSeat = r.ID
 		return contract.Result{}, nil
 	}

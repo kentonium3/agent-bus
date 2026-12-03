@@ -123,9 +123,31 @@ func handleHostedReopen(ctx context.Context, x *executor, _ struct{}) error {
 	if err := x.stopServer(); err != nil {
 		return err
 	}
-	x.hostedState().base.Store(nil)
+	base := &x.hostedState().base
+	if base.Load() != nil && x.clock.wire != "" {
+		// Begin logical time at the wall-time handoff and reschedule the
+		// base fixture's heartbeats on the candidate clock.
+		if err := x.resumeHostedClock(); err != nil {
+			return err
+		}
+	}
+	base.Store(nil)
 	x.closeHTTP()
 	return x.startServer(ctx)
+}
+
+func (x *executor) resumeHostedClock() error {
+	x.heartbeatMu.Lock()
+	defer x.heartbeatMu.Unlock()
+	at := time.Now().UTC().Truncate(time.Millisecond)
+	if err := x.clock.move(at); err != nil {
+		return err
+	}
+	for actor, h := range x.heartbeats {
+		x.stopHeartbeatLocked(actor)
+		x.heartbeats[actor] = heartbeat{args: h.args, every: h.every, next: at.Add(h.every)}
+	}
+	return nil
 }
 
 func handleHostedWorkspace(ctx context.Context, x *executor, args struct{ Command string }) error {
@@ -253,11 +275,7 @@ func (x *executor) makeHostedTarget() error {
 	const program = `#!/bin/sh
 set -eu
 printf 'call\n' >> "${0%/*}/invocations"
-if [ "$#" = 1 ] && [ "$1" = --version ]; then
-  printf '%s\n' 't3 v0.1.11'
-else
-  exit 2
-fi
+exit 2
 `
 	if err := x.workspace.WriteFile("hosted-target/t3", []byte(program), 0700); err != nil {
 		return errors.New("cannot create hosted target program")
@@ -769,7 +787,7 @@ func (x *executor) changeHostedFixtureSeats(h storeHandle, args hostedStoreArgs)
 		if seat["bound_session"] != sessionID || seat["reservation"] == nil {
 			return errors.New("hosted continuity requires an original bound reservation")
 		}
-		now := time.Now()
+		now := x.clock.now()
 		session["state"], session["lease_deadline"] = "gone", contract.FormatTime(now.Add(-time.Second))
 		session["retire_deadline"] = contract.FormatTime(now.Add(5 * time.Minute))
 		return x.putHostedFixtureRow(h, "sessions", sessionID, session)

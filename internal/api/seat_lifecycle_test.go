@@ -130,7 +130,8 @@ func testSeatLifecycleReopensAndFences(t *testing.T, releasePath, dispatch strin
 			t.Fatal(err)
 		}
 		store, f.store = next, next
-		f.h = newHandler(store, testOrigin, clock, wire(store, clock, testOrigin, "example", nil, root)).(*handler)
+		app := wire(store, store.Owner("membership"), clock, testOrigin, "example", nil, root, Config{})
+		f.h = newHandler(store, testOrigin, clock, app).(*handler)
 	}
 	reopen()
 	pkg, findings := load.Load("../../docs/design/slice-4-contracts")

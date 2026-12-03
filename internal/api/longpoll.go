@@ -7,6 +7,7 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/core"
 )
 
 func emptyPoll(result any) (bool, error) {
@@ -100,7 +101,10 @@ func (h *handler) admitHosted(ctx context.Context, seat string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	return hostedAdmissionRefusal(seat, nil)
+	if !core.HostedLaunchAllowed() {
+		return hostedAdmissionRefusal(seat, nil)
+	}
+	return errors.New("hosted admission with launch enabled is unimplemented")
 }
 
 func hostedAdmissionRefusal(seat string, err error) error {

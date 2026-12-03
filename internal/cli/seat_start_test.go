@@ -780,6 +780,8 @@ func TestSeatCommandGrammarUsesSeatIDsAndExplicitPauseDirection(t *testing.T) {
 }
 
 func TestHostedStartUsesAdmissionAndKeepsReceipts(t *testing.T) {
+	const enable = "agent-bus controller configure --root ROOT --hosted-backend on"
+	const inspect = "agent-bus controller status --root ROOT"
 	for _, provider := range []string{"claude_code", "codex"} {
 		for _, mode := range []string{"new", "resume"} {
 			t.Run(provider+"/"+mode, func(t *testing.T) {
@@ -812,10 +814,10 @@ func TestHostedStartUsesAdmissionAndKeepsReceipts(t *testing.T) {
 						switch replyIndex {
 						case 1:
 							return 409, contract.RefusalEnvelope("seat.start", contract.Refuse(contract.CodeDisabled).
-								WithCommand("agent-bus controller configure --root ROOT --hosted-backend on"))
+								WithCommand(enable))
 						case 2:
 							return 503, contract.RefusalEnvelope("seat.start", contract.Refuse(contract.CodeCouldNotCheck).
-								WithData(map[string]string{"seat": "seat"}).WithCommand("agent-bus controller status --root ROOT"))
+								WithData(map[string]string{"seat": "seat"}).WithCommand(inspect))
 						case 3:
 							view["state"], view["reservation"] = "starting", launch
 							return seatStartPending(launch)
@@ -827,6 +829,15 @@ func TestHostedStartUsesAdmissionAndKeepsReceipts(t *testing.T) {
 					t.Fatal("hosted CLI attempted an unexpected path")
 					return 500, nil
 				})
+				cfg := fixture.config
+				root := filepath.Dir(cfg.TrustRootFile)
+				if err := platform.WriteAtomic(filepath.Join(root, "endpoint.json"), jsonValue(contract.EndpointFile{
+					SchemaVersion: 1, Hat: cfg.Hat, Origin: cfg.Origin, Listen: "localhost:8443",
+					TrustRoot: platform.ToContractPath(cfg.TrustRootFile), Certificate: platform.ToContractPath(filepath.Join(root, "server.crt")),
+					PrivateKey: platform.ToContractPath(filepath.Join(root, "server.key")),
+				}), 0600); err != nil {
+					t.Fatal(err)
+				}
 				oldRead, oldChild := readDial, invokeSeatChild
 				readDial = writeDial
 				invokeSeatChild = func(launcher.Child, context.Context, string, launcher.ChildInput) launcher.ChildResult {
@@ -835,12 +846,21 @@ func TestHostedStartUsesAdmissionAndKeepsReceipts(t *testing.T) {
 				}
 				t.Cleanup(func() { readDial, invokeSeatChild = oldRead, oldChild })
 				client := NewClient(fixture.local, nil)
-				w := writeCommand{Request: Request{Operation: "seat.start", RetryKey: "example-start-key-12345"},
+				w := writeCommand{Request: Request{Operation: "seat.start", Root: root, RetryKey: "example-start-key-12345"},
 					Options: map[string]string{"seat": "seat", mode: "true"}}
 				for i, want := range []contract.Code{contract.CodeDisabled, contract.CodeCouldNotCheck, contract.CodeBusy, contract.CodeOK} {
 					reply, err := client.seatWrite(t.Context(), w)
 					if err != nil || reply.Code != want || reply.Replayed != (i == 3) {
 						t.Fatalf("hosted start step %d returned %s, %v", i, reply.Code, err)
+					}
+					if i < 2 {
+						command := [2]string{enable, inspect}[i]
+						var human bytes.Buffer
+						render(&human, w.Request.Operation, reply, nil, false)
+						if reply.Command != command || !bytes.Contains(reply.Raw, jsonValue(command)) ||
+							!strings.Contains(human.String(), command+"\n") {
+							t.Fatalf("hosted start step %d lost the literal ROOT in its guidance", i)
+						}
 					}
 					if i == 2 {
 						var ref string
@@ -921,41 +941,5 @@ func TestHostedVisibilityDeferralBoundary(t *testing.T) {
 				t.Fatal("closed policy reached the hosted dispatch write boundary")
 			}
 		})
-	}
-}
-
-func TestHostedRefusalExpandsVerifiedSuiteRoot(t *testing.T) {
-	root := t.TempDir()
-	trust := filepath.Join(root, "trust-root.crt")
-	cfg := Config{Origin: "https://bus.example", Hat: "example", TrustRootFile: trust}
-	if err := platform.WriteAtomic(filepath.Join(root, "endpoint.json"), jsonValue(contract.EndpointFile{
-		SchemaVersion: 1, Hat: cfg.Hat, Origin: cfg.Origin, Listen: "localhost:8443",
-		TrustRoot: platform.ToContractPath(trust), Certificate: platform.ToContractPath(filepath.Join(root, "server.crt")),
-		PrivateKey: platform.ToContractPath(filepath.Join(root, "server.key")),
-	}), 0600); err != nil {
-		t.Fatal(err)
-	}
-	refusal := contract.Refuse(contract.CodeDisabled).WithCommand(
-		"agent-bus controller configure --root ROOT --hosted-backend on --hosted-program <absolute-t3-program> --hosted-home <absolute-t3-home>")
-	raw := contract.RefusalEnvelope("seat.start", refusal)
-	cmd, _ := commandFor("seat.start")
-	reply, err := acceptReply(cmd, transportReply{status: 409, body: raw})
-	if err != nil {
-		t.Fatal(err)
-	}
-	expanded := hostedRefusalRoot(reply, "", cfg)
-	expected := strings.Replace(refusal.Command, "ROOT", launcher.ShellCommand(root), 1)
-	wantRaw := contract.RefusalEnvelope("seat.start", contract.Refuse(contract.CodeDisabled).WithCommand(expected))
-	want, err := contract.Canonical(json.RawMessage(wantRaw))
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, err := contract.Canonical(expanded.Raw)
-	if err != nil || expanded.Command != expected || !bytes.Equal(got, want) {
-		t.Fatal("expanding the verified root changed the disabled refusal")
-	}
-	cfg.Hat = "other"
-	if unresolved := hostedRefusalRoot(reply, "", cfg); unresolved.Command != refusal.Command || !bytes.Equal(unresolved.Raw, raw) {
-		t.Fatal("an unrelated suite changed the disabled refusal")
 	}
 }

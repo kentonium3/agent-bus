@@ -49,10 +49,6 @@ func hostedSeatSnapshot(ctx context.Context, root, _, _ string) ([]install.Hoste
 	return seats, nil
 }
 
-func hostedControllerConfig(root string, check install.HostedTargetCheck) api.Config {
-	return withHosted(api.Config{Root: root}, check)
-}
-
 // withHosted layers the hosted admission and status onto a base controller
 // config, so the contractclock build's clock wiring is kept.
 func withHosted(cfg api.Config, check install.HostedTargetCheck) api.Config {
