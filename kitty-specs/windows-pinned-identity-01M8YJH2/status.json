@@ -84,7 +84,7 @@
     },
     "WP03": {
       "actor": "claude",
-      "agent": "claude:opus:implementer-ivan",
+      "agent": "claude:sonnet:reviewer-renata",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
@@ -94,7 +94,8 @@
       "last_transition_at": "2026-12-03T21:08:07.749214+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Implementer reassigned from codex:gpt-6.2-sol to claude:opus per lead ruling 2026-12-03 19:54Z. Tests 1f6b409, fix 0f416d0 (Opus); service 2,105/2,140; Windows evidence PR via ev/125-wp03."
+        "Implementer reassigned from codex:gpt-6.2-sol to claude:opus per lead ruling 2026-12-03 19:54Z. Tests 1f6b409, fix 0f416d0 (Opus); service 2,105/2,140; Windows evidence PR via ev/125-wp03.",
+        "Approved: Sonnet APPROVE (shortcut-recheck test folded, 44826ae); Windows red at 1f6b409 and service green at 44826ae on evidence PR #130."
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
