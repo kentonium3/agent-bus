@@ -94,6 +94,57 @@ func TestReadEndpointWindowsTrustRoot(t *testing.T) {
 	}
 }
 
+func TestReadEndpointValidationScopesFailure(t *testing.T) {
+	root := t.TempDir()
+	origin := configFixture().Origin
+	listen := strings.TrimPrefix(origin, "https://") + ":443"
+	valid := `{"schema_version":1,"hat":"example","origin":"` + origin + `","listen":"` + listen + `",` +
+		`"trust_root_file":"/trust","tls_certificate_file":"/cert","tls_private_file":"/key"}`
+	calls := 0
+	convert := func(path string) (string, error) {
+		calls++
+		if path != "/trust" {
+			t.Fatal("converted a path other than the trust root")
+		}
+		return "native-trust-root", nil
+	}
+	write := func(raw string) {
+		t.Helper()
+		if err := platform.WriteAtomic(filepath.Join(root, "endpoint.json"), []byte(raw), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(valid)
+	got, err := readEndpointWithPath(root, convert)
+	if err != nil || got == nil || got.TrustRootFile != "native-trust-root" || calls != 1 {
+		t.Fatal("valid endpoint did not convert the trust root exactly once")
+	}
+	wantScope := contract.Scope{RootSHA256: sha256Hex([]byte(root))}
+	wantEnvelope := contract.RefusalEnvelope("controller.status", contract.Refuse(contract.CodeRootNotFound).WithScope(&wantScope))
+	for _, tc := range []struct{ old, replacement string }{
+		{`"schema_version":1`, `"schema_version":2`},
+		{`"hat":"example",`, ""},
+		{`"hat":"example"`, `"hat":"example","extra":0`},
+		{`"hat":"example"`, `"hat":"example","hat":"example"`},
+		{`"hat"`, `"Hat"`},
+		{"https:", "http:"},
+		{listen, "invalid"},
+		{`"/cert"`, `"relative"`},
+		{`"/key"`, `"relative"`},
+	} {
+		write(strings.Replace(valid, tc.old, tc.replacement, 1))
+		got, err := readEndpointWithPath(root, convert)
+		refusal := wantRefusal(t, err, contract.CodeRootNotFound, "")
+		if got != nil || refusal.Data != nil || refusal.Scope == nil ||
+			*refusal.Scope != wantScope || calls != 1 {
+			t.Fatalf("invalid endpoint edit %q escaped scoped validation", tc.old)
+		}
+		if raw := contract.RefusalEnvelope("controller.status", refusal); !bytes.Equal(raw, wantEnvelope) {
+			t.Fatalf("invalid endpoint edit %q changed the scoped refusal envelope", tc.old)
+		}
+	}
+}
+
 func TestRootSelectsEndpoint(t *testing.T) {
 	f := startTLSFixture(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Write(contract.Envelope("session.status", contract.Result{Code: contract.CodeOK, Data: map[string]any{"sessions": []string{}}}))

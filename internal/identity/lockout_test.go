@@ -359,3 +359,42 @@ func TestLockoutRejectsEmptyPeer(t *testing.T) {
 		return nil
 	})
 }
+
+func TestClearLockoutsClearsOnlyLockouts(t *testing.T) {
+	store := tempStore(t, Families(), nil)
+	s := New(store.Owner("identity"), nil, Deps{})
+	const bearer = "example-operator"
+	write(t, store, "identity.list", func(tx *storage.Tx) error {
+		return clearLockouts(s.owned.In(tx))
+	})
+	var credentialID string
+	write(t, store, "identity.list", func(tx *storage.Tx) error {
+		var err error
+		credentialID, err = s.CreateOperator(tx, bearerHash(bearer), "")
+		if err != nil {
+			return err
+		}
+		for _, peer := range []string{"example-first-peer", "example-second-peer", "example-third-peer"} {
+			if err := s.RecordAuthFailure(tx, peer); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	write(t, store, "identity.list", func(tx *storage.Tx) error {
+		return clearLockouts(s.owned.In(tx))
+	})
+	if err := store.View(func(tx *storage.Tx) error {
+		tx.SetNow(sampleTime)
+		principal, err := s.Issuer().Lookup(tx, op.Operator, bearer)
+		if err != nil || principal.CredentialID != credentialID {
+			t.Fatalf("operator credential after clear: ID %q, error %v", principal.CredentialID, err)
+		}
+		return s.owned.In(tx).Scan("lockouts", nil, func(key []any, _ []byte) error {
+			t.Fatalf("lockout survived clear: %v", key)
+			return nil
+		})
+	}); err != nil {
+		t.Fatal(err)
+	}
+}

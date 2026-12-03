@@ -133,23 +133,10 @@ func (s *Service) addNotBegun(tx *storage.Tx, deliveryID string, deadline time.T
 }
 
 func (s *Service) deleteNotBegun(tx *storage.Tx, deliveryID string) error {
-	bucket := s.owned.In(tx)
 	// Use the stored deadline. Policy may have changed since assignment.
-	var keys [][]any
-	if err := bucket.Scan("deadlines", nil, func(key []any, _ []byte) error {
-		if key[1] == core.RuleNotBegun && key[2] == deliveryID {
-			keys = append(keys, key)
-		}
-		return nil
-	}); err != nil {
-		return err
-	}
-	for _, key := range keys {
-		if err := bucket.Delete("deadlines", key); err != nil {
-			return err
-		}
-	}
-	return nil
+	return s.owned.In(tx).DeleteScanned("deadlines", func(key []any, _ []byte) (bool, error) {
+		return key[1] == core.RuleNotBegun && key[2] == deliveryID, nil
+	})
 }
 
 func (s *Service) Due(tx *storage.Tx, upTo time.Time) ([]core.Due, error) {

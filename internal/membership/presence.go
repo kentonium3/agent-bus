@@ -18,6 +18,15 @@ func (s *Service) requireLive(tx *storage.Tx, id string) (sessionRecord, error) 
 	return r, err
 }
 
+func (s *Service) leaseWindow(tx *storage.Tx, r sessionRecord, at time.Time) (old, next time.Time, err error) {
+	lease, _, err := s.expiryFor(tx, r.Project)
+	if err != nil {
+		return time.Time{}, time.Time{}, err
+	}
+	old, err = contract.ParseTime(r.LeaseDeadline)
+	return old, at.Add(lease).Truncate(time.Millisecond), err
+}
+
 func (s *Service) writeLease(tx *storage.Tx, r *sessionRecord, old, next time.Time) error {
 	r.LeaseDeadline = contract.FormatTime(next)
 	if err := s.saveSession(tx, r); err != nil {
@@ -31,11 +40,7 @@ func (s *Service) Activity(tx *storage.Tx, id string, presence *string, at time.
 	if err != nil {
 		return core.SessionView{}, err
 	}
-	lease, _, err := s.expiryFor(tx, r.Project)
-	if err != nil {
-		return core.SessionView{}, err
-	}
-	old, err := contract.ParseTime(r.LeaseDeadline)
+	old, next, err := s.leaseWindow(tx, r, at)
 	if err != nil {
 		return core.SessionView{}, err
 	}
@@ -54,7 +59,7 @@ func (s *Service) Activity(tx *storage.Tx, id string, presence *string, at time.
 			}
 		}
 	}
-	if err := s.writeLease(tx, &r, old, at.Add(lease).Truncate(time.Millisecond)); err != nil {
+	if err := s.writeLease(tx, &r, old, next); err != nil {
 		return core.SessionView{}, err
 	}
 	s.recordIdle(tx, id, idle, wasIdle && r.State == "idle")

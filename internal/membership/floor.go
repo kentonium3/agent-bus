@@ -23,15 +23,10 @@ func (s *Service) RestartFloor(tx *storage.Tx, at time.Time) error {
 			}
 			s.recordIdle(tx, r.ID, updated, false)
 		}
-		lease, _, err := s.expiryFor(tx, r.Project)
+		old, next, err := s.leaseWindow(tx, r, at)
 		if err != nil {
 			return err
 		}
-		old, err := contract.ParseTime(r.LeaseDeadline)
-		if err != nil {
-			return err
-		}
-		next := at.Add(lease).Truncate(time.Millisecond)
 		if next.After(old) {
 			if err := s.writeLease(tx, &r, old, next); err != nil {
 				return err

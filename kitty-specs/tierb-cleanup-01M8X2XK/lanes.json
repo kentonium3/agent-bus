@@ -1,0 +1,158 @@
+{
+  "version": 1,
+  "mission_slug": "tierb-cleanup-01M8X2XK",
+  "mission_id": "01M8X2XKC7ZQKM2V82288J1A2J",
+  "mission_branch": "kitty/mission-tierb-cleanup-01M8X2XK",
+  "target_branch": "feat/tierb-cleanup",
+  "lanes": [
+    {
+      "lane_id": "lane-a",
+      "wp_ids": [
+        "WP01"
+      ],
+      "write_scope": [
+        "internal/governance/shapes.go",
+        "internal/identity/shapes.go",
+        "internal/manager/alerts.go",
+        "internal/manager/publish.go",
+        "internal/manager/publish_test.go",
+        "internal/membership/shapes.go",
+        "internal/messaging/messages.go",
+        "internal/status/observations.go",
+        "internal/storage/families.go",
+        "internal/storage/families_test.go",
+        "internal/storage/migrate/envelope_test.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering",
+        "legacy-cleanup",
+        "workspace"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-b",
+      "wp_ids": [
+        "WP02"
+      ],
+      "write_scope": [
+        "internal/governance/reset.go",
+        "internal/governance/reset_test.go",
+        "internal/identity/lockout.go",
+        "internal/identity/lockout_test.go",
+        "internal/membership/reset.go",
+        "internal/membership/reset_test.go",
+        "internal/messaging/stall.go",
+        "internal/messaging/stall_test.go",
+        "internal/storage/keylayout/keylayout.go",
+        "internal/storage/scan.go",
+        "internal/storage/scan_test.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "app-shell",
+        "artifact-rendering",
+        "legacy-cleanup",
+        "workspace"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-c",
+      "wp_ids": [
+        "WP03"
+      ],
+      "write_scope": [
+        "internal/membership/floor.go",
+        "internal/membership/floor_test.go",
+        "internal/membership/presence.go",
+        "internal/membership/renew.go",
+        "internal/membership/renew_test.go",
+        "internal/membership/wake.go",
+        "internal/membership/wake_test.go",
+        "internal/messaging/reconcile.go",
+        "internal/messaging/reconcile_test.go",
+        "internal/messaging/work.go",
+        "internal/messaging/work_test.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering",
+        "legacy-cleanup",
+        "workspace"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-d",
+      "wp_ids": [
+        "WP04"
+      ],
+      "write_scope": [
+        "internal/api/endpoint.go",
+        "internal/api/endpoint_test.go",
+        "internal/cli/connect.go",
+        "internal/cli/connect_test.go",
+        "internal/contract/endpoint.go",
+        "internal/install/apply.go",
+        "internal/install/apply_test.go",
+        "internal/install/controller.go",
+        "internal/install/controller_test.go",
+        "internal/install/handlers.go",
+        "internal/install/records.go",
+        "internal/install/records_test.go",
+        "internal/install/register_test.go",
+        "internal/install/release.go",
+        "internal/install/release_test.go",
+        "internal/install/remove.go",
+        "internal/install/repair.go",
+        "internal/install/rollback.go",
+        "internal/install/rollback_cmd.go",
+        "internal/install/rollback_cmd_test.go",
+        "internal/install/rollback_store.go",
+        "internal/install/rollback_store_test.go",
+        "internal/install/status.go",
+        "internal/install/verify.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering",
+        "legacy-cleanup",
+        "workspace"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-e",
+      "wp_ids": [
+        "WP05"
+      ],
+      "write_scope": [
+        "internal/buildgate/vectorgate/main.go",
+        "internal/buildgate/vectorgate/vectorgate_test.go",
+        "internal/contracttest/match/match_test.go",
+        "internal/contracttest/run/preflight.go",
+        "internal/contracttest/run/preflight_test.go",
+        "internal/contracttest/validate/schema.go",
+        "internal/contracttest/validate/validate_test.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering",
+        "legacy-cleanup",
+        "workspace"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    }
+  ],
+  "computed_at": "2026-12-03T05:03:09.191519+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [],
+  "planning_commit_sha": "5c62891ee3db85d32043cb704163cafd0da525aa"
+}

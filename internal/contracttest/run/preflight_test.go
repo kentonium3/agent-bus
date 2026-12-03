@@ -3,6 +3,7 @@ package run
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"testing"
 
 	"github.com/kentonium3/agent-bus/internal/contracttest/model"
@@ -79,5 +80,53 @@ func TestUnresolvedFixture(t *testing.T) {
 	withoutTarget := Run(context.Background(), pkg, Options{})
 	if withoutTarget.Pending != 1 || withoutTarget.Results[0].Reason != "no-target" {
 		t.Fatalf("unexpected no-target result: %+v", withoutTarget)
+	}
+}
+
+func TestFixtureAncestryPreflight(t *testing.T) {
+	root, middle := "root", "middle"
+	missing, empty := "missing", ""
+	self, left, right := "self", "left", "right"
+	pkg := &model.Package{Fixtures: map[string]*model.Fixture{
+		root:           {},
+		middle:         {Extends: &root},
+		"leaf":         {Extends: &middle},
+		"orphan":       {Extends: &missing},
+		"empty-parent": {Extends: &empty},
+		self:           {Extends: &self},
+		left:           {Extends: &right},
+		right:          {Extends: &left},
+	}}
+	for _, tc := range []struct {
+		name, setup string
+		want        []string
+		failed      bool
+	}{
+		{name: "parent first", setup: "leaf", want: []string{root, middle, "leaf"}},
+		{name: "no setup"},
+		{name: "missing starting fixture", setup: missing, failed: true},
+		{name: "missing ancestor", setup: "orphan", failed: true},
+		{name: "explicit empty parent", setup: "empty-parent", failed: true},
+		{name: "self cycle", setup: self, failed: true},
+		{name: "multi-node cycle", setup: left, failed: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			suite := &model.Suite{Setup: tc.setup}
+			vector := &model.Vector{Steps: testSteps(t, `[{"cli":{"argv":["version"]}}]`)}
+			chain, outcome, reason := preflightVector(pkg, suite, vector, 0, Managed, defaultRegistry())
+			if tc.failed {
+				if chain != nil || outcome != "failed" || reason != "fixture chain unresolved" {
+					t.Fatalf("preflight = %v, %q, %q, want unresolved fixture", chain, outcome, reason)
+				}
+				return
+			}
+			var want []*model.Fixture
+			for _, name := range tc.want {
+				want = append(want, pkg.Fixtures[name])
+			}
+			if !slices.Equal(chain, want) || outcome != "" || reason != "" {
+				t.Fatalf("preflight = %v, %q, %q, want fixtures %v and no diagnostic", chain, outcome, reason, tc.want)
+			}
+		})
 	}
 }

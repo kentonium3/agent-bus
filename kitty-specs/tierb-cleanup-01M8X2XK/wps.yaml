@@ -1,0 +1,205 @@
+work_packages:
+- id: WP01
+  title: "Record shapes and manager transaction state"
+  dependencies: []
+  owned_files:
+  - "internal/storage/families.go"
+  - "internal/storage/families_test.go"
+  - "internal/storage/migrate/envelope_test.go"
+  - "internal/identity/shapes.go"
+  - "internal/governance/shapes.go"
+  - "internal/membership/shapes.go"
+  - "internal/messaging/messages.go"
+  - "internal/manager/alerts.go"
+  - "internal/manager/publish.go"
+  - "internal/manager/publish_test.go"
+  - "internal/status/observations.go"
+  requirement_refs:
+  - "FR-001"
+  - "FR-002"
+  - "NFR-001"
+  - "NFR-002"
+  - "C-001"
+  - "C-002"
+  - "C-003"
+  - "C-004"
+  - "SC-001"
+  - "SC-002"
+  plan_concern_refs:
+  - "IC-01"
+  subtasks:
+  - "T001"
+  - "T002"
+  - "T003"
+  - "T004"
+  prompt_file: tasks/WP01-record-shapes-manager-transaction-state.md
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol
+- id: WP02
+  title: "Storage scans"
+  dependencies: []
+  owned_files:
+  - "internal/storage/scan.go"
+  - "internal/storage/scan_test.go"
+  - "internal/storage/keylayout/keylayout.go"
+  - "internal/identity/lockout.go"
+  - "internal/identity/lockout_test.go"
+  - "internal/membership/reset.go"
+  - "internal/membership/reset_test.go"
+  - "internal/governance/reset.go"
+  - "internal/governance/reset_test.go"
+  - "internal/messaging/stall.go"
+  - "internal/messaging/stall_test.go"
+  requirement_refs:
+  - "FR-003"
+  - "FR-004"
+  - "NFR-001"
+  - "NFR-002"
+  - "C-001"
+  - "C-002"
+  - "C-003"
+  - "C-004"
+  - "SC-001"
+  - "SC-002"
+  plan_concern_refs:
+  - "IC-02"
+  subtasks:
+  - "T005"
+  - "T006"
+  - "T007"
+  - "T008"
+  prompt_file: tasks/WP02-storage-scans.md
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol
+- id: WP03
+  title: "Domain decisions"
+  dependencies: []
+  owned_files:
+  - "internal/membership/presence.go"
+  - "internal/membership/renew.go"
+  - "internal/membership/wake.go"
+  - "internal/membership/floor.go"
+  - "internal/membership/renew_test.go"
+  - "internal/membership/wake_test.go"
+  - "internal/membership/floor_test.go"
+  - "internal/messaging/reconcile.go"
+  - "internal/messaging/work.go"
+  - "internal/messaging/reconcile_test.go"
+  - "internal/messaging/work_test.go"
+  requirement_refs:
+  - "FR-005"
+  - "FR-006"
+  - "NFR-001"
+  - "NFR-002"
+  - "C-001"
+  - "C-002"
+  - "C-003"
+  - "C-004"
+  - "SC-001"
+  - "SC-002"
+  plan_concern_refs:
+  - "IC-03"
+  subtasks:
+  - "T009"
+  - "T010"
+  - "T011"
+  - "T012"
+  prompt_file: tasks/WP03-domain-decisions.md
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol
+- id: WP04
+  title: "Install and endpoint"
+  dependencies: []
+  owned_files:
+  - "internal/install/handlers.go"
+  - "internal/install/apply.go"
+  - "internal/install/rollback.go"
+  - "internal/install/rollback_cmd.go"
+  - "internal/install/status.go"
+  - "internal/install/verify.go"
+  - "internal/install/remove.go"
+  - "internal/install/repair.go"
+  - "internal/install/release.go"
+  - "internal/install/records.go"
+  - "internal/install/rollback_store.go"
+  - "internal/install/controller.go"
+  - "internal/install/register_test.go"
+  - "internal/install/apply_test.go"
+  - "internal/install/release_test.go"
+  - "internal/install/records_test.go"
+  - "internal/install/rollback_store_test.go"
+  - "internal/install/rollback_cmd_test.go"
+  - "internal/install/controller_test.go"
+  - "internal/api/endpoint.go"
+  - "internal/api/endpoint_test.go"
+  - "internal/cli/connect.go"
+  - "internal/cli/connect_test.go"
+  - "internal/contract/endpoint.go"
+  requirement_refs:
+  - "FR-007"
+  - "FR-008"
+  - "FR-009"
+  - "FR-010"
+  - "NFR-001"
+  - "NFR-002"
+  - "C-001"
+  - "C-002"
+  - "C-003"
+  - "C-004"
+  - "SC-001"
+  - "SC-002"
+  plan_concern_refs:
+  - "IC-04"
+  subtasks:
+  - "T013"
+  - "T014"
+  - "T015"
+  - "T016"
+  - "T017"
+  - "T018"
+  - "T019"
+  prompt_file: tasks/WP04-install-endpoint.md
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol
+- id: WP05
+  title: "Contract tooling"
+  dependencies: []
+  owned_files:
+  - "internal/contracttest/match/match_test.go"
+  - "internal/contracttest/validate/schema.go"
+  - "internal/contracttest/validate/validate_test.go"
+  - "internal/contracttest/run/preflight.go"
+  - "internal/contracttest/run/preflight_test.go"
+  - "internal/buildgate/vectorgate/main.go"
+  - "internal/buildgate/vectorgate/vectorgate_test.go"
+  requirement_refs:
+  - "FR-011"
+  - "FR-012"
+  - "NFR-001"
+  - "NFR-002"
+  - "C-001"
+  - "C-002"
+  - "C-003"
+  - "C-004"
+  - "SC-001"
+  - "SC-002"
+  plan_concern_refs:
+  - "IC-05"
+  subtasks:
+  - "T020"
+  - "T021"
+  - "T022"
+  - "T023"
+  prompt_file: tasks/WP05-contract-tooling.md
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol

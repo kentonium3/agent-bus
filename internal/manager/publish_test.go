@@ -3,6 +3,7 @@ package manager
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -155,5 +156,120 @@ func TestLeadArrivedAndDeferredPublicationDoNotDuplicate(t *testing.T) {
 	})
 	if err != nil || published != 1 {
 		t.Fatalf("Update error=%v, published=%d", err, published)
+	}
+}
+
+func TestPublishPendingNilTransaction(t *testing.T) {
+	var service Service
+	if err := service.PublishPending(nil, testTime); err != nil {
+		t.Fatalf("PublishPending(nil) = %v, want nil", err)
+	}
+}
+
+func TestPendingPublicationTransactionModes(t *testing.T) {
+	type publication struct {
+		delivery string
+		at       time.Time
+	}
+	first := publication{delivery, testTime}
+	later := publication{"d-00000000000000000000000002", testTime.Add(time.Second)}
+	next := publication{"d-00000000000000000000000003", testTime.Add(2 * time.Second)}
+	rollback := errors.New("rollback alert transaction")
+	committing := contract.Refuse(contract.CodeStateConflict).Committing()
+	for _, tc := range []struct {
+		name      string
+		explicit  []publication
+		result    error
+		published []publication
+		persisted int
+	}{
+		{"explicit with later work unrequested", []publication{first}, nil, []publication{first}, 2},
+		{"explicit with later work requested", []publication{first, later}, nil, []publication{first, later}, 2},
+		{"ordinary commit", nil, nil, []publication{first, later}, 2},
+		{"committing refusal", nil, committing, []publication{first, later}, 2},
+		{"rollback", nil, rollback, nil, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var published []publication
+			publisher := &fakePublisher{
+				DeliveryStateFunc: func(*storage.Tx, string) (core.DeliveryState, error) {
+					return core.DeliveryState{Episode: 1, Consumption: "stalled", Project: "example"}, nil
+				},
+				PublishAlertFunc: func(_ *storage.Tx, _, _ string, event core.AlertEvent, at time.Time) (string, error) {
+					published = append(published, publication{event.Delivery, at})
+					return message, nil
+				},
+			}
+			leads := &fakeLeads{LiveLeadAtFunc: func(*storage.Tx, string, time.Time) (string, bool, error) {
+				return "lead", true, nil
+			}}
+			store, service := managerStore(t, publisher, leads)
+			enqueue := func(tx *storage.Tx, work publication) error {
+				return service.Stalled(tx, core.DeliveryRef{ID: work.delivery, Project: "example"}, core.RuleDeliveryStalled, work.at)
+			}
+			assertPublished := func(want []publication) {
+				t.Helper()
+				if !slices.Equal(published, want) {
+					t.Fatalf("published %v, want %v", published, want)
+				}
+			}
+			err := store.Update(func(tx *storage.Tx) error {
+				tx.SetNow(next.at)
+				if len(tc.explicit) != 0 {
+					defer beginExplicitPublication(tx)()
+				}
+				for _, work := range []publication{first, later} {
+					if err := enqueue(tx, work); err != nil {
+						return err
+					}
+				}
+				assertPublished(nil)
+				if len(tc.explicit) != 0 {
+					if err := service.PublishPending(tx, first.at.Add(time.Millisecond)); err != nil {
+						return err
+					}
+					assertPublished(nil)
+					for i, work := range tc.explicit {
+						for range 2 {
+							if err := service.PublishPending(tx, work.at); err != nil {
+								return err
+							}
+							assertPublished(tc.explicit[:i+1])
+						}
+					}
+				}
+				return tc.result
+			})
+			if err != tc.result {
+				t.Fatalf("update returned %v, want %v", err, tc.result)
+			}
+			assertPublished(tc.published)
+			rows := readAlerts(t, store, service)
+			if len(rows) != tc.persisted {
+				t.Fatalf("persisted %d alerts, want %d", len(rows), tc.persisted)
+			}
+			for _, row := range rows {
+				wantMessage := slices.ContainsFunc(tc.published, func(work publication) bool {
+					return work.delivery == row.Subject
+				})
+				if (row.Message != nil) != wantMessage || row.Message != nil && *row.Message != message {
+					t.Fatalf("unexpected message for %s: %+v", row.Subject, row)
+				}
+			}
+
+			published = nil
+			err = store.Update(func(tx *storage.Tx) error {
+				tx.SetNow(next.at)
+				if err := service.PublishPending(tx, later.at); err != nil {
+					return err
+				}
+				assertPublished(nil)
+				return enqueue(tx, next)
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			assertPublished([]publication{next})
+		})
 	}
 }

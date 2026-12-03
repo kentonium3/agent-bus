@@ -19,11 +19,7 @@ func (s *Service) RenewRead(tx *storage.Tx, sessionID string, now time.Time) (co
 	if err != nil {
 		return core.SessionView{}, err
 	}
-	lease, _, err := s.expiryFor(tx, r.Project)
-	if err != nil {
-		return core.SessionView{}, err
-	}
-	old, err := contract.ParseTime(r.LeaseDeadline)
+	old, next, err := s.leaseWindow(tx, r, now)
 	if err != nil {
 		return core.SessionView{}, err
 	}
@@ -36,7 +32,6 @@ func (s *Service) RenewRead(tx *storage.Tx, sessionID string, now time.Time) (co
 			return core.SessionView{}, err
 		}
 	}
-	next := now.Add(lease).Truncate(time.Millisecond)
 	r.LeaseDeadline = contract.FormatTime(next)
 	if err := s.saveSessionKeepingLastChange(tx, &r); err != nil {
 		return core.SessionView{}, err

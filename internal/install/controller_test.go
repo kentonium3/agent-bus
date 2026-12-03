@@ -3,11 +3,14 @@ package install
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,6 +18,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/identity"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/migrate"
 )
 
 const testOrigin = "https://bus.example.test:8443"
@@ -112,6 +116,10 @@ func TestControllerConfigure(t *testing.T) {
 		t.Fatalf("expected exactly seven files, got %d, %v", len(entries), err)
 	}
 	var ep endpoint
+	requireEndpointBytes(t, root, opts, files["endpoint.json"].data)
+	if first.Data.(map[string]string)["endpoint_file"] != filepath.Join(root, "endpoint.json") {
+		t.Fatal("configure returned an unexpected endpoint destination")
+	}
 	if err := decodeMachine(files["endpoint.json"].data, endpointShape, &ep); err != nil {
 		t.Fatal(err)
 	}
@@ -149,6 +157,10 @@ func TestControllerConfigure(t *testing.T) {
 	}
 	endpointPath := filepath.Join(root, "endpoint.json")
 	files["endpoint.json"] = snapshot(t, endpointPath)
+	requireEndpointBytes(t, root, opts, files["endpoint.json"].data)
+	if changed.Data.(map[string]string)["endpoint_file"] != endpointPath {
+		t.Fatal("reconfigure returned an unexpected endpoint destination")
+	}
 	if err := decodeMachine(files["endpoint.json"].data, endpointShape, &ep); err != nil || ep.Listen != opts["listen"] {
 		t.Fatalf("updated endpoint missing new listen address: %v", err)
 	}
@@ -163,6 +175,100 @@ func TestControllerConfigure(t *testing.T) {
 	for name, before := range files {
 		requireUnchanged(t, filepath.Join(root, name), before)
 	}
+}
+
+func requireEndpointBytes(t *testing.T, root string, opts map[string]string, raw []byte) {
+	t.Helper()
+	quote := func(value string) []byte {
+		data, err := json.Marshal(value)
+		maintenanceOK(t, err)
+		return data
+	}
+	path := func(name string) []byte { return quote(platform.ToContractPath(filepath.Join(root, name))) }
+	want := fmt.Appendf(nil, `{"schema_version":1,"hat":%s,"origin":%s,"listen":%s,"trust_root_file":%s,"tls_certificate_file":%s,"tls_private_file":%s}`+"\n",
+		quote(opts["hat"]), quote(opts["origin"]), quote(opts["listen"]),
+		path("trust-root.crt"), path("tls-server.crt"), path("tls-server.private"))
+	if !bytes.Equal(raw, want) {
+		t.Fatal("endpoint bytes or field order changed")
+	}
+}
+
+func TestReconfigureEndpointRefusals(t *testing.T) {
+	root := maintenanceRoot(t, identity.Families(), "example-hat", testOrigin)
+	path := filepath.Join(root, "endpoint.json")
+	raw := snapshot(t, path).data
+	configure := ControllerConfigure(identity.Families())
+	opts := controllerOptions(root)
+
+	for _, name := range []string{"trust-root.crt", "tls-server.crt", "tls-server.private"} {
+		t.Run(name, func(t *testing.T) {
+			invalid := bytes.Replace(raw, []byte(name), []byte("unexpected-"+name), 1)
+			maintenanceOK(t, platform.WriteAtomic(path, invalid, 0600))
+			before := snapshot(t, path)
+			_, err := configure(t.Context(), opts, nil)
+			requireRefusal(t, err, contract.CodeStateConflict, nil)
+			requireUnchanged(t, path, before)
+		})
+	}
+	writeUnsupportedEndpoint(t, path, raw)
+	_, err := configure(t.Context(), opts, nil)
+	requireRefusal(t, err, contract.CodeStateConflict, nil)
+
+	maintenanceOK(t, os.Remove(path))
+	maintenanceOK(t, platform.CreateOwnerOnlyDir(path))
+	_, err = configure(t.Context(), opts, nil)
+	requireRefusal(t, err, contract.CodeUnsafeLocation, map[string]string{"role": "root"})
+}
+
+func writeUnsupportedEndpoint(t *testing.T, path string, raw []byte) {
+	t.Helper()
+	unsupported := strings.Replace(string(raw), `"schema_version":1`, `"schema_version":2`, 1)
+	if unsupported == string(raw) {
+		t.Fatal("fixture did not have a supported endpoint version")
+	}
+	maintenanceOK(t, platform.WriteAtomic(path, []byte(unsupported), 0600))
+	requireOwners(t, path)
+}
+
+func TestInstallUnsupportedEndpointVersion(t *testing.T) {
+	t.Run("live status", func(t *testing.T) {
+		root := maintenanceRoot(t, migrate.Families(), "example-hat", testOrigin)
+		stamp := stampOf(readApplyEvidence(t, root))
+		useLiveReply(t, root, stamp)
+		got, _, _, err := readLiveStatus(t.Context(), root)
+		maintenanceOK(t, err)
+		if got != stamp {
+			t.Fatal("valid endpoint did not return the fixture stamp")
+		}
+		path := filepath.Join(root, "endpoint.json")
+		writeUnsupportedEndpoint(t, path, snapshot(t, path).data)
+		_, _, _, err = readLiveStatus(t.Context(), root)
+		refusal := assertReleaseRefusal(t, err, contract.CodeBusy)
+		if refusal.RetryAfter != 1 || !reflect.DeepEqual(refusal.Data, map[string]string{"reason": "status_unreadable"}) {
+			t.Fatal("invalid endpoint did not produce the one-second status retry")
+		}
+	})
+	t.Run("registration", func(t *testing.T) {
+		f := newRegistrationFixture(t)
+		path := filepath.Join(f.bus, "endpoint.json")
+		writeUnsupportedEndpoint(t, path, snapshot(t, path).data)
+		_, err := registerSuite(t.Context(), f.opts, nil)
+		requireRefusal(t, err, contract.CodeStateConflict, nil)
+		if len(f.mutations) != 0 {
+			t.Fatal("registration mutated the fixture manager")
+		}
+	})
+	t.Run("restore", func(t *testing.T) {
+		f := newRestoreFixture(t)
+		path := filepath.Join(f.root, "endpoint.json")
+		writeUnsupportedEndpoint(t, path, snapshot(t, path).data)
+		before := snapshot(t, f.live())
+		confirm := expectedConfirmation(f, before.data)
+		restore := ControllerRestore(migrate.Families(), resetFixtureOperator)
+		_, err := restore(t.Context(), f.opts(confirm), nil)
+		requireRefusal(t, err, contract.CodeStateConflict, nil)
+		requireUnchanged(t, f.live(), before)
+	})
 }
 
 func TestControllerRefusesUnsafeRoot(t *testing.T) {

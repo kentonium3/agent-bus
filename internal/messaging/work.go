@@ -256,11 +256,7 @@ func (s *Service) replayBegin(c *op.Call, saved contract.Result) (contract.Resul
 func heldBy(d deliveryRecord, id string) bool { return d.Claim != nil && d.Claim.Holder == id }
 
 func supportsWorkEvidence(d deliveryRecord, raw json.RawMessage, outcome string) bool {
-	var evidence struct {
-		Kind      string
-		EffectKey string `json:"effect_key"`
-		Reference string
-	}
+	var evidence retryEvidence
 	if json.Unmarshal(raw, &evidence) != nil {
 		return false
 	}
@@ -268,12 +264,10 @@ func supportsWorkEvidence(d deliveryRecord, raw json.RawMessage, outcome string)
 		return false
 	}
 	switch evidence.Kind {
-	case "holder_no_effect":
-		return outcome != "completed"
-	case "destination_absent":
-		return outcome != "completed" && evidence.EffectKey == d.EffectKey
+	case "holder_no_effect", "destination_absent":
+		return outcome != "completed" && evidence.supportsRetry(d.EffectKey)
 	case "destination_idempotent":
-		return outcome == "" && evidence.EffectKey == d.EffectKey && evidence.Reference != ""
+		return outcome == "" && evidence.supportsRetry(d.EffectKey)
 	case "recovered_result":
 		return outcome == "completed" ||
 			outcome == "failed" && evidence.EffectKey == d.EffectKey && evidence.Reference != ""

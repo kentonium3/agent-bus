@@ -19,17 +19,10 @@ import (
 
 const currentPointer = "current"
 
-func init() { applyHandler = applyRelease }
-
 type applySession struct {
 	root, busRoot string
 	plan          digestedPlan
 	journal       *updateJournal
-}
-
-// WP10 supplies compensation and resumes it when rolling_back is present.
-var autoRollback = func(_ context.Context, update *applySession) (contract.Result, error) {
-	return contract.Result{}, update.interrupted("interrupted")
 }
 
 var (
@@ -97,7 +90,7 @@ func applyRelease(ctx context.Context, options map[string]string, _ io.Reader) (
 			return update.finish(ctx, terminalDecision{code: *step.Code, reason: step.Outcome, stamp: step.PreStamp})
 		}
 		if update.step("rolling_back") != nil {
-			return autoRollback(ctx, &update)
+			return rollbackFailedApply(ctx, &update)
 		}
 		return update.forward(ctx, trustedRelease{}, nil)
 	}
@@ -146,7 +139,7 @@ func (u *applySession) validatePlan() error {
 	p := u.plan
 	if p.Operation != applyOperation || p.InstallRoot != platform.ToContractPath(u.root) ||
 		!validReleaseVersion(p.Release.Version) || !releaseDigestShape.Pattern.MatchString(p.Release.ManifestSHA256) ||
-		p.Release.ID != p.Release.Version+"-"+p.Release.ManifestSHA256[:12] || p.TargetFormat != p.Release.StoreFormat ||
+		p.Release.ID != releaseID(p.Release.Version, p.Release.ManifestSHA256) || p.TargetFormat != p.Release.StoreFormat ||
 		p.TargetFormat < 1 {
 		return os.ErrInvalid
 	}
@@ -328,7 +321,7 @@ func (u *applySession) forward(ctx context.Context, release trustedRelease, opti
 			return result, err
 		}
 		if !healthy {
-			return autoRollback(ctx, u)
+			return rollbackFailedApply(ctx, u)
 		}
 	}
 	if err := u.check(ctx); err != nil {
@@ -338,7 +331,7 @@ func (u *applySession) forward(ctx context.Context, release trustedRelease, opti
 		if ctx.Err() != nil {
 			return result, u.interrupted("interrupted")
 		}
-		return autoRollback(ctx, u)
+		return rollbackFailedApply(ctx, u)
 	}
 	if u.journal.Migration != nil && u.step("checked") == nil {
 		if err := u.syncMigrationRecord(); err != nil {

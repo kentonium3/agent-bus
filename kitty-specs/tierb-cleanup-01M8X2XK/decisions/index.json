@@ -1,0 +1,46 @@
+{
+  "entries": [
+    {
+      "created_at": "2026-12-03T04:34:46.187420Z",
+      "decision_id": "01M8X2XXSBH3YWA9EB5SBYAF8T",
+      "final_answer": "Mission input (lead ruling 2026-12-03 04:34Z, binding): the KEEP list of #92 Tier-B items in 5 WPs (record shapes and the manager queue; storage scans; domain lease and retry rules; install and endpoint duplication, folding #81's release-ID and refusal items; contract tooling). The DROP list is out: #15, #16, the 6b publication merge, the 4b seat items, change-name enforcement, #98 and #107 policy items.",
+      "input_key": "scope_boundary",
+      "mission_id": "01M8X2XKC7ZQKM2V82288J1A2J",
+      "mission_slug": "tierb-cleanup-01M8X2XK",
+      "opened_by": "cli",
+      "options": [],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "What is in and out of this cleanup?",
+      "rationale": null,
+      "resolved_at": "2026-12-03T04:34:47.816917Z",
+      "resolved_by": null,
+      "slot_key": "specify.scope.boundary",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    },
+    {
+      "created_at": "2026-12-03T04:34:49.482303Z",
+      "decision_id": "01M8X2Y10A7J6TASZFR96TW7F5",
+      "final_answer": "Lead ruling (binding): characterization tests first for every consolidated rule, then the refactor; no behaviour, contract, schema, vector or freeze-row change; success = net production lines removed with every existing test and every vectorgate result (slices 1, 4a, 5 and 6, all-ci, --require-zero-gaps) unchanged; report the measured delta per component; drop and report any item that proves riskier than it's worth.",
+      "input_key": "behaviour_preservation",
+      "mission_id": "01M8X2XKC7ZQKM2V82288J1A2J",
+      "mission_slug": "tierb-cleanup-01M8X2XK",
+      "opened_by": "cli",
+      "options": [],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "How is behaviour preservation established?",
+      "rationale": null,
+      "resolved_at": "2026-12-03T04:34:51.070831Z",
+      "resolved_by": null,
+      "slot_key": "specify.quality.behaviour",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    }
+  ],
+  "mission_id": "01M8X2XKC7ZQKM2V82288J1A2J",
+  "version": 1
+}

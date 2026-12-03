@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -163,6 +164,13 @@ func TestRollbackRefusesSeparateMigrationAfterLostReply(t *testing.T) {
 	maintenanceOK(t, err)
 	if entry.State != "closed" || entry.Migration.Evidence != evidenceAmbiguous {
 		t.Fatal("ambiguous operation did not close with evidence")
+	}
+	effects := []string{"pointer", "store"}
+	if entry.Result == nil || *entry.Result != contract.CodeRollbackUnverified || !slices.Equal(entry.Effects, effects) ||
+		!reflect.DeepEqual(refusal.Data, map[string]any{
+			"reason": "store_written", "operation_id": entry.OperationID, "effects": effects,
+		}) {
+		t.Fatal("automatic refusal did not report and persist the terminal outcome and remaining effects")
 	}
 }
 

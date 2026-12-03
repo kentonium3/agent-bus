@@ -4,18 +4,20 @@ import (
 	"encoding/json"
 	"errors"
 	"time"
-	"weak"
 
 	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
 func (s *Service) PublishPending(tx *storage.Tx, at time.Time) error {
-	queue, ok := alertQueues.Load(weak.Make(tx))
-	if !ok {
+	if tx == nil {
 		return nil
 	}
-	return s.publishQueued(tx, queue.(*alertQueue), &at)
+	queue, _ := tx.Scratch()[alertQueueKey{}].(*alertQueue)
+	if queue == nil {
+		return nil
+	}
+	return s.publishQueued(tx, queue, &at)
 }
 
 func (s *Service) publishQueued(tx *storage.Tx, queue *alertQueue, at *time.Time) error {

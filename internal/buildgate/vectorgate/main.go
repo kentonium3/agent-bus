@@ -193,25 +193,7 @@ func selectVectors(pkg *model.Package, selection, goos string) (map[string]expec
 }
 
 func fixtures(pkg *model.Package, name string) ([]*model.Fixture, error) {
-	var chain []*model.Fixture
-	seen := map[string]bool{}
-	for name != "" {
-		f := pkg.Fixtures[name]
-		if f == nil || seen[name] {
-			return nil, fmt.Errorf("invalid fixture chain at %q", name)
-		}
-		seen[name] = true
-		chain = append(chain, f)
-		if f.Extends == nil {
-			break
-		}
-		name = *f.Extends
-		if name == "" {
-			return nil, errors.New("empty parent fixture")
-		}
-	}
-	slices.Reverse(chain)
-	return chain, nil
+	return run.FixtureChain(pkg, name)
 }
 
 type classification struct {

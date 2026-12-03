@@ -125,3 +125,33 @@ func TestRetireAllAndRefuseDepartedBearer(t *testing.T) {
 		t.Fatal("retired session remained in idle tracking")
 	}
 }
+
+func TestClearRestoreAcknowledgementsClearsOnlyAcknowledgements(t *testing.T) {
+	s, store := sessionStore(t)
+	mustUpdate(t, store, exampleTime, s.clearRestoreAcknowledgements)
+	sessionID := seedSession(t, s, store, 1, "idle", "worker", exampleTime.Add(time.Hour))
+	mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error {
+		for _, scope := range []string{"project", "program:project"} {
+			ack := acknowledgementRecord{
+				RecordMeta: storage.RecordMeta{ID: sessionID + "/" + scope},
+				Session:    sessionID, Scope: scope, Digest: strings.Repeat("0", 64),
+				State: "current", AcknowledgedAt: contract.FormatTime(exampleTime),
+			}
+			if err := s.saveAcknowledgement(tx, &ack); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	mustUpdate(t, store, exampleTime, s.clearRestoreAcknowledgements)
+	mustView(t, store, func(tx *storage.Tx) error {
+		session := readSession(t, s, tx, sessionID)
+		if session.State != "idle" || session.Revision != 1 {
+			t.Fatalf("session changed during acknowledgement clear: state %q, revision %d", session.State, session.Revision)
+		}
+		return s.owned.In(tx).Scan("acknowledgements", nil, func(key []any, _ []byte) error {
+			t.Fatalf("acknowledgement survived clear: %v", key)
+			return nil
+		})
+	})
+}

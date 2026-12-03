@@ -19,14 +19,12 @@ import (
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
-func init() {
-	removeHandler = func(ctx context.Context, opts map[string]string, _ io.Reader) (contract.Result, error) {
-		local, err := cli.DefaultLocal()
-		if err != nil {
-			return contract.Result{}, err
-		}
-		return removeApproved(ctx, opts, local.ProtectedPaths())
+func removeInstall(ctx context.Context, opts map[string]string, _ io.Reader) (contract.Result, error) {
+	local, err := cli.DefaultLocal()
+	if err != nil {
+		return contract.Result{}, err
 	}
+	return removeApproved(ctx, opts, local.ProtectedPaths())
 }
 
 type removeSuite struct {

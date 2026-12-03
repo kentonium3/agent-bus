@@ -18,8 +18,6 @@ import (
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
-func init() { rollbackHandler = rollbackRelease }
-
 type rollbackPlan struct {
 	Operation  string          `json:"operation"`
 	From       releaseRef      `json:"from"`
@@ -116,7 +114,7 @@ func rollbackRelease(ctx context.Context, options map[string]string, _ io.Reader
 		}
 	}
 	if plan.Case == "b" && u.journal.Migration == nil {
-		return u.finish(ctx, terminalDecision{code: contract.CodeRollbackUnverified, reason: "store_written"})
+		return u.finish(ctx, rollbackStoreWritten)
 	}
 	if err := u.rollbackIntent("requested", plan.From, &plan.To); err != nil {
 		return result, err
@@ -132,7 +130,7 @@ func rollbackRelease(ctx context.Context, options map[string]string, _ io.Reader
 				if plan.Controller == nil {
 					data, _ := refusal.Data.(map[string]any)
 					switch data["reason"] {
-					case "store_written":
+					case rollbackStoreWritten.reason:
 						return result, rollbackForwardFix()
 					case "snapshot_unusable":
 						return result, contract.Refuse(refusal.Code).WithData(map[string]string{"reason": "snapshot_unusable"})
@@ -152,7 +150,7 @@ func rollbackRelease(ctx context.Context, options map[string]string, _ io.Reader
 }
 
 func rollbackForwardFix() error {
-	return contract.Refuse(contract.CodeRollbackUnverified).WithData(map[string]string{"reason": "store_written"})
+	return contract.Refuse(rollbackStoreWritten.code).WithData(map[string]string{"reason": rollbackStoreWritten.reason})
 }
 
 func (u *applySession) beginRequestedRollback(ctx context.Context, options map[string]string) (rollbackPlan, *storeStamp, error) {

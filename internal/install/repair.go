@@ -19,8 +19,6 @@ import (
 	"github.com/kentonium3/agent-bus/internal/service"
 )
 
-func init() { repairHandler = repairInstall }
-
 type repairEntry struct {
 	Path string `json:"path"`
 	Role string `json:"role"`

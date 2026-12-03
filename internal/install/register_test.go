@@ -3,6 +3,7 @@ package install
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"os"
 	"path/filepath"
@@ -177,5 +178,70 @@ func TestInstallLifecycleHandlers(t *testing.T) {
 				t.Fatal("unexpected exit or handler dispatch")
 			}
 		})
+	}
+}
+
+func TestInstallLifecycleApprovalAndHelp(t *testing.T) {
+	options, plan := approvedApply(t, "")
+	root := options["install-root"]
+	useApplyChild(t, applyFixtureChild)
+	priorLinger := readStatusLinger
+	readStatusLinger = func() (*service.LingerInfo, error) { return nil, nil }
+	t.Cleanup(func() { readStatusLinger = priorLinger })
+	handlers := Handlers()
+	beforeRemove, beforeRepair := removeHandler, repairHandler
+	t.Cleanup(func() { removeHandler, repairHandler = beforeRemove, beforeRepair })
+	var calls []string
+	removeHandler = func(_ context.Context, opts map[string]string, _ io.Reader) (contract.Result, error) {
+		calls = append(calls, opts["root"])
+		return contract.Result{Code: contract.CodeOK}, nil
+	}
+	repairHandler = func(_ context.Context, opts map[string]string, _ io.Reader) (contract.Result, error) {
+		calls = append(calls, opts["install-root"])
+		return contract.Result{Code: contract.CodeOK}, nil
+	}
+	run := func(command string, want contract.Code, flags ...string) []byte {
+		t.Helper()
+		args := append([]string{"install", command, "--install-root", root, "--json"}, flags...)
+		var out bytes.Buffer
+		exit := cli.MainWithHandlers(args, nil, &out, io.Discard, handlers)
+		var reply struct {
+			Code contract.Code
+		}
+		maintenanceOK(t, json.Unmarshal(out.Bytes(), &reply))
+		if exit != contract.ExitCode(want) || reply.Code != want {
+			t.Fatalf("%s returned exit %d and code %s, want %s", command, exit, reply.Code, want)
+		}
+		return out.Bytes()
+	}
+	source := []string{"--source", options["source"], "--sha256", options["sha256"]}
+	run("verify", contract.CodeReleaseInvalid)
+	run("apply", contract.CodeApprovalRequired, source...)
+	assertApplyPointer(t, root, "")
+	run("apply", contract.CodeOK, append(source, "--approve", options["approve"], "--yes")...)
+	for _, command := range []string{"status", "verify"} {
+		if raw := run(command, contract.CodeOK); !bytes.Contains(raw, []byte(`"release_id":"`+plan.Release.ID+`"`)) {
+			t.Fatalf("%s did not report the installed release", command)
+		}
+	}
+	run("rollback", contract.CodeNoPreviousRelease)
+	for _, flags := range [][]string{
+		{"--yes"}, {"--approve", options["approve"]}, {"--approve", "malformed", "--yes"},
+	} {
+		raw := run("remove", contract.CodeUsageInvalid, append([]string{"--root", root}, flags...)...)
+		var reply struct {
+			NextStep struct {
+				Command string
+			} `json:"next_step"`
+		}
+		maintenanceOK(t, json.Unmarshal(raw, &reply))
+		if reply.NextStep.Command != "agent-bus install remove --help" || len(calls) != 0 {
+			t.Fatal("invalid remove approval did not return help before dispatch")
+		}
+	}
+	run("remove", contract.CodeOK, "--root", root, "--approve", options["approve"], "--yes")
+	run("repair", contract.CodeOK)
+	if len(calls) != 2 || calls[0] != root || calls[1] != root {
+		t.Fatal("remove and repair did not use the call-time handlers")
 	}
 }

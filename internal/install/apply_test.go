@@ -286,6 +286,85 @@ func TestApplyStrictReplaceErrorMayHavePublished(t *testing.T) {
 	applyFixture(t, options, contract.CodeOK)
 }
 
+func TestApplyResumesAutomaticCompensation(t *testing.T) {
+	root := tempInstallRoot(t)
+	useApplyChild(t, applyFixtureChild)
+	old, oldPlan := rollbackApplyOptions(t, root, "", "1.0.0", 3)
+	applyFixture(t, old, contract.CodeOK)
+	update, plan := rollbackApplyOptions(t, root, "", "1.1.0", 3)
+	predecessor := filepath.Join(root, "releases", oldPlan.Release.ID, installedBinaryName())
+	useApplyChild(t, func(ctx context.Context, exe string, args ...string) ([]byte, error) {
+		if exe == predecessor {
+			return applyFixtureChild(ctx, exe, args...)
+		}
+		current, err := readCurrentRelease(root)
+		if err != nil {
+			return nil, err
+		}
+		if current == plan.Release.ID {
+			return nil, errors.New("unhealthy target release")
+		}
+		return applyFixtureChild(ctx, exe, args...)
+	})
+	pause := errors.New("interrupted before compensating pointer publication")
+	useApplyCheckpoint(t, func(point string) error {
+		if point == "before rollback pointer" {
+			return pause
+		}
+		return nil
+	})
+	handler := Handlers()[applyOperation]
+	if _, err := handler(t.Context(), update, nil); !errors.Is(err, pause) {
+		t.Fatalf("apply did not reach compensation checkpoint: %v", err)
+	}
+	assertApplyPointer(t, root, plan.Release.ID)
+	entry, err := findOpenJournal(root)
+	maintenanceOK(t, err)
+	if entry == nil {
+		t.Fatal("interrupted compensation left no open journal")
+	}
+	session := applySession{journal: entry}
+	if step := session.step("rolling_back"); step == nil || step.Direction != "automatic" {
+		t.Fatal("apply did not record automatic rollback intent")
+	}
+	useApplyCheckpoint(t, func(string) error { return nil })
+	_, err = handler(t.Context(), update, nil)
+	requireRefusal(t, err, contract.CodePostSwitchCheckFailed, nil)
+	assertApplyPointer(t, root, oldPlan.Release.ID)
+	closed, err := readJournal(root, entry.OperationID)
+	maintenanceOK(t, err)
+	if closed.State != "closed" || closed.Result == nil || *closed.Result != contract.CodePostSwitchCheckFailed ||
+		len(closed.Effects) != 0 {
+		t.Fatal("resume did not close the original compensation journal without effects")
+	}
+}
+
+func TestApplyPlanReleaseID(t *testing.T) {
+	root := tempInstallRoot(t)
+	const prefix = "0123456789ab"
+	digest := prefix + strings.Repeat("c", 52)
+	for _, tc := range []struct {
+		name, id, digest string
+		want             error
+	}{
+		{"match", "1.12.3-0123456789ab", digest, nil},
+		{"mismatch", "1.12.3-0123456789ac", digest, os.ErrInvalid},
+		{"short digest", "1.12.3-0123456789ab", prefix[:11], os.ErrInvalid},
+		{"invalid digest tail", "1.12.3-0123456789ab", digest[:63] + "G", os.ErrInvalid},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			session := applySession{root: root, plan: digestedPlan{approvalPlan: approvalPlan{
+				Operation: applyOperation, InstallRoot: platform.ToContractPath(root), Scope: installScope{Kind: "binary"},
+				Release:      planRelease{ID: tc.id, Version: "1.12.3", ManifestSHA256: tc.digest, StoreFormat: 3},
+				TargetFormat: 3,
+			}}}
+			if err := session.validatePlan(); err != tc.want {
+				t.Errorf("validatePlan = %v, want %v", err, tc.want)
+			}
+		})
+	}
+}
+
 func TestApplyLostMigrationReply(t *testing.T) {
 	for _, separate := range []bool{false, true} {
 		name := "previous-server-write"

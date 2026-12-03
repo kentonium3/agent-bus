@@ -43,7 +43,9 @@ type trustedRelease struct {
 	source         releaseSource
 }
 
-func (r trustedRelease) ID() string { return r.Manifest.Version + "-" + r.ManifestSHA256[:12] }
+func (r trustedRelease) ID() string { return releaseID(r.Manifest.Version, r.ManifestSHA256) }
+
+func releaseID(version, manifestSHA256 string) string { return version + "-" + manifestSHA256[:12] }
 
 var (
 	releaseVersionShape  = pattern(`^[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}(-[0-9A-Za-z.]{1,32})?$`)

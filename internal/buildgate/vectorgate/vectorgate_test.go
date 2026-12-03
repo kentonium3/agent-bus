@@ -70,6 +70,64 @@ func TestClassify(t *testing.T) {
 	}
 }
 
+func TestFixtureAncestrySelection(t *testing.T) {
+	root, missing, empty := "root", "missing", ""
+	self, left, right := "self", "left", "right"
+	posix := model.Step{Kind: "harness", Harness: &model.HarnessStep{Action: "loosen_config_dir"}}
+	pending := model.Step{Kind: "harness", Harness: &model.HarnessStep{Action: "fault_injector"}}
+	fixtures := map[string]*model.Fixture{
+		root:           {Steps: []model.Step{posix}},
+		"leaf":         {Extends: &root, Steps: []model.Step{pending}},
+		"posix-only":   {Extends: &root},
+		"orphan":       {Extends: &missing},
+		"empty-parent": {Extends: &empty},
+		self:           {Extends: &self},
+		left:           {Extends: &right},
+		right:          {Extends: &left},
+	}
+	for _, tc := range []struct {
+		name, setup, diagnostic string
+		want                    expectation
+		excluded                bool
+	}{
+		{name: "parent first", setup: "leaf", want: expectation{runnerReason: "os:windows", gapReason: "harness:fault_injector"}},
+		{name: "inherited exclusion", setup: "posix-only", want: expectation{runnerReason: "os:windows"}, excluded: true},
+		{name: "no setup"},
+		{name: "missing starting fixture", setup: missing, diagnostic: `vector: invalid fixture chain at "missing"`},
+		{name: "missing ancestor", setup: "orphan", diagnostic: `vector: invalid fixture chain at "missing"`},
+		{name: "explicit empty parent", setup: "empty-parent", diagnostic: "vector: empty parent fixture"},
+		{name: "self cycle", setup: self, diagnostic: `vector: invalid fixture chain at "self"`},
+		{name: "multi-node cycle", setup: left, diagnostic: `vector: invalid fixture chain at "left"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pkg := &model.Package{
+				Fixtures: fixtures,
+				Suites:   []*model.Suite{{Setup: tc.setup, Vectors: []model.Vector{{ID: "vector"}}}},
+			}
+			expected, err := selectVectors(pkg, "all-ci", "windows")
+			if tc.diagnostic != "" {
+				if expected != nil || err == nil || err.Error() != tc.diagnostic {
+					t.Fatalf("selection = %v, %v, want %q", expected, err, tc.diagnostic)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got, ok := expected["vector"]; !ok || got != tc.want {
+				t.Fatalf("expectation = %+v, present = %t, want %+v", got, ok, tc.want)
+			}
+			var wantIDs []string
+			if !tc.excluded {
+				wantIDs = []string{"vector"}
+			}
+			if got := selectedIDs(expected, "windows"); !slices.Equal(got, wantIDs) {
+				t.Fatalf("selected IDs = %v, want %v", got, wantIDs)
+			}
+		})
+	}
+}
+
 func TestDeclaredOSExclusions(t *testing.T) {
 	pkg := &model.Package{Suites: []*model.Suite{{Vectors: []model.Vector{
 		{ID: "posix", Steps: []model.Step{{Kind: "harness", Harness: &model.HarnessStep{Action: "loosen_config_dir"}}}},

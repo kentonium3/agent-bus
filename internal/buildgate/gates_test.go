@@ -28,7 +28,7 @@ type budget struct {
 const embeddedContracts = "docs/design/slice-1-contracts"
 
 var budgets = []budget{
-	{"contract", 1250, []string{"internal/contract", "internal/core", embeddedContracts}}, // lead ruling 2026-12-02 (16): combined 4b+6c measurement
+	{"contract", 1300, []string{"internal/contract", "internal/core", embeddedContracts}}, // lead ruling 2026-12-03: Tier-B shared endpoint.json validation moved to its owner; mission net -146
 	{"platform", 1870, []string{"internal/platform"}},                                     // lead ruling 2026-12-02: 6c measured + ~3% (1,809)
 	{"storage", 3350, []string{"internal/storage"}},                                       // lead recalibration 2026-12-01 (5): 6a after the R2 fold
 	{"identity", 1700, []string{"internal/identity"}},
