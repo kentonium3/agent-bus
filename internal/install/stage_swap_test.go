@@ -85,15 +85,16 @@ func (f stageSwapFixture) requireTwins(t *testing.T) (original, twin stageSwapFi
 	return original, twin
 }
 
-// useStageSwapHook installs a hook that sees the final directory once and,
-// when swap is set, replaces it with the twin before stageRelease resumes.
-func (f stageSwapFixture) useStageSwapHook(t *testing.T, swap bool, twin stageSwapFileID) (calls *int, swapped *bool) {
+// useStageSwapHook installs a hook that counts the final directory at the
+// named boundary and, when swap is set, replaces it with the twin there
+// before stageRelease resumes.
+func (f stageSwapFixture) useStageSwapHook(t *testing.T, boundary string, swap bool, twin stageSwapFileID) (calls *int, swapped *bool) {
 	t.Helper()
 	calls, swapped = new(int), new(bool)
 	saved := stageReleaseSwapHook
 	t.Cleanup(func() { stageReleaseSwapHook = saved })
-	stageReleaseSwapHook = func(path string) {
-		if path != f.final {
+	stageReleaseSwapHook = func(at, path string) {
+		if at != boundary || path != f.final {
 			return
 		}
 		*calls++
@@ -147,7 +148,7 @@ func TestStageReleaseFinalSwap(t *testing.T) {
 			original, twin := f.requireTwins(t)
 			want := stageSwapContents(t, f.twin)
 			discards, publishes := observeStageAttempts(t, f.release.ID())
-			calls, swapped := f.useStageSwapHook(t, swap, twin)
+			calls, swapped := f.useStageSwapHook(t, "captured", swap, twin)
 
 			_, err := stageRelease(t.Context(), f.root, stageTestOperation(t), f.release)
 
@@ -193,12 +194,68 @@ func TestStageReleaseFinalReuse(t *testing.T) {
 	f := newStageSwapFixture(t, false)
 	original, twin := f.requireTwins(t)
 	discards, publishes := observeStageAttempts(t, f.release.ID())
-	calls, _ := f.useStageSwapHook(t, false, twin)
+	calls, _ := f.useStageSwapHook(t, "captured", false, twin)
 	path, err := stageRelease(t.Context(), f.root, stageTestOperation(t), f.release)
 	if err != nil || path != f.final || *calls != 1 || *discards != 0 || *publishes != 0 {
 		t.Fatalf("reuse = %q, %v with %d hook calls, %d discards, %d publications", path, err, *calls, *discards, *publishes)
 	}
 	if got := stageSwapID(t, f.final); got != original {
 		t.Fatalf("reused final directory identity = %v, want %v", got, original)
+	}
+}
+
+// TestStageReleaseCleanupSwap replaces a corrupt existing final release
+// directory with an equivalent twin after verification finds it corrupt and
+// before cleanup discards it. The cleanup identity re-check must refuse with
+// the twin left in place and no discard or publication. The unchanged control
+// discards the corrupt release and recovers through publication.
+func TestStageReleaseCleanupSwap(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("release directory swap fixtures use Windows file identity and DACLs")
+	}
+	for _, swap := range []bool{true, false} {
+		name := "unchanged"
+		if swap {
+			name = "swap"
+		}
+		t.Run(name, func(t *testing.T) {
+			f := newStageSwapFixture(t, true)
+			original, twin := f.requireTwins(t)
+			want := stageSwapContents(t, f.twin)
+			discards, publishes := observeStageAttempts(t, f.release.ID())
+			calls, swapped := f.useStageSwapHook(t, "before discard", swap, twin)
+
+			_, err := stageRelease(t.Context(), f.root, stageTestOperation(t), f.release)
+
+			if *calls != 1 {
+				t.Fatalf("hook saw the final directory before discard %d times, want 1", *calls)
+			}
+			if !swap {
+				if err != nil || *discards != 1 || *publishes != 1 {
+					t.Fatalf("recovery = %v with %d discards and %d publications, want one of each", err, *discards, *publishes)
+				}
+				assertStageFile(t, filepath.Join(f.final, installedBinaryName()), f.binary)
+				assertStageFile(t, filepath.Join(f.final, releaseManifestName), f.release.raw)
+				return
+			}
+			if !*swapped {
+				t.Fatal("twin was not in place before cleanup")
+			}
+			if refusal, ok := errors.AsType[*contract.Refusal](err); !ok || refusal.Code != contract.CodeUnsafeLocation {
+				t.Errorf("swapped before discard: error = %v, want %s", err, contract.CodeUnsafeLocation)
+			}
+			if *discards != 0 || *publishes != 0 {
+				t.Errorf("swapped before discard: %d discards and %d publications, want none", *discards, *publishes)
+			}
+			if got := stageSwapID(t, f.final); got != twin {
+				t.Errorf("final directory identity = %v, want twin %v", got, twin)
+			}
+			if !maps.Equal(stageSwapContents(t, f.final), want) {
+				t.Error("twin contents changed at the final name")
+			}
+			if got := stageSwapID(t, f.displaced); got != original {
+				t.Errorf("displaced original identity = %v, want %v", got, original)
+			}
+		})
 	}
 }

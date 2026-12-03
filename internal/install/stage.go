@@ -23,8 +23,16 @@ var stageOperationID = regexp.MustCompile(`^[a-z]-[0-9a-z]{26}$`)
 var discardRelease = (*os.Root).RemoveAll
 
 // stageReleaseSwapHook is nil in production. Tests in this package set it to
-// replace the existing final release directory after stageRelease captures it.
-var stageReleaseSwapHook func(path string)
+// replace the existing final release directory at a named boundary: after
+// stageRelease captures it ("captured") or after verification finds it
+// corrupt and before cleanup discards it ("before discard").
+var stageReleaseSwapHook func(boundary, path string)
+
+func stageSwapBoundary(boundary, path string) {
+	if stageReleaseSwapHook != nil {
+		stageReleaseSwapHook(boundary, path)
+	}
+}
 
 func installedBinaryName() string {
 	return installedBinaryNameFor(runtime.GOOS == "windows")
@@ -108,9 +116,7 @@ func stageRelease(ctx context.Context, installRoot, operation string, release tr
 	}
 	final := filepath.Join(releases.Name(), release.ID())
 	if first, err := platform.CaptureIdentity(final); err == nil {
-		if stageReleaseSwapHook != nil {
-			stageReleaseSwapHook(final)
-		}
+		stageSwapBoundary("captured", final)
 		switch checkStagedRelease(final, first, release) {
 		case stagedValid:
 			if err := releases.Sync(); err != nil {
@@ -121,6 +127,7 @@ func stageRelease(ctx context.Context, installRoot, operation string, release tr
 			// Leave a replacement in place: no discard and no publication.
 			return "", serviceInstallLocation(root)
 		}
+		stageSwapBoundary("before discard", final)
 		if err := cleanup(release.ID(), first); err != nil {
 			return "", errors.Join(err, contract.Refuse(contract.CodeStagingIOFailed).WithData(map[string]string{
 				"reason": "cannot discard release directory",
