@@ -412,10 +412,11 @@ func TestSeatStartWaiterTracksReleasedOriginal(t *testing.T) {
 			const originalKey = "example-start-key-12345"
 			const replacementKey = "example-start-key-67890"
 			now := time.Now()
+			joinBy := now.Add(time.Minute)
 			first := map[string]any{"launch_id": "l-00000000000000000000000001", "conversation_ref": "first-conversation",
-				"join_deadline": contract.FormatTime(now.Add(time.Minute)), "mode": "new", "dispatch": "outstanding"}
+				"join_deadline": contract.FormatTime(joinBy), "mode": "new", "dispatch": "outstanding"}
 			second := map[string]any{"launch_id": "l-00000000000000000000000002", "conversation_ref": "second-conversation",
-				"join_deadline": contract.FormatTime(now.Add(time.Minute)), "mode": "new", "dispatch": "outstanding"}
+				"join_deadline": contract.FormatTime(joinBy), "mode": "new", "dispatch": "outstanding"}
 			view := map[string]any{"id": "seat", "state": "vacant", "hold_epoch": 0, "workspace": "/workspace",
 				"project": "project", "role": "worker", "machine": "machine", "hold": false, "reservation": nil}
 			var mu sync.Mutex
@@ -425,7 +426,7 @@ func TestSeatStartWaiterTracksReleasedOriginal(t *testing.T) {
 			spawns := map[string]int{}
 			polling := make(chan struct{}, 2)
 			released := make(chan struct{})
-			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			ctx, cancel := context.WithDeadline(t.Context(), joinBy)
 			defer cancel()
 			fixture := wpFake(t, func(req *http.Request) (int, []byte) {
 				mu.Lock()
@@ -544,21 +545,23 @@ func TestSeatStartWaiterTracksReleasedOriginal(t *testing.T) {
 				})
 				return out
 			}
-			awaitPoll := func() {
+			awaitPoll := func(poll int, waiter <-chan outcome) {
 				t.Helper()
 				select {
 				case <-polling:
+				case got := <-waiter:
+					t.Fatalf("waiter exited before poll %d after %s (code=%s, error=%v)", poll, time.Since(now), got.reply.Code, got.err)
 				case <-ctx.Done():
-					t.Fatal("start never polled the original reservation")
+					t.Fatalf("poll %d did not reach the original reservation after %s: %v", poll, time.Since(now), ctx.Err())
 				}
 			}
 			initial := writeCommand{Request: Request{Operation: "seat.start", RetryKey: originalKey}, Options: map[string]string{"seat": "seat", "new": "true"}}
 			ref := sha256Hex([]byte("seat.start\x00" + configFixture().Origin + "\x00seat\x00" + originalKey))[:16]
 			retry := writeCommand{Request: Request{Operation: "seat.start"}, Options: map[string]string{"attempt": ref}}
 			firstWait := startWait(initial)
-			awaitPoll()
+			awaitPoll(1, firstWait)
 			secondWait := startWait(retry)
-			awaitPoll() // The same attempt can proceed while the original waiter polls.
+			awaitPoll(2, secondWait) // The same attempt can proceed while the original waiter polls.
 			post := func(operation, key string, body map[string]any) {
 				t.Helper()
 				req := Request{Operation: operation, RetryKey: key, Body: jsonValue(body)}
