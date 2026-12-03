@@ -74,6 +74,53 @@ func openOwnerOnlyAt(dir int, path string, access int, allowDir bool) (*os.File,
 	return f, nil
 }
 
+// RepairOwnerOnly repairs a verified regular file or directory in place.
+func RepairOwnerOnly(path string, before os.FileInfo, executable bool) (bool, error) {
+	f, info, err := OpenVerifiedOwner(path, before)
+	if err != nil {
+		return false, err
+	}
+	defer f.Close()
+	want := os.FileMode(0600)
+	if info.IsDir() || executable {
+		want = 0700
+	}
+	if info.Mode()&^os.ModeType == want {
+		return false, nil
+	}
+	err = f.Chmod(want)
+	return err == nil, err
+}
+
+// OpenVerifiedOwner opens the expected regular file or directory read-only,
+// without following a final symlink or requiring owner-only permissions.
+func OpenVerifiedOwner(path string, before os.FileInfo) (*os.File, os.FileInfo, error) {
+	if !(before.IsDir() || before.Mode().IsRegular()) {
+		return nil, nil, os.ErrPermission
+	}
+	fd, err := unix.Open(path, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return nil, nil, err
+	}
+	f := os.NewFile(uintptr(fd), path)
+	info, err := f.Stat()
+	if err != nil || !os.SameFile(before, info) || info.Sys().(*syscall.Stat_t).Uid != uint32(os.Getuid()) {
+		f.Close()
+		return nil, nil, os.ErrPermission
+	}
+	return f, info, nil
+}
+
+// RepairPointerOwnerOnly verifies the symlink owner. Unix links have no useful mode.
+func RepairPointerOwnerOnly(path string, before os.FileInfo) (bool, error) {
+	info, err := os.Lstat(path)
+	if err != nil || !os.SameFile(before, info) || info.Mode()&os.ModeSymlink == 0 ||
+		info.Sys().(*syscall.Stat_t).Uid != uint32(os.Getuid()) {
+		return false, os.ErrPermission
+	}
+	return false, nil
+}
+
 func checkOwnerFile(f *os.File, allowDir bool) error {
 	info, err := f.Stat()
 	if err == nil {

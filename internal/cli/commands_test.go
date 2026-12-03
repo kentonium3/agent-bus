@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/kentonium3/agent-bus/internal/contract"
 )
 
 func TestCommandTable(t *testing.T) {
@@ -22,6 +24,9 @@ func TestCommandTable(t *testing.T) {
 		"install.configure origin hat machine trust-root-file operator-bearer-file connect wake-config provider-program",
 		"install.plan source sha256 root install-root",
 		"install.apply source sha256 root install-root approve yes",
+		"install.register root install-root",
+		"install.remove root install-root approve yes",
+		"install.repair install-root",
 		"install.status install-root",
 		"install.verify install-root",
 		"install.rollback install-root approve yes",
@@ -228,5 +233,40 @@ func TestWakeCommandResultShapes(t *testing.T) {
 			validResult(operation, []byte(strings.Replace(raw, `"wake_group_progress":true`, `"wake_group_progress":"true"`, 1))) {
 			t.Errorf("%s did not distinguish valid data from malformed data", operation)
 		}
+	}
+}
+
+func TestInstallLifecycleGrammar(t *testing.T) {
+	for _, tc := range []struct {
+		args  string
+		valid bool
+	}{
+		{"register --root suite", true},
+		{"register --root suite --install-root install --json", true},
+		{"register --json", false},
+		{"register --root suite --yes", false},
+		{"remove --json", false},
+		{"remove --root suite --install-root install --json", true},
+		{"remove --approve digest --yes", false},
+		{"remove --root suite --approve digest --yes", true},
+		{"remove --source release", false},
+		{"repair", true},
+		{"repair --install-root install --json", true},
+		{"repair --root suite", false},
+		{"repair --approve digest --yes", false},
+		{"status --root suite", false},
+	} {
+		t.Run(tc.args, func(t *testing.T) {
+			inv, refusal := parseArgs(strings.Fields("install " + tc.args))
+			if (refusal == nil) != tc.valid {
+				t.Fatalf("valid = %t, want %t", refusal == nil, tc.valid)
+			}
+			if !tc.valid && refusal.Code != contract.CodeUsageInvalid {
+				t.Fatalf("refusal code = %s, want usage_invalid", refusal.Code)
+			}
+			if tc.valid && (inv.method != "" || inv.json != strings.Contains(tc.args, "--json")) {
+				t.Fatal("unexpected dispatch or output mode")
+			}
+		})
 	}
 }

@@ -123,3 +123,37 @@ func assertOpenRejected(t *testing.T, path string) {
 		t.Fatal("OpenOwnerOnly accepted an unsafe file")
 	}
 }
+
+func TestRepairOwnerOnlyVerifiedFile(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX mode bits")
+	}
+	path := filepath.Join(t.TempDir(), "executable")
+	if err := os.WriteFile(path, []byte("fixture"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0755); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.Lstat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if changed, err := RepairOwnerOnly(path, before, true); err != nil || !changed {
+		t.Fatalf("repair changed = %t, error = %v", changed, err)
+	}
+	after, err := os.Lstat(path)
+	if err != nil || !os.SameFile(before, after) || after.Mode().Perm() != 0700 {
+		t.Fatalf("repair did not preserve identity and set mode: %v", err)
+	}
+	if changed, err := RepairOwnerOnly(path, after, true); err != nil || changed {
+		t.Fatalf("repeated repair changed = %t, error = %v", changed, err)
+	}
+	link := filepath.Join(filepath.Dir(path), "link")
+	if err := os.Symlink(path, link); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := RepairOwnerOnly(link, before, false); err == nil {
+		t.Fatal("repaired through a substituted link")
+	}
+}

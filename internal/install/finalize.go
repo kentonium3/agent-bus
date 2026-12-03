@@ -26,14 +26,18 @@ func (u *applySession) finish(ctx context.Context, d terminalDecision) (contract
 	var data map[string]any
 	code := d.code
 	stopIntent := u.step("controller_stopping") != nil
-	if stopIntent {
+	if stopIntent || len(u.plan.Suites) > 0 {
 		if u.step("finalizing") == nil {
 			if err := u.saveStep(journalStep{Name: "finalizing", Code: &code, Outcome: d.reason, PreStamp: d.stamp}); err != nil {
 				return contract.Result{}, err
 			}
 		}
-		if err := u.startOurController(ctx); err != nil {
+		suites, unverified, err := u.finalizeUnits(ctx, d)
+		if err != nil {
 			return contract.Result{}, err
+		}
+		if len(suites) > 0 {
+			return u.finishMachine(ctx, d, suites, unverified)
 		}
 		started := u.step("controller_started")
 		if started.Code == nil {
@@ -49,7 +53,7 @@ func (u *applySession) finish(ctx context.Context, d terminalDecision) (contract
 	switch code {
 	case contract.CodeOK:
 		if !stopIntent {
-			code, replyErr = u.restartAfterApply(ctx)
+			code, replyErr = restartResult(u.root, u.busRoot)
 		}
 	case contract.CodeBusy:
 		replyErr = installBusy("")
@@ -61,7 +65,7 @@ func (u *applySession) finish(ctx context.Context, d terminalDecision) (contract
 		} else if err := json.Unmarshal([]byte(u.step("controller_started").Outcome), &observed); err != nil {
 			return contract.Result{}, os.ErrInvalid
 		}
-		replyErr = u.unverifiedUpdate(action, observed)
+		replyErr = u.scopedUnit().unverifiedUpdate(action, observed)
 	case contract.CodeApprovalStale:
 		if u.journal.Operation == rollbackOperation {
 			var plan rollbackPlan
@@ -99,6 +103,14 @@ func (u *applySession) finish(ctx context.Context, d terminalDecision) (contract
 			}
 		}
 	}
+	var payload any
+	if data != nil {
+		payload = data
+	}
+	return u.closeApply(code, payload, replyErr)
+}
+
+func (u *applySession) closeApply(code contract.Code, data any, replyErr error) (contract.Result, error) {
 	if err := u.close(code); err != nil {
 		return contract.Result{}, err
 	}
@@ -106,13 +118,7 @@ func (u *applySession) finish(ctx context.Context, d terminalDecision) (contract
 		return contract.Result{Code: code}, replyErr
 	}
 	if code != contract.CodeOK {
-		if data == nil {
-			return contract.Result{}, contract.Refuse(code)
-		}
 		return contract.Result{}, contract.Refuse(code).WithData(data)
-	}
-	if data == nil {
-		return contract.Result{Code: code}, nil
 	}
 	return contract.Result{Code: code, Data: data}, nil
 }
@@ -134,15 +140,17 @@ func (u *applySession) replacementPlan(stamp storeStamp, live bool) (planData, e
 	return data, err
 }
 
-func (u *applySession) controllerCommand() string {
+func (u *applySession) controllerCommand() string { return u.scopedUnit().controllerCommand("start") }
+
+func (u suiteUpdate) controllerCommand(action string) string {
 	exe, _ := platform.FromContractPath(u.journal.Resume.Executable)
-	return controllerStartCommand(exe, u.root, u.busRoot, runtime.GOOS == "windows")
+	return shellCommand(exe, []string{"controller", action, "--root", u.bus, "--install-root", u.root}, runtime.GOOS == "windows")
 }
 
-func (u *applySession) unverifiedUpdate(action string, observed service.Observed) *contract.Refusal {
-	p := u.plan.Controller
+func (u suiteUpdate) unverifiedUpdate(action string, observed service.Observed) *contract.Refusal {
+	p := u.controller
 	rec, _ := service.ReadRecord(u.root, p.Unit)
-	unit := service.Unit{Name: p.Unit, BusRoot: u.busRoot, InstallRoot: u.root, Exe: u.executable()}
+	unit := service.Unit{Name: p.Unit, BusRoot: u.bus, InstallRoot: u.root, Exe: u.executable()}
 	if p.Manager == "launchd" {
 		unit.Log = filepath.Join(u.root, "logs", p.Unit+".log")
 	}
@@ -152,7 +160,10 @@ func (u *applySession) unverifiedUpdate(action string, observed service.Observed
 		info["file"] = rec.File
 	}
 	refusal := serviceUnverified(info, unit, action, observed)
-	command := u.controllerCommand()
+	command := u.controllerCommand(action)
+	if u.key == "" {
+		command = u.controllerCommand("start")
+	}
 	if short := nextStepCommand(command); short != "" {
 		return refusal.WithCommand(short)
 	}
@@ -160,31 +171,78 @@ func (u *applySession) unverifiedUpdate(action string, observed service.Observed
 	return refusal
 }
 
-func (u *applySession) restartAfterApply(ctx context.Context) (contract.Code, error) {
-	if u.busRoot != "" {
-		return restartResult(u.root, u.busRoot)
+func (u *applySession) finalizeUnits(ctx context.Context, d terminalDecision) ([]map[string]any, *contract.Refusal, error) {
+	var suites []map[string]any
+	var failure *contract.Refusal
+	for i := range max(1, len(u.plan.Suites)) {
+		unit := u.scopedUnit()
+		machine := len(u.plan.Suites) > 0
+		var s machineSuite
+		if machine {
+			s = u.plan.Suites[i]
+			unit = u.machineUnit(&s)
+		}
+		stopped := unit.step("controller_stopped")
+		if !machine || stopped != nil {
+			if err := unit.startOurController(ctx); err != nil || !machine {
+				return nil, nil, err
+			}
+		}
+		stop, restart, action := "not_needed", "not_needed", ""
+		observed := service.Observed{State: service.Unknown}
+		if s.State == "running" {
+			stop, restart = "not_attempted", "not_attempted"
+			if stopped != nil {
+				stop = stopped.Outcome
+				started := unit.step("controller_started")
+				if started.Code == nil || json.Unmarshal([]byte(started.Outcome), &observed) != nil {
+					return nil, nil, os.ErrInvalid
+				}
+				restart = "ready"
+				if *started.Code != contract.CodeOK {
+					restart, action = "unverified", "start"
+				}
+			}
+			if d.reason == "stop" && (stop == "not_attempted" || stop == "unverified") {
+				stop, action, d.reason, observed = "unverified", "stop", "", service.Observed{State: service.Unknown}
+			}
+		}
+		var command any
+		if action != "" {
+			command = unit.controllerCommand(action)
+			if failure == nil || action == "stop" {
+				failure = unit.unverifiedUpdate(action, observed)
+			}
+		}
+		suites = append(suites, map[string]any{"bus_root": s.BusRoot, "unit": s.Unit, "stop": stop, "restart": restart, "command": command})
 	}
-	records, _ := service.List(u.root)
-	var units []map[string]string
-	ctx, cancel := context.WithTimeout(ctx, serviceStepTimeout)
-	defer cancel()
-	for i := range records {
-		rec := &records[i]
-		bus, _ := platform.FromContractPath(rec.BusRoot)
-		m, _, state := recordedUnit(ctx, u.root, bus, rec)
-		if m != nil && serviceRunning(state) {
-			units = append(units, unitRestartEntry(*rec, runtime.GOOS == "windows"))
+	return suites, failure, nil
+}
+
+func (u *applySession) finishMachine(ctx context.Context, d terminalDecision, suites []map[string]any, failure *contract.Refusal) (contract.Result, error) {
+	code := d.code
+	data := map[string]any{"suites": suites}
+	if code == contract.CodeOK && failure != nil {
+		code = failure.Code
+	}
+	switch code {
+	case contract.CodeApprovalStale:
+		data["plan"], data["choices"] = nil, []planChoice{}
+		p := u.plan.Release
+		replacement, _, err := buildInstallPlan(ctx, map[string]string{"install-root": u.root, "source": p.Source, "sha256": p.ManifestSHA256})
+		if err == nil {
+			data["plan"], data["choices"] = replacement.Plan, replacement.Choices
+		}
+	case contract.CodeServiceUnverified:
+		if failure == nil {
+			return contract.Result{}, os.ErrInvalid
+		}
+		failure.Data.(map[string]any)["suites"] = suites
+		return u.closeApply(code, nil, failure)
+	default:
+		if d.reason != "" {
+			data["reason"] = d.reason
 		}
 	}
-	if len(units) == 0 {
-		return contract.CodeOK, nil
-	}
-	restart := map[string]any{"units": units}
-	refusal := contract.Refuse(contract.CodeRestartRequired).WithData(map[string]any{"restart": restart})
-	if len(units) == 1 {
-		command := units[0]["command"]
-		restart["command"] = command
-		refusal.WithCommand(nextStepCommand(command))
-	}
-	return refusal.Code, refusal
+	return u.closeApply(code, data, nil)
 }

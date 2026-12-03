@@ -5,8 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -147,11 +151,24 @@ func rollbackRoot(root string) *string {
 }
 
 func (u *applySession) publishRollback(ctx context.Context, previous *recordedRelease, pending, pointerChange bool, pre *storeStamp) (err error) {
-	if previous != nil && previous.Root != nil &&
+	suites := u.journal.machineSuites()
+	machine := u.busRoot == "" && len(suites) > 0
+	if !machine && previous != nil && previous.Root != nil &&
 		!equalScopeRoot(previous.Root, rollbackRoot(u.busRoot)) {
 		// rollback_unverified covers an existing target whose scoped store is outside
 		// the update's verified evidence. Never restore or repoint across that boundary.
 		return u.refuseStoreWrite()
+	}
+	targetErr := u.verifyRollbackRelease(ctx, previous)
+	if u.busRoot == "" && targetErr != nil {
+		return targetErr
+	}
+	var probeErr error
+	// The child needs the shared store lock. Check before taking the
+	// exclusive lock, then validate store evidence before acting on the result.
+	if targetErr == nil && previous != nil && pointerChange && u.journal.Operation == applyOperation &&
+		u.step("migrating") == nil && u.step("migrated") == nil && u.journal.Migration == nil {
+		probeErr = u.probeRollbackRelease(ctx, *previous)
 	}
 	if u.busRoot != "" {
 		lock, err := lockRollbackStore(u.busRoot)
@@ -163,8 +180,8 @@ func (u *applySession) publishRollback(ctx context.Context, previous *recordedRe
 				err = u.interrupted("interrupted")
 			}
 		}()
-		if previous != nil && !u.verifyPrevious(ctx, *previous) {
-			return contract.Refuse(contract.CodePreviousReleaseIncomplete)
+		if targetErr != nil {
+			return targetErr
 		}
 		format := 0
 		if previous != nil {
@@ -177,25 +194,156 @@ func (u *applySession) publishRollback(ctx context.Context, previous *recordedRe
 		if restore.cleanup != nil {
 			defer restore.cleanup()
 		}
+		if probeErr != nil {
+			return probeErr
+		}
 		if (pointerChange || restore.candidate != "") && quarantineRollbackCarry(filepath.Dir(lock.Path()), u.journal.OperationID) != nil {
 			return u.interrupted("interrupted")
 		}
 		if err := u.putBackStore(lock, restore); err != nil {
 			return err
 		}
-	} else if previous != nil && !u.verifyPrevious(ctx, *previous) {
-		return contract.Refuse(contract.CodePreviousReleaseIncomplete)
+	} else if probeErr != nil {
+		return probeErr
+	}
+	if machine {
+		release, lockErr := u.lockMachineRollback(ctx, suites, previous)
+		if lockErr != nil {
+			return lockErr
+		}
+		defer func() {
+			if unlockErr := release(); unlockErr != nil && err == nil {
+				err = u.evidenceUnavailable(unlockErr)
+			}
+		}()
 	}
 	if previous == nil {
 		return u.compensateFirstInstall()
 	}
 	if pending {
+		// Publish the pinned predecessor's recorded release verbatim, including
+		// its root and migration metadata. The pointer records this operation.
 		if err := u.flipRollbackPointer(*previous); err != nil {
 			return err
 		}
 	}
 	u.setApplyEffects()
 	return u.completeRollbackStep("rollback_switched")
+}
+
+// The machine caller has stopped owned active units. Reacquire the approved
+// roots' locks for every compensation attempt, including a legacy predecessor
+// root outside the registration inventory. No store contents are opened.
+func (u *applySession) lockMachineRollback(ctx context.Context, suites []journalSuite, previous *recordedRelease) (func() error, error) {
+	roots := make([]string, 0, len(suites)+1)
+	for _, suite := range suites {
+		if suite.State == "running" {
+			stopped := u.journal.stepForBus("controller_stopped", suite.BusRoot)
+			if stopped == nil || stopped.Outcome == "unverified" {
+				return nil, u.interrupted("interrupted")
+			}
+		}
+		roots = append(roots, suite.BusRoot)
+	}
+	if previous != nil && previous.Root != nil {
+		root := *previous.Root
+		if !slices.ContainsFunc(roots, func(bus string) bool {
+			return bus == root || runtime.GOOS == "windows" && strings.EqualFold(bus, root)
+		}) {
+			roots = append(roots, root)
+		}
+	}
+	slices.Sort(roots)
+	var unlocks []func() error
+	release := func() error {
+		var err error
+		for _, unlock := range slices.Backward(unlocks) {
+			err = errors.Join(err, unlock())
+		}
+		return err
+	}
+	for _, path := range roots {
+		root, err := platform.FromContractPath(path)
+		if err != nil || ctx.Err() != nil {
+			_ = release()
+			return nil, u.interrupted("interrupted")
+		}
+		lock, err := lockRollbackStore(root)
+		if err != nil {
+			_ = release()
+			return nil, u.evidenceUnavailable(err)
+		}
+		unlocks = append(unlocks, lock.Unlock)
+	}
+	return release, nil
+}
+
+func (u *applySession) verifyRollbackRelease(ctx context.Context, previous *recordedRelease) error {
+	if previous == nil || u.verifyPrevious(ctx, *previous) {
+		return nil
+	}
+	if u.journal.Operation == rollbackOperation || ctx.Err() == nil && u.previousReleaseDamaged(ctx, *previous) {
+		return contract.Refuse(contract.CodePreviousReleaseIncomplete)
+	}
+	return u.interrupted("interrupted")
+}
+
+func (u *applySession) previousReleaseDamaged(ctx context.Context, previous recordedRelease) bool {
+	dir := filepath.Join(u.root, "releases", previous.ReleaseID)
+	if err := platform.CheckOwnerOnly(filepath.Dir(dir)); err != nil {
+		return errors.Is(err, os.ErrNotExist)
+	}
+	root, err := platform.OpenOwnerRoot(dir)
+	if err != nil {
+		return errors.Is(err, os.ErrNotExist)
+	}
+	defer root.Close()
+	for _, name := range []string{releaseManifestName, installedBinaryName()} {
+		info, err := root.Lstat(name)
+		if err != nil {
+			return errors.Is(err, os.ErrNotExist)
+		}
+		if !regularReleaseFile(info) {
+			return true
+		}
+	}
+	release, err := loadRelease(ctx, dir, previous.ManifestSHA256, nil)
+	if err != nil {
+		var refusal *contract.Refusal
+		return errors.As(err, &refusal) && (refusal.Code == contract.CodeReleaseUntrusted ||
+			refusal.Code == contract.CodeReleaseInvalid || refusal.Code == contract.CodeUnsupported)
+	}
+	if release.ID() != previous.ReleaseID || release.Manifest.StoreFormat != previous.StoreFormat {
+		return true
+	}
+	binary, err := openReleaseFile(root, installedBinaryName())
+	if err != nil {
+		return false
+	}
+	defer binary.Close()
+	hash, err := maintenanceFileHash(binary)
+	return err == nil && hash != release.Artefact.SHA256
+}
+
+func (u *applySession) probeRollbackRelease(ctx context.Context, previous recordedRelease) error {
+	binary := filepath.Join(u.root, "releases", previous.ReleaseID, installedBinaryName())
+	priorExit := 0
+	for range 2 {
+		probe, cancel := context.WithTimeout(ctx, 60*time.Second)
+		err := checkInstalledBinary(probe, binary, u.busRoot, previous.StoreFormat)
+		interrupted := probe.Err() != nil
+		cancel()
+		if err == nil && !interrupted {
+			return nil
+		}
+		var exit *exec.ExitError
+		if interrupted || !errors.As(err, &exit) || exit.ExitCode() <= 0 ||
+			priorExit != 0 && priorExit != exit.ExitCode() {
+			return u.evidenceUnavailable(err)
+		}
+		priorExit = exit.ExitCode()
+	}
+	return contract.Refuse(contract.CodePreviousReleaseIncomplete)
 }
 
 func (u *applySession) verifyPrevious(ctx context.Context, previous recordedRelease) bool {

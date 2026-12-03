@@ -139,6 +139,11 @@ func decodeMachine(data []byte, shape *contract.Shape, dest any, failure *contra
 
 func (l *Local) ConfigFile() string { return filepath.Join(l.configDir, "client.json") }
 
+// ProtectedPaths inventories client paths without reading or creating them.
+func (l *Local) ProtectedPaths() []string {
+	return []string{l.configDir, l.stateDir, l.ConfigFile(), l.bearerFile(), l.bearerFile() + ".lock"}
+}
+
 func (l *Local) CheckProvisioningLocations() error {
 	if err := checkProvisioningPath(l.configDir, "config", true); err != nil {
 		return err

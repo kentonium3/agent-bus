@@ -521,7 +521,9 @@
                 "install_inspect",
                 "store_stamp",
                 "run_until_marker",
-                "unit_inspect"
+                "unit_inspect",
+                "install_fixture",
+                "install_command"
               ]
             },
             "args": {
@@ -593,8 +595,12 @@
                       },
                       "alter_artefact": {
                         "type": "boolean"
+                      },
+                      "other_platform": {
+                        "type": "boolean"
                       }
-                    }
+                    },
+                    "additionalProperties": false
                   }
                 }
               }
@@ -628,9 +634,228 @@
                         "minLength": 1
                       },
                       "expect": {
-                        "type": "object"
+                        "type": "object",
+                        "properties": {
+                          "pointer": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "pointer_release_id": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "record": {
+                            "type": [
+                              "object",
+                              "null"
+                            ]
+                          },
+                          "journal": {
+                            "anyOf": [
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "state": {
+                                    "enum": [
+                                      "open",
+                                      "closed"
+                                    ]
+                                  },
+                                  "result": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "operation": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "migration": {
+                                    "type": [
+                                      "object",
+                                      "null"
+                                    ]
+                                  },
+                                  "approval": {
+                                    "type": "object"
+                                  },
+                                  "resume": {
+                                    "type": [
+                                      "object",
+                                      "null"
+                                    ]
+                                  },
+                                  "steps_in_order": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    }
+                                  },
+                                  "effects": {
+                                    "$ref": "urn:agent-bus:contract:local.update-journal:1#/$defs/effects"
+                                  },
+                                  "step_counts": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                      "type": "integer",
+                                      "minimum": 0
+                                    }
+                                  }
+                                },
+                                "required": [],
+                                "additionalProperties": false
+                              }
+                            ]
+                          },
+                          "same_as": {
+                            "type": "object"
+                          },
+                          "files": {
+                            "type": "object"
+                          },
+                          "same_files_as": {
+                            "type": "object"
+                          },
+                          "root_exists": {
+                            "type": "boolean"
+                          },
+                          "root_owner_only": {
+                            "type": "boolean"
+                          },
+                          "retention": {
+                            "type": "object",
+                            "properties": {
+                              "current": {
+                                "type": "boolean"
+                              },
+                              "previous": {
+                                "type": "boolean"
+                              },
+                              "pointer_linked_journal": {
+                                "type": "boolean"
+                              },
+                              "open_dependencies": {
+                                "type": "boolean"
+                              },
+                              "unrelated_old_journal": {
+                                "type": "boolean"
+                              },
+                              "recent_closed": {
+                                "type": "integer",
+                                "minimum": 0
+                              }
+                            },
+                            "required": [],
+                            "additionalProperties": false,
+                            "minProperties": 1
+                          },
+                          "targets": {
+                            "type": "object",
+                            "properties": {
+                              "items": {
+                                "type": "array",
+                                "items": {
+                                  "$ref": "urn:agent-bus:contract:cli.install.remove.response:1#/$defs/target"
+                                }
+                              },
+                              "required_kinds": {
+                                "type": "array",
+                                "minItems": 1,
+                                "uniqueItems": true,
+                                "items": {
+                                  "$ref": "urn:agent-bus:contract:cli.install.remove.response:1#/$defs/target/properties/kind"
+                                }
+                              },
+                              "last_kind": {
+                                "$ref": "urn:agent-bus:contract:cli.install.remove.response:1#/$defs/target/properties/kind"
+                              }
+                            },
+                            "required": [
+                              "items",
+                              "required_kinds"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "runs": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "object",
+                              "properties": {
+                                "ready": {
+                                  "type": "boolean"
+                                },
+                                "fresh_from": {
+                                  "type": "object"
+                                },
+                                "fresh_from_journal": {
+                                  "const": true
+                                }
+                              },
+                              "required": [
+                                "ready"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "service_steps": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "object",
+                              "properties": {
+                                "stop": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "start": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                }
+                              },
+                              "required": [
+                                "stop",
+                                "start"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "registrations": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": [
+                                "object",
+                                "null"
+                              ]
+                            }
+                          }
+                        },
+                        "required": [],
+                        "additionalProperties": false
+                      },
+                      "files": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "roots": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string",
+                          "minLength": 1
+                        }
                       }
-                    }
+                    },
+                    "additionalProperties": false
                   }
                 }
               }
@@ -717,8 +942,12 @@
                       "timeout_seconds": {
                         "type": "number",
                         "exclusiveMinimum": 0
+                      },
+                      "phase": {
+                        "const": "binary_probe"
                       }
-                    }
+                    },
+                    "additionalProperties": false
                   }
                 }
               }
@@ -1245,6 +1474,291 @@
                       "step",
                       "not_contains_vars"
                     ]
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "action": {
+                    "const": "install_fixture"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "args": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "const": "compatible_snapshot"
+                          },
+                          "install_root": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "root": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "install_root",
+                          "root"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "const": "unready_restart"
+                          },
+                          "install_root": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "root": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "install_root",
+                          "root"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "const": "provider_assets"
+                          },
+                          "install_root": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "root": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "install_root",
+                          "root"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "const": "partial_remove"
+                          },
+                          "install_root": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "scope": {
+                            "enum": [
+                              "suite",
+                              "install"
+                            ]
+                          },
+                          "approval": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{64}$"
+                          },
+                          "command": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "root": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "install_root",
+                          "scope",
+                          "approval",
+                          "command"
+                        ],
+                        "additionalProperties": false,
+                        "if": {
+                          "properties": {
+                            "scope": {
+                              "const": "suite"
+                            }
+                          }
+                        },
+                        "then": {
+                          "required": [
+                            "root"
+                          ]
+                        },
+                        "else": {
+                          "not": {
+                            "required": [
+                              "root"
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "const": "repair_retention"
+                          },
+                          "install_root": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "root": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "path": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "install_root",
+                          "root",
+                          "path"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "const": "repair_unsafe"
+                          },
+                          "install_root": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "install_root"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "const": "damage_previous"
+                          },
+                          "install_root": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "root": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "path": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "install_root",
+                          "root",
+                          "path"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "const": "closed_unreadable"
+                          },
+                          "install_root": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "install_root"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ],
+                    "description": "Create typed test-only state beneath the allocation. Only an opted-in service vector may prepare or remove a real test unit. Partial removal snapshots the actual preview independently and checks its approved digest."
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "action": {
+                    "const": "install_command"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "args": {
+                    "type": "object",
+                    "properties": {
+                      "actor": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "install_root": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "command": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Execute the displayed command directly, without a shell, after verifying its executable and paths within the allocation. Confirm the operation response schema and code. Use the existing service CI guard for manager effects."
+                      },
+                      "operation": {
+                        "enum": [
+                          "install.apply",
+                          "install.remove",
+                          "controller.migrate",
+                          "controller.restore",
+                          "install.rollback"
+                        ]
+                      },
+                      "code": {
+                        "enum": [
+                          "ok",
+                          "approval_required",
+                          "confirmation_required",
+                          "restart_required"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "actor",
+                      "install_root",
+                      "command",
+                      "operation",
+                      "code"
+                    ],
+                    "additionalProperties": false
                   }
                 }
               }

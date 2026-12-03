@@ -19,12 +19,52 @@
   "properties": {
     "schema_version": {"const": 1},
     "unit": {"type": "string", "pattern": "^agent-bus-(test-[a-z0-9]{6,16}-)?controller-[0-9a-f]{12}$"},
-    "manager": {"enum": ["systemd", "launchd", "task_scheduler"]},
+    "manager": {"anyOf": [{"$ref": "#/$defs/real_manager"}, {"const": "none"}]},
     "bus_root": {"$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"},
     "install_root": {"$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"},
-    "file": {"$ref": "urn:agent-bus:contract:common:1#/$defs/native_abs_path"},
+    "file": {},
     "exec": {"$ref": "urn:agent-bus:contract:common:1#/$defs/native_abs_path"},
-    "content_sha256": {"$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"},
+    "content_sha256": {},
     "registered_at": {"$ref": "urn:agent-bus:contract:common:1#/$defs/time"}
-  }
+  },
+  "$defs": {
+    "real_manager": {
+      "enum": [
+        "systemd",
+        "launchd",
+        "task_scheduler"
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "manager": {
+            "const": "none"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "file": {
+            "type": "null"
+          },
+          "content_sha256": {
+            "type": "null"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "file": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/native_abs_path"
+          },
+          "content_sha256": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+          }
+        }
+      }
+    }
+  ]
 }

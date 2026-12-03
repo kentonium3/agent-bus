@@ -174,3 +174,21 @@ func TestConfigLocations(t *testing.T) {
 	_, err = l.ReadConfig()
 	wantRefusal(t, err, contract.CodeUnsafeLocation, "config")
 }
+
+func TestRepairProtectedPathsDoesNotCreatePaths(t *testing.T) {
+	root := t.TempDir()
+	config, state := filepath.Join(root, "config"), filepath.Join(root, "state")
+	want := []string{
+		config, state, filepath.Join(config, "client.json"),
+		filepath.Join(config, "bearers.json"), filepath.Join(config, "bearers.json.lock"),
+	}
+	got := NewLocal(config, state).ProtectedPaths()
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("protected paths = %v, want %v", got, want)
+	}
+	for _, path := range got {
+		if _, err := os.Lstat(path); !os.IsNotExist(err) {
+			t.Fatalf("inventory touched %s: %v", path, err)
+		}
+	}
+}

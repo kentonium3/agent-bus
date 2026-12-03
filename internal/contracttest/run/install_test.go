@@ -267,7 +267,7 @@ func init() {
 		fmt.Println("forwarded")
 		os.Exit(17)
 	}
-	if len(os.Args) != 5 || os.Args[1] != "install" || os.Args[3] != "--wp06-test-installer" {
+	if len(os.Args) != 7 || os.Args[1] != "install" || os.Args[3] != "--wp06-test-installer" {
 		return
 	}
 	if err := os.WriteFile(os.Args[4], []byte(strconv.Itoa(os.Getpid())), 0600); err != nil {
@@ -311,8 +311,37 @@ func TestInstallStallOneShot(t *testing.T) {
 	}{
 		{"migrate", migrate, probe},
 		{"probe", probe, migrate},
+		{"binary_probe", []string{"--help"}, []string{"controller", "migrate", "--help"}},
 	} {
 		t.Run(tc.mode, func(t *testing.T) {
+			x, dir := x, dir
+			assertForward := assertInstallStallForward
+			if tc.mode == "binary_probe" {
+				// The migration test stub does not implement top-level CLI help.
+				x = installTestExecutor(t)
+				x.cli = filepath.Join(t.TempDir(), releaseExecutable())
+				build := exec.CommandContext(t.Context(), "go", "build", "-o", x.cli,
+					"github.com/kentonium3/agent-bus/cmd/agent-bus")
+				build.Env = append(build.Environ(), "GOTOOLCHAIN=go1.27.4")
+				if err := build.Run(); err != nil {
+					t.Fatalf("build CLI for binary probe: %v", err)
+				}
+				dir = stagedInstallHelper(t, x, "stall", true)
+				assertForward = func(t *testing.T, bin string, args []string) {
+					t.Helper()
+					ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+					defer cancel()
+					out, err := exec.CommandContext(ctx, bin, args...).CombinedOutput()
+					command := "<command>"
+					if len(args) > 1 {
+						command = strings.Join(args[:len(args)-1], " ")
+					}
+					if err != nil || !strings.HasPrefix(string(out), "Usage: agent-bus "+command+" [options]\n") {
+						t.Fatalf("stall release did not forward CLI help: %v, %q", err, out)
+					}
+				}
+			}
+			path := filepath.Join(dir, releaseExecutable())
 			relative, err := x.workspacePath(dir)
 			if err != nil {
 				t.Fatal(err)
@@ -323,16 +352,17 @@ func TestInstallStallOneShot(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer disarm()
-			assertInstallStallForward(t, path, tc.bypass)
+			assertForward(t, path, tc.bypass)
 			out, err := exec.CommandContext(t.Context(), path, tc.matching...).CombinedOutput()
 			var exit *exec.ExitError
 			if !errors.As(err, &exit) || exit.ExitCode() != 1 || !strings.Contains(string(out), "stall release barrier failed") {
 				t.Fatalf("selected command did not claim the arm: %v, %q", err, out)
 			}
-			if _, err := os.Stat(filepath.Join(dir, "stall.arm")); !errors.Is(err, fs.ErrNotExist) {
+			source := installTestBinding(t, x, "helper.dir").(string)
+			if _, err := os.Stat(filepath.Join(source, "stall.arm")); !errors.Is(err, fs.ErrNotExist) {
 				t.Fatalf("stall arm was not consumed: %v", err)
 			}
-			assertInstallStallForward(t, path, tc.matching)
+			assertForward(t, path, tc.matching)
 		})
 	}
 }
@@ -416,7 +446,7 @@ func testInstallMarker(t *testing.T, operation string) {
 	installerPID := filepath.Join(x.tmp, "installer.pid")
 	marker := filepath.Join(dir, "stall.pid")
 	args := map[string]any{
-		"actor": "operator", "argv": []string{"agent-bus", "install", operation, "--wp06-test-installer", installerPID},
+		"actor": "operator", "argv": []string{"agent-bus", "install", operation, "--wp06-test-installer", installerPID, "--install-root", filepath.Dir(filepath.Dir(dir))},
 		"marker": marker, "into": "stall",
 	}
 	step := testSteps(t, "["+installTestStep(t, "run_until_marker", args)+"]")[0]

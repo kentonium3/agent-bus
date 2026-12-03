@@ -1,0 +1,414 @@
+package e2e
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/platform"
+	"github.com/kentonium3/agent-bus/internal/service"
+	"golang.org/x/sys/windows"
+)
+
+func TestInstallACLWindows(t *testing.T) {
+	a := newSmokeAllocation(t, serviceSmokeEnv(t), "")
+	auditWindowsApply(t, a)
+	release := filepath.Join("releases", filepath.Base(a.pointer(t)))
+	digest := fileHash(t, a.head)
+	retained := filepath.Join("installer", fmt.Sprintf("%x", digest[:6]), installBinaryName())
+	auditInstall := func(stage string, more ...string) {
+		t.Helper()
+		auditWindowsTree(t, stage, "install", a.rootDir, "current",
+			append([]string{".agent-bus-test-allocation", "install.lock", "install-pointer.json", "current",
+				"journal", "installer", release, filepath.Join(release, "release.json"),
+				filepath.Join(release, installBinaryName())}, more...)...)
+	}
+	auditBus := func(stage string, more ...string) {
+		t.Helper()
+		auditWindowsTree(t, stage, "bus", a.root, "",
+			append([]string{".agent-bus-test-allocation", platform.StoreLockFile, "store.db",
+				"endpoint.json", "trust-root.crt", "tls-server.crt", "tls-server.private", "operator.bearer"}, more...)...)
+	}
+	auditInstall("install", retained)
+	auditBus("controller configure")
+	requireACLJournal(t, a.rootDir, "install.apply", "")
+
+	provider := os.Getenv("AGENT_BUS_ACL_PROVIDER_BIN")
+	if !filepath.IsAbs(provider) {
+		t.Fatal("the Windows ACL rehearsal requires the CI provider fixture")
+	}
+	wakeDir := filepath.Join(filepath.Dir(a.rootDir), "wake")
+	wake := filepath.Join(wakeDir, "private", "wake.json")
+	a.run(t, a.head, contract.CodeOK, "install", "configure",
+		"--origin", origin, "--hat", hat, "--machine", "example-operator",
+		"--trust-root-file", filepath.Join(a.root, "trust-root.crt"),
+		"--operator-bearer-file", filepath.Join(a.root, "operator.bearer"), "--connect", a.listen,
+		"--provider-program", provider, "--wake-config", wake)
+	var configDir string
+	for _, entry := range a.env {
+		if home, found := strings.CutPrefix(entry, "XDG_CONFIG_HOME="); found {
+			configDir = filepath.Join(home, "agent-bus")
+		}
+	}
+	if configDir == "" {
+		t.Fatal("the ACL rehearsal did not allocate a client config directory")
+	}
+	auditConfig := func(stage string) {
+		t.Helper()
+		auditWindowsTree(t, stage, "client", filepath.Dir(configDir), "", "agent-bus",
+			filepath.Join("agent-bus", "client.json"), filepath.Join("agent-bus", "bearers.json"),
+			filepath.Join("agent-bus", "bearers.json.lock"))
+		auditWindowsTree(t, stage, "wake", wakeDir, "", "private", filepath.Join("private", "wake.json"))
+	}
+	auditConfig("install configure")
+
+	scope := []string{"--install-root", a.rootDir, "--root", a.root}
+	a.requireAllocation(t)
+	a.run(t, a.head, contract.CodeOK, "install", "register", "--install-root", a.rootDir, "--root", a.root)
+	record := filepath.Join("units", a.unit+".json")
+	task := filepath.Join("units", a.unit+".xml")
+	auditWindowsTree(t, "register", "install", a.rootDir, "current", record)
+	a.control(t, "start", contract.CodeOK)
+	a.requireReady(t)
+	auditWindowsTree(t, "start", "install", a.rootDir, "current", record, task)
+	auditBus("start", "controller.run")
+	a.countWrongMethod(t)
+	if a.counter(t, "codes.method_not_allowed") != 1 {
+		t.Fatal("the provisioned operator could not verify the counted request")
+	}
+	auditWindowsStop(t, a)
+	auditBus("graceful stop", installCarryFile)
+	requireACLAbsent(t, a.root, "controller.run", "controller.stop")
+
+	auditFailedRelease(t, a)
+	repairWindowsACL(t, a, configDir)
+	auditInstall("repair")
+	auditConfig("repair")
+
+	keep := []string{"store.db", "operator.bearer", "endpoint.json"}
+	expected := make(map[string][32]byte, len(keep))
+	for _, name := range keep {
+		expected[name] = fileHash(t, filepath.Join(a.root, name))
+	}
+	remove := append([]string{"install", "remove"}, scope...)
+	var preview struct {
+		Plan struct{ Digest string }
+	}
+	decodeData(t, a.run(t, a.head, contract.CodeOK, remove...), &preview)
+	if !digestPattern.MatchString(preview.Plan.Digest) {
+		t.Fatal("expected the scoped removal approval")
+	}
+	var result struct {
+		OperationID string `json:"operation_id"`
+	}
+	decodeData(t, a.run(t, a.head, contract.CodeOK, append(remove, "--approve", preview.Plan.Digest, "--yes")...), &result)
+	if result.OperationID == "" {
+		t.Fatal("scoped removal did not return its journal ID")
+	}
+	requireACLAbsent(t, a.rootDir, record, task)
+	ctx, cancel := context.WithTimeout(t.Context(), platform.PowerShellTimeout+2*time.Second)
+	defer cancel()
+	if status, err := a.manager.Active(ctx, a.unit); err != nil || status.State != service.Absent {
+		t.Fatal("scoped removal did not remove the allocated task")
+	}
+	auditInstall("scoped remove", retained)
+	auditBus("scoped remove", installCarryFile)
+	auditConfig("scoped remove")
+	requireACLJournal(t, a.rootDir, "install.remove", result.OperationID)
+	for _, name := range keep {
+		if fileHash(t, filepath.Join(a.root, name)) != expected[name] {
+			t.Fatalf("scoped removal changed bus/%s", name)
+		}
+	}
+}
+
+func auditWindowsApply(t *testing.T, a *smokeAllocation) {
+	t.Helper()
+	installer := os.Getenv("AGENT_BUS_ACL_INSTALLER_BIN")
+	if !filepath.IsAbs(installer) {
+		t.Fatal("the Windows ACL rehearsal requires the CI installer fixture")
+	}
+	root := filepath.Join(physicalTempDir(t), "install")
+	r := installRehearsal{rootDir: root}
+	release := r.release(t, "0.4.0", 3, a.head)
+	args := approvedACLApply(t, a, root, release)
+	interrupt := func(point string) {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
+		defer cancel()
+		cmd := a.command(ctx, installer, append(args, "--json")...)
+		cmd.Env = append(cmd.Env, "AGENT_BUS_TEST_APPLY_CHECKPOINT="+point)
+		// The checkpoint exits without unwinding the publication cleanup.
+		if err := cmd.Run(); err == nil || cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != 42 {
+			t.Fatalf("%s: apply did not exit at the checkpoint", point)
+		}
+	}
+
+	interrupt("before publish installer")
+	copyStage := requireACLTemp(t, root, "installer", ".copy-")
+	auditWindowsTree(t, "installer publication", "install", root, "current",
+		"installer", copyStage, filepath.Join(copyStage, installBinaryName()))
+	if err := os.RemoveAll(filepath.Join(root, copyStage)); err != nil {
+		t.Fatal("could not clear the interrupted installer copy fixture")
+	}
+
+	interrupt("before publish release")
+	releaseStage := requireACLTemp(t, root, "releases", ".staging-")
+	id := strings.TrimPrefix(filepath.Base(releaseStage), ".staging-")
+	journal := filepath.Join("journal", id+".json")
+	digest := fileHash(t, installer)
+	retained := filepath.Join("installer", fmt.Sprintf("%x", digest[:6]), installBinaryName())
+	auditWindowsTree(t, "interrupted apply", "install", root, "current",
+		"install.lock", "installer", filepath.Dir(retained), retained, "journal", journal, "releases",
+		releaseStage, filepath.Join(releaseStage, "release.json"), filepath.Join(releaseStage, installBinaryName()))
+	var open installJournal
+	if json.Unmarshal(readRehearsalFile(t, filepath.Join(root, journal)), &open) != nil ||
+		open.Operation != "install.apply" || open.State != "open" {
+		t.Fatal("interrupted apply did not leave an open journal")
+	}
+	requireACLAbsent(t, root, "current", filepath.Join("releases", release.id))
+
+	a.run(t, filepath.Join(root, retained), contract.CodeOK, args...)
+	published := filepath.Join("releases", release.id)
+	auditWindowsTree(t, "resumed apply", "install", root, "current",
+		"install.lock", "current", "install-pointer.json", "installer", filepath.Dir(retained), retained, "journal", journal,
+		"releases", published, filepath.Join(published, "release.json"), filepath.Join(published, installBinaryName()))
+	requireACLAbsent(t, root, releaseStage)
+	requireACLJournal(t, root, "install.apply", id)
+	r.assertPointer(t, release, a.head)
+}
+
+func requireACLTemp(t *testing.T, root, parent, prefix string) string {
+	t.Helper()
+	paths, err := filepath.Glob(filepath.Join(root, parent, prefix+"*"))
+	if err != nil || len(paths) != 1 {
+		t.Fatalf("%s publication: found %d temporary entries, want 1", parent, len(paths))
+	}
+	info, err := os.Lstat(paths[0])
+	if err != nil || !info.IsDir() {
+		t.Fatalf("%s publication: expected a temporary directory", parent)
+	}
+	return filepath.Join(parent, filepath.Base(paths[0]))
+}
+
+// Audit stable relative names and compare the junction's own DACL without following it.
+func auditWindowsTree(t *testing.T, stage, label, root, junction string, required ...string) {
+	t.Helper()
+	seen := make(map[string]int)
+	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		check := platform.CheckOwnerOnly
+		if rel == junction {
+			check = platform.CheckPointerOwnerOnly
+		}
+		entryLabel := windowsACLPathLabel(rel)
+		if check(path) != nil {
+			t.Fatalf("%s: owner-only DACL check failed for %s/%s", stage, label, entryLabel)
+		}
+		seen[rel]++
+		t.Logf("ACL %s: %s/%s", stage, label, entryLabel)
+		if rel == junction && entry.IsDir() {
+			return filepath.SkipDir
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("%s: could not enumerate %s ACL paths", stage, label)
+	}
+	for _, name := range required {
+		if seen[name] != 1 {
+			t.Fatalf("%s: checked %s/%s %d times, want 1", stage, label, windowsACLPathLabel(name), seen[name])
+		}
+	}
+}
+
+// Keep discovered names out of test output, including unexpected walk entries.
+func windowsACLPathLabel(name string) string {
+	name = filepath.ToSlash(name)
+	switch name {
+	case ".", ".agent-bus-test-allocation", "install.lock", "install-pointer.json", "current",
+		"journal", "installer", "releases", "units", platform.StoreLockFile, "store.db",
+		"endpoint.json", "trust-root.crt", "tls-server.crt", "tls-server.private", "operator.bearer",
+		"agent-bus", "agent-bus/client.json", "agent-bus/bearers.json", "agent-bus/bearers.json.lock",
+		"private", "private/wake.json", "controller.run", "controller.stop", installCarryFile,
+		"release.json", "agent-bus.exe":
+		return name
+	}
+
+	parent, entry, _ := strings.Cut(name, "/")
+	switch parent {
+	case "units":
+		switch filepath.Ext(entry) {
+		case ".json":
+			return "units/<allocated-unit>.json"
+		case ".xml":
+			return "units/<allocated-unit>.xml"
+		}
+	case "journal":
+		return "journal/<operation>.json"
+	case "installer":
+		if strings.HasPrefix(entry, ".copy-") {
+			return "installer/<copy>"
+		}
+		return "installer/<retained>"
+	case "releases":
+		if strings.HasPrefix(entry, ".staging-") {
+			return "releases/<staging>"
+		}
+		return "releases/<release>"
+	}
+	return "<entry>"
+}
+
+func requireACLJournal(t *testing.T, root, operation, id string) {
+	t.Helper()
+	dir := filepath.Join(root, "journal")
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal("could not list ACL rehearsal journals")
+	}
+	for _, entry := range entries {
+		if id != "" && entry.Name() != id+".json" {
+			continue
+		}
+		var journal installJournal
+		raw := readRehearsalFile(t, filepath.Join(dir, entry.Name()))
+		if json.Unmarshal(raw, &journal) == nil && journal.Operation == operation &&
+			journal.State == "closed" && journal.Result == contract.CodeOK {
+			return
+		}
+	}
+	t.Fatalf("expected a closed %s journal", operation)
+}
+
+func requireACLAbsent(t *testing.T, root string, names ...string) {
+	t.Helper()
+	for _, name := range names {
+		if _, err := os.Lstat(filepath.Join(root, name)); !os.IsNotExist(err) {
+			t.Fatalf("expected %s to be absent", windowsACLPathLabel(name))
+		}
+	}
+}
+
+func auditWindowsStop(t *testing.T, a *smokeAllocation) {
+	t.Helper()
+	stop := filepath.Join(a.root, "controller.stop")
+	done, checked := make(chan struct{}), make(chan error, 1)
+	go func() {
+		tick := time.NewTicker(5 * time.Millisecond)
+		defer tick.Stop()
+		for {
+			err := platform.CheckOwnerOnly(stop)
+			if !os.IsNotExist(err) {
+				checked <- err
+				return
+			}
+			select {
+			case <-done:
+				checked <- os.ErrNotExist
+				return
+			case <-tick.C:
+			}
+		}
+	}()
+	defer func() {
+		close(done)
+		if err := <-checked; err != nil {
+			t.Error("graceful stop: could not verify the published controller.stop DACL")
+		} else {
+			t.Log("ACL graceful stop: bus/controller.stop")
+		}
+	}()
+	a.stop(t)
+}
+
+func approvedACLApply(t *testing.T, a *smokeAllocation, root string, release rehearsalRelease) []string {
+	t.Helper()
+	flags := []string{"--install-root", root, "--source", release.dir, "--sha256", release.pin}
+	var preview struct {
+		Plan struct{ Digest string }
+	}
+	decodeData(t, a.run(t, a.head, contract.CodeOK, append([]string{"install", "plan"}, flags...)...), &preview)
+	if !digestPattern.MatchString(preview.Plan.Digest) {
+		t.Fatal("expected approval for the ACL release fixture")
+	}
+	args := append([]string{"install", "apply"}, flags...)
+	return append(args, "--approve", preview.Plan.Digest, "--yes")
+}
+
+func auditFailedRelease(t *testing.T, a *smokeAllocation) {
+	t.Helper()
+	release := a.release(t, "0.5.0", 3, a.head)
+	args := approvedACLApply(t, a, a.rootDir, release)
+	artifact := filepath.Join(release.dir, installBinaryName())
+	raw := readRehearsalFile(t, artifact)
+	raw[0] ^= 1
+	if err := os.WriteFile(artifact, raw, 0700); err != nil {
+		t.Fatal("could not damage the ACL release fixture")
+	}
+	a.run(t, a.head, contract.CodeStagingFailed, args...)
+
+	releases := filepath.Join(a.rootDir, "releases")
+	failed, err := filepath.Glob(filepath.Join(releases, ".failed-*"))
+	if err != nil || len(failed) != 1 {
+		t.Fatal("expected one quarantined release")
+	}
+	auditWindowsTree(t, "quarantined stage", "failed release", failed[0], "", "release.json", installBinaryName())
+}
+
+func repairWindowsACL(t *testing.T, a *smokeAllocation, config string) {
+	t.Helper()
+	for _, path := range []string{a.rootDir, config, filepath.Join(config, "bearers.json")} {
+		widenWindowsDACL(t, path)
+		if platform.CheckOwnerOnly(path) == nil {
+			t.Fatal("the widened DACL passed the owner-only check")
+		}
+	}
+	a.run(t, a.head, contract.CodeOK, "install", "repair", "--install-root", a.rootDir)
+	target := filepath.Join(a.rootDir, "unexpected-junction")
+	if err := platform.SwapPointer(a.rootDir, filepath.Base(target), filepath.Join("releases", filepath.Base(a.pointer(t)))); err != nil {
+		t.Fatal("could not create the unexpected junction control")
+	}
+	defer os.Remove(target)
+	if platform.CheckOwnerOnly(target) == nil {
+		t.Fatal("ordinary owner-only checking accepted a junction")
+	}
+	a.run(t, a.head, contract.CodeProtectedPathUnsafe, "install", "repair", "--install-root", a.rootDir)
+}
+
+func widenWindowsDACL(t *testing.T, path string) {
+	t.Helper()
+	sd, err := windows.GetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, windows.OWNER_SECURITY_INFORMATION)
+	if err != nil {
+		t.Fatal("could not read fixture owner")
+	}
+	owner, _, err := sd.Owner()
+	if err != nil || owner == nil {
+		t.Fatal("fixture has no usable owner")
+	}
+	loose, err := windows.SecurityDescriptorFromString("D:P(A;;FA;;;" + owner.String() + ")(A;;FR;;;WD)")
+	if err != nil {
+		t.Fatal("could not build loose DACL")
+	}
+	dacl, _, err := loose.DACL()
+	if err != nil {
+		t.Fatal("could not read loose DACL")
+	}
+	if windows.SetNamedSecurityInfo(path, windows.SE_FILE_OBJECT,
+		windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION, nil, nil, dacl, nil) != nil {
+		t.Fatal("could not widen the fixture DACL")
+	}
+}

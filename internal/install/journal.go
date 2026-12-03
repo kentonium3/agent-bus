@@ -1,10 +1,13 @@
 package install
 
 import (
+	"bytes"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -12,7 +15,10 @@ import (
 	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
-const journalDir = "journal"
+const (
+	journalDir      = "journal"
+	removeOperation = "install.remove"
+)
 
 type journalApproval struct {
 	Digest     string    `json:"digest"`
@@ -30,6 +36,13 @@ type journalStep struct {
 	PreStamp  *storeStamp    `json:"pre_stamp,omitempty"`
 	Direction string         `json:"direction,omitempty"`
 	Case      string         `json:"case,omitempty"`
+	BusRoot   string         `json:"bus_root,omitempty"`
+	Target    *removalTarget `json:"target,omitempty"`
+}
+
+type removalTarget struct {
+	Kind string `json:"kind"`
+	Path string `json:"path"`
 }
 
 func (a journalApproval) MarshalJSON() ([]byte, error) {
@@ -58,29 +71,190 @@ func (s journalStep) MarshalJSON() ([]byte, error) {
 	}{fields, s.From, s.To})
 }
 
+// Keep identity, state and steps first so a closed journal can be classified
+// when the remaining payload is damaged.
 type updateJournal struct {
 	SchemaVersion int             `json:"schema_version"`
 	OperationID   string          `json:"operation_id"`
-	Operation     string          `json:"operation"`
 	State         string          `json:"state"`
+	Steps         []journalStep   `json:"steps"`
+	Operation     string          `json:"operation"`
 	Result        *contract.Code  `json:"result"`
 	Resume        resumeCommand   `json:"resume"`
 	Approval      journalApproval `json:"approval"`
 	Plan          json.RawMessage `json:"plan"`
-	Steps         []journalStep   `json:"steps"`
 	// These are snapshots of observed effects supplied by the effect owner.
 	Effects   []string           `json:"effects"`
 	Migration *recordedMigration `json:"migration,omitempty"`
 }
 
+func decodeJournal(raw []byte, j *updateJournal) error {
+	return jsonv2.Unmarshal(raw, j, jsonv2.RejectUnknownMembers(true))
+}
+
 func (j updateJournal) valid() bool {
-	return j.SchemaVersion == 1 && stageOperationID.MatchString(j.OperationID) &&
-		(j.Operation == applyOperation || j.Operation == rollbackOperation) &&
+	if !(j.SchemaVersion == 1 && stageOperationID.MatchString(j.OperationID) &&
 		(j.State == "open" && j.Result == nil || j.State == "closed" && j.Result != nil) &&
 		releaseDigestShape.Pattern.MatchString(j.Approval.Digest) && !j.Approval.ApprovedAt.IsZero() &&
-		j.Approval.Approver == operatorApprover && j.Resume.Executable != "" &&
-		len(j.Resume.Argv) > 0 && j.Resume.Command != "" && len(j.Plan) > 0 && len(j.Steps) > 0 &&
-		(j.Migration == nil || j.Migration.valid())
+		j.Approval.Approver == operatorApprover && json.Valid(j.Plan) && len(j.Steps) > 0 &&
+		j.Resume.Executable != "" && len(j.Resume.Argv) > 0 && j.Resume.Command != "" &&
+		(j.Migration == nil || j.Migration.valid())) {
+		return false
+	}
+	for i, effect := range j.Effects {
+		if slices.Contains(j.Effects[:i], effect) {
+			return false
+		}
+		switch effect {
+		case "controller", "unit", "registration":
+		case "pointer", "store", "provider_assets", "releases", "journals", "installer":
+			if j.Operation == removeOperation {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	switch j.Operation {
+	case removeOperation:
+		return j.validRemoval()
+	case applyOperation, rollbackOperation:
+		suites := j.machineSuites()
+		return (len(suites) == 0 || !slices.Contains(j.Effects, "store")) && j.validUpdateSteps(suites)
+	default:
+		return false
+	}
+}
+
+type journalSuite struct {
+	BusRoot string `json:"bus_root"`
+	State   string `json:"state"`
+}
+
+func (j updateJournal) machineSuites() []journalSuite {
+	var plan struct {
+		Suites []journalSuite `json:"suites"`
+	}
+	if j.Operation != applyOperation || json.Unmarshal(j.Plan, &plan) != nil {
+		return nil
+	}
+	return plan.Suites
+}
+
+func (j updateJournal) stepForBus(name, busRoot string) *journalStep {
+	for i := len(j.Steps) - 1; i >= 0; i-- {
+		if step := &j.Steps[i]; step.Name == name && step.BusRoot == busRoot {
+			return step
+		}
+	}
+	return nil
+}
+
+func (j updateJournal) validUpdateSteps(suites []journalSuite) bool {
+	machine := len(suites) > 0
+	if machine && (j.Migration != nil || !validApplyStepNames(j.Steps)) {
+		return false
+	}
+	roots := make(map[string]bool, len(suites))
+	for _, suite := range suites {
+		if !journalPath(suite.BusRoot) || roots[suite.BusRoot] || suite.State != "running" && suite.State != "stopped" {
+			return false
+		}
+		roots[suite.BusRoot] = true
+	}
+	seen := make(map[[2]string]bool)
+	for _, step := range j.Steps {
+		service := step.Name == "controller_stopping" || step.Name == "controller_stopped" ||
+			step.Name == "controller_starting" || step.Name == "controller_started"
+		if step.Target != nil || (step.BusRoot != "") != (machine && service) {
+			return false
+		}
+		if !machine {
+			continue
+		}
+		switch step.Name {
+		case "migrating", "migrated", "restoring_store", "rollback_store_restored":
+			return false
+		case "finalizing":
+			if step.Code == nil {
+				return false
+			}
+		case "controller_starting":
+			if prior, ok := strings.CutPrefix(step.Outcome, "prior_run:"); !ok || prior == "" {
+				return false
+			}
+		}
+		if service || step.Name == "finalizing" {
+			key := [2]string{step.Name, step.BusRoot}
+			if seen[key] || service && !roots[step.BusRoot] {
+				return false
+			}
+			seen[key] = true
+		}
+	}
+	return true
+}
+
+func (j updateJournal) validRemoval() bool {
+	var plan struct {
+		Operation   string            `json:"operation"`
+		InstallRoot string            `json:"install_root"`
+		Scope       installScope      `json:"scope"`
+		Suites      []json.RawMessage `json:"suites"`
+		Remove      []removalTarget   `json:"remove"`
+		Keep        []json.RawMessage `json:"keep"`
+	}
+	if jsonv2.Unmarshal(j.Plan, &plan, jsonv2.RejectUnknownMembers(true)) != nil ||
+		plan.Operation != removeOperation || !journalPath(plan.InstallRoot) ||
+		plan.Scope.Kind != "suite" || !journalPath(dereference(plan.Scope.BusRoot)) || len(plan.Suites) != 1 ||
+		plan.Remove == nil || j.Migration != nil ||
+		j.Result != nil && *j.Result != contract.CodeOK {
+		return false
+	}
+	for _, target := range plan.Remove {
+		if !journalPath(target.Path) || target.Kind != "unit" && target.Kind != "registration" {
+			return false
+		}
+	}
+	first := j.Steps[0]
+	if first.Name != "approved" || first.Outcome != "ok" || first.BusRoot != "" || first.Target != nil {
+		return false
+	}
+	for _, step := range j.Steps[1:] {
+		if step.Target == nil || !slices.Contains(plan.Remove, *step.Target) ||
+			step.BusRoot != *plan.Scope.BusRoot || !step.validRemovalStep() {
+			return false
+		}
+	}
+	return true
+}
+
+func journalPath(path string) bool {
+	native, err := platform.FromContractPath(path)
+	return err == nil && filepath.IsAbs(native) && !strings.ContainsRune(native, 0)
+}
+
+func (s journalStep) validRemovalStep() bool {
+	if s.From != nil || s.To != nil || s.PreStamp != nil || s.Direction != "" || s.Case != "" {
+		return false
+	}
+	switch s.Name {
+	case "controller_stopping", "controller_stopped", "unit_removing", "unit_removed":
+		if s.Target.Kind != "unit" {
+			return false
+		}
+	case "registration_removing", "registration_removed":
+		if s.Target.Kind != "registration" {
+			return false
+		}
+	default:
+		return false
+	}
+	if strings.HasSuffix(s.Name, "ing") {
+		return s.Outcome == "pending"
+	}
+	return s.Outcome == "ok" || s.Outcome == "absent" ||
+		s.Name == "controller_stopped" && (s.Outcome == "graceful" || s.Outcome == "forced" || s.Outcome == "unverified")
 }
 
 // lockInstall serializes all journal writers and the effects the journals track.
@@ -103,8 +277,12 @@ func readJournal(root, operation string) (*updateJournal, error) {
 	if err := platform.CheckOwnerOnly(dir); err != nil {
 		return nil, err
 	}
+	raw, err := readOwnerFile(filepath.Join(dir, operation+".json"))
+	if err != nil {
+		return nil, err
+	}
 	var entry updateJournal
-	if err := readInstallRecord(filepath.Join(dir, operation+".json"), &entry); err != nil {
+	if err := decodeJournal(raw, &entry); err != nil {
 		return nil, err
 	}
 	if entry.OperationID != operation || !entry.valid() {
@@ -115,33 +293,18 @@ func readJournal(root, operation string) (*updateJournal, error) {
 
 // findOpenJournal reads without creating a directory or lock.
 func findOpenJournal(root string) (*updateJournal, error) {
-	dir := filepath.Join(root, journalDir)
-	if err := platform.CheckOwnerOnly(dir); err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return nil, nil
-		}
-		return nil, err
-	}
-	files, err := os.ReadDir(dir)
-	if err != nil {
-		return nil, err
-	}
 	var open *updateJournal
-	for _, file := range files {
-		operation, ok := strings.CutSuffix(file.Name(), ".json")
-		if !ok || !stageOperationID.MatchString(operation) {
-			continue
-		}
-		entry, err := readJournal(root, operation)
-		if err != nil {
-			return nil, err
-		}
-		if entry.State == "open" {
+	err := walkJournalHistory(root, func(history journalHistory) error {
+		if entry := history.Journal; entry != nil && entry.State == "open" {
 			if open != nil {
-				return nil, os.ErrInvalid
+				return os.ErrInvalid
 			}
 			open = entry
 		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	return open, nil
 }
@@ -159,6 +322,16 @@ func writeJournal(root string, entry updateJournal) error {
 	if open != nil && open.OperationID != entry.OperationID {
 		return contract.Refuse(contract.CodeBusy)
 	}
+	if open != nil && (open.Operation != entry.Operation || open.Approval.Digest != entry.Approval.Digest ||
+		contract.FormatTime(open.Approval.ApprovedAt) != contract.FormatTime(entry.Approval.ApprovedAt) ||
+		!sameJournalPlan(open.Plan, entry.Plan)) {
+		return os.ErrInvalid
+	}
+	if open != nil && entry.Operation == removeOperation &&
+		(open.Resume.Executable != entry.Resume.Executable || open.Resume.Command != entry.Resume.Command ||
+			!slices.Equal(open.Resume.Argv, entry.Resume.Argv)) {
+		return os.ErrInvalid
+	}
 	dir, err := platform.OpenPublicationDir(filepath.Join(root, journalDir))
 	if err != nil {
 		return err
@@ -168,6 +341,11 @@ func writeJournal(root string, entry updateJournal) error {
 		entry.Effects = []string{}
 	}
 	return writeInstallRecord(filepath.Join(dir.Name(), entry.OperationID+".json"), entry)
+}
+
+func sameJournalPlan(previous, next json.RawMessage) bool {
+	var a, b bytes.Buffer
+	return json.Compact(&a, previous) == nil && json.Compact(&b, next) == nil && bytes.Equal(a.Bytes(), b.Bytes())
 }
 
 func validApplyStepNames(steps []journalStep) bool {

@@ -30,6 +30,7 @@ func TestInstallCatalogue(t *testing.T) {
 		{CodeDowngradeRefused, "refused", 2, nil, false},
 		{CodeNoPreviousRelease, "refused", 2, nil, false},
 		{CodePreviousReleaseIncomplete, "refused", 2, nil, false},
+		{CodeProtectedPathUnsafe, "refused", 2, nil, false},
 		{CodeReleaseInvalid, "refused", 2, nil, false},
 		{CodeReleaseUntrusted, "refused", 2, nil, false},
 		{CodeStagingFailed, "refused", 2, nil, false},

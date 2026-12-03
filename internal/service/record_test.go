@@ -1,7 +1,9 @@
 package service
 
 import (
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -90,6 +92,7 @@ func TestRecordLookupAndList(t *testing.T) {
 }
 
 func TestReadRecordNormalizesEarlierWindowsPaths(t *testing.T) {
+	unsetTestPrefix(t)
 	if runtime.GOOS != "windows" {
 		t.Skip("Windows contract path spelling")
 	}
@@ -112,6 +115,7 @@ func TestReadRecordNormalizesEarlierWindowsPaths(t *testing.T) {
 }
 
 func TestReadRecordRefusesInvalidData(t *testing.T) {
+	unsetTestPrefix(t)
 	for _, tc := range []struct {
 		name   string
 		change func(map[string]any)
@@ -154,6 +158,7 @@ func TestReadRecordRefusesInvalidData(t *testing.T) {
 }
 
 func TestReadRecordRefusesGroupReadableDirectory(t *testing.T) {
+	unsetTestPrefix(t)
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX directory modes")
 	}
@@ -205,5 +210,107 @@ func TestRecordIORedactsAcceptedPrefix(t *testing.T) {
 	}
 	if err := WriteRecord(root, record); err != errRecordWrite {
 		t.Fatal("write must return a fixed error for an unusable prefixed destination")
+	}
+}
+
+func TestNoneRecordWireAndRemoval(t *testing.T) {
+	unsetTestPrefix(t)
+	root := serviceRoot(t)
+	record := unitRecord(t, root, filepath.Join(root, "suite"))
+	record.Manager, record.File, record.ContentSHA256 = NoManager, "", ""
+	if err := WriteRecord(root, record); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(root, "units", record.Unit+".json")
+	raw, err := os.ReadFile(path)
+	var fields map[string]json.RawMessage
+	if err != nil || json.Unmarshal(raw, &fields) != nil ||
+		string(fields["file"]) != "null" || string(fields["content_sha256"]) != "null" {
+		t.Fatal("none registration did not encode explicit nulls")
+	}
+	if got, err := ReadRecord(root, record.Unit); err != nil || got == nil || *got != record {
+		t.Fatal("none registration did not round-trip")
+	}
+	for _, field := range []string{"file", "content_sha256"} {
+		delete(fields, field)
+		invalid, err := json.Marshal(fields)
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeServiceFixture(t, path, invalid)
+		if err := RemoveRecord(root, record); err == nil {
+			t.Fatal("removed an invalid record")
+		}
+		fields[field] = json.RawMessage("null")
+	}
+	writeServiceFixture(t, path, raw)
+	other := record
+	other.Exec += "-other"
+	if err := RemoveRecord(root, other); err == nil {
+		t.Fatal("removed a mismatched record")
+	}
+	if err := RemoveRecord(root, record); err != nil {
+		t.Fatal(err)
+	}
+	if err := RemoveRecord(root, record); err != nil {
+		t.Fatal("verified absence should allow replay")
+	}
+}
+
+func TestLookupCanonicalBusAlias(t *testing.T) {
+	unsetTestPrefix(t)
+	root, bus := serviceRoot(t), serviceRoot(t)
+	record := unitRecord(t, root, bus)
+	if err := WriteRecord(root, record); err != nil {
+		t.Fatal(err)
+	}
+	alias := filepath.Join(root, "alias")
+	if runtime.GOOS == "windows" {
+		alias = strings.ToUpper(bus)
+	} else if err := os.Symlink(bus, alias); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := Lookup(root, alias); err != nil || got == nil || *got != record {
+		t.Fatal("alias did not resolve to the original registration")
+	}
+}
+
+func removalFixture(t *testing.T, manager string, content []byte) (string, string, Record) {
+	t.Helper()
+	unsetTestPrefix(t)
+	root := serviceRoot(t)
+	bus := filepath.Join(root, "suite with spaces")
+	rec := unitRecord(t, root, bus)
+	rec.Manager = manager
+	rec.ContentSHA256 = fmt.Sprintf("%x", sha256.Sum256(content))
+	return root, bus, rec
+}
+
+func TestRepairRegisteredBusRootsFromLooseRecords(t *testing.T) {
+	unsetTestPrefix(t)
+	root := serviceRoot(t)
+	bus := filepath.Join(root, "suite")
+	record := unitRecord(t, root, bus)
+	if err := WriteRecord(root, record); err != nil {
+		t.Fatal(err)
+	}
+	units := filepath.Join(root, "units")
+	path := filepath.Join(units, record.Unit+".json")
+	if runtime.GOOS != "windows" {
+		for name, mode := range map[string]os.FileMode{units: 0755, path: 0644} {
+			if err := os.Chmod(name, mode); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if roots, err := RegisteredBusRoots(root); err != nil || !slices.Equal(roots, []string{bus}) {
+		t.Fatalf("unexpected inventory %v: %v", roots, err)
+	}
+	if runtime.GOOS != "windows" {
+		for name, mode := range map[string]os.FileMode{units: 0755, path: 0644} {
+			if info, err := os.Stat(name); err != nil || info.Mode().Perm() != mode {
+				t.Fatalf("inventory changed protection on %s: %v", name, err)
+			}
+		}
 	}
 }

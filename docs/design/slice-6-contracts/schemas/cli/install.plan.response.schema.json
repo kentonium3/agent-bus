@@ -8,8 +8,19 @@
       "properties": {
         "operation": {"const": "install.plan"},
         "code": {
-          "enum": ["ok", "approval_required", "release_invalid", "release_untrusted", "source_unreachable",
-            "usage_invalid", "unsafe_location", "unsupported", "busy", "internal_error"]
+          "enum": [
+            "ok",
+            "approval_required",
+            "release_invalid",
+            "release_untrusted",
+            "source_unreachable",
+            "usage_invalid",
+            "unsafe_location",
+            "unsupported",
+            "busy",
+            "internal_error",
+            "downgrade_refused"
+          ]
         }
       }
     },
@@ -32,6 +43,35 @@
     {
       "if": {"properties": {"code": {"const": "source_unreachable"}}},
       "then": {"properties": {"data": {"$ref": "#/$defs/source_failure"}}}
+    },
+    {
+      "if": {"properties": {"code": {"const": "busy"}}},
+      "then": {
+        "properties": {
+          "data": {
+            "oneOf": [
+              {"$ref": "#/$defs/scoped_busy"},
+              {"$ref": "#/$defs/suite_busy"}
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "downgrade_refused"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/downgrade"
+          }
+        }
+      }
     }
   ],
   "$defs": {
@@ -53,9 +93,78 @@
         "controller": {"$ref": "#/$defs/controller"},
         "target_format": {"type": "integer", "minimum": 1},
         "steps": {
-          "enum": [["stage", "switch", "check"], ["stage", "switch", "migrate", "check"]]
+          "enum": [
+            ["stage", "switch", "check"],
+            ["stage", "switch", "migrate", "check"],
+            [
+              "stage",
+              "stop",
+              "switch",
+              "check",
+              "start"
+            ]
+          ]
+        },
+        "suites": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/suite"
+          },
+          "minItems": 1
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "suites"
+            ]
+          },
+          "then": {
+            "properties": {
+              "scope": {
+                "properties": {
+                  "kind": {
+                    "const": "binary"
+                  }
+                }
+              },
+              "store": {
+                "type": "null"
+              },
+              "steps": {
+                "const": [
+                  "stage",
+                  "stop",
+                  "switch",
+                  "check",
+                  "start"
+                ]
+              }
+            },
+            "not": {
+              "required": [
+                "controller"
+              ]
+            }
+          },
+          "else": {
+            "properties": {
+              "steps": {
+                "not": {
+                  "const": [
+                    "stage",
+                    "stop",
+                    "switch",
+                    "check",
+                    "start"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      ]
     },
     "controller": {
       "type": "object",
@@ -63,7 +172,7 @@
       "additionalProperties": false,
       "properties": {
         "unit": {"$ref": "urn:agent-bus:contract:local.service-unit:1#/properties/unit"},
-        "manager": {"$ref": "urn:agent-bus:contract:local.service-unit:1#/properties/manager"}
+        "manager": {"$ref": "urn:agent-bus:contract:local.service-unit:1#/$defs/real_manager"}
       }
     },
     "scope": {
@@ -190,6 +299,191 @@
           }
         }
       }
+    },
+    "suite": {
+      "type": "object",
+      "required": [
+        "bus_root",
+        "unit",
+        "manager",
+        "state",
+        "store",
+        "store_action"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "bus_root": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"
+        },
+        "unit": {
+          "$ref": "urn:agent-bus:contract:local.service-unit:1#/properties/unit"
+        },
+        "manager": {
+          "$ref": "urn:agent-bus:contract:local.service-unit:1#/properties/manager"
+        },
+        "state": {
+          "enum": [
+            "running",
+            "stopped"
+          ]
+        },
+        "store": {
+          "type": "object",
+          "required": [
+            "format",
+            "hat",
+            "bus_origin"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "format": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "hat": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+            },
+            "bus_origin": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/origin"
+            }
+          }
+        },
+        "store_action": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "required": [
+                "kind",
+                "command"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "migrate",
+                    "restore"
+                  ]
+                },
+                "command": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "manager": {
+            "const": "none"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "state": {
+            "const": "stopped"
+          }
+        }
+      }
+    },
+    "scoped_busy": {
+      "anyOf": [
+        {"type": "null"},
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {"reason": {"enum": ["controller_running", "status_unreadable"]}}
+        }
+      ]
+    },
+    "suite_busy": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "reason",
+            "bus_root",
+            "instruction"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "reason": {
+              "const": "controller_running"
+            },
+            "bus_root": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"
+            },
+            "instruction": {
+              "const": "Stop the controller for data.bus_root where it was started, then retry."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "reason",
+            "bus_root",
+            "instruction"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "reason": {
+              "const": "status_unreadable"
+            },
+            "bus_root": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"
+            },
+            "instruction": {
+              "const": "Restore operator status access for data.bus_root, then retry."
+            }
+          }
+        }
+      ]
+    },
+    "downgrade": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "floor"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "floor": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "floor",
+            "bus_root",
+            "reason"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "floor": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "bus_root": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"
+            },
+            "reason": {
+              "const": "no_compatible_snapshot"
+            }
+          }
+        }
+      ]
     }
   }
 }

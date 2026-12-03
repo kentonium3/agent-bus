@@ -3,16 +3,19 @@ package install
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"testing"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
+	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
 var rollbackTestCarry = []byte(`{"schema_version":1,"batch":"00000000000000000000000000000000","counts":{"server.starts":1,"example_future_counter":2}}`)
@@ -48,7 +51,7 @@ func rollbackFixture(t *testing.T, format, target int) (map[string]string, diges
 			if err != nil {
 				return nil, err
 			}
-			if active == plan.Release.ID {
+			if active == plan.Release.ID || filepath.Base(filepath.Dir(executable)) == plan.Release.ID {
 				return fmt.Appendf(nil, `{"code":"unchanged","data":{"from_version":%d,"to_version":%d}}`, format, format), nil
 			}
 			return nil, os.ErrInvalid
@@ -67,6 +70,87 @@ func applyRollbackAttempt(t *testing.T, opts map[string]string, want contract.Co
 func writeRollbackCarry(t *testing.T, root string, data []byte) {
 	t.Helper()
 	maintenanceOK(t, platform.WriteAtomicStrict(filepath.Join(root, rollbackCarry), data, 0600))
+}
+
+func TestPreviousReleaseDamageClosesAndPermitsForwardApply(t *testing.T) {
+	for _, failure := range []string{"missing", "corrupt", "failed probe", "timed out probe"} {
+		t.Run(failure, func(t *testing.T) {
+			opts, next, old := rollbackFixture(t, 2, 2)
+			root, bus := opts["install-root"], opts["root"]
+			writeRollbackCarry(t, bus, rollbackTestCarry)
+			oldExe := filepath.Join(root, "releases", old, installedBinaryName())
+			priorProbeCalls := 0
+			switch failure {
+			case "missing":
+				maintenanceOK(t, os.Remove(oldExe))
+			case "corrupt":
+				bytes, err := os.ReadFile(oldExe)
+				maintenanceOK(t, err)
+				bytes[0] ^= 1 // Same size, different pinned bytes.
+				writeReleaseFixtureFile(t, oldExe, bytes)
+			case "failed probe", "timed out probe":
+				fixture := runInstallChild
+				exe, err := os.Executable()
+				maintenanceOK(t, err)
+				useApplyChild(t, func(ctx context.Context, executable string, args ...string) ([]byte, error) {
+					if executable == oldExe {
+						priorProbeCalls++
+						if failure == "timed out probe" {
+							return nil, context.DeadlineExceeded
+						}
+						return exec.CommandContext(ctx, exe, "-test.invalid-rollback-fixture-flag").Output()
+					}
+					return fixture(ctx, executable, args...)
+				})
+			}
+			before, err := rollbackFileHash(bus, maintenanceDB)
+			maintenanceOK(t, err)
+			want := contract.CodePreviousReleaseIncomplete
+			if failure == "timed out probe" {
+				want = contract.CodeRollbackUnverified
+			}
+			refusal := applyRollbackAttempt(t, opts, want)
+			assertApplyPointer(t, root, next.Release.ID)
+			record, err := readPointerRecord(root)
+			maintenanceOK(t, err)
+			entry, err := readJournal(root, record.OperationID)
+			maintenanceOK(t, err)
+			u := applySession{journal: entry}
+			after, err := rollbackFileHash(bus, maintenanceDB)
+			maintenanceOK(t, err)
+			carry, err := readOwnerFile(filepath.Join(bus, rollbackCarry))
+			maintenanceOK(t, err)
+			if u.step("rollback_verified") != nil || u.step("rollback_switched") != nil ||
+				before != after || !bytes.Equal(carry, rollbackTestCarry) {
+				t.Fatal("prior failure changed the store or claimed compensation")
+			}
+			open, err := findOpenJournal(root)
+			maintenanceOK(t, err)
+			if failure == "timed out probe" {
+				resume := refusal.Data.(map[string]any)["resume"].(resumeCommand)
+				if open == nil || resume.Command == "" || priorProbeCalls != 1 {
+					t.Fatal("interrupted prior probe lost its resume")
+				}
+				useApplyChild(t, func(ctx context.Context, executable string, args ...string) ([]byte, error) {
+					if args[0] == "controller" && args[2] == "--plan" {
+						return []byte(`{"code":"unchanged","data":{"from_version":2,"to_version":2}}`), nil
+					}
+					return applyFixtureChild(ctx, executable, args...)
+				})
+				applyRollbackAttempt(t, opts, contract.CodePostSwitchCheckFailed)
+				assertApplyPointer(t, root, old)
+				return
+			}
+			if open != nil || entry.Result == nil || *entry.Result != want ||
+				failure == "failed probe" && priorProbeCalls != 2 {
+				t.Fatal("definitive prior failure did not close")
+			}
+			forward, plan := rollbackApplyOptions(t, root, "", "1.3.0", 3)
+			useApplyChild(t, applyFixtureChild)
+			applyFixture(t, forward, contract.CodeOK)
+			assertApplyPointer(t, root, plan.Release.ID)
+		})
+	}
 }
 
 func TestAutomaticRollbackRejectsStoreOutsideUpdateScope(t *testing.T) {
@@ -96,6 +180,108 @@ func TestAutomaticRollbackRejectsStoreOutsideUpdateScope(t *testing.T) {
 		t.Errorf("current release = %q, want %q", current, next.Release.ID)
 	}
 	assertReleaseRefusal(t, err, contract.CodeRollbackUnverified)
+}
+
+func TestMachineRollbackRestoresScopedPredecessor(t *testing.T) {
+	ctx := t.Context()
+	root, bus, registered := tempInstallRoot(t), applyStore(t, 3), applyStore(t, 3)
+	old, oldPlan := rollbackApplyOptions(t, root, bus, "1.0.0", 3)
+	useApplyChild(t, applyFixtureChild)
+	applyFixture(t, old, contract.CodeRestartRequired)
+	prior, err := readPointerRecord(root)
+	maintenanceOK(t, err)
+	prior.Current.Migration = &recordedMigration{
+		PreStamp:     storeStamp{Format: 2, Generation: 4, Hat: "example", BusOrigin: "https://bus.example.test"},
+		TargetFormat: 3, IntentGeneration: 4, Evidence: evidenceAmbiguous,
+	}
+	maintenanceOK(t, writePointerRecord(root, *prior))
+	writeRollbackCarry(t, bus, rollbackTestCarry)
+	before, err := rollbackFileHash(bus, maintenanceDB)
+	maintenanceOK(t, err)
+
+	options, next := rollbackApplyOptions(t, root, "", "1.1.0", 3)
+	release, err := loadRelease(ctx, options["source"], options["sha256"], nil)
+	maintenanceOK(t, err)
+	entry := journalFixture(t, root)
+	entry.Plan, err = json.Marshal(struct {
+		approvalPlan
+		Suites []journalSuite `json:"suites"`
+	}{next.approvalPlan, []journalSuite{{BusRoot: platform.ToContractPath(registered), State: "stopped"}}})
+	maintenanceOK(t, err)
+	unlock, err := lockInstall(root)
+	maintenanceOK(t, err)
+	defer unlock()
+	maintenanceOK(t, writeJournal(root, entry))
+	u := applySession{root: root, plan: next, journal: &entry}
+	maintenanceOK(t, u.stageAndSwitch(ctx, release, options))
+
+	verified := 0
+	useApplyChild(t, func(_ context.Context, executable string, args ...string) ([]byte, error) {
+		switch executable {
+		case filepath.Join(root, "releases", oldPlan.Release.ID, installedBinaryName()):
+			verified++
+		case u.executable():
+			current, err := readCurrentRelease(root)
+			maintenanceOK(t, err)
+			if current == next.Release.ID {
+				return nil, errors.New("new binary failed its health check")
+			}
+			verified++
+		default:
+			t.Fatalf("unexpected probe of %q", executable)
+		}
+		if !reflect.DeepEqual(args, []string{"--help"}) {
+			t.Fatalf("machine compensation ran a scoped probe: %v", args)
+		}
+		return nil, nil
+	})
+	if err := u.check(ctx); err == nil {
+		t.Fatal("new binary passed its check")
+	}
+	held, err := lockRollbackStore(bus)
+	maintenanceOK(t, err)
+	_, err = rollbackFailedApply(ctx, &u)
+	maintenanceOK(t, held.Unlock())
+	assertReleaseRefusal(t, err, contract.CodeRollbackUnverified)
+	assertApplyPointer(t, root, next.Release.ID)
+
+	pause := errors.New("pause after compensation pointer publication")
+	useApplyCheckpoint(t, func(point string) error {
+		if point == "before rollback pointer" {
+			for _, path := range []string{bus, registered} {
+				if lock, err := lockRollbackStore(path); !errors.Is(err, storage.ErrServerRunning) {
+					if err == nil {
+						_ = lock.Unlock()
+					}
+					t.Fatalf("compensation did not hold the verified root lock: %v", err)
+				}
+			}
+		}
+		if point == "after rollback pointer" {
+			return pause
+		}
+		return nil
+	})
+	_, err = rollbackFailedApply(ctx, &u)
+	if !errors.Is(err, pause) {
+		t.Fatalf("compensation did not reach the pointer checkpoint: %v", err)
+	}
+	useApplyCheckpoint(t, func(string) error { return nil })
+	u.journal, err = readJournal(root, entry.OperationID)
+	maintenanceOK(t, err)
+	_, err = rollbackFailedApply(ctx, &u)
+	assertReleaseRefusal(t, err, contract.CodePostSwitchCheckFailed)
+	assertApplyPointer(t, root, oldPlan.Release.ID)
+	restored, err := readPointerRecord(root)
+	maintenanceOK(t, err)
+	after, err := rollbackFileHash(bus, maintenanceDB)
+	maintenanceOK(t, err)
+	carry, err := readOwnerFile(filepath.Join(bus, rollbackCarry))
+	maintenanceOK(t, err)
+	if !reflect.DeepEqual(restored.Current, prior.Current) || before != after || !bytes.Equal(carry, rollbackTestCarry) ||
+		u.step("rollback_verified") == nil || verified < 2 {
+		t.Fatal("compensation lost prior release metadata, modified the store, or skipped binary verification")
+	}
 }
 
 func TestRollbackFlipKeepsStoreAndQuarantinesCarry(t *testing.T) {
@@ -227,7 +413,8 @@ func TestRollbackPinnedFormat2RejectsMixedCarryUntilQuarantined(t *testing.T) {
 
 	opts, next := rollbackApplyOptions(t, root, bus, "1.1.0", 2)
 	useApplyChild(t, func(ctx context.Context, exe string, args ...string) ([]byte, error) {
-		if active, err := readCurrentRelease(root); err == nil && active == next.Release.ID {
+		if active, err := readCurrentRelease(root); err == nil && active == next.Release.ID &&
+			filepath.Base(filepath.Dir(exe)) != plan.Release.ID {
 			return nil, os.ErrInvalid
 		}
 		return exec.CommandContext(ctx, exe, args...).Output()

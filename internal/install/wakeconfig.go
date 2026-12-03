@@ -41,6 +41,8 @@ type wakePublication struct {
 	fresh   bool
 }
 
+var linkWakeConfig = os.Link
+
 func prepareWake(path string) (wakePublication, error) {
 	var cfg wakeConfig
 	var publication wakePublication
@@ -129,8 +131,8 @@ func (p wakePublication) publish(path string) error {
 		return platform.WriteAtomic(path, p.content, 0600)
 	}
 	// Publish the first reference without replacing one installed concurrently.
-	dir, err := os.MkdirTemp(filepath.Dir(path), ".wake-")
-	if err != nil {
+	dir := filepath.Join(filepath.Dir(path), ".wake-"+rand.Text())
+	if err := platform.CreateOwnerOnlyDir(dir); err != nil {
 		return err
 	}
 	defer os.RemoveAll(dir)
@@ -138,7 +140,7 @@ func (p wakePublication) publish(path string) error {
 	if err := platform.WriteAtomic(staged, p.content, 0600); err != nil {
 		return err
 	}
-	err = os.Link(staged, path)
+	err := linkWakeConfig(staged, path)
 	if errors.Is(err, os.ErrExist) {
 		return contract.Refuse(contract.CodeStateConflict)
 	}

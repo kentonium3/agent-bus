@@ -104,7 +104,26 @@
       "then": {
         "properties": {
           "data": {
-            "$ref": "urn:agent-bus:contract:cli.install.plan.response:1#/$defs/source_failure"
+            "oneOf": [
+              {
+                "$ref": "urn:agent-bus:contract:cli.install.plan.response:1#/$defs/source_failure"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "suites"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "suites": {
+                    "$ref": "#/$defs/suites"
+                  },
+                  "reason": {
+                    "const": "insecure_redirect"
+                  }
+                }
+              }
+            ]
           }
         }
       }
@@ -120,23 +139,83 @@
       "then": {
         "properties": {
           "data": {
-            "type": "object",
-            "required": [
-              "plan",
-              "choices"
-            ],
-            "additionalProperties": false,
-            "properties": {
-              "plan": {
-                "$ref": "urn:agent-bus:contract:cli.install.plan.response:1#/$defs/plan_data/properties/plan"
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "plan",
+                  "choices"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "plan": {
+                    "$ref": "urn:agent-bus:contract:cli.install.plan.response:1#/$defs/plan_data/properties/plan"
+                  },
+                  "choices": {
+                    "$ref": "urn:agent-bus:contract:cli.install.plan.response:1#/$defs/plan_data/properties/choices"
+                  },
+                  "controller": {
+                    "$ref": "#/$defs/controller_restart"
+                  }
+                }
               },
-              "choices": {
-                "$ref": "urn:agent-bus:contract:cli.install.plan.response:1#/$defs/plan_data/properties/choices"
+              {
+                "type": "object",
+                "required": [
+                  "plan",
+                  "choices"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "plan": {
+                    "type": "null"
+                  },
+                  "choices": {
+                    "const": []
+                  }
+                }
               },
-              "controller": {
-                "$ref": "#/$defs/controller_restart"
+              {
+                "type": "object",
+                "required": [
+                  "plan",
+                  "choices",
+                  "suites"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "plan": {
+                    "$ref": "urn:agent-bus:contract:cli.install.plan.response:1#/$defs/plan_data/properties/plan"
+                  },
+                  "choices": {
+                    "$ref": "urn:agent-bus:contract:cli.install.plan.response:1#/$defs/plan_data/properties/choices"
+                  },
+                  "suites": {
+                    "$ref": "#/$defs/suites"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "plan",
+                  "choices",
+                  "suites"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "plan": {
+                    "type": "null"
+                  },
+                  "choices": {
+                    "const": []
+                  },
+                  "suites": {
+                    "$ref": "#/$defs/suites"
+                  }
+                }
               }
-            }
+            ]
           }
         }
       }
@@ -152,19 +231,7 @@
       "then": {
         "properties": {
           "data": {
-            "type": "object",
-            "properties": {
-              "floor": {
-                "type": [
-                  "string",
-                  "integer"
-                ]
-              }
-            },
-            "required": [
-              "floor"
-            ],
-            "additionalProperties": false
+            "$ref": "urn:agent-bus:contract:cli.install.plan.response:1#/$defs/downgrade"
           }
         }
       }
@@ -180,20 +247,41 @@
       "then": {
         "properties": {
           "data": {
-            "type": "object",
-            "properties": {
-              "reason": {
-                "type": "string",
-                "minLength": 1
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "controller": {
+                    "$ref": "urn:agent-bus:contract:cli.install.apply.response:1#/$defs/controller_restart"
+                  }
+                },
+                "required": [
+                  "reason"
+                ],
+                "additionalProperties": false
               },
-              "controller": {
-                "$ref": "urn:agent-bus:contract:cli.install.apply.response:1#/$defs/controller_restart"
+              {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "suites": {
+                    "$ref": "#/$defs/suites"
+                  }
+                },
+                "required": [
+                  "reason",
+                  "suites"
+                ],
+                "additionalProperties": false
               }
-            },
-            "required": [
-              "reason"
-            ],
-            "additionalProperties": false
+            ]
           }
         }
       }
@@ -225,49 +313,99 @@
       "then": {
         "properties": {
           "data": {
-            "type": "object",
-            "properties": {
-              "operation_id": {
-                "$ref": "urn:agent-bus:contract:local.install-pointer:1#/$defs/operation_id"
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "operation_id": {
+                    "$ref": "urn:agent-bus:contract:local.install-pointer:1#/$defs/operation_id"
+                  },
+                  "effects": {
+                    "$ref": "urn:agent-bus:contract:local.update-journal:1#/$defs/effects"
+                  },
+                  "resume": {
+                    "$ref": "urn:agent-bus:contract:local.update-journal:1#/$defs/resume"
+                  },
+                  "reason": {
+                    "enum": [
+                      "interrupted",
+                      "snapshot_unusable",
+                      "store_written",
+                      "store_busy"
+                    ]
+                  },
+                  "controller": {
+                    "$ref": "urn:agent-bus:contract:cli.install.apply.response:1#/$defs/controller_restart"
+                  }
+                },
+                "required": [
+                  "reason"
+                ],
+                "additionalProperties": false,
+                "description": "store_written also covers ambiguous migration evidence, when the safe generation ceiling cannot be established.",
+                "if": {
+                  "properties": {
+                    "reason": {
+                      "enum": [
+                        "interrupted",
+                        "store_busy"
+                      ]
+                    }
+                  }
+                },
+                "then": {
+                  "required": [
+                    "resume"
+                  ]
+                }
               },
-              "effects": {
-                "$ref": "urn:agent-bus:contract:local.update-journal:1#/$defs/effects"
-              },
-              "resume": {
-                "$ref": "urn:agent-bus:contract:local.update-journal:1#/$defs/resume"
-              },
-              "reason": {
-                "enum": [
-                  "interrupted",
-                  "snapshot_unusable",
-                  "store_written",
-                  "store_busy"
-                ]
-              },
-              "controller": {
-                "$ref": "urn:agent-bus:contract:cli.install.apply.response:1#/$defs/controller_restart"
-              }
-            },
-            "required": [
-              "reason"
-            ],
-            "additionalProperties": false,
-            "description": "store_written also covers ambiguous migration evidence, when the safe generation ceiling cannot be established.",
-            "if": {
-              "properties": {
-                "reason": {
-                  "enum": [
-                    "interrupted",
-                    "store_busy"
+              {
+                "type": "object",
+                "properties": {
+                  "operation_id": {
+                    "$ref": "urn:agent-bus:contract:local.install-pointer:1#/$defs/operation_id"
+                  },
+                  "effects": {
+                    "$ref": "urn:agent-bus:contract:local.update-journal:1#/$defs/effects"
+                  },
+                  "resume": {
+                    "$ref": "urn:agent-bus:contract:local.update-journal:1#/$defs/resume"
+                  },
+                  "reason": {
+                    "enum": [
+                      "interrupted",
+                      "snapshot_unusable",
+                      "store_written",
+                      "store_busy"
+                    ]
+                  },
+                  "suites": {
+                    "$ref": "#/$defs/suites"
+                  }
+                },
+                "required": [
+                  "reason",
+                  "suites"
+                ],
+                "additionalProperties": false,
+                "description": "store_written also covers ambiguous migration evidence, when the safe generation ceiling cannot be established.",
+                "if": {
+                  "properties": {
+                    "reason": {
+                      "enum": [
+                        "interrupted",
+                        "store_busy"
+                      ]
+                    }
+                  }
+                },
+                "then": {
+                  "required": [
+                    "resume"
                   ]
                 }
               }
-            },
-            "then": {
-              "required": [
-                "resume"
-              ]
-            }
+            ]
           }
         }
       }
@@ -371,7 +509,7 @@
           }
         }
       },
-      "then": {"$ref": "#/$defs/unverified_response"}
+      "then": {"oneOf": [{"$ref": "#/$defs/unverified_response"}, {"$ref": "#/$defs/machine_unverified_response"}]}
     },
     {
       "if": {
@@ -402,21 +540,102 @@
         }
       },
       "then": {
+        "if": {"properties": {"code": {"not": {"const": "staging_failed"}}}},
+        "then": {"properties": {"data": {"not": {"type": "object", "required": ["reason"]}}}},
         "properties": {
           "data": {
-            "anyOf": [
+            "oneOf": [
               {
                 "type": "null"
               },
               {
                 "type": "object",
+                "additionalProperties": false,
                 "properties": {
                   "controller": {
-                    "$ref": "urn:agent-bus:contract:cli.install.apply.response:1#/$defs/controller_restart"
+                    "$ref": "#/$defs/controller_restart"
+                  },
+                  "reason": {
+                    "const": "active_release_invalid"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "suites"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "suites": {
+                    "$ref": "#/$defs/suites"
+                  },
+                  "reason": {
+                    "const": "active_release_invalid"
                   }
                 }
               }
             ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "ok"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "controller"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "controller": {
+                    "$ref": "#/$defs/controller_restart"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "suites"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "suites": {
+                    "$ref": "#/$defs/suites"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "unchanged"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "null"
           }
         }
       }
@@ -482,6 +701,11 @@
                 "text": {"const": "Read data.observed and the log in data.log, then run the recovery command in data.command."},
                 "command": {"type": "null"}
               }
+            },
+            "data": {
+              "required": [
+                "command"
+              ]
             }
           }
         }
@@ -540,20 +764,10 @@
     "busy": {
       "anyOf": [
         {
-          "type": "null"
+          "$ref": "urn:agent-bus:contract:cli.install.plan.response:1#/$defs/scoped_busy"
         },
         {
-          "type": "object",
-          "required": [],
-          "additionalProperties": false,
-          "properties": {
-            "reason": {
-              "enum": [
-                "controller_running",
-                "status_unreadable"
-              ]
-            }
-          }
+          "$ref": "urn:agent-bus:contract:cli.install.plan.response:1#/$defs/suite_busy"
         }
       ]
     },
@@ -581,6 +795,197 @@
           }
         }
       }
+    },
+    "suite_result": {
+      "type": "object",
+      "required": [
+        "bus_root",
+        "unit",
+        "stop",
+        "restart",
+        "command"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "bus_root": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"
+        },
+        "unit": {
+          "$ref": "urn:agent-bus:contract:local.service-unit:1#/properties/unit"
+        },
+        "stop": {
+          "enum": [
+            "not_needed",
+            "graceful",
+            "forced",
+            "unverified",
+            "not_attempted"
+          ]
+        },
+        "restart": {
+          "enum": [
+            "not_needed",
+            "ready",
+            "unverified",
+            "not_attempted"
+          ]
+        },
+        "command": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "minLength": 1
+            }
+          ]
+        }
+      },
+      "if": {
+        "anyOf": [
+          {
+            "properties": {
+              "stop": {
+                "const": "unverified"
+              }
+            }
+          },
+          {
+            "properties": {
+              "restart": {
+                "const": "unverified"
+              }
+            }
+          }
+        ]
+      },
+      "then": {
+        "properties": {
+          "command": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "command": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    "suites": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/suite_result"
+      },
+      "minItems": 1
+    },
+    "machine_unverified": {
+      "type": "object",
+      "required": [
+        "unit",
+        "action",
+        "observed",
+        "waited_seconds",
+        "log",
+        "suites"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "unit": {
+          "$ref": "urn:agent-bus:contract:cli.controller.start.response:1#/$defs/unit"
+        },
+        "action": {
+          "enum": [
+            "start",
+            "stop"
+          ]
+        },
+        "observed": {
+          "enum": [
+            "absent",
+            "inactive",
+            "activating",
+            "active",
+            "failed",
+            "unknown"
+          ]
+        },
+        "waited_seconds": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "log": {
+          "$ref": "urn:agent-bus:contract:cli.controller.start.response:1#/$defs/log"
+        },
+        "operation_id": {
+          "$ref": "urn:agent-bus:contract:local.install-pointer:1#/$defs/operation_id"
+        },
+        "effects": {
+          "$ref": "urn:agent-bus:contract:local.update-journal:1#/$defs/effects"
+        },
+        "command": {
+          "description": "The full retained-installer recovery command when it exceeds 300 characters.",
+          "type": "string",
+          "minLength": 301
+        },
+        "suites": {
+          "$ref": "#/$defs/suites"
+        }
+      }
+    },
+    "machine_unverified_response": {
+      "properties": {
+        "data": {
+          "$ref": "#/$defs/machine_unverified"
+        },
+        "next_step": {
+          "type": "object"
+        }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "next_step": {
+              "properties": {
+                "command": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "data": {
+              "not": {
+                "required": [
+                  "command"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "properties": {
+            "next_step": {
+              "properties": {
+                "text": {
+                  "const": "Read data.observed and the log in data.log, then run the recovery command in data.command."
+                },
+                "command": {
+                  "type": "null"
+                }
+              }
+            },
+            "data": {
+              "required": [
+                "command"
+              ]
+            }
+          }
+        }
+      ]
     }
   }
 }

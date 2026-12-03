@@ -425,7 +425,7 @@ jobs:
             sleep 0.5
           done
           test "${ok:-0}" = 1 || { echo 'user manager did not start' >&2; exit 1; }
-      - name: Vector gate, slice 6 (require zero harness gaps)
+      - name: Vector gate, slices 6a through 6c (require zero harness gaps)
         shell: bash
         run: |
           set -o pipefail
@@ -460,6 +460,21 @@ jobs:
             echo "unexpected skip for $name" >&2
             exit 1
           done < <(awk '/--- SKIP:/ { sub(/^.*--- SKIP: /, ""); print $1 }' "$log")
+      - name: Audit Windows install ACLs
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          set -o pipefail
+          export AGENT_BUS_FORMAT2_BIN="$RUNNER_TEMP/agent-bus-format2$EXE"
+          export AGENT_BUS_FORMAT3_BIN="$RUNNER_TEMP/agent-bus$EXE"
+          export AGENT_BUS_ACL_PROVIDER_BIN="$RUNNER_TEMP/provider$EXE"
+          go build -o "$AGENT_BUS_ACL_PROVIDER_BIN" ./cmd/contract-test
+          export AGENT_BUS_ACL_INSTALLER_BIN="$RUNNER_TEMP/acl-installer$EXE"
+          go build -tags install_acl_rehearsal -o "$AGENT_BUS_ACL_INSTALLER_BIN" ./cmd/agent-bus
+          log="$RUNNER_TEMP/install-acl-slice6c.txt"
+          go test -count=1 -v -run '^TestInstallACLWindows$' ./internal/e2e | tee "$log"
+          grep -Fq -- '--- PASS: TestInstallACLWindows (' "$log" || { echo 'missing PASS for the Windows install ACL audit' >&2; exit 1; }
+          go test -count=1 -v -run '^(TestWindowsOwnerOnlyWriteTemps|TestWindowsOwnerDACL|TestSwapPointerPublishesJunctionThenRetargetsInPlace|TestRepairPointerOwnerOnlyJunction|TestReplaceFileFallbackFlush|TestWriteAtomicStrictRefusesOpenDestination)$' ./internal/platform | tee -a "$log"
       - name: Run install rollback and apply timing rehearsals
         shell: bash
         run: |
@@ -494,6 +509,9 @@ jobs:
             fi
             if [[ -f "$RUNNER_TEMP/service-slice6b.txt" ]]; then
               grep -E -- '--- PASS:|capability_absent: gui_domain' "$RUNNER_TEMP/service-slice6b.txt" || [[ $? -eq 1 ]]
+            fi
+            if [[ -f "$RUNNER_TEMP/install-acl-slice6c.txt" ]]; then
+              grep -E -- 'ACL |--- (PASS|FAIL|SKIP): TestInstallACLWindows' "$RUNNER_TEMP/install-acl-slice6c.txt" || [[ $? -eq 1 ]]
             fi
             printf '%s\n' '```'
           } >> "$GITHUB_STEP_SUMMARY"

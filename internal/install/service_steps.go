@@ -3,6 +3,7 @@ package install
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -13,6 +14,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/service"
+	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
 const serviceStepTimeout = 30 * time.Second
@@ -41,9 +43,32 @@ func recordedUnit(ctx context.Context, root, bus string, rec *service.Record) (s
 	return m, unit, state
 }
 
-func (u *applySession) updateUnit(ctx context.Context) (service.Manager, service.Unit, service.State) {
-	p := u.plan.Controller
-	bus := u.busRoot
+type suiteUpdate struct {
+	*applySession
+	bus, key   string
+	controller *planController
+}
+
+func (u *applySession) scopedUnit() suiteUpdate {
+	return suiteUpdate{u, u.busRoot, "", u.plan.Controller}
+}
+
+func (u suiteUpdate) step(name string) *journalStep {
+	return u.journal.stepForBus(name, u.key)
+}
+
+func (u suiteUpdate) saveStep(step journalStep) error {
+	step.BusRoot = u.key
+	return u.applySession.saveStep(step)
+}
+
+func (u *applySession) stopOurController(ctx context.Context) error {
+	return u.scopedUnit().stopOurController(ctx)
+}
+
+func (u suiteUpdate) updateUnit(ctx context.Context) (service.Manager, service.Unit, service.State) {
+	p := u.controller
+	bus := u.bus
 	if resolved, err := filepath.EvalSymlinks(bus); err == nil {
 		bus = resolved
 	}
@@ -54,21 +79,25 @@ func (u *applySession) updateUnit(ctx context.Context) (service.Manager, service
 	return recordedUnit(ctx, u.root, bus, rec)
 }
 
-func (u *applySession) stopOurController(ctx context.Context) error {
-	if u.step("controller_stopped") != nil {
+func (u suiteUpdate) stopOurController(ctx context.Context) error {
+	unverified := &terminalDecision{code: contract.CodeServiceUnverified, reason: "stop"}
+	if step := u.step("controller_stopped"); step != nil {
+		if step.Outcome == "unverified" {
+			return unverified
+		}
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, serviceStepTimeout)
 	defer cancel()
+	intent := u.step("controller_stopping")
 	m, unit, state := u.updateUnit(ctx)
-	if m == nil {
-		return &terminalDecision{code: contract.CodeServiceUnverified, reason: "stop"}
+	if m == nil || intent == nil && !serviceRunning(state) {
+		return unverified
 	}
-	if u.step("controller_stopping") == nil {
-		if !serviceRunning(state) {
-			return &terminalDecision{code: contract.CodeServiceUnverified, reason: "stop"}
+	if intent == nil {
+		if u.key == "" {
+			u.journal.Effects = append(u.journal.Effects, "controller")
 		}
-		u.journal.Effects = append(u.journal.Effects, "controller")
 		if err := u.saveStep(journalStep{Name: "controller_stopping", Outcome: string(state)}); err != nil {
 			return err
 		}
@@ -77,9 +106,34 @@ func (u *applySession) stopOurController(ctx context.Context) error {
 		return err
 	}
 	deadline, _ := ctx.Deadline()
-	stop, err := stopUpdateUnit(ctx, m, unit, deadline)
+	stop := "forced"
+	var err error
+	if u.key != "" {
+		m, unit, state = u.updateUnit(ctx)
+		if m == nil || state == service.Unknown || !u.mayAct(ctx, m, unit) {
+			return unverified
+		}
+	}
+	if u.key != "" && intent != nil && !serviceRunning(state) {
+		_, err = service.WaitStopped(ctx, m, unit.Name, unit.BusRoot, deadline)
+	} else {
+		stop, err = stopUpdateUnit(ctx, m, unit, deadline)
+		if u.key != "" && err == nil {
+			if stop == "unclean" {
+				stop = "forced"
+			}
+		}
+	}
 	if err != nil {
-		return &terminalDecision{code: contract.CodeServiceUnverified, reason: "stop"}
+		if u.key != "" {
+			m, unit, state = u.updateUnit(ctx)
+			if m != nil && state != service.Unknown && !serviceRunning(state) && probeServiceStoreLock(unit.BusRoot) == nil {
+				if err := u.saveStep(journalStep{Name: "controller_stopped", Outcome: "unverified"}); err != nil {
+					return err
+				}
+			}
+		}
+		return unverified
 	}
 	if err := u.saveStep(journalStep{Name: "controller_stopped", Outcome: stop}); err != nil {
 		return err
@@ -103,17 +157,18 @@ func stopUpdateUnit(ctx context.Context, m service.Manager, unit service.Unit, d
 	return stop, err
 }
 
-func (u *applySession) startOurController(ctx context.Context) error {
+func (u suiteUpdate) startOurController(ctx context.Context) error {
 	if u.step("controller_started") != nil {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, serviceStepTimeout)
 	defer cancel()
-	m, unit, _ := u.updateUnit(ctx)
+	m, unit, state := u.updateUnit(ctx)
 	prior := "none"
-	if step := u.step("controller_starting"); step != nil {
+	starting := u.step("controller_starting")
+	if starting != nil {
 		var ok bool
-		prior, ok = strings.CutPrefix(step.Outcome, "prior_run:")
+		prior, ok = strings.CutPrefix(starting.Outcome, "prior_run:")
 		if !ok || prior == "" {
 			return os.ErrInvalid
 		}
@@ -134,6 +189,12 @@ func (u *applySession) startOurController(ctx context.Context) error {
 	}
 	code := contract.CodeServiceUnverified
 	observation := service.Observed{State: service.Unknown}
+	if u.key != "" {
+		m, unit, state = u.updateUnit(ctx)
+		if m != nil && !u.mayAct(ctx, m, unit) {
+			m = nil
+		}
+	}
 	if m != nil {
 		var baseline *string
 		if prior != "none" {
@@ -141,7 +202,11 @@ func (u *applySession) startOurController(ctx context.Context) error {
 		}
 		deadline, _ := ctx.Deadline()
 		var err error
-		observation, err = startUnit(ctx, m, unit.Name, unit.BusRoot, baseline, deadline)
+		if u.key != "" && starting != nil && serviceRunning(state) {
+			observation, err = service.WaitReady(ctx, m, unit.Name, unit.BusRoot, baseline, deadline)
+		} else {
+			observation, err = startUnit(ctx, m, unit.Name, unit.BusRoot, baseline, deadline)
+		}
 		if err == nil {
 			code = contract.CodeOK
 		}
@@ -149,11 +214,19 @@ func (u *applySession) startOurController(ctx context.Context) error {
 	return u.recordControllerStarted(code, observation)
 }
 
-func (u *applySession) recordControllerStarted(code contract.Code, observation service.Observed) error {
-	u.journal.Effects = slices.DeleteFunc(u.journal.Effects, func(effect string) bool { return effect == "controller" })
+func (u suiteUpdate) recordControllerStarted(code contract.Code, observation service.Observed) error {
+	if u.key == "" {
+		u.journal.Effects = slices.DeleteFunc(u.journal.Effects, func(effect string) bool { return effect == "controller" })
+	}
 	outcome, _ := json.Marshal(observation)
 	if err := u.saveStep(journalStep{Name: "controller_started", Code: &code, Outcome: string(outcome)}); err != nil {
 		return err
 	}
 	return applyCheckpoint("after controller started")
+}
+
+func (u suiteUpdate) mayAct(ctx context.Context, m service.Manager, unit service.Unit) bool {
+	err := probeServiceStoreLock(unit.BusRoot)
+	return err == nil || errors.Is(err, storage.ErrServerRunning) &&
+		service.OwnsRun(ctx, m, unit.Name, unit.BusRoot, serviceStepTimeout)
 }

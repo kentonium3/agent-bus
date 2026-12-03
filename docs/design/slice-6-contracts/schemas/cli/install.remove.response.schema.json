@@ -1,0 +1,503 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:cli.install.remove.response:1",
+  "title": "install remove response, version 1",
+  "allOf": [
+    {
+      "$ref": "urn:agent-bus:contract:envelope:1"
+    },
+    {
+      "properties": {
+        "operation": {
+          "const": "install.remove"
+        },
+        "code": {
+          "enum": [
+            "ok",
+            "approval_required",
+            "approval_stale",
+            "update_incomplete",
+            "busy",
+            "unsafe_location",
+            "root_not_found",
+            "usage_invalid",
+            "internal_error"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "ok"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/preview"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "operation_id",
+                  "removed",
+                  "kept"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "operation_id": {
+                    "$ref": "urn:agent-bus:contract:local.install-pointer:1#/$defs/operation_id"
+                  },
+                  "removed": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/target"
+                    }
+                  },
+                  "kept": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/keep"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "enum": [
+              "approval_required",
+              "approval_stale"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/preview"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "update_incomplete"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/pending_response"
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "busy"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "urn:agent-bus:contract:cli.install.plan.response:1#/$defs/suite_busy"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "unsafe_location"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "role",
+              "path"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "role": {
+                "enum": [
+                  "install_root",
+                  "remove_target"
+                ]
+              },
+              "path": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "enum": [
+              "root_not_found",
+              "usage_invalid",
+              "internal_error"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "root_not_found"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "scope"
+        ],
+        "properties": {
+          "scope": {
+            "required": [
+              "root_sha256"
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "scope": {
+      "type": "object",
+      "required": [
+        "kind",
+        "bus_root"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "suite"
+        },
+        "bus_root": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"
+        }
+      }
+    },
+    "target": {
+      "type": "object",
+      "required": [
+        "kind",
+        "path"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "unit",
+            "registration"
+          ]
+        },
+        "path": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"
+        }
+      }
+    },
+    "keep": {
+      "type": "object",
+      "required": [
+        "kind",
+        "path"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "provider_wake",
+            "provider_skill",
+            "pointer",
+            "release",
+            "journal",
+            "installer",
+            "install_metadata",
+            "install_root",
+            "bus_root",
+            "store",
+            "credential",
+            "endpoint",
+            "client_config"
+          ]
+        },
+        "path": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"
+        }
+      }
+    },
+    "remove_suite": {
+      "type": "object",
+      "required": [
+        "registration",
+        "state"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "registration": {
+          "$ref": "urn:agent-bus:contract:local.service-unit:1"
+        },
+        "state": {
+          "enum": [
+            "running",
+            "stopped"
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "registration": {
+            "properties": {
+              "manager": {
+                "const": "none"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "state": {
+            "const": "stopped"
+          }
+        }
+      }
+    },
+    "digest_input": {
+      "type": "object",
+      "required": [
+        "operation",
+        "install_root",
+        "scope",
+        "suites",
+        "remove",
+        "keep"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "operation": {
+          "const": "install.remove"
+        },
+        "install_root": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"
+        },
+        "scope": {
+          "$ref": "#/$defs/scope"
+        },
+        "suites": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/remove_suite"
+          }
+        },
+        "remove": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/target"
+          }
+        },
+        "keep": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/keep"
+          }
+        }
+      },
+      "if": {
+        "properties": {
+          "scope": {
+            "properties": {
+              "kind": {
+                "const": "suite"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "suites": {
+            "minItems": 1,
+            "maxItems": 1
+          }
+        }
+      }
+    },
+    "plan": {
+      "type": "object",
+      "required": [
+        "operation",
+        "install_root",
+        "scope",
+        "suites",
+        "remove",
+        "keep",
+        "digest"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "operation": {
+          "const": "install.remove"
+        },
+        "install_root": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"
+        },
+        "scope": {
+          "$ref": "#/$defs/scope"
+        },
+        "suites": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/remove_suite"
+          },
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "remove": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/target"
+          }
+        },
+        "keep": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/keep"
+          }
+        },
+        "digest": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+        }
+      }
+    },
+    "preview": {
+      "type": "object",
+      "required": [
+        "plan",
+        "choices"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "plan": {
+          "$ref": "#/$defs/plan"
+        },
+        "choices": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "number",
+              "approver",
+              "scope",
+              "digest",
+              "command"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "number": {
+                "const": 1
+              },
+              "approver": {
+                "const": "operator"
+              },
+              "scope": {
+                "$ref": "#/$defs/scope"
+              },
+              "digest": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+              },
+              "command": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "minItems": 1,
+          "maxItems": 1
+        }
+      }
+    },
+    "pending": {
+      "type": "object",
+      "required": [
+        "operation",
+        "scope",
+        "operation_id",
+        "effects",
+        "removed",
+        "resume"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "operation": {
+          "const": "install.remove"
+        },
+        "scope": {
+          "const": "suite"
+        },
+        "operation_id": {
+          "$ref": "urn:agent-bus:contract:local.install-pointer:1#/$defs/operation_id"
+        },
+        "effects": {
+          "$ref": "urn:agent-bus:contract:local.update-journal:1#/$defs/effects"
+        },
+        "removed": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/target"
+          }
+        },
+        "resume": {
+          "$ref": "urn:agent-bus:contract:local.update-journal:1#/$defs/resume"
+        }
+      }
+    },
+    "pending_response": {
+      "properties": {
+        "data": {
+          "$ref": "#/$defs/pending"
+        }
+      }
+    }
+  }
+}

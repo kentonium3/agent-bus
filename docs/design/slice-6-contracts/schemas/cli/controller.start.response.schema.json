@@ -147,7 +147,7 @@
       "additionalProperties": false,
       "properties": {
         "name": {"$ref": "urn:agent-bus:contract:local.service-unit:1#/properties/unit"},
-        "manager": {"$ref": "urn:agent-bus:contract:local.service-unit:1#/properties/manager"},
+        "manager": {"$ref": "urn:agent-bus:contract:local.service-unit:1#/$defs/real_manager"},
         "file": {"$ref": "urn:agent-bus:contract:common:1#/$defs/native_abs_path"},
         "exec": {"$ref": "urn:agent-bus:contract:common:1#/$defs/native_abs_path"},
         "bus_root": {"$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"},
@@ -185,7 +185,7 @@
       "required": ["manager", "reason"],
       "additionalProperties": false,
       "properties": {
-        "manager": {"$ref": "urn:agent-bus:contract:local.service-unit:1#/properties/manager"},
+        "manager": {"$ref": "urn:agent-bus:contract:local.service-unit:1#/$defs/real_manager"},
         "reason": {"enum": ["no_user_manager", "no_gui_domain", "scheduler_unavailable", "manager_missing"]},
         "exit_code": {"type": "integer"},
         "detail": {"enum": ["access_denied", "module_load_failed", "cim_failed", "command_failed", "interrupted", "launch_failed"]}

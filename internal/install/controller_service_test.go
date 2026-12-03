@@ -41,6 +41,7 @@ type controllerFixture struct {
 	state                          service.State
 	registered, enabled            bool
 	unavailable, leaveRun          bool
+	rejectRegistration             bool
 	calls                          int
 	mutations                      []string
 	available, start, active, stop func(context.Context) error
@@ -169,6 +170,9 @@ func (f *controllerFixture) run(ctx context.Context, _ string, args, _ []string)
 	f.mutations = append(f.mutations, action)
 	switch action {
 	case "daemon-reload":
+		if f.rejectRegistration {
+			return nil, 1, nil
+		}
 		f.registered, f.state = true, service.Inactive
 	case "enable":
 		f.enabled = true
@@ -206,6 +210,37 @@ func (f *controllerFixture) startRun(t *testing.T, id string) func(context.Conte
 		f.holdStore(t)
 		f.ready.Store(true)
 		return writeServiceRun(f.bus, id)
+	}
+}
+
+func TestControllerWindowsFirstStartPreservesExistingXML(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("requires Windows directory ACLs")
+	}
+	f := newControllerServiceFixture(t, true)
+	units := filepath.Join(f.root, "units")
+	file := filepath.Join(units, f.name+".xml")
+	const sentinel = "existing task XML bytes"
+	maintenanceOK(t, platform.CreateOwnerOnlyDir(units))
+	maintenanceOK(t, os.WriteFile(file, []byte(sentinel), 0600))
+	useControllerRunner(t, func(_ context.Context, _ string, args, _ []string) ([]byte, int, error) {
+		switch script := args[3]; {
+		case strings.Contains(script, "$t.Actions"), strings.Contains(script, "$t.State"):
+			return nil, 3, nil
+		case strings.Contains(script, "Get-ScheduledTask"):
+			return nil, 0, nil
+		default:
+			t.Error("unexpected scheduler command during first-start refusal")
+			return nil, 1, nil
+		}
+	})
+
+	_, err := controllerStart(t.Context(), f.opts, nil)
+	assertReleaseRefusal(t, err, contract.CodeControllerUnmanaged)
+	raw, err := os.ReadFile(file)
+	maintenanceOK(t, err)
+	if string(raw) != sentinel {
+		t.Fatal("first start changed the existing task XML")
 	}
 }
 

@@ -51,12 +51,11 @@ func swapPointer(root, path, temp, target string) error {
 }
 
 func openJunction(path string) (*os.File, error) {
-	return openWindowsFile(extendedReadPath(path), windows.GENERIC_WRITE, shareReplace, windows.OPEN_EXISTING,
-		windows.FILE_FLAG_OPEN_REPARSE_POINT|windows.FILE_FLAG_BACKUP_SEMANTICS, nil)
+	return openWindowsObject(path, windows.GENERIC_WRITE, shareReplace)
 }
 
 func publishJunction(temp, path string, data []byte) error {
-	if err := os.Mkdir(temp, 0700); err != nil {
+	if err := CreateOwnerOnlyDir(temp); err != nil {
 		return err
 	}
 	defer os.Remove(temp)
@@ -74,6 +73,17 @@ func publishJunction(temp, path string, data []byte) error {
 		return closeErr
 	}
 	return publishNew(temp, path)
+}
+
+// CheckPointerOwnerOnly checks the DACL of the junction itself.
+func CheckPointerOwnerOnly(path string) error {
+	_, err := inspectRepairHandle(path, nil, checkJunction)
+	return err
+}
+
+// RepairPointerOwnerOnly repairs the verified junction without following it.
+func RepairPointerOwnerOnly(path string, before os.FileInfo) (bool, error) {
+	return inspectRepairHandle(path, before, checkJunction)
 }
 
 func checkJunction(handle windows.Handle) error {

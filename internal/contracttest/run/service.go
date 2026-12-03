@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"os/user"
@@ -150,7 +151,7 @@ type serviceAllocation struct {
 }
 
 func (a *serviceAllocation) root(x *executor, path string) (string, error) {
-	rel, err := x.workspacePath(path)
+	rel, err := x.installPath(path)
 	if err != nil || rel == "." || path == "" || (!filepath.IsAbs(path) && !(runtime.GOOS == "windows" && strings.HasPrefix(path, "/"))) {
 		return "", errServiceAllocation
 	}
@@ -228,6 +229,10 @@ func (a *serviceAllocation) unitName(bus string) string {
 	return fmt.Sprintf("%scontroller-%x", a.prefix, digest[:6])
 }
 
+func (a *serviceAllocation) allocatedUnit(bus, install string) serviceUnit {
+	return serviceUnit{a.unitName(bus), bus, install}
+}
+
 func (a *serviceAllocation) ownsUnit(unit serviceUnit) bool {
 	return a.prefix != "" && strings.HasPrefix(unit.name, a.prefix) &&
 		unit.name == a.unitName(unit.bus) && a.hasMarker(unit.bus) && a.hasMarker(unit.install)
@@ -249,7 +254,7 @@ func (a *serviceAllocation) prepare(x *executor, cmd *exec.Cmd, dirs actorDirs, 
 	if a.prefix == "" || !slices.Contains(cmd.Env, prefixVariable+"="+a.prefix) {
 		return errors.New("harness error: missing child service prefix")
 	}
-	if len(args) < 2 || (args[0] != "controller" && args[0] != "install") {
+	if len(args) < 2 || (args[0] != "controller" && args[0] != "install") || args[0] == "install" && args[1] == "configure" {
 		return nil
 	}
 
@@ -280,18 +285,55 @@ func (a *serviceAllocation) prepare(x *executor, cmd *exec.Cmd, dirs actorDirs, 
 		if args[0] == "controller" {
 			return errServiceAllocation
 		}
-		// A binary-only operation can reach only a unit already registered
-		// by an earlier command in this allocation.
-		return nil
+		// Rootless machine operations may discover several records.
+		return a.verifyRegistry(x, install)
 	}
 	if bus == install || a.mark(bus) != nil || a.mark(install) != nil {
 		return errServiceAllocation
 	}
-	unit := serviceUnit{a.unitName(bus), bus, install}
+	unit := a.allocatedUnit(bus, install)
 	if !a.ownsUnit(unit) {
 		return errServiceAllocation
 	}
 	a.units[unit] = true
+	return nil
+}
+
+func (a *serviceAllocation) verifyRegistry(x *executor, install string) error {
+	dir, err := x.installPath(filepath.Join(install, "units"))
+	if err != nil {
+		return errServiceAllocation
+	}
+	entries, err := fs.ReadDir(x.workspace.FS(), filepath.ToSlash(dir))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return errServiceAllocation
+	}
+	for _, entry := range entries {
+		name, ok := strings.CutSuffix(entry.Name(), ".json")
+		if !ok {
+			continue
+		}
+		path, err := x.installPath(filepath.Join(dir, entry.Name()))
+		if err != nil {
+			return errServiceAllocation
+		}
+		record, err := inspectJSON(x.workspace, path)
+		if err != nil || record["unit"] != name || record["install_root"] != platform.ToContractPath(install) {
+			return errServiceAllocation
+		}
+		bus, _ := record["bus_root"].(string)
+		relative, err := x.installPath(bus)
+		if err != nil {
+			return errServiceAllocation
+		}
+		unit := serviceUnit{name, filepath.Join(x.tmp, relative), install}
+		if !a.units[unit] || !a.ownsUnit(unit) {
+			return errServiceAllocation
+		}
+	}
 	return nil
 }
 
@@ -305,7 +347,11 @@ func (a *serviceAllocation) cleanup(ctx context.Context) error {
 	defer cancel()
 	var err error
 	for unit := range a.units {
-		err = errors.Join(err, a.remove(ctx, unit))
+		if removeErr := a.remove(ctx, unit); removeErr != nil {
+			err = errors.Join(err, removeErr)
+		} else {
+			delete(a.units, unit)
+		}
 	}
 	return err
 }
@@ -356,10 +402,19 @@ func (a *serviceAllocation) remove(ctx context.Context, unit serviceUnit) error 
 		_, err = a.scheduler(ctx, false, unit.name, `
 $t = Get-ScheduledTask -TaskPath '\' -TaskName $env:AGENT_BUS_TASK_NAME
 Disable-ScheduledTask -InputObject $t | Out-Null
-if ($t.State -eq 'Running') { Stop-ScheduledTask -InputObject $t }
+if ($t.State -in @('Running', 'Queued')) {
+    Stop-ScheduledTask -InputObject $t
+    do {
+        Start-Sleep -Milliseconds 100
+        $t = Get-ScheduledTask -TaskPath '\' -TaskName $env:AGENT_BUS_TASK_NAME
+    } while ($t.State -in @('Running', 'Queued'))
+}
 Unregister-ScheduledTask -InputObject $t -Confirm:$false`)
 	}
 	if err != nil {
+		if a.goos == "windows" {
+			return fmt.Errorf("cannot remove allocated service unit: %w", err)
+		}
 		return errors.New("cannot remove allocated service unit")
 	}
 	if !a.ownsUnit(unit) {
@@ -441,7 +496,7 @@ func (s *serviceRun) state(ctx context.Context, name string) (string, error) {
 	case "darwin":
 		raw, err := s.run(ctx, true, nil, "launchctl", "print", guiDomain()+"/"+name)
 		var exit *exec.ExitError
-		if errors.As(err, &exit) && exit.ExitCode() == 113 {
+		if errors.As(err, &exit) && (exit.ExitCode() == 113 || exit.ExitCode() == 3) {
 			return "absent", nil
 		}
 		if err == nil {
@@ -464,7 +519,7 @@ func (s *serviceRun) state(ctx context.Context, name string) (string, error) {
 	case "windows":
 		raw, err := s.scheduler(ctx, true, name, `
 $t = Get-ScheduledTask -TaskPath '\' | Where-Object { $_.TaskName -eq $env:AGENT_BUS_TASK_NAME }
-if ($null -eq $t) { 'absent' } else { $t.State }`)
+if ($null -eq $t) { 'absent' } else { [string]$t.State }`)
 		if err == nil {
 			switch strings.TrimSpace(string(raw)) {
 			case "absent":
@@ -507,7 +562,7 @@ func handleUnitInspect(ctx context.Context, x *executor, step model.Step, _ []by
 	if err != nil {
 		return err
 	}
-	unit := serviceUnit{a.unitName(bus), bus, install}
+	unit := a.allocatedUnit(bus, install)
 	if !a.ownsUnit(unit) {
 		return errServiceAllocation
 	}
@@ -531,7 +586,10 @@ func handleUnitInspect(ctx context.Context, x *executor, step model.Step, _ []by
 	if err != nil {
 		return err
 	}
-	if args.Expect.State != "" && args.Expect.State != state {
+	// A stopped LaunchAgent is unloaded, while its registration stays in place.
+	unloaded := a.goos == "darwin" && state == "absent" && args.Expect.State == "inactive" &&
+		record["unit"] == unit.name && record["manager"] == "launchd"
+	if args.Expect.State != "" && args.Expect.State != state && !unloaded {
 		return errors.New("service unit state did not match")
 	}
 	if args.Expect.FileSHA256 != "" {
@@ -552,7 +610,7 @@ func handleUnitInspect(ctx context.Context, x *executor, step model.Step, _ []by
 }
 
 func (x *executor) servicePath(path string) (string, error) {
-	rel, err := x.workspacePath(path)
+	rel, err := x.installPath(path)
 	if err != nil {
 		return "", errServiceAllocation
 	}

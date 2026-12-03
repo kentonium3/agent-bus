@@ -262,6 +262,10 @@ func TestServiceAllocationAndExactCleanup(t *testing.T) {
 	if _, err := os.Stat(sibling); err != nil || fake.mutations != 3 {
 		t.Fatal("cleanup should disable and stop only the exact unit and reload once")
 	}
+	calls := fake.calls
+	if err := a.cleanup(t.Context()); err != nil || fake.calls != calls {
+		t.Fatal("final cleanup revisited an already removed unit")
+	}
 }
 
 func TestServiceRejectsUnownedRootsAndNames(t *testing.T) {

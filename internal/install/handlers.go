@@ -23,7 +23,20 @@ func Handlers() cli.Handlers {
 		"controller.stop": func(ctx context.Context, opts map[string]string, in io.Reader) (contract.Result, error) {
 			return controllerStopHandler(ctx, opts, in)
 		},
-		"install.plan": planHandler,
+		"install.plan":     planHandler,
+		"install.register": registerSuite,
+		"install.remove": func(ctx context.Context, opts map[string]string, in io.Reader) (contract.Result, error) {
+			approve, approvalSet := opts["approve"]
+			_, yes := opts["yes"]
+			if approvalSet != yes || approvalSet && !releaseDigestShape.Pattern.MatchString(approve) {
+				return contract.Result{}, contract.Refuse(contract.CodeUsageInvalid).
+					WithCommand("agent-bus install remove --help")
+			}
+			return removeHandler(ctx, opts, in)
+		},
+		"install.repair": func(ctx context.Context, opts map[string]string, in io.Reader) (contract.Result, error) {
+			return repairHandler(ctx, opts, in)
+		},
 		applyOperation: func(ctx context.Context, opts map[string]string, in io.Reader) (contract.Result, error) {
 			return applyHandler(ctx, opts, in)
 		},
@@ -46,6 +59,8 @@ var (
 	statusHandler          cli.Handler = installNotBuilt
 	verifyHandler          cli.Handler = installNotBuilt
 	rollbackHandler        cli.Handler = installNotBuilt
+	removeHandler          cli.Handler = installNotBuilt
+	repairHandler          cli.Handler = installNotBuilt
 )
 
 func installNotBuilt(context.Context, map[string]string, io.Reader) (contract.Result, error) {

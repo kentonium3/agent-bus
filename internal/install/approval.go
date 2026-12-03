@@ -43,6 +43,7 @@ type approvalPlan struct {
 	TargetFormat int             `json:"target_format"`
 	Steps        []string        `json:"steps"`
 	Controller   *planController `json:"controller,omitempty"`
+	Suites       []machineSuite  `json:"suites,omitempty"`
 }
 
 type digestedPlan struct {
