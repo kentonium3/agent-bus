@@ -133,7 +133,7 @@ func TestHostedProjectionShapes(t *testing.T) {
 		`{"root":"/example/root","hat":"example","origin":"https://bus.example","listen":"localhost:8443","trust_root_file":"/example/trust","operator_bearer_file":"/example/bearer","endpoint_file":"/example/endpoint","operator_id":"o-example"}`,
 	} {
 		if !validResult("controller.configure", []byte(raw)) {
-			t.Fatal("controller configure refused a D69 result alternative")
+			t.Fatal("controller configure refused a D70 result alternative")
 		}
 	}
 	for _, raw := range []string{

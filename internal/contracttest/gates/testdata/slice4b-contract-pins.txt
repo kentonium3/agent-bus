@@ -17,7 +17,7 @@ a353566efb0cb885a6d572a4b089d24ebd6088b47b29490f844553572d59ee94  docs/design/sl
 3a71890305e34b0622f36f45b7f1554f16eae42c1650c13215e8292e8f6f9767  docs/design/slice-1-contracts/vectors/join.json#join-unknown-launch
 d53c5444be4e5f892456b6fd8a39e65a79a1025b649174d2306cf5b1ec4a2c14  docs/design/slice-4-contracts/README.md
 cd7a481acfd7a646c54faecd90f89aa65e2a476c7af534efeb8a9c069e9ecccd  docs/design/slice-4-contracts/catalogue.json
-039b05d64a7eb92dc1a7a31a7b8b8ef6ed3efd42c62358e5e36fc9ffb5c20150  docs/design/slice-4-contracts/contract-tests.md
+75a9650bb678a4ac9f61bff200039b77014903e047d82d45158412570948de2d  docs/design/slice-4-contracts/contract-tests.md
 3917b899afdedc3cdcfde7258a9403e4bb4c30657cd884f23df45cff872c0a35  docs/design/slice-4-contracts/package.json
 d6493886957d16021055919ca856a1d9f717252daf4f02947770216e9262be83  docs/design/slice-4-contracts/schemas/cli/seat.configure.response.schema.json
 cf6f71280baf39e2ea1933a1afc1ad392790b189690bf095bdd800e61f749c99  docs/design/slice-4-contracts/schemas/cli/seat.pause.response.schema.json
@@ -47,7 +47,7 @@ e7d65964292e040c5667da99287ed4a0f67df4a2081cdf84dbe08269c8388582  docs/design/sl
 1d7eaa9b21e0cdc92ad8b709edc107727b102bbf06cd5f3760732bc1534ddf71  docs/design/slice-4-contracts/schemas/local/launch-dispatch-journal.schema.json
 be2ba88670f0bf26ffb216aa13425ae0b79456a88fa34370e12e89c7deac03fc  docs/design/slice-4-contracts/schemas/parked-4c-envelope.schema.json
 a4dbe6fa3ca761a0dbd24b078c06cfc5f969441b86c1c831dc0a50ab37df36f4  docs/design/slice-4-contracts/schemas/vector.schema.json
-3cbe2ae8bee6d01da07b002005f57e25b276c72f3eb2043010c8660bde27d2ae  docs/design/slice-4-contracts/surfaces.md
+4886223e7638b34a9ece40c9c6d0f110a3449fcfc238a2508d9642bee40fedae  docs/design/slice-4-contracts/surfaces.md
 169345c2937e4f95cc698796b69707696b22dfd7694c373d9b06c541192940e4  docs/design/slice-4-contracts/vectors/cli-start.json
 8a7765243b0e258aff5bccbd3e8195ab9b34d7b4f84e7b6b78fdd1eb6727ff31  docs/design/slice-4-contracts/vectors/cli-start.json#start-attempt
 cb5ed189fc69e84a37660041d4a35eefa9ec684ec491b7980deb6abca4c81268  docs/design/slice-4-contracts/vectors/cli-start.json#start-attempt-competing
@@ -68,12 +68,12 @@ b036bb2015cf25f9ea4a3d1dcef48675f2b82495e911b14eed8bed9d8b8fd059  docs/design/sl
 33d181a1f907f768b6e3084e68a2fede0a7dc6dbbcf850463f99dbd37c32e9ab  docs/design/slice-4-contracts/vectors/fixtures/seated.json
 3527d4a9945a2c0229289fcbed3213db8d11c064e1ac7dd5a9a3cb72f9ab68d6  docs/design/slice-4-contracts/vectors/handover.json
 f267d0d65e5ff2cd76864dcf6baf63af7c2bb597c425d1a650064135ddfe7866  docs/design/slice-4-contracts/vectors/hosted.json
-1af4abb25e208b5abe57db6eaac6aedcfab6da46ec0446f0d3d179203ca1bd30  docs/design/slice-4-contracts/vectors/hosted.json#hc-hosted-preflight
-ac8a79296e3b13e85f5759036d9604565f01f8c222c32554e3e7f7ca483c97ff  docs/design/slice-4-contracts/vectors/hosted.json#hc-seat-configure-reopen
-086f10dfb65fdb3a11ecfc4815417ed58134bc862e3ef2c8459f067c8d97f167  docs/design/slice-4-contracts/vectors/hosted.json#hc-status-reopen
-3e974b75945747cf5067af9a2956db2fb7fe68604a0d8cffc3c770e8f47c7cbc  docs/design/slice-4-contracts/vectors/hosted.json#hc-switch-disabled
-52c4cd87e0e31a37a85d1f4996907f374e5996813f75396a1ba5d9e581516ccc  docs/design/slice-4-contracts/vectors/hosted.json#hc-switch-refused
-4c4075c8c845998ab2bfe1dc002f926883d53724fdeae9a7fccb2fa3a4077866  docs/design/slice-4-contracts/vectors/hosted.json#hc-switch-unsafe
+4d90ef7047dd6f4ce23cf6bcb104833c6910dc3bc3ef3269271cf4806f766171  docs/design/slice-4-contracts/vectors/hosted.json#hc-hosted-preflight
+86922403354fe47f2496ca406438ae9778a9265a0afe65a0b993cf56aca86002  docs/design/slice-4-contracts/vectors/hosted.json#hc-seat-configure-reopen
+ea297b3999b161f271872064faaa1160307556ecbc71d5dc9bf90e261fef831a  docs/design/slice-4-contracts/vectors/hosted.json#hc-status-reopen
+48da1434599e9f951b6610acbb47d0cf0cb6c3ae004de85c8bdf05fd7891bb3d  docs/design/slice-4-contracts/vectors/hosted.json#hc-switch-disabled
+d7a99bf7e7197e3649bb556b7d7e4a9705b4ed2e1dce15c1b54016b4bdde1ace  docs/design/slice-4-contracts/vectors/hosted.json#hc-switch-refused
+1b3f53c14ca778dedfd69f8864a9c20e15877f96811ec91ee014694038e271b3  docs/design/slice-4-contracts/vectors/hosted.json#hc-switch-unsafe
 c71fdcafab1146bfefc21fa6a607f2b60d6b5bfa8b587321fa0c55e23683baac  docs/design/slice-4-contracts/vectors/join.json
 c2cb5a2bbd7c9b8c5365ccecb2bce76461061be7216289ff5be3dc21f7949384  docs/design/slice-4-contracts/vectors/join.json#join-launch-wrong-principal
 8a5d416b604412bdf1dc85459c015cc3b7e3d55bc988e0f96107cc0f0e1089bc  docs/design/slice-4-contracts/vectors/seat-acceptance.json

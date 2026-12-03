@@ -68,3 +68,5 @@ An operator can configure T3-backed Claude Code or Codex and use the 4b seat com
 - **SC-005**. The revised contracts and pinned vectors, format-3 reopen checks, 4a/4b regressions and measured Go gates pass on Linux and macOS. · [build] · no-op passable: no
 
 [Plan](plan.md) · [WP0 and deferred options](research.md) · [Data model](data-model.md) · [Verification](quickstart.md)
+
+> **Renumbered 2026-12-03 (lead, after kentonium3/agent-bus#121 took D68):** this mission's freeze rows D68, D69, D70, D71 and D72 are now D69, D70, D71, D72 and D73 in `docs/design/slice-1-contracts/freeze.md`. References below keep the original numbers as mission history.

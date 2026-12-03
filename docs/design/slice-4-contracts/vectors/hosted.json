@@ -9,7 +9,7 @@
       "id": "hc-seat-configure-reopen",
       "title": "Reopen base terminal receipts and both saved hosted pairs",
       "cites": [
-        "D68"
+        "D69"
       ],
       "ci": true,
       "steps": [
@@ -719,7 +719,7 @@
       "id": "hc-switch-disabled",
       "title": "Default and configured off refuse CLI and HTTP starts and resumes",
       "cites": [
-        "D70"
+        "D71"
       ],
       "ci": true,
       "steps": [
@@ -1881,7 +1881,7 @@
       "id": "hc-switch-refused",
       "title": "Serializes admission and disable and keeps independent blockers ordered",
       "cites": [
-        "D69"
+        "D70"
       ],
       "ci": true,
       "steps": [
@@ -2843,7 +2843,7 @@
       "id": "hc-switch-unsafe",
       "title": "Unsafe feature records and launch paths are refused without invoking the target",
       "cites": [
-        "D70"
+        "D71"
       ],
       "ci": true,
       "steps": [
@@ -3460,7 +3460,7 @@
       "id": "hc-status-reopen",
       "title": "Omits unconfigured status and preserves old terminal receipt and delivery",
       "cites": [
-        "D69"
+        "D70"
       ],
       "ci": true,
       "steps": [
@@ -4161,7 +4161,7 @@
       "id": "hc-hosted-preflight",
       "title": "Enabled hosted start and resume refuse with zero child or T3 invocations",
       "cites": [
-        "D70"
+        "D71"
       ],
       "ci": true,
       "steps": [

@@ -125,7 +125,7 @@ channel uses to read the hold). A pure read. `scope`: origin, seat.
 
 ## Hosted admission
 
-[Freeze decisions D68–D70](../slice-1-contracts/freeze.md#phase-5-contract-changes-slice-2)
+[Freeze decisions D69–D71](../slice-1-contracts/freeze.md#phase-5-contract-changes-slice-2)
 and the [managed vectors](contract-tests.md#hosted-switch-and-admission)
 pin the observable boundary.
 

@@ -115,7 +115,7 @@ func TestHostedConfigureDispatch(t *testing.T) {
 		var fields map[string]map[string]string
 		want := map[string]string{"setting": setting, "source": "feature_record", "health": "ok"}
 		if json.Unmarshal(data, &fields) != nil || len(fields) != 1 || !reflect.DeepEqual(fields["hosted_backend"], want) {
-			t.Fatal("configure returned a non-D69 projection")
+			t.Fatal("configure returned a non-D70 projection")
 		}
 	}
 	program, home := filepath.Join(physical, "t3"), filepath.Join(physical, "home")

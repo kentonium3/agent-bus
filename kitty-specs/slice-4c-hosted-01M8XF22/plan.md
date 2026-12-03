@@ -97,3 +97,5 @@ WP0 is the completed source-only spike. The four implementation packages below h
 Count net production Go lines using `internal/buildgate/gates_test.go`. The original budget includes local path validation and predates the recovery cut. It excludes provider dispatch, production write transport, attach, closeout, visibility and queue features as deferred scope. Recount before recalibrating touched ceilings and at final acceptance. [Verification commands](quickstart.md)
 
 Follow the existing independent WP reviews and the standalone plan and integrated-diff review checkpoints. Use the 08:06Z review assignments and cap for implementation, and record the relaxed cross-vendor rule in the eventual PR.
+
+> **Renumbered 2026-12-03 (lead, after kentonium3/agent-bus#121 took D68):** this mission's freeze rows D68, D69, D70, D71 and D72 are now D69, D70, D71, D72 and D73 in `docs/design/slice-1-contracts/freeze.md`. References below keep the original numbers as mission history.

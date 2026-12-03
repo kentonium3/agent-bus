@@ -339,7 +339,7 @@ func TestAttachNotifiesReofferAfterAcceptance(t *testing.T) {
 				close(resume)
 			}
 		case <-done:
-			if len(notifications) < 2 || notifications[0] != menu || !strings.Contains(notifications[1], instructionsText) {
+			if len(notifications) < 2 || notifications[0] != menu || !strings.HasPrefix(notifications[1], fixtureInstructionsPrompt+"\n") {
 				t.Fatal("wake did not show the first offer followed by the accepted offer's policy")
 			}
 			if len(notifications) != 4 || notifications[2] != menu || recorder.count.Load() != 2 {

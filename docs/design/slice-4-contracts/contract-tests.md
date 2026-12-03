@@ -5,7 +5,7 @@ the repository root. There are 66 active cases on Linux and macOS, including
 60 inherited cases.
 Slice 4c amends `seat-configure` in place. The five `ho-*` cases, `st-i`
 and `sr-claim-paused` remain parked for Slice 4d. See the
-[freeze decisions D68–D70](../slice-1-contracts/freeze.md#phase-5-contract-changes-slice-2).
+[freeze decisions D69–D71](../slice-1-contracts/freeze.md#phase-5-contract-changes-slice-2).
 
 ## Seats: configure, start, report, pause, status
 
@@ -162,12 +162,12 @@ fixtures stay isolated in the runner workspace.
 
 | Vector | What the test asserts | Codes asserted | Cites |
 |---|---|---|---|
-| `hc-seat-configure-reopen` | Reopen a base terminal seat and keyed receipt, approve a workspace using the returned command for each hosted pair, then reopen both saved pairs | `ok`, `choice_required` | D68 |
-| `hc-switch-disabled` | First-use and configured-off refusals for new and resume across both entry points and pairs, followed by re-enabled policy refusal without reservation | `ok`, `disabled`, `could_not_check` | D70 |
-| `hc-switch-refused` | Admission and disable fence order, live-only and dispatch-only blockers, ordered operator choices, pause, repeated disable and an unchanged second suite | `ok`, `unchanged`, `busy`, `disabled`, `state_conflict`, `could_not_check` | D69 |
-| `hc-switch-unsafe` | Unsafe feature record and program/home link substitutions, independent target owner and launch UID, redacted refusal and zero rejected-target calls | `ok`, `unsafe_location`, `could_not_check` | D70 |
-| `hc-status-reopen` | Format-3 reopen preserves a terminal receipt and pending delivery. Verify omitted, on, off and degraded hosted status, disabled counter and log schemas, and CLI/HTTP parity | `ok`, `disabled`, `record_corrupt` | D69 |
-| `hc-hosted-preflight` | Closed-policy refusal for CLI and raw HTTP start and resume on both pairs, with zero child and T3 invocations, plus replay, legacy evidence and terminal rejoin controls | `ok`, `unchanged`, `busy`, `state_conflict`, `could_not_check` | D70 |
+| `hc-seat-configure-reopen` | Reopen a base terminal seat and keyed receipt, approve a workspace using the returned command for each hosted pair, then reopen both saved pairs | `ok`, `choice_required` | D69 |
+| `hc-switch-disabled` | First-use and configured-off refusals for new and resume across both entry points and pairs, followed by re-enabled policy refusal without reservation | `ok`, `disabled`, `could_not_check` | D71 |
+| `hc-switch-refused` | Admission and disable fence order, live-only and dispatch-only blockers, ordered operator choices, pause, repeated disable and an unchanged second suite | `ok`, `unchanged`, `busy`, `disabled`, `state_conflict`, `could_not_check` | D70 |
+| `hc-switch-unsafe` | Unsafe feature record and program/home link substitutions, independent target owner and launch UID, redacted refusal and zero rejected-target calls | `ok`, `unsafe_location`, `could_not_check` | D71 |
+| `hc-status-reopen` | Format-3 reopen preserves a terminal receipt and pending delivery. Verify omitted, on, off and degraded hosted status, disabled counter and log schemas, and CLI/HTTP parity | `ok`, `disabled`, `record_corrupt` | D70 |
+| `hc-hosted-preflight` | Closed-policy refusal for CLI and raw HTTP start and resume on both pairs, with zero child and T3 invocations, plus replay, legacy evidence and terminal rejoin controls | `ok`, `unchanged`, `busy`, `state_conflict`, `could_not_check` | D71 |
 
 The fixture records any T3 executable or launch-child invocation. The
 closed-policy vector asserts that both logs stay empty on Linux and macOS.

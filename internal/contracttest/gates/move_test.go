@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-// D63 and D68–D70 pin the Slice 4 vectors to their exact suites.
+// D63 and D69–D71 pin the Slice 4 vectors to their exact suites.
 var sliceFourVectors = map[string]string{
 	"hosted.json": `
 		hc-seat-configure-reopen hc-switch-disabled hc-switch-refused hc-switch-unsafe hc-status-reopen hc-hosted-preflight`,

@@ -50,3 +50,5 @@ The upstream proposals are drafts. The work above includes consuming and testing
 ## Shared admission and verification
 
 `Agent-Bus-Seat-Start-Check-Only` is a non-mutation hint for recovery. Eligibility and keyed replay run before hosted admission. For a fresh eligible start, the controller reads the suite record under the shared fence, checks configured path metadata against the launch UID, and returns the closed-policy refusal for a safe enabled record. CLI start and resume use the same admission path as raw HTTP. This path launches zero children and performs zero T3 calls. CR-4C-2 maps unsafe paths to a symbolic `unsafe_location` refusal. Status reports only setting, source and health. [Verification](quickstart.md)
+
+> **Renumbered 2026-12-03 (lead, after kentonium3/agent-bus#121 took D68):** this mission's freeze rows D68, D69, D70, D71 and D72 are now D69, D70, D71, D72 and D73 in `docs/design/slice-1-contracts/freeze.md`. References below keep the original numbers as mission history.
