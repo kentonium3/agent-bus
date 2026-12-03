@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -252,6 +253,7 @@ func (x *executor) startFakeProvider(ctx context.Context, args fakeProviderArgs,
 
 type providerInstance struct {
 	actor, path, into, mode string
+	refreshMarker           string
 	pid                     int
 	wakeArgs                []string
 	launch                  *fakeprovider.Launch
@@ -346,6 +348,7 @@ type scopedJoin struct {
 }
 
 type instructionCapture struct {
+	now       func() time.Time
 	into      string
 	reconnect bool
 	scope     instructionScope
@@ -387,7 +390,7 @@ func (c *instructionCapture) lookup(name string, join scopedJoin, wait time.Dura
 	default:
 	}
 	if join.id != "" {
-		wait = time.Until(join.deadline)
+		wait = join.deadline.Sub(c.now())
 	}
 	timer := time.NewTimer(wait)
 	defer timer.Stop()
@@ -418,7 +421,7 @@ func (c *instructionCapture) finish(values map[string]match.Value, intent, reaso
 	if reason != "" {
 		c.err = bindingError(reason)
 	}
-	c.values, c.intent, c.received = values, intent, time.Now()
+	c.values, c.intent, c.received = values, intent, c.now()
 	close(c.ready)
 }
 
@@ -559,6 +562,15 @@ func (p *providerInstance) nextEvent(ctx context.Context, cursor *int) (fakeprov
 }
 
 func (p *providerInstance) start(ctx context.Context, x *executor, control fakeprovider.Control) error {
+	if x.clock.wire != "" {
+		id := x.attachID.Add(1)
+		control.Clock = x.clock.wire
+		control.Refresh = fmt.Sprintf("refresh-%d", id)
+		p.refreshMarker = control.Refresh
+		if control.Op == "restart" {
+			control.Resume = fmt.Sprintf("resume-%d", id)
+		}
+	}
 	cursor := 0
 	if control.Op == "restart" {
 		p.mu.Lock()
@@ -593,6 +605,20 @@ func (p *providerInstance) start(ctx context.Context, x *executor, control fakep
 			return err
 		}
 		switch event.Kind {
+		case "attach_stopped":
+			if control.Resume == "" {
+				return errHandshake
+			}
+			delay := time.Duration(control.DownMS) * time.Millisecond
+			if err := pause(ctx, delay); err != nil {
+				return err
+			}
+			if err := x.advance(ctx, delay); err != nil {
+				return err
+			}
+			if err := x.clock.wire.Mark(control.Resume, x.clock.now()); err != nil {
+				return err
+			}
 		case "attach_exited":
 			if configured {
 				return errHandshake

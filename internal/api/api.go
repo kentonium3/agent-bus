@@ -5,7 +5,6 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/core"
-	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
@@ -37,10 +36,4 @@ type SessionGate interface {
 type requestNotifier interface {
 	Subscribe() (generation uint64, changed <-chan struct{})
 	Broadcast()
-}
-
-type Config struct {
-	Root   string
-	Listen string
-	Clock  platform.Clock
 }

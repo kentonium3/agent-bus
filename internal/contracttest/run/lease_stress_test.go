@@ -3,11 +3,15 @@ package run
 import (
 	"context"
 	"flag"
+	"net/http"
 	"runtime"
+	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contracttest/load"
+	"github.com/kentonium3/agent-bus/internal/contracttest/match"
 	"github.com/kentonium3/agent-bus/internal/contracttest/model"
 )
 
@@ -19,7 +23,7 @@ var (
 
 // TestSlice1ManagedLeaseStress runs the managed Slice 1 vectors with added
 // inter-step delays. From the repository root, supply absolute paths to the
-// candidate and pinned format-2 binaries:
+// candidate (built with -tags contractclock) and pinned format-2 binaries:
 //
 //	go test -count=1 -v -timeout=1h -run '^TestSlice1ManagedLeaseStress$' ./internal/contracttest/run \
 //	  -args -slice1-stress-bin /absolute/path/to/agent-bus \
@@ -99,7 +103,7 @@ func TestSlice1ManagedLeaseStress(t *testing.T) {
 		return min(work*time.Duration(*stressFactor-1), 2*time.Second)
 	}
 	ctx := context.WithValue(t.Context(), stepDelayKey{}, delay)
-	report := Run(ctx, pkg, Options{CLI: *stressCLI, SecondaryCLI: *stressSecondary, Only: ids})
+	report := Run(ctx, pkg, Options{CLI: *stressCLI, SecondaryCLI: *stressSecondary, Only: ids, LogicalTime: true})
 	if report.SetupError != "" {
 		t.Fatal(report.SetupError)
 	}
@@ -116,4 +120,77 @@ func TestSlice1ManagedLeaseStress(t *testing.T) {
 		t.Errorf("passed %d of %d selected vectors, ran %d", report.Passed, len(ids), report.Total)
 	}
 	t.Logf("%dx stress: %d passed, %d OS exclusions", *stressFactor, report.Passed, excluded)
+}
+
+// A fixture heartbeat is already in flight when the simulated transport stalls.
+// The contract's governance read still needs to see the expired exception.
+func TestActiveRefreshAcrossWallDeadline(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		delay time.Duration
+	}{
+		{"on-time", 0},
+		{"delayed", 4500 * time.Millisecond},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				x := &executor{ctx: t.Context(), cli: "managed", heartbeats: make(map[string]heartbeat)}
+				x.clock.logical, x.clock.at = true, time.Now().UTC()
+				x.vars.seed(map[string]match.Value{"worker.session_bearer": {V: "synthetic-session", Secret: true}})
+				now := func() time.Time {
+					at, err := time.Parse(time.RFC3339Nano, x.clock.stamp(0))
+					if err != nil {
+						t.Fatal(err)
+					}
+					return at
+				}
+				leaseDeadline := now().Add(6 * time.Second)
+				exceptionDeadline := leaseDeadline
+				first := true
+				var mu sync.Mutex
+				firstRefresh := make(chan int, 1)
+				x.httpClient = &http.Client{Transport: transportFunc(func(req *http.Request) (*http.Response, error) {
+					mu.Lock()
+					defer mu.Unlock()
+					refresh := req.URL.Path == "/v1/session/refresh"
+					initial := refresh && first
+					if initial {
+						first = false
+						time.Sleep(tc.delay)
+					}
+					at := now()
+					response := jsonResponse(`{"code":"ok","data":{"digest":"original"}}`)
+					switch {
+					case !at.Before(leaseDeadline):
+						response = jsonResponse(`{"code":"session_expired"}`)
+						response.StatusCode = http.StatusUnauthorized
+					case refresh:
+						leaseDeadline = at.Add(6 * time.Second)
+					case !at.Before(exceptionDeadline):
+						response = jsonResponse(`{"code":"ok","data":{"digest":"republished"}}`)
+					}
+					if initial {
+						firstRefresh <- response.StatusCode
+					}
+					return response, nil
+				})}
+				defer x.stopHeartbeats()
+				time.Sleep(2500 * time.Millisecond)
+				if err := x.startHeartbeat([]byte(`{"actor":"worker","refresh":true,"every_seconds":1}`)); err != nil {
+					t.Fatal(err)
+				}
+				if status := <-firstRefresh; status != http.StatusOK {
+					t.Fatalf("active refresh returned HTTP %d (session_expired), want 200", status)
+				}
+				steps := testSteps(t, `[
+					{"harness":{"action":"wait","args":{"seconds":7}}},
+					{"http":{"method":"GET","path":"/v1/governance/inspect","auth":{"bearer":"worker.session_bearer"}},
+					 "expect":{"status":200,"body":{"code":"ok","data":{"digest":"republished"}}}}
+				]`)
+				if err := x.runSteps(t.Context(), steps, nil, "/vectors/0"); err != nil {
+					t.Fatal(err)
+				}
+			})
+		})
+	}
 }

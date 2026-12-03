@@ -13,6 +13,7 @@ import (
 	"syscall"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
 func Main(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
@@ -20,6 +21,10 @@ func Main(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 }
 
 func MainWithHandlers(args []string, stdin io.Reader, stdout, stderr io.Writer, handlers Handlers) int {
+	return MainWithClock(args, stdin, stdout, stderr, handlers, nil)
+}
+
+func MainWithClock(args []string, stdin io.Reader, stdout, stderr io.Writer, handlers Handlers, clock platform.Clock) int {
 	inv, refusal := parseArgs(args)
 	if inv.help {
 		return printHelp(stdout, inv.command)
@@ -47,11 +52,11 @@ func MainWithHandlers(args []string, stdin io.Reader, stdout, stderr io.Writer, 
 		return render(stdout, inv.operation, reply, err, inv.json)
 	}
 
-	reply, err := inv.call(ctx, stdin, stderr)
+	reply, err := inv.call(ctx, stdin, stderr, clock)
 	return render(stdout, inv.operation, reply, err, inv.json)
 }
 
-func (inv invocation) call(ctx context.Context, stdin io.Reader, stderr io.Writer) (Reply, error) {
+func (inv invocation) call(ctx context.Context, stdin io.Reader, stderr io.Writer, clock platform.Clock) (Reply, error) {
 	if stdin != nil {
 		stdin = interruptibleReader{ctx, stdin}
 	}
@@ -66,7 +71,7 @@ func (inv invocation) call(ctx context.Context, stdin io.Reader, stderr io.Write
 	if err != nil {
 		return Reply{}, err
 	}
-	client := NewClient(local, nil)
+	client := NewClient(local, clock)
 	if inv.keyed {
 		options := make(map[string]string, len(inv.values))
 		for key, values := range inv.values {

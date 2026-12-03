@@ -7,6 +7,8 @@ import (
 	"os/exec"
 	"strings"
 	"time"
+
+	"github.com/kentonium3/agent-bus/internal/contracttest/clockwire"
 )
 
 type rpcMessage struct {
@@ -70,6 +72,9 @@ type attachProcess struct {
 
 func startAttach(control Control, args []string, version string, emit func(Event)) *attachProcess {
 	cmd := exec.Command(control.CLI, args...)
+	if control.Clock != "" {
+		cmd.Env = append(cmd.Environ(), clockwire.Env+"="+string(control.Clock), clockwire.RefreshEnv+"="+control.Refresh)
+	}
 	cmd.WaitDelay = 2 * time.Second
 	stdin, err := cmd.StdinPipe()
 	if err != nil {

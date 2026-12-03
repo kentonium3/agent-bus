@@ -54,11 +54,21 @@ func handleGroup(ctx context.Context, x *executor, step model.Step, original []b
 		Harness struct{ Args groupArgs }
 	}
 	_ = json.Unmarshal(original, &before)
+	run := func(ctx context.Context) error {
+		return x.runSteps(ctx, args.Steps, before.Harness.Args.Steps, pointer+"/harness/args")
+	}
+	if x.clock.wire != "" && x.vectorID == "msg-held-read" && step.Harness.Action == "schedule" {
+		if x.scheduledPoll != nil {
+			return errors.New("held read already has a scheduled action")
+		}
+		x.scheduledPoll = &scheduledPollAction{delay: delay, run: run}
+		return nil
+	}
 	return x.startBackground(ctx, args.Name, func(ctx context.Context) error {
 		if err := pause(ctx, delay); err != nil {
 			return err
 		}
-		return x.runSteps(ctx, args.Steps, before.Harness.Args.Steps, pointer+"/harness/args")
+		return run(ctx)
 	})
 }
 
@@ -113,10 +123,13 @@ func handleServerLogAssert(_ context.Context, x *executor, _ model.Step, args ha
 	return x.assertServerLog(pointer, args.NotContains, args.NotContainsVars)
 }
 
-func handleWait(ctx context.Context, _ *executor, _ model.Step, args harnessArgs, _ string) error {
+func handleWait(ctx context.Context, x *executor, _ model.Step, args harnessArgs, _ string) error {
 	delay, err := seconds(args.Seconds)
 	if err != nil || delay < 0 {
 		return errors.New("invalid wait duration")
+	}
+	if x.clock.logical {
+		return x.waitLogical(ctx, delay)
 	}
 	return pause(ctx, delay)
 }
