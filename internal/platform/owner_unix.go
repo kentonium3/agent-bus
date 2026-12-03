@@ -12,6 +12,10 @@ import (
 // ReadFile reads a file while allowing concurrent atomic replacement.
 func ReadFile(path string) ([]byte, error) { return os.ReadFile(path) }
 
+// CaptureIdentity observes the named entry with os.Lstat semantics and retains
+// its identity for os.SameFile.
+func CaptureIdentity(path string) (os.FileInfo, error) { return os.Lstat(path) }
+
 // CreateOwnerOnly creates a new regular file with mode 0600.
 func CreateOwnerOnly(path string) (*os.File, error) {
 	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0600)
