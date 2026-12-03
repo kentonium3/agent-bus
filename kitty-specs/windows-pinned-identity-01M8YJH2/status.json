@@ -1,7 +1,7 @@
 {
-  "event_count": 23,
-  "last_event_id": "01M8YVQEK48CFZ7VRS84ZV9BGC",
-  "materialized_at": "2026-12-03T21:07:22.852563+00:00",
+  "event_count": 24,
+  "last_event_id": "01M8YVRSC20ESHBD2HM6J6WVW5",
+  "materialized_at": "2026-12-03T21:08:06.658165+00:00",
   "mission_number": "",
   "mission_slug": "windows-pinned-identity-01M8YJH2",
   "mission_type": "software-dev",
@@ -12,9 +12,9 @@
     "canceled": 0,
     "claimed": 0,
     "done": 0,
-    "for_review": 1,
+    "for_review": 0,
     "in_progress": 0,
-    "in_review": 0,
+    "in_review": 1,
     "planned": 1
   },
   "work_packages": {
@@ -89,15 +89,15 @@
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
-      "lane": "for_review",
-      "last_event_id": "01M8YQYYTKKNB8DBXECJKJHW69",
-      "last_transition_at": "2026-12-03T20:01:34.547470+00:00",
+      "lane": "in_review",
+      "last_event_id": "01M8YVRSC20ESHBD2HM6J6WVW5",
+      "last_transition_at": "2026-12-03T21:08:06.658165+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "Implementer reassigned from codex:gpt-6.2-sol to claude:opus per lead ruling 2026-12-03 19:54Z. Tests 1f6b409, fix 0f416d0 (Opus); service 2,105/2,140; Windows evidence PR via ev/125-wp03."
       ],
       "provider": "__resolved_provider_absent__",
-      "role": "implementer",
+      "role": "reviewer",
       "shell_pid": 544734,
       "shell_pid_created_at": "1796327309.5",
       "subtasks": {
