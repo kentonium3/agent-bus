@@ -1,0 +1,5 @@
+# Final reviewed source handoff
+
+The orchestrator explicitly supplied `6dedce93940dfab275e25003e087303b335173c5` after shared mission 134 completed acceptance, canonical consolidation, independent native and complete-diff reviews, canonical mission review and retrospective. Reported regression suite: 452 passing tests. The preceding prose-contract correction is included; the final follow-up raises the bounded priority-catalog capacity from 10 to 20 so existing human priorities are recognized without renaming labels. No workflow, identity, schema or API interface changed.
+
+The exact-source frozen checkout independently reports this HEAD. Read-only compatibility validation uses its existing `validate_policy` and `effective_target_limit`; no packages are installed and no source files modified. Bytecode writes remain disabled. The exact existing shared workflow and runbook paths exist. The two public references move to this SHA only; the explicitly approved automatic-grouping removal is the only other production scope. Root owns publication and provider claim changes.

@@ -5,7 +5,6 @@ on:
     types: [opened, edited, reopened]
   schedule:
     - cron: '17 4 * * *'
-    - cron: '43 5 * * 0'
   workflow_dispatch:
     inputs:
       mode:
@@ -48,11 +47,10 @@ jobs:
       contents: read
       issues: write
       id-token: write
-    uses: kentonium3/kg-automation/.github/workflows/issue-queue-reusable.yml@8d9f00ef865ccd1f6999f29ed603415520450412
+    uses: kentonium3/kg-automation/.github/workflows/issue-queue-reusable.yml@6dedce93940dfab275e25003e087303b335173c5
     with:
       mode: >-
         ${{ github.event_name == 'issues' && 'event' ||
-            github.event_name == 'schedule' && github.event.schedule == '43 5 * * 0' && 'group' ||
             inputs.mode || 'catchup' }}
       issue: ${{ github.event_name == 'issues' && github.event.issue.number || fromJSON(inputs.issue || '0') }}
       issues: ${{ github.event_name == 'workflow_dispatch' && inputs.issues || '' }}
