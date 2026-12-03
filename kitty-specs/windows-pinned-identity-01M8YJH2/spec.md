@@ -1,0 +1,130 @@
+# Mission Specification: Windows pinned file identity for swap detection
+
+**Mission Branch**: `kitty/mission-windows-pinned-identity-01M8YJH2` (target `fix/125-windows-pinned-identity`, PR into main)
+**Created**: 2026-12-03
+**Status**: Draft
+**Input**: Issue #125, the 2026-12-03 security post-plan audit (21 sites, posted on #125), and lead rulings of 2026-12-03 18:25Z.
+
+**Vehicle**: lean full mission. The previously reviewed `lstatPinned` pattern is disputed and its replacement is new security design.
+**Security property under review**: swap/TOCTOU detection on Windows. When a path is replaced between the bus's first observation of it and the later open or re-check, the bus refuses to use it.
+
+## Intent Summary
+
+- **Primary actor:** the agent-bus operator, running install repair, controller service registration, release staging/update, or the hosted-seat feature switch on Windows.
+- **Trigger:** a local process with the same user identity replaces a protected file or directory (by rename-replace or delete-and-recreate) between the bus's first observation and its use.
+- **Desired outcome:** the bus refuses with its existing unsafe-location (or caller-specific) refusal and changes nothing. It never repairs, trusts or publishes the replacement.
+- **Rule:** every "before" observation that a later identity comparison depends on carries an identity captured from the object itself at observation time, never loaded later by path.
+- **Boundary:** Unix behaviour and the already-safe rooted (`Root.Lstat` and handle) captures are unchanged. Only the lazy path-based Windows captures that the 2026-12-03 audit classified as vulnerable are in scope.
+
+## User Scenarios & Testing *(mandatory)*
+
+### User Story 1 - Repair never changes permissions on a swapped entry (Priority: P1)
+
+An operator runs install repair on Windows. Between repair's observation of an entry and its permission (DACL) fix, another process replaces the entry. Repair refuses and leaves the replacement's permissions untouched.
+
+**Why this priority**: this is the only vulnerable path that mutates state (a DACL write), so a defeat here is more than a missed detection.
+
+**Independent Test**: a Windows test with a hook placed after repair's capture. The hook swaps the entry, and the test expects the refusal and an unchanged DACL on the replacement. Positive control on the same fixture: without the swap, repair fixes the original.
+
+**Acceptance Scenarios**:
+
+1. **Given** an install entry needing repair, **When** it is replaced after repair captures it and before the DACL write, **Then** repair refuses with unsafe-location and the replacement's DACL is byte-identical to before.
+2. **Given** the same fixture without a swap, **When** repair runs, **Then** the original entry is repaired.
+3. **Given** the install root accepted by repair's evidence check, **When** that root is replaced before repair acts on it, **Then** repair refuses instead of repairing the new root.
+
+### User Story 2 - Service registration, staging and repair evidence refuse a swapped path (Priority: P1)
+
+The controller's service-record read, the staged-release verification and repair's evidence read each observe a path and later open or re-check it. On Windows, a swap in between is refused.
+
+**Why this priority**: each one is a trust decision (which registration to use, which release to activate, which install to repair).
+
+**Independent Test**: one Windows swap test per caller, through a hook after the caller's own capture, each with a same-fixture no-swap positive control.
+
+**Acceptance Scenarios**:
+
+1. **Given** a registration directory, **When** it is replaced after capture, **Then** the record is reported unsafe and excluded (the method may still succeed overall).
+2. **Given** a staged release directory, **When** it is replaced after capture, **Then** staging verification refuses.
+3. **Given** repair evidence, **When** it is replaced after capture, **Then** the evidence is not accepted.
+
+### User Story 3 - The hosted-feature record fails closed (Priority: P2)
+
+The hosted-seat feature record and its lock (added in 4c) refuse a swapped record or lock. A capture failure on an existing entry is never treated as absence.
+
+**Why this priority**: the feature switch gates hosted seats. It was added recently and has the same flaw plus a fail-open branch.
+
+**Independent Test**: Windows swap tests through hooks for the record read and for the lock's pre-acquire window. A unit test shows that a capture failure other than confirmed absence yields unsafe, not the create branch.
+
+**Acceptance Scenarios**:
+
+1. **Given** a hosted feature record, **When** it is replaced after capture, **Then** the read reports unsafe.
+2. **Given** a lock path that exists but cannot be captured, **When** the lock is taken, **Then** the result is unsafe, not the missing-file create branch.
+3. **Given** a lock path confirmed absent, **When** the lock is taken, **Then** the create branch runs as today.
+
+### Edge Cases
+
+- A replacement with identical bytes, owner and DACL, where only the file identity differs, must still be refused. Fixtures hold everything except identity equal, so an unrelated refusal cannot pass the test.
+- Directories as well as regular files (the units directory, the release directory).
+- The original object restored before the second observation: out of scope. The guarantee is refusal when the object at the later open or re-check differs from the captured object (see Assumptions).
+- A genuine reparse point (junction or symlink) at the path is still refused by the existing no-follow rules.
+- A capture failure (access denied, sharing violation) is distinct from confirmed absence.
+
+## Requirements *(mandatory)*
+
+### Functional Requirements
+
+| ID | Title | User Story | Priority | Status | Delivery | No-op passable? |
+|----|-------|------------|----------|--------|----------|-----------------|
+| FR-001 | One eager capture primitive | As the bus, I want one platform capture that on Windows opens the path without following a final reparse point and takes type, attributes and file identity from that single handle (on Unix, equivalent to Lstat), so that a "before" observation can never later resolve to a replacement. It works for directories (backup semantics) and for regular files, and it holds the handle only for the capture, with a share mode that never blocks the caller's own later open or rename (both tested). | High | Open | [build] | no |
+| FR-002 | Repair DACL path refuses a swap | As an operator, I want repair's permission fix (from the repair.go:80 baseline to the DACL write) to refuse an entry replaced after capture and leave the replacement's DACL unchanged, so that repair never mutates an object it did not inspect. | High | Open | [build] | no |
+| FR-003 | Repair evidence and root carry | As an operator, I want repair's evidence read (repair.go:263) to refuse a swapped file, and the install root identity accepted by the evidence check to be the one repair acts on, so that a root replaced between the check and the repair is refused. | High | Open | [build] | no |
+| FR-004 | Service registration refuses a swap | As an operator, I want the registration-directory read (record.go:242 baseline) to report a replaced directory as unsafe and exclude its record. | High | Open | [build] | no |
+| FR-005 | Staged release refuses a swap | As an operator, I want staged-release verification (stage.go:192 baseline) to refuse a release directory replaced after capture. | High | Open | [build] | no |
+| FR-006 | Hosted feature record and lock fail closed | As an operator, I want the hosted-feature record read and lock (hosted_feature.go:131 and 229) to use the new capture, refuse a swap, and treat any capture failure other than confirmed absence as unsafe. | High | Open | [build] | no |
+| FR-007 | 4c helper retired | As a maintainer, I want the local `lstatPinned` helper replaced outright by the platform primitive, so that only one capture definition exists. | Medium | Open | [build] | no |
+| FR-008 | Per-caller Windows swap tests | As a reviewer, I want one Windows swap test for each FR-002 to FR-006 caller that swaps through a hook placed after the caller's own capture and expects the refusal, each paired with a same-fixture no-swap positive control, so that each path shows red before the fix and green after. | High | Open | [build] | no |
+| FR-009 | Test hook absent from production | As a maintainer, I want the swap hooks compiled out of production builds by a build tag, so that production binaries carry no test seam. | High | Open | [build] | no |
+
+### Non-Functional Requirements
+
+| ID | Title | Requirement | Category | Priority | Status |
+|----|-------|-------------|----------|----------|--------|
+| NFR-001 | Red-then-green on Windows | Every FR-008 test fails on Windows CI against the pre-fix capture and passes after the fix. Both runs are recorded (2 of 2 per test). | Security | High | Open |
+| NFR-002 | No regression elsewhere | The full CI matrix (Linux, macOS and Windows go test and vet, and every slice vector gate) is 100% green on the final PR head. | Reliability | High | Open |
+| NFR-003 | Size gates | Every touched package stays within its line gate on main (install 7,700; others as gated). Any increase needs a lead ruling before merge. | Maintainability | Medium | Open |
+| NFR-004 | Production symbol check | A production build (no test tag) contains 0 swap-hook symbols, checked by a build-gate test. | Security | High | Open |
+
+### Constraints
+
+| ID | Title | Constraint | Category | Priority | Status |
+|----|-------|------------|----------|----------|--------|
+| C-001 | Rooted captures unchanged | Sites that already use `Root.Lstat`, `Root.Stat` or handle `Stat` stay as they are (for example record.go:286, guard.go, stoprequest.go and snapshot_read.go). | Technical | High | Open |
+| C-002 | No contract change | No frozen surface, wire schema or store format changes. Refusals reuse existing codes. | Technical | High | Open |
+| C-003 | Unix unchanged | Unix behaviour does not change, because Unix Lstat already captures dev/ino eagerly. | Technical | High | Open |
+| C-004 | Codex implements, Sonnet reviews | Codex implements the WPs. Claude Sonnet reviews each WP and gives the final judgment. Reviews are capped at 2 rounds, and every reviewer brief names the security property. | Process | High | Open |
+
+### Key Entities
+
+- **Captured observation**: the type, attributes and file identity of one object, taken together at one time.
+- **Swap hook**: a test-only callback invoked immediately after a caller's capture.
+
+## Success Criteria *(mandatory)*
+
+### Measurable Outcomes
+
+- **SC-001**: For each of the five vulnerable callers, a Windows swap after capture is refused and the paired no-swap control proceeds (5 of 5 callers, 10 of 10 assertions). — [build] · no-op passable: no
+- **SC-002**: After a refused repair, the replacement's DACL is unchanged in a byte-for-byte comparison. — [build] · no-op passable: no
+- **SC-003**: Re-running the #125 audit on the final head finds zero production sites that use a lazy path-based FileInfo as a "before" baseline. — [build] · no-op passable: no
+- **SC-004**: The full CI matrix is green on the PR head. — [ratchet] · no-op passable: yes (positive control: the SC-001 red run on the pre-fix head)
+
+## Assumptions
+
+- The guarantee is endpoint identity: the bus refuses when the object at the later open or re-check differs from the captured object. A transient swap restored before the second observation is out of scope, since namespace stability would be a separate design.
+- Windows CI can produce distinct file identities by rename-replace (`MoveFileEx` with replace-existing). In-place writes preserve identity and are not used as swap fixtures.
+- The hosted lock's relevant swap window is before lock acquisition, because the held lock denies delete sharing.
+
+## Out of Scope
+
+- **Non-goal (A-B-A, accepted by the lead 2026-12-03 18:28Z):** a transient swap that is restored before the re-check is not detected. The guarantee is endpoint identity only.
+
+- Harness oracles under `internal/contracttest`, which the audit classed SAFE or N/A. The exception is an existing repair test oracle that reuses lazy `os.Lstat`; it is corrected only if it would hide a regression.
+- Namespace stability across an operation, and name-based removals after a successful re-check.
