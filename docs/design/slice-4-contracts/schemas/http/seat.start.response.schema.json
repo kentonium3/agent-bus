@@ -17,6 +17,7 @@
             "unchanged",
             "busy",
             "could_not_check",
+            "disabled",
             "operator_stopped",
             "channel_not_ready",
             "choice_required",
@@ -29,7 +30,8 @@
             "method_not_allowed",
             "unauthenticated",
             "internal_error",
-            "retry_key_reused"
+            "retry_key_reused",
+            "unsafe_location"
           ]
         }
       }
@@ -139,6 +141,44 @@
               "launch",
               "current"
             ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "unsafe_location"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "role": {
+                "enum": [
+                  "root",
+                  "store",
+                  "attempts",
+                  "retry_key_file",
+                  "config",
+                  "bearer_store",
+                  "output_file",
+                  "launch_account",
+                  "workspace"
+                ]
+              }
+            },
+            "required": [
+              "role"
+            ],
+            "additionalProperties": false
           }
         }
       }

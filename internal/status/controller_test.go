@@ -354,3 +354,52 @@ func TestControllerStatusRefusals(t *testing.T) {
 		}
 	}
 }
+
+func TestControllerStatusHostedBackend(t *testing.T) {
+	store, service := controllerFixture(t)
+	generation := storeGeneration(t, store)
+	schema := statusDataSchema(t)
+	var hat, origin string
+	requireNoStatusError(t, store.View(func(tx *storage.Tx) error {
+		meta, err := tx.Meta()
+		hat, origin = meta.Hat, meta.BusOrigin
+		return err
+	}))
+	for _, view := range []HostedBackend{
+		{"off", "default", "ok"},
+		{"on", "feature_record", "ok"},
+		{"off", "feature_record", "ok"},
+		{"unknown", "feature_record", "unsafe"},
+		{"unknown", "feature_record", "unreadable"},
+		{"unknown", "feature_record", "corrupt"},
+	} {
+		t.Run(view.Source+"-"+view.Setting+"-"+view.Health, func(t *testing.T) {
+			var calls int
+			service.deps.HostedStatus = func(gotHat, gotOrigin string) (string, string, string) {
+				calls++
+				if gotHat != hat || gotOrigin != origin {
+					t.Fatal("hosted status read outside the controller tuple")
+				}
+				return view.Setting, view.Source, view.Health
+			}
+			data := readControllerStatus(t, store, service, StatusQuery{})
+			raw, err := json.Marshal(data)
+			requireNoStatusError(t, err)
+			assertStatusPrivate(t, raw, service.deps.Root)
+			value, err := jsonschema.UnmarshalJSON(bytes.NewReader(raw))
+			requireNoStatusError(t, err)
+			requireNoStatusError(t, schema.Validate(value))
+			got, present := value.(map[string]any)["hosted_backend"]
+			if view.Source == "default" {
+				if present {
+					t.Fatal("never-configured setting must be omitted")
+				}
+			} else if !reflect.DeepEqual(got, map[string]any{"setting": view.Setting, "source": view.Source, "health": view.Health}) {
+				t.Fatal("hosted status differs from the closed three-field projection")
+			}
+			if calls != 1 || storeGeneration(t, store) != generation {
+				t.Fatal("status changed storage or repeated its hosted read")
+			}
+		})
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	jsonv2 "encoding/json/v2"
+	"io"
 	"net/url"
 	"strconv"
 	"strings"
@@ -115,7 +116,7 @@ var responseCodes = strings.Fields(
 		"unsupported confirmation_required interrupted credential_missing insecure_endpoint unauthenticated " +
 		"session_expired forbidden not_member root_not_found not_found state_conflict retry_key_reused busy " +
 		"recipient_unknown role_vacant reply_target_invalid approval_stale acknowledgement_required prerequisite_missing " +
-		"unsafe_location record_corrupt migration_required choice_required outcome_unknown bus_unreachable response_invalid " +
+		"disabled unsafe_location record_corrupt migration_required choice_required outcome_unknown bus_unreachable response_invalid " +
 		"redirect_refused response_too_large could_not_check operator_stopped channel_not_ready internal_error")
 var envelopeText = &contract.Shape{Kind: contract.String, HasMaxLen: true, MaxLen: 300}
 var envelopeShape = versioned(object(
@@ -218,7 +219,31 @@ func acceptReply(cmd command, raw transportReply) (Reply, error) {
 	} else if decoded.NextStep == nil || decoded.NextStep.Text != contract.NextStepText(decoded.Code) {
 		return Reply{}, failure
 	}
+	if cmd.operation == "seat.start" {
+		switch decoded.Code {
+		case contract.CodeDisabled:
+			if raw.status != 409 || !bytes.Equal(bytes.TrimSpace(decoded.Data), []byte("null")) {
+				return Reply{}, failure
+			}
+		case contract.CodeUnsafeLocation:
+			if raw.status != 500 || !validHostedUnsafeData(decoded.Data) {
+				return Reply{}, failure
+			}
+		}
+	}
 	return decoded.reply(bytes.TrimRight(raw.body, " \t\r\n")), nil
+}
+
+func validHostedUnsafeData(data []byte) bool {
+	var fields map[string]string
+	if json.Unmarshal(data, &fields) != nil || len(fields) != 1 {
+		return false
+	}
+	switch fields["role"] {
+	case "root", "store", "attempts", "retry_key_file", "config", "bearer_store", "output_file", "launch_account", "workspace":
+		return true
+	}
+	return false
 }
 
 func (cmd command) validResult(data []byte) bool {
@@ -250,6 +275,28 @@ func init() {
 	}
 }
 
+// ValidateControllerConfigure checks the exact local bootstrap or hosted result
+// before the command can render it.
+func ValidateControllerConfigure(handler Handler) Handler {
+	return func(ctx context.Context, options map[string]string, stdin io.Reader) (contract.Result, error) {
+		result, err := handler(ctx, options, stdin)
+		if err == nil && !validResult("controller.configure", jsonValue(result.Data)) {
+			return contract.Result{}, contract.Refuse(contract.CodeInternalError)
+		}
+		return result, err
+	}
+}
+
+func hostedEnum(values ...string) *contract.Shape {
+	return &contract.Shape{Kind: contract.String, Enum: values}
+}
+
+var hostedStatusShape = object(
+	required("setting", hostedEnum("on", "off", "unknown")),
+	required("source", hostedEnum("default", "feature_record")),
+	required("health", hostedEnum("ok", "unsafe", "unreadable", "corrupt")),
+)
+
 var controllerResultShapes = map[string][]*contract.Shape{
 	"controller.snapshot": {open(
 		required("snapshot", str),
@@ -259,7 +306,14 @@ var controllerResultShapes = map[string][]*contract.Shape{
 			required("taken_at", str), required("hat", str), required("origin", str),
 		)),
 	)},
+	"controller.configure": {
+		object(required("root", str), required("hat", slugShape), required("origin", originShape),
+			required("listen", str), required("trust_root_file", str), required("operator_bearer_file", str),
+			required("endpoint_file", str), required("operator_id", str)),
+		object(required("hosted_backend", hostedStatusShape)),
+	},
 	"controller.status": {open(
+		optional("hosted_backend", hostedStatusShape),
 		required("server", object(required("version", str), required("started_at", str), required("ready", boolean))),
 		required("store", object(
 			required("format", integer), required("binary_format", integer), required("generation", integer),

@@ -45,6 +45,9 @@ func (s *Service) applySeatEvidence(c *op.Call, stop bool) (contract.Result, err
 	if err != nil || r.ID == "" {
 		return contract.Result{}, missingSeat(err)
 	}
+	if r.hostedLaunchClosed() {
+		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
+	}
 	launch := r.Reservation
 	body.Applied = launch != nil && launch.ID == body.LaunchID && r.HoldEpoch == body.HoldEpoch
 	// The seat report format has no "unknown" dispatch enum. A stop without
@@ -203,7 +206,7 @@ func (s *Service) ReadinessAllowed(c *op.Call, positive bool) (bool, error) {
 		return false, nil
 	}
 	seat, launch, err := s.boundLaunch(c.Tx, session)
-	if err != nil || launch == nil || launch.ID != launchID {
+	if err != nil || launch == nil || launch.ID != launchID || seat.hostedLaunchClosed() {
 		return false, err
 	}
 	if !positive {
@@ -235,7 +238,7 @@ func (s *Service) ApplyLaunchReadiness(tx *storage.Tx, sessionID, launchID strin
 	if err != nil || launch == nil || launch.ID != launchID {
 		return err
 	}
-	if r.State != "starting" {
+	if r.State != "starting" || r.hostedLaunchClosed() {
 		return nil
 	}
 	deadline, err := contract.ParseTime(launch.Deadline)

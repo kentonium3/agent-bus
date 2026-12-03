@@ -99,3 +99,52 @@ func TestUnknownTokenNeverEchoed(t *testing.T) {
 		}
 	}
 }
+
+func TestControllerConfigureForms(t *testing.T) {
+	for _, tc := range []struct {
+		flags string
+		valid bool
+	}{
+		{"--root r --hat h --origin https://bus.example --listen localhost:8443", true},
+		{"--root r --hosted-backend on --hosted-program /program --hosted-home /home", true},
+		{"--root r --hosted-backend on", true},
+		{"--root r --hosted-backend off", true},
+		{"--root r --hosted-backend unknown", false},
+		{"--root r --hosted-backend on --hat=h", false},
+		{"--root r --hosted-backend on --listen=", false},
+		{"--root r --hosted-backend on --hosted-program=/program", false},
+		{"--root r --hosted-backend off --hosted-program /program --hosted-home /home", false},
+		{"--root r --hosted-home /home", false},
+		{"--root r --hat h", false},
+		{"--hosted-backend on", false},
+	} {
+		_, refusal := parseArgs(strings.Fields("controller configure " + tc.flags))
+		if (refusal == nil) != tc.valid || refusal != nil && refusal.Code != contract.CodeUsageInvalid {
+			t.Errorf("%s returned %v", tc.flags, refusal)
+		}
+	}
+}
+
+func TestHostedProjectionShapes(t *testing.T) {
+	for _, raw := range []string{
+		`{"hosted_backend":{"setting":"on","source":"feature_record","health":"ok"}}`,
+		`{"hosted_backend":{"setting":"off","source":"default","health":"ok"}}`,
+		`{"hosted_backend":{"setting":"unknown","source":"feature_record","health":"corrupt"}}`,
+		`{"root":"/example/root","hat":"example","origin":"https://bus.example","listen":"localhost:8443","trust_root_file":"/example/trust","operator_bearer_file":"/example/bearer","endpoint_file":"/example/endpoint","operator_id":"o-example"}`,
+	} {
+		if !validResult("controller.configure", []byte(raw)) {
+			t.Fatal("controller configure refused a D69 result alternative")
+		}
+	}
+	for _, raw := range []string{
+		`{"hosted_backend":null}`,
+		`{"hosted_backend":{"setting":"invalid","source":"feature_record","health":"ok"}}`,
+		`{"hosted_backend":{"setting":"on","source":"feature_record","health":"ok","program":"/example/private"}}`,
+		`{"hosted_backend":{"setting":"on","source":"feature_record","health":"ok","credential":"example"}}`,
+		`{"hosted_backend":{"setting":"on","source":"feature_record","health":"ok","capability":true}}`,
+	} {
+		if validResult("controller.configure", []byte(raw)) {
+			t.Fatal("controller configure accepted an unapproved hosted projection")
+		}
+	}
+}

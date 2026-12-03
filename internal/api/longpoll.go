@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
+	"github.com/kentonium3/agent-bus/internal/contract"
 )
 
 func emptyPoll(result any) (bool, error) {
@@ -26,7 +27,11 @@ func emptyPoll(result any) (bool, error) {
 
 func (h *handler) execute(ctx context.Context, operation op.Op, input requestInput) (reply, error) {
 	if operation.Wait == nil {
-		return h.snapshot(ctx, operation, input, false)
+		out, err := h.snapshot(ctx, operation, input, false)
+		if err != nil || out.hostedSeat == "" {
+			return out, err
+		}
+		return reply{}, h.admitHosted(ctx, out.hostedSeat)
 	}
 	_, changed := h.app.Notifier.Subscribe()
 	out, err := h.snapshot(ctx, operation, input, false)
@@ -55,4 +60,58 @@ func (h *handler) execute(ctx context.Context, operation op.Op, input requestInp
 		}
 	}
 	return h.snapshot(ctx, operation, input, false)
+}
+
+func (h *handler) admitHosted(ctx context.Context, seat string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	port := h.app.Hosted
+	if port == nil || port.Acquire == nil {
+		return hostedAdmissionRefusal(seat, nil)
+	}
+	feature, health, unlock, err := port.Acquire()
+	if unlock != nil {
+		defer unlock()
+	}
+	refusal, _ := errors.AsType[*contract.Refusal](err)
+	if refusal != nil && refusal.Code == contract.CodeBusy {
+		busy := contract.Refuse(contract.CodeBusy)
+		busy.RetryAfter = 1
+		return busy
+	}
+	if health == "unsafe" && err == nil {
+		err = contract.Refuse(contract.CodeUnsafeLocation).WithData(map[string]string{"role": "config"})
+	}
+	if err != nil || unlock == nil || health != "ok" {
+		return hostedAdmissionRefusal(seat, err)
+	}
+	if !feature.Present || !feature.Enabled {
+		command := "agent-bus controller configure --root ROOT --hosted-backend on"
+		if !feature.Present {
+			command += " --hosted-program <absolute-t3-program> --hosted-home <absolute-t3-home>"
+		}
+		return contract.Refuse(contract.CodeDisabled).WithCommand(command)
+	}
+	if port.CheckTarget != nil {
+		if err := port.CheckTarget(feature); err != nil {
+			return hostedAdmissionRefusal(seat, err)
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return hostedAdmissionRefusal(seat, nil)
+}
+
+func hostedAdmissionRefusal(seat string, err error) error {
+	if refusal, ok := errors.AsType[*contract.Refusal](err); ok && refusal.Code == contract.CodeUnsafeLocation {
+		data, _ := refusal.Data.(map[string]string)
+		switch role := data["role"]; role {
+		case "root", "store", "attempts", "retry_key_file", "config", "bearer_store", "output_file", "launch_account", "workspace":
+			return contract.Refuse(contract.CodeUnsafeLocation).WithData(map[string]string{"role": role})
+		}
+	}
+	return contract.Refuse(contract.CodeCouldNotCheck).WithData(map[string]string{"seat": seat}).
+		WithCommand("agent-bus controller status --root ROOT")
 }

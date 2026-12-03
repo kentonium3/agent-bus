@@ -337,10 +337,24 @@
       "owner": "install"
     },
     {
+      "code": "disabled",
+      "status": "refused",
+      "exit": 2,
+      "http": [
+        409
+      ],
+      "retry": false,
+      "message": "The feature is turned off by configuration.",
+      "next_step": "Enable it with the command in `next_step.command`, if the operator agrees.",
+      "owner": "any"
+    },
+    {
       "code": "unsafe_location",
       "status": "refused",
       "exit": 2,
-      "http": null,
+      "http": [
+        500
+      ],
       "retry": false,
       "message": "A path is not safe to use: ownership, permissions, link or location.",
       "next_step": "Repair or move data.path, then re-run.",

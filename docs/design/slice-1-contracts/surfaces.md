@@ -1317,7 +1317,7 @@ any JSON, with or without `--json` (OI-47 retired, F12).
 
 | Command | Operation | Options |
 |---|---|---|
-| `agent-bus controller configure` | `controller.configure` | `--root P --hat H --origin URL --listen HOST:PORT` |
+| `agent-bus controller configure` | `controller.configure` | Bootstrap with `--root P --hat H --origin URL --listen HOST:PORT`. Set hosting with `--root P --hosted-backend on\|off [--hosted-program P --hosted-home P]`. |
 | `agent-bus controller run` | `controller.run` | `--root P` |
 | `agent-bus controller migrate` | `controller.migrate` | `--root P` |
 | `agent-bus install configure` | `install.configure` | `--origin URL --hat H --machine M --trust-root-file F [--operator-bearer-file F] [--connect HOST:PORT] [--wake-config F] [--provider-program F]` |
@@ -1700,7 +1700,7 @@ Diagnostics go to stderr.
 
 ## Local operations
 
-**`controller configure`** (all four options required, else
+**`controller configure` bootstrap** (all four options required, else
 `usage_invalid`). Creates the bus root directory with mode 0700 (an existing
 directory must be mode 0700 and may contain only the store lock left by an
 earlier failed configure, else `unsafe_location` with `data.role` `root`), the store (`store.db`), a trust root (`trust-root.crt`), the server
@@ -1712,6 +1712,21 @@ certificate paths). `data`: `root`, `hat`, `origin`, `listen`,
 The same options on a configured root are `unchanged`. Only `--listen`
 different: `ok`, the endpoint file is updated, and the next `controller run`
 listens there. A different hat or origin is `state_conflict`.
+
+**`controller configure` hosted setting.** Use
+`--root ROOT --hosted-backend on|off` on a provisioned suite. First enable
+requires `--hosted-program` and `--hosted-home` with trusted absolute paths.
+The hosted form excludes `--hat`, `--origin` and `--listen`. Disable keeps
+the saved paths. With no record and no blockers, off is already the requested
+state. An identical request returns `unchanged`. Successful results carry
+`data.hosted_backend` with the closed setting, source and health projection.
+Publish a complete v1 record atomically with mode 0600.
+
+A live hosted session, outstanding dispatch or unresolved reservation blocks
+disable with `state_conflict` and `data.choices`. Present blocking seats in
+seat-ID order, with executable pause and seat status inspection commands using
+existing quoting. Mark managed stop as deferred. A pause alone can leave the
+blocker in place. A corrupt record returns `record_corrupt`.
 
 **`controller run`** (`--root` required). A path with no bus root is
 `root_not_found` (`scope.root_sha256`). Another process holding the store is `busy`

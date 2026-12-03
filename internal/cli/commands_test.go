@@ -13,7 +13,7 @@ import (
 func TestCommandTable(t *testing.T) {
 	rows := []string{
 		"controller.compact root",
-		"controller.configure root hat origin listen",
+		"controller.configure root hat origin listen hosted-backend hosted-program hosted-home",
 		"controller.migrate root plan journal",
 		"controller.restore root snapshot confirm",
 		"controller.run root",
@@ -95,8 +95,8 @@ func TestCommandTable(t *testing.T) {
 			t.Errorf("%s options = %v, want %v", c.operation, names, expect)
 		}
 	}
-	if len(resultShapes) != 46 {
-		t.Errorf("got %d result shape rows, want 46", len(resultShapes))
+	if len(resultShapes) != 47 {
+		t.Errorf("got %d result shape rows, want 47", len(resultShapes))
 	}
 }
 

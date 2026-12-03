@@ -123,6 +123,7 @@
         "redirect_refused",
         "response_too_large",
         "could_not_check",
+        "disabled",
         "internal_error",
         "unregistered",
         "operator_stopped",

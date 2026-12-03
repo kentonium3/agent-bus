@@ -19,6 +19,7 @@ import (
 	"testing"
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
+	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/contracttest/load"
 	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/platform"
@@ -336,4 +337,40 @@ func changeLiteralName(literal *ast.CompositeLit) ast.Expr {
 		}
 	}
 	return nil
+}
+
+func TestHostedRefusedRequestLog(t *testing.T) {
+	f := newWiringFixture(t)
+	f.ok(f.post("seat/configure", wiringOperator, "log-setup", hostedSeatConfig("example-seat", "hosted", "codex")), 200, nil)
+	for _, tc := range []struct {
+		name, status string
+		enabled      bool
+		code         contract.Code
+	}{
+		{"disabled", "refused", false, contract.CodeDisabled},
+		{"closed-policy", "uncertain", true, contract.CodeCouldNotCheck},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var logs bytes.Buffer
+			f.h.app.Logger = serverLogger(&logs, f.h.clock)
+			f.h.app.Logger.SetOperations(logOperations(f.h.app.Ops))
+			f.h.app.Hosted = &HostedAdmission{Acquire: func() (HostedFeature, string, func() error, error) {
+				feature := hostedTestFeature
+				feature.Enabled = tc.enabled
+				return feature, "ok", func() error { return nil }, nil
+			}}
+			w := f.post("seat/start", wiringOperator, "log-"+tc.name, hostedStartBody("example-seat", "new"))
+			hostedCode(t, w, tc.code)
+			var line struct{ Operation, Status, Code string }
+			if err := json.Unmarshal(logs.Bytes(), &line); err != nil || line.Operation != "seat.start" || line.Status != tc.status || line.Code != string(tc.code) {
+				t.Fatalf("expected exactly one seat.start request log with status %s: %s", tc.status, logs.Bytes())
+			}
+			checkControllerSchema(t, "local.log-line:1", logs.Bytes())
+			for _, private := range []string{hostedTestFeature.Program, hostedTestFeature.Home, wiringOperator, wiringHash(hostedTestProof)} {
+				if bytes.Contains(logs.Bytes(), []byte(private)) || bytes.Contains(w.Body.Bytes(), []byte(private)) {
+					t.Fatal("hosted refusal leaked a private value")
+				}
+			}
+		})
+	}
 }

@@ -49,6 +49,7 @@ func (x *executor) command(ctx context.Context, actor string, args []string, ext
 }
 
 func (x *executor) commandWithBinary(ctx context.Context, binary, actor string, args []string, extra map[string]string) (*exec.Cmd, error) {
+	binary = x.hostedBinary(binary)
 	if binary == "" {
 		return nil, errors.New("CLI binary required")
 	}

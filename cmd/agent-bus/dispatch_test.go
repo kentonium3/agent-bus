@@ -1,9 +1,14 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"io"
+	"os"
+	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"testing"
 
@@ -60,5 +65,93 @@ func TestLocalDispatchUsesGrammar(t *testing.T) {
 			calls != tc.calls || compactCalls != tc.compactCalls {
 			t.Fatalf("dispatch %v: exit %d, run calls %d, compact calls %d", tc.args, exit, calls, compactCalls)
 		}
+	}
+}
+
+func TestHostedConfigureDispatch(t *testing.T) {
+	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+		t.Skip("hosted configure vectors require POSIX")
+	}
+	physical, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(physical, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Join(physical, "suite")
+	t.Setenv("XDG_CONFIG_HOME", physical)
+	t.Setenv("XDG_STATE_HOME", physical)
+	run := func(want contract.Code, args ...string) json.RawMessage {
+		t.Helper()
+		var out bytes.Buffer
+		argv := append([]string{"controller", "configure", "--root", root, "--json"}, args...)
+		exit := commandMain(argv, nil, &out, io.Discard)
+		var decoded struct {
+			Code contract.Code
+			Data json.RawMessage
+		}
+		if json.Unmarshal(out.Bytes(), &decoded) != nil || decoded.Code != want || exit != contract.ExitCode(want) {
+			t.Fatalf("controller configure returned exit %d and code %s, want %s", exit, decoded.Code, want)
+		}
+		return decoded.Data
+	}
+	run(contract.CodeOK, "--hat", "example", "--origin", "https://bus.example", "--listen", "localhost:8443")
+	status := hostedControllerConfig(root, install.CheckHostedTarget).HostedStatus
+	checkStatus := func(wantSetting, wantSource, wantHealth string) {
+		t.Helper()
+		if status == nil {
+			t.Fatal("controller has no hosted status reader")
+		}
+		setting, source, health := status(root, "example", "https://bus.example")
+		if setting != wantSetting || source != wantSource || health != wantHealth {
+			t.Fatalf("status projection = %s/%s/%s, want %s/%s/%s", setting, source, health, wantSetting, wantSource, wantHealth)
+		}
+	}
+	checkStatus("off", "default", "ok")
+	run(contract.CodeUsageInvalid, "--hosted-backend", "on")
+	run(contract.CodeUsageInvalid, "--hosted-backend", "on", "--hat", "example")
+	check := func(setting string, data json.RawMessage) {
+		var fields map[string]map[string]string
+		want := map[string]string{"setting": setting, "source": "feature_record", "health": "ok"}
+		if json.Unmarshal(data, &fields) != nil || len(fields) != 1 || !reflect.DeepEqual(fields["hosted_backend"], want) {
+			t.Fatal("configure returned a non-D69 projection")
+		}
+	}
+	program, home := filepath.Join(physical, "t3"), filepath.Join(physical, "home")
+	if err := os.WriteFile(program, nil, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(home, 0700); err != nil {
+		t.Fatal(err)
+	}
+	check("on", run(contract.CodeOK, "--hosted-backend", "on", "--hosted-program", program, "--hosted-home", home))
+	checkStatus("on", "feature_record", "ok")
+	check("off", run(contract.CodeOK, "--hosted-backend", "off"))
+	checkStatus("off", "feature_record", "ok")
+	check("on", run(contract.CodeOK, "--hosted-backend", "on"))
+	check("on", run(contract.CodeUnchanged, "--hosted-backend", "on"))
+	check("off", run(contract.CodeOK, "--hosted-backend", "off"))
+	local, err := cli.DefaultLocal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	account := "example-account"
+	cfg := cli.Config{SchemaVersion: 1, Hat: "example", Origin: "https://bus.example", Machine: "example-machine",
+		TrustRootFile: filepath.Join(physical, "missing-trust-root.crt"), ProviderProgram: "claude", LaunchAccount: &account}
+	if err := local.WriteConfig(cfg, nil); err != nil {
+		t.Fatal(err)
+	}
+	run(contract.CodeCouldNotCheck, "--hosted-backend", "on")
+	checkStatus("off", "feature_record", "ok")
+	record := filepath.Join(root, "hosted-feature.json")
+	if err := os.Chmod(record, 0666); err != nil {
+		t.Fatal(err)
+	}
+	checkStatus("unknown", "feature_record", "unsafe")
+	var data map[string]string
+	if json.Unmarshal(run(contract.CodeUnsafeLocation, "--hosted-backend", "off"), &data) != nil ||
+		!reflect.DeepEqual(data, map[string]string{"role": "config"}) {
+		t.Fatal("unsafe configure did not preserve the redacted symbolic role")
 	}
 }

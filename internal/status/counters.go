@@ -65,7 +65,7 @@ func registeredCounter(name string) bool {
 		contract.CodeSessionExpired, contract.CodeForbidden, contract.CodeNotMember, contract.CodeRootNotFound,
 		contract.CodeNotFound, contract.CodeStateConflict, contract.CodeRetryKeyReused, contract.CodeBusy,
 		contract.CodeRecipientUnknown, contract.CodeRoleVacant, contract.CodeReplyTargetInvalid,
-		contract.CodeApprovalStale, contract.CodePrerequisiteMissing, contract.CodeUnsafeLocation,
+		contract.CodeApprovalStale, contract.CodePrerequisiteMissing, contract.CodeDisabled, contract.CodeUnsafeLocation,
 		contract.CodeRecordCorrupt, contract.CodeMigrationRequired, contract.CodeChoiceRequired,
 		contract.CodeOutcomeUnknown, contract.CodeBusUnreachable, contract.CodeResponseInvalid,
 		contract.CodeRedirectRefused, contract.CodeResponseTooLarge, contract.CodeCouldNotCheck, contract.CodeInternalError:

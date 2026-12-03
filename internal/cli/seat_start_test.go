@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/launcher"
 	"github.com/kentonium3/agent-bus/internal/platform"
 )
@@ -775,5 +776,186 @@ func TestSeatCommandGrammarUsesSeatIDsAndExplicitPauseDirection(t *testing.T) {
 		if inv.operation == "seat.pause" && !strings.Contains(string(req.Body), `"release":false`) {
 			t.Fatal("pause omitted explicit false direction")
 		}
+	}
+}
+
+func TestHostedStartUsesAdmissionAndKeepsReceipts(t *testing.T) {
+	for _, provider := range []string{"claude_code", "codex"} {
+		for _, mode := range []string{"new", "resume"} {
+			t.Run(provider+"/"+mode, func(t *testing.T) {
+				now := time.Now().Add(time.Minute)
+				launch := map[string]any{"launch_id": evidenceLaunch, "conversation_ref": wpConversation,
+					"join_deadline": contract.FormatTime(now), "dispatch": "outstanding", "mode": mode}
+				view := map[string]any{"id": "seat", "state": "vacant", "hold_epoch": 3, "backend": "hosted",
+					"provider": provider, "workspace": "/workspace", "machine": "machine"}
+				firstBody := []byte(nil)
+				historical := maps.Clone(view)
+				historical["state"], historical["reservation"] = "starting", launch
+				replyIndex := 0
+				fixture := wpFake(t, func(req *http.Request) (int, []byte) {
+					switch req.URL.Path {
+					case "/v1/seat/status":
+						return 200, wpOK("seat.status", map[string]any{"seat": view})
+					case "/v1/seat/start":
+						body, err := io.ReadAll(req.Body)
+						var intent startIntent
+						if err != nil || json.Unmarshal(body, &intent) != nil || intent.Mode != mode ||
+							intent.Digest != hostedStartDigest || req.Header.Get(contract.SeatStartCheckOnlyHeader) != "" {
+							t.Fatal("hosted CLI start did not reach checked admission")
+						}
+						if replyIndex == 0 {
+							firstBody = body
+						} else if !bytes.Equal(firstBody, body) {
+							t.Fatal("retry changed the recorded start request")
+						}
+						replyIndex++
+						switch replyIndex {
+						case 1:
+							return 409, contract.RefusalEnvelope("seat.start", contract.Refuse(contract.CodeDisabled).
+								WithCommand("agent-bus controller configure --root ROOT --hosted-backend on"))
+						case 2:
+							return 503, contract.RefusalEnvelope("seat.start", contract.Refuse(contract.CodeCouldNotCheck).
+								WithData(map[string]string{"seat": "seat"}).WithCommand("agent-bus controller status --root ROOT"))
+						case 3:
+							view["state"], view["reservation"] = "starting", launch
+							return seatStartPending(launch)
+						case 4:
+							return 200, contract.Envelope("seat.start", contract.Result{Code: contract.CodeOK, Replayed: true,
+								Data: map[string]any{"seat": historical, "launch": launch, "current": view}})
+						}
+					}
+					t.Fatal("hosted CLI attempted an unexpected path")
+					return 500, nil
+				})
+				oldRead, oldChild := readDial, invokeSeatChild
+				readDial = writeDial
+				invokeSeatChild = func(launcher.Child, context.Context, string, launcher.ChildInput) launcher.ChildResult {
+					t.Fatal("hosted CLI ran the terminal child")
+					return launcher.ChildResult{}
+				}
+				t.Cleanup(func() { readDial, invokeSeatChild = oldRead, oldChild })
+				client := NewClient(fixture.local, nil)
+				w := writeCommand{Request: Request{Operation: "seat.start", RetryKey: "example-start-key-12345"},
+					Options: map[string]string{"seat": "seat", mode: "true"}}
+				for i, want := range []contract.Code{contract.CodeDisabled, contract.CodeCouldNotCheck, contract.CodeBusy, contract.CodeOK} {
+					reply, err := client.seatWrite(t.Context(), w)
+					if err != nil || reply.Code != want || reply.Replayed != (i == 3) {
+						t.Fatalf("hosted start step %d returned %s, %v", i, reply.Code, err)
+					}
+					if i == 2 {
+						var ref string
+						if json.Unmarshal(reply.Attempt, &ref) != nil || !attemptRef.Pattern.MatchString(ref) {
+							t.Fatal("pending receipt lost its attempt reference")
+						}
+						w.Options, w.Request.RetryKey = map[string]string{"attempt": ref}, ""
+					}
+				}
+				if _, err := os.Stat(filepath.Join(fixture.local.stateDir, "start-proofs")); !os.IsNotExist(err) {
+					t.Fatal("hosted start created terminal proof state")
+				}
+			})
+		}
+	}
+}
+
+func TestHostedVisibilityDeferralBoundary(t *testing.T) {
+	if os.Geteuid() < 0 {
+		t.Skip("hosted launch is a POSIX vector")
+	}
+	if core.HostedLaunchAllowed() {
+		t.Fatal("the hosted launch policy must be closed for this slice")
+	}
+	for _, provider := range []string{"claude_code", "codex"} {
+		t.Run(provider, func(t *testing.T) {
+			launch := seatLaunch{ID: evidenceLaunch, Conversation: wpConversation, Mode: "new",
+				Dispatch: "outstanding", Deadline: time.Now().Add(time.Minute)}
+			reservation := map[string]any{"launch_id": launch.ID, "conversation_ref": launch.Conversation,
+				"join_deadline": contract.FormatTime(launch.Deadline), "mode": launch.Mode, "dispatch": launch.Dispatch}
+			view := map[string]any{"id": "seat", "state": "starting", "hold_epoch": 3, "backend": "hosted",
+				"provider": provider, "workspace": "/workspace", "machine": "machine", "reservation": reservation}
+			fixture := wpFake(t, func(req *http.Request) (int, []byte) {
+				if req.Method != http.MethodGet || req.URL.Path != "/v1/seat/status" || req.URL.Query().Get("seat") != "seat" {
+					t.Error("closed hosted policy attempted a non-status operation")
+					return 500, nil
+				}
+				return 200, wpOK("seat.status", map[string]any{"seat": view})
+			})
+			oldRead, oldChild := readDial, invokeSeatChild
+			readDial = writeDial
+			invokeSeatChild = func(launcher.Child, context.Context, string, launcher.ChildInput) launcher.ChildResult {
+				t.Error("closed hosted policy invoked the terminal child")
+				return launcher.ChildResult{}
+			}
+			t.Cleanup(func() { readDial, invokeSeatChild = oldRead, oldChild })
+
+			client := NewClient(fixture.local, nil)
+			cmd, _ := commandFor("seat.start")
+			run, _, err := client.writeTarget(t.Context(), cmd, nil, "", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			run.attempt = attemptRecord{Ref: evidenceAttempt, Operation: cmd.operation}
+			child := launcher.Child{Account: "launch", SwitchProgram: "/example/switch"}
+			proof := startProof{Epoch: 3, Target: launchTarget{Account: child.Account, SwitchProgram: child.SwitchProgram, Endpoint: "/example/terminal"}}
+			if reply, err := run.dispatchSeat(t.Context(), "", child, launch, "seat", proof); err != nil || reply.Code != "" {
+				t.Fatal("closed policy did not preserve the hosted reservation")
+			}
+			status, err := client.reconcileSeat(t.Context(), Request{Operation: "seat.status", Query: map[string]string{"seat": "seat"}})
+			if err != nil || status.Code != contract.CodeOK {
+				t.Fatal("closed policy did not preserve hosted status reads")
+			}
+			reservation["dispatch"] = "completed"
+			if command := run.consentCommand(t.Context(), "", child, launch.ID, "seat"); command != "" {
+				t.Fatal("hosted consent attempted to use a terminal")
+			}
+			stop := writeCommand{Request: Request{Operation: "session.stop"}, Options: map[string]string{"seat": "seat"}}
+			_, err = client.seatWrite(t.Context(), stop)
+			if refusal, ok := errors.AsType[*contract.Refusal](err); !ok || refusal.Code != contract.CodeStateConflict {
+				t.Fatal("closed hosted stop did not preserve the reservation")
+			}
+			path, err := fixture.local.stateFile("launches", launch.ID, ".journal", false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(path); !os.IsNotExist(err) {
+				t.Fatal("closed policy reached the hosted dispatch write boundary")
+			}
+		})
+	}
+}
+
+func TestHostedRefusalExpandsVerifiedSuiteRoot(t *testing.T) {
+	root := t.TempDir()
+	trust := filepath.Join(root, "trust-root.crt")
+	cfg := Config{Origin: "https://bus.example", Hat: "example", TrustRootFile: trust}
+	if err := platform.WriteAtomic(filepath.Join(root, "endpoint.json"), jsonValue(contract.EndpointFile{
+		SchemaVersion: 1, Hat: cfg.Hat, Origin: cfg.Origin, Listen: "localhost:8443",
+		TrustRoot: platform.ToContractPath(trust), Certificate: platform.ToContractPath(filepath.Join(root, "server.crt")),
+		PrivateKey: platform.ToContractPath(filepath.Join(root, "server.key")),
+	}), 0600); err != nil {
+		t.Fatal(err)
+	}
+	refusal := contract.Refuse(contract.CodeDisabled).WithCommand(
+		"agent-bus controller configure --root ROOT --hosted-backend on --hosted-program <absolute-t3-program> --hosted-home <absolute-t3-home>")
+	raw := contract.RefusalEnvelope("seat.start", refusal)
+	cmd, _ := commandFor("seat.start")
+	reply, err := acceptReply(cmd, transportReply{status: 409, body: raw})
+	if err != nil {
+		t.Fatal(err)
+	}
+	expanded := hostedRefusalRoot(reply, "", cfg)
+	expected := strings.Replace(refusal.Command, "ROOT", launcher.ShellCommand(root), 1)
+	wantRaw := contract.RefusalEnvelope("seat.start", contract.Refuse(contract.CodeDisabled).WithCommand(expected))
+	want, err := contract.Canonical(json.RawMessage(wantRaw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := contract.Canonical(expanded.Raw)
+	if err != nil || expanded.Command != expected || !bytes.Equal(got, want) {
+		t.Fatal("expanding the verified root changed the disabled refusal")
+	}
+	cfg.Hat = "other"
+	if unresolved := hostedRefusalRoot(reply, "", cfg); unresolved.Command != refusal.Command || !bytes.Equal(unresolved.Raw, raw) {
+		t.Fatal("an unrelated suite changed the disabled refusal")
 	}
 }

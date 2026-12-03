@@ -7,7 +7,7 @@
   "vectors": [
     {
       "id": "seat-configure",
-      "title": "Configure, repeat, conflict, unsupported pairs and removal",
+      "title": "Configure supported seat pairs, repeat, conflict, refuse terminal/Codex and remove",
       "cites": [
         "SM-seat",
         "seams"
@@ -199,25 +199,96 @@
             "/http/body/workspace": "workspace.dir"
           },
           "expect": {
-            "status": 422,
+            "status": 200,
             "schema": "urn:agent-bus:contract:op.seat.configure.response:1",
             "body": {
               "schema_version": 1,
               "operation": "seat.configure",
-              "status": "refused",
-              "code": "unsupported",
-              "message": "This build does not support the requested option, platform or provider.",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
               "data": {
-                "supported": [
-                  "terminal"
-                ]
+                "seat": {
+                  "id": "example-seat-c",
+                  "project": "example-project",
+                  "role": "worker",
+                  "machine": "example-machine-worker3",
+                  "backend": "hosted",
+                  "provider": "claude_code",
+                  "workspace": "/example/path",
+                  "state": "vacant",
+                  "hold": false,
+                  "hold_epoch": 0,
+                  "reservation": null,
+                  "bound_session": null,
+                  "readiness": null
+                }
               },
-              "next_step": {
-                "text": "Choose a supported value from data.supported.",
-                "command": null
-              },
+              "next_step": null,
               "warnings": [],
               "exclusions": []
+            },
+            "vars": {
+              "/data/seat/workspace": "workspace.dir"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/configure",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-4c-configure-codex",
+            "body": {
+              "schema_version": 1,
+              "seat": "example-seat-d",
+              "project": "example-project",
+              "role": "worker",
+              "machine": "example-machine-worker3",
+              "backend": "hosted",
+              "provider": "codex",
+              "workspace": "/example/path"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.seat.configure.request:1",
+          "subst": {
+            "/http/body/workspace": "workspace.dir"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.seat.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "seat": {
+                  "id": "example-seat-d",
+                  "project": "example-project",
+                  "role": "worker",
+                  "machine": "example-machine-worker3",
+                  "backend": "hosted",
+                  "provider": "codex",
+                  "workspace": "/example/path",
+                  "state": "vacant",
+                  "hold": false,
+                  "hold_epoch": 0,
+                  "reservation": null,
+                  "bound_session": null,
+                  "readiness": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/seat/workspace": "workspace.dir"
             }
           }
         },

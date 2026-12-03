@@ -1,6 +1,7 @@
 package validate
 
 import (
+	"encoding/json"
 	"fmt"
 	"io/fs"
 	"os"
@@ -628,5 +629,49 @@ func requireSingleFinding(t *testing.T, findings []model.Finding, file, check, p
 	got := findings[0]
 	if got.File != file || got.Check != check || got.Pointer != pointer || !strings.Contains(got.Message, message) {
 		t.Fatalf("got %+v, want %s check %s at %s containing %q", got, file, check, pointer, message)
+	}
+}
+
+func TestHostedSchemaClosure(t *testing.T) {
+	root, err := load.FindModuleRoot(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const prefix = "urn:agent-bus:contract:"
+	const projection = prefix + "envelope:1#/$defs/hosted_backend"
+	const journal = prefix + "local.launch-dispatch-journal:1"
+	const original = `"schema_version":1,"attempt":"exampleattempt","launch_id":"l-example0000000000000000032","hold_epoch":0,"dispatch_end":null`
+	const target = `"target":{"account":"fixture","switch_program":"","endpoint":"fixture-terminal"}`
+	pkg, findings := load.Load(filepath.Join(root, "docs", "design", "slice-4-contracts"))
+	if len(findings) != 0 {
+		t.Fatal(findings)
+	}
+	compiler := load.NewCompiler(pkg)
+	for _, tc := range []struct {
+		name, schema, raw string
+		valid             bool
+	}{
+		{"default off", projection, `{"setting":"off","source":"default","health":"ok"}`, true},
+		{"record on", projection, `{"setting":"on","source":"feature_record","health":"ok"}`, true},
+		{"degraded", projection, `{"setting":"unknown","source":"feature_record","health":"unreadable"}`, true},
+		{"default unknown", projection, `{"setting":"unknown","source":"default","health":"unsafe"}`, false},
+		{"record on unsafe", projection, `{"setting":"on","source":"feature_record","health":"unsafe"}`, false},
+		{"redaction", projection, `{"setting":"on","source":"feature_record","health":"ok","visibility":true}`, false},
+		{"original without target", journal, "{" + original + "}", true},
+		{"original with target", journal, "{" + original + "," + target + "}", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			schema, err := compiler.Compile(tc.schema)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var value any
+			if err := json.Unmarshal([]byte(tc.raw), &value); err != nil {
+				t.Fatal(err)
+			}
+			if err := schema.Validate(value); (err == nil) != tc.valid {
+				t.Fatalf("unexpected schema verdict: %v", err)
+			}
+		})
 	}
 }

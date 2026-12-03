@@ -33,14 +33,14 @@ var budgets = []budget{
 	{"storage", 3350, []string{"internal/storage"}},                                       // lead recalibration 2026-12-01 (5): 6a after the R2 fold
 	{"identity", 1700, []string{"internal/identity"}},
 	{"governance", 1600, []string{"internal/governance"}},
-	{"membership", 4800, []string{"internal/membership"}}, // lead recalibration 2026-12-02 (14): 4b after post-plan
+	{"membership", 4970, []string{"internal/membership"}}, // lead ruling 2026-12-03: 4c measured + ~3% (4,822)
 	{"messaging", 3200, []string{"internal/messaging"}},
 	{"roster", 500, []string{"internal/roster"}},
 	{"manager", 700, []string{"internal/manager"}},
 	{"status", 1700, []string{"internal/status"}},            // lead recalibration 2026-12-01 (4): 6a and 4a estimates after plan
-	{"api", 1875, []string{"internal/api"}},                  // lead recalibration 2026-12-02 (16): main integration with 6b (ceiling; whichever of 4b and 6c merges second re-measures)
-	{"cli", 5550, []string{"internal/cli", "cmd/agent-bus"}}, // lead ruling 2026-12-02 (16): combined 4b+6c measurement
-	{"install", 7700, []string{"internal/install"}},          // lead ruling 2026-12-02 (16): combined 4b+6c measurement
+	{"api", 2125, []string{"internal/api"}},                  // lead ruling 2026-12-03: 4c measured + ~3% (2,061)
+	{"cli", 5920, []string{"internal/cli", "cmd/agent-bus"}}, // lead ruling 2026-12-03: 4c measured + ~3% (5,746)
+	{"install", 8240, []string{"internal/install"}},          // lead ruling 2026-12-03: 4c measured + ~3% (7,996)
 	{"service", 2140, []string{"internal/service"}},          // lead ruling 2026-12-02: 6c measured + ~3% (2,069)
 	{"launcher", 2300, []string{"internal/launcher"}},
 	{"wake", 2200, []string{"internal/wake"}}, // lead ruling 2026-12-02 (16): combined 4b+6c measurement

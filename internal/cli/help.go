@@ -15,6 +15,11 @@ func printHelp(w io.Writer, c command) int {
 		}
 	} else {
 		fmt.Fprintf(&help, "Usage: agent-bus %s [options]\n\n", c.path())
+		if c.operation == "controller.configure" {
+			help.WriteString("Bootstrap: --root P --hat H --origin URL --listen HOST:PORT\n")
+			help.WriteString("Provisioned suite: --root P --hosted-backend on|off\n")
+			help.WriteString("First enable also requires --hosted-program P and --hosted-home P.\n\n")
+		}
 		if description := commandDescriptions[c.operation]; description != "" {
 			fmt.Fprintf(&help, "%s\n\n", description)
 		}

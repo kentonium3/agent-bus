@@ -295,6 +295,11 @@ func ChildMain(args []string, stdin io.Reader, stdout, stderr io.Writer,
 	if len(args) == 0 || args[0] == "--attach" && len(args) != 4 || args[0] != "--attach" && len(args) != 1 {
 		return 2
 	}
+	switch args[0] {
+	case "--attach", "--sign-in", "--check", "--dispatch", "--probe", "--stop":
+	default:
+		return 2
+	}
 	terminalProgram, provider, configErr := programs()
 	home, homeErr := os.UserHomeDir()
 	provider = launchProgram(provider, home)

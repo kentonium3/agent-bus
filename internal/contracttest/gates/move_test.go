@@ -11,8 +11,10 @@ import (
 	"testing"
 )
 
-// D63 pins the moved vectors and the new acceptance and pipeline vectors to their suites.
+// D63 and D68–D70 pin the Slice 4 vectors to their exact suites.
 var sliceFourVectors = map[string]string{
+	"hosted.json": `
+		hc-seat-configure-reopen hc-switch-disabled hc-switch-refused hc-switch-unsafe hc-status-reopen hc-hosted-preflight`,
 	"cli-start.json": `
 		start-happy start-launch-boundary start-launch-account-required start-overlap start-attempt start-attempt-paused start-paused
 		start-no-multiplexer start-provider-logged-out start-workspace-unusable start-probe-denied start-workspace-unset start-unknown-seat

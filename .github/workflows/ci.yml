@@ -331,19 +331,32 @@ jobs:
           ref: ${{ env.FORMAT2_PIN }}
           path: format2-source
           persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          ref: 8a5cd96cbad2478d309cbda7bc40f8cc616a75a1
+          path: format3-source
+          persist-credentials: false
       - name: Build agent-bus
         run: go build -o "$RUNNER_TEMP/agent-bus" ./cmd/agent-bus
       - name: Build pinned format-2 agent-bus
         working-directory: format2-source
         run: go build -o "$RUNNER_TEMP/agent-bus-format2" ./cmd/agent-bus
+      - name: Build pinned 4b format-3 agent-bus
+        working-directory: format3-source
+        run: go build -o "$RUNNER_TEMP/agent-bus-format3" ./cmd/agent-bus
       - name: Verify exact Slice-4 active and parked IDs
         run: go test -count=1 -run '^TestMoves$' ./internal/contracttest/gates
       - name: Vector gate, Slice 4
         shell: bash
         run: |
           set -euo pipefail
+          export AGENT_BUS_4C_BASE_BIN="$RUNNER_TEMP/agent-bus-format3"
+          go run ./internal/buildgate/vectorgate --bin "$AGENT_BUS_4C_BASE_BIN" --secondary-bin "$RUNNER_TEMP/agent-bus-format2" --select all-ci --require-zero-gaps --require-zero-exclusions --trace-steps format3-source/docs/design/slice-4-contracts 2>&1 | tee "$RUNNER_TEMP/vectorgate-slice4-base.txt"
+          grep -Fx 'passed (60)' "$RUNNER_TEMP/vectorgate-slice4-base.txt"
           go run ./internal/buildgate/vectorgate --bin "$RUNNER_TEMP/agent-bus" --secondary-bin "$RUNNER_TEMP/agent-bus-format2" --select all-ci --require-zero-gaps --require-zero-exclusions --trace-steps docs/design/slice-4-contracts 2>&1 | tee "$RUNNER_TEMP/vectorgate-slice4.txt"
-          grep -Fx 'passed (60)' "$RUNNER_TEMP/vectorgate-slice4.txt"
+          grep -Fx 'passed (66)' "$RUNNER_TEMP/vectorgate-slice4.txt"
+          grep -Fx 'harness gaps (0)' "$RUNNER_TEMP/vectorgate-slice4.txt"
+          grep -Fx 'declared OS exclusions (0)' "$RUNNER_TEMP/vectorgate-slice4.txt"
           # The gate verifies all pipeline assertions. Require the D64 lockout
           # step evidence explicitly so it cannot disappear from the captured log.
           for step in {25..40}; do
@@ -354,7 +367,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: slice4-vectors-${{ matrix.os }}
-          path: ${{ runner.temp }}/vectorgate-slice4.txt
+          path: |
+            ${{ runner.temp }}/vectorgate-slice4-base.txt
+            ${{ runner.temp }}/vectorgate-slice4.txt
           if-no-files-found: error
 
   native-tmux-slice4:

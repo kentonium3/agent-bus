@@ -52,13 +52,22 @@ type launchJournal struct {
 	Target  *launchTarget `json:"target,omitempty"`
 }
 
+var launchJournalShape = versioned(object(
+	required("launch_id", pattern(`^l-[0-9a-z]{26}$`)), required("attempt", attemptRef),
+	required("hold_epoch", integer),
+	required("dispatch_end", nullable(object(
+		required("outcome", hostedEnum("completed", "abandoned")), required("observed_at", attemptTime),
+	))),
+	optional("target", object(required("account", str), required("switch_program", str), required("endpoint", pattern(`(?s).+`)))),
+))
+
 func readDispatchJournal(path, id string) (launchJournal, error) {
 	var journal launchJournal
 	raw, err := readOwnerFile(path)
 	if err != nil {
 		return journal, err
 	}
-	if json.Unmarshal(raw, &journal) != nil || journal.Version != 1 || journal.ID != id ||
+	if _, invalid := contract.Decode(raw, launchJournalShape); invalid != nil || json.Unmarshal(raw, &journal) != nil || journal.Version != 1 || journal.ID != id ||
 		!attemptRef.Pattern.MatchString(journal.Attempt) || journal.Epoch < 0 {
 		return launchJournal{}, contract.Refuse(contract.CodeRecordCorrupt)
 	}
@@ -82,7 +91,7 @@ func (j launchJournal) dispatchEvidence(launch seatLaunch) string {
 }
 
 func observeLaunch(ctx context.Context, child launcher.Child, mode string, view seatView, pin *launchTarget, bus ProvisioningTuple) launcher.Observation {
-	if pin.matches(child) {
+	if view.Backend != "hosted" && pin.matches(child) {
 		result := invokeSeatChild(child, ctx, mode, launcher.ChildInput{
 			ID: view.Launch.ID, Seat: view.ID, Machine: view.Machine, Endpoint: pin.Endpoint,
 			Origin: bus.Origin, Hat: bus.Hat, TrustRootSHA256: bus.TrustRootSHA256,
@@ -116,7 +125,7 @@ func (run *writeRun) consentCommand(ctx context.Context, root string, child laun
 	}
 	defer unlock()
 	_, view, err := seatStatus(ctx, c, root, seat)
-	if err != nil || view.Launch == nil || view.Launch.ID != id || view.Launch.Dispatch != "completed" || view.Bound != "" || view.Hold {
+	if err != nil || view.Launch == nil || view.Launch.ID != id || view.Launch.Dispatch != "completed" || view.Bound != "" || view.Hold || view.hostedClosed() {
 		return ""
 	}
 	journal, _ := readDispatchJournal(path, id)
@@ -146,6 +155,9 @@ func (run *writeRun) sendStop(ctx context.Context, root string, child launcher.C
 		if err != nil || status.Code != contract.CodeOK {
 			return seatReplyFor(status, a.Operation), err
 		}
+		if view.hostedClosed() {
+			return Reply{}, contract.Refuse(contract.CodeStateConflict)
+		}
 		if view.Launch != nil && view.Launch.ID == pin.ID && view.Epoch == pin.Epoch {
 			journal, _ := readDispatchJournal(path, pin.ID)
 			dispatch := journal.dispatchEvidence(*view.Launch)
@@ -172,7 +184,7 @@ func (run *writeRun) sendStop(ctx context.Context, root string, child launcher.C
 func (c *Client) reconcileSeat(ctx context.Context, req Request) (Reply, error) {
 	id := req.Query["seat"]
 	reply, view, err := seatStatus(ctx, c, req.Root, id)
-	if err != nil || view.Launch == nil || view.State != "uncertain" && view.State != "starting" {
+	if err != nil || view.Launch == nil || view.hostedClosed() || view.State != "uncertain" && view.State != "starting" {
 		return reply, err
 	}
 	cfg, err := c.local.ReadConfig()

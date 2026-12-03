@@ -35,7 +35,12 @@
         "properties": {
           "data": {
             "$ref": "urn:agent-bus:contract:op.controller.status.response:1#/$defs/status_data",
-            "properties": {"families": {"$ref": "#/$defs/families"}}
+            "properties": {
+              "families": {"$ref": "#/$defs/families"},
+              "hosted_backend": {
+                "description": "Present only when the suite has a hosted feature record (explicit on or off). Absent = never configured; equivalent to off; not unknown."
+              }
+            }
           },
           "scope": {"required": ["origin"], "propertyNames": {"const": "origin"}}
         },

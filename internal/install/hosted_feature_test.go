@@ -1,0 +1,437 @@
+package install
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"reflect"
+	"runtime"
+	"strings"
+	"testing"
+
+	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/identity"
+	"github.com/kentonium3/agent-bus/internal/platform"
+)
+
+func provisionHostedSuite(t *testing.T) string {
+	t.Helper()
+	parent, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal("cannot resolve suite fixture parent")
+	}
+	// t.TempDir is created before umask applies; hosted target checks refuse
+	// group-writable ancestors, so make the fixture parent owner-only.
+	if err := os.Chmod(parent, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("XDG_CONFIG_HOME", parent)
+	t.Setenv("XDG_STATE_HOME", parent)
+	root := filepath.Join(parent, "suite")
+	if _, err := ControllerConfigure(identity.Families())(t.Context(), controllerOptions(root), nil); err != nil {
+		t.Fatal("cannot provision suite fixture")
+	}
+	if err := os.WriteFile(filepath.Join(root, "example-program"), nil, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(root, "example-home"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	return root
+}
+
+func emptyHostedSnapshot(context.Context, string, string, string) ([]HostedSeat, error) {
+	return []HostedSeat{}, nil
+}
+
+func hostedOptions(root, setting string, operands bool) map[string]string {
+	opts := map[string]string{"root": root, "hosted-backend": setting}
+	if operands {
+		opts["hosted-program"], opts["hosted-home"] = filepath.Join(root, "example-program"), filepath.Join(root, "example-home")
+	}
+	return opts
+}
+
+func requireHostedSetting(t *testing.T, root, setting, source, health string) {
+	t.Helper()
+	gotSetting, gotSource, gotHealth := ReadHostedStatus(root, "example-hat", testOrigin)
+	if gotSetting != setting || gotSource != source || gotHealth != health {
+		t.Fatalf("projection = %s/%s/%s, want %s/%s/%s", gotSetting, gotSource, gotHealth, setting, source, health)
+	}
+}
+
+func requireHostedResult(t *testing.T, got contract.Result, err error, code contract.Code, setting, source string) {
+	t.Helper()
+	want := map[string]any{"hosted_backend": map[string]string{"setting": setting, "source": source, "health": "ok"}}
+	if err != nil || got.Code != code || !reflect.DeepEqual(got.Data, want) {
+		t.Fatalf("wanted redacted %s projection for %s/%s, got %s", code, setting, source, got.Code)
+	}
+}
+
+func TestHostedFeatureSwitch(t *testing.T) {
+	root, other := provisionHostedSuite(t), provisionHostedSuite(t)
+	beforeEndpoint := snapshot(t, filepath.Join(root, "endpoint.json"))
+	beforeStore := snapshot(t, filepath.Join(root, "store.db"))
+	handler := ControllerConfigureWithHosted(identity.Families(), emptyHostedSnapshot, CheckHostedTarget)
+	run := func(opts map[string]string, code contract.Code, setting, source string) {
+		t.Helper()
+		got, err := handler(t.Context(), opts, nil)
+		requireHostedResult(t, got, err, code, setting, source)
+	}
+	run(hostedOptions(other, "on", true), contract.CodeOK, "on", "feature_record")
+	otherRecord := filepath.Join(other, hostedFeatureFile)
+	beforeOther := snapshot(t, otherRecord)
+	on, off := hostedOptions(root, "on", true), hostedOptions(root, "off", false)
+	run(off, contract.CodeUnchanged, "off", "default")
+	path := filepath.Join(root, hostedFeatureFile)
+	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("default off wrote a feature record")
+	}
+	_, err := handler(t.Context(), hostedOptions(root, "on", false), nil)
+	requireRefusal(t, err, contract.CodeUsageInvalid, nil)
+	run(on, contract.CodeOK, "on", "feature_record")
+	first := snapshot(t, path)
+	run(on, contract.CodeUnchanged, "on", "feature_record")
+	requireUnchanged(t, path, first)
+	run(off, contract.CodeOK, "off", "feature_record")
+	run(off, contract.CodeUnchanged, "off", "feature_record")
+	requireOwners(t, path)
+	var record HostedFeature
+	if json.Unmarshal(snapshot(t, path).data, &record) != nil || record.Version != 1 || record.Enabled ||
+		record.Program != platform.ToContractPath(on["hosted-program"]) || record.Home != platform.ToContractPath(on["hosted-home"]) {
+		t.Fatal("disable did not publish a complete record with the retained target")
+	}
+	run(hostedOptions(root, "on", false), contract.CodeOK, "on", "feature_record")
+	requireUnchanged(t, filepath.Join(root, "endpoint.json"), beforeEndpoint)
+	requireUnchanged(t, filepath.Join(root, "store.db"), beforeStore)
+	requireUnchanged(t, otherRecord, beforeOther)
+	bootstrap, err := handler(t.Context(), controllerOptions(root), nil)
+	if err != nil || bootstrap.Code != contract.CodeUnchanged {
+		t.Fatal("hosted routing changed the ordinary bootstrap path")
+	}
+}
+
+func TestHostedFeatureRead(t *testing.T) {
+	root := provisionHostedSuite(t)
+	path := filepath.Join(root, hostedFeatureFile)
+	handler := ControllerConfigure(identity.Families())
+	opts := hostedOptions(root, "on", true)
+	if _, err := handler(t.Context(), opts, nil); err != nil {
+		t.Fatal("cannot enable hosted fixture")
+	}
+	valid := string(snapshot(t, path).data)
+	type readCase struct{ name, body, setting, health string }
+	cases := []readCase{
+		{"absent", "", "off", "ok"},
+		{"enabled", valid, "on", "ok"},
+		{"disabled", strings.Replace(valid, "true", "false", 1), "off", "ok"},
+		{"hat-mismatch", strings.Replace(valid, "example-hat", "another-hat", 1), "unknown", "corrupt"},
+		{"origin-mismatch", strings.Replace(valid, testOrigin, testOrigin+"1", 1), "unknown", "corrupt"},
+		{"truncated", valid[:len(valid)-3], "unknown", "corrupt"},
+		{"oversized", valid + strings.Repeat(" ", hostedFileLimit), "unknown", "corrupt"},
+		{"extra", strings.Replace(valid, "{", `{"extra":0,`, 1), "unknown", "corrupt"},
+		{"missing", strings.Replace(valid, `"enabled":true,`, "", 1), "unknown", "corrupt"},
+		{"duplicate", strings.Replace(valid, "{", `{"enabled":false,`, 1), "unknown", "corrupt"},
+		{"wrong-type", strings.Replace(valid, "true", "null", 1), "unknown", "corrupt"},
+		{"version", strings.Replace(valid, `"schema_version":1`, `"schema_version":2`, 1), "unknown", "corrupt"},
+	}
+	var relative HostedFeature
+	if json.Unmarshal([]byte(valid), &relative) != nil {
+		t.Fatal("valid control did not decode")
+	}
+	relative.Home = "relative"
+	raw, err := json.Marshal(relative)
+	if err != nil {
+		t.Fatal("cannot encode relative fixture")
+	}
+	cases = append(cases, readCase{"relative", string(raw), "unknown", "corrupt"})
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+				t.Fatal("cannot remove feature fixture")
+			}
+			source := "default"
+			if tc.body != "" {
+				source = "feature_record"
+				if err := platform.WriteAtomicStrict(path, []byte(tc.body), 0600); err != nil {
+					t.Fatal("cannot write feature fixture")
+				}
+			}
+			requireHostedSetting(t, root, tc.setting, source, tc.health)
+			if tc.health == "corrupt" {
+				_, err := handler(t.Context(), opts, nil)
+				requireRefusal(t, err, contract.CodeRecordCorrupt, map[string]string{"bucket": "install", "family": "hosted_feature"})
+			}
+		})
+	}
+
+	if runtime.GOOS != "windows" {
+		for _, mode := range []struct {
+			bits   os.FileMode
+			health string
+		}{{0644, "unsafe"}, {0000, "unreadable"}} {
+			if err := os.Chmod(path, mode.bits); err != nil {
+				t.Fatal("cannot alter feature fixture permissions")
+			}
+			requireHostedSetting(t, root, "unknown", "feature_record", mode.health)
+			_, err := handler(t.Context(), opts, nil)
+			requireRefusal(t, err, contract.CodeUnsafeLocation, map[string]string{"role": "config"})
+		}
+		if err := os.Chmod(path, 0600); err != nil {
+			t.Fatal("cannot restore feature fixture permissions")
+		}
+		t.Run("wrong-owner", func(t *testing.T) {
+			if os.Geteuid() != 0 {
+				t.Skip("fixture cannot change file ownership")
+			}
+			if err := os.Chown(path, 1, -1); err != nil {
+				t.Skip("fixture cannot change file ownership")
+			}
+			t.Cleanup(func() {
+				if err := os.Chown(path, os.Getuid(), -1); err != nil {
+					t.Fatal("cannot restore feature fixture owner")
+				}
+			})
+			requireHostedSetting(t, root, "unknown", "feature_record", "unsafe")
+			_, err := handler(t.Context(), opts, nil)
+			requireRefusal(t, err, contract.CodeUnsafeLocation, map[string]string{"role": "config"})
+		})
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal("cannot replace feature fixture")
+	}
+	if err := os.Symlink(filepath.Join(root, "endpoint.json"), path); err != nil {
+		t.Skip("fixture cannot create links")
+	}
+	requireHostedSetting(t, root, "unknown", "feature_record", "unsafe")
+	_, err = handler(t.Context(), opts, nil)
+	requireRefusal(t, err, contract.CodeUnsafeLocation, map[string]string{"role": "config"})
+}
+
+func TestHostedFeatureRejectsUnprovisionedOrLinkedSuite(t *testing.T) {
+	root := provisionHostedSuite(t)
+	handler := ControllerConfigure(identity.Families())
+	missing := filepath.Join(root, "unprovisioned")
+	_, err := handler(t.Context(), hostedOptions(missing, "on", true), nil)
+	requireRefusal(t, err, contract.CodeUnsafeLocation, map[string]string{"role": "root"})
+	if _, err := os.Lstat(missing); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("hosted configure bootstrapped a suite")
+	}
+	link := filepath.Join(root, "linked")
+	if err := os.Symlink(filepath.Dir(root), link); err != nil {
+		t.Skip("fixture cannot create links")
+	}
+	_, err = handler(t.Context(), hostedOptions(filepath.Join(link, filepath.Base(root)), "on", true), nil)
+	requireRefusal(t, err, contract.CodeUnsafeLocation, map[string]string{"role": "root"})
+	ep := filepath.Join(root, "endpoint.json")
+	saved := filepath.Join(root, "saved")
+	if os.Rename(ep, saved) != nil || os.Symlink(saved, ep) != nil {
+		t.Fatal("cannot substitute fixture endpoint")
+	}
+	_, err = handler(t.Context(), hostedOptions(root, "on", true), nil)
+	requireRefusal(t, err, contract.CodeUnsafeLocation, map[string]string{"role": "root"})
+}
+
+func TestHostedFeatureDisableFence(t *testing.T) {
+	root := provisionHostedSuite(t)
+	on, off := hostedOptions(root, "on", true), hostedOptions(root, "off", false)
+	if _, err := ControllerConfigure(identity.Families())(t.Context(), on, nil); err != nil {
+		t.Fatal("cannot enable hosted fixture")
+	}
+	checkBusy := func(err error) {
+		t.Helper()
+		var refusal *contract.Refusal
+		if !errors.As(err, &refusal) || refusal.Code != contract.CodeBusy || refusal.RetryAfter != 1 || refusal.Data != nil {
+			t.Fatal("contended fence did not return the redacted busy convention")
+		}
+	}
+	want := []map[string]any{
+		{"number": 1, "label": "Pause a-seat", "command": "agent-bus seat pause --seat a-seat", "approver": "operator"},
+		{"number": 2, "label": "Inspect a-seat", "command": "agent-bus seat status --seat a-seat", "approver": "operator"},
+		{"number": 3, "label": "Managed stop for a-seat is deferred", "command": nil, "approver": "operator"},
+	}
+	var seats []HostedSeat
+	var snapshotErr error
+	calls := 0
+	handler := ControllerConfigureWithHosted(identity.Families(), func(_ context.Context, gotRoot, hat, origin string) ([]HostedSeat, error) {
+		calls++
+		if gotRoot != root || hat != "example-hat" || origin != testOrigin {
+			t.Fatal("snapshot did not receive the selected suite")
+		}
+		_, _, _, err := AcquireHostedFeature(root, hat, origin)
+		checkBusy(err)
+		requireHostedSetting(t, root, "on", "feature_record", "ok")
+		return seats, snapshotErr
+	}, CheckHostedTarget)
+	record, health, release, err := AcquireHostedFeature(root, "example-hat", testOrigin)
+	if err != nil || health != "ok" || !record.Enabled || release == nil {
+		t.Fatal("shared fence could not read the enabled feature")
+	}
+	defer release()
+	_, err = handler(t.Context(), off, nil)
+	checkBusy(err)
+	if calls != 0 || release() != nil {
+		t.Fatal("disable inspected seats under a contended fence")
+	}
+
+	path := filepath.Join(root, hostedFeatureFile)
+	before := snapshot(t, path)
+	for _, blocker := range []HostedSeat{
+		{ID: "a-seat", Backend: "hosted", Live: true},
+		{ID: "a-seat", Backend: "hosted", DispatchOutstanding: true},
+		{ID: "a-seat", Backend: "hosted", ReservationUnresolved: true},
+		{ID: "a-seat", Backend: "hosted", Live: true, DispatchOutstanding: true, ReservationUnresolved: true},
+	} {
+		seats = []HostedSeat{blocker}
+		_, err := handler(t.Context(), off, nil)
+		requireRefusal(t, err, contract.CodeStateConflict, map[string]any{"choices": want})
+		requireUnchanged(t, path, before)
+	}
+	seats = []HostedSeat{{ID: "z-seat", Backend: "hosted", DispatchOutstanding: true}, {ID: "a-seat", Backend: "hosted", Live: true}}
+	_, err = handler(t.Context(), off, nil)
+	var refusal *contract.Refusal
+	if !errors.As(err, &refusal) || refusal.Code != contract.CodeStateConflict {
+		t.Fatal("disable did not reject reverse-ordered blockers")
+	}
+	choices := refusal.Data.(map[string]any)["choices"].([]map[string]any)
+	if len(choices) != 6 || !reflect.DeepEqual(choices[:3], want) || choices[3]["label"] != "Pause z-seat" || choices[3]["number"] != 4 {
+		t.Fatal("guidance was not numbered globally in seat order")
+	}
+	seats = nil
+	_, err = handler(t.Context(), off, nil)
+	requireRefusal(t, err, contract.CodeCouldNotCheck, nil)
+	seats, snapshotErr = []HostedSeat{}, errors.New("private snapshot failure")
+	_, err = handler(t.Context(), off, nil)
+	requireRefusal(t, err, contract.CodeCouldNotCheck, nil)
+	requireUnchanged(t, path, before)
+	seats, snapshotErr = []HostedSeat{{ID: "terminal-seat", Backend: "terminal", Live: true}, {ID: "idle-seat", Backend: "hosted"}}, nil
+	result, err := handler(t.Context(), off, nil)
+	requireHostedResult(t, result, err, contract.CodeOK, "off", "feature_record")
+	if calls != 8 {
+		t.Fatalf("snapshot calls = %d, want one per off decision", calls)
+	}
+	record, health, release, err = AcquireHostedFeature(root, "example-hat", testOrigin)
+	if err != nil || health != "ok" || record.Enabled || release == nil {
+		t.Fatal("shared fence did not observe the committed off setting")
+	}
+	_ = release()
+}
+
+func TestHostedSwitchPublicationVector(t *testing.T) {
+	vectorRoot := os.Getenv("AGENT_BUS_4C_SWITCH_ROOT")
+	for _, phase := range []string{"before", "after"} {
+		t.Run(phase, func(t *testing.T) {
+			root := vectorRoot
+			if root == "" {
+				root = provisionHostedSuite(t)
+				if _, err := ControllerConfigure(identity.Families())(t.Context(), hostedOptions(root, "on", true), nil); err != nil {
+					t.Fatal("cannot enable publication fixture")
+				}
+			}
+			opts := hostedOptions(root, "off", false)
+			path := filepath.Join(root, hostedFeatureFile)
+			before := snapshot(t, path)
+			called := false
+			_, err := configureHosted(t.Context(), opts, emptyHostedSnapshot, CheckHostedTarget, func(path string, raw []byte, mode os.FileMode) error {
+				called = true
+				if phase == "after" {
+					if err := platform.WriteAtomicStrict(path, raw, mode); err != nil {
+						t.Fatal("fixture could not publish at the interruption boundary")
+					}
+				}
+				return errors.New("interrupted publication")
+			})
+			requireRefusal(t, err, contract.CodeCouldNotCheck, nil)
+			if !called {
+				t.Fatal("switch did not reach the atomic publication boundary")
+			}
+			release, err := platform.LockWithin(filepath.Join(root, hostedFeatureLock), true, 0)
+			if err != nil || release() != nil {
+				t.Fatal("interrupted switch did not release its exclusive fence")
+			}
+			want := before.data
+			retry := contract.CodeOK
+			if phase == "after" {
+				want = []byte(strings.Replace(string(want), `"enabled":true`, `"enabled":false`, 1))
+				retry = contract.CodeUnchanged
+			}
+			if err := platform.CheckOwnerOnly(path); err != nil {
+				t.Fatal("publication fixture failed the owner-only check")
+			}
+			var gotRecord, wantRecord HostedFeature
+			if json.Unmarshal(snapshot(t, path).data, &gotRecord) != nil || json.Unmarshal(want, &wantRecord) != nil ||
+				gotRecord != wantRecord || gotRecord.Version != 1 || gotRecord.Enabled != (phase == "before") {
+				t.Fatal("interruption did not leave the expected complete record")
+			}
+			if vectorRoot == "" {
+				handler := ControllerConfigureWithHosted(identity.Families(), emptyHostedSnapshot, CheckHostedTarget)
+				got, err := handler(t.Context(), opts, nil)
+				requireHostedResult(t, got, err, retry, "off", "feature_record")
+			}
+		})
+	}
+}
+
+func TestHostedFeatureReadFailsClosedOnProtectedOpen(t *testing.T) {
+	root := provisionHostedSuite(t)
+	path := filepath.Join(root, hostedFeatureFile)
+	for _, tc := range []struct {
+		name, health string
+		openErr      error
+		replace      bool
+	}{
+		{"verified-owner-rejected", "unsafe", os.ErrPermission, false},
+		{"protected-open-denied", "unsafe", &os.PathError{Op: "open", Err: os.ErrPermission}, false},
+		{"read-inaccessible", "unreadable", os.ErrDeadlineExceeded, false},
+		{"changed-path-identity", "unsafe", nil, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := platform.WriteAtomicStrict(path, []byte("{}"), 0600); err != nil {
+				t.Fatal("cannot publish fixture")
+			}
+			raw, info, health := readHostedFile(path, func(path string, before os.FileInfo) (*os.File, os.FileInfo, error) {
+				if !tc.replace {
+					return nil, nil, tc.openErr
+				}
+				if err := platform.WriteAtomicStrict(path, []byte("{}"), 0600); err != nil {
+					t.Fatal("cannot substitute file before reopening")
+				}
+				return platform.OpenVerifiedOwner(path, before)
+			})
+			if raw != nil || info != nil || health != tc.health {
+				t.Fatalf("protected open classified as %s, want %s", health, tc.health)
+			}
+		})
+	}
+}
+
+func TestHostedSwitchRejectsReplacementDuringSnapshot(t *testing.T) {
+	for _, name := range []string{hostedFeatureLock, hostedFeatureFile, "endpoint.json"} {
+		t.Run(name, func(t *testing.T) {
+			if name == hostedFeatureLock && runtime.GOOS == "windows" {
+				t.Skip("Windows holds the file without delete sharing")
+			}
+			root := provisionHostedSuite(t)
+			on := hostedOptions(root, "on", true)
+			if _, err := ControllerConfigure(identity.Families())(t.Context(), on, nil); err != nil {
+				t.Fatal("cannot enable hosted fixture")
+			}
+			handler := ControllerConfigureWithHosted(identity.Families(), func(context.Context, string, string, string) ([]HostedSeat, error) {
+				path := filepath.Join(root, name)
+				if err := platform.WriteAtomicStrict(path, snapshot(t, path).data, 0600); err != nil {
+					t.Fatal("cannot replace protected fixture")
+				}
+				return []HostedSeat{}, nil
+			}, CheckHostedTarget)
+			before := snapshot(t, filepath.Join(root, hostedFeatureFile))
+			_, err := handler(t.Context(), hostedOptions(root, "off", false), nil)
+			requireRefusal(t, err, contract.CodeUnsafeLocation, map[string]string{"role": "config"})
+			if !reflect.DeepEqual(snapshot(t, filepath.Join(root, hostedFeatureFile)).data, before.data) {
+				t.Fatal("switch committed after a protected path was replaced")
+			}
+			requireHostedSetting(t, root, "on", "feature_record", "ok")
+		})
+	}
+}

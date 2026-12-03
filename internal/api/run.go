@@ -3,14 +3,23 @@ package api
 import (
 	"cmp"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/json"
 	"errors"
+	"io"
 	"io/fs"
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
+	"strings"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/membership"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
 	"github.com/kentonium3/agent-bus/internal/storage/migrate"
@@ -56,7 +65,7 @@ func Run(ctx context.Context, cfg Config) (err error) {
 	if err != nil {
 		return errors.New("cannot load server TLS key pair")
 	}
-	app := wire(store, clock, ep.Origin, ep.Hat, logger, root.Name())
+	app := wire(store, clock, ep.Origin, ep.Hat, logger, root.Name(), cfg)
 	logger.SetOperations(logOperations(app.Ops))
 	if err := app.start(store, clock); err != nil {
 		return err
@@ -74,7 +83,7 @@ func Run(ctx context.Context, cfg Config) (err error) {
 		return nil
 	}
 
-	server := newServer(newHandler(store, ep.Origin, clock, app), certificate)
+	server := newServer(controllerHandler(store, ep.Origin, clock, app), certificate)
 	listener, err := net.Listen("tcp", cmp.Or(cfg.Listen, ep.Listen))
 	if err != nil {
 		return errors.New("cannot listen for HTTPS")
@@ -89,6 +98,122 @@ func Run(ctx context.Context, cfg Config) (err error) {
 	}, func(ctx context.Context) error {
 		return pollStopRequest(ctx, root, runID, logger)
 	})
+}
+
+const (
+	hostedSnapshotPath  = "/_internal/hosted-seat-snapshot"
+	hostedSnapshotLimit = 4 << 20
+)
+
+func controllerHandler(store *storage.Store, origin string, clock platform.Clock, app *components) *handler {
+	h := newHandler(store, origin, clock, app).(*handler)
+	// Use the normal operator authorization and seat.status bookkeeping for
+	// this private projection. Keep it outside the public transport table.
+	h.routes[hostedSnapshotPath] = op.Op{
+		Name: "seat.status", Method: http.MethodGet, Bearers: op.Operator, PureRead: true,
+		OK: http.StatusOK, Shape: &contract.Shape{Kind: contract.ObjectKind},
+		Handle: func(call *op.Call) (contract.Result, error) {
+			rows, err := app.Membership.HostedSeatSnapshot(call.Tx)
+			return contract.Result{Code: contract.CodeOK, Data: map[string]any{"seats": rows}}, err
+		},
+	}
+	return h
+}
+
+// HostedSeatSnapshot reads the unfiltered seat menu. Switch callers hold the
+// exclusive suite fence. A held store lock requires an authenticated read from
+// the running controller.
+func HostedSeatSnapshot(path string) ([]core.HostedSeat, error) {
+	return hostedSeatSnapshot(path, (&net.Dialer{}).DialContext)
+}
+
+func hostedSeatSnapshot(path string, dial func(context.Context, string, string) (net.Conn, error)) (rows []core.HostedSeat, err error) {
+	root, err := platform.OpenOwnerRoot(path)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	store, err := storage.Open(root.Name(), Families(), storage.Options{ReadOnly: true, OpenFile: platform.VerifiedDatabase(root)})
+	if errors.Is(err, storage.ErrServerRunning) {
+		return runningHostedSeatSnapshot(root, dial)
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, store.Close()) }()
+	members := membership.New(store.Owner("membership"), nil, membership.Deps{})
+	err = store.View(func(tx *storage.Tx) error {
+		rows, err = members.HostedSeatSnapshot(tx)
+		return err
+	})
+	return rows, err
+}
+
+func runningHostedSeatSnapshot(root *os.Root, dial func(context.Context, string, string) (net.Conn, error)) ([]core.HostedSeat, error) {
+	failure := errors.New("cannot verify hosted seats on the running controller")
+	ep, err := readEndpoint(root.Name())
+	if err != nil {
+		return nil, failure
+	}
+	trust, err := readHostedRootFile(root, "trust-root.crt")
+	if err != nil {
+		return nil, failure
+	}
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(trust) {
+		return nil, failure
+	}
+	raw, err := readHostedRootFile(root, "operator.bearer")
+	bearer := strings.TrimSuffix(string(raw), "\n")
+	if err != nil || !bearerSyntax.MatchString(bearer) {
+		return nil, failure
+	}
+	req, err := http.NewRequest(http.MethodGet, ep.Origin+hostedSnapshotPath, nil)
+	if err != nil {
+		return nil, failure
+	}
+	req.Header.Set("Authorization", "Bearer "+bearer)
+	transport := &http.Transport{
+		DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
+			return dial(ctx, network, ep.Listen)
+		},
+		TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12},
+	}
+	defer transport.CloseIdleConnections()
+	client := http.Client{
+		Transport: transport, Timeout: 5 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	response, err := client.Do(req)
+	if err != nil {
+		return nil, failure
+	}
+	defer response.Body.Close()
+	var result struct {
+		Operation string
+		Code      contract.Code
+		Data      struct{ Seats []core.HostedSeat }
+	}
+	body, err := io.ReadAll(io.LimitReader(response.Body, hostedSnapshotLimit+1))
+	if err != nil || len(body) > hostedSnapshotLimit || response.StatusCode != http.StatusOK ||
+		json.Unmarshal(body, &result) != nil || result.Operation != "seat.status" ||
+		result.Code != contract.CodeOK || result.Data.Seats == nil {
+		return nil, failure
+	}
+	return result.Data.Seats, nil
+}
+
+func readHostedRootFile(root *os.Root, name string) ([]byte, error) {
+	file, err := platform.OpenOwnerOnly(filepath.Join(root.Name(), name))
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	raw, err := io.ReadAll(io.LimitReader(file, bodyLimit+1))
+	if len(raw) > bodyLimit {
+		return nil, errors.New("hosted snapshot input exceeds the read limit")
+	}
+	return raw, err
 }
 
 func (app *components) start(store *storage.Store, clock platform.Clock) error {

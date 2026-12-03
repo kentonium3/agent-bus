@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:local.hosted-feature:1",
+  "title": "Protected suite hosted feature record, version 1",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "hat": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+    },
+    "origin": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/origin"
+    },
+    "enabled": {
+      "type": "boolean"
+    },
+    "program": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"
+    },
+    "home": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"
+    }
+  },
+  "required": [
+    "schema_version",
+    "hat",
+    "origin",
+    "enabled",
+    "program",
+    "home"
+  ],
+  "additionalProperties": false
+}

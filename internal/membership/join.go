@@ -409,6 +409,14 @@ func joinWarnings(raw json.RawMessage, saved any) []contract.Code {
 }
 
 func (s *Service) rejoin(c *op.Call, body joinBody, session *sessionRecord, intents []intentRecord) (contract.Result, error) {
+	var retainedSeat seatRecord
+	if body.LaunchID == "" {
+		var err error
+		retainedSeat, err = s.retainedLaunchSeat(c.Tx, *session)
+		if err != nil {
+			return contract.Result{}, err
+		}
+	}
 	retirement, err := retirementDeadline(session)
 	if err != nil {
 		return contract.Result{}, err
@@ -444,16 +452,6 @@ func (s *Service) rejoin(c *op.Call, body joinBody, session *sessionRecord, inte
 	ack, acknowledged, err := s.loadAcknowledgement(c.Tx, session.ID, projectScope)
 	if err != nil {
 		return contract.Result{}, err
-	}
-	var retainedSeat seatRecord
-	if body.LaunchID == "" && session.Seat != nil {
-		seat, launch, err := s.boundLaunch(c.Tx, *session)
-		if err != nil {
-			return contract.Result{}, err
-		}
-		if launch != nil {
-			retainedSeat = seat
-		}
 	}
 	var workspaceChanged bool
 	if body.WorkspaceRef != "" {

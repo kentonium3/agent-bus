@@ -19,10 +19,11 @@ import (
 )
 
 type reply struct {
-	status    int
-	result    contract.Result
-	body      []byte
-	pollUntil time.Time
+	status     int
+	result     contract.Result
+	body       []byte
+	pollUntil  time.Time
+	hostedSeat string
 }
 
 func (h *handler) snapshot(ctx context.Context, operation op.Op, input requestInput, scanning bool) (reply, error) {
@@ -120,6 +121,10 @@ func (h *handler) snapshot(ctx context.Context, operation op.Op, input requestIn
 		result, status, err := h.invoke(operation, call, input.retryKeys)
 		if err != nil {
 			return err
+		}
+		if call.HostedStartSeat != "" {
+			out.hostedSeat = call.HostedStartSeat
+			return nil
 		}
 		if operation.Project != nil {
 			result, err = operation.Project(call, result)
@@ -356,7 +361,7 @@ func (h *handler) invoke(operation op.Op, call *op.Call, headers []string) (cont
 		return result, 0, err
 	}
 	result, err := handle(call)
-	if err != nil {
+	if err != nil || call.HostedStartSeat != "" {
 		return result, 0, err
 	}
 	switch result.Code {

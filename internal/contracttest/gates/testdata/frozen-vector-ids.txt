@@ -584,3 +584,10 @@ start-provider-logged-out
 start-unknown-seat
 start-workspace-unset
 start-workspace-unusable
+# slice 4c
+hc-hosted-preflight
+hc-seat-configure-reopen
+hc-status-reopen
+hc-switch-disabled
+hc-switch-refused
+hc-switch-unsafe

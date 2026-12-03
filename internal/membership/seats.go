@@ -3,6 +3,7 @@ package membership
 import (
 	"cmp"
 	"encoding/json"
+	"errors"
 	"slices"
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
@@ -135,10 +136,8 @@ func (s *Service) configureSeat(c *op.Call) (contract.Result, error) {
 	if !exists || body.Remove && r.ID == "" {
 		return contract.Result{}, contract.Refuse(contract.CodeNotFound)
 	}
-	for _, pair := range [][2]string{{body.Backend, "terminal"}, {body.Provider, "claude_code"}} {
-		if pair[0] != pair[1] {
-			return contract.Result{}, contract.Refuse(contract.CodeUnsupported).WithData(map[string]any{"supported": []string{pair[1]}})
-		}
+	if body.Provider != "claude_code" && !(body.Backend == "hosted" && body.Provider == "codex") {
+		return contract.Result{}, contract.Refuse(contract.CodeUnsupported).WithData(map[string]any{"supported": []string{"claude_code"}})
 	}
 	if r.ID == "" {
 		r = seatRecord{RecordMeta: storage.RecordMeta{ID: body.Seat}, seatConfiguration: body.seatConfiguration, State: "vacant"}
@@ -247,25 +246,59 @@ func (s *Service) seatMenu(c *op.Call) (contract.Result, error) {
 		}
 		valid = found
 	}
+	seats, err := s.menuSeats(c.Tx)
+	if err != nil {
+		return contract.Result{}, err
+	}
+	choices := make([]map[string]any, 0, len(seats))
+	for _, seat := range seats {
+		if !valid || seat.Project == project && seat.Role == role {
+			choices = append(choices, map[string]any{"number": len(choices) + 1, "seat": s.seatView(c, seat)})
+		}
+	}
+	return contract.Result{Code: contract.CodeOK, Data: map[string]any{"fallback": !valid, "choices": choices}}, nil
+}
+
+func (s *Service) menuSeats(tx *storage.Tx) ([]seatRecord, error) {
 	var seats []seatRecord
-	err := s.scanSeats(c.Tx, func(r seatRecord) error {
-		if r.State != "retired" && r.Backend == "terminal" && r.Provider == "claude_code" &&
-			(!valid || r.Project == project && r.Role == role) {
+	err := s.scanSeats(tx, func(r seatRecord) error {
+		if r.State != "retired" {
 			seats = append(seats, r)
 		}
 		return nil
 	})
-	if err != nil {
-		return contract.Result{}, err
-	}
 	slices.SortFunc(seats, func(a, b seatRecord) int {
 		return cmp.Or(cmp.Compare(a.Project, b.Project), cmp.Compare(a.Role, b.Role), cmp.Compare(a.ID, b.ID))
 	})
-	choices := make([]map[string]any, 0, len(seats))
-	for i, seat := range seats {
-		choices = append(choices, map[string]any{"number": i + 1, "seat": s.seatView(c, seat)})
+	return seats, err
+}
+
+func (s *Service) HostedSeatSnapshot(tx *storage.Tx) ([]core.HostedSeat, error) {
+	seats, err := s.menuSeats(tx)
+	if err != nil {
+		return nil, err
 	}
-	return contract.Result{Code: contract.CodeOK, Data: map[string]any{"fallback": !valid, "choices": choices}}, nil
+	out := make([]core.HostedSeat, 0, len(seats))
+	for _, seat := range seats {
+		row := core.HostedSeat{ID: seat.ID, Backend: seat.Backend}
+		if seat.Reservation != nil {
+			row.Outstanding = seat.Reservation.Dispatch == "outstanding"
+			row.Unresolved = seat.State == "starting" || seat.State == "uncertain"
+		}
+		if seat.Backend == "hosted" && seat.BoundSession != nil {
+			session, found, err := s.loadSession(tx, *seat.BoundSession)
+			if err != nil || !found || session.Seat == nil || *session.Seat != seat.ID {
+				return nil, errors.New("cannot verify hosted session binding")
+			}
+			row.Live = session.live()
+		}
+		out = append(out, row)
+	}
+	return out, nil
+}
+
+func (r seatRecord) hostedLaunchClosed() bool {
+	return r.Backend == "hosted" && !core.HostedLaunchAllowed()
 }
 
 func invalidSeatField(pointer, reason string) *contract.Refusal {

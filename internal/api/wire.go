@@ -32,17 +32,26 @@ type components struct {
 	Notifier      requestNotifier
 	Sweeper       *manager.Sweeper
 	Ops           []op.Op
+	Hosted        *HostedAdmission
 }
 
 // Families supplies the complete product registration set for the controller.
 func Families() []storage.Family { return migrate.Families() }
 
-func wire(store *storage.Store, clock platform.Clock, origin, hat string, logger *platform.Logger, root string) *components {
+func wire(store *storage.Store, clock platform.Clock, origin, hat string, logger *platform.Logger, root string, configs ...Config) *components {
+	var cfg Config
+	if len(configs) != 0 {
+		cfg = configs[0]
+	}
+	return wireWithMembership(store, store.Owner("membership"), clock, origin, hat, logger, root, cfg)
+}
+
+func wireWithMembership(store *storage.Store, membershipOwner *storage.Owned, clock platform.Clock, origin, hat string, logger *platform.Logger, root string, cfg Config) *components {
 	governanceService := governance.New(store.Owner("governance"), clock, governance.Deps{Source: governance.SpecKittyExport{}})
 	var memberService *membership.Service
 	var messageService *messaging.Service
 	ready := routes(healthOps())["/v1/health/ready"].Handle
-	statusService := status.New(store.Owner("status"), clock, status.Deps{
+	statusDeps := status.Deps{
 		Sessions: func(tx *storage.Tx) (status.SessionCounts, error) {
 			summary, err := memberService.Summary(tx)
 			return status.SessionCounts(summary), err
@@ -80,8 +89,14 @@ func wire(store *storage.Store, clock platform.Clock, origin, hat string, logger
 				return err
 			})
 		},
-	})
-	memberService = membership.New(store.Owner("membership"), clock, membership.Deps{
+	}
+	if cfg.HostedStatus != nil {
+		statusDeps.HostedStatus = func(hat, origin string) (string, string, string) {
+			return cfg.HostedStatus(root, hat, origin)
+		}
+	}
+	statusService := status.New(store.Owner("status"), clock, statusDeps)
+	memberService = membership.New(membershipOwner, clock, membership.Deps{
 		Policies: governanceService, Notifications: statusService, Origin: origin, Hat: hat,
 		SeatEvidence: statusService.RecordSeatEvidence, ClearReadiness: statusService.ClearReadiness,
 		Workspaces: governanceService, Programs: programViews{governanceService}, Readiness: statusService,
@@ -124,7 +139,7 @@ func wire(store *storage.Store, clock platform.Clock, origin, hat string, logger
 		statusService.Beat(beat)
 	}
 	return &components{
-		Governance: governanceService, Identity: identityService, Membership: memberService,
+		Governance: governanceService, Identity: identityService, Membership: memberService, Hosted: cfg.Hosted,
 		Messaging: messageService, Manager: managerService, Status: statusService, Logger: logger,
 		Authenticator: identityService.Issuer(), SessionGate: memberService, Notifier: notifier, Sweeper: sweeper,
 		Ops: slices.Concat(identityService.Ops(), governanceService.Ops(), memberService.Ops(),

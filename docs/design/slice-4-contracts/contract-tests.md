@@ -1,9 +1,11 @@
-# Slice 4b contract tests
+# Slice 4 contract tests
 
 Run `go run ./cmd/contract-test validate docs/design/slice-4-contracts` from
-the repository root. The 34 original Slice 4b cases are explicitly active.
-The five `ho-*` cases, `st-i` and `sr-claim-paused` are indexed and inactive
-until Slice 4c.
+the repository root. There are 68 active cases on Linux and macOS, including
+60 inherited cases.
+Slice 4c amends `seat-configure` in place. The five `ho-*` cases, `st-i`
+and `sr-claim-paused` remain parked for Slice 4d. See the
+[freeze decisions D68–D70](../slice-1-contracts/freeze.md#phase-5-contract-changes-slice-2).
 
 ## Seats: configure, start, report, pause, status
 
@@ -11,7 +13,7 @@ File `vectors/seat.json`, surface `http`, setup `team`.
 
 | Vector | What the test asserts | Codes asserted | Cites |
 |---|---|---|---|
-| `seat-configure` | Configure, repeat, conflict, unsupported pairs and removal | `ok`, `unchanged`, `state_conflict`, `unsupported`, `not_found`, `forbidden` | SM-seat, seams |
+| `seat-configure` | Configure both hosted pairs and terminal/Claude, repeat, conflict, refuse terminal/Codex and remove | `ok`, `unchanged`, `state_conflict`, `unsupported`, `not_found`, `forbidden` | SM-seat, seams |
 | `seat-decisions` | A start that needs a decision first is choice_required, and nothing is reserved | `ok`, `choice_required` | SM-seat, launch-binding, workspace |
 | `seat-workspace-approval` | The workspace choice is executable: approving the vacant seat's first workspace lets the next start reserve | `ok`, `choice_required`, `state_conflict` | SM-seat, workspace, D6-L-03, XV-13 |
 | `seat-overlap` | Overlapping start while starting: busy, never unchanged (required vector 6 on the wire, case E) | `ok`, `busy`, `state_conflict` | CS-RV6, rule-c, E, SM-seat |
@@ -149,3 +151,31 @@ File `vectors/seat-pipeline.json`.
 | `team` | `project` | Lead, worker and reviewer joined; lead and worker heartbeating with fresh wake readiness |
 | `team_cli` | `team` | The team fixture plus CLI state (client configuration and bearer store) for each actor |
 | `seated` | `team` | The team fixture plus worker2 launched through seat example-seat, which is ready |
+
+## Hosted switch and admission
+
+File `vectors/hosted.json`, surface `rehearsal`. The candidate binary is the
+primary CLI. `AGENT_BUS_4C_BASE_BIN` supplies the separately pinned
+`8a5cd96c` format-3 binary to the two reopen cases. The format-2 input still
+uses `--secondary-bin`. The stored workspace, receipt and pending delivery
+fixtures stay isolated in the runner workspace.
+
+| Vector | What the test asserts | Codes asserted | Cites |
+|---|---|---|---|
+| `hc-seat-configure-reopen` | Reopen a base terminal seat and keyed receipt, approve a workspace using the returned command for each hosted pair, then reopen both saved pairs | `ok`, `choice_required` | D68 |
+| `hc-switch-disabled` | First-use and configured-off refusals for new and resume across both entry points and pairs, followed by re-enabled policy refusal without reservation | `ok`, `disabled`, `could_not_check` | D70 |
+| `hc-switch-refused` | Admission and disable fence order, live-only and dispatch-only blockers, ordered operator choices, pause, repeated disable and an unchanged second suite | `ok`, `unchanged`, `busy`, `disabled`, `state_conflict`, `could_not_check` | D69 |
+| `hc-switch-unsafe` | Unsafe feature record and program/home link substitutions, independent target owner and launch UID, redacted refusal and zero rejected-target calls | `ok`, `unsafe_location`, `could_not_check` | D70 |
+| `hc-status-reopen` | Format-3 reopen preserves a terminal receipt and pending delivery. Verify omitted, on, off and degraded hosted status, disabled counter and log schemas, and CLI/HTTP parity | `ok`, `disabled`, `record_corrupt` | D69 |
+| `hc-hosted-preflight` | Closed-policy refusal for CLI and raw HTTP start and resume on both pairs, with zero child and T3 invocations, plus replay, legacy evidence and terminal rejoin controls | `ok`, `unchanged`, `busy`, `state_conflict`, `could_not_check` | D70 |
+
+The fixture records any T3 executable or launch-child invocation. The
+closed-policy vector asserts that both logs stay empty on Linux and macOS.
+
+Before the product work packages land, the expected candidate failures are
+`seat-configure` and `hc-seat-configure-reopen` at hosted pair admission,
+`hc-switch-disabled` at the disabled admission result,
+`hc-switch-refused`, `hc-switch-unsafe`, `hc-status-reopen` and
+`hc-hosted-preflight` at the hosted switch or admission wiring. A base fixture failure,
+missing input, admission gap or unrelated regression requires separate
+diagnosis. This list is an expectation for the first candidate run.

@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -24,6 +26,9 @@ type startProof struct {
 	Proof  string
 	Target launchTarget
 }
+
+// The request schema requires a digest even when no terminal proof is made.
+var hostedStartDigest = sha256Hex(nil)
 
 type startIntent struct {
 	Seat, Mode string
@@ -105,28 +110,41 @@ func (c *Client) seatWrite(ctx context.Context, w writeCommand) (Reply, error) {
 	if key != "" && intent.Mode != mode {
 		return Reply{}, contract.Refuse(contract.CodeRetryKeyReused)
 	}
-	proof, proofErr := c.readStartProof(ref, intent.Digest)
+	var proof startProof
+	var proofErr error
+	hosted := intent.Digest == hostedStartDigest
+	if !hosted {
+		proof, proofErr = c.readStartProof(ref, intent.Digest)
+	}
 	// A skipped or unusable preflight can still check the seat or replay a
 	// receipt, including one from an older attempt with the same saved body.
-	run.checkOnly = proofErr != nil || !proof.Target.matches(child)
+	run.checkOnly = !hosted && (proofErr != nil || !proof.Target.matches(child))
 	reply, sent := run.transmit(ctx, run.bearer)
 	if reply.Code == contract.CodeOutcomeUnknown && sent {
 		_ = c.record(&run.attempt, "unknown")
 		return withAttempt(reply, cmd, ref, false), nil
 	}
+	reply = hostedRefusalRoot(reply, w.Request.Root, cfg)
 	reserved, owned := ownedReservation(reply)
-	if !owned {
+	if hosted && owned && reply.Code == contract.CodeBusy {
+		// A retained hosted receipt can still be replayed without dispatching.
+		return withAttempt(reply, cmd, ref, false), nil
+	}
+	if !owned || hosted {
 		if initial && reply.Code == contract.CodeChoiceRequired {
 			// A definitive choice refusal did not reserve a launch. Retire
 			// its local intent before a different start can create an attempt.
-			proof, err := c.local.stateFile("start-proofs", ref, ".proof", false)
-			if err != nil {
-				return Reply{}, err
+			var proofFile string
+			if !hosted {
+				proofFile, err = c.local.stateFile("start-proofs", ref, ".proof", false)
+				if err != nil {
+					return Reply{}, err
+				}
 			}
 			if err := c.local.settle(ref, false, false); err != nil {
 				return Reply{}, err
 			}
-			if err := unlinkAttempt(proof); err != nil {
+			if proofFile != "" && unlinkAttempt(proofFile) != nil {
 				return Reply{}, unsafeLocation("attempts")
 			}
 			return reply, nil
@@ -149,6 +167,32 @@ func (c *Client) seatWrite(ctx context.Context, w writeCommand) (Reply, error) {
 	return run.waitSeat(ctx, w.Request.Root, child, reserved, intent.Seat, initial)
 }
 
+func hostedRefusalRoot(reply Reply, root string, cfg Config) Reply {
+	if reply.Code != contract.CodeDisabled && reply.Code != contract.CodeCouldNotCheck ||
+		!strings.Contains(reply.Command, " --root ROOT") {
+		return reply
+	}
+	if root == "" && filepath.Base(cfg.TrustRootFile) == "trust-root.crt" {
+		dir := filepath.Dir(cfg.TrustRootFile)
+		if ep, err := readEndpoint(dir); err == nil && ep.Origin == cfg.Origin && ep.Hat == cfg.Hat &&
+			ep.TrustRootFile == cfg.TrustRootFile {
+			root = dir
+		}
+	}
+	if root != "" {
+		reply.Command = strings.Replace(reply.Command, " --root ROOT", " --root "+launcher.ShellCommand(root), 1)
+		// Preserve the controller's exact refusal envelope while replacing the template.
+		var fields map[string]json.RawMessage
+		var step map[string]json.RawMessage
+		if json.Unmarshal(reply.Raw, &fields) == nil && json.Unmarshal(fields["next_step"], &step) == nil && step != nil {
+			step["command"] = jsonValue(reply.Command)
+			fields["next_step"] = jsonValue(step)
+			reply.Raw = jsonValue(fields)
+		}
+	}
+	return reply
+}
+
 func (run *writeRun) prepareSeatWrite(ctx context.Context, w writeCommand, child launcher.Child, mode string) (Reply, error) {
 	c := run.client
 	seat := w.Options["seat"]
@@ -163,6 +207,10 @@ func (run *writeRun) prepareSeatWrite(ctx context.Context, w writeCommand, child
 		}
 		// Pin the launch before a local side effect, even if the command is retried.
 		addSeatEvidence(body, view, "unknown", launcher.Unknown)
+		return Reply{}, run.recordIntent(body)
+	}
+	if view.Backend == "hosted" {
+		body["mode"], body["launch_proof_sha256"] = jsonValue(mode), jsonValue(hostedStartDigest)
 		return Reply{}, run.recordIntent(body)
 	}
 	target := launchTarget{Account: child.Account, SwitchProgram: child.SwitchProgram}
@@ -238,12 +286,18 @@ func (run *writeRun) dispatchSeat(ctx context.Context, root string, child launch
 		return Reply{}, err
 	}
 	defer unlock()
-	if a.Dispatch != nil {
-		return Reply{}, nil
-	}
 	status, view, err := seatStatus(ctx, c, root, seat)
 	if err != nil || status.Code != contract.CodeOK {
+		if a.Dispatch != nil {
+			return Reply{}, nil
+		}
 		return seatReplyFor(status, a.Operation), err
+	}
+	if view.Backend == "hosted" {
+		return Reply{}, nil
+	}
+	if a.Dispatch != nil {
+		return Reply{}, nil
 	}
 	switch dispatchFence(view, launch.ID, proof.Epoch) {
 	case contract.CodeOperatorStopped:
