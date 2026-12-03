@@ -73,11 +73,11 @@ func repair(path string, protected []string, notes io.Writer) (result contract.R
 		return result, unsafe(root, install)
 	}
 	root = filepath.Join(parent, filepath.Base(root))
-	info, err := os.Lstat(root)
-	if os.IsNotExist(err) {
+	rootInfo, err := platform.CaptureIdentity(root)
+	if errors.Is(err, os.ErrNotExist) {
 		return result, contract.Refuse(contract.CodeRootNotFound)
 	}
-	if err != nil || !info.IsDir() {
+	if err != nil || !rootInfo.IsDir() {
 		return result, unsafe(root, install)
 	}
 	if !hasInstallEvidence(root) {
@@ -86,16 +86,19 @@ func repair(path string, protected []string, notes io.Writer) (result contract.R
 	journal, units := filepath.Join(root, journalDir), filepath.Join(root, "units")
 	releases, installer := filepath.Join(root, "releases"), filepath.Join(root, "installer")
 	var untrusted []string
-	fix := func(path, role string, directory, optional bool) error {
-		info, err := os.Lstat(path)
-		if optional && os.IsNotExist(err) {
-			return nil
-		}
-		if err != nil {
-			return unsafe(path, role)
-		}
-		if repairSwapHook != nil {
-			repairSwapHook(repairEntryCaptured, path)
+	fix := func(path, role string, directory, optional bool, info os.FileInfo) error {
+		var err error
+		if info == nil {
+			info, err = platform.CaptureIdentity(path)
+			if optional && errors.Is(err, os.ErrNotExist) {
+				return nil
+			}
+			if err != nil {
+				return unsafe(path, role)
+			}
+			if repairSwapHook != nil {
+				repairSwapHook(repairEntryCaptured, path)
+			}
 		}
 		if directory != info.IsDir() {
 			return unsafe(path, role)
@@ -145,10 +148,10 @@ func repair(path string, protected []string, notes io.Writer) (result contract.R
 	if repairSwapHook != nil {
 		repairSwapHook(repairRootAccepted, root)
 	}
-	if err = fix(root, install, true, false); err != nil {
+	if err = fix(root, install, true, false, rootInfo); err != nil {
 		return result, err
 	}
-	if err = fix(lock, install, false, true); err != nil {
+	if err = fix(lock, install, false, true, nil); err != nil {
 		return result, err
 	}
 	unlock, err := lockInstall(root)
@@ -156,7 +159,7 @@ func repair(path string, protected []string, notes io.Writer) (result contract.R
 		return result, err
 	}
 	defer unlock()
-	if err = fix(units, install, true, true); err != nil {
+	if err = fix(units, install, true, true, nil); err != nil {
 		return result, err
 	}
 	buses, err := service.RegisteredBusRoots(root, func(path string) {
@@ -195,7 +198,7 @@ func repair(path string, protected []string, notes io.Writer) (result contract.R
 		if entry.IsDir() && (parent == releases || parent == installer) {
 			inventory = append(inventory, filepath.Join(filepath.Base(parent), entry.Name()))
 		}
-		return fix(path, install, entry.IsDir(), false)
+		return fix(path, install, entry.IsDir(), false, nil)
 	})
 	if err != nil {
 		return result, err
@@ -211,7 +214,7 @@ func repair(path string, protected []string, notes io.Writer) (result contract.R
 		if err != nil || !localVolume(parent) {
 			return result, unsafe(path, credentials)
 		}
-		if err := fix(filepath.Join(parent, filepath.Base(path)), credentials, path == protected[0], true); err != nil {
+		if err := fix(filepath.Join(parent, filepath.Base(path)), credentials, path == protected[0], true, nil); err != nil {
 			return result, err
 		}
 	}
@@ -279,7 +282,7 @@ func hasInstallEvidence(root string) bool {
 
 // Evidence identifies an install before repair applies its permission checks.
 func readRepairEvidence(path string) ([]byte, error) {
-	info, err := os.Lstat(path)
+	info, err := platform.CaptureIdentity(path)
 	if err != nil {
 		return nil, os.ErrInvalid
 	}
