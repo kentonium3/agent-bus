@@ -6691,7 +6691,9 @@
           "harness": {
             "action": "launch_nonce_wait",
             "args": {
-              "into": "launch.resume"
+              "into": "launch.resume",
+              "seat": "example-seat",
+              "bearer": "operator.bearer"
             }
           }
         },

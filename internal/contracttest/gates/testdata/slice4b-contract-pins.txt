@@ -74,7 +74,7 @@ c58a4fcda29ff49c7ffdf6bcacb9e006b0a73dfcc1cb1f4eafe116c88039bc78  docs/design/sl
 72724eadaae4c4111dd7115b53a3a49154a17465e48859eb46bfbcf409788a19  docs/design/slice-4-contracts/vectors/seat-acceptance.json#accept-occupied-probe-future
 a81a2e25dfdd27508ac8058d03fc074a9ab6ad9e0a68e813c1a1fd4b2e7ada74  docs/design/slice-4-contracts/vectors/seat-acceptance.json#accept-occupied-probe-stale
 2c38a26cbe2b1924534f5eb1905f8483c8d1a6347fa68abb54d6d961a5355b2d  docs/design/slice-4-contracts/vectors/seat-acceptance.json#accept-occupied-process-exited
-6fef30f7438f8ad3412faccf4b250bad1fca92455a67316f44aff8e5bf53568e  docs/design/slice-4-contracts/vectors/seat-acceptance.json#accept-resume-capacity-and-title
+b81749579498f44fe385fcfbbb318424535f087bc691b5c47e7d7d70fa8c82e6  docs/design/slice-4-contracts/vectors/seat-acceptance.json#accept-resume-capacity-and-title
 7aaf4e8b976de248dfccd0ab1b008a9f40d67fb6d61a8b584ea0fcccc6adb697  docs/design/slice-4-contracts/vectors/seat-acceptance.json#accept-start-abandonment-receipt
 3b0ac080945ab3cb94975bc9d012d44454bf38128375793b13fdd6145c2e1154  docs/design/slice-4-contracts/vectors/seat-acceptance.json#accept-start-stop-receipt
 28f6c3d690db30f12bc9b071154260d4c8a2d0fe27994b313217c9196568120e  docs/design/slice-4-contracts/vectors/seat-acceptance.json#accept-stop-lost-reply-replacement

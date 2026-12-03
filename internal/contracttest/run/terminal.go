@@ -34,7 +34,7 @@ func init() {
 	register(registration{"on_launch", onTerminalLaunch, launchHarnessSupport})
 	register(registration{"launch_receipt_assert", withProviderArgs(assertLaunchReceipt), launchHarnessSupport})
 	register(registration{"confirm_launch_nonce", withProviderArgs(confirmLaunchNonce), launchHarnessSupport})
-	register(registration{"launch_nonce_wait", withProviderArgs(waitLaunchNonce), launchHarnessSupport})
+	register(registration{"launch_nonce_wait", withProviderArgs(waitResumeNonce), launchHarnessSupport})
 	register(registration{"launch_nonce_confirm", withProviderArgs(confirmProviderNonce), launchHarnessSupport})
 }
 
@@ -254,7 +254,13 @@ func onTerminalLaunch(ctx context.Context, x *executor, step model.Step, origina
 			return err
 		}
 	}
+	if args.Reconnect {
+		x.vars.promise(args.Into)
+	}
 	return x.startBackground(ctx, "", func(ctx context.Context) error {
+		if args.Reconnect {
+			defer x.vars.fail(args.Into, "resume provider did not start")
+		}
 		actor := args.TerminalActor
 		if actor == "" {
 			actor = args.Actor
@@ -263,8 +269,10 @@ func onTerminalLaunch(ctx context.Context, x *executor, step model.Step, origina
 		if err != nil || launch.ID == "" {
 			return err
 		}
-		if err := x.bind(args.Into, launch.ID); err != nil {
-			return err
+		if !args.Reconnect {
+			if err := x.bind(args.Into, launch.ID); err != nil {
+				return err
+			}
 		}
 		if err := x.bind(args.Into+".conv", launch.Conversation); err != nil {
 			return err
@@ -279,6 +287,12 @@ func onTerminalLaunch(ctx context.Context, x *executor, step model.Step, origina
 			WakeConfig: launch.WakeConfig, Reconnect: args.Reconnect, launch: &launch}, false)
 		if err != nil {
 			return err
+		}
+		if args.Reconnect {
+			// Publish the launch ID once the provider has installed its nonce capture.
+			if err := x.bind(args.Into, launch.ID); err != nil {
+				return err
+			}
 		}
 		if instance == nil || instance.mode != "consented" {
 			return nil
@@ -673,7 +687,9 @@ func confirmLaunchNonce(ctx context.Context, x *executor, args launchConfirmatio
 		return err
 	}
 	confirmation := providerNonce{Into: args.Into, Actor: args.Actor, Conversation: args.Conversation}
-	if err := waitLaunchNonce(ctx, x, confirmation); err != nil {
+	nonceCtx, cancel := context.WithTimeout(ctx, promiseWait)
+	defer cancel()
+	if err := x.waitLaunchNonce(nonceCtx, args.Into); err != nil {
 		return err
 	}
 	challenge, err := x.readFixtureLaunchChallenge(ctx, args, proof)
@@ -832,16 +848,100 @@ type providerNonce struct {
 	Into, Actor, Conversation string
 }
 
-func waitLaunchNonce(ctx context.Context, x *executor, args providerNonce) error {
-	ctx, cancel := context.WithTimeout(ctx, promiseWait)
+type resumeNonceArgs struct {
+	Into, Seat, Bearer string
+}
+
+func waitResumeNonce(ctx context.Context, x *executor, args resumeNonceArgs) error {
+	if args.Into == "" || args.Seat == "" || args.Bearer == "" {
+		return errors.New("invalid resume nonce wait arguments")
+	}
+	value, err := x.vars.Lookup(args.Into)
+	launch, ok := value.V.(string)
+	if err != nil || !ok || !contract.ValidLaunchID(launch) {
+		return errors.New("resume did not publish a launch ID")
+	}
+	auth, err := json.Marshal(map[string]string{"bearer": args.Bearer})
+	if err != nil {
+		return errors.New("cannot encode resume status authorization")
+	}
+	step := model.HTTPStep{Method: http.MethodGet, Path: "/v1/seat/status", Auth: auth}
+	query := url.Values{"seat": {args.Seat}}.Encode()
+	type reservation struct {
+		ID       string `json:"launch_id"`
+		Deadline string `json:"join_deadline"`
+		Dispatch string
+	}
+	status := func(ctx context.Context) (reservation, error) {
+		response, err := x.sendHTTP(ctx, &step, query, false)
+		var envelope struct {
+			Data struct {
+				Seat struct{ Reservation reservation }
+			}
+		}
+		if err != nil || response.Status != http.StatusOK || json.Unmarshal(response.Body, &envelope) != nil {
+			return reservation{}, errors.New("cannot read resume reservation")
+		}
+		current := envelope.Data.Seat.Reservation
+		if current.ID != launch {
+			return reservation{}, errors.New("resume reservation changed before nonce confirmation")
+		}
+		return current, nil
+	}
+	current, err := status(ctx)
+	if err != nil {
+		return err
+	}
+	deadline, err := contract.ParseTime(current.Deadline)
+	if err != nil {
+		return errors.New("resume reservation has an invalid join deadline")
+	}
+	ctx, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
-	for {
-		if nonce := x.vars.storedString(args.Into + ".nonce"); validChannelNonce(nonce) {
-			return nil
+
+	// The fake terminal publishes its child before the CLI probes and commits
+	// seat.report. A reconnect notification can reach us while dispatch is outstanding.
+	for current.Dispatch == "outstanding" {
+		if pause(ctx, 25*time.Millisecond) != nil {
+			return errors.New("resume dispatch report did not complete before its join deadline")
 		}
-		if err := pause(ctx, 10*time.Millisecond); err != nil {
-			return errors.New("current launch did not publish a nonce")
+		current, err = status(ctx)
+		if err != nil {
+			return err
 		}
+	}
+	if current.Dispatch != "completed" {
+		return errors.New("resume launch dispatch did not complete")
+	}
+	if err := x.waitLaunchNonce(ctx, args.Into); err != nil {
+		return fmt.Errorf("resume launch nonce: %w", err)
+	}
+	return nil
+}
+
+func (x *executor) waitLaunchNonce(ctx context.Context, into string) error {
+	name := into + ".nonce"
+	x.vars.mu.Lock()
+	capture := x.vars.instructions[name]
+	x.vars.mu.Unlock()
+	if capture == nil {
+		return errors.New("current launch did not register a nonce capture")
+	}
+	select {
+	case <-capture.ready:
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		value, err := capture.result(name, scopedJoin{})
+		if err != nil {
+			return err
+		}
+		if nonce, ok := value.V.(string); !ok || !validChannelNonce(nonce) {
+			return errors.New("current launch did not publish a valid nonce")
+		}
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
 	}
 }
 

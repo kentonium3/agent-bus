@@ -32,9 +32,10 @@ live database and the published source snapshot.
 Each managed vector has a six-minute deadline, including fixture steps and
 background work. If it expires, the gate records that vector as failed with
 `timed out` and continues to the next vector. Override with
-`--vector-timeout DURATION`. Slice 4 additionally uses
-`--require-zero-exclusions` and `--trace-steps` to record per-step outcomes
-without recording request or response payloads.
+`--vector-timeout DURATION`. Failed steps include their source location and
+redacted failure reason. Slice 4 uses `--require-zero-exclusions` and
+`--trace-steps` to record successful steps too, without request or response
+payloads.
 
 For local Slice 6 runs, use the local selector to run the vectors that work
 without a user service manager:

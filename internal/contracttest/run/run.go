@@ -27,9 +27,9 @@ type Options struct {
 	Only                    []string
 	Preset                  map[string]match.Value
 	VectorTimeout           time.Duration
-	// StepOutcome receives only an ID, a source pointer and an outcome. It
-	// can be called concurrently by foreground and background steps.
-	StepOutcome func(id, pointer, outcome string)
+	// StepOutcome receives a step's source pointer and redacted failure reason.
+	// Foreground and background steps can call it concurrently.
+	StepOutcome func(id, pointer, outcome, reason string)
 }
 
 func Run(ctx context.Context, pkg *model.Package, opts Options) Report {
@@ -312,7 +312,7 @@ func makeWorkspace() (string, error) {
 type executor struct {
 	service     *serviceAllocation
 	vectorID    string
-	stepOutcome func(id, pointer, outcome string)
+	stepOutcome func(id, pointer, outcome, reason string)
 	ctx         context.Context
 	cancel      context.CancelFunc
 	tmp         string
@@ -424,11 +424,14 @@ func (x *executor) runSteps(ctx context.Context, steps, originals []model.Step, 
 		}
 		err := x.runStep(ctx, step, original, pointer)
 		if x.stepOutcome != nil {
-			outcome := "passed"
-			if err != nil || ctx.Err() != nil {
-				outcome = "failed"
+			switch {
+			case err != nil:
+				x.stepOutcome(x.vectorID, pointer, "failed", x.vars.redact(err.Error()))
+			case ctx.Err() != nil:
+				x.stepOutcome(x.vectorID, pointer, "failed", "execution canceled")
+			default:
+				x.stepOutcome(x.vectorID, pointer, "passed", "")
 			}
-			x.stepOutcome(x.vectorID, pointer, outcome)
 		}
 		if delay != nil {
 			previousWork, previousStep = time.Since(started), step

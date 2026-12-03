@@ -83,14 +83,20 @@ func gate(args []string, stdout, stderr io.Writer) int {
 	defer stop()
 	var report run.Report
 	if len(ids) > 0 {
-		opts := run.Options{CLI: *bin, SecondaryCLI: *secondary, Only: ids, VectorTimeout: *timeout}
-		if *trace {
-			var mu sync.Mutex
-			opts.StepOutcome = func(id, pointer, outcome string) {
+		var mu sync.Mutex
+		opts := run.Options{
+			CLI: *bin, SecondaryCLI: *secondary, Only: ids, VectorTimeout: *timeout,
+			StepOutcome: func(id, pointer, outcome, reason string) {
+				if !*trace && outcome != "failed" {
+					return
+				}
 				mu.Lock()
 				defer mu.Unlock()
-				fmt.Fprintf(stdout, "step %s %s %s\n", id, pointer, outcome)
-			}
+				if reason != "" {
+					reason = " — " + reason
+				}
+				fmt.Fprintf(stdout, "step %s %s %s%s\n", id, pointer, outcome, reason)
+			},
 		}
 		report = run.Run(ctx, pkg, opts)
 	}

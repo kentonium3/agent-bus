@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/cli"
+	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/contracttest/fakeprovider"
 	"github.com/kentonium3/agent-bus/internal/contracttest/match"
 	"github.com/kentonium3/agent-bus/internal/contracttest/model"
@@ -305,26 +306,53 @@ func TestOperatorTerminalLaunchUsesIsolatedState(t *testing.T) {
 	}
 }
 
-func TestWaitLaunchNonceStartsBeforePublication(t *testing.T) {
+func TestResumeNonceWaitsForDelayedDispatchReport(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		x := &executor{}
+		const launch = "l-00000000000000000000000001"
+		const reportDelay = 5 * time.Second
+		start := time.Now()
+		deadline := start.Add(8 * time.Second)
+		x := &executor{httpClient: &http.Client{Transport: transportFunc(func(req *http.Request) (*http.Response, error) {
+			if req.Method != http.MethodGet || req.URL.Path != "/v1/seat/status" || req.URL.Query().Get("seat") != "example-seat" {
+				t.Error("resume wait did not read the requested seat")
+			}
+			dispatch := "outstanding"
+			if time.Since(start) >= reportDelay {
+				dispatch = "completed"
+			}
+			body := fmt.Sprintf(`{"data":{"seat":{"reservation":{"launch_id":%q,"join_deadline":%q,"dispatch":%q}}}}`,
+				launch, contract.FormatTime(deadline), dispatch)
+			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+		})}}
 		x.vars.seed(nil)
+		x.vars.promise("resume")
 		result := make(chan error, 1)
-		go func() { result <- waitLaunchNonce(t.Context(), x, providerNonce{Into: "resume"}) }()
+		go func() {
+			result <- waitResumeNonce(t.Context(), x, resumeNonceArgs{Into: "resume", Seat: "example-seat", Bearer: "operator.bearer"})
+		}()
 		synctest.Wait()
-		select {
-		case err := <-result:
-			t.Fatalf("nonce wait returned before publication: %v", err)
-		default:
-		}
 		capture := x.vars.captureInstructions("resume", instructionScope{"worker", providerConversation}, true)
+		if err := x.bind("resume", launch); err != nil {
+			t.Fatal(err)
+		}
 		capture.bind(&x.vars, channelNotification{
 			Content: "Confirm this wake channel by running: agent-bus attach --conversation " + providerConversation +
 				" --channel-nonce " + providerSentinel,
 			Meta: map[string]json.RawMessage{"channel_nonce": providerJSON(t, providerSentinel)},
 		})
+		// The nonce is already visible, but a one-shot status assertion would
+		// still see outstanding dispatch. The barrier must wait for the report.
+		synctest.Wait()
+		select {
+		case err := <-result:
+			t.Fatalf("resume wait returned before the dispatch report: %v", err)
+		default:
+		}
 		if err := <-result; err != nil {
 			t.Fatal(err)
+		}
+		if elapsed := time.Since(start); elapsed != reportDelay {
+			t.Fatalf("wait returned at %s, expected the dispatch report at %s", elapsed, reportDelay)
 		}
 	})
 }
