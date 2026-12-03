@@ -14,8 +14,6 @@ import (
 	"github.com/kentonium3/agent-bus/internal/service"
 )
 
-func init() { statusHandler = installStatus }
-
 var readStatusLinger = service.Linger
 
 type statusReleases struct {

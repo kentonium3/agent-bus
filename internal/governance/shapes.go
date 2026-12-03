@@ -23,18 +23,6 @@ func required(name string, shape *contract.Shape) contract.Member {
 func object(version bool, members ...contract.Member) *contract.Shape {
 	return &contract.Shape{Kind: contract.ObjectKind, Version: version, Members: members}
 }
-func record(fields ...contract.Member) *contract.Shape {
-	return recordWithID(&contract.Shape{Kind: contract.String, HasMinLen: true, MinLen: 1, HasMaxLen: true, MaxLen: 300}, fields...)
-}
-func recordWithID(id *contract.Shape, fields ...contract.Member) *contract.Shape {
-	return object(true, append([]contract.Member{
-		required("id", id),
-		required("revision", integer(1, 0)), required("generation", integer(1, 0)),
-		required("created_at", timestamp), required("updated_at", timestamp),
-		required("last_change", object(false, required("by", enumeration("command", "rule")),
-			required("name", pattern(`^[a-z][a-z0-9_.]{0,63}$`)), required("actor", &contract.Shape{Kind: contract.String, Nullable: true, HasMaxLen: true, MaxLen: 64}))),
-	}, fields...)...)
-}
 
 func invalid(pointer, reason string) *contract.Refusal {
 	return contract.Refuse(contract.CodeRequestInvalid).WithData(map[string]any{"pointer": pointer, "reason": reason})
@@ -142,7 +130,7 @@ func newExportShape() *contract.Shape {
 }
 
 func approvalShape() *contract.Shape {
-	shape := record(required("kind", enumeration("intent", "workspace_mapping")), required("bound_to", intentID),
+	shape := storage.RecordShape(nil, required("kind", enumeration("intent", "workspace_mapping")), required("bound_to", intentID),
 		required("approved_by", pattern(`^(c-[0-9a-z]{26}|first_use)$`)), required("approved_at", timestamp), required("state", enumeration("approved", "consumed")),
 		contract.Member{Name: "base", Shape: bearerID}, contract.Member{Name: "project", Shape: slug},
 		contract.Member{Name: "role", Shape: slug}, contract.Member{Name: "workspace_ref", Shape: workspaceRef})
@@ -178,13 +166,13 @@ func approvalShape() *contract.Shape {
 
 func governanceFamilies() []storage.Family {
 	return []storage.Family{
-		{Name: "governance/projects", Kind: storage.Record, Shape: record(required("enabled", boolean))},
-		{Name: "governance/roles", Kind: storage.Record, Shape: record(required("project", slug), required("role", roleShape))},
-		{Name: "governance/policies", Kind: storage.Record, Shape: record(required("project", slug), required("project_digest", hash),
+		{Name: "governance/projects", Kind: storage.Record, Shape: storage.RecordShape(nil, required("enabled", boolean))},
+		{Name: "governance/roles", Kind: storage.Record, Shape: storage.RecordShape(nil, required("project", slug), required("role", roleShape))},
+		{Name: "governance/policies", Kind: storage.Record, Shape: storage.RecordShape(nil, required("project", slug), required("project_digest", hash),
 			required("roles", &contract.Shape{Kind: contract.Array, Items: object(false, required("role", slug), required("digest", hash))}), required("policy", exportShape))},
 		{Name: "governance/policy_current", Kind: storage.Index, Shape: object(true, required("target", integer(1, 0)))},
 		{Name: "governance/approvals", Kind: storage.Record, Shape: approvalShape()},
-		{Name: "governance/programs", Kind: storage.Record, Shape: recordWithID(programID,
+		{Name: "governance/programs", Kind: storage.Record, Shape: storage.RecordShape(programID,
 			required("projects", &contract.Shape{Kind: contract.Array, Items: slug, HasMinLen: true, MinLen: 1, Unique: true}),
 			required("directives", directivesShape), required("digest", hash))},
 	}

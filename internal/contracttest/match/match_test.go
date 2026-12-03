@@ -68,9 +68,10 @@ func TestEqual(t *testing.T) {
 }
 
 func TestPointers(t *testing.T) {
-	doc := decode(t, `{"a/b":[7],"~1":null,"":{"child":true},"-":"member"}`)
+	doc := decode(t, `{"a/b":[7],"~":false,"~1":null,"":{"child":true},"-":"member","%7E":"literal"}`)
 	for ptr, want := range map[string]any{
-		"": doc, "/a~1b/0": json.Number("7"), "/~01": nil, "//child": true, "/-": "member",
+		"": doc, "/a~1b/0": json.Number("7"), "/~0": false, "/~01": nil,
+		"/": map[string]any{"child": true}, "//child": true, "/-": "member", "/%7E": "literal",
 	} {
 		got, err := Get(doc, ptr)
 		if err != nil {
@@ -78,11 +79,27 @@ func TestPointers(t *testing.T) {
 		}
 		assertEqual(t, want, got)
 	}
-	for _, ptr := range []string{"no-slash", "/~", "/~2", "/a~1b/00", "/a~1b/+0", "/a~1b/-", "/a~1b/9", "/a~1b/42949672960000000000"} {
-		_, err := Get(doc, ptr)
+	for _, tc := range []struct{ pointer, reason string }{
+		{"no-slash", "invalid JSON pointer"},
+		{"/~", "invalid JSON pointer escape"},
+		{"/~2", "invalid JSON pointer escape"},
+		{"/a~1b/", "invalid array index"},
+		{"/a~1b/00", "invalid array index"},
+		{"/a~1b/+0", "invalid array index"},
+		{"/a~1b/-0", "invalid array index"},
+		{"/a~1b/-", "invalid array index"},
+		{"/a~1b/9", "member missing"},
+		{"/a~1b/42949672960000000000", "member missing"},
+		{"/missing", "member missing"},
+		{"/a~1b/0/child", "member missing"},
+	} {
+		_, err := Get(doc, tc.pointer)
 		var mismatch Mismatch
-		if !errors.As(err, &mismatch) || mismatch.Pointer != ptr {
-			t.Fatalf("expected pointer error, got %v", err)
+		if !errors.As(err, &mismatch) || mismatch.Pointer != tc.pointer || mismatch.Reason != tc.reason {
+			t.Fatalf("Get(%q) = %v, want Mismatch with reason %q", tc.pointer, err, tc.reason)
+		}
+		if want := fmt.Sprintf("%q: %s", tc.pointer, tc.reason); err.Error() != want {
+			t.Errorf("Get(%q) error = %q, want %q", tc.pointer, err, want)
 		}
 	}
 	for _, ptr := range []string{"/a~1b/0", "/new"} {

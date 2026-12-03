@@ -112,3 +112,96 @@ func TestRenewReadRefusesUnknownSessionWithoutWriting(t *testing.T) {
 		t.Fatalf("refused renewal changed generation from %d to %d", before, got)
 	}
 }
+
+func testLeaseWindows(t *testing.T, renew func(*testing.T, *Service, *storage.Tx, string, time.Time) error, changeName string) {
+	t.Helper()
+	for _, policy := range []struct {
+		name    string
+		seconds int
+	}{
+		{"fallback", 90},
+		{"custom", 37},
+	} {
+		t.Run(policy.name, func(t *testing.T) {
+			for _, boundary := range []struct {
+				name    string
+				offset  time.Duration
+				rounded time.Duration
+			}{
+				{"below", 999 * time.Microsecond, 0},
+				{"above", 1001 * time.Microsecond, time.Millisecond},
+			} {
+				t.Run(boundary.name, func(t *testing.T) {
+					s, store := sessionStore(t)
+					if policy.name == "custom" {
+						s.deps.Policies.(*fakePolicies).CurrentFunc = func(_ *storage.Tx, project string) (core.PolicyView, bool, error) {
+							if project != exampleProject {
+								t.Fatalf("lease policy project = %q", project)
+							}
+							return core.PolicyView{Expiry: core.Expiry{SessionLeaseSeconds: policy.seconds}}, true, nil
+						}
+					}
+					id := exampleID('s', 1)
+					old := exampleTime.Add(30 * time.Second)
+					joined := storage.Change{By: "command", Name: "session.join", Actor: &id}
+					seedRenewalSession(t, s, store, id, old, joined)
+					var before sessionRecord
+					mustView(t, store, func(tx *storage.Tx) error {
+						before = readSession(t, s, tx, id)
+						return checkDue(s, tx, old, core.Due{Deadline: old, Rule: core.RuleSessionLease, Subject: id, Owner: "membership"})
+					})
+					start := exampleTime.Add(2 * time.Second)
+					at := start.Add(boundary.offset)
+					next := start.Add(time.Duration(policy.seconds)*time.Second + boundary.rounded)
+					mustUpdate(t, store, at, func(tx *storage.Tx) error {
+						return renew(t, s, tx, id, at)
+					})
+					mustView(t, store, func(tx *storage.Tx) error {
+						after := readSession(t, s, tx, id)
+						if after.LeaseDeadline != contract.FormatTime(next) {
+							t.Errorf("deadline = %s, want %s", after.LeaseDeadline, next)
+						}
+						if after.Revision != before.Revision+1 {
+							t.Errorf("revision = %d, want %d", after.Revision, before.Revision+1)
+						}
+						if after.Generation != before.Generation+1 || after.Generation != tx.Generation() {
+							t.Errorf("generation = %d, want %d (store %d)", after.Generation, before.Generation+1, tx.Generation())
+						}
+						if after.UpdatedAt == before.UpdatedAt || after.UpdatedAt != contract.FormatTime(start.Add(boundary.rounded)) {
+							t.Errorf("updated_at = %s, before %s, operation time %v", after.UpdatedAt, before.UpdatedAt, at)
+						}
+						wantChange := joined
+						if changeName == core.RuleSessionLeaseFloor {
+							wantChange = storage.Change{By: "rule", Name: changeName}
+						} else if changeName != "" {
+							wantChange = storage.Change{By: "command", Name: changeName}
+						}
+						if !reflect.DeepEqual(after.LastChange, wantChange) {
+							t.Errorf("last_change = %+v, want %+v", after.LastChange, wantChange)
+						}
+						idle, err := s.IdleSince(tx, id)
+						if err != nil || idle == nil || !idle.Equal(exampleTime) {
+							t.Fatalf("idle origin = %v, %v, want %v", idle, err, exampleTime)
+						}
+						return checkDue(s, tx, next.Add(time.Second), core.Due{Deadline: next, Rule: core.RuleSessionLease, Subject: id, Owner: "membership"})
+					})
+				})
+			}
+		})
+	}
+}
+
+func TestActivityLeaseWindow(t *testing.T) {
+	testLeaseWindows(t, func(_ *testing.T, s *Service, tx *storage.Tx, id string, at time.Time) error {
+		idle := "idle"
+		_, err := s.Activity(tx, id, &idle, at)
+		return err
+	}, "example.command")
+}
+
+func TestRenewReadLeaseWindow(t *testing.T) {
+	testLeaseWindows(t, func(_ *testing.T, s *Service, tx *storage.Tx, id string, at time.Time) error {
+		_, err := s.RenewRead(tx, id, at)
+		return err
+	}, "")
+}

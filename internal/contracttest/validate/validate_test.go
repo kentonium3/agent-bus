@@ -68,6 +68,71 @@ func TestNegativeControls(t *testing.T) {
 	}
 }
 
+func TestSchemaReferencePointers(t *testing.T) {
+	const (
+		targetID = "urn:agent-bus:contract:target:1"
+		sourceID = "urn:agent-bus:contract:source:1"
+		file     = "schemas/source.schema.json"
+	)
+	target := &model.Schema{ID: targetID, Doc: map[string]any{
+		"":           map[string]any{"child": true},
+		"a/b":        []any{map[string]any{"leaf": true}},
+		"~":          true,
+		"~1":         nil,
+		"space name": true,
+	}}
+	for _, tc := range []struct {
+		name, fragment, missing string
+	}{
+		{"root", "#", ""},
+		{"empty key", "#/", ""},
+		{"empty intermediate key", "#//child", ""},
+		{"escaped slash and canonical index", "#/a~1b/0/leaf", ""},
+		{"escaped tilde", "#/~0", ""},
+		{"single pass tilde escape", "#/~01", ""},
+		{"percent decoded fragment", "#%2Fa%7E1b%2F0%2Fleaf", ""},
+		{"percent decoded key", "#/space%20name", ""},
+		{"dangling escape", "#/~", "/~"},
+		{"bad escape", "#/%7E2", "/~2"},
+		{"non pointer", "#leaf", "leaf"},
+		{"empty index", "#/a~1b/", "/a~1b/"},
+		{"leading zero", "#/a~1b/00", "/a~1b/00"},
+		{"plus sign", "#/a~1b/+0", "/a~1b/+0"},
+		{"minus sign", "#/a~1b/-0", "/a~1b/-0"},
+		{"overflow", "#/a~1b/42949672960000000000", "/a~1b/42949672960000000000"},
+		{"out of range", "#/a~1b/1", "/a~1b/1"},
+		{"missing key", "#/not%20there", "/not there"},
+		{"past a scalar", "#//child/leaf", "//child/leaf"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ref := targetID + tc.fragment
+			source := &model.Schema{ID: sourceID, File: file, Doc: map[string]any{
+				"allOf": []any{map[string]any{"$ref": ref}},
+			}}
+			v := validation{pkg: &model.Package{Schemas: map[string]*model.Schema{
+				targetID: target,
+				sourceID: source,
+			}}}
+			findings := v.checkReferences()
+			if tc.missing == "" {
+				if len(findings) != 0 {
+					t.Fatalf("reference %q produced findings: %v", ref, findings)
+				}
+				return
+			}
+			want := model.Finding{
+				File:    file,
+				Pointer: "/allOf/0/$ref",
+				Check:   "2",
+				Message: fmt.Sprintf("unresolved $ref %q: no target at %s", ref, tc.missing),
+			}
+			if !slices.Equal(findings, []model.Finding{want}) {
+				t.Fatalf("findings = %v, want [%v]", findings, want)
+			}
+		})
+	}
+}
+
 func TestScopedFiles(t *testing.T) {
 	dir := copyBase(t)
 	replaceIn(t, dir, suiteFile, "example.time", "undefined")

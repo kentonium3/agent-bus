@@ -107,3 +107,25 @@ func TestReleasePlatformAndOrdering(t *testing.T) {
 		}
 	}
 }
+
+func TestTrustedReleaseIDAndPrune(t *testing.T) {
+	for _, tc := range []struct {
+		version, want string
+	}{
+		{"1.12.3", "1.12.3-0123456789ab"},
+		{"1.12.3-rc.1", "1.12.3-rc.1-0123456789ab"},
+	} {
+		release := trustedRelease{
+			Manifest:       releaseManifest{Version: tc.version},
+			ManifestSHA256: "0123456789ab" + strings.Repeat("c", 52),
+		}
+		if id := release.ID(); id != tc.want || !pruneReleaseID(id) {
+			t.Errorf("release ID = %q, want prunable ID %q", id, tc.want)
+		}
+		for _, suffix := range []string{"0123456789a", "0123456789abc", "0123456789aB", "0123456789ag"} {
+			if pruneReleaseID(tc.version + "-" + suffix) {
+				t.Errorf("prune accepted invalid digest suffix %q", suffix)
+			}
+		}
+	}
+}

@@ -21,21 +21,11 @@ type target struct {
 }
 
 type rootEndpoint struct {
-	Origin        string `json:"origin"`
-	Hat           string `json:"hat"`
-	Listen        string `json:"listen"`
-	TrustRootFile string `json:"trust_root_file"`
+	Origin        string
+	Hat           string
+	Listen        string
+	TrustRootFile string
 }
-
-var endpointPath = &contract.Shape{
-	Kind:      contract.String,
-	Pattern:   pattern(`^/[^\r\n\x{2028}\x{2029}]*$`).Pattern,
-	HasMaxLen: true,
-	MaxLen:    4096,
-}
-var endpointShape = versioned(object(required("hat", slugShape), required("origin", originShape),
-	required("listen", addressShape), required("trust_root_file", endpointPath),
-	required("tls_certificate_file", endpointPath), required("tls_private_file", endpointPath)))
 
 func sha256Hex(data []byte) string { return fmt.Sprintf("%x", sha256.Sum256(data)) }
 
@@ -48,10 +38,12 @@ func readEndpointWithPath(root string, fromContractPath func(string) (string, er
 		return nil, failure
 	}
 	data, err := readOwnerFile(filepath.Join(root, "endpoint.json"))
-	var endpoint rootEndpoint
-	if err == nil && decodeMachine(data, endpointShape, &endpoint, failure) == nil {
-		if endpoint.TrustRootFile, err = fromContractPath(endpoint.TrustRootFile); err == nil {
-			return &endpoint, nil
+	var endpoint contract.EndpointFile
+	if err == nil && decodeMachine(data, contract.EndpointFileShape, &endpoint, failure) == nil {
+		if trustRoot, err := fromContractPath(endpoint.TrustRoot); err == nil {
+			return &rootEndpoint{
+				Origin: endpoint.Origin, Hat: endpoint.Hat, Listen: endpoint.Listen, TrustRootFile: trustRoot,
+			}, nil
 		}
 	}
 	return nil, failure

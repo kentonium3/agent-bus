@@ -1,0 +1,129 @@
+{
+  "mission_slug": "tierb-cleanup-01M8X2XK",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "All seven live record envelope builders delegate to storage.RecordShape in internal/storage/families.go. Characterization preserves field order, metadata acceptance and refusal code/pointer, the governance program-ID override, and the frozen v1 envelope and migration outcome.",
+      "proof_type": "automated_test",
+      "evidence": "Approved on Codex astra review; per-WP characterization tests green on the unchanged baseline first, then the refactor; go test ./... green in the WP lane (the size gate unchanged)",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-03T05:46:02.744574+00:00",
+      "notes": "Verified 2026-12-03 before acceptance."
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "One alertQueue per transaction, stored in Tx.Scratch(), replaces the global weak map and its runtime cleanup. Explicit publication keeps the exact requested timestamp and later-work disposition with no implicit drain. Ordinary commits and committing refusals drain as before, and rollback or publish failure does not carry queued alerts into the next transaction.",
+      "proof_type": "automated_test",
+      "evidence": "Approved on Codex astra review; per-WP characterization tests green on the unchanged baseline first, then the refactor; go test ./... green in the WP lane (the size gate unchanged)",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-03T05:46:04.963158+00:00",
+      "notes": "Verified 2026-12-03 before acceptance."
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "The four deletion callers use (*storage.Bucket).DeleteScanned in internal/storage/scan.go. Complete and empty scans preserve their baseline results, including other families, nonselected rows, and matching stored deadlines. A late governance scan error leaves every eligible row intact when checked inside the still-open write transaction.",
+      "proof_type": "automated_test",
+      "evidence": "Approved on Codex astra review; per-WP characterization tests green on the unchanged baseline first, then the refactor; go test ./... green in the WP lane (the size gate unchanged)",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-03T05:46:07.314641+00:00",
+      "notes": "Verified 2026-12-03 before acceptance."
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Both scan-bound encodings use keylayout.EncodeLeading and the canonical part encoder. Scan matches exact leading parts, and ScanTo includes every row at the upper bound. Invalid bounds preserve diagnostic and callback precedence. A malformed key after an inclusive match still yields a decode error after that row reaches the callback.",
+      "proof_type": "automated_test",
+      "evidence": "Approved on Codex astra review; per-WP characterization tests green on the unchanged baseline first, then the refactor; go test ./... green in the WP lane (the size gate unchanged)",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-03T05:46:09.840193+00:00",
+      "notes": "Verified 2026-12-03 before acceptance."
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "Activity, RenewRead, configureWake, and RestartFloor use (*Service).leaseWindow in internal/membership/presence.go. Policy selection, millisecond rounding, the strict restart floor, deadline indexes, and idle origin match baseline. Read renewal preserves last_change while advancing revision, generation, and update time.",
+      "proof_type": "automated_test",
+      "evidence": "Approved on Codex astra review; per-WP characterization tests green on the unchanged baseline first, then the refactor; go test ./... green in the WP lane (the size gate unchanged)",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-03T05:46:12.270637+00:00",
+      "notes": "Verified 2026-12-03 before acceptance."
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "Reconciliation and work handling share retryEvidence.supportsRetry in internal/messaging/reconcile.go. Effect keys and references preserve baseline result codes, transitions, and persisted evidence. Holder and successor checks remain caller-specific. For a mismatched key, pending begin returns ok and repeated leased holder begin returns unchanged, both with evidence ignored. Leased holder finish returns ok and appends raw evidence. Stalled holder begin and finish return state_conflict without mutation. Accepted stalled retries append raw evidence as before.",
+      "proof_type": "automated_test",
+      "evidence": "Approved on Codex astra review; per-WP characterization tests green on the unchanged baseline first, then the refactor; go test ./... green in the WP lane (the size gate unchanged)",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-03T05:46:14.640701+00:00",
+      "notes": "Verified 2026-12-03 before acceptance."
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "internal/install/handlers.go binds live handlers directly and retains only the remove/repair dispatch seam. The diff removes installNotBuilt and superseded assignments and routes all three autoRollback calls directly to rollbackFailedApply. CLI results and refusals, remove approval, help commands, and automatic compensation and resume match baseline.",
+      "proof_type": "automated_test",
+      "evidence": "Approved on Codex astra review; per-WP characterization tests green on the unchanged baseline first, then the refactor; go test ./... green in the WP lane (the size gate unchanged)",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-03T05:46:17.222192+00:00",
+      "notes": "Verified 2026-12-03 before acceptance."
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "trustedRelease.ID, apply-plan validation, and install-record validation use releaseID in internal/install/release.go. Ordinary and prerelease IDs equal literal version-plus-12-lowercase-hex expectations. Plan and record matches, mismatches, and short/invalid digest handling agree with baseline. The independent prune predicate accepts the expected IDs and rejects invalid suffix controls, and the runner retains its independent expectation.",
+      "proof_type": "automated_test",
+      "evidence": "Approved on Codex astra review; per-WP characterization tests green on the unchanged baseline first, then the refactor; go test ./... green in the WP lane (the size gate unchanged)",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-03T05:46:19.718006+00:00",
+      "notes": "Verified 2026-12-03 before acceptance."
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "rollbackStoreWritten in internal/install/rollback_store.go owns the shared store_written code and reason. Early refusal creates no journal, terminal refusal closes the journal with the original effects, and requested rollback preserves unmanaged reason-only and managed controller payloads. Each refusal preserves persisted store and pointer state.",
+      "proof_type": "automated_test",
+      "evidence": "Approved on Codex astra review; per-WP characterization tests green on the unchanged baseline first, then the refactor; go test ./... green in the WP lane (the size gate unchanged)",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-03T05:46:22.267008+00:00",
+      "notes": "Verified 2026-12-03 before acceptance."
+    },
+    {
+      "criterion_id": "FR-010",
+      "description": "API, CLI, and install consume the wire type and shape owned by contract.EndpointFile and contract.EndpointFileShape. Validation, error precedence, owner-only reads, scoped hashes, path conversion, and writer bytes/order match baseline. API converts certificate/key and CLI converts trust root. Install preserves unsafe_location versus state_conflict mappings. For unsupported version, live status returns busy with status_unreadable and a one-second retry, while registration and restore return state_conflict.",
+      "proof_type": "automated_test",
+      "evidence": "Approved on Codex astra review; per-WP characterization tests green on the unchanged baseline first, then the refactor; go test ./... green in the WP lane (the size gate unchanged)",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-03T05:46:24.847507+00:00",
+      "notes": "Verified 2026-12-03 before acceptance."
+    },
+    {
+      "criterion_id": "FR-011",
+      "description": "Schema reference validation delegates decoded fragments to match.Get in internal/contracttest/match/pointer.go and removes resolvesPointer. Both callers preserve outcomes for root and empty tokens, escapes, canonical array indices, invalid tokens and missing elements, with the same validator findings and matcher mismatch text.",
+      "proof_type": "automated_test",
+      "evidence": "Approved on Codex astra review; per-WP characterization tests green on the unchanged baseline first, then the refactor; go test ./... green in the WP lane (the size gate unchanged)",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-03T05:46:27.343663+00:00",
+      "notes": "Verified 2026-12-03 before acceptance."
+    },
+    {
+      "criterion_id": "FR-012",
+      "description": "Runner and vectorgate delegate to one parent walk in run.FixtureChain in internal/contracttest/run/preflight.go. Parent-first order, empty setup, explicit empty parents, missing starting fixtures and ancestors, self and multi-node cycles, and caller diagnostics and exclusions match baseline.",
+      "proof_type": "automated_test",
+      "evidence": "Approved on Codex astra review; per-WP characterization tests green on the unchanged baseline first, then the refactor; go test ./... green in the WP lane (the size gate unchanged)",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-03T05:46:29.902416+00:00",
+      "notes": "Verified 2026-12-03 before acceptance."
+    }
+  ],
+  "negative_invariants": []
+}

@@ -3,7 +3,6 @@ package membership
 import (
 	"encoding/json"
 	"strings"
-	"time"
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -87,11 +86,7 @@ func (s *Service) configureWake(c *op.Call) (contract.Result, error) {
 	if err != nil {
 		return contract.Result{}, err
 	}
-	lease, _, err := s.expiryFor(c.Tx, r.Project)
-	if err != nil {
-		return contract.Result{}, err
-	}
-	old, err := contract.ParseTime(r.LeaseDeadline)
+	old, next, err := s.leaseWindow(c.Tx, r, at)
 	if err != nil {
 		return contract.Result{}, err
 	}
@@ -99,7 +94,7 @@ func (s *Service) configureWake(c *op.Call) (contract.Result, error) {
 	if err != nil {
 		return contract.Result{}, err
 	}
-	if err := s.writeLease(c.Tx, &r, old, at.Add(lease).Truncate(time.Millisecond)); err != nil {
+	if err := s.writeLease(c.Tx, &r, old, next); err != nil {
 		return contract.Result{}, err
 	}
 	if idle != nil {

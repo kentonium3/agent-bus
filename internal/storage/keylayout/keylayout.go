@@ -88,35 +88,59 @@ func Layout(bucket, family string) ([]PartKind, error) {
 // A json.Number part must be a plain decimal integer token containing only
 // digits, with no sign, exponent, or fraction.
 func Encode(bucket, family string, key []any) ([]byte, error) {
+	return encode(bucket, family, key, false)
+}
+
+// EncodeLeading encodes zero or more leading parts without a trailing separator.
+func EncodeLeading(bucket, family string, key []any) ([]byte, error) {
+	return encode(bucket, family, key, true)
+}
+
+func encode(bucket, family string, key []any, leading bool) ([]byte, error) {
 	layout, ok := layouts[bucket][family]
 	if !ok {
 		return nil, fmt.Errorf("%s/%s key %v: %w", bucket, family, key, ErrUnknownFamily)
 	}
-	if len(key) != len(layout) {
+	if len(key) > len(layout) || !leading && len(key) != len(layout) {
 		return nil, fmt.Errorf("%s/%s key %v: got %d parts, want %d", bucket, family, key, len(key), len(layout))
 	}
 
 	var raw []byte
-	for i, kind := range layout {
+	for i, value := range key {
 		if i > 0 {
 			raw = append(raw, 0)
 		}
-		switch kind {
+		switch layout[i] {
 		case PartString:
-			part, ok := key[i].(string)
+			part, ok := value.(string)
 			if !ok || part == "" || !utf8.ValidString(part) || strings.IndexByte(part, 0) >= 0 {
-				return nil, fmt.Errorf("%s/%s key %v: part %d must be a non-empty UTF-8 string without NUL", bucket, family, key, i+1)
+				return nil, invalidPart(bucket, family, key, layout, i, "must be a non-empty UTF-8 string without NUL")
 			}
 			raw = append(raw, part...)
 		case PartUint64:
-			part, ok := asUint64(key[i])
+			part, ok := asUint64(value)
 			if !ok {
-				return nil, fmt.Errorf("%s/%s key %v: part %d is not an accepted uint64", bucket, family, key, i+1)
+				return nil, invalidPart(bucket, family, key, layout, i, "is not an accepted uint64")
 			}
 			raw = binary.BigEndian.AppendUint64(raw, part)
 		}
 	}
 	return raw, nil
+}
+
+func invalidPart(bucket, family string, key []any, layout []PartKind, index int, reason string) error {
+	// Preserve the padded key shown in invalid scan bound diagnostics.
+	if len(key) < len(layout) {
+		key = slices.Clone(key)
+		for _, kind := range layout[len(key):] {
+			if kind == PartString {
+				key = append(key, "_")
+			} else {
+				key = append(key, uint64(0))
+			}
+		}
+	}
+	return fmt.Errorf("%s/%s key %v: part %d %s", bucket, family, key, index+1, reason)
 }
 
 func asUint64(value any) (uint64, bool) {

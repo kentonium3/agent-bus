@@ -13,8 +13,6 @@ const (
 	rollbackOperation = "install.rollback"
 )
 
-// Dispatch through the variables at call time so later WP init functions can
-// supply handlers independently of the command's initialization order.
 func Handlers() cli.Handlers {
 	return cli.Handlers{
 		"controller.start": func(ctx context.Context, opts map[string]string, in io.Reader) (contract.Result, error) {
@@ -37,32 +35,16 @@ func Handlers() cli.Handlers {
 		"install.repair": func(ctx context.Context, opts map[string]string, in io.Reader) (contract.Result, error) {
 			return repairHandler(ctx, opts, in)
 		},
-		applyOperation: func(ctx context.Context, opts map[string]string, in io.Reader) (contract.Result, error) {
-			return applyHandler(ctx, opts, in)
-		},
-		"install.status": func(ctx context.Context, opts map[string]string, in io.Reader) (contract.Result, error) {
-			return statusHandler(ctx, opts, in)
-		},
-		"install.verify": func(ctx context.Context, opts map[string]string, in io.Reader) (contract.Result, error) {
-			return verifyHandler(ctx, opts, in)
-		},
-		rollbackOperation: func(ctx context.Context, opts map[string]string, in io.Reader) (contract.Result, error) {
-			return rollbackHandler(ctx, opts, in)
-		},
+		applyOperation:    applyRelease,
+		"install.status":  installStatus,
+		"install.verify":  verifyInstall,
+		rollbackOperation: rollbackRelease,
 	}
 }
 
 var (
 	controllerStartHandler cli.Handler = controllerStart
 	controllerStopHandler  cli.Handler = controllerStop
-	applyHandler           cli.Handler = installNotBuilt
-	statusHandler          cli.Handler = installNotBuilt
-	verifyHandler          cli.Handler = installNotBuilt
-	rollbackHandler        cli.Handler = installNotBuilt
-	removeHandler          cli.Handler = installNotBuilt
-	repairHandler          cli.Handler = installNotBuilt
+	removeHandler          cli.Handler = removeInstall
+	repairHandler          cli.Handler = repairInstall
 )
-
-func installNotBuilt(context.Context, map[string]string, io.Reader) (contract.Result, error) {
-	return contract.Result{}, contract.ErrNotBuilt
-}

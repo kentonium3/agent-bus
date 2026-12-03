@@ -4,10 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
-	"runtime"
-	"sync"
 	"time"
-	"weak"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
@@ -27,23 +24,13 @@ func textPattern(pattern string) *contract.Shape {
 var (
 	alertTime  = textPattern(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$`)
 	positive   = &contract.Shape{Kind: contract.Integer, HasMin: true, Min: 1}
-	alertShape = &contract.Shape{Kind: contract.ObjectKind, Version: true, Members: []contract.Member{
-		required("id", &contract.Shape{Kind: contract.String, HasMinLen: true, MinLen: 1, HasMaxLen: true, MaxLen: 300}),
-		required("revision", positive),
-		required("generation", positive),
-		required("created_at", alertTime),
-		required("updated_at", alertTime),
-		required("last_change", &contract.Shape{Kind: contract.ObjectKind, Members: []contract.Member{
-			required("by", &contract.Shape{Kind: contract.String, Enum: []string{"command", "rule"}}),
-			required("name", textPattern(`^[a-z][a-z0-9_.]{0,63}$`)),
-			required("actor", &contract.Shape{Kind: contract.String, Nullable: true, HasMaxLen: true, MaxLen: 64}),
-		}}),
+	alertShape = storage.RecordShape(nil,
 		required("rule", &contract.Shape{Kind: contract.String, Enum: []string{core.RuleDeliveryStalled, "handover_uncertain", core.RuleNotBegun}}),
 		required("subject", textPattern(`^d-[0-9a-z]{26}$`)),
 		required("episode", positive),
 		required("raised_at", alertTime),
 		required("message", &contract.Shape{Kind: contract.String, Nullable: true, Pattern: regexp.MustCompile(`^m-[0-9a-z]{26}$`)}),
-	}}
+	)
 )
 
 func managerFamilies() []storage.Family {
@@ -72,11 +59,7 @@ type alertQueue struct {
 	pending []pendingAlert
 }
 
-// The frozen transaction API has no place for owner-local state. Weak keys let
-// rollback queues be reclaimed even when the store never sees another writer.
-var alertQueues sync.Map // weak.Pointer[storage.Tx] -> *alertQueue
-
-func clearQueue(key weak.Pointer[storage.Tx]) { alertQueues.Delete(key) }
+type alertQueueKey struct{}
 
 func (s *Service) Stalled(tx *storage.Tx, ref core.DeliveryRef, rule string, at time.Time) error {
 	return s.stall(tx, ref, rule, rule, at)
@@ -101,13 +84,14 @@ func (s *Service) stall(tx *storage.Tx, ref core.DeliveryRef, rule, change strin
 	if err := s.putAlert(tx, record, change); err != nil {
 		return err
 	}
-	key := weak.Make(tx)
-	value, loaded := alertQueues.LoadOrStore(key, &alertQueue{})
-	queue := value.(*alertQueue)
-	if !loaded {
-		runtime.AddCleanup(tx, clearQueue, key)
+	scratch := tx.Scratch()
+	key := alertQueueKey{}
+	queue, _ := scratch[key].(*alertQueue)
+	if queue == nil {
+		queue = &alertQueue{}
+		scratch[key] = queue
 		tx.OnCommitting(func(tx *storage.Tx) error {
-			defer clearQueue(key)
+			defer delete(scratch, key)
 			return s.publishQueued(tx, queue, nil)
 		})
 	}
@@ -123,7 +107,8 @@ func (s *Service) putAlert(tx *storage.Tx, record alertRecord, change string) er
 }
 
 func beginExplicitPublication(tx *storage.Tx) func() {
-	key := weak.Make(tx)
-	alertQueues.Store(key, &alertQueue{})
-	return func() { clearQueue(key) }
+	scratch := tx.Scratch()
+	key := alertQueueKey{}
+	scratch[key] = &alertQueue{}
+	return func() { delete(scratch, key) }
 }

@@ -67,15 +67,6 @@ func membershipFamilies() []storage.Family {
 	launch := pattern(`^l-[0-9a-z]{26}$`)
 	approval := pattern(`^p-[0-9a-z]{26}$`)
 	provider := strEnum("claude_code", "codex")
-	record := func(fields ...contract.Member) *contract.Shape {
-		return versioned(append([]contract.Member{
-			required("id", &contract.Shape{Kind: contract.String, HasMinLen: true, MinLen: 1, HasMaxLen: true, MaxLen: 300}),
-			required("revision", positive), required("generation", positive), required("created_at", ts), required("updated_at", ts),
-			required("last_change", object(required("by", strEnum("command", "rule")),
-				required("name", pattern(`^[a-z][a-z0-9_.]{0,63}$`)),
-				required("actor", &contract.Shape{Kind: contract.String, Nullable: true, HasMaxLen: true, MaxLen: 64}))),
-		}, fields...)...)
-	}
 	choice := object(required("number", positive),
 		required("label", &contract.Shape{Kind: contract.String, HasMaxLen: true, MaxLen: 200}),
 		required("command", &contract.Shape{Kind: contract.String, Nullable: true, HasMaxLen: true, MaxLen: 400}),
@@ -88,10 +79,10 @@ func membershipFamilies() []storage.Family {
 		required("project", slugShape), required("role", slugShape))
 	workspace := object(required("reference", workspaceReferenceShape), required("mapping_id", nullable(approval)))
 	return []storage.Family{
-		{Name: "membership/agents", Kind: storage.Record, Shape: record(
+		{Name: "membership/agents", Kind: storage.Record, Shape: storage.RecordShape(nil,
 			required("machine", slugShape), required("provider", provider), required("model", text),
 			required("capabilities_declared", &contract.Shape{Kind: contract.Array, Items: slugShape}), required("base", bearer))},
-		{Name: "membership/join_intents", Kind: storage.Record, Shape: record(
+		{Name: "membership/join_intents", Kind: storage.Record, Shape: storage.RecordShape(nil,
 			required("state", strEnum("available", "offered", "choosing_workspace", "awaiting_approval", "awaiting_acknowledgement", "joined", "cancelled", "expired", "superseded")),
 			required("principal", object(required("agent", agent), required("base", bearer))), required("conversation_ref", conv),
 			required("hat", slugShape), required("origin", pattern(`^https://[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?$`)),
@@ -100,11 +91,11 @@ func membershipFamilies() []storage.Family {
 			required("choices", &contract.Shape{Kind: contract.Array, Items: choice}), required("deadline", ts),
 			required("launch_id", nullable(launch)), required("bearer_sha256", shaShape), required("session", nullable(sessionIDShape)),
 			contract.Member{Name: "offer", Shape: nullable(offer)}, contract.Member{Name: "workspace", Shape: nullable(workspace)})},
-		{Name: "membership/acknowledgements", Kind: storage.Record, Shape: record(
+		{Name: "membership/acknowledgements", Kind: storage.Record, Shape: storage.RecordShape(nil,
 			required("session", sessionIDShape), required("scope", acknowledgementScopeShape), required("digest", shaShape),
 			required("state", strEnum("current", "stale")), required("acknowledged_at", ts),
 			contract.Member{Name: "notified_digest", Shape: shaShape})},
-		{Name: "membership/seats", Kind: storage.Record, Shape: record(
+		{Name: "membership/seats", Kind: storage.Record, Shape: storage.RecordShape(nil,
 			required("project", slugShape), required("role", slugShape), required("machine", slugShape),
 			required("backend", strEnum("terminal", "hosted")), required("provider", provider),
 			required("workspace", &contract.Shape{Kind: contract.String, Nullable: true, HasMaxLen: true, MaxLen: 4096,
@@ -112,7 +103,7 @@ func membershipFamilies() []storage.Family {
 			required("state", strEnum("vacant", "starting", "ready", "paused", "uncertain", "retired")), required("hold", boolShape),
 			required("hold_epoch", &contract.Shape{Kind: contract.Integer, HasMin: true}), required("reservation", nullable(reservation)),
 			required("bound_session", nullable(sessionIDShape)), required("conversation_ref", nullable(conv)))},
-		{Name: "membership/sessions", Kind: storage.Record, Shape: record(
+		{Name: "membership/sessions", Kind: storage.Record, Shape: storage.RecordShape(nil,
 			required("agent", agent), required("conversation_ref", conv), required("project", slugShape), required("role", slugShape),
 			required("state", strEnum("idle", "working", "gone", "left", "retired")), required("presence", presenceShape),
 			required("restriction", strEnum("none")), required("lease_deadline", ts), required("retire_deadline", nullable(ts)),

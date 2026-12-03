@@ -22,15 +22,6 @@ func required(name string, shape *contract.Shape) contract.Member {
 func object(version bool, members ...contract.Member) *contract.Shape {
 	return &contract.Shape{Kind: contract.ObjectKind, Version: version, Members: members}
 }
-func record(fields ...contract.Member) *contract.Shape {
-	return object(true, append([]contract.Member{
-		required("id", &contract.Shape{Kind: contract.String, HasMinLen: true, MinLen: 1, HasMaxLen: true, MaxLen: 300}),
-		required("revision", integer(1, 0)), required("generation", integer(1, 0)),
-		required("created_at", timestamp), required("updated_at", timestamp),
-		required("last_change", object(false, required("by", enumeration("command", "rule")),
-			required("name", pattern(`^[a-z][a-z0-9_.]{0,63}$`)), required("actor", &contract.Shape{Kind: contract.String, Nullable: true, HasMaxLen: true, MaxLen: 64}))),
-	}, fields...)...)
-}
 
 var (
 	slug          = pattern(`^[a-z][a-z0-9-]{0,47}$`)
@@ -62,13 +53,13 @@ var (
 
 func identityFamilies() []storage.Family {
 	return []storage.Family{
-		{Name: "identity/credentials", Kind: storage.Record, Shape: record(
+		{Name: "identity/credentials", Kind: storage.Record, Shape: storage.RecordShape(nil,
 			required("kind", enumeration("base", "session", "operator")), required("subject", text), required("hash", hashShape),
 			required("capabilities", &contract.Shape{Kind: contract.Array, Items: text}), required("audience", audienceShape),
 			required("issued_at", timestamp), required("expires_at", nullableTime), required("revoked_at", nullableTime),
 			contract.Member{Name: "renewed_at", Shape: nullableTime}, required("epoch", integer(1, storage.MaxIdentityEpoch)))},
 		{Name: "identity/credential_by_hash", Kind: storage.Index, Shape: object(true, required("target", pattern(`^c-`)))},
-		{Name: "identity/registration_keys", Kind: storage.Record, Shape: record(
+		{Name: "identity/registration_keys", Kind: storage.Record, Shape: storage.RecordShape(nil,
 			required("hash", hashShape), required("status", enumeration("active", "revoked")), required("expires_at", timestamp),
 			required("max_registrations", &contract.Shape{Kind: contract.Integer}), required("uses", integer(0, 0)),
 			required("epoch", integer(1, storage.MaxIdentityEpoch)))},

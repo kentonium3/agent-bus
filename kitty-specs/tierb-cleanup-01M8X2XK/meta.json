@@ -1,0 +1,52 @@
+{
+  "accept_commit": "088c900a55a10f80009e186b89fe827c1f559a6d",
+  "acceptance_history": [
+    {
+      "accept_commit": "088c900a55a10f80009e186b89fe827c1f559a6d",
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-12-03T05:46:52.555912+00:00",
+      "accepted_by": "kgale",
+      "accepted_from_commit": "d9ee17d6c0a95c4eab52e88b065f55c8edb8c6b1",
+      "path_conventions_waived": {
+        "reason": "Go repo layout (registry row spec-kitty/spec-kitty#2330)"
+      }
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-12-03T05:46:52.555912+00:00",
+  "accepted_by": "kgale",
+  "accepted_from_commit": "d9ee17d6c0a95c4eab52e88b065f55c8edb8c6b1",
+  "contracts": "none",
+  "contracts_rationale": "This mission consolidates existing internal code without changing interfaces, schemas, vectors, or freeze rows.",
+  "coordination_branch": "kitty/mission-tierb-cleanup-01M8X2XK",
+  "create_return_branch": "feat/tierb-cleanup",
+  "created_at": "2026-12-03T04:34:35.541939+00:00",
+  "flattened": false,
+  "friendly_name": "Tier-B cleanup: duplicated and dead code (#92)",
+  "mid8": "01M8X2XK",
+  "mission_base_sha": "5c62891ee3db85d32043cb704163cafd0da525aa",
+  "mission_branch": "kitty/mission-tierb-cleanup-01M8X2XK",
+  "mission_id": "01M8X2XKC7ZQKM2V82288J1A2J",
+  "mission_number": 13,
+  "mission_slug": "tierb-cleanup-01M8X2XK",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "Issue 92 tracks Tier-B cleanup in the agent-bus Go rewrite: seven copies of the record metadata envelope, four collect-then-delete scan loops, repeated lease and retry rules, dead install dispatch defaults, release-ID and store_written duplication, three endpoint.json validators, and duplicated contract-tooling helpers. This mission consolidates them behind characterization tests so the result removes net production lines while every existing test and contract vector stays unchanged.",
+  "purpose_tldr": "Remove duplicated and dead code across storage, domain packages, install and the contract tooling, without changing any behaviour.",
+  "slug": "tierb-cleanup-01M8X2XK",
+  "status_phase": "1",
+  "target_branch": "feat/tierb-cleanup",
+  "topology": "lanes_with_coord",
+  "topology_decision": {
+    "code_lane_count": 5,
+    "from": "single_branch",
+    "rule": "lanes_with_coord",
+    "target_protected": false,
+    "to": "lanes_with_coord",
+    "wp_count": 5
+  },
+  "topology_settled": true,
+  "topology_source": "default",
+  "vcs": "git",
+  "vcs_locked_at": "2026-12-03T05:05:29.835803+00:00"
+}

@@ -2,6 +2,7 @@ package storage
 
 import (
 	"errors"
+	"math"
 	"reflect"
 	"strings"
 	"testing"
@@ -130,6 +131,78 @@ func TestSessionScanPrefixLengthsAndInvalidKeys(t *testing.T) {
 			if err != stop || calls != 1 {
 				t.Errorf("stopped scan returned %v after %d calls", err, calls)
 			}
+		}
+		return nil
+	}))
+}
+
+func TestScanMixedKeyExtremesAndInvalidBounds(t *testing.T) {
+	const family = "policies"
+	s := tempStore(t, []Family{{"governance/policies", Index, indexShape(nil)}}, nil)
+	owner := s.Owner("governance")
+	keys := [][]any{{"a", uint64(0)}, {"a", uint64(math.MaxUint64)}, {"ab", uint64(0)}}
+	mustOK(t, s.Update(func(tx *Tx) error {
+		stampTestTx(tx)
+		for _, key := range keys {
+			mustOK(t, owner.In(tx).PutIndex(family, key, nil))
+		}
+		return nil
+	}))
+	mustOK(t, s.View(func(tx *Tx) error {
+		b := owner.In(tx)
+		checkScan(t, b.Scan, family, []any{"a"}, keys[:2])
+		checkScan(t, b.ScanTo, family, []any{"a"}, keys[:2])
+		checkScan(t, b.ScanTo, family, keys[0], keys[:1])
+		checkScan(t, b.ScanTo, family, keys[1], keys[:2])
+
+		callback := func([]any, []byte) error {
+			t.Fatal("invalid bound invoked callback")
+			return nil
+		}
+		for _, tc := range []struct {
+			scan   scanMethod
+			family string
+			bound  []any
+			want   string
+		}{
+			{b.Scan, family, []any{""}, "governance/policies key [ 0]: part 1 must be a non-empty UTF-8 string without NUL"},
+			{b.ScanTo, family, []any{"a", -1}, "governance/policies key [a -1]: part 2 is not an accepted uint64"},
+			{b.ScanTo, family, []any{42, -1}, "governance/policies key [42 -1]: part 1 must be a non-empty UTF-8 string without NUL"},
+			{b.Scan, family, []any{42, -1}, "invalid storage scan key length"},
+			{b.ScanTo, family, nil, "invalid storage scan key length"},
+			{b.ScanTo, family, []any{"a", 0, "extra"}, "invalid storage scan key length"},
+			{b.ScanTo, "roles", nil, "unknown storage family governance/roles"},
+		} {
+			if err := tc.scan(tc.family, tc.bound, callback); err == nil || err.Error() != tc.want {
+				t.Errorf("scan %s bound %v returned %v, want %q", tc.family, tc.bound, err, tc.want)
+			}
+		}
+		return nil
+	}))
+}
+
+func TestScanToReportsMalformedKeyAfterInclusiveBound(t *testing.T) {
+	const family = "policies"
+	s := tempStore(t, []Family{{"governance/policies", Index, indexShape(nil)}}, nil)
+	owner := s.Owner("governance")
+	valid := []any{"a", uint64(0)}
+	mustOK(t, s.Update(func(tx *Tx) error {
+		stampTestTx(tx)
+		mustOK(t, owner.In(tx).PutIndex(family, valid, nil))
+		return tx.engine.Put("governance", family, []byte{'b', 0}, []byte(`{"schema_version":1}`))
+	}))
+	mustOK(t, s.View(func(tx *Tx) error {
+		var got [][]any
+		err := owner.In(tx).ScanTo(family, []any{"a"}, func(key []any, _ []byte) error {
+			got = append(got, key)
+			return nil
+		})
+		if !reflect.DeepEqual(got, [][]any{valid}) {
+			t.Errorf("callbacks before corrupt key = %v, want %v", got, [][]any{valid})
+		}
+		const want = "governance/policies key 6200: truncated uint64 in part 2"
+		if err == nil || err.Error() != want {
+			t.Errorf("scan error = %v, want %q", err, want)
 		}
 		return nil
 	}))
