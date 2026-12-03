@@ -1,0 +1,109 @@
+{
+  "mission_slug": "windows-pinned-identity-01M8YJH2",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Verify FR-001 is satisfied",
+      "proof_type": "Windows CI red-then-green on evidence PRs plus independent Claude Sonnet WP review",
+      "evidence": "WP01 CaptureIdentity 7eb4eb0; platform tests green on Windows (PR #127, test windows-latest pass); review wp01-review.md APPROVE",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:orchestrator",
+      "verified_at": "2026-12-03T22:14:58.639095+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Verify FR-002 is satisfied",
+      "proof_type": "Windows CI red-then-green on evidence PRs plus independent Claude Sonnet WP review",
+      "evidence": "WP02 fix 6ab5b16; TestRepairSwapEntry swap red at 0141db9, green at 6ab5b16 on Windows (PR #129); DACL bytes unchanged asserted; review APPROVE",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:orchestrator",
+      "verified_at": "2026-12-03T22:15:01.215880+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Verify FR-003 is satisfied",
+      "proof_type": "Windows CI red-then-green on evidence PRs plus independent Claude Sonnet WP review",
+      "evidence": "WP02: TestRepairSwapEvidence and TestRepairSwapAcceptedRoot red at 0141db9, green at 6ab5b16 (PR #129); rootInfo carried into fix(); review APPROVE",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:orchestrator",
+      "verified_at": "2026-12-03T22:15:03.831468+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Verify FR-004 is satisfied",
+      "proof_type": "Windows CI red-then-green on evidence PRs plus independent Claude Sonnet WP review",
+      "evidence": "WP03 fix 0f416d0; TestRepairRegistrationDirectorySwap captured/opened swap red at 1f6b409, green at 44826ae (PR #130); review APPROVE",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:orchestrator",
+      "verified_at": "2026-12-03T22:15:06.426690+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "Verify FR-005 is satisfied",
+      "proof_type": "Windows CI red-then-green on evidence PRs plus independent Claude Sonnet WP review",
+      "evidence": "WP05 fix 114e3b6; TestStageReleaseFinalSwap swap red at 06835de, green at 4299b9b (PR #133); review APPROVE",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:orchestrator",
+      "verified_at": "2026-12-03T22:15:09.056550+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "Verify FR-006 is satisfied",
+      "proof_type": "Windows CI red-then-green on evidence PRs plus independent Claude Sonnet WP review",
+      "evidence": "WP04 fix 566c3e2; hosted record/lock swap and capture-error cases red at 4616789, 20/20 green at 566c3e2 (PR #131); acquisition never attempted on non-absence capture error; review APPROVE",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:orchestrator",
+      "verified_at": "2026-12-03T22:15:11.654940+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "Verify FR-007 is satisfied",
+      "proof_type": "Windows CI red-then-green on evidence PRs plus independent Claude Sonnet WP review",
+      "evidence": "WP04 566c3e2 deletes lstatPinned; all hosted captures use platform.CaptureIdentity; review APPROVE",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:orchestrator",
+      "verified_at": "2026-12-03T22:15:14.254106+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "Verify FR-008 is satisfied",
+      "proof_type": "Windows CI red-then-green on evidence PRs plus independent Claude Sonnet WP review",
+      "evidence": "Per-caller Windows swap/control pairs in WP02-WP05, each red at its test-only commit and green at the fix (PRs #129, #130, #131, #133), plus folded shortcut (44826ae) and cleanup-recheck (509ae7f) pairs",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:orchestrator",
+      "verified_at": "2026-12-03T22:15:16.981674+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-010",
+      "description": "Verify FR-010 is satisfied",
+      "proof_type": "Windows CI red-then-green on evidence PRs plus independent Claude Sonnet WP review",
+      "evidence": "WP05: first final-directory identity carried into checkStagedRelease and cleanup recheck; swap refused with replacement intact, no discard/publish; TestStageReleaseCleanupSwap green at 4299b9b (PR #133)",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:orchestrator",
+      "verified_at": "2026-12-03T22:15:19.777452+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-011",
+      "description": "Verify FR-011 is satisfied",
+      "proof_type": "Windows CI red-then-green on evidence PRs plus independent Claude Sonnet WP review",
+      "evidence": "WP03: registration-directory mismatch reports and returns an error so repair stops before the walk; controls assert the walk runs; green at 44826ae (PR #130)",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:orchestrator",
+      "verified_at": "2026-12-03T22:15:22.558975+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    }
+  ],
+  "negative_invariants": []
+}

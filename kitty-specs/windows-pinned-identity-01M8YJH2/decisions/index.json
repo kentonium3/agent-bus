@@ -1,0 +1,30 @@
+{
+  "entries": [
+    {
+      "created_at": "2026-12-03T18:29:13.165214Z",
+      "decision_id": "01M8YJNVADY4CN39SB3Q5XY8HE",
+      "final_answer": "Neither (lead ruling 2026-12-03 18:29Z): no build tag. Use an unexported package-level hook var (nil in production, one nil check), set only from that package's _test.go. Plain go test ./... runs the swap tests on every OS, skipping off Windows. FR-009 and NFR-004 are withdrawn.",
+      "input_key": "swap_hook_tag",
+      "mission_id": "01M8YJH2H3QTCW383MKP989448",
+      "mission_slug": "windows-pinned-identity-01M8YJH2",
+      "opened_by": "cli",
+      "options": [
+        "A: new swaphook tag + CI step",
+        "B: reuse contractclock",
+        "Other"
+      ],
+      "origin_flow": "plan",
+      "other_answer": true,
+      "question": "Swap hooks are compiled out of production by a build tag, so Windows CI must run the swap tests with that tag. Which: (A) a new tag 'swaphook' plus one CI step on the test job, go test -tags swaphook over the touched packages on all 3 OS (the red run shows on windows); (B) reuse the existing contractclock tag and add the touched packages to the existing line-41 step, which runs on every OS.",
+      "rationale": null,
+      "resolved_at": "2026-12-03T18:29:55.136368Z",
+      "resolved_by": null,
+      "slot_key": "plan.testing.swap-hook-tag",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    }
+  ],
+  "mission_id": "01M8YJH2H3QTCW383MKP989448",
+  "version": 1
+}
