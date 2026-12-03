@@ -245,8 +245,21 @@ func RegisteredBusRoots(installRoot string, reportUntrusted ...func(string)) ([]
 	readError := func(path string) error {
 		return &os.PathError{Op: "read registration", Path: path, Err: errRecordRead}
 	}
-	before, err := os.Lstat(path)
-	if os.IsNotExist(err) {
+	report := func(path string) {
+		for _, untrusted := range reportUntrusted {
+			untrusted(path)
+		}
+	}
+	// A Windows units directory whose captured identity cannot be established
+	// at either open invalidates the inventory, so the caller stops.
+	unpinned := func() error {
+		if runtime.GOOS == "windows" {
+			report(path)
+		}
+		return readError(path)
+	}
+	before, err := platform.CaptureIdentity(path)
+	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
 	if err != nil || !before.IsDir() {
@@ -256,20 +269,20 @@ func RegisteredBusRoots(installRoot string, reportUntrusted ...func(string)) ([]
 		registrationSwapHook(registrationCaptured, path)
 	}
 	if runtime.GOOS == "windows" && platform.CheckOwnerOnly(path) != nil {
-		for _, report := range reportUntrusted {
-			report(path)
+		report(path)
+		// Never return an empty successful inventory for a replacement.
+		if after, err := platform.CaptureIdentity(path); err != nil || !os.SameFile(before, after) {
+			return nil, readError(path)
 		}
 		return nil, nil
 	}
 	owner, verified, err := platform.OpenVerifiedOwner(path, before)
 	if err != nil {
-		return nil, readError(path)
+		return nil, unpinned()
 	}
 	defer owner.Close()
 	if runtime.GOOS != "windows" && verified.Mode().Perm()&0o022 != 0 {
-		for _, report := range reportUntrusted {
-			report(path)
-		}
+		report(path)
 		return nil, nil
 	}
 	if registrationSwapHook != nil {
@@ -277,12 +290,12 @@ func RegisteredBusRoots(installRoot string, reportUntrusted ...func(string)) ([]
 	}
 	dir, err := os.OpenRoot(path)
 	if err != nil {
-		return nil, readError(path)
+		return nil, unpinned()
 	}
 	defer dir.Close()
 	opened, err := dir.Stat(".")
 	if err != nil || !os.SameFile(verified, opened) {
-		return nil, readError(path)
+		return nil, unpinned()
 	}
 	entries, err := fs.ReadDir(dir.FS(), ".")
 	if err != nil {
@@ -321,9 +334,7 @@ func RegisteredBusRoots(installRoot string, reportUntrusted ...func(string)) ([]
 		}
 		bus, _ := platform.FromContractPath(r.BusRoot)
 		if err != nil || !r.valid(installRoot, unit) || filepath.Clean(bus) != bus || strings.ContainsRune(bus, 0) {
-			for _, report := range reportUntrusted {
-				report(recordPath)
-			}
+			report(recordPath)
 			continue
 		}
 		roots = append(roots, bus)
