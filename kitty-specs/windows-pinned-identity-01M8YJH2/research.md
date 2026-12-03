@@ -20,9 +20,9 @@ The #125 security post-plan audit traced 21 production `os.SameFile` calls under
 
 ## Swap hook
 
-**Decision.** Follow the 18:29Z lead ruling. Declare one unexported package-level hook variable per caller package, nil in production, set only by that package's tests. Use a nil guard and invoke synchronously in the caller immediately after capture. Use the same seam at the accepted-evidence/root-repair handoff.
+**Decision.** Follow the 18:29Z lead ruling. Declare one unexported package-level hook variable per caller, nil in production and set only by the owning package’s tests. Use `repairSwapHook`, `hostedFeatureSwapHook` and `stageReleaseSwapHook` in `internal/install`, and `registrationSwapHook` in `internal/service`. Use a nil guard and invoke synchronously in the caller immediately after capture. Use the same seam at the accepted-evidence/root-repair handoff.
 
-**Rationale.** The test runs in the interval the caller relies on. A swap before starting the caller lets both observations see the replacement. Keep hook tests and their ancestors serial. Join all hook users before cleanup restores the variable. Reuse the existing hosted-read callback to reach the real verifier. Plain `go test ./...` discovers the tests, which skip at runtime off Windows. [Lead ruling](decisions/DM-01M8YJNVADY4CN39SB3Q5XY8HE.md)
+**Rationale.** The test runs in the interval the caller relies on. A swap before starting the caller lets both observations see the replacement. Keep hook tests and their ancestors serial. Join all hook users before cleanup restores the variable. Reuse the existing hosted-read callback to reach the real verifier. Plain `go test ./...` discovers the swap entry points in portable `_test.go` files. They skip when `runtime.GOOS != "windows"`. Put fixture code that requires Windows APIs in helper-only `_windows_test.go` files with matching non-Windows stubs. [Lead ruling](decisions/DM-01M8YJNVADY4CN39SB3Q5XY8HE.md)
 
 **Alternatives.** The new or reused build-tag options were superseded by the ruling that withdrew FR-009 and NFR-004. A harness-only injection would lack a seam at the caller's own capture.
 

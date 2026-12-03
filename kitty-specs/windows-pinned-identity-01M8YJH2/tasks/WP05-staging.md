@@ -28,13 +28,17 @@ history: []
 agent_profile: implementer-ivan
 authoritative_surface: internal/install/stage.go
 create_intent:
-- internal/install/stage_swap_windows_test.go
+- internal/install/stage_swap_test.go
+- internal/install/stage_swap_fixture_windows_test.go
+- internal/install/stage_swap_fixture_stub_test.go
 execution_mode: code_change
 model: gpt-6.2-sol
 owned_files:
 - internal/install/stage.go
 - internal/install/stage_test.go
-- internal/install/stage_swap_windows_test.go
+- internal/install/stage_swap_test.go
+- internal/install/stage_swap_fixture_windows_test.go
+- internal/install/stage_swap_fixture_stub_test.go
 role: implementer
 tags: []
 tracker_refs: []
@@ -77,7 +81,7 @@ Scope for this package is FR-005, FR-008, FR-010, SC-001 pair 8.
 ### T021: Add the through-stageRelease Windows swap and recovery control
 
 - Put `stageReleaseSwapHook` in `stage.go` and invoke it after the first successful
-  existing-final observation. Use `stage_swap_windows_test.go` for the Windows swap and
+  existing-final observation. Use `stage_swap_test.go` for the Windows swap and
   no-swap pair.
 - Build equivalent owner-only final directories with corrupt contents eligible for the
   existing discard policy. Keep the original under a different name and swap in its equivalent
@@ -165,15 +169,16 @@ fresh, equivalent fixtures and the same caller and assertions in both arms,
 with the control leaving the original in place. Avoid diagnostic comparisons
 against an untouched legacy baseline before it reaches its real verifier.
 
-`stageReleaseSwapHook` is an unexported package-level variable in `stage.go`. It
+`stageReleaseSwapHook` is the staging caller’s unexported package-level variable in `stage.go`. It
 is nil in production. Dispatch it synchronously by boundary and fixture path,
 with one nil guard per invocation, immediately after the caller's own capture
 or at the specified identity handoff. Assign it only from a same-package
 `_test.go` file. Tests and their ancestors stay serial, with no `t.Parallel`.
 Wait for any hook users to finish and restore the previous value with
-`t.Cleanup`. The test files have no build tag. Each swap test checks
-`runtime.GOOS` and skips off Windows. Keep any fixture helper that needs Windows
-APIs compatible with that untagged test entry point.
+`t.Cleanup`. Keep the swap entry points in the portable `stage_swap_test.go`
+and skip at runtime when `runtime.GOOS != "windows"`. If a fixture needs Windows-only
+APIs, put those helpers in `stage_swap_fixture_windows_test.go` and provide matching
+stubs in `stage_swap_fixture_stub_test.go` with a `//go:build !windows` constraint.
 
 ## Branch strategy
 
@@ -185,9 +190,9 @@ the existing Windows job on each SHA and retain both outcomes.
 
 ## Owned files
 
-Use the frontmatter `owned_files`. The paths in `create_intent` are planned new files. The
-orchestrator owns the shared evidence and any out-of-map ownership decisions. Raise an
-out-of-map edit before making it.
+Use the frontmatter `owned_files`. The paths in `create_intent` cover the portable test
+and reserve the fixture helper and stub if needed. The orchestrator owns shared evidence
+and out-of-map ownership decisions. Raise an out-of-map edit before making it.
 
 ## Definition of Done
 

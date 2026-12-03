@@ -24,14 +24,18 @@ agent_profile: implementer-ivan
 authoritative_surface: internal/service/record.go
 create_intent:
 - internal/service/record_swap_export_test.go
-- internal/service/record_swap_windows_test.go
+- internal/service/record_swap_test.go
+- internal/service/record_swap_fixture_windows_test.go
+- internal/service/record_swap_fixture_stub_test.go
 execution_mode: code_change
 model: gpt-6.2-sol
 owned_files:
 - internal/service/record.go
 - internal/service/record_test.go
 - internal/service/record_swap_export_test.go
-- internal/service/record_swap_windows_test.go
+- internal/service/record_swap_test.go
+- internal/service/record_swap_fixture_windows_test.go
+- internal/service/record_swap_fixture_stub_test.go
 role: implementer
 tags: []
 tracker_refs: []
@@ -78,8 +82,8 @@ Scope for this package is FR-004, FR-008, FR-011, C-001, SC-001 pairs 4–5.
   before the first verified open, and after the first handle's identity is established before
   the rooted open.
 - Keep the assignment and cleanup for the unexported variable in a same-package test-only
-  bridge in `record_swap_export_test.go`. Use `package service_test` for the through-repair
-  tests so they can import `internal/install` without an internal test import cycle.
+  bridge in `record_swap_export_test.go`. Use `package service_test` in `record_swap_test.go` for the through-repair tests so
+  they can import `internal/install` without an internal test import cycle.
 - Call the real `install.Handlers()["install.repair"]` entry point with an explicit fixture
   root. Scope `XDG_CONFIG_HOME` and `XDG_STATE_HOME` to temporary fixtures with `t.Setenv`.
   Capture and restore the real diagnostic output serially. Keep the hook setter entirely
@@ -162,15 +166,16 @@ fresh, equivalent fixtures and the same caller and assertions in both arms,
 with the control leaving the original in place. Avoid diagnostic comparisons
 against an untouched legacy baseline before it reaches its real verifier.
 
-`registrationSwapHook` is an unexported package-level variable in `record.go`. It
+`registrationSwapHook` is the registration caller’s unexported package-level variable in `record.go`. It
 is nil in production. Dispatch it synchronously by boundary and fixture path,
 with one nil guard per invocation, immediately after the caller's own capture
 or at the specified identity handoff. Assign it only from a same-package
 `_test.go` file. Tests and their ancestors stay serial, with no `t.Parallel`.
 Wait for any hook users to finish and restore the previous value with
-`t.Cleanup`. The test files have no build tag. Each swap test checks
-`runtime.GOOS` and skips off Windows. Keep any fixture helper that needs Windows
-APIs compatible with that untagged test entry point.
+`t.Cleanup`. Keep the swap entry points in the portable `record_swap_test.go`
+and skip at runtime when `runtime.GOOS != "windows"`. If a fixture needs Windows-only
+APIs, put those helpers in `record_swap_fixture_windows_test.go` and provide matching
+stubs in `record_swap_fixture_stub_test.go` with a `//go:build !windows` constraint.
 
 ## Branch strategy
 
@@ -182,9 +187,9 @@ the existing Windows job on each SHA and retain both outcomes.
 
 ## Owned files
 
-Use the frontmatter `owned_files`. The paths in `create_intent` are planned new files. The
-orchestrator owns the shared evidence and any out-of-map ownership decisions. Raise an
-out-of-map edit before making it.
+Use the frontmatter `owned_files`. The paths in `create_intent` cover the portable test
+and reserve the fixture helper and stub if needed. The orchestrator owns shared evidence
+and out-of-map ownership decisions. Raise an out-of-map edit before making it.
 
 ## Definition of Done
 

@@ -42,7 +42,7 @@ The controller's service-record read, the staged-release verification and repair
 
 **Acceptance Scenarios**:
 
-1. **Given** a registration directory, **When** it is replaced after capture, **Then** the record is reported unsafe and excluded (the method may still succeed overall).
+1. **Given** a registration directory, **When** it is replaced after capture, **Then** the directory is reported unsafe and repair returns an error before traversal (FR-011, per the 19:03Z amendment).
 2. **Given** a staged release directory, **When** it is replaced after capture, **Then** staging verification refuses.
 3. **Given** repair evidence, **When** it is replaced after capture, **Then** the evidence is not accepted.
 
@@ -114,8 +114,8 @@ The hosted-seat feature record and its lock (added in 4c) refuse a swapped recor
 
 - **SC-001**: All 8 caller/branch pairs in the plan refuse the Windows swap and pass the paired no-swap control on the fixed head (8 of 8 pairs, 16 passing arms). — [build] · no-op passable: no
 - **SC-002**: After a refused repair, the replacement's DACL is unchanged in a byte-for-byte comparison. — [build] · no-op passable: no
-- **SC-003**: Re-running the #125 audit on the final head finds zero production sites that use a lazy path-based FileInfo as a "before" baseline. — [build] · no-op passable: no
-- **SC-004**: The full CI matrix is green on the PR head. — [ratchet] · no-op passable: yes (positive control: the SC-001 red run on the pre-fix head)
+- **SC-003**: Re-run the #125 audit of all 21 production sites on the final head and verify eager historical baselines at the lead-approved sites (see the 19:03Z amendment). — [build] · no-op passable: no
+- **SC-004**: The full CI matrix is green on the PR head. — [ratchet] · no-op passable: yes (positive control: the SC-001 per-WP red runs on Windows CI)
 
 ## Amendments
 
@@ -133,6 +133,8 @@ The hosted-seat feature record and its lock (added in 4c) refuse a swapped recor
   - Withdrawn, was FR-009 ("Test hook absent from production"): As a maintainer, I want the swap hooks compiled out of production builds by a build tag, so that production binaries carry no test seam. Withdrawn by the lead's ruling (Decision Moment 01M8YJNVADY4CN39SB3Q5XY8HE); see the 18:29Z amendment above.
   - Deferred to #126, was FR-012 ("Repair binds journal evidence and walk classification"): Enumerate the journal and install tree through verified directory roots or handles. Compare identities at reopen or use, and use the captured entry's type for classification before fix and the same identity for repair and descent. Refuse substituted journal evidence and walk entries. Any observation that cannot be bound in one seam requires a stated assumption and lead review.
   - Deferred to #126, was FR-013 ("Managed-file check keeps metadata-only access"): The Windows managed-file branch (repair.go:108) checks the captured identity and owner-only DACL on one no-follow handle using the existing metadata-only access. Give this branch its own unchanged-file acceptance and swap-refusal pair.
+
+- **2026-12-03 19:03Z, analysis remediation approved by the lead.** FR-011 supersedes User Story 2 scenario 1. A registration-directory mismatch is reported as unsafe and returns an error that stops repair before traversal. Report-and-exclude still applies to individual records. SC-003 retraces all 21 sites in the #125 audit. Its eager-baseline acceptance check applies only to the sites retained by the 18:45Z lead scope ruling. The hook seam from the 18:29Z ruling uses one unexported package-level variable per caller, with distinct variables when callers share a package.
 
 ## Assumptions
 

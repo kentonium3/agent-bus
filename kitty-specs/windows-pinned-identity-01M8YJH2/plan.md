@@ -27,14 +27,32 @@ The 18:45Z ruling defers FR-012, FR-013, and post-plan round 2 items a–f to #1
 
 | Charter requirement | Planning and design check |
 |---|---|
-| P1, mechanical checks, and the Spec Kitty boundary | Identity comparison stays deterministic in the bus. Test execution, source audit and line counting are mechanical (0 model tokens for the command itself). Engineers and reviewers interpret the CI evidence and judge security coverage. Spec Kitty owns mission state. |
+| P1, mechanical checks, and the Spec Kitty boundary | Identity comparison stays deterministic in the bus. Commands run the mechanical steps. See [P1 token estimates](#p1-token-estimates) for implementation, evidence interpretation and review. Spec Kitty owns mission state. |
 | P2, P6, P9 and the contract standard | Existing envelopes, health values, refusals and registration exclusions describe the outcome. Regression tests exercise the existing entry points. Frozen interfaces, schemas and slice vectors continue to gate the final head. |
 | P3–P5, P7, P14 and P15 | The present state owners, transitions, retry behavior, observability and on-disk formats continue to apply. Each DACL write stays on the existing verified handle. There is no data migration or cutover. |
-| P8, P10–P13 and P16 | One platform capture uses the existing Windows dependency and metadata access. Existing rooted and handle callers keep their anchors. Retire the 4c helper and use the package-private test seam approved by the lead. |
+| P8 and P10–P13 | One platform capture uses the existing Windows dependency and metadata access. Existing rooted and handle callers keep their anchors. Use the package-private test seam approved by the lead. |
+| P16 | Zero predecessor Python lines touched. WP04 deletes the 4c helper and its identity-reloading idiom. See [P16 deletion budget](#p16-deletion-budget). |
 | Review and lean rules | Follow C-004. Codex implements, Claude Sonnet judges each WP, and each brief names **swap/TOCTOU detection on Windows**. The independent design checkpoint is before task decomposition. Stop at two rounds per checkpoint and route unresolved blockers to the lead. |
 | Public-repo hygiene | Keep new fixture names and review evidence generic. Run the existing hygiene check before publishing implementation evidence. |
 
 The design fits the charter at planning and design re-check. Implementation acceptance depends on the measured ceilings and CI evidence below.
+
+### P1 token estimates
+
+Estimates are agent tokens per action and include interpreting the evidence used in each judgment.
+
+| Agent-facing step | Class | Tokens |
+|---|---|---:|
+| Implement WP01 / WP02 / WP03 / WP04 / WP05 | Judgment | 6,000 / 7,000 / 6,000 / 8,000 / 6,000 |
+| First-round review of WP01 / WP02 / WP03 / WP04 / WP05 | Judgment | 3,500 / 4,000 / 3,500 / 4,500 / 3,500 |
+| Final Sonnet judgment on the integrated diff, CI evidence and retained-site audit | Judgment | 4,000 |
+| Run tests, collect CI results, enumerate audit sites, count lines and advance approved workflow steps | Mechanical | 0 for command execution |
+
+### P16 deletion budget
+
+This mission touches 0 predecessor Python lines out of the 61,572-line production baseline and claims 0 lines of predecessor deletion. [Predecessor inventory](../slice-4b-seats-01M8TFHR/research.md#predecessor-deletion-inventory-p16)
+
+WP04 owns the net production deletion of the 4c `lstatPinned` helper and its lazy identity-reloading idiom. Retiring the helper removes 10 lines from `internal/install/hosted_feature.go`, including its comment and the ignored `os.SameFile(info, info)` call. The hosted callers reuse the shared platform capture and retire the idiom in this mission. Measure the overall Go package deltas under the gates below.
 
 ## Project Structure
 
@@ -104,7 +122,7 @@ The platform estimate covers the eager capture. Install budgets 25–40 lines fo
 - **Affected surfaces**: `internal/install/hosted_feature.go` at 131, 209–215 and 229–238, plus hosted tests.
 - **Sequencing/depends-on**: IC-01.
 - **Design**: Use the platform capture for the record and the pre- and post-acquire lock observations. A record identity mismatch reports existing `unsafe` health. Classify a failed Windows record capture as unsafe unless it confirms absence. Only a capture matching `os.ErrNotExist` takes the lock's existing absent-entry path. Any other initial capture error returns the existing unsafe config response before lock acquisition. With a successful baseline, compare against the post-acquire observation and release on refusal. Remove `lstatPinned`.
-- **Risks and verification**: Swap the record after capture and the lock after capture but before acquisition. The no-swap controls read the record and acquire the existing lock. Exercise failed capture and confirmed absence separately. The legacy helper usually caches a valid ID, so an ordinary post-capture swap can pass on the pre-fix head. Use the existing hosted-read callback for the read seam. Use the old-head split-observation fixture in [research.md](research.md) for both hosted pairs. Save Windows CI evidence of the old-head red assertion and passing no-swap control for each. Instrument the capture-error case at the acquisition call boundary and assert zero acquisition attempts. A refusal from acquisition itself also reports unsafe.
+- **Risks and verification**: Swap the record after capture and the lock after capture but before acquisition. The no-swap controls read the record and acquire the existing lock. For the record, verify that a non-absence capture error reports unsafe and genuine absence retains the existing absent projection. For the lock, verify that a non-absence capture error prevents acquisition and confirmed absence still permits it. The legacy helper usually caches a valid ID, so an ordinary post-capture swap can pass on the pre-fix head. Use the existing hosted-read callback for the read seam. Use the old-head split-observation fixture in [research.md](research.md) for both hosted pairs. Save Windows CI evidence of the old-head red assertion and passing no-swap control for each. Instrument the lock capture-error case at the acquisition call boundary and assert zero acquisition attempts. A refusal from acquisition itself also reports unsafe.
 
 ### IC-07 — Staging refusal at the caller
 
@@ -129,6 +147,6 @@ IC-05 (FR-012, journal fallback and repair traversal binding) and IC-06 (FR-013,
 | 7 | Hosted lock before acquisition | IC-04 |
 | 8 | `stageRelease` from the first observation of the final directory through verification (`stage.go:192`) | IC-07 |
 
-**Shared FR-008 seam and fixtures.** Keep the unexported nil hook in each caller package, with one nil guard per invocation and synchronous dispatch by boundary and path. Reuse the hosted-read callback. Assign hooks only from the owning package’s tests. Keep hook tests and their ancestors serial, and wait for all hook users to finish before restoring globals in cleanup. Use the same fixture and call sequence in both arms. Independently verify separate handle-derived IDs and equivalent bytes, type, owner and DACL before each swap assertion.
+**Shared FR-008 seam and fixtures.** Use one unexported, nil package-level hook variable per caller. In `internal/install`, use `repairSwapHook` for repair, `hostedFeatureSwapHook` for hosted record and lock, and `stageReleaseSwapHook` for staging. In `internal/service`, use `registrationSwapHook` for registration. Each invocation has one nil guard and dispatches synchronously by boundary and path. Reuse the hosted-read callback. Assign hooks only from the owning package’s tests. Keep hook tests and their ancestors serial, and wait for all hook users to finish before restoring globals in cleanup. Use the same fixture and call sequence in both arms. Independently verify separate handle-derived IDs and equivalent bytes, type, owner and DACL before each swap assertion.
 
-**Windows red-then-green.** Run compilable tests with hooks against the pre-fix production behavior on the draft PR’s Windows CI. Keep the failing behavioral assertion and successful unchanged control for all 8 pairs, including both hosted cases with the old-head seam at the first path observation. Move the hosted seam to the equivalent boundary after the coherent capture when applying the fix. Record all 16 arms passing on the fixed head, then require a green three-OS matrix and slice vector gates. Check the capture-error case separately for zero acquisition attempts. Re-run the 21-site production `SameFile` audit and confirm eager baselines at the sites retained by the 18:45Z ruling. See [quickstart.md](quickstart.md).
+**Windows red-then-green.** Run each caller WP’s test-only commit on the draft PR’s Windows CI. Record the failing behavioral assertion and successful unchanged control for each pair at that WP’s test-only SHA, including both hosted cases with the old-head seam at the first path observation. Move the hosted seam to the equivalent boundary after the coherent capture when applying the fix. Record all 16 arms passing on the final integrated head, then require a green three-OS matrix and slice vector gates. Check the lock capture-error case separately for zero acquisition attempts. Re-run the 21-site production `SameFile` audit and confirm eager baselines at the sites retained by the 18:45Z ruling. See [quickstart.md](quickstart.md).

@@ -23,13 +23,17 @@ history: []
 agent_profile: implementer-ivan
 authoritative_surface: internal/install/hosted_feature.go
 create_intent:
-- internal/install/hosted_feature_swap_windows_test.go
+- internal/install/hosted_feature_swap_test.go
+- internal/install/hosted_feature_swap_fixture_windows_test.go
+- internal/install/hosted_feature_swap_fixture_stub_test.go
 execution_mode: code_change
 model: gpt-6.2-sol
 owned_files:
 - internal/install/hosted_feature.go
 - internal/install/hosted_feature_test.go
-- internal/install/hosted_feature_swap_windows_test.go
+- internal/install/hosted_feature_swap_test.go
+- internal/install/hosted_feature_swap_fixture_windows_test.go
+- internal/install/hosted_feature_swap_fixture_stub_test.go
 role: implementer
 tags: []
 tracker_refs: []
@@ -72,8 +76,9 @@ Scope for this package is FR-006, FR-007, FR-008, NFR-001, SC-001 pairs 6–7.
 ### T016: Stage both hosted pairs at the legacy split-observation boundary
 
 - Put `hostedFeatureSwapHook` in `hosted_feature.go`. Dispatch by path and boundary for the
-  hosted record read and pre-acquire lock observation. Reuse the existing hosted-read open
-  callback to reach the real verifier.
+  hosted record read and pre-acquire lock observation. Put both pairs in
+  `hosted_feature_swap_test.go`. Reuse the existing hosted-read open callback to reach the
+  real verifier.
 - On the test-only head, run the hook inside the legacy `lstatPinned` flow after successful
   path `Lstat` and before the ignored self-comparison. Set up ordinary non-reparse files so
   the first stat uses the lazy path.
@@ -100,13 +105,19 @@ Scope for this package is FR-006, FR-007, FR-008, NFR-001, SC-001 pairs 6–7.
 - Preserve the same fixture construction and refusal assertions after the fix. Relocate the
   hook to immediately after successful coherent capture has closed its handle.
 
-### T018: Replace the hosted record capture and retain refusal semantics
+### T018: Replace the hosted record capture and test unsafe and absent projections
 
 - Replace the historical hosted-file observation near line 131 with the platform primitive.
   Pass that exact observation to the existing open callback.
 - Use the existing `unsafe` health for mismatch or a Windows capture failure other than
   confirmed absence. Preserve the normal absent-record projection and existing content and
   size checks.
+- Add a Windows regression through the normal hosted-record read and projection path. With
+  the suite otherwise valid and current, force a deterministic initial record capture error
+  and verify it does not match `os.ErrNotExist`. Require `unknown / feature_record / unsafe`.
+  As the positive control, leave the record genuinely absent with the same valid suite and
+  require the existing `off / default / ok` projection. Keep this regression separate from
+  the eight swap/control pairs and the lock capture-error check.
 - Keep the callback and record decoder on their normal path. Keep the wire shape and ordinary
   Unix behavior intact.
 - Retire the legacy `lstatPinned` helper once all hosted users move to the shared platform
@@ -136,8 +147,9 @@ Scope for this package is FR-006, FR-007, FR-008, NFR-001, SC-001 pairs 6–7.
 - Report both cached-ID diagnostics and intended behavioral failure on the test-only Windows
   head, with both unchanged controls passing at that SHA. Confirm all four arms pass on the
   fixed head.
-- Record the separate zero-acquisition and confirmed-absence outcomes, install production
-  count, and removal of the local helper for SC-003.
+- Record the hosted-record unsafe and absent projections, the lock’s zero-acquisition and
+  confirmed-absence outcomes, the install production count, and removal of the local helper
+  for SC-003.
 - If the Windows fixture never exercised lazy caching as required, record the evidence gap
   before review. Use the existing native Windows CI job and the evidence checklist in
   quickstart.
@@ -165,15 +177,16 @@ fresh, equivalent fixtures and the same caller and assertions in both arms,
 with the control leaving the original in place. Avoid diagnostic comparisons
 against an untouched legacy baseline before it reaches its real verifier.
 
-`hostedFeatureSwapHook` is an unexported package-level variable in `hosted_feature.go`. It
+`hostedFeatureSwapHook` is the hosted record and lock caller’s unexported package-level variable in `hosted_feature.go`. It
 is nil in production. Dispatch it synchronously by boundary and fixture path,
 with one nil guard per invocation, immediately after the caller's own capture
 or at the specified identity handoff. Assign it only from a same-package
 `_test.go` file. Tests and their ancestors stay serial, with no `t.Parallel`.
 Wait for any hook users to finish and restore the previous value with
-`t.Cleanup`. The test files have no build tag. Each swap test checks
-`runtime.GOOS` and skips off Windows. Keep any fixture helper that needs Windows
-APIs compatible with that untagged test entry point.
+`t.Cleanup`. Keep the swap entry points in the portable `hosted_feature_swap_test.go`
+and skip at runtime when `runtime.GOOS != "windows"`. If a fixture needs Windows-only
+APIs, put those helpers in `hosted_feature_swap_fixture_windows_test.go` and provide matching
+stubs in `hosted_feature_swap_fixture_stub_test.go` with a `//go:build !windows` constraint.
 
 ## Branch strategy
 
@@ -185,9 +198,9 @@ the existing Windows job on each SHA and retain both outcomes.
 
 ## Owned files
 
-Use the frontmatter `owned_files`. The paths in `create_intent` are planned new files. The
-orchestrator owns the shared evidence and any out-of-map ownership decisions. Raise an
-out-of-map edit before making it.
+Use the frontmatter `owned_files`. The paths in `create_intent` cover the portable test
+and reserve the fixture helper and stub if needed. The orchestrator owns shared evidence
+and out-of-map ownership decisions. Raise an out-of-map edit before making it.
 
 ## Definition of Done
 
@@ -196,8 +209,9 @@ out-of-map edit before making it.
 - The test-only Windows evidence shows each legacy lazy reopen accepting the intended object
   ID in its respective arm. The fixed head uses one platform capture definition with
   `lstatPinned` removed.
-- Non-absence capture failure yields the existing unsafe result and zero lock acquisition
-  attempts. Confirmed absence still creates and acquires the lock.
+- The record capture regression reports unsafe on a non-absence error and preserves the
+  absent projection on confirmed absence. The lock capture regression records zero acquisition
+  attempts on a non-absence error and still creates and acquires the lock on confirmed absence.
 - Swap tests are written first and committed before the fix in this WP. Keep two commits, test
   then fix. The test-only SHA retains the legacy behavior so Windows CI can show the intended
   red swap assertion and the passing unchanged control. Both arms pass on the fix SHA.
@@ -219,9 +233,10 @@ Claude Sonnet reviews this WP for **swap/TOCTOU detection on Windows**. Cap revi
 rounds and route a remaining blocker to the lead. Verify the tested SHA, commands, outcomes
 and evidence gaps. Claude Sonnet gives the final mission judgment after integrated review.
 
-Inspect both old-head and fixed hook placements and the native lazy-cache evidence. Require
-zero acquisition attempts for failed capture, verify post-acquire mismatch releases the lock,
-and check the normal absence and busy outcomes.
+Inspect both old-head and fixed hook placements and the native lazy-cache evidence. Check
+the record’s unsafe and absent projections. Require zero lock acquisition attempts for a
+non-absence capture failure, verify that a post-acquire mismatch releases the lock, and check
+the lock’s normal absence and busy outcomes.
 
 Keep the review brief scoped to **swap/TOCTOU detection on Windows**. For
 each assigned pair give the orchestrator the test-only and fixed SHAs, focused

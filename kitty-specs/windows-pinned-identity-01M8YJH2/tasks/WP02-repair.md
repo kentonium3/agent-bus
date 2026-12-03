@@ -25,13 +25,17 @@ history: []
 agent_profile: implementer-ivan
 authoritative_surface: internal/install/repair.go
 create_intent:
-- internal/install/repair_swap_windows_test.go
+- internal/install/repair_swap_test.go
+- internal/install/repair_swap_fixture_windows_test.go
+- internal/install/repair_swap_fixture_stub_test.go
 execution_mode: code_change
 model: gpt-6.2-sol
 owned_files:
 - internal/install/repair.go
 - internal/install/repair_test.go
-- internal/install/repair_swap_windows_test.go
+- internal/install/repair_swap_test.go
+- internal/install/repair_swap_fixture_windows_test.go
+- internal/install/repair_swap_fixture_stub_test.go
 role: implementer
 tags: []
 tracker_refs: []
@@ -71,11 +75,11 @@ install root's accepted identity into the initial root fix.
 
 Scope for this package is FR-002, FR-003, FR-008, SC-001 pairs 1–3, SC-002.
 
-### T006: Add the repair hooks and three Windows pairs on legacy behavior
+### T006: Add the repair hook and three Windows pairs on legacy behavior
 
 - Put `repairSwapHook` in `repair.go`. Select the entry/DACL write, evidence read, or
   accepted-root handoff by boundary and path. Add the runtime-skipped tests in
-  `repair_swap_windows_test.go`.
+  `repair_swap_test.go`.
 - Pair 1 uses an entry routed through the verified DACL write, with a repairable DACL on both
   objects. Save the twin's original DACL bytes. Require unsafe-location refusal and unchanged
   bytes on the swap arm, and verify the original is repaired by the control.
@@ -160,15 +164,16 @@ fresh, equivalent fixtures and the same caller and assertions in both arms,
 with the control leaving the original in place. Avoid diagnostic comparisons
 against an untouched legacy baseline before it reaches its real verifier.
 
-`repairSwapHook` is an unexported package-level variable in `repair.go`. It
+`repairSwapHook` is the repair caller’s unexported package-level variable in `repair.go`. It
 is nil in production. Dispatch it synchronously by boundary and fixture path,
 with one nil guard per invocation, immediately after the caller's own capture
 or at the specified identity handoff. Assign it only from a same-package
 `_test.go` file. Tests and their ancestors stay serial, with no `t.Parallel`.
 Wait for any hook users to finish and restore the previous value with
-`t.Cleanup`. The test files have no build tag. Each swap test checks
-`runtime.GOOS` and skips off Windows. Keep any fixture helper that needs Windows
-APIs compatible with that untagged test entry point.
+`t.Cleanup`. Keep the swap entry points in the portable `repair_swap_test.go`
+and skip at runtime when `runtime.GOOS != "windows"`. If a fixture needs Windows-only
+APIs, put those helpers in `repair_swap_fixture_windows_test.go` and provide matching
+stubs in `repair_swap_fixture_stub_test.go` with a `//go:build !windows` constraint.
 
 ## Branch strategy
 
@@ -180,9 +185,9 @@ the existing Windows job on each SHA and retain both outcomes.
 
 ## Owned files
 
-Use the frontmatter `owned_files`. The paths in `create_intent` are planned new files. The
-orchestrator owns the shared evidence and any out-of-map ownership decisions. Raise an
-out-of-map edit before making it.
+Use the frontmatter `owned_files`. The paths in `create_intent` cover the portable test
+and reserve the fixture helper and stub if needed. The orchestrator owns shared evidence
+and out-of-map ownership decisions. Raise an out-of-map edit before making it.
 
 ## Definition of Done
 
