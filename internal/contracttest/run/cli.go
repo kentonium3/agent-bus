@@ -137,7 +137,7 @@ func (x *executor) runCLI(ctx context.Context, step *model.CLIStep, label string
 }
 
 func (x *executor) runCLIWithBinary(ctx context.Context, binary string, step *model.CLIStep, label string) (match.CLIResult, error) {
-	var result match.CLIResult
+	result := match.CLIResult{Exit: -1}
 	if len(step.Argv) == 0 || step.Argv[0] != "agent-bus" {
 		return result, errors.New("argv[0] is not agent-bus")
 	}
@@ -245,6 +245,7 @@ func (x *executor) runCLIWithBinary(ctx context.Context, binary string, step *mo
 		timer = time.AfterFunc(delay, func() { sent <- child.Process.Signal(signal) == nil })
 	}
 	waitErr := child.Wait()
+	result.Exit = child.ProcessState.ExitCode()
 	signalDelivered := timer != nil && !timer.Stop() && <-sent
 	if childDone != nil {
 		close(childDone)
@@ -267,7 +268,7 @@ func (x *executor) runCLIWithBinary(ctx context.Context, binary string, step *mo
 		status, ok := child.ProcessState.Sys().(syscall.WaitStatus)
 		result.Killed = ok && status.Signaled() && status.Signal() == signal
 	}
-	result.Exit, result.Elapsed = child.ProcessState.ExitCode(), time.Since(start)
+	result.Elapsed = time.Since(start)
 	result.Stdout, result.Stderr = stdout.Bytes(), stderr.Bytes()
 	result.StdoutClosed = step.StdoutClosed
 	if label != "" {
