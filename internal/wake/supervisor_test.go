@@ -203,7 +203,7 @@ func TestAttachPollsOffer(t *testing.T) {
 				close(line.written)
 				return line.message.Params.(map[string]any)["content"].(string)
 			}
-			if outcome == "accepted" && !strings.Contains(next(), instructionsText) {
+			if outcome == "accepted" && !strings.HasPrefix(next(), fixtureInstructionsPrompt+"\n") {
 				t.Fatal("did not show the original policy before slot loss")
 			}
 			if _, commands, _ := strings.Cut(next(), "\n"); commands != choiceCommand {
@@ -321,7 +321,7 @@ func TestFirstJoinResumesAfterInterleavedPoll(t *testing.T) {
 	}
 	instructions := p.nextEvent(ctx, "scoped join instructions after interleaved poll")
 	if instructions.Method != "notifications/claude/channel" || instructions.Params.Meta["intent"] != scopedIntent ||
-		!strings.Contains(instructions.Params.Content, instructionsText) {
+		!strings.HasPrefix(instructions.Params.Content, fixtureInstructionsPrompt+"\n") {
 		t.Fatal("interleaved poll did not lead to scoped join instructions")
 	}
 	assertPinnedJoinHandoff(t, f)
