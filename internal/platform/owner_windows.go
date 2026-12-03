@@ -142,6 +142,25 @@ func openWindowsObject(path string, access, share uint32) (*os.File, error) {
 		windows.FILE_FLAG_OPEN_REPARSE_POINT|windows.FILE_FLAG_BACKUP_SEMANTICS, nil)
 }
 
+// CaptureIdentity observes the named disk entry without following a final
+// reparse point. The handle closes before return and the result retains its
+// identity for os.SameFile. Errors preserve errors.Is(err, os.ErrNotExist).
+func CaptureIdentity(path string) (os.FileInfo, error) {
+	f, err := openWindowsObject(path, windows.FILE_READ_ATTRIBUTES, shareReplace)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	kind, err := windows.GetFileType(windows.Handle(f.Fd()))
+	if err != nil {
+		return nil, &os.PathError{Op: "GetFileType", Path: path, Err: err}
+	}
+	if kind != windows.FILE_TYPE_DISK {
+		return nil, &os.PathError{Op: "capture identity", Path: path, Err: os.ErrInvalid}
+	}
+	return f.Stat()
+}
+
 // OpenVerifiedOwner opens the expected regular file or directory read-only,
 // without following a final reparse point or requiring an owner-only DACL.
 func OpenVerifiedOwner(path string, before os.FileInfo) (*os.File, os.FileInfo, error) {
