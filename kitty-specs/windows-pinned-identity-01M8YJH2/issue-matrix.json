@@ -1,0 +1,41 @@
+{
+  "rows": {
+    "#119": {
+      "evidence_ref": "Context only: #126 is related to #119; no work owed",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "<fill at WP-implementation time>",
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#125": {
+      "evidence_ref": "Mission scope: FR-001..FR-011; WP01-WP05",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "<fill at WP-implementation time>",
+      "verdict": "in-mission",
+      "wp": null
+    },
+    "#126": {
+      "evidence_ref": "Follow-up: #126 (round-2 hand-offs, FR-012/FR-013; lead ruling 2026-12-03 18:45Z)",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "<fill at WP-implementation time>",
+      "verdict": "deferred-with-followup",
+      "wp": null
+    }
+  },
+  "schema_version": 1
+}

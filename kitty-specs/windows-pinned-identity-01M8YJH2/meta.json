@@ -1,0 +1,52 @@
+{
+  "accept_commit": "1034fee3cd4aeffc4464569764cbe47d78497fb6",
+  "acceptance_history": [
+    {
+      "accept_commit": "1034fee3cd4aeffc4464569764cbe47d78497fb6",
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-12-03T22:15:26.365640+00:00",
+      "accepted_by": "kgale",
+      "accepted_from_commit": "913720f1642f0a3894d01fc37f0c6aee859fd699",
+      "path_conventions_waived": {
+        "reason": "Go repository (cmd/, internal/, colocated _test.go); known spec-kitty#2330, registry workaround"
+      }
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-12-03T22:15:26.365640+00:00",
+  "accepted_by": "kgale",
+  "accepted_from_commit": "913720f1642f0a3894d01fc37f0c6aee859fd699",
+  "contracts": "none",
+  "contracts_rationale": "Internal security fix: no new CLI, wire, schema or store interface. Refusals reuse existing codes (spec C-002).",
+  "coordination_branch": "kitty/mission-windows-pinned-identity-01M8YJH2",
+  "create_return_branch": "fix/125-windows-pinned-identity",
+  "created_at": "2026-12-03T18:26:36.720975+00:00",
+  "flattened": false,
+  "friendly_name": "Windows pinned file identity for swap detection",
+  "mid8": "01M8YJH2",
+  "mission_base_sha": "96b1135b999888549bc304d587014a3a14265f82",
+  "mission_branch": "kitty/mission-windows-pinned-identity-01M8YJH2",
+  "mission_id": "01M8YJH2H3QTCW383MKP989448",
+  "mission_number": 15,
+  "mission_slug": "windows-pinned-identity-01M8YJH2",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "On Windows, Go loads a path-based file identity lazily, so a check taken before a swap can silently resolve to the replacement. Install repair, service registration, release staging and the hosted-feature record all rely on that check to refuse a swapped path, and one repair path changes file permissions. This mission replaces the lazy captures with one handle-based capture so swap detection holds on Windows (issue #125).",
+  "purpose_tldr": "Make the bus refuse a file or directory that is swapped between its first check and its use on Windows.",
+  "slug": "windows-pinned-identity-01M8YJH2",
+  "status_phase": "1",
+  "target_branch": "fix/125-windows-pinned-identity",
+  "topology": "lanes_with_coord",
+  "topology_decision": {
+    "code_lane_count": 5,
+    "from": "single_branch",
+    "rule": "lanes_with_coord",
+    "target_protected": false,
+    "to": "lanes_with_coord",
+    "wp_count": 5
+  },
+  "topology_settled": true,
+  "topology_source": "default",
+  "vcs": "git",
+  "vcs_locked_at": "2026-12-03T19:09:41.508565+00:00"
+}
