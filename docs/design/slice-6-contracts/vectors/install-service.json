@@ -1151,7 +1151,9 @@
     {
       "id": "in-apply-binary-unit-active",
       "title": "Binary-only apply publishes unit restart commands and keeps the unit active",
-      "cites": ["FR-007"],
+      "cites": [
+        "FR-007"
+      ],
       "steps": [
         {
           "cli": {
@@ -1210,7 +1212,10 @@
               "/data/endpoint_file": "endpoint_file",
               "/data/operator_id": "operator.id"
             },
-            "vars": {"/data/root": "root", "/data/listen": "server.listen"}
+            "vars": {
+              "/data/root": "root",
+              "/data/listen": "server.listen"
+            }
           },
           "supported": "service:ci-only"
         },
@@ -1266,14 +1271,21 @@
               "warnings": [],
               "exclusions": []
             },
-            "ignore": ["/data/config_file"]
+            "ignore": [
+              "/data/config_file"
+            ]
           },
           "supported": "service:ci-only"
         },
         {
           "harness": {
             "action": "release_fixture",
-            "args": {"into": "old", "binary": "primary", "version": "1.0.0", "store_format": 3}
+            "args": {
+              "into": "old",
+              "binary": "primary",
+              "version": "1.0.0",
+              "store_format": 3
+            }
           },
           "supported": "service:ci-only"
         },
@@ -1317,7 +1329,10 @@
                 "plan": {
                   "operation": "install.apply",
                   "install_root": "/example/path",
-                  "scope": {"kind": "binary", "bus_root": null},
+                  "scope": {
+                    "kind": "binary",
+                    "bus_root": null
+                  },
                   "store": null,
                   "release": {
                     "id": "1.0.0-000000000000",
@@ -1329,7 +1344,11 @@
                   },
                   "from": null,
                   "target_format": 3,
-                  "steps": ["stage", "switch", "check"],
+                  "steps": [
+                    "stage",
+                    "switch",
+                    "check"
+                  ],
                   "digest": "0000000000000000000000000000000000000000000000000000000000000000"
                 },
                 "choices": [
@@ -1343,7 +1362,10 @@
                       "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "source": "/example/path"
                     },
-                    "scope": {"kind": "binary", "bus_root": null},
+                    "scope": {
+                      "kind": "binary",
+                      "bus_root": null
+                    },
                     "digest": "0000000000000000000000000000000000000000000000000000000000000000",
                     "approver": "operator",
                     "command": "agent-bus install apply"
@@ -1354,7 +1376,10 @@
               "warnings": [],
               "exclusions": []
             },
-            "bind": {"/data/plan/digest": "old.approval", "/data/choices/0/command": "old.approval.command"},
+            "bind": {
+              "/data/plan/digest": "old.approval",
+              "/data/choices/0/command": "old.approval.command"
+            },
             "vars": {
               "/data/plan/release/id": "old.release_id",
               "/data/plan/release/manifest_sha256": "old.manifest_sha256",
@@ -1417,7 +1442,9 @@
               "warnings": [],
               "exclusions": []
             },
-            "ignore": ["/data"]
+            "ignore": [
+              "/data"
+            ]
           },
           "supported": "service:ci-only"
         },
@@ -1459,13 +1486,17 @@
                 },
                 "log": null,
                 "registered": "new",
-                "ready": {"generation": 1}
+                "ready": {
+                  "generation": 1
+                }
               },
               "next_step": null,
               "warnings": [],
               "exclusions": []
             },
-            "ignore": ["/data"],
+            "ignore": [
+              "/data"
+            ],
             "bind": {
               "/data/unit/name": "service.name",
               "/data/unit/manager": "service.manager",
@@ -1484,7 +1515,12 @@
         {
           "harness": {
             "action": "release_fixture",
-            "args": {"into": "new", "binary": "primary", "version": "1.1.0", "store_format": 3}
+            "args": {
+              "into": "new",
+              "binary": "primary",
+              "version": "1.1.0",
+              "store_format": 3
+            }
           }
         },
         {
@@ -1527,7 +1563,10 @@
                 "plan": {
                   "operation": "install.apply",
                   "install_root": "/example/path",
-                  "scope": {"kind": "binary", "bus_root": null},
+                  "scope": {
+                    "kind": "binary",
+                    "bus_root": null
+                  },
                   "store": null,
                   "release": {
                     "id": "1.0.0-000000000000",
@@ -1542,8 +1581,28 @@
                     "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
                   },
                   "target_format": 3,
-                  "steps": ["stage", "switch", "check"],
-                  "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  "steps": [
+                    "stage",
+                    "stop",
+                    "switch",
+                    "check",
+                    "start"
+                  ],
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "suites": [
+                    {
+                      "bus_root": "/example/path",
+                      "unit": "agent-bus-controller-000000000001",
+                      "manager": "systemd",
+                      "state": "running",
+                      "store": {
+                        "format": 3,
+                        "hat": "example-hat",
+                        "bus_origin": "https://bus.example.test:8443"
+                      },
+                      "store_action": null
+                    }
+                  ]
                 },
                 "choices": [
                   {
@@ -1556,7 +1615,10 @@
                       "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "source": "/example/path"
                     },
-                    "scope": {"kind": "binary", "bus_root": null},
+                    "scope": {
+                      "kind": "binary",
+                      "bus_root": null
+                    },
                     "digest": "0000000000000000000000000000000000000000000000000000000000000000",
                     "approver": "operator",
                     "command": "agent-bus install apply"
@@ -1567,7 +1629,10 @@
               "warnings": [],
               "exclusions": []
             },
-            "bind": {"/data/plan/digest": "new.approval", "/data/choices/0/command": "new.approval.command"},
+            "bind": {
+              "/data/plan/digest": "new.approval",
+              "/data/choices/0/command": "new.approval.command"
+            },
             "vars": {
               "/data/plan/release/id": "new.release_id",
               "/data/plan/release/manifest_sha256": "new.manifest_sha256",
@@ -1577,7 +1642,10 @@
               "/data/choices/0/release/manifest_sha256": "new.manifest_sha256",
               "/data/choices/0/release/source": "new.dir",
               "/data/plan/from/release_id": "old.release_id",
-              "/data/plan/from/manifest_sha256": "old.manifest_sha256"
+              "/data/plan/from/manifest_sha256": "old.manifest_sha256",
+              "/data/plan/suites/0/bus_root": "root",
+              "/data/plan/suites/0/unit": "service.name",
+              "/data/plan/suites/0/manager": "service.manager"
             },
             "ignore": [
               "/data/plan/install_root",
@@ -1625,34 +1693,83 @@
               "schema_version": 1,
               "operation": "install.apply",
               "status": "ok",
-              "code": "restart_required",
-              "message": "Applied and verified; it takes effect after a restart.",
+              "code": "ok",
+              "message": "The operation completed.",
               "data": {
-                "restart": {
-                  "command": "agent-bus controller run --root /example/path",
-                  "units": [
-                    {
-                      "unit": "agent-bus-test-fixture-controller-000000000000",
-                      "bus_root": "/example/path",
-                      "command": "agent-bus controller start --root /example/bus --install-root /example/install --restart"
-                    }
-                  ]
-                }
+                "suites": [
+                  {
+                    "bus_root": "/example/path",
+                    "unit": "agent-bus-controller-000000000001",
+                    "stop": "graceful",
+                    "restart": "ready",
+                    "command": null
+                  }
+                ]
               },
-              "next_step": {
-                "text": "Run the restart command in next_step.command.",
-                "command": "agent-bus controller run --root /example/path"
-              },
+              "next_step": null,
               "warnings": [],
               "exclusions": []
             },
-            "bind": {"/data/restart/command": "restart.command"},
             "vars": {
-              "/data/restart/units/0/unit": "service.name",
-              "/data/restart/units/0/bus_root": "root",
-              "/data/restart/units/0/command": "restart.command"
+              "/data/suites/0/bus_root": "root",
+              "/data/suites/0/unit": "service.name"
             },
-            "ignore": ["/data", "/next_step"]
+            "ignore": [
+              "/data/suites/0/stop"
+            ]
+          },
+          "supported": "service:ci-only"
+        },
+        {
+          "harness": {
+            "action": "install_inspect",
+            "args": {
+              "install_root": "/example/path",
+              "roots": {
+                "owned": "/example/path"
+              },
+              "expect": {
+                "journal": {
+                  "operation": "install.apply",
+                  "state": "closed",
+                  "result": "ok",
+                  "step_counts": {
+                    "switching": 1,
+                    "switched": 1,
+                    "finalizing": 1,
+                    "controller_stopping": 1,
+                    "controller_starting": 1
+                  },
+                  "steps_in_order": [
+                    "controller_stopping",
+                    "controller_stopped",
+                    "switching",
+                    "switched",
+                    "finalizing",
+                    "controller_starting",
+                    "controller_started"
+                  ]
+                },
+                "pointer_release_id": "1.1.0-000000000000",
+                "runs": {
+                  "owned": {
+                    "ready": true,
+                    "fresh_from_journal": true
+                  }
+                },
+                "service_steps": {
+                  "owned": {
+                    "stop": 1,
+                    "start": 1
+                  }
+                }
+              }
+            }
+          },
+          "subst": {
+            "/harness/args/install_root": "template:{workspace.dir}/install",
+            "/harness/args/roots/owned": "root",
+            "/harness/args/expect/pointer_release_id": "new.release_id"
           },
           "supported": "service:ci-only"
         },
@@ -1701,13 +1818,20 @@
               "status": "ok",
               "code": "ok",
               "message": "The operation completed.",
-              "data": {"store": "ready", "generation": 1},
+              "data": {
+                "store": "ready",
+                "generation": 1
+              },
               "next_step": null,
               "warnings": [],
               "exclusions": [],
-              "scope": {"origin": "https://bus.example.test:8443"}
+              "scope": {
+                "origin": "https://bus.example.test:8443"
+              }
             },
-            "ignore": ["/data/generation"]
+            "ignore": [
+              "/data/generation"
+            ]
           },
           "supported": "service:ci-only"
         }

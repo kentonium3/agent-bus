@@ -1,13 +1,18 @@
 package install
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/kentonium3/agent-bus/internal/cli"
@@ -168,5 +173,182 @@ func TestStatusResumesThroughRetainedInstallerWithCurrentRemoved(t *testing.T) {
 	maintenanceOK(t, err)
 	if closed.State != "closed" || closed.Result == nil || *closed.Result != contract.CodeOK {
 		t.Fatalf("resume did not finish the original operation: %+v", closed)
+	}
+}
+
+func TestRemoveStatusResumesScopedRemoval(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("systemd adapter runner fixture")
+	}
+	priorLinger := readStatusLinger
+	readStatusLinger = func() (*service.LingerInfo, error) { return nil, nil }
+	t.Cleanup(func() { readStatusLinger = priorLinger })
+	root, bus, other := tempInstallRoot(t), applyStore(t, 3), applyStore(t, 3)
+	t.Setenv("AGENT_BUS_TEST_UNIT_PREFIX", serviceTestPrefix)
+	writeRemoveFixture(t, filepath.Join(root, ".agent-bus-test-allocation"), serviceTestPrefix)
+	unit, err := controllerUnit(root, bus)
+	maintenanceOK(t, err)
+	config := t.TempDir()
+	file := filepath.Join(config, "systemd", "user", unit.Name+".service")
+	content, err := service.Render(runtime.GOOS, unit)
+	maintenanceOK(t, err)
+	writeRemoveFixture(t, file, string(content))
+	record := service.Record{SchemaVersion: 1, Unit: unit.Name, Manager: "systemd",
+		File: file, Exec: unit.Exe, ContentSHA256: releaseDigest(content),
+		InstallRoot: platform.ToContractPath(root), BusRoot: platform.ToContractPath(bus), RegisteredAt: "2026-12-02T12:00:00.000Z"}
+	maintenanceOK(t, service.WriteRecord(root, record))
+	otherUnit, err := controllerUnit(root, other)
+	maintenanceOK(t, err)
+	otherRecord := record
+	otherRecord.Manager, otherRecord.Unit, otherRecord.BusRoot = service.NoManager, otherUnit.Name, platform.ToContractPath(other)
+	otherRecord.File, otherRecord.ContentSHA256 = "", ""
+	maintenanceOK(t, service.WriteRecord(root, otherRecord))
+	for _, path := range []string{bus, other} {
+		raw, err := marshalEndpoint(endpoint{SchemaVersion: 1, Hat: "example", Origin: "https://bus.example.test",
+			Listen: "localhost:12345", TrustRoot: filepath.Join(path, "ca.crt"),
+			Certificate: filepath.Join(path, "server.crt"), PrivateKey: filepath.Join(path, "server.key")})
+		maintenanceOK(t, err)
+		writeRemoveFixture(t, filepath.Join(path, "endpoint.json"), string(raw))
+		writeRemoveFixture(t, filepath.Join(path, operatorBearer), "operator bearer")
+		writeRemoveFixture(t, filepath.Join(path, "server.key"), "private key")
+		writeRemoveFixture(t, filepath.Join(path, "snapshots", "retained"), "snapshot")
+	}
+	configDir := filepath.Join(t.TempDir(), "client")
+	local := cli.NewLocal(configDir, t.TempDir())
+	writeRemoveFixture(t, local.ConfigFile(), "client config")
+	before := map[string]string{}
+	for _, base := range []string{bus, other, configDir} {
+		maintenanceOK(t, filepath.WalkDir(base, func(path string, entry os.DirEntry, err error) error {
+			if err != nil || entry.IsDir() {
+				return err
+			}
+			raw, err := os.ReadFile(path)
+			before[path] = string(raw)
+			return err
+		}))
+	}
+
+	// Simulate the manager without starting a process.
+	present, owned := true, true
+	state := service.Inactive
+	mutations := 0
+	useControllerRunner(t, func(_ context.Context, _ string, args, _ []string) ([]byte, int, error) {
+		switch args[1] {
+		case "show-environment":
+			return []byte("XDG_CONFIG_HOME=" + config), 0, nil
+		case "show":
+			if !present {
+				return []byte("LoadState=not-found"), 1, nil
+			}
+			if strings.HasPrefix(args[3], "ExecStart,") {
+				exe := unit.Exe
+				if !owned {
+					exe += ".foreign"
+				}
+				return fmt.Appendf(nil, "FragmentPath=%s\nExecStart={ path=%s ; argv[]=%q \"controller\" \"run\" \"--root\" %q ; }\n",
+					file, exe, exe, bus), 0, nil
+			}
+			return fmt.Appendf(nil, "LoadState=loaded\nActiveState=%s", state), 0, nil
+		case "disable":
+			mutations++
+			return nil, 0, nil
+		case "stop":
+			mutations++
+			state = service.Inactive
+			return nil, 0, nil
+		case "daemon-reload":
+			mutations++
+			present = false
+			return nil, 0, nil
+		default:
+			return nil, 1, os.ErrInvalid
+		}
+	})
+	opts := map[string]string{"install-root": root, "root": bus}
+	opts["approve"], opts["yes"] = approveRemove(t, opts, nil), "true"
+	state = service.Active
+	_, err = removeApproved(t.Context(), opts, nil)
+	assertReleaseRefusal(t, err, contract.CodeApprovalStale)
+	if mutations != 0 || state != service.Active {
+		t.Fatal("stale approval mutated the newly started controller")
+	}
+	assertRemoveAbsent(t, filepath.Join(root, journalDir))
+	delete(opts, "approve")
+	opts["approve"] = approveRemove(t, opts, nil)
+
+	writeRemoveFixture(t, file, "edited unit")
+	_, err = removeApproved(t.Context(), opts, nil)
+	assertReleaseRefusal(t, err, contract.CodeUnsafeLocation)
+	if mutations != 0 || state != service.Active {
+		t.Fatal("changed unit file reached a manager mutation")
+	}
+	assertRemoveAbsent(t, filepath.Join(root, journalDir))
+	assertRemoveAbsent(t, filepath.Join(root, "installer"))
+	writeRemoveFixture(t, file, string(content))
+
+	owned = false
+	_, err = removeApproved(t.Context(), opts, nil)
+	assertReleaseRefusal(t, err, contract.CodeBusy)
+	owned = true
+	if mutations != 0 {
+		t.Fatal("foreign controller reached a manager mutation")
+	}
+	pauseRemoval(t, "after remove "+filepath.Base(file), opts)
+
+	_, err = installStatus(t.Context(), opts, nil)
+	pending := assertReleaseRefusal(t, err, contract.CodeUpdateIncomplete)
+	raw, err := json.Marshal(pending.Data)
+	maintenanceOK(t, err)
+	var status struct {
+		Operation string
+		Scope     string
+		Effects   []string
+		Removed   []removalTarget
+		Resume    resumeCommand
+	}
+	maintenanceOK(t, json.Unmarshal(raw, &status))
+	entry, err := findOpenJournal(root)
+	maintenanceOK(t, err)
+	if entry == nil || status.Operation != removeOperation || status.Scope != "suite" ||
+		!reflect.DeepEqual(status.Effects, []string{"controller", "unit"}) ||
+		!reflect.DeepEqual(status.Removed, []removalTarget{removeTarget("unit", file)}) ||
+		!reflect.DeepEqual(status.Resume, entry.Resume) {
+		t.Fatalf("unexpected scoped removal status: %s", raw)
+	}
+	var output bytes.Buffer
+	exit := cli.MainWithHandlers(status.Resume.Argv, nil, &output, io.Discard, cli.Handlers{
+		removeOperation: func(ctx context.Context, options map[string]string, _ io.Reader) (contract.Result, error) {
+			return removeApproved(ctx, options, nil)
+		},
+	})
+	if exit != 0 || mutations != 3 {
+		t.Fatalf("resume exit %d, manager mutations %d, output %s", exit, mutations, output.String())
+	}
+	closed, err := readJournal(root, entry.OperationID)
+	maintenanceOK(t, err)
+	if closed.State != "closed" {
+		t.Fatal("scoped journal was not closed")
+	}
+	var steps [][2]string
+	for _, step := range closed.Steps {
+		steps = append(steps, [2]string{step.Name, step.Outcome})
+	}
+	wantSteps := [][2]string{
+		{"approved", "ok"},
+		{"controller_stopping", "pending"}, {"controller_stopped", "ok"},
+		{"unit_removing", "pending"}, {"unit_removed", "ok"},
+		{"registration_removing", "pending"}, {"registration_removed", "ok"},
+	}
+	if !reflect.DeepEqual(steps, wantSteps) {
+		t.Fatalf("scoped removal steps = %v, want %v", steps, wantSteps)
+	}
+	assertRemoveAbsent(t, file)
+	got, err := service.ReadRecord(root, otherUnit.Name)
+	maintenanceOK(t, err)
+	if got == nil || *got != otherRecord {
+		t.Fatal("other suite registration changed")
+	}
+	for path, content := range before {
+		assertRemoveFile(t, path, content)
 	}
 }

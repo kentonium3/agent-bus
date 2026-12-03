@@ -6,6 +6,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -219,5 +221,49 @@ func assertLaunchdActionExit(t *testing.T, err error, code int) {
 	t.Helper()
 	if code == 0 && err != nil || code == 7 && (err == nil || err.Error() != "launchctl exit 7") {
 		t.Fatal("unexpected launchd action outcome")
+	}
+}
+
+func TestLaunchdRemoveVerifiedUnit(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("launchd command readback requires a POSIX executable path")
+	}
+	for _, scenario := range []string{"present", "absent", "lost reply", "foreign command"} {
+		t.Run(scenario, func(t *testing.T) {
+			content := []byte("owned plist")
+			root, bus, rec := removalFixture(t, "launchd", content)
+			target := "gui/123/" + rec.Unit
+			absent := runnerStep{[]string{"print", target}, "", 113}
+			steps := []runnerStep{absent}
+			if scenario == "present" || scenario == "foreign command" {
+				exe := rec.Exec
+				if scenario == "foreign command" {
+					exe += "-foreign"
+				}
+				job := strings.Replace(launchdJob(Unit{Exe: exe, BusRoot: bus}), "\tstate = running", "\tstate = not running\n\tlast exit code = 0", 1)
+				job = strings.Replace(job, "\tpid = 42\n", "", 1)
+				query := runnerStep{[]string{"print", target}, job, 0}
+				steps = []runnerStep{query, query}
+			}
+			if scenario == "present" {
+				steps = append(steps, runnerStep{[]string{"bootout", target}, "", 0})
+			}
+			m := fakeManager(t, "darwin", steps...).(*launchd)
+			m.home = root
+			rec.File = m.file(rec.Unit)
+			if scenario != "absent" {
+				prepareUnitFileParent(t, rec.File)
+				writeServiceFixture(t, rec.File, content)
+			}
+			err := RemoveUnit(t.Context(), m, root, rec)
+			_, statErr := os.Lstat(rec.File)
+			if scenario == "foreign command" {
+				if err == nil || statErr != nil {
+					t.Fatal("foreign launchd job or file was removed")
+				}
+			} else if err != nil || !errors.Is(statErr, os.ErrNotExist) {
+				t.Fatal("verified removal did not finish")
+			}
+		})
 	}
 }

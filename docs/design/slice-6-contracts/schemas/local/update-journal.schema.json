@@ -9,7 +9,7 @@
   "properties": {
     "schema_version": {"const": 1},
     "operation_id": {"$ref": "urn:agent-bus:contract:local.install-pointer:1#/$defs/operation_id"},
-    "operation": {"enum": ["install.apply", "install.rollback"]},
+    "operation": {"enum": ["install.apply", "install.rollback", "install.remove"]},
     "state": {"enum": ["open", "closed"]},
     "result": {
       "description": "Open journals have a null result. Apply and rollback close with ok or restart_required from restartResult. Apply closes with busy or approval_stale after store validation, and with staging_failed, staging_io_failed or source_unreachable on staging and source refusals. Compensation closes with post_switch_check_failed. Rollback closes with rollback_unverified or previous_release_incomplete. The service finalizer may close with service_unverified when it cannot confirm a restart after a successful update.",
@@ -18,7 +18,7 @@
     "resume": {"$ref": "#/$defs/resume"},
     "approval": {"$ref": "#/$defs/approval"},
     "plan": {},
-    "steps": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/step"}},
+    "steps": {"type": "array", "minItems": 1},
     "effects": {"$ref": "#/$defs/effects"},
     "migration": {"$ref": "urn:agent-bus:contract:local.install-pointer:1#/$defs/migration"}
   },
@@ -30,8 +30,129 @@
     },
     {
       "if": {"properties": {"operation": {"const": "install.apply"}}},
-      "then": {"properties": {"plan": {"$ref": "urn:agent-bus:contract:cli.install.plan.response:1#/$defs/plan"}}},
-      "else": {"properties": {"plan": {"$ref": "#/$defs/rollback_plan"}}}
+      "then": {
+        "properties": {"plan": {"$ref": "urn:agent-bus:contract:cli.install.plan.response:1#/$defs/plan"}},
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "plan": {
+                  "required": [
+                    "suites"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "steps": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/machine_step"
+                  },
+                  "contains": {
+                    "properties": {
+                      "name": {
+                        "const": "finalizing"
+                      }
+                    }
+                  },
+                  "minContains": 0,
+                  "maxContains": 1
+                }
+              },
+              "not": {
+                "required": [
+                  "migration"
+                ]
+              }
+            },
+            "else": {
+              "properties": {
+                "steps": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/step"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "else": {
+        "if": {
+          "properties": {
+            "operation": {
+              "const": "install.remove"
+            }
+          }
+        },
+        "then": {
+          "allOf": [
+            {
+              "properties": {
+                "plan": {
+                  "$ref": "urn:agent-bus:contract:cli.install.remove.response:1#/$defs/digest_input"
+                },
+                "steps": {
+                  "type": "array",
+                  "items": {
+                    "oneOf": [
+                      {
+                        "allOf": [
+                          {
+                            "$ref": "#/$defs/step"
+                          },
+                          {
+                            "properties": {
+                              "name": {
+                                "const": "approved"
+                              }
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "$ref": "#/$defs/remove_step"
+                      }
+                    ]
+                  }
+                },
+                "result": {
+                  "enum": [
+                    null,
+                    "ok"
+                  ]
+                },
+                "effects": {
+                  "items": {"enum": ["controller", "unit", "registration"]}
+                }
+              }
+            },
+            {
+              "not": {
+                "required": [
+                  "migration"
+                ]
+              }
+            }
+          ]
+        },
+        "else": {
+          "properties": {
+            "plan": {
+              "$ref": "#/$defs/rollback_plan"
+            },
+            "steps": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/step"
+              }
+            }
+          }
+        }
+      }
     }
   ],
   "$defs": {
@@ -48,7 +169,20 @@
     "effects": {
       "type": "array",
       "uniqueItems": true,
-      "items": {"enum": ["pointer", "store", "controller"]}
+      "items": {
+        "enum": [
+          "pointer",
+          "store",
+          "controller",
+          "unit",
+          "registration",
+          "provider_assets",
+          "releases",
+          "journals",
+          "installer"
+        ]
+      },
+      "description": "Unique observed effects in canonical effect order."
     },
     "approval": {
       "type": "object",
@@ -117,6 +251,333 @@
         "snapshot": {"type": ["string", "null"]},
         "controller": {"$ref": "urn:agent-bus:contract:cli.install.plan.response:1#/$defs/controller"}
       }
+    },
+    "machine_step": {
+      "type": "object",
+      "required": [
+        "name",
+        "at",
+        "outcome",
+        "code"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "enum": [
+            "approved",
+            "staged",
+            "switching",
+            "switched",
+            "checked",
+            "rolling_back",
+            "rollback_switched",
+            "rollback_verified",
+            "current_removed",
+            "pointer_record_removed",
+            "controller_stopping",
+            "controller_stopped",
+            "finalizing",
+            "controller_starting",
+            "controller_started"
+          ]
+        },
+        "at": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+        },
+        "outcome": {
+          "type": "string",
+          "description": "For finalizing, the reason for the terminal decision, or an empty string when there is no reason. For controller_starting, prior_run:<run_id> or prior_run:none, reused on replay."
+        },
+        "code": {
+          "description": "For finalizing, the terminal code. For controller_started, the restart outcome (ok or service_unverified).",
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:agent-bus:contract:envelope:1#/properties/code"
+            }
+          ]
+        },
+        "from": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "to": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pre_stamp": {
+          "$ref": "urn:agent-bus:contract:local.install-pointer:1#/$defs/stamp"
+        },
+        "direction": {
+          "enum": [
+            "automatic",
+            "requested"
+          ]
+        },
+        "case": {
+          "enum": [
+            "a",
+            "b"
+          ]
+        },
+        "bus_root": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "name": {
+                "const": "finalizing"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "outcome": {
+                "minLength": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "name": {
+                "const": "switching"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "from",
+              "to"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "name": {
+                "const": "migrating"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "pre_stamp"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "name": {
+                "const": "rolling_back"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "direction",
+              "case"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "name": {
+                "enum": [
+                  "controller_stopping",
+                  "controller_stopped",
+                  "controller_starting",
+                  "controller_started"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "bus_root"
+            ]
+          },
+          "else": {
+            "not": {
+              "required": [
+                "bus_root"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "remove_step": {
+      "type": "object",
+      "required": [
+        "name",
+        "at",
+        "outcome",
+        "code",
+        "target",
+        "bus_root"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "enum": [
+            "controller_stopping",
+            "controller_stopped",
+            "unit_removing",
+            "unit_removed",
+            "registration_removing",
+            "registration_removed"
+          ]
+        },
+        "at": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+        },
+        "outcome": {
+          "enum": [
+            "pending",
+            "ok",
+            "absent",
+            "graceful",
+            "forced",
+            "unverified"
+          ]
+        },
+        "code": {
+          "description": "For finalizing, the terminal code. For controller_started, the restart outcome (ok or service_unverified).",
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:agent-bus:contract:envelope:1#/properties/code"
+            }
+          ]
+        },
+        "target": {
+          "$ref": "urn:agent-bus:contract:cli.install.remove.response:1#/$defs/target"
+        },
+        "bus_root": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "name": {
+                "enum": [
+                  "controller_stopping",
+                  "unit_removing",
+                  "registration_removing"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "outcome": {
+                "const": "pending"
+              }
+            }
+          },
+          "else": {
+            "if": {
+              "properties": {
+                "name": {
+                  "const": "controller_stopped"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "outcome": {
+                  "enum": [
+                    "ok",
+                    "absent",
+                    "graceful",
+                    "forced",
+                    "unverified"
+                  ]
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "outcome": {
+                  "enum": [
+                    "ok",
+                    "absent"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "name": {
+                "enum": [
+                  "controller_stopping",
+                  "controller_stopped",
+                  "unit_removing",
+                  "unit_removed"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "target": {
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "unit"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "name": {
+                "enum": [
+                  "registration_removing",
+                  "registration_removed"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "target": {
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "registration"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
     }
   }
 }

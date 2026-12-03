@@ -291,3 +291,76 @@ func TestTaskSchedulerRejectsPercentPath(t *testing.T) {
 		t.Fatal("scheduler registration accepted a percent path")
 	}
 }
+
+func TestTaskSchedulerRemoveVerifiedUnit(t *testing.T) {
+	for _, scenario := range []string{"present", "absent", "lost reply", "foreign command", "changed XML"} {
+		t.Run(scenario, func(t *testing.T) {
+			content := []byte("owned task XML")
+			root, bus, rec := removalFixture(t, "task_scheduler", content)
+			rec.File = filepath.Join(root, "units", rec.Unit+".xml")
+			if scenario != "absent" {
+				prepareUnitFileParent(t, rec.File)
+				body := content
+				if scenario == "changed XML" {
+					body = []byte("edited XML")
+				}
+				writeServiceFixture(t, rec.File, EncodeTaskFile(body))
+			}
+			var steps []runnerStep
+			switch scenario {
+			case "present", "foreign command":
+				exe := rec.Exec
+				if scenario == "foreign command" {
+					exe += "-foreign"
+				}
+				steps = append(steps, taskStep(taskActive, "Disabled", 0),
+					taskStep(taskRegistered, exe+"\r\ncontroller run --root "+quoteWindowsArg(bus)+"\r\n", 0))
+				if scenario == "present" {
+					steps = append(steps, taskStep(taskRemove, "", 0))
+				}
+			case "absent", "lost reply":
+				steps = append(steps, taskStep(taskActive, "", taskNotFound))
+			}
+			err := RemoveUnit(t.Context(), fakeManager(t, "windows", steps...), root, rec)
+			_, statErr := os.Lstat(rec.File)
+			if scenario == "foreign command" || scenario == "changed XML" {
+				if err == nil || statErr != nil {
+					t.Fatal("foreign task or XML was removed")
+				}
+			} else if err != nil || !errors.Is(statErr, os.ErrNotExist) {
+				t.Fatal("verified removal did not finish")
+			}
+		})
+	}
+}
+
+func TestTaskSchedulerRemovalRechecksFileIdentity(t *testing.T) {
+	content := []byte("owned task XML")
+	root, bus, rec := removalFixture(t, "task_scheduler", content)
+	rec.File = filepath.Join(root, "units", rec.Unit+".xml")
+	prepareUnitFileParent(t, rec.File)
+	encoded := EncodeTaskFile(content)
+	writeServiceFixture(t, rec.File, encoded)
+	unregistered := false
+	m := testManager(t, "windows", func(_ context.Context, _ string, args, _ []string) ([]byte, int, error) {
+		switch args[len(args)-1] {
+		case taskActive:
+			return []byte("Disabled"), 0, nil
+		case taskRegistered:
+			return []byte(rec.Exec + "\r\ncontroller run --root " + quoteWindowsArg(bus)), 0, nil
+		case taskRemove:
+			unregistered = true
+			writeServiceFixture(t, rec.File, encoded)
+			return nil, 0, nil
+		default:
+			t.Fatal("unexpected task operation")
+			return nil, 1, nil
+		}
+	})
+	if err := RemoveUnit(t.Context(), m, root, rec); err == nil || !unregistered {
+		t.Fatal("removal did not detect the replaced XML copy")
+	}
+	if raw, err := os.ReadFile(rec.File); err != nil || !bytes.Equal(raw, encoded) {
+		t.Fatal("replacement XML copy was not preserved")
+	}
+}

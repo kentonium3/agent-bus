@@ -71,7 +71,12 @@ func buildInstallPlan(ctx context.Context, options map[string]string) (planData,
 	if record != nil {
 		plan.From = &record.Current.releaseRef
 	}
-	if err := data.addChoice(plan, root, ""); err != nil {
+	machine := plan
+	if err := machine.machineChoices(ctx, root, record); err == nil {
+		if err := data.addChoice(machine, root, ""); err != nil {
+			return data, release, err
+		}
+	} else if options["root"] == "" {
 		return data, release, err
 	}
 	if requested := options["root"]; requested != "" {
@@ -128,13 +133,17 @@ func (p *approvalPlan) setStore(stamp storeStamp) {
 	}
 }
 
-func probePlanStore(ctx context.Context, root, bus string) (storeStamp, *planController, error) {
+func offlinePlanStamp(bus string) (migrate.Stamp, error) {
 	// The shared migration probe can create a missing legacy lock. Planning
 	// only probes roots that already have the stable lock file.
 	if _, err := os.Lstat(filepath.Join(bus, platform.StoreLockFile)); err != nil {
-		return storeStamp{}, nil, err
+		return migrate.Stamp{}, err
 	}
-	stamp, err := migrate.ReadStamp(bus)
+	return migrate.ReadStamp(bus)
+}
+
+func probePlanStore(ctx context.Context, root, bus string) (storeStamp, *planController, error) {
+	stamp, err := offlinePlanStamp(bus)
 	held := errors.Is(err, storage.ErrServerRunning)
 	if err != nil && !held {
 		return storeStamp{}, nil, err

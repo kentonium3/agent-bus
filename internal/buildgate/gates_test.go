@@ -28,8 +28,8 @@ type budget struct {
 const embeddedContracts = "docs/design/slice-1-contracts"
 
 var budgets = []budget{
-	{"contract", 1250, []string{"internal/contract", "internal/core", embeddedContracts}}, // lead recalibration 2026-12-01 (6): 4a and 6a combined
-	{"platform", 1750, []string{"internal/platform"}},                                     // lead recalibration 2026-12-02 (12): 6b CI fix, PowerShell environment
+	{"contract", 1250, []string{"internal/contract", "internal/core", embeddedContracts}}, // lead ruling 2026-12-02 (16): combined 4b+6c measurement
+	{"platform", 1870, []string{"internal/platform"}},                                     // lead ruling 2026-12-02: 6c measured + ~3% (1,809)
 	{"storage", 3350, []string{"internal/storage"}},                                       // lead recalibration 2026-12-01 (5): 6a after the R2 fold
 	{"identity", 1700, []string{"internal/identity"}},
 	{"governance", 1600, []string{"internal/governance"}},
@@ -39,11 +39,11 @@ var budgets = []budget{
 	{"manager", 700, []string{"internal/manager"}},
 	{"status", 1700, []string{"internal/status"}},            // lead recalibration 2026-12-01 (4): 6a and 4a estimates after plan
 	{"api", 1875, []string{"internal/api"}},                  // lead recalibration 2026-12-02 (16): main integration with 6b (ceiling; whichever of 4b and 6c merges second re-measures)
-	{"cli", 5500, []string{"internal/cli", "cmd/agent-bus"}}, // lead recalibration 2026-12-02 (16): main integration with 6b (ceiling; whichever of 4b and 6c merges second re-measures)
-	{"install", 5800, []string{"internal/install"}},          // lead recalibration 2026-12-01 (7): 6b after plan
-	{"service", 1700, []string{"internal/service"}},          // lead recalibration 2026-12-01 (11): 6b WP08 measured
+	{"cli", 5550, []string{"internal/cli", "cmd/agent-bus"}}, // lead ruling 2026-12-02 (16): combined 4b+6c measurement
+	{"install", 7700, []string{"internal/install"}},          // lead ruling 2026-12-02 (16): combined 4b+6c measurement
+	{"service", 2140, []string{"internal/service"}},          // lead ruling 2026-12-02: 6c measured + ~3% (2,069)
 	{"launcher", 2300, []string{"internal/launcher"}},
-	{"wake", 2200, []string{"internal/wake"}}, // lead recalibration 2026-12-02 (13): 4b after post-plan
+	{"wake", 2200, []string{"internal/wake"}}, // lead ruling 2026-12-02 (16): combined 4b+6c measurement
 }
 
 var excluded = []string{

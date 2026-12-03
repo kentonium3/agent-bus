@@ -109,7 +109,7 @@ Add the strict repository and native acceptance gates, using the exact contract 
 
 ### T025: Append freeze rows and regenerate deterministic contract pins
 
-- Record Slice 4b as D60–D64 after main’s D59. Use the grouping in the plan to trace each artifact to rationale and evidence.
+- Record Slice 4b as D63–D67 after main’s D62. Use the grouping in the plan to trace each artifact to rationale and evidence.
 - Include the live Slice-1 join refusal steps, revised launch-account cases, and changed `sr-unchanged`, `sr-negative-wake` and `sr-stale-wake` expectations. Include any optional format-3 member with absent semantics and reopen evidence.
 - Regenerate row pins using `go test ./internal/contracttest/gates -run '^TestFreezeRows$' -update-freeze-rows`. Extend the frozen-vector and active-ID guards and generate canonical hashes for approved changed/activated vectors and contract artifacts with a deterministic generator.
 - Test a removed ID, same-count rename, content-only drift and silent activation using controlled test copies. Verify repeat generation on the approved inputs is stable and land strict checks, rows and pins together.
@@ -172,6 +172,6 @@ Check strict mode, deterministic canonical pins and drift controls, cross-build 
 Fix these test false greens as part of acceptance (each is test or vector work, not product):
 - internal/launcher/terminal_test.go:143/350: the native smoke substitutes a dispatch callback and checks only the tmux HOME/XDG. Run it through LaunchChildMain and assert the environment the provider ACTUALLY receives (the launch account's HOME and the per-seat XDG set at internal/cli/launch_child.go:125).
 - docs/design/slice-4-contracts/vectors/cli-start.json:4125: the consent vector binds the whole returned command to a variable that is never checked. Assert the helper mode (launch-child --attach), the seat and the launch against fixture values, or execute the emitted choice and verify its target. This is a mission-internal vector amendment, recorded in the provisional freeze row.
-- D61 runtime: exercise the ten HTTP/CLI lockout cases in seat-http-pipeline under a loopback-capable managed run, not only static validation.
+- D64 runtime: exercise the ten HTTP/CLI lockout cases in seat-http-pipeline under a loopback-capable managed run, not only static validation.
 - Plausible note: internal/cli/seat_attempt.go:143 skips preflight when the workspace is unset. If it's approved between the status read and the POST, the reservation saves an empty endpoint and every retry refuses dispatch. Cover it or note it.
 - Size: membership 4,607 vs the provisional 4,800; CLI about 5,277+ vs the provisional 5,250. Apply the final gates from the post-cut measurement and report to the lead.

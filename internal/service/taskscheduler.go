@@ -1,13 +1,16 @@
 package service
 
 import (
+	"bytes"
 	"context"
+	"encoding/binary"
 	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"unicode/utf16"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
@@ -162,13 +165,20 @@ func (m *taskScheduler) Remove(ctx context.Context, name, file string) error {
 		filepath.Base(filepath.Dir(file)) != "units" || filepath.Base(file) != name+".xml" {
 		return errors.New("invalid task XML copy path")
 	}
+	if err := m.unregister(ctx, name); err != nil {
+		return err
+	}
+	return removeUnit(ctx, file)
+}
+
+func (m *taskScheduler) unregister(ctx context.Context, name string) error {
 	_, code, err := m.command(ctx, taskRemove, name, "")
 	if err != nil || code != taskNotFound {
 		if err := m.checked(code, err); err != nil {
 			return err
 		}
 	}
-	return removeUnit(ctx, file)
+	return nil
 }
 
 // splitWindowsArgs reverses quoteWindowsArg without depending on the host OS.
@@ -199,4 +209,20 @@ func splitWindowsArgs(line string) []string {
 		args = append(args, arg.String())
 	}
 	return args
+}
+
+// Existing records hash the UTF-8 render rather than the UTF-16LE XML copy.
+func taskFileContent(raw []byte) []byte {
+	if len(raw) < 2 || len(raw)%2 != 0 || binary.LittleEndian.Uint16(raw) != 0xfeff {
+		return nil
+	}
+	words := make([]uint16, (len(raw)-2)/2)
+	if _, err := binary.Decode(raw[2:], binary.LittleEndian, words); err != nil {
+		return nil
+	}
+	text := []byte(string(utf16.Decode(words)))
+	if !bytes.Equal(EncodeTaskFile(text), raw) {
+		return nil
+	}
+	return text
 }

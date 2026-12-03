@@ -66,6 +66,7 @@
         "downgrade_refused",
         "no_previous_release",
         "previous_release_incomplete",
+        "protected_path_unsafe",
         "release_invalid",
         "release_untrusted",
         "staging_failed",
@@ -1650,6 +1651,36 @@
             "properties": {
               "text": {
                 "const": "Update to a complete release instead of rolling back."
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "protected_path_unsafe"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "then": {
+        "properties": {
+          "status": {
+            "const": "refused"
+          },
+          "message": {
+            "const": "A path in the install root tree or credential store lacks owner-only protection."
+          },
+          "next_step": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "const": "Repair ownership and owner-only permissions of data.path, then re-run."
               }
             }
           }

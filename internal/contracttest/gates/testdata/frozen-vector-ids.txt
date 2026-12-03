@@ -498,6 +498,24 @@ svc-start-update-open
 svc-start-wait-invalid
 svc-stop-none
 svc-stop-unmanaged
+# slice 6c
+in6c-apply-damaged-previous
+in6c-apply-intact-previous
+in6c-machine-foreign
+in6c-machine-resume
+in6c-machine-stale
+in6c-machine-store-actions
+in6c-machine-three-suites
+in6c-machine-unready
+in6c-register-conflict
+in6c-register-none
+in6c-register-promote
+in6c-remove-foreign
+in6c-remove-stale
+in6c-remove-suite-resume
+in6c-repair-prune
+in6c-repair-unsafe
+in6c-status-closed-unreadable
 # Slice 4b (including seven parked 4c IDs)
 accept-menu-fallback
 accept-menu-order

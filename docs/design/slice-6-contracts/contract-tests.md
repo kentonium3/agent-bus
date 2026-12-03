@@ -75,7 +75,7 @@ register the allocated unit before reaching the listener check.
 | `in-plan-live` | [install-service](vectors/install-service.json) | `ok` | WP10 | proven on PR CI (WP12) |
 | `in-apply-service-restart` | [install-service](vectors/install-service.json) | `ok` | WP10 | proven on PR CI (WP12) |
 | `in-apply-service-unmanaged` | [install-service](vectors/install-service.json) | `busy` | WP10 | Local |
-| `in-apply-binary-unit-active` | [install-service](vectors/install-service.json) | `ok`, `restart_required` | WP10 | proven on PR CI (WP12) |
+| `in-apply-binary-unit-active` | [install-service](vectors/install-service.json) | `ok` | D61 | Service CI |
 | `in-apply-service-stale-store` | [install-service](vectors/install-service.json) | `ok`, `approval_stale` | WP10 | proven on PR CI (WP12) |
 | `in-rollback-service-restart` | [install-service](vectors/install-service.json) | `ok`, `approval_required` | WP11 | proven on PR CI (WP12) |
 | `in-verify-live` | [install-service](vectors/install-service.json) | `ok`, `restart_required` | WP11 | Local |
@@ -93,3 +93,50 @@ the lock and verifies that the finalizer starts the controller before returning
 | svc-golden-launchd | Render the LaunchAgent and compare it with the golden. | WP04 |
 | svc-golden-task | Render the scheduled task and compare it with the golden. | WP04 |
 | svc-stop-unclean | A failed carry write leaves the run record and yields an unclean stop. | WP06 |
+
+## Slice 6c
+
+| Vector | Suite | Expected CLI codes | Execution |
+|---|---|---|---|
+| `in6c-register-none` | [install-register](vectors/install-register.json) | `ok`, `unchanged` | Service CI |
+| `in6c-register-promote` | [install-register](vectors/install-register.json) | `ok`, `unchanged` | Service CI |
+| `in6c-register-conflict` | [install-register](vectors/install-register.json) | `ok`, `state_conflict` | Service CI |
+| `in6c-machine-three-suites` | [install-machine](vectors/install-machine.json) | `ok` | Service CI |
+| `in6c-machine-store-actions` | [install-machine](vectors/install-machine.json) | `ok`, `downgrade_refused` | Local |
+| `in6c-machine-foreign` | [install-machine](vectors/install-machine.json) | `ok`, `busy` | Local |
+| `in6c-machine-stale` | [install-machine](vectors/install-machine.json) | `ok`, `approval_stale` | Local |
+| `in6c-machine-resume` | [install-machine](vectors/install-machine.json) | `ok`, `update_incomplete` | Service CI |
+| `in6c-machine-unready` | [install-machine](vectors/install-machine.json) | `ok`, `service_unverified` | Service CI |
+| `in6c-remove-suite-resume` | [install-remove](vectors/install-remove.json) | `ok`, `update_incomplete` | Service CI |
+| `in6c-remove-stale` | [install-remove](vectors/install-remove.json) | `ok`, `approval_stale` | Service CI |
+| `in6c-remove-foreign` | [install-remove](vectors/install-remove.json) | `ok`, `busy` | Service CI |
+| `in6c-repair-prune` | [install-repair](vectors/install-repair.json) | `ok`, `update_incomplete`, `approval_required` | Local |
+| `in6c-repair-unsafe` | [install-repair](vectors/install-repair.json) | `ok`, `protected_path_unsafe` | Local |
+| `in6c-status-closed-unreadable` | [install-recovery](vectors/install-recovery.json) | `ok`, `restart_required`, `update_incomplete` | Local |
+| `in6c-apply-damaged-previous` | [install-recovery](vectors/install-recovery.json) | `ok`, `restart_required`, `previous_release_incomplete` | Local |
+| `in6c-apply-intact-previous` | [install-recovery](vectors/install-recovery.json) | `ok`, `restart_required`, `post_switch_check_failed` | Local |
+
+The D61 vector retains its ID and asserts the machine plan, one switch, a fresh ready run and a closed journal. The scoped live-plan, update, stale-store and rollback vectors retain their existing expectations.
+
+The suite roots and fixture paths resolve beneath the vector allocation. The
+runner verifies the allocation before using a path. It records test unit
+mutations only in the service CI allocation.
+
+- `install_fixture` arranges typed input state. For `partial_remove`, capture
+  the approved inventory, verify its digest and record the specified scope's
+  completed effects. Suite scope reaches unit removal before registration
+  removal. Install scope reaches registration removal before deleting the
+  remaining assets. Replay goes through the CLI.
+- `install_command` runs a displayed command directly using its verified
+  executable and arguments, then checks the operation schema and code. Validate
+  the executable and command operands within the allocation and apply the
+  service CI guard when the command can change a test unit.
+- `install_inspect` checks allocation-local records and files. Compare named
+  file digests using `same_files_as`. Under `roots`, address registrations,
+  scoped journal steps and readiness by suite. `fresh_from` compares with the
+  corresponding run in an earlier inspection. `fresh_from_journal` compares
+  with the recorded start intent's prior run. Check target kinds in a captured
+  inventory and use the fixture's named paths for retention checks.
+- `run_until_marker` with `phase: "binary_probe"` interrupts the real installer
+  at its post-stop probe. The runner waits for both processes before querying
+  status.

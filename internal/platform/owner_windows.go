@@ -126,8 +126,7 @@ func openWindowsFile(path string, access, share, disposition, flags uint32, sa *
 }
 
 func openOwnerOnly(path string, access, share uint32, allowDir bool) (*os.File, error) {
-	f, err := openWindowsFile(path, access, share, windows.OPEN_EXISTING,
-		windows.FILE_FLAG_OPEN_REPARSE_POINT|windows.FILE_FLAG_BACKUP_SEMANTICS, nil)
+	f, err := openWindowsObject(path, access, share)
 	if err != nil {
 		return nil, err
 	}
@@ -138,7 +137,51 @@ func openOwnerOnly(path string, access, share uint32, allowDir bool) (*os.File, 
 	return f, nil
 }
 
+func openWindowsObject(path string, access, share uint32) (*os.File, error) {
+	return openWindowsFile(extendedReadPath(path), access, share, windows.OPEN_EXISTING,
+		windows.FILE_FLAG_OPEN_REPARSE_POINT|windows.FILE_FLAG_BACKUP_SEMANTICS, nil)
+}
+
+// OpenVerifiedOwner opens the expected regular file or directory read-only,
+// without following a final reparse point or requiring an owner-only DACL.
+func OpenVerifiedOwner(path string, before os.FileInfo) (*os.File, os.FileInfo, error) {
+	f, err := openWindowsObject(path, windows.GENERIC_READ, shareReplace)
+	if err != nil {
+		return nil, nil, err
+	}
+	info, err := f.Stat()
+	h := windows.Handle(f.Fd())
+	if err != nil || !os.SameFile(before, info) || checkOwnerObject(h, before.IsDir()) != nil {
+		f.Close()
+		return nil, nil, os.ErrPermission
+	}
+	sd, err := windows.GetSecurityInfo(h, windows.SE_FILE_OBJECT, windows.OWNER_SECURITY_INFORMATION)
+	if err == nil {
+		var sid, owner *windows.SID
+		sid, err = currentSID()
+		if err == nil {
+			owner, _, err = sd.Owner()
+		}
+		if err == nil && (owner == nil || !sid.Equals(owner)) {
+			err = os.ErrPermission
+		}
+	}
+	if err != nil {
+		f.Close()
+		return nil, nil, err
+	}
+	return f, info, nil
+}
+
 func checkOwnerHandle(h windows.Handle, allowDir bool) error {
+	if err := checkOwnerObject(h, allowDir); err != nil {
+		return err
+	}
+	_, err := ownerHandleDACL(h, false)
+	return err
+}
+
+func checkOwnerObject(h windows.Handle, allowDir bool) error {
 	kind, err := windows.GetFileType(h)
 	if err != nil {
 		return err
@@ -151,15 +194,61 @@ func checkOwnerHandle(h windows.Handle, allowDir bool) error {
 		!allowDir && info.FileAttributes&windows.FILE_ATTRIBUTE_DIRECTORY != 0 {
 		return os.ErrPermission
 	}
+	return nil
+}
+
+func ownerHandleDACL(h windows.Handle, repair bool) (bool, error) {
 	sd, err := windows.GetSecurityInfo(h, windows.SE_FILE_OBJECT, windows.OWNER_SECURITY_INFORMATION|windows.DACL_SECURITY_INFORMATION)
 	if err != nil {
-		return err
+		return false, err
 	}
 	sid, err := currentSID()
 	if err != nil {
-		return err
+		return false, err
 	}
-	return checkOwnerDACL(sd, sid)
+	err = checkOwnerDACL(sd, sid)
+	if err == nil || !repair {
+		return false, err
+	}
+	owner, _, err := sd.Owner()
+	if err != nil || owner == nil || !sid.Equals(owner) {
+		return false, os.ErrPermission
+	}
+	sa, err := ownerSecurity()
+	if err != nil {
+		return false, err
+	}
+	acl, _, _ := sa.SecurityDescriptor.DACL() // ownerSecurity always supplies a DACL.
+	err = windows.SetSecurityInfo(h, windows.SE_FILE_OBJECT,
+		windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION, nil, nil, acl, nil)
+	return err == nil, err
+}
+
+// RepairOwnerOnly repairs a verified regular file or directory in place.
+func RepairOwnerOnly(path string, before os.FileInfo, _ bool) (bool, error) {
+	return inspectRepairHandle(path, before, func(h windows.Handle) error { return checkOwnerObject(h, true) })
+}
+
+func inspectRepairHandle(path string, before os.FileInfo, check func(windows.Handle) error) (bool, error) {
+	access := uint32(windows.READ_CONTROL | windows.FILE_READ_ATTRIBUTES)
+	if before != nil {
+		access |= windows.WRITE_DAC
+	}
+	f, err := openWindowsObject(path, access, shareReplace)
+	if err != nil {
+		return false, err
+	}
+	defer f.Close()
+	if before != nil {
+		if info, err := f.Stat(); err != nil || !os.SameFile(before, info) {
+			return false, os.ErrPermission
+		}
+	}
+	h := windows.Handle(f.Fd())
+	if err := check(h); err != nil {
+		return false, err
+	}
+	return ownerHandleDACL(h, before != nil)
 }
 
 func checkOwnerDACL(sd *windows.SECURITY_DESCRIPTOR, sid *windows.SID) error {

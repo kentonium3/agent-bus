@@ -1,6 +1,7 @@
 package install
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -56,6 +57,12 @@ func TestLivePlanApprovalBindsController(t *testing.T) {
 
 func TestLivePlanApprovalAcceptsWriteBeforeApply(t *testing.T) {
 	_, f, opts, _ := newServiceApply(t, storage.CurrentFormat, service.Active, "systemd")
+	original := probeRootStatus
+	probeRootStatus = func(ctx context.Context, root string) (int, string, string, error) {
+		stamp, err := readLiveStamp(ctx, root)
+		return stamp.Format, stamp.Hat, stamp.BusOrigin, err
+	}
+	t.Cleanup(func() { probeRootStatus = original })
 	result, err := planHandler(t.Context(), opts, nil)
 	maintenanceOK(t, err)
 	data := result.Data.(planData)

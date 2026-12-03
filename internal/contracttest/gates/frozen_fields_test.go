@@ -1126,7 +1126,7 @@ func compareFrozenDocument(label string, old, current map[string]any, readiness,
 	diffFrozenJSON(label, "", old, current, failures)
 }
 
-// D60 changes four HTTP missing-proof steps and one CLI refusal.
+// D63 changes four HTTP missing-proof steps and one CLI refusal.
 func applyFrozenLaunchProofChanges(id string, vector map[string]any) {
 	var http bool
 	var steps []int

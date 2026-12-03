@@ -3,12 +3,16 @@ package install
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
 func TestInstallJournalSerializesOpenOperation(t *testing.T) {
@@ -67,5 +71,130 @@ func TestInstallJournalSerializesOpenOperation(t *testing.T) {
 	open, err = findOpenJournal(root)
 	if err != nil || open == nil || open.OperationID != second.OperationID {
 		t.Fatalf("new open operation = %+v, %v", open, err)
+	}
+}
+
+func TestJournalMachineReplayKeysAndDecision(t *testing.T) {
+	root := tempInstallRoot(t)
+	entry := journalFixture(t, root)
+	busA := platform.ToContractPath(filepath.Join(root, "bus-a"))
+	busB := platform.ToContractPath(filepath.Join(root, "bus-b"))
+	raw, err := json.Marshal(map[string]any{
+		"operation": applyOperation,
+		"suites": []journalSuite{
+			{BusRoot: busA, State: "running"}, {BusRoot: busB, State: "running"},
+		},
+	})
+	maintenanceOK(t, err)
+	entry.Plan = raw
+	ok := contract.CodeOK
+	at := entry.Approval.ApprovedAt
+	maintenanceOK(t, writeJournal(root, entry))
+	for _, bus := range []string{busA, busB} {
+		entry.Steps = append(entry.Steps,
+			journalStep{Name: "controller_stopping", At: at, Outcome: "running", BusRoot: bus},
+			journalStep{Name: "controller_stopped", At: at, Outcome: "graceful", BusRoot: bus})
+	}
+	entry.Steps = append(entry.Steps,
+		journalStep{Name: "finalizing", At: at, Code: &ok},
+		journalStep{Name: "controller_starting", At: at, Outcome: "prior_run:r-first", BusRoot: busA},
+		journalStep{Name: "controller_starting", At: at, Outcome: "prior_run:r-second", BusRoot: busB},
+		journalStep{Name: "controller_started", At: at, Outcome: "ready", BusRoot: busA, Code: &ok},
+		journalStep{Name: "controller_started", At: at, Outcome: "ready", BusRoot: busB, Code: &ok})
+	maintenanceOK(t, writeJournal(root, entry))
+	replay, err := readJournal(root, entry.OperationID)
+	maintenanceOK(t, err)
+	for bus, want := range map[string]string{busA: "prior_run:r-first", busB: "prior_run:r-second"} {
+		start := replay.stepForBus("controller_starting", bus)
+		if start == nil || start.Outcome != want || replay.stepForBus("controller_stopped", bus) == nil ||
+			replay.stepForBus("controller_started", bus) == nil {
+			t.Fatalf("machine replay lost the service evidence for %q", bus)
+		}
+	}
+	decision := replay.stepForBus("finalizing", "")
+	if decision == nil || decision.Code == nil || *decision.Code != ok {
+		t.Fatal("machine replay lost the unkeyed decision")
+	}
+	for _, invalid := range []journalStep{
+		{Name: "finalizing", At: at, Code: &ok},
+		{Name: "finalizing", At: at, Code: &ok, BusRoot: busA},
+		{Name: "migrating", At: at, Outcome: "ok"},
+		{Name: "controller_stopped", At: at, Outcome: "graceful"},
+	} {
+		bad := entry
+		bad.Steps = append(bad.Steps, invalid)
+		if err := writeJournal(root, bad); !errors.Is(err, os.ErrInvalid) {
+			t.Fatalf("writer accepted invalid %s: %v", invalid.Name, err)
+		}
+	}
+}
+
+func TestJournalScopedRemoval(t *testing.T) {
+	root := tempInstallRoot(t)
+	entry := journalFixture(t, root)
+	entry.Operation = removeOperation
+	bus := platform.ToContractPath(filepath.Join(root, "bus"))
+	unit := removalTarget{Kind: "unit", Path: platform.ToContractPath(filepath.Join(root, "unit"))}
+	registration := removalTarget{Kind: "registration", Path: platform.ToContractPath(filepath.Join(root, "registration"))}
+	remove := []removalTarget{unit, registration}
+	suites := []any{map[string]any{"registration": map[string]string{"bus_root": bus}, "state": "running"}}
+	scope := installScope{Kind: "suite", BusRoot: &bus}
+	entry.Resume = newResumeCommand(filepath.Join(root, installedBinaryName()), []string{"install", "remove", "--root", bus})
+	at := entry.Approval.ApprovedAt
+	entry.Steps = append(entry.Steps,
+		journalStep{Name: "controller_stopping", At: at, Outcome: "pending", BusRoot: bus, Target: &unit},
+		journalStep{Name: "controller_stopped", At: at, Outcome: "graceful", BusRoot: bus, Target: &unit},
+		journalStep{Name: "unit_removing", At: at, Outcome: "pending", BusRoot: bus, Target: &unit},
+		journalStep{Name: "unit_removed", At: at, Outcome: "ok", BusRoot: bus, Target: &unit},
+		journalStep{Name: "registration_removing", At: at, Outcome: "pending", BusRoot: bus, Target: &registration},
+		journalStep{Name: "registration_removed", At: at, Outcome: "absent", BusRoot: bus, Target: &registration})
+	entry.Effects = []string{"controller", "unit", "registration"}
+	raw, err := json.Marshal(map[string]any{
+		"operation": removeOperation, "install_root": platform.ToContractPath(root), "scope": scope,
+		"suites": suites, "remove": remove, "keep": []map[string]string{{"kind": "bus_root", "path": bus}},
+	})
+	maintenanceOK(t, err)
+	entry.Plan = raw
+	maintenanceOK(t, writeJournal(root, entry))
+	replay, err := findOpenJournal(root)
+	maintenanceOK(t, err)
+	if replay == nil || !reflect.DeepEqual(replay.Resume, entry.Resume) || !reflect.DeepEqual(replay.Effects, entry.Effects) {
+		t.Fatal("removal replay lost the approved scope's resume or effects")
+	}
+	last := replay.Steps[len(replay.Steps)-1]
+	if last.Target == nil || *last.Target != registration {
+		t.Fatal("removal replay lost the typed target")
+	}
+	path := filepath.Join(root, journalDir, entry.OperationID+".json")
+	raw, err = readOwnerFile(path)
+	maintenanceOK(t, err)
+	if bytes.Contains(raw, []byte(`"resume":null`)) {
+		t.Fatal("incorrect on-disk resume for scoped removal")
+	}
+	bad := entry
+	for _, effect := range []string{"pointer", "store", "provider_assets", "releases", "journals", "installer"} {
+		bad.Effects = []string{effect}
+		if err := writeJournal(root, bad); !errors.Is(err, os.ErrInvalid) {
+			t.Fatalf("writer accepted %s for scoped removal: %v", effect, err)
+		}
+	}
+	bad = entry
+	bad.Resume = resumeCommand{}
+	if err := writeJournal(root, bad); !errors.Is(err, os.ErrInvalid) {
+		t.Fatalf("writer accepted the wrong resume for scoped removal: %v", err)
+	}
+	unknown := bytes.Replace(raw, []byte(`"target":{"kind"`), []byte(`"target":{"unexpected":true,"kind"`), 1)
+	maintenanceOK(t, platform.WriteAtomicStrict(path, unknown, 0600))
+	if _, err := readJournal(root, entry.OperationID); err == nil {
+		t.Fatal("strict reader accepted an unknown target member")
+	}
+	maintenanceOK(t, platform.WriteAtomicStrict(path, raw, 0600))
+	ok := contract.CodeOK
+	entry.State, entry.Result = "closed", &ok
+	maintenanceOK(t, writeJournal(root, entry))
+	closed, err := readJournal(root, entry.OperationID)
+	maintenanceOK(t, err)
+	if closed.Result == nil || *closed.Result != ok {
+		t.Fatal("scoped removal did not retain its closed journal")
 	}
 }

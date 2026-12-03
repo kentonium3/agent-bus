@@ -130,7 +130,7 @@ The prompts carry file ownership and out-of-map edits. Codex Astra at medium eff
 | FR-012 | T004–T005, T013–T014, T016–T018, T027 | Both native smoke runs check exact private target, isolation, tri-state probe and stop. |
 | FR-013 | T002, T005, T013–T014, T027 | Tested tmux floor and typed preflight results cover baseline and optional switch. |
 | FR-014 | T001–T004, T024, T027 | Strict validation and reconciliation of 34 original IDs plus exact additional acceptance IDs on both hosts. |
-| FR-015 | T001–T003, T024–T025 | D60–D64 trace approvals, pinned artifacts and negative drift checks. |
+| FR-015 | T001–T003, T024–T025 | D63–D67 trace approvals, pinned artifacts and negative drift checks. |
 | FR-016 | T002, T008, T011, T025–T026 | Candidate strictly reopens the integration-base store and its own writes, including absence semantics for any added fields. |
 | NFR-001 | T006, T011, T018, T023, T028 | Measured base and component deltas plus size, import and link gates under lead-approved limits. |
 | NFR-002 | T005, T018, T024, T027–T029 | Final-head Linux/macOS checks require native tmux smoke, exact vector results and existing regression checks. |

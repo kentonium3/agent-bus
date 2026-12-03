@@ -56,6 +56,7 @@ const (
 	CodeDowngradeRefused          Code = "downgrade_refused"
 	CodeNoPreviousRelease         Code = "no_previous_release"
 	CodePreviousReleaseIncomplete Code = "previous_release_incomplete"
+	CodeProtectedPathUnsafe       Code = "protected_path_unsafe"
 	CodeReleaseInvalid            Code = "release_invalid"
 	CodeReleaseUntrusted          Code = "release_untrusted"
 	CodeStagingFailed             Code = "staging_failed"

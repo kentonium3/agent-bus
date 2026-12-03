@@ -14,6 +14,7 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
+	"github.com/kentonium3/agent-bus/internal/service"
 )
 
 var stageOperationID = regexp.MustCompile(`^[a-z]-[0-9a-z]{26}$`)
@@ -47,6 +48,55 @@ func stageRelease(ctx context.Context, installRoot, operation string, release tr
 		return "", stagingIOFailed()
 	}
 	defer releases.Close()
+	cleanup := func(name string) error {
+		refuse := func(reason string) error {
+			return contract.Refuse(contract.CodeStagingIOFailed).WithData(map[string]string{"reason": reason})
+		}
+		untrusted := false
+		buses, err := service.RegisteredBusRoots(root, func(string) { untrusted = true })
+		if err != nil || untrusted {
+			return refuse("cannot verify registered bus roots before cleanup")
+		}
+		target := filepath.Join(releases.Name(), name)
+		for _, bus := range buses {
+			physical, err := filepath.EvalSymlinks(bus)
+			if err != nil && !os.IsNotExist(err) {
+				return refuse("cannot verify registered bus roots before cleanup")
+			}
+			if repairWithin(target, bus) || repairWithin(bus, target) ||
+				physical != "" && (repairWithin(target, physical) || repairWithin(physical, target)) {
+				return refuse("cleanup overlaps a registered bus root")
+			}
+		}
+		info, err := releases.Lstat(name)
+		if os.IsNotExist(err) {
+			return nil
+		}
+		if err != nil || !info.IsDir() {
+			return refuse("cannot discard release directory")
+		}
+		entries, err := fs.ReadDir(releases.FS(), name)
+		if err != nil {
+			return refuse("cannot discard release directory")
+		}
+		for _, entry := range entries {
+			info, err := entry.Info()
+			if err != nil || !regularReleaseFile(info) ||
+				entry.Name() != installedBinaryName() && entry.Name() != releaseManifestName {
+				return refuse("unexpected release directory contents")
+			}
+		}
+		return discardRelease(releases.Root, name)
+	}
+	stagingName := ".staging-" + operation
+	staging := filepath.Join(releases.Name(), stagingName)
+	if _, err := releases.Lstat(stagingName); err == nil {
+		if err := cleanup(stagingName); err != nil {
+			return "", errors.Join(err, stagingIOFailed())
+		}
+	} else if !os.IsNotExist(err) {
+		return "", stagingIOFailed()
+	}
 	final := filepath.Join(releases.Name(), release.ID())
 	if _, err := os.Lstat(final); err == nil {
 		if verifyStagedRelease(final, release) {
@@ -55,16 +105,15 @@ func stageRelease(ctx context.Context, installRoot, operation string, release tr
 			}
 			return final, nil
 		}
-		if err := discardRelease(releases.Root, release.ID()); err != nil {
-			return "", contract.Refuse(contract.CodeStagingIOFailed).WithData(map[string]string{
+		if err := cleanup(release.ID()); err != nil {
+			return "", errors.Join(err, contract.Refuse(contract.CodeStagingIOFailed).WithData(map[string]string{
 				"reason": "cannot discard release directory",
-			})
+			}))
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return "", stagingIOFailed()
 	}
 
-	staging := filepath.Join(releases.Name(), ".staging-"+operation)
 	if err := platform.CreateOwnerOnlyDir(staging); err != nil {
 		return "", stagingIOFailed()
 	}
@@ -73,16 +122,16 @@ func stageRelease(ctx context.Context, installRoot, operation string, release tr
 		if errors.As(err, &refusal) && refusal.Code == contract.CodeStagingFailed {
 			return "", errors.Join(err, os.Rename(staging, filepath.Join(releases.Name(), ".failed-"+operation)))
 		}
-		return "", errors.Join(err, os.RemoveAll(staging))
+		return "", errors.Join(cleanup(stagingName), err)
 	}
 	if err := releases.Verify(); err != nil {
 		return "", stagingIOFailed()
 	}
+	if err := applyCheckpoint("before publish release"); err != nil {
+		return "", err
+	}
 	if err := platform.PublishDir(staging, final); err != nil {
-		if cleanup := os.RemoveAll(staging); cleanup != nil {
-			return "", errors.Join(stagingIOFailed(), cleanup)
-		}
-		return "", stagingIOFailed()
+		return "", errors.Join(cleanup(stagingName), stagingIOFailed())
 	}
 	return final, nil
 }

@@ -65,6 +65,9 @@ func materializeInstaller(installRoot, executable string) (string, error) {
 		if err := dir.Verify(); err != nil {
 			return "", err
 		}
+		if err := applyCheckpoint("before publish installer"); err != nil {
+			return "", err
+		}
 		if err := platform.PublishDir(stage, final); err != nil {
 			return "", err
 		}

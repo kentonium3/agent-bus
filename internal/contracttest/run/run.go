@@ -57,8 +57,8 @@ func runWithManager(ctx context.Context, pkg *model.Package, opts Options, reg *
 	service := newServiceRun(ctx, runtime.GOOS, manager)
 	defer func() {
 		for _, finish := range service.finish {
-			if finish() != nil && report.SetupError == "" {
-				report.SetupError = "service run cleanup failed"
+			if err := finish(); err != nil && report.SetupError == "" {
+				report.SetupError = "service run cleanup failed: " + err.Error()
 			}
 		}
 	}()
@@ -200,8 +200,10 @@ func runVector(ctx context.Context, pkg *model.Package, v *model.Vector, index i
 		}()
 	} else {
 		service.finish = append(service.finish, func() error {
-			err := service.cleanup(ctx)
-			return errors.Join(err, os.RemoveAll(tmp))
+			if err := service.cleanup(ctx); err != nil {
+				return err
+			}
+			return removeServiceWorkspace(tmp, service.goos)
 		})
 	}
 
@@ -252,7 +254,7 @@ func runVector(ctx context.Context, pkg *model.Package, v *model.Vector, index i
 			x.closeHTTP()
 			relay()
 		}
-		if service != nil && service.cleanup(ctx) != nil {
+		if service != nil && service.cleanup(ctx) != nil && outcome == "passed" {
 			outcome, reason = "failed", "service vector cleanup failed"
 		}
 		if cleanupFailed && outcome == "passed" {
@@ -307,6 +309,21 @@ func makeWorkspace() (string, error) {
 		_ = os.RemoveAll(tmp)
 	}
 	return physical, err
+}
+
+func removeServiceWorkspace(path, goos string) error {
+	// Windows may retain executable and database handles briefly after a task stops.
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		err := os.RemoveAll(path)
+		if err == nil {
+			return nil
+		}
+		if goos != "windows" || !time.Now().Before(deadline) {
+			return fmt.Errorf("cannot remove service vector workspace: %w", fixtureFileCause(err))
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
 }
 
 type executor struct {

@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "mission_slug": "queue-prose-contract-pin-01M8VNEF",
+  "mission_id": "01M8VNEFPVPYKQGJKKN8V0RG4G",
+  "mission_branch": "kitty/mission-queue-prose-contract-pin-01M8VNEF",
+  "target_branch": "codex/queue-prose-contract-pin",
+  "lanes": [
+    {
+      "lane_id": "lane-planning",
+      "wp_ids": [
+        "WP01"
+      ],
+      "write_scope": [
+        ".github/workflows/issue-queue.yml",
+        "docs/triage/README.md"
+      ],
+      "predicted_surfaces": [],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    }
+  ],
+  "computed_at": "2026-12-02T18:14:21.275244+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [],
+  "planning_commit_sha": "b68ab2f4d826937606deead85d199b468d2c7dd8"
+}

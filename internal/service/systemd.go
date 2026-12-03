@@ -142,11 +142,19 @@ func (m *systemd) Active(ctx context.Context, name string) (Status, error) {
 }
 
 func (m *systemd) Registered(ctx context.Context, name string) (string, []string, error) {
+	return m.registered(ctx, name, "")
+}
+
+func (m *systemd) registered(ctx context.Context, name, expectedFile string) (string, []string, error) {
 	out, code, err := m.command(ctx, "show", "-p", "ExecStart,FragmentPath,DropInPaths,NeedDaemonReload", name+".service")
 	if err := m.checked(code, err); err != nil {
 		return "", nil, err
 	}
 	text := string(out)
+	file := property(text, "FragmentPath")
+	if expectedFile != "" && (file != expectedFile || property(text, "DropInPaths") != "") {
+		return "", nil, errRecord
+	}
 	show := property(text, "ExecStart")
 	exe, rest, _ := strings.Cut(strings.TrimPrefix(show, "{ path="), " ; argv[]=")
 	argv, _, found := strings.Cut(rest, " ; ")
@@ -161,7 +169,6 @@ func (m *systemd) Registered(ctx context.Context, name string) (string, []string
 	}
 	// systemctl can flatten argv into an unquoted string. Recover the word
 	// boundaries only from the loaded, unmodified fragment without overrides.
-	file := property(text, "FragmentPath")
 	if filepath.IsAbs(file) && filepath.Base(file) == name+".service" &&
 		property(text, "DropInPaths") == "" && property(text, "NeedDaemonReload") == "no" {
 		data, err := os.ReadFile(file)

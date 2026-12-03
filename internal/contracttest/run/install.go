@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contracttest/match"
+	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
 func init() {
@@ -284,10 +285,11 @@ type installInspectArgs struct {
 	Into        string
 	Expect      json.RawMessage
 	Files       map[string]string
+	Roots       map[string]string
 }
 
-func handleInstallInspect(_ context.Context, x *executor, args installInspectArgs) error {
-	root, err := x.workspacePath(args.InstallRoot)
+func handleInstallInspect(ctx context.Context, x *executor, args installInspectArgs) error {
+	root, err := x.installPath(args.InstallRoot)
 	if err != nil {
 		return err
 	}
@@ -307,6 +309,9 @@ func handleInstallInspect(_ context.Context, x *executor, args installInspectArg
 		if err != nil || !filepath.IsLocal(id) || id == "." || id != filepath.Base(id) {
 			return errors.New("current pointer does not target an immediate release directory")
 		}
+		if _, err := x.installPath(filepath.Join(releases, id)); err != nil {
+			return err
+		}
 		got["pointer_release_id"] = id
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return errors.New("cannot read current pointer")
@@ -318,25 +323,89 @@ func handleInstallInspect(_ context.Context, x *executor, args installInspectArg
 	if record != nil {
 		got["record"] = record
 	}
-	if _, hasJournal := want["journal"]; hasJournal || args.OperationID != "" {
-		got["journal"], err = inspectJournal(x.workspace, filepath.Join(root, "journal"), args.OperationID)
+	if _, hasJournal := want["journal"]; hasJournal || args.OperationID != "" || want["service_steps"] != nil || want["runs"] != nil || want["retention"] != nil || want["targets"] != nil {
+		journalDir, pathErr := x.installPath(filepath.Join(root, "journal"))
+		if pathErr != nil {
+			return pathErr
+		}
+		got["journal"], err = inspectJournal(x.workspace, journalDir, args.OperationID)
 		if err != nil {
 			return err
 		}
 	}
+	if journal := stepMembers(got["journal"]); stepMembers(stepMembers(want["journal"])["step_counts"]) != nil && journal != nil {
+		counts := make(map[string]any)
+		for name := range stepMembers(stepMembers(want["journal"])["step_counts"]) {
+			count := 0
+			for _, step := range journalSteps(journal) {
+				if stepMembers(step)["name"] == name {
+					count++
+				}
+			}
+			counts[name] = json.Number(strconv.Itoa(count))
+		}
+		journal["step_counts"] = counts
+	}
+	if err := x.inspectSuites(ctx, root, args, want, got); err != nil {
+		return err
+	}
+	if want["root_exists"] != nil {
+		_, err := x.workspace.Lstat(root)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return errors.New("cannot inspect install root")
+		}
+		got["root_exists"] = err == nil
+	}
+	if want["root_owner_only"] != nil {
+		got["root_owner_only"] = platform.CheckOwnerOnly(filepath.Join(x.tmp, root)) == nil
+	}
+	if want["retention"] != nil {
+		got["retention"], err = x.inspectRetention(root, record, stepMembers(got["journal"]))
+		if err != nil {
+			return err
+		}
+	}
+	if targets := stepMembers(want["targets"]); targets != nil {
+		if err := x.inspectTargets(root, targets, stepMembers(got["journal"])); err != nil {
+			return err
+		}
+		delete(want, "targets")
+	}
 	if len(args.Files) > 0 {
+		if *x.providerFixtureSeeded() {
+			args.Files["outside_provider_assets"] = providerOutside
+		}
 		files := make(map[string]any, len(args.Files))
+		modes := make(map[string]any, len(args.Files))
 		for label, path := range args.Files {
-			path, err := x.workspacePath(path)
+			path, err := x.installPath(path)
 			if err != nil {
-				return err
+				return fmt.Errorf("invalid file binding %q", label)
 			}
 			files[label], err = inspectFile(x.workspace, path)
 			if err != nil {
 				return fmt.Errorf("cannot digest install evidence %q: %w", label, err)
 			}
+			modes[label], err = inspectEvidence(x.workspace, path, true)
+			if err != nil {
+				return fmt.Errorf("cannot check install evidence permissions %q", label)
+			}
 		}
 		got["files"] = files
+		got["file_permissions"] = modes
+	}
+	if previous, ok := want["same_files_as"]; ok {
+		before := stepMembers(previous)["files"]
+		if before == nil || got["files"] == nil {
+			return errors.New("missing prior file observation")
+		}
+		if equal, _ := match.Equal(before, got["files"]); !equal {
+			return errors.New("install file observations changed")
+		}
+		if equal, _ := match.Equal(stepMembers(previous)["file_permissions"], got["file_permissions"]); !equal {
+			return errors.New("install file permissions changed")
+		}
+		delete(want, "same_files_as")
 	}
 	if previous, ok := want["same_as"]; ok {
 		// A refused operation can add a journal while preserving all protected files.
@@ -347,8 +416,8 @@ func handleInstallInspect(_ context.Context, x *executor, args installInspectArg
 				observed[key] = value
 			}
 		}
-		if equal, diff := match.Equal(previous, observed); !equal {
-			return matcherError(diff)
+		if equal, _ := match.Equal(previous, observed); !equal {
+			return errors.New("install observations changed")
 		}
 		delete(want, "same_as")
 	}
@@ -362,6 +431,19 @@ func handleInstallInspect(_ context.Context, x *executor, args installInspectArg
 }
 
 func inspectJSON(root *os.Root, path string) (map[string]any, error) {
+	raw, err := readInstallRecord(root, path)
+	if err != nil || raw == nil {
+		return nil, err
+	}
+	value, err := match.Decode(raw)
+	doc, ok := value.(map[string]any)
+	if err != nil || !ok {
+		return nil, errors.New("invalid install record JSON")
+	}
+	return doc, nil
+}
+
+func readInstallRecord(root *os.Root, path string) ([]byte, error) {
 	if _, err := root.Lstat(path); errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
@@ -375,12 +457,7 @@ func inspectJSON(root *os.Root, path string) (map[string]any, error) {
 	if err != nil || len(raw) > limit {
 		return nil, errors.New("cannot read install record")
 	}
-	value, err := match.Decode(raw)
-	doc, ok := value.(map[string]any)
-	if err != nil || !ok {
-		return nil, errors.New("invalid install record JSON")
-	}
-	return doc, nil
+	return raw, nil
 }
 
 func inspectJournal(root *os.Root, dir, id string) (any, error) {
@@ -409,6 +486,13 @@ func inspectJournal(root *os.Root, dir, id string) (any, error) {
 		}
 		journal, err := inspectJSON(root, filepath.Join(dir, entry.Name()))
 		if err != nil {
+			path := filepath.Join(dir, entry.Name())
+			raw, readErr := readInstallRecord(root, path)
+			id := strings.TrimSuffix(entry.Name(), ".json")
+			if readErr == nil && !json.Valid(raw) && closedJournalHeader(raw, id) != 0 &&
+				platform.CheckOwnerOnly(filepath.Join(root.Name(), path)) == nil {
+				continue
+			}
 			return nil, err
 		}
 		if journal["state"] == "open" {
@@ -435,6 +519,10 @@ func inspectJournal(root *os.Root, dir, id string) (any, error) {
 }
 
 func inspectFile(root *os.Root, path string) (any, error) {
+	return inspectEvidence(root, path, false)
+}
+
+func inspectEvidence(root *os.Root, path string, permissions bool) (any, error) {
 	info, err := root.Lstat(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
@@ -442,26 +530,41 @@ func inspectFile(root *os.Root, path string) (any, error) {
 	if err != nil {
 		return nil, errors.New("cannot stat path")
 	}
+	read := func(name string, info fs.FileInfo) (any, error) {
+		if info.Mode()&(os.ModeSymlink|os.ModeIrregular) != 0 {
+			return nil, errors.New("linked evidence path")
+		}
+		if permissions {
+			return map[string]any{"mode": json.Number(strconv.Itoa(int(info.Mode().Perm()))),
+				"owner_only": platform.CheckOwnerOnly(filepath.Join(root.Name(), name)) == nil}, nil
+		}
+		if info.IsDir() {
+			return nil, nil
+		}
+		return fileSHA256(root, name)
+	}
 	if !info.IsDir() {
-		return fileSHA256(root, path)
+		return read(path, info)
 	}
 	tree := make(map[string]any)
 	base := filepath.ToSlash(filepath.Clean(path))
 	err = fs.WalkDir(root.FS(), base, func(name string, entry fs.DirEntry, err error) error {
-		if err != nil || name == base {
+		if err != nil || name == base && !permissions {
 			return err
 		}
-		relative := strings.TrimPrefix(name, base+"/")
-		if entry.IsDir() {
-			tree[relative] = nil
-			return nil
+		label := strings.TrimPrefix(name, base+"/")
+		if name == base {
+			label = "."
 		}
-		digest, err := fileSHA256(root, filepath.FromSlash(name))
-		tree[relative] = digest
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		tree[label], err = read(filepath.FromSlash(name), info)
 		return err
 	})
 	if err != nil {
-		return nil, errors.New("cannot digest directory tree")
+		return nil, errors.New("cannot inspect evidence directory tree")
 	}
 	return tree, nil
 }
@@ -534,10 +637,10 @@ func orderedJournalSteps(want, got any) bool {
 }
 
 type runUntilMarkerArgs struct {
-	Actor, Marker, Into string
-	Argv                []string
-	Env                 map[string]string
-	Timeout             float64 `json:"timeout_seconds"`
+	Actor, Marker, Into, Phase string
+	Argv                       []string
+	Env                        map[string]string
+	Timeout                    float64 `json:"timeout_seconds"`
 }
 
 func handleRunUntilMarker(ctx context.Context, x *executor, args runUntilMarkerArgs) error {
@@ -545,14 +648,43 @@ func handleRunUntilMarker(ctx context.Context, x *executor, args runUntilMarkerA
 		args.Argv[1] != "install" || (args.Argv[2] != "apply" && args.Argv[2] != "rollback") {
 		return errors.New("run_until_marker requires install apply or rollback and an into binding")
 	}
-	marker, err := x.workspacePath(args.Marker)
+	marker, err := x.installPath(args.Marker)
 	if err != nil {
 		return err
 	}
 	if name := filepath.Base(marker); name != "stall.pid" && name != "stall.ready" {
 		return errors.New("invalid stall marker")
 	}
+	install, err := x.installPath(cliOption(args.Argv[3:], "--install-root"))
+	release := filepath.Dir(marker)
+	if err != nil || filepath.Dir(release) != filepath.Join(install, "releases") {
+		return errors.New("stall marker is outside the requested install releases")
+	}
+	for _, option := range []string{"--root", "--source"} {
+		if value := cliOption(args.Argv[3:], option); value != "" {
+			if _, err := x.installPath(value); err != nil {
+				return err
+			}
+		}
+	}
+	for variable := range args.Env {
+		if x.service == nil || variable != prefixVariable && variable != runtimeVariable {
+			return errors.New("unexpected stall environment binding")
+		}
+	}
 	timeout := 15 * time.Second
+	if args.Phase == "binary_probe" {
+		if args.Argv[2] != "apply" || cliOption(args.Argv[3:], "--root") != "" || x.service == nil {
+			return errors.New("binary probe stall requires a guarded rootless apply")
+		}
+		source, err := x.installPath(cliOption(args.Argv[3:], "--source"))
+		if err != nil || source != filepath.Join(releaseFixtureDir, filepath.Base(release)) {
+			return errors.New("binary probe stall release source did not match")
+		}
+		timeout = 90 * time.Second
+	} else if args.Phase != "" {
+		return errors.New("invalid stall phase")
+	}
 	if args.Timeout != 0 {
 		timeout, err = seconds(args.Timeout)
 		if err != nil || timeout <= 0 {
@@ -573,7 +705,16 @@ func handleRunUntilMarker(ctx context.Context, x *executor, args runUntilMarkerA
 	if args.Argv[2] == "rollback" {
 		mode = "probe"
 	}
-	disarm, err := armReleaseStall(x.workspace, filepath.Dir(marker), mode, listener.Addr().String())
+	if args.Phase != "" {
+		mode = args.Phase
+	}
+	armPath := filepath.Join(releaseFixtureDir, filepath.Base(release))
+	for _, name := range []string{"stall.arm", "stall.addr", "stall.pid", "stall.ready"} {
+		if _, err := x.installPath(filepath.Join(armPath, name)); err != nil {
+			return err
+		}
+	}
+	disarm, err := armReleaseStall(x.workspace, release, mode, listener.Addr().String())
 	if err != nil {
 		return err
 	}
@@ -604,7 +745,10 @@ func handleRunUntilMarker(ctx context.Context, x *executor, args runUntilMarkerA
 	for {
 		// The vectors name stall.pid. stall.ready commits that PID after the
 		// helper has connected, so a partial write cannot trigger the kill.
-		if _, err := x.workspace.Lstat(filepath.Join(dir, "stall.ready")); err == nil {
+		if info, err := x.workspace.Lstat(filepath.Join(dir, "stall.ready")); err == nil {
+			if !info.Mode().IsRegular() {
+				return errors.New("invalid stall readiness marker")
+			}
 			break
 		} else if !errors.Is(err, fs.ErrNotExist) {
 			return errors.New("cannot inspect stall readiness marker")
@@ -618,7 +762,12 @@ func handleRunUntilMarker(ctx context.Context, x *executor, args runUntilMarkerA
 		case <-tick.C:
 		}
 	}
-	pidBytes, err := x.workspace.ReadFile(filepath.Join(dir, "stall.pid"))
+	pidFile, err := openRegular(x.workspace, filepath.Join(dir, "stall.pid"), os.O_RDONLY)
+	if err != nil {
+		return errors.New("cannot read stall helper PID")
+	}
+	pidBytes, err := io.ReadAll(io.LimitReader(pidFile, 32))
+	pidFile.Close()
 	pid, parseErr := strconv.Atoi(strings.TrimSpace(string(pidBytes)))
 	if err != nil || parseErr != nil || pid <= 1 || pid == os.Getpid() || pid == child.Process.Pid {
 		return errors.New("invalid stall helper PID")
@@ -652,6 +801,12 @@ func handleRunUntilMarker(ctx context.Context, x *executor, args runUntilMarkerA
 	installerKilled := killErr == nil && errors.As(waitErr, &exit)
 	if err := terminateStallHelper(pid, conn, confirmationDeadline); err != nil {
 		return err
+	}
+	if args.Phase == "binary_probe" {
+		journal, err := inspectJournal(x.workspace, filepath.Join(install, "journal"), "")
+		if err != nil || stepMembers(journal)["state"] != "open" || !orderedJournalSteps([]any{"controller_stopping", "controller_stopped"}, stepMembers(journal)["steps"]) {
+			return errors.New("binary probe marker preceded the owned stop")
+		}
 	}
 	if !installerKilled {
 		return errors.New("installer did not terminate from the requested kill")

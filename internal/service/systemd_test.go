@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -155,6 +156,56 @@ func TestSystemdStartStopOrder(t *testing.T) {
 			if err := tc.run(fakeManager(t, "linux", first, second), ctx, testUnitName); err == nil ||
 				err.Error() != "systemctl exit 7" {
 				t.Fatal("second-step failure was not returned")
+			}
+		})
+	}
+}
+
+func TestSystemdRemoveVerifiedUnit(t *testing.T) {
+	for _, scenario := range []string{"present", "absent", "lost reply", "foreign fragment", "changed file"} {
+		t.Run(scenario, func(t *testing.T) {
+			content := []byte("owned unit")
+			root, bus, rec := removalFixture(t, "systemd", content)
+			rec.File = filepath.Join(root, "systemd", "user", rec.Unit+".service")
+			if scenario != "absent" {
+				prepareUnitFileParent(t, rec.File)
+				body := content
+				if scenario == "changed file" {
+					body = []byte("edited unit")
+				}
+				writeServiceFixture(t, rec.File, body)
+			}
+			probe := systemdStep("show-environment")
+			probe.out = "XDG_CONFIG_HOME=" + root
+			state := systemdStep("show", "-p", "LoadState,ActiveState,SubState,MainPID", rec.Unit+".service")
+			state.out = "LoadState=not-found"
+			if scenario == "present" || scenario == "foreign fragment" {
+				state.out = "LoadState=loaded\nActiveState=inactive"
+			}
+			steps := []runnerStep{probe}
+			if scenario != "changed file" {
+				steps = append(steps, state)
+			}
+			if scenario == "present" || scenario == "foreign fragment" {
+				show := systemdStep("show", "-p", "ExecStart,FragmentPath,DropInPaths,NeedDaemonReload", rec.Unit+".service")
+				file := rec.File
+				if scenario == "foreign fragment" {
+					file += "-other"
+				}
+				show.out = fmt.Sprintf("ExecStart={ path=%s ; argv[]=%q \"controller\" \"run\" \"--root\" %q ; }\nFragmentPath=%s", rec.Exec, rec.Exec, bus, file)
+				steps = append(steps, show)
+			}
+			if scenario == "present" || scenario == "lost reply" {
+				steps = append(steps, systemdStep("daemon-reload"))
+			}
+			err := RemoveUnit(t.Context(), fakeManager(t, "linux", steps...), root, rec)
+			_, statErr := os.Lstat(rec.File)
+			if scenario == "foreign fragment" || scenario == "changed file" {
+				if err == nil || statErr != nil {
+					t.Fatal("foreign unit file was not preserved")
+				}
+			} else if err != nil || !errors.Is(statErr, os.ErrNotExist) {
+				t.Fatal("verified removal did not finish")
 			}
 		})
 	}

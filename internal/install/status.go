@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
@@ -23,7 +24,7 @@ type statusReleases struct {
 	Linger   *service.LingerInfo `json:"linger,omitempty"`
 }
 
-func installStatus(_ context.Context, options map[string]string, _ io.Reader) (contract.Result, error) {
+func installStatus(ctx context.Context, options map[string]string, _ io.Reader) (contract.Result, error) {
 	var result contract.Result
 	root, err := normalizedInstallRoot(options["install-root"])
 	if err != nil {
@@ -63,6 +64,9 @@ func installStatus(_ context.Context, options map[string]string, _ io.Reader) (c
 			releases.Current = record.Previous
 		}
 	}
+	if entry.Operation == removeOperation {
+		return result, pendingRemoval(ctx, entry, &releases)
+	}
 	return result, contract.Refuse(contract.CodeUpdateIncomplete).WithCommand(entry.Resume.nextStepCommand()).WithData(struct {
 		statusReleases
 		OperationID string        `json:"operation_id"`
@@ -88,7 +92,58 @@ func pendingInstall(root string, entry *updateJournal) *contract.Refusal {
 	return incompleteUpdate(entry.OperationID, pendingEffects(root, entry), entry.Resume)
 }
 
+func pendingRemoval(ctx context.Context, entry *updateJournal, releases *statusReleases) *contract.Refusal {
+	var plan removePlan
+	if json.Unmarshal(entry.Plan, &plan) != nil {
+		return installBusy("")
+	}
+	effects, removed := append([]string{}, entry.Effects...), []removalTarget{}
+	ctx, cancel := context.WithTimeout(ctx, serviceStepTimeout)
+	defer cancel()
+	for _, target := range plan.Remove {
+		if slices.Contains(effects, target.Kind) || removalAbsent(ctx, target, plan.Suites[0].Registration) {
+			removed = append(removed, target)
+			if !slices.Contains(effects, target.Kind) {
+				effects = append(effects, target.Kind)
+			}
+		}
+	}
+	data := map[string]any{"operation": removeOperation, "scope": "suite", "operation_id": entry.OperationID,
+		"effects": effects, "removed": removed, "resume": entry.Resume}
+	if releases != nil {
+		data["current"], data["previous"] = releases.Current, releases.Previous
+		if releases.Linger != nil {
+			data["linger"] = releases.Linger
+		}
+	}
+	return contract.Refuse(contract.CodeUpdateIncomplete).WithCommand(entry.Resume.nextStepCommand()).WithData(data)
+}
+
+func removalAbsent(ctx context.Context, target removalTarget, rec service.Record) bool {
+	path, err := platform.FromContractPath(target.Path)
+	if err != nil {
+		return false
+	}
+	if target.Kind == "registration" {
+		_, err := os.Lstat(path)
+		return os.IsNotExist(err)
+	}
+	rec.File = path
+	if info, err := service.VerifyUnitFile(rec); err != nil || info != nil {
+		return false
+	}
+	m, err := controllerManager(runtime.GOOS, nil)
+	if err != nil {
+		return false
+	}
+	state, err := m.Active(ctx, rec.Unit)
+	return err == nil && state.State == service.Absent
+}
+
 func pendingEffects(root string, entry *updateJournal) []string {
+	if entry.Operation == removeOperation {
+		return append([]string{}, entry.Effects...)
+	}
 	u := applySession{root: root, journal: entry}
 	if entry.Operation == applyOperation {
 		if !validApplyStepNames(entry.Steps) || json.Unmarshal(entry.Plan, &u.plan) != nil || u.validatePlan() != nil {

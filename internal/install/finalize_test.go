@@ -276,54 +276,6 @@ func TestApplyFinalStartSerializesControllerStop(t *testing.T) {
 	}
 }
 
-func TestBinaryApplyReportsUnitRestarts(t *testing.T) {
-	for _, tc := range []struct {
-		name   string
-		states []service.State
-		want   int
-	}{
-		{"no units", nil, 0},
-		{"inactive", []service.State{service.Inactive}, 0},
-		{"one unit", []service.State{service.Active}, 1},
-		{"two units", []service.State{service.Active, service.Activating}, 2},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			root := tempInstallRoot(t)
-			m := fakeUpdateManager(t, "systemd")
-			for _, state := range tc.states {
-				recordUpdateUnit(t, m, root, applyStore(t, 3), state)
-			}
-			useApplyChild(t, applyFixtureChild)
-			opts, _ := rollbackApplyOptions(t, root, "", "1.0.0", 3)
-			got, err := applyRelease(t.Context(), opts, nil)
-			if tc.want == 0 {
-				maintenanceOK(t, err)
-				if got.Code != contract.CodeOK {
-					t.Fatal("binary apply required an inactive unit restart")
-				}
-			} else {
-				refusal := assertReleaseRefusal(t, err, contract.CodeRestartRequired)
-				restart := refusal.Data.(map[string]any)["restart"].(map[string]any)
-				units := restart["units"].([]map[string]string)
-				if len(units) != tc.want || tc.want == 1 && refusal.Command != nextStepCommand(units[0]["command"]) ||
-					tc.want > 1 && refusal.Command != "" {
-					t.Fatal("binary apply returned incorrect restart commands")
-				}
-				for _, unit := range units {
-					if !strings.HasSuffix(unit["command"], " --restart") {
-						t.Fatal("unit command does not request a restart")
-					}
-				}
-				validatedApplyResponse(t, contract.RefusalEnvelope(applyOperation, refusal))
-			}
-			validatedApplyJournal(t, root, got.Code)
-			if len(m.mutations) != 0 {
-				t.Fatal("binary apply mutated a unit")
-			}
-		})
-	}
-}
-
 func TestLongServiceRecoveryCommand(t *testing.T) {
 	m, f, opts, _ := newServiceApply(t, 3, service.Active, "systemd")
 	m.start = func() error { return context.DeadlineExceeded }

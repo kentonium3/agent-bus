@@ -1,0 +1,133 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:cli.install.register.response:1",
+  "title": "install register response, version 1",
+  "allOf": [
+    {
+      "$ref": "urn:agent-bus:contract:envelope:1"
+    },
+    {
+      "properties": {
+        "operation": {
+          "const": "install.register"
+        },
+        "code": {
+          "enum": [
+            "ok",
+            "unchanged",
+            "usage_invalid",
+            "root_not_found",
+            "state_conflict",
+            "busy",
+            "unsafe_location",
+            "update_incomplete",
+            "internal_error"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "enum": [
+              "ok",
+              "unchanged"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "registration"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "registration": {
+                "$ref": "urn:agent-bus:contract:local.service-unit:1"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "unsafe_location"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "urn:agent-bus:contract:cli.install.plan.response:1#/$defs/unsafe_install_root"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "update_incomplete"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "urn:agent-bus:contract:cli.install.apply.response:1#/$defs/update_incomplete"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "enum": [
+              "usage_invalid",
+              "root_not_found",
+            "state_conflict",
+              "busy",
+              "internal_error"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "root_not_found"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "scope"
+        ],
+        "properties": {
+          "scope": {
+            "required": [
+              "root_sha256"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}
