@@ -128,7 +128,7 @@ func (s hostedSuite) current() bool {
 }
 
 func readHostedFile(path string, open func(string, os.FileInfo) (*os.File, os.FileInfo, error)) ([]byte, os.FileInfo, string) {
-	before, err := os.Lstat(path)
+	before, err := lstatPinned(path)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
 		return nil, nil, "ok"
@@ -203,6 +203,17 @@ func hostedProjection(record HostedFeature, health string) (string, string, stri
 	}
 }
 
+// lstatPinned is os.Lstat with the file identity loaded now. On Windows, Go
+// loads a FileInfo's volume and index lazily by reopening the path at the
+// first os.SameFile, which would compare a replaced file with itself.
+func lstatPinned(path string) (os.FileInfo, error) {
+	info, err := os.Lstat(path)
+	if err == nil {
+		_ = os.SameFile(info, info)
+	}
+	return info, err
+}
+
 // ReadHostedStatus is a read-only projection of the last published record.
 func ReadHostedStatus(root, hat, origin string) (setting, source, health string) {
 	suite, err := openHostedSuite(root, hat, origin)
@@ -215,7 +226,7 @@ func ReadHostedStatus(root, hat, origin string) (setting, source, health string)
 
 func (s hostedSuite) lock(shared bool) (func() error, os.FileInfo, error) {
 	path := filepath.Join(s.root, hostedFeatureLock)
-	before, _ := os.Lstat(path)
+	before, _ := lstatPinned(path)
 	release, err := platform.LockWithin(path, shared, 0)
 	if errors.Is(err, platform.ErrLockTimeout) {
 		return nil, nil, installBusy("")
@@ -223,7 +234,7 @@ func (s hostedSuite) lock(shared bool) (func() error, os.FileInfo, error) {
 	if err != nil {
 		return nil, nil, unsafeLocation("config")
 	}
-	current, err := os.Lstat(path)
+	current, err := lstatPinned(path)
 	if err != nil || !current.Mode().IsRegular() || !s.current() || before != nil && !os.SameFile(before, current) {
 		_ = release()
 		return nil, nil, unsafeLocation("config")
