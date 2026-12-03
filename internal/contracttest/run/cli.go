@@ -52,6 +52,12 @@ func (x *executor) commandWithBinary(ctx context.Context, binary, actor string, 
 	if binary == "" {
 		return nil, errors.New("CLI binary required")
 	}
+	if observed, ok := ctx.Value(launchContextKey{}).(launchContext); ok && observed.actor == actor {
+		child := exec.CommandContext(ctx, binary, args...)
+		child.Dir, child.Env = observed.launch.Workspace, observed.launch.Env
+		child.WaitDelay = 2 * time.Second
+		return child, nil
+	}
 	dirs, err := x.actor(actor)
 	if err != nil {
 		return nil, err

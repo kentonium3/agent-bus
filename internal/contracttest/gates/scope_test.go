@@ -2,7 +2,9 @@ package gates
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -50,6 +52,9 @@ func checkScope(root string) []string {
 		}
 		for _, rule := range scopePatterns {
 			for _, match := range rule.pattern.FindAllIndex(data, -1) {
+				if path == freezeMD && (rule.label == "seat operation" || rule.label == "launch child") && isD63FreezeRow(data, match[0]) {
+					continue
+				}
 				line := 1 + bytes.Count(data[:match[0]], []byte("\n"))
 				failures = append(failures, violation(path, line, rule.label))
 			}
@@ -72,6 +77,15 @@ func checkScope(root string) []string {
 		}
 	})
 	return failures
+}
+
+func isD63FreezeRow(data []byte, offset int) bool {
+	start := bytes.LastIndexByte(data[:offset], '\n') + 1
+	row, _, _ := bytes.Cut(data[start:], []byte("\n"))
+	// Only the ruled cross-slice wording in the frozen D63 row is in scope.
+	const digest = "9ff587ac915337b8342cf64df819ce634d671be76d19cc9d0d81903db873a6b1"
+	return bytes.HasPrefix(row, []byte("| D63 |")) &&
+		fmt.Sprintf("%x", sha256.Sum256(bytes.TrimSuffix(row, []byte("\r")))) == digest
 }
 
 func checkSchemaRepeats(path string, data []byte, failures *[]string) {

@@ -28,7 +28,7 @@ var (
 	tailnetName    = regexp.MustCompile(`(?i)\b(?:[a-z0-9-]+\.)+ts\.net\b`)
 	token          = regexp.MustCompile(`(?i)\b(?:gh[pousr]_[a-z0-9]{20,}|github_pat_[a-z0-9_]{20,}|sk-(?:ant-|proj-)?[a-z0-9_-]{20,}|xox[a-z]-[a-z0-9_-]{20,}|(?:AKIA|ASIA)[a-z0-9]{16}|AIza[a-z0-9_-]{35})`)
 	privateKey     = regexp.MustCompile(`(?i)-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----`)
-	assignment     = regexp.MustCompile(`(?i)\b[\w-]*(?:token|secret|password|passwd|credential|api[-_ ]?key)[\w-]*["']?\s*[:=]\s*["']([a-z0-9_./+=-]{16,})["']`)
+	assignment     = regexp.MustCompile(`(?i)\b([\w-]*(?:token|secret|password|passwd|credential|api[-_ ]?key)[\w-]*)["']?\s*[:=]\s*["']([a-z0-9_./+=-]{16,})["']`)
 	credentialRoot = `(?:/|~/|\$HOME/|[a-zA-Z]:[/\\]|\\{2,})`
 	rootedArgument = regexp.MustCompile(`^` + credentialRoot)
 	pathStart      = regexp.MustCompile(`(?:^|[\s"'\x60=(\[,;])(\*{1,3}|_{1,3})?(` + credentialRoot + `)`)
@@ -169,7 +169,11 @@ func privateHome(line string, start, end int) bool {
 
 func hasSecretAssignment(line string) bool {
 	for _, match := range assignment.FindAllStringSubmatch(line, -1) {
-		value := strings.ToLower(match[1])
+		// The historical seat fixture uses this fixed public ID in an op.Principal.
+		if match[1] == "CredentialID" && match[2] == "c-00000000000000000000000001" {
+			continue
+		}
+		value := strings.ToLower(match[2])
 		if !strings.HasPrefix(value, "example") && !strings.HasPrefix(value, "placeholder") &&
 			!strings.HasPrefix(value, "changeme") {
 			return true

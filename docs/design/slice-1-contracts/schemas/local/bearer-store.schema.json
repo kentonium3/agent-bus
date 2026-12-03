@@ -92,6 +92,10 @@
           "role": {
             "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
           },
+          "seat": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/slug",
+            "description": "Seat returned by the authenticated session join or acknowledgement, when present."
+          },
           "bearer": {
             "type": "string"
           }

@@ -142,7 +142,7 @@ func TestPollPreferenceDecisions(t *testing.T) {
 			}}
 			peer := mcpPeer{out: make(chan outputLine)}
 			s := supervisor{client: client, conversation: conversation, peer: peer,
-				log: &diagnostic{out: &log}, hold: seatless{}, hinted: make(map[string]bool)}
+				log: &diagnostic{out: &log}, hinted: make(map[string]bool)}
 			writer := startWorker(t.Context(), func(ctx context.Context) { peer.write(ctx, &output, func(int) {}) })
 			defer writer.stop()
 			poller := startWorker(t.Context(), func(ctx context.Context) {
@@ -208,7 +208,7 @@ func TestWakeStatusMembershipFailureEndsPoll(t *testing.T) {
 					return cli.Reply{}, nil
 				}
 			}}
-			s := supervisor{client: client, peer: mcpPeer{out: make(chan outputLine)}, hold: seatless{}}
+			s := supervisor{client: client, peer: mcpPeer{out: make(chan outputLine)}}
 			failures := make(chan contract.Code, 1)
 			ctx, cancel := testContext(t, t.Context())
 			defer cancel()

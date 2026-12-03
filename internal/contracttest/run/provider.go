@@ -81,6 +81,23 @@ func (x *executor) providerPath() string {
 	return filepath.Join(x.tmp, providerProgramName(runtime.GOOS))
 }
 
+func (x *executor) signedOutProvider() (string, error) {
+	dir := filepath.Join(x.tmp, "signed-out-provider")
+	path := filepath.Join(dir, providerProgramName(runtime.GOOS))
+	install := x.state("signed-out-provider", func() any {
+		return sync.OnceValue(func() error {
+			if err := x.workspaceMkdir(dir, 0700); err != nil {
+				return err
+			}
+			if err := installProvider(path); err != nil {
+				return err
+			}
+			return x.writeProviderState(path, fakeprovider.State{Version: "1.0.0", LoggedOut: true})
+		})
+	}).(func() error)
+	return path, install()
+}
+
 func providerProgramName(goos string) string {
 	if goos == "windows" {
 		return fakeprovider.ProgramName + ".exe"
@@ -119,14 +136,14 @@ func (x *executor) configureProviderProgram(loggedOut bool) error {
 	}
 	updated := state.simulation
 	updated.LoggedOut = loggedOut
-	if err := x.writeProviderState(updated); err != nil {
+	if err := x.writeProviderState(x.providerPath(), updated); err != nil {
 		return err
 	}
 	state.simulation = updated
 	return nil
 }
 
-func (x *executor) writeProviderState(state fakeprovider.State) error {
+func (x *executor) writeProviderState(program string, state fakeprovider.State) error {
 	raw, err := json.Marshal(state)
 	if err != nil {
 		return errors.New("cannot encode fake provider state")
@@ -138,7 +155,7 @@ func (x *executor) writeProviderState(state fakeprovider.State) error {
 	defer os.Remove(file.Name())
 	_, err = file.Write(raw)
 	closeErr := file.Close()
-	path := fakeprovider.StatePath(x.providerPath())
+	path := fakeprovider.StatePath(program)
 	if err != nil || closeErr != nil || os.Rename(file.Name(), path) != nil {
 		return errors.New("cannot write fake provider state")
 	}
@@ -149,7 +166,7 @@ func (x *executor) readWakeConfig(path string) (fakeprovider.WakeConfig, error) 
 	var config fakeprovider.WakeConfig
 	raw, err := x.workspaceRead(path)
 	if err != nil || x.schemas(wakeSchema, raw) != nil ||
-		json.Unmarshal(raw, &config) != nil || len(config.Servers.Bus.Args) != 3 {
+		json.Unmarshal(raw, &config) != nil || !fakeprovider.ValidWakeArgs(config.Servers.Bus.Args) {
 		return config, errors.New("invalid wake configuration")
 	}
 	return config, nil
@@ -170,44 +187,51 @@ func (x *executor) checkWakeCommand(config fakeprovider.WakeConfig) error {
 type fakeProviderArgs struct {
 	Channel, Version, Actor, Into string
 	WakeConfig                    string `json:"wake_config"`
+	Reconnect                     bool
+	launch                        *fakeprovider.Launch
 }
 
 func handleFakeProvider(ctx context.Context, x *executor, args fakeProviderArgs) error {
+	_, err := x.startFakeProvider(ctx, args, false)
+	return err
+}
+
+func (x *executor) startFakeProvider(ctx context.Context, args fakeProviderArgs, temporary bool) (*providerInstance, error) {
 	state := x.provider()
 	state.mu.Lock()
 	defer state.mu.Unlock()
 
 	if err := state.install(); err != nil {
-		return err
+		return nil, err
 	}
 	if args.Version != "" {
 		updated := state.simulation
 		updated.Version = args.Version
-		if err := x.writeProviderState(updated); err != nil {
-			return err
+		if err := x.writeProviderState(x.providerPath(), updated); err != nil {
+			return nil, err
 		}
 		state.simulation = updated
 	}
 	switch args.Channel {
 	case "", "consented", "declined", "consent_pending":
 	default:
-		return errors.New("invalid fake provider channel mode")
+		return nil, errors.New("invalid fake provider channel mode")
 	}
 	if args.WakeConfig == "" {
 		if args.Channel != "" {
 			state.nextMode = args.Channel
 		}
-		return nil
+		return nil, nil
 	}
 	if args.Into == "" {
-		return errors.New("fake provider requires a binding name")
+		return nil, errors.New("fake provider requires a binding name")
 	}
 	config, err := x.readWakeConfig(args.WakeConfig)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err := x.checkWakeCommand(config); err != nil {
-		return err
+		return nil, err
 	}
 	mode := args.Channel
 	if mode == "" {
@@ -218,18 +242,22 @@ func handleFakeProvider(ctx context.Context, x *executor, args fakeProviderArgs)
 	}
 	instance, err := x.launchProvider(args, mode, config.Servers.Bus.Args)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	state.latest, state.nextMode = instance, ""
-	return instance.start(ctx, x, fakeprovider.Control{Op: "start", CLI: x.cli, Mode: mode, Args: config.Servers.Bus.Args})
+	if !temporary {
+		state.latest, state.nextMode = instance, ""
+	}
+	return instance, instance.start(ctx, x, fakeprovider.Control{Op: "start", CLI: x.cli, Mode: mode, Args: config.Servers.Bus.Args})
 }
 
 type providerInstance struct {
 	actor, path, into, mode string
 	pid                     int
 	wakeArgs                []string
+	launch                  *fakeprovider.Launch
 	control                 *json.Encoder
 	done                    chan struct{}
+	stop                    func() error
 
 	mu                     sync.Mutex
 	changed                chan struct{}
@@ -239,12 +267,10 @@ type providerInstance struct {
 }
 
 func (x *executor) launchProvider(args fakeProviderArgs, mode string, wakeArgs []string) (*providerInstance, error) {
-	path := x.providerPath()
-	child, err := x.command(x.ctx, args.Actor, nil, nil)
+	child, err := x.providerCommand(args)
 	if err != nil {
 		return nil, err
 	}
-	child.Path, child.Args = path, []string{path, "--mcp-config", args.WakeConfig}
 	stdin, err := child.StdinPipe()
 	if err != nil {
 		return nil, errors.New("cannot open fake provider input")
@@ -263,10 +289,10 @@ func (x *executor) launchProvider(args fakeProviderArgs, mode string, wakeArgs [
 		return nil, errors.New("cannot start fake provider")
 	}
 	p := &providerInstance{
-		actor: args.Actor, path: args.WakeConfig, into: args.Into, mode: mode, pid: child.Process.Pid, wakeArgs: wakeArgs,
+		actor: args.Actor, path: args.WakeConfig, into: args.Into, mode: mode, pid: child.Process.Pid, wakeArgs: wakeArgs, launch: args.launch,
 		control: json.NewEncoder(stdin), done: make(chan struct{}), changed: make(chan struct{}),
 	}
-	x.cleanup(func() error {
+	p.stop = sync.OnceValue(func() error {
 		stdin.Close()
 		timer := time.NewTimer(child.WaitDelay)
 		defer timer.Stop()
@@ -280,10 +306,11 @@ func (x *executor) launchProvider(args fakeProviderArgs, mode string, wakeArgs [
 			return errors.New("fake provider did not exit")
 		}
 	})
+	x.cleanup(p.stop)
 
 	var capture *instructionCapture
 	if mode == "consented" {
-		capture = x.vars.captureInstructions(p.into, instructionScope{p.actor, wakeArgs[2]})
+		capture = x.vars.captureInstructions(p.into, instructionScope{p.actor, wakeArgs[len(wakeArgs)-1]}, args.Reconnect)
 	}
 	go func() {
 		defer close(p.done)
@@ -319,10 +346,11 @@ type scopedJoin struct {
 }
 
 type instructionCapture struct {
-	into  string
-	scope instructionScope
-	join  scopedJoin // Guarded by variables.mu, independent of the intent binding.
-	ready chan struct{}
+	into      string
+	reconnect bool
+	scope     instructionScope
+	join      scopedJoin // Guarded by variables.mu, independent of the intent binding.
+	ready     chan struct{}
 
 	// Written with variables.mu held, then published by closing ready.
 	intent   string
@@ -331,25 +359,31 @@ type instructionCapture struct {
 	err      error
 }
 
-func (c *instructionCapture) lookup(name string, join scopedJoin, wait time.Duration, done <-chan struct{}) (match.Value, error) {
-	result := func() (match.Value, error) {
-		if c.err != nil {
-			return match.Value{}, c.err
-		}
-		if join.id != "" {
-			if c.intent != join.id {
-				return match.Value{}, bindingError("instructions notification intent differs from scoped join")
-			}
-			if !c.received.Before(join.deadline) {
-				return match.Value{}, bindingError("instructions notification arrived after scoped join deadline")
-			}
-		}
-		return c.values[name], nil
+// result reads the capture after ready has closed.
+func (c *instructionCapture) result(name string, join scopedJoin) (match.Value, error) {
+	if c.err != nil {
+		return match.Value{}, c.err
 	}
+	if join.id != "" {
+		if c.intent != join.id {
+			return match.Value{}, bindingError("instructions notification intent differs from scoped join")
+		}
+		if !c.received.Before(join.deadline) {
+			return match.Value{}, bindingError("instructions notification arrived after scoped join deadline")
+		}
+	}
+	value, ok := c.values[name]
+	if !ok {
+		return match.Value{}, bindingError("variable not supplied by notification")
+	}
+	return value, nil
+}
+
+func (c *instructionCapture) lookup(name string, join scopedJoin, wait time.Duration, done <-chan struct{}) (match.Value, error) {
 	// A timely event remains usable after the deadline has passed.
 	select {
 	case <-c.ready:
-		return result()
+		return c.result(name, join)
 	default:
 	}
 	if join.id != "" {
@@ -359,13 +393,13 @@ func (c *instructionCapture) lookup(name string, join scopedJoin, wait time.Dura
 	defer timer.Stop()
 	select {
 	case <-c.ready:
-		return result()
+		return c.result(name, join)
 	case <-timer.C:
 		// The event may have been recorded before expiry while this goroutine
 		// was waiting to be scheduled.
 		select {
 		case <-c.ready:
-			return result()
+			return c.result(name, join)
 		default:
 			return match.Value{}, bindingError("variable not bound in time")
 		}
@@ -428,6 +462,17 @@ func (n channelNotification) instructions() bool {
 
 func (c *instructionCapture) bind(vars *variables, n channelNotification) {
 	var intent, digest, nonce string
+	if c.reconnect {
+		if json.Unmarshal(n.Meta["channel_nonce"], &nonce) != nil || !validChannelNonce(nonce) ||
+			!strings.HasSuffix(n.Content, "agent-bus attach --conversation "+c.scope.conversation+" --channel-nonce "+nonce) {
+			c.fail(vars, "reconnect notification malformed")
+			return
+		}
+		vars.mu.Lock()
+		defer vars.mu.Unlock()
+		c.finish(map[string]match.Value{c.into + ".nonce": {V: nonce, Secret: true}}, "", "")
+		return
+	}
 	if json.Unmarshal(n.Meta["intent"], &intent) != nil ||
 		json.Unmarshal(n.Meta["digest"], &digest) != nil ||
 		json.Unmarshal(n.Meta["channel_nonce"], &nonce) != nil ||
@@ -472,7 +517,7 @@ func (p *providerInstance) readEvents(stdout io.Reader, vars *variables, capture
 			switch event.Kind {
 			case "notification":
 				n := notification(event)
-				if n.instructions() {
+				if n.instructions() || (capture.reconnect && n.Meta["channel_nonce"] != nil) {
 					capture.bind(vars, n)
 					capture = nil
 				}
@@ -554,12 +599,12 @@ func (p *providerInstance) start(ctx context.Context, x *executor, control fakep
 			}
 			exited = true
 		case "config_read":
-			if !exited || len(event.Args) != 3 {
+			if !exited || !fakeprovider.ValidWakeArgs(event.Args) {
 				return errHandshake
 			}
 			configured = true
 			if control.Op == "start" {
-				x.vars.bindProviderDefault(p.into+".conv", match.Value{V: event.Args[2]})
+				x.vars.bindProviderDefault(p.into+".conv", match.Value{V: event.Args[len(event.Args)-1]})
 			}
 			if control.Mode == "consent_pending" {
 				return nil

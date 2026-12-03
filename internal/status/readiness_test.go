@@ -1,6 +1,7 @@
 package status
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -60,5 +61,45 @@ func TestReadinessFreshnessAndNotifications(t *testing.T) {
 		return nil
 	}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestReadinessForLaunchRequiresStoredConfirmation(t *testing.T) {
+	store := tempStore(t, Families(), nil)
+	service := New(store.Owner("status"), nil, Deps{})
+	const (
+		current = "l-00000000000000000000000001"
+		old     = "l-00000000000000000000000002"
+	)
+	for _, tc := range []struct {
+		value, launch string
+		current       bool
+	}{
+		{"ready", "", false}, // Older format-3 observations are readable.
+		{"ready", old, false},
+		{"ready", current, true},
+		{"not_ready", "", true},
+	} {
+		if err := store.Update(func(tx *storage.Tx) error {
+			tx.SetNow(testTime)
+			tx.Change(storage.Change{By: "command", Name: observationReport})
+			return service.owned.In(tx).PutRecord(observationsFamily, []any{testSession, wakeReadiness}, observationRecord{
+				ID: testSession + "/" + wakeReadiness, Source: testSession, ReceivedAt: contract.FormatTime(testTime),
+				ContentSHA256: strings.Repeat("a", 64), LaunchID: tc.launch,
+				wakeObservation: wakeObservation{ObservationID: "o-00000000000000000000000001",
+					Subject: wakeReadiness, Value: tc.value, ObservedAt: contract.FormatTime(testTime), IntervalSeconds: 10},
+			})
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := store.View(func(tx *storage.Tx) error {
+			view, err := service.ReadinessForLaunch(tx, testSession, current, testTime)
+			if got := view.Fresh && view.Value != nil && *view.Value == tc.value; got != tc.current {
+				t.Errorf("readiness %q, launch %q = %+v, want usable=%v", tc.value, tc.launch, view, tc.current)
+			}
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

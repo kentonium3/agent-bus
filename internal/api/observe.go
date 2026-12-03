@@ -49,8 +49,8 @@ func serverLogger(w io.Writer, clock platform.Clock) *platform.Logger {
 		Codes: strings.Fields(`ok unchanged usage_invalid request_invalid request_too_large version_unsupported method_not_allowed unsupported confirmation_required
 interrupted credential_missing insecure_endpoint unauthenticated session_expired forbidden not_member
 root_not_found not_found state_conflict retry_key_reused busy recipient_unknown role_vacant reply_target_invalid approval_stale
-prerequisite_missing unsafe_location record_corrupt migration_required choice_required outcome_unknown bus_unreachable response_invalid redirect_refused response_too_large could_not_check internal_error`),
-		Rules: strings.Fields(`session_lease retirement intent_deadline not_begun delivery_stalled session_lease_floor holder_gone restore superseded_observation replay_receipt settled_reservation`),
+prerequisite_missing unsafe_location record_corrupt migration_required choice_required outcome_unknown bus_unreachable response_invalid redirect_refused response_too_large could_not_check operator_stopped channel_not_ready internal_error`),
+		Rules: strings.Fields(`session_lease retirement intent_deadline join_deadline not_begun delivery_stalled session_lease_floor holder_gone restore superseded_observation replay_receipt settled_reservation`),
 	})
 }
 

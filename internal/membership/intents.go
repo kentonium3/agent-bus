@@ -121,7 +121,12 @@ func (s *Service) newIntent(c *op.Call, body joinBody) (intentRecord, error) {
 		}
 		base = agent.Base
 	}
+	var launchID *string
+	if body.LaunchID != "" {
+		launchID = &body.LaunchID
+	}
 	return intentRecord{
+		LaunchID:        launchID,
 		RecordMeta:      storage.RecordMeta{ID: id},
 		Principal:       intentPrincipal{Agent: c.Principal.AgentID, Base: base},
 		ConversationRef: body.ConversationRef, Hat: s.deps.Hat, Origin: s.deps.Origin,
@@ -195,15 +200,15 @@ func (s *Service) Intent(tx *storage.Tx, project, intentID string) (core.IntentV
 
 func (r intentRecord) approvalView() core.IntentView {
 	view := r.view()
-	if r.Approval != nil && r.Session == nil {
+	if r.Approval != nil && (r.Session == nil || r.LaunchID != nil) {
 		return view.WithApprovalReference(*r.Approval)
 	}
 	return view
 }
 
-// requiredApproval returns the verified grant for a fresh, approval-required join.
+// requiredApproval returns the verified grant for an approval-required join or seat revival.
 func (s *Service) requiredApproval(tx *storage.Tx, r intentRecord, policy core.PolicyView) (string, bool, error) {
-	if r.Session != nil || !policy.Role.NeedsApproval {
+	if !policy.Role.NeedsApproval || r.Session != nil && r.LaunchID == nil {
 		return "", false, nil
 	}
 	if r.Approval == nil {
@@ -238,7 +243,7 @@ func (s *Service) ApproveIntent(tx *storage.Tx, project, intentID, approvalID st
 	if !ok || !r.inProject(project) {
 		return core.IntentView{}, contract.Refuse(contract.CodeNotFound)
 	}
-	if r.Session != nil || (r.State != intentApproval && (r.State != intentAck || !r.workspaceMapped())) {
+	if r.Session != nil && r.LaunchID == nil || r.State != intentApproval && (r.State != intentAck || !r.workspaceMapped() && r.LaunchID == nil) {
 		return core.IntentView{}, contract.Refuse(contract.CodeStateConflict)
 	}
 	policy, err := s.intentPolicy(tx, r)

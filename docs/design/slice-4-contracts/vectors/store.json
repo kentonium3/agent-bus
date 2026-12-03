@@ -410,7 +410,8 @@
             ]
           }
         }
-      ]
+      ],
+      "ci": true
     },
     {
       "id": "st-i",
@@ -436,12 +437,15 @@
               "to": [
                 "s-example0000000000000000023"
               ],
-              "body": "Example question."
+              "body": "Example question.",
+              "project": "example-project",
+              "session": "s-example0000000000000000023"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.message.send.request:1",
           "subst": {
-            "/http/body/to/0": "worker.session"
+            "/http/body/to/0": "worker.session",
+            "/http/body/session": "lead.session"
           },
           "expect": {
             "status": 201,
@@ -595,7 +599,7 @@
               }
             }
           },
-          "request_schema": "urn:agent-bus:contract:op.message.reconcile.request:1",
+          "request_schema": "urn:agent-bus:contract:parked.4c.message.reconcile.request:1",
           "subst": {
             "/http/body/delivery": "d.q"
           },
@@ -639,7 +643,7 @@
               }
             }
           },
-          "request_schema": "urn:agent-bus:contract:op.message.reconcile.request:1",
+          "request_schema": "urn:agent-bus:contract:parked.4c.message.reconcile.request:1",
           "subst": {
             "/http/body/delivery": "d.q",
             "/http/body/evidence/effect_key": "eff.q"
@@ -934,7 +938,8 @@
             "/store/where/~1id": "d.q"
           }
         }
-      ]
+      ],
+      "ci": false
     }
   ]
 }

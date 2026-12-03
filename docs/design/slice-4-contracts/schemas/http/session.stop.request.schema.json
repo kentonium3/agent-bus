@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:op.session.stop.request:1",
+  "title": "session.stop request body, version 1",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "seat": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+    },
+    "launch_id": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/launch_id"
+    },
+    "hold_epoch": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/epoch"
+    },
+    "dispatch": {
+      "enum": [
+        "completed",
+        "abandoned",
+        "unknown"
+      ]
+    },
+    "process": {
+      "enum": [
+        "absent",
+        "alive",
+        "unknown"
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "seat",
+    "launch_id",
+    "hold_epoch",
+    "dispatch",
+    "process"
+  ],
+  "additionalProperties": false
+}

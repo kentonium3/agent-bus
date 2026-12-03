@@ -93,7 +93,17 @@ func matchBody(exp Expectation, actual []byte, want, got any, env Env, opt Optio
 		if err != nil {
 			return err
 		}
-		if err := applyRule(rule, ptr, arg, value, stepEnv, opt); err != nil {
+		matched := value
+		if rule == bind {
+			placeholder := "{" + arg + "}"
+			if template := exp.Templates[ptr]; strings.Contains(template, placeholder) {
+				matched, err = captureTemplateToken(template, placeholder, value, stepEnv)
+				if err != nil {
+					return atPointer(ptr, err)
+				}
+			}
+		}
+		if err := applyRule(rule, ptr, arg, matched, stepEnv, opt); err != nil {
 			return err
 		}
 		want, err = Set(want, ptr, cloneJSON(value))

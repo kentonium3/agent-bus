@@ -150,7 +150,7 @@ func fileFixture(t *testing.T, cfg Config, ca []byte) tlsFixture {
 	if err := local.updateBearers(func(st *bearerStore) error {
 		st.Origin, st.Hat, st.TrustRootSHA256 = cfg.Origin, cfg.Hat, sha256Hex(ca)
 		st.Operator = &operatorEntry{Bearer: "example-operator"}
-		st.Sessions = []sessionEntry{{"example-conversation", "s-" + strings.Repeat("0", 26), "project", "worker", "example-session"}}
+		st.Sessions = []sessionEntry{{"example-conversation", "s-" + strings.Repeat("0", 26), "project", "worker", "example-session", ""}}
 		return nil
 	}); err != nil {
 		t.Fatal(err)

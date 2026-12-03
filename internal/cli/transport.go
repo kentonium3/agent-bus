@@ -36,6 +36,7 @@ type request struct {
 	body                           []byte
 	wait                           time.Duration
 	sent                           func() error // Publish the fully written state before reading the reply.
+	checkOnly                      bool
 }
 
 type transportReply struct {
@@ -80,6 +81,9 @@ func sendWithDial(ctx context.Context, destination target, req request, dial dia
 	}
 	if req.retryKey != "" {
 		httpReq.Header.Set("Idempotency-Key", req.retryKey)
+	}
+	if req.checkOnly {
+		httpReq.Header.Set(contract.SeatStartCheckOnlyHeader, "true")
 	}
 	if req.method == post {
 		httpReq.Header.Set("Content-Type", "application/json")

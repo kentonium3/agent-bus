@@ -39,6 +39,7 @@ type relay struct {
 	armed, completed int
 	drops            []relayDrop
 	held             *relayReply
+	requestBarrier   *relayRequestBarrier
 }
 
 // Closing ready publishes the connection and the next event in order.
@@ -54,8 +55,9 @@ type relayDrop struct {
 }
 
 type relayRule struct {
-	Mode  string
-	Match struct {
+	Mode    string
+	Barrier *relayRequestBarrier
+	Match   struct {
 		Method, Path   string
 		IdempotencyKey string `json:"idempotency_key"`
 	}
@@ -74,7 +76,13 @@ type relayResponse struct {
 	BodyBytes *int64  `json:"body_bytes"`
 }
 
+type relayRequestBarrier struct {
+	entered, released chan struct{}
+}
+
 func init() {
+	register(registration{"relay_wait_request", waitRelayRequest, managedOnly})
+	register(registration{"relay_release_request", releaseRelayRequest, managedOnly})
 	register(registration{relayStateKey, handleRelayRule, managedOnly})
 	register(registration{"relay_reset_count", handleRelayReset, managedOnly})
 	register(registration{"relay_assert", handleRelayAssert, managedOnly})
@@ -102,6 +110,11 @@ func handleRelayRule(_ context.Context, x *executor, step model.Step, _ []byte, 
 		return errors.New("relay: invalid rule")
 	}
 	switch rule.Mode {
+	case "hold_request":
+		if rule.Times != 1 {
+			return errors.New("relay: held request must match once")
+		}
+		rule.Barrier = &relayRequestBarrier{entered: make(chan struct{}), released: make(chan struct{})}
 	case "drop_reply", "hold_reply":
 	case "respond", "forward_then_respond":
 		if !rule.Response.valid() {
@@ -129,9 +142,48 @@ func handleRelayRule(_ context.Context, x *executor, step model.Step, _ []byte, 
 	r := x.relayState()
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if rule.Barrier != nil {
+		if r.requestBarrier != nil {
+			return errors.New("relay: a request barrier is already armed")
+		}
+		r.requestBarrier = rule.Barrier
+	}
 	r.rules = append(r.rules, rule)
 	r.armed += rule.Times
 	return nil
+}
+
+func waitRelayRequest(ctx context.Context, x *executor, _ model.Step, _ []byte, _ string) error {
+	r := x.relayState()
+	r.mu.Lock()
+	barrier := r.requestBarrier
+	r.mu.Unlock()
+	if barrier == nil {
+		return errors.New("relay: no request barrier is armed")
+	}
+	select {
+	case <-barrier.entered:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func releaseRelayRequest(_ context.Context, x *executor, _ model.Step, _ []byte, _ string) error {
+	r := x.relayState()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.requestBarrier == nil {
+		return errors.New("relay: no request barrier is armed")
+	}
+	select {
+	case <-r.requestBarrier.entered:
+		close(r.requestBarrier.released)
+		r.requestBarrier = nil
+		return nil
+	default:
+		return errors.New("relay: the held request has not reached the barrier")
+	}
 }
 
 func handleRelayReset(_ context.Context, x *executor, _ model.Step, _ []byte, _ string) error {
@@ -346,6 +398,15 @@ func (r *relay) serve(ctx context.Context, x *executor, client net.Conn) {
 		}
 		rule := r.match(req)
 		switch rule.Mode {
+		case "hold_request":
+			close(rule.Barrier.entered)
+			select {
+			case <-rule.Barrier.released:
+				r.completeFault()
+				rule.Mode = ""
+			case <-ctx.Done():
+				return
+			}
 		case "partial_write":
 			if readRelayPrefix(req.Body, *rule.AfterBytes) {
 				r.completeFault()

@@ -635,7 +635,7 @@ func TestScopedInstructionPromises(t *testing.T) {
 				start := time.Now()
 				scope := instructionScope{args.Actor, providerConversation}
 				launch := func() *instructionCapture {
-					return vars.captureInstructions(args.Into, scope)
+					return vars.captureInstructions(args.Into, scope, false)
 				}
 				var capture *instructionCapture
 				if tc.launch < tc.join {
@@ -695,6 +695,34 @@ func TestScopedInstructionPromises(t *testing.T) {
 				}
 			})
 		})
+	}
+}
+
+func TestReconnectInstructionCaptureIgnoresScopedJoin(t *testing.T) {
+	var vars variables
+	vars.seed(map[string]match.Value{"wake.nonce": {V: "previous nonce", Secret: true}})
+	scope := instructionScope{"worker", providerConversation}
+	response := scopedJoinReply(t, providerIntent, time.Now().Add(-time.Second))
+	if err := vars.commitResponse(nil, response, scope); err != nil {
+		t.Fatal(err)
+	}
+	capture := vars.captureInstructions("wake", scope, true)
+	if err := vars.commitResponse(nil, response, scope); err != nil {
+		t.Fatal(err)
+	}
+	event := fakeprovider.Event{Kind: "notification", Params: providerJSON(t, providerStep{
+		"content": "Confirm this wake channel by running: agent-bus attach --conversation " + providerConversation +
+			" --channel-nonce " + providerSentinel,
+		"meta": providerStep{"channel_nonce": providerSentinel},
+	})}
+	p := &providerInstance{changed: make(chan struct{})}
+	p.readEvents(strings.NewReader(string(providerJSON(t, event))), &vars, capture)
+	nonce, err := vars.Lookup("wake.nonce")
+	if err != nil || nonce.V != providerSentinel || !nonce.Secret {
+		t.Fatal("reconnect must bind a fresh secret nonce independently of a scoped join")
+	}
+	if _, err := vars.Lookup("wake.intent"); err == nil {
+		t.Fatal("a reconnect notification supplied no join intent")
 	}
 }
 
@@ -788,7 +816,7 @@ func TestScopedInstructionPromiseStops(t *testing.T) {
 					scopedJoinReply(t, providerIntent, deadline), scope); err != nil {
 					t.Fatal(err)
 				}
-				capture := vars.captureInstructions("wake", scope)
+				capture := vars.captureInstructions("wake", scope, false)
 				p := &providerInstance{changed: make(chan struct{})}
 				tc.run(t, &vars, capture, p, deadline)
 				start := time.Now()

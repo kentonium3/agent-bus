@@ -15,17 +15,18 @@ import (
 )
 
 type attemptRecord struct {
-	Version   int           `json:"schema_version"`
-	Ref       string        `json:"attempt"`
-	Operation string        `json:"operation"`
-	State     string        `json:"state"`
-	Key       string        `json:"retry_key"`
-	Scope     attemptScope  `json:"scope"`
-	Intent    attemptIntent `json:"intent"`
-	Digest    string        `json:"intent_sha256"`
-	Local     attemptInputs `json:"local"`
-	Created   string        `json:"created_at"`
-	Updated   string        `json:"updated_at"`
+	Version   int              `json:"schema_version"`
+	Ref       string           `json:"attempt"`
+	Operation string           `json:"operation"`
+	State     string           `json:"state"`
+	Key       string           `json:"retry_key"`
+	Scope     attemptScope     `json:"scope"`
+	Intent    attemptIntent    `json:"intent"`
+	Digest    string           `json:"intent_sha256"`
+	Local     attemptInputs    `json:"local"`
+	Dispatch  *dispatchJournal `json:"dispatch,omitempty"`
+	Created   string           `json:"created_at"`
+	Updated   string           `json:"updated_at"`
 }
 
 type attemptScope struct {
@@ -148,7 +149,7 @@ func (l *Local) newReference() (string, error) {
 	}
 }
 
-func (l *Local) lockAttempt(ref string) (func(), error) {
+func (l *Local) lockAttempt(ref string, removeWhenEmpty bool) (func(), error) {
 	path, err := l.stateFile(platform.AttemptLocksDir, ref, platform.AttemptLockSuffix, true)
 	if err != nil {
 		return nil, err
@@ -159,6 +160,9 @@ func (l *Local) lockAttempt(ref string) (func(), error) {
 	}
 	return func() {
 		_ = unlock()
+		if !removeWhenEmpty {
+			return
+		}
 		// Waiters reread the attempt under the lock before they can send.
 		if _, err := os.Lstat(l.attemptFile(ref)); errors.Is(err, os.ErrNotExist) {
 			_ = os.Remove(path)
@@ -223,6 +227,7 @@ type writeRun struct {
 	bound         bool
 	recoveredJoin bool
 	renewalBearer string
+	checkOnly     bool
 }
 
 func (c *Client) writeTarget(
@@ -371,6 +376,13 @@ func (c *Client) executeWriteMode(ctx context.Context, w writeCommand, mode atta
 	}
 	if run.continuity {
 		body["project"], body["role"] = jsonValue(run.session.Project), jsonValue(run.session.Role)
+		if body["launch_id"] == nil && run.session.Seat == "" && !(run.bound && ctx.Value(seatedReconnectKey{}) == true) {
+			ref, err := workspaceReference()
+			if err != nil {
+				return Reply{}, err
+			}
+			body["workspace_ref"] = jsonValue(ref)
+		}
 	}
 	a := &run.attempt
 	if w.Options["dry-run"] == "" {
@@ -416,7 +428,7 @@ func (c *Client) executeWriteMode(ctx context.Context, w writeCommand, mode atta
 		}
 	}
 	published("recorded")
-	unlock, err := c.local.lockAttempt(a.Ref)
+	unlock, err := c.local.lockAttempt(a.Ref, true)
 	if err != nil {
 		return Reply{}, err
 	}
@@ -452,9 +464,13 @@ func (run *writeRun) recordIntent(body map[string]json.RawMessage) error {
 }
 
 func (run *writeRun) transmit(ctx context.Context, bearer string) (Reply, bool) {
+	return run.transmitWithHook(ctx, bearer, func() error { return run.client.record(&run.attempt, "sent") })
+}
+
+func (run *writeRun) transmitWithHook(ctx context.Context, bearer string, sent func() error) (Reply, bool) {
 	a := &run.attempt
 	raw := sendWithDial(ctx, run.dst, request{method: a.Intent.Method, path: a.Intent.Path, body: a.Intent.Body,
-		bearer: bearer, retryKey: a.Key, sent: func() error { return run.client.record(a, "sent") }}, writeDial)
+		bearer: bearer, retryKey: a.Key, sent: sent, checkOnly: run.checkOnly}, writeDial)
 	if raw.outcome == completeReply {
 		if reply, err := acceptReply(run.cmd, raw); err == nil {
 			if a.Operation != "identity.renew" || !run.renewalReplyExposesSecret(reply) {

@@ -54,8 +54,8 @@ jobs:
         run: go run ./cmd/contract-test validate docs/design/slice-5-contracts
       - name: Validate slice-6 contracts
         run: go run ./cmd/contract-test validate docs/design/slice-6-contracts
-      - name: Validate slice-4 contracts (deferred)
-        run: go run ./cmd/contract-test validate --deferred docs/design/slice-4-contracts
+      - name: Validate slice-4 contracts
+        run: go run ./cmd/contract-test validate docs/design/slice-4-contracts
       - name: Validate slice-4a contracts
         run: go run ./cmd/contract-test validate docs/design/slice-4a-contracts
       - name: Check repository hygiene
@@ -310,6 +310,104 @@ jobs:
             fi
             printf '%s\n' '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+  vectors-slice4:
+    name: Slice-4 vectors (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # Windows terminal launch is a follow-up (lead ruling D5).
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.FORMAT2_PIN }}
+          path: format2-source
+          persist-credentials: false
+      - name: Build agent-bus
+        run: go build -o "$RUNNER_TEMP/agent-bus" ./cmd/agent-bus
+      - name: Build pinned format-2 agent-bus
+        working-directory: format2-source
+        run: go build -o "$RUNNER_TEMP/agent-bus-format2" ./cmd/agent-bus
+      - name: Verify exact Slice-4 active and parked IDs
+        run: go test -count=1 -run '^TestMoves$' ./internal/contracttest/gates
+      - name: Vector gate, Slice 4
+        shell: bash
+        run: |
+          set -euo pipefail
+          go run ./internal/buildgate/vectorgate --bin "$RUNNER_TEMP/agent-bus" --secondary-bin "$RUNNER_TEMP/agent-bus-format2" --select all-ci --require-zero-gaps --require-zero-exclusions --trace-steps docs/design/slice-4-contracts 2>&1 | tee "$RUNNER_TEMP/vectorgate-slice4.txt"
+          grep -Fx 'passed (60)' "$RUNNER_TEMP/vectorgate-slice4.txt"
+          # The gate verifies all pipeline assertions. Require the D64 lockout
+          # step evidence explicitly so it cannot disappear from the captured log.
+          for step in {25..40}; do
+            grep -Fx "step seat-http-pipeline /vectors/0/steps/$step passed" "$RUNNER_TEMP/vectorgate-slice4.txt"
+          done
+      - name: Upload Slice-4 vector and step outcomes
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: slice4-vectors-${{ matrix.os }}
+          path: ${{ runner.temp }}/vectorgate-slice4.txt
+          if-no-files-found: error
+
+  native-tmux-slice4:
+    name: Slice-4 native tmux (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # Windows terminal launch is a follow-up (lead ruling D5).
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Provision and identify native tmux
+        shell: bash
+        run: |
+          set -euo pipefail
+          uname -smr
+          printf 'Image: %s %s\n' "$ImageOS" "$ImageVersion"
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            cat /etc/os-release
+            sudo apt-get update
+            sudo apt-get install -y tmux
+            dpkg-query -W tmux
+            apt-cache policy tmux
+            tmux_bin=/usr/bin/tmux
+          else
+            sw_vers
+            brew list --versions homebrew/core/tmux || brew install homebrew/core/tmux
+            brew list --versions homebrew/core/tmux
+            brew info homebrew/core/tmux
+            tmux_bin="$(brew --prefix tmux)/bin/tmux"
+          fi
+          test -x "$tmux_bin"
+          printf 'Executable: %s\n' "$tmux_bin"
+          "$tmux_bin" -V
+          printf 'AGENT_BUS_NATIVE_TMUX=%s\n' "$tmux_bin" >> "$GITHUB_ENV"
+      - name: Real tmux stub-provider smoke and minimum version check
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -x "$AGENT_BUS_NATIVE_TMUX"
+          go test -count=1 -timeout=1m -v -run '^TestNativeTerminalSmoke$' ./internal/cli 2>&1 | tee "$RUNNER_TEMP/slice4-native-tmux.txt"
+          grep -E '^--- PASS: TestNativeTerminalSmoke \(' "$RUNNER_TEMP/slice4-native-tmux.txt"
+      - name: Upload native smoke outcome
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: slice4-native-tmux-${{ matrix.os }}
+          path: ${{ runner.temp }}/slice4-native-tmux.txt
+          if-no-files-found: error
 
   vectors-slice5:
     name: Slice-5 vectors and rehearsals (${{ matrix.os }})

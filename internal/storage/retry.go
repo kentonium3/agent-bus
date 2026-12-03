@@ -9,7 +9,11 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 )
 
-const retryFamily = "retry_keys"
+const (
+	retryFamily      = "retry_keys"
+	ReceiptCommitted = "committed"
+	ReceiptPending   = "in_progress"
+)
 
 type receipt struct {
 	ID           string         `json:"id"`
@@ -54,6 +58,14 @@ func (tx *Tx) Reservation(scope []any, key string) (*Reservation, bool, error) {
 }
 
 func (tx *Tx) Reserve(scope []any, key string, r Reservation) error {
+	return tx.reserve(scope, key, r, ReceiptCommitted)
+}
+
+func (tx *Tx) ReservePending(scope []any, key string, r Reservation) error {
+	return tx.reserve(scope, key, r, ReceiptPending)
+}
+
+func (tx *Tx) reserve(scope []any, key string, r Reservation, state string) error {
 	bucket, id, saved, err := tx.retry(scope, key)
 	if err != nil {
 		return err
@@ -61,7 +73,7 @@ func (tx *Tx) Reserve(scope []any, key string, r Reservation) error {
 	if saved != nil {
 		return errors.New("retry reservation already exists")
 	}
-	rec := receipt{id[0].(string), r.Operation, r.IntentSHA256, r.Owner, "committed", r.Result, contract.FormatTime(tx.now), 0}
+	rec := receipt{id[0].(string), r.Operation, r.IntentSHA256, r.Owner, state, r.Result, contract.FormatTime(tx.now), 0}
 	return bucket.PutRecord(retryFamily, id, rec)
 }
 
@@ -75,4 +87,21 @@ func (tx *Tx) Replay(scope []any, key string) error {
 	}
 	saved.Replays++
 	return bucket.PutRecord(retryFamily, id, saved)
+}
+
+// SettleReceipt replaces a pending result without changing its key or intent.
+func (tx *Tx) SettleReceipt(ref Receipt, result ReservedResult) error {
+	bucket := &Bucket{&Owned{tx.store, "storage"}, tx}
+	key := []any{ref.Hash}
+	raw, found, err := bucket.Get(retryFamily, key)
+	if err != nil {
+		return err
+	}
+	var saved receipt
+	if !found || json.Unmarshal(raw, &saved) != nil || saved.ID != ref.Hash ||
+		saved.Operation != ref.Operation || saved.State != ReceiptPending {
+		return errors.New("pending retry reservation does not exist")
+	}
+	saved.State, saved.Result, saved.CommittedAt = ReceiptCommitted, result, contract.FormatTime(tx.now)
+	return bucket.PutRecord(retryFamily, key, saved)
 }

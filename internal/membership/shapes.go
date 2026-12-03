@@ -15,22 +15,42 @@ var (
 var joinShape = func() *contract.Shape {
 	shape := versioned(
 		required("conversation_ref", pattern(`^[A-Za-z0-9._:-]{1,128}$`)),
-		required("bearer_sha256", shaShape),
+		contract.Member{Name: "bearer_sha256", Shape: shaShape},
 		contract.Member{Name: "project", Shape: slugShape},
 		contract.Member{Name: "role", Shape: slugShape},
 		contract.Member{Name: "launch_id", Shape: pattern(`^l-[0-9a-z]{26}$`)},
 		contract.Member{Name: "launch_proof", Shape: pattern(`^[A-Za-z0-9_-]{43}$`)},
+		contract.Member{Name: "channel_confirmation", Shape: strEnum("current", "fresh")},
 		contract.Member{Name: "from_intent", Shape: intentIDShape},
 		contract.Member{Name: "workspace_ref", Shape: workspaceReferenceShape},
 		contract.Member{Name: "choice", Shape: strEnum("accept_offer", "decline_offer", "use_approved_clone")},
 	)
 	shape.Check = func(obj *contract.Object) *contract.Refusal {
+		if obj.Has("channel_confirmation") {
+			for _, field := range []string{"launch_id", "launch_proof"} {
+				if !obj.Has(field) {
+					return invalidSeatField("/"+field, "missing")
+				}
+			}
+			for _, field := range []string{"bearer_sha256", "project", "role", "from_intent", "choice", "workspace_ref"} {
+				if obj.Has(field) {
+					return invalidSeatField("/"+field, "not_allowed")
+				}
+			}
+			return nil
+		}
+		if !obj.Has("bearer_sha256") {
+			return invalidSeatField("/bearer_sha256", "missing")
+		}
 		if obj.Has("choice") && !obj.Has("from_intent") {
 			return contract.Refuse(contract.CodeRequestInvalid).WithData(map[string]any{
 				"pointer": obj.Pointer("from_intent"), "reason": "missing",
 			})
 		}
 		if obj.Has("launch_id") {
+			if !obj.Has("launch_proof") {
+				return invalidSeatField("/launch_proof", "missing")
+			}
 			return nil
 		}
 		var missing string
@@ -74,7 +94,8 @@ func membershipFamilies() []storage.Family {
 	reservation := object(required("launch_id", launch), required("conversation_ref", conv), required("launcher", bearer),
 		required("launch_proof_sha256", shaShape), required("mode", strEnum("new", "resume")), required("reserved_at", ts),
 		required("join_deadline", ts), required("dispatch", strEnum("outstanding", "completed", "abandoned", "unknown")),
-		required("process", strEnum("alive", "absent", "unknown")))
+		required("process", strEnum("alive", "absent", "unknown")),
+		contract.Member{Name: "readiness_challenge", Shape: pattern(`^[A-Za-z0-9_-]{43}$`)})
 	offer := object(required("by", pattern(`^(operator|s-[0-9a-z]{26})$`)),
 		required("project", slugShape), required("role", slugShape))
 	workspace := object(required("reference", workspaceReferenceShape), required("mapping_id", nullable(approval)))

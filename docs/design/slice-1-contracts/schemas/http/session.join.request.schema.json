@@ -23,10 +23,14 @@
         },
         "launch_id": {
           "$ref": "urn:agent-bus:contract:common:1#/$defs/launch_id",
-          "description": "Seam for the deferred launch package. A non-null value is refused as unsupported in slice 1 (FR-018)."
+          "description": "Binds join to the current launch and requires the child-private launch proof."
         },
         "launch_proof": {
           "$ref": "urn:agent-bus:contract:common:1#/$defs/launch_proof"
+        },
+        "channel_confirmation": {
+          "enum": ["current", "fresh"],
+          "description": "Private launch-bound attach form. The live bound session reads the current challenge or requests a fresh channel confirmation."
         },
         "from_intent": {
           "$ref": "urn:agent-bus:contract:common:1#/$defs/intent_id",
@@ -45,15 +49,38 @@
       },
       "required": [
         "schema_version",
-        "conversation_ref",
-        "bearer_sha256"
+        "conversation_ref"
       ],
       "additionalProperties": false
+    },
+    {
+      "if": {
+        "required": ["channel_confirmation"]
+      },
+      "then": {
+        "required": ["launch_id", "launch_proof"],
+        "not": {
+          "anyOf": [
+            {"required": ["bearer_sha256"]},
+            {"required": ["project"]},
+            {"required": ["role"]},
+            {"required": ["from_intent"]},
+            {"required": ["choice"]},
+            {"required": ["workspace_ref"]}
+          ]
+        }
+      },
+      "else": {
+        "required": ["bearer_sha256"]
+      }
     },
     {
       "dependentRequired": {
         "launch_proof": [
           "launch_id"
+        ],
+        "launch_id": [
+          "launch_proof"
         ]
       }
     },

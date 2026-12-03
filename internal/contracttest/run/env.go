@@ -72,7 +72,7 @@ func (v *variables) Lookup(name string) (match.Value, error) {
 	defer v.mu.Unlock()
 	var value match.Value
 	switch {
-	case match.IsSecretName(name):
+	case match.IsSecretName(name), strings.HasPrefix(name, "launch.") && strings.HasSuffix(name, ".proof"):
 		value = match.Value{V: randomKey(), Secret: true}
 	case strings.HasPrefix(name, "o."):
 		value = match.Value{V: observationID()}
@@ -91,10 +91,13 @@ func (v *variables) promise(name string) {
 	}
 }
 
-func (v *variables) captureInstructions(into string, scope instructionScope) *instructionCapture {
+func (v *variables) captureInstructions(into string, scope instructionScope, reconnect bool) *instructionCapture {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	capture := &instructionCapture{into: into, scope: scope, join: v.scopedJoins[scope], ready: make(chan struct{})}
+	capture := &instructionCapture{into: into, scope: scope, ready: make(chan struct{}), reconnect: reconnect}
+	if !capture.reconnect {
+		capture.join = v.scopedJoins[scope]
+	}
 	for _, suffix := range []string{".intent", ".digest", ".nonce"} {
 		name := into + suffix
 		delete(v.values, name)
@@ -139,8 +142,17 @@ func (v *variables) bindSecret(name string, value any) error {
 func (v *variables) storedString(name string) string {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	value, _ := v.values[name].V.(string)
-	return value
+	value := v.values[name]
+	if capture := v.instructions[name]; capture != nil {
+		select {
+		case <-capture.ready:
+			value, _ = capture.result(name, capture.join)
+		default:
+			return ""
+		}
+	}
+	text, _ := value.V.(string)
+	return text
 }
 
 func (v *variables) commit(bound map[string]match.Value) error {
@@ -217,7 +229,7 @@ func (v *variables) texts(names []string) ([]string, error) {
 }
 
 type sessionScope struct {
-	Project, Role string
+	Project, Role, Seat string
 }
 
 func (v *variables) commitSession(bound map[string]match.Value, response []byte) error {
@@ -256,7 +268,7 @@ func (v *variables) commitResponse(bound map[string]match.Value, response []byte
 		join := scopedJoin{id: intent.ID, deadline: deadline}
 		v.scopedJoins[scope] = join
 		for _, capture := range v.instructions {
-			if capture.scope == scope && capture.join.id == "" {
+			if !capture.reconnect && capture.scope == scope && capture.join.id == "" {
 				capture.join = join
 			}
 		}

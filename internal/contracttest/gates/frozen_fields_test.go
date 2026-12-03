@@ -1089,6 +1089,7 @@ func compareFrozenDocument(label string, old, current map[string]any, readiness,
 		applyFrozenCurrentFormat(id, old)
 		applyFrozenFormatThree(id, old)
 		applyFrozenLeaseExpiryChanges(id, old)
+		applyFrozenLaunchProofChanges(id, old)
 	}
 	applyFrozenApprovalChanges(label, old)
 	oldSteps := frozenArray(old["steps"])
@@ -1123,6 +1124,66 @@ func compareFrozenDocument(label string, old, current map[string]any, readiness,
 	delete(old, "steps")
 	delete(current, "steps")
 	diffFrozenJSON(label, "", old, current, failures)
+}
+
+// D63 changes four HTTP missing-proof steps and one CLI refusal.
+func applyFrozenLaunchProofChanges(id string, vector map[string]any) {
+	var http bool
+	var steps []int
+	switch id {
+	case "join-launch-and-scope":
+		http, steps = true, []int{0, 1, 2}
+	case "join-unknown-launch":
+		http, steps = true, []int{0}
+	case "cli-join-launch-id-unsupported":
+		steps = []int{0}
+	}
+	for _, index := range steps {
+		replaceFrozenField(vector, index, "/expect/body/code", "unsupported", "request_invalid")
+		replaceFrozenField(vector, index, "/expect/body/message",
+			"This build does not support the requested option, platform or provider.", "The request does not match its schema.")
+		replaceFrozenField(vector, index, "/expect/body/data/pointer", "/launch_id", "/launch_proof")
+		replaceFrozenField(vector, index, "/expect/body/next_step/text",
+			"Choose a supported value from data.supported.", "Correct the member named by data.pointer, then send again.")
+		data, key := frozenStepField(vector, index, "/expect/body/data/supported")
+		if reflect.DeepEqual(data[key], []any{}) {
+			delete(data, key)
+		}
+		addFrozenField(vector, index, "/expect/body/data/reason", "missing")
+		if http {
+			replaceFrozenField(vector, index, "/expect/status", json.Number("422"), json.Number("400"))
+			step, key := frozenStepField(vector, index, "/request_schema")
+			if step[key] == "urn:agent-bus:contract:op.session.join.request:1" {
+				delete(step, key)
+			}
+		}
+	}
+}
+
+func TestFrozenLaunchProofRejectsDrift(t *testing.T) {
+	root, err := load.FindModuleRoot(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var failures []string
+	before, _ := frozenDocuments(filepath.Join(root, "internal", "contracttest", "gates", "testdata", "pre-slice-2"), true, &failures)
+	after, _ := frozenDocuments(filepath.Join(root, sliceOne), false, &failures)
+	if len(failures) != 0 {
+		t.Fatal(failures)
+	}
+	const id = "join-unknown-launch"
+	const label = "frozen vector " + id
+	replaceFrozenField(after[id], 0, "/expect/body/data/pointer", "/launch_proof", "/launch_id")
+	replaceFrozenField(after[id], 0, "/expect/body/status", "refused", "ok")
+	compareFrozenDocument(label, before[id], after[id], false, false, false, &failures)
+	slices.Sort(failures)
+	want := []string{
+		label + " step 0 /expect/body/data/pointer: value changed",
+		label + " step 0 /expect/body/status: value changed",
+	}
+	if !slices.Equal(failures, want) {
+		t.Fatalf("failures = %q, want %q", failures, want)
+	}
 }
 
 const frozenLeaseWaitPath = "/harness/args/seconds"

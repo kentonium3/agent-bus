@@ -1,0 +1,214 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+
+	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/launcher"
+)
+
+const authTestTitle = "project worker @example · seat"
+
+func fixtureLaunchTools(t *testing.T) (terminal, provider string) {
+	t.Helper()
+	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+		t.Skip("the launch helper requires a POSIX terminal")
+	}
+	dir := t.TempDir()
+	terminal, provider = filepath.Join(dir, "tmux"), filepath.Join(dir, "claude")
+	for name, contents := range map[string]string{
+		terminal: "#!/bin/sh\nif [ \"$1\" = -V ]; then echo 'tmux 9.0'; fi\n",
+		provider: "#!/bin/sh\ncase \"$1\" in --version) echo 9.0.0;; auth) echo '{\"loggedIn\":true}';; *) exit 1;; esac\n",
+	} {
+		if err := os.WriteFile(name, []byte(contents), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return terminal, provider
+}
+
+func runLaunchChildFixture(t *testing.T, mode string, input launcher.ChildInput) launcher.ChildResult {
+	t.Helper()
+	var stdout, stderr bytes.Buffer
+	var result launcher.ChildResult
+	if exit := LaunchChildMain([]string{mode}, bytes.NewReader(jsonValue(input)), &stdout, &stderr); exit != 0 ||
+		json.Unmarshal(stdout.Bytes(), &result) != nil || stderr.Len() != 0 {
+		t.Fatalf("launch child %s returned exit %d without a clean result", mode, exit)
+	}
+	return result
+}
+
+func TestLaunchAccountPreflightFencesReservation(t *testing.T) {
+	for _, tc := range []struct {
+		name, mode string
+		want       contract.Code
+		reserves   int
+	}{
+		{"matching registered account", "new", contract.CodeStateConflict, 1},
+		{"operator only", "new", contract.CodePrerequisiteMissing, 0},
+		{"invalid base", "new", contract.CodePrerequisiteMissing, 0},
+		{"different origin", "new", contract.CodePrerequisiteMissing, 0},
+		{"different hat", "new", contract.CodePrerequisiteMissing, 0},
+		{"different trust root", "new", contract.CodePrerequisiteMissing, 0},
+		{"resume without a seat session", "resume", contract.CodeStateConflict, 0},
+		{"resume with the seat session", "resume", contract.CodeStateConflict, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			terminal, provider := fixtureLaunchTools(t)
+			workspace := t.TempDir()
+			reservations := 0
+			fixture := wpFake(t, func(req *http.Request) (int, []byte) {
+				switch req.URL.Path {
+				case "/v1/seat/status":
+					return 200, wpOK("seat.status", map[string]any{"seat": map[string]any{
+						"id": "seat", "machine": "example", "project": "project", "role": "worker",
+						"workspace": workspace, "state": "vacant", "hold_epoch": 0,
+					}})
+				case "/v1/seat/start":
+					reservations++
+					return 409, wpRefused("seat.start", contract.CodeStateConflict)
+				default:
+					t.Fatal("unexpected request during preflight")
+					return 500, nil
+				}
+			})
+			home := t.TempDir()
+			if err := os.Chmod(home, 0700); err != nil {
+				t.Fatal(err)
+			}
+			cfg := fixture.config
+			cfg.TerminalProgram, cfg.ProviderProgram = terminal, provider
+			trust := fixture.ca
+			switch tc.name {
+			case "different origin":
+				cfg.Origin = "https://different.example.test"
+			case "different hat":
+				cfg.Hat = "different"
+			case "different trust root":
+				trust, _ = testCertificates(t)
+				cfg.TrustRootFile = filepath.Join(home, "trust.crt")
+				if err := os.WriteFile(cfg.TrustRootFile, trust, 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			account := NewLocal(filepath.Join(home, "agent-bus"), filepath.Join(home, "agent-bus"))
+			if err := account.WriteConfig(cfg, trust); err != nil {
+				t.Fatal(err)
+			}
+			session := sessionEntry{wpConversation, wpSession, "project", "worker", strings.Repeat("S", 43), ""}
+			store := bearerStore{Origin: cfg.Origin, Hat: cfg.Hat, TrustRootSHA256: sha256Hex(trust),
+				Base: &baseEntry{wpBase, wpAgent, strings.Repeat("B", 43)}, Sessions: []sessionEntry{session}}
+			switch tc.name {
+			case "operator only":
+				store.Base, store.Operator = nil, &operatorEntry{Bearer: strings.Repeat("O", 43)}
+			case "invalid base":
+				store.Base.Bearer = ""
+			}
+			if err := account.updateBearers(func(st *bearerStore) error { *st = store; return nil }); err != nil {
+				t.Fatal(err)
+			}
+			if tc.name == "resume with the seat session" {
+				term := launcher.Terminal{Socket: filepath.Join(home, ".ab-tmux", "bus")}
+				profile := launchProfile(term, store.tuple(), authTestTitle)
+				if err := profile.updateBearers(func(st *bearerStore) error { *st = store; return nil }); err != nil {
+					t.Fatal(err)
+				}
+			}
+			previousRead, previousInvoke := readDial, invokeSeatChild
+			readDial = writeDial
+			invokeSeatChild = func(_ launcher.Child, _ context.Context, mode string, input launcher.ChildInput) launcher.ChildResult {
+				t.Setenv("HOME", home)
+				t.Setenv("XDG_CONFIG_HOME", home)
+				t.Setenv("XDG_STATE_HOME", home)
+				return runLaunchChildFixture(t, mode, input)
+			}
+			t.Cleanup(func() { readDial, invokeSeatChild = previousRead, previousInvoke })
+			request := writeCommand{Request: Request{Operation: "seat.start", RetryKey: "launch-authority-test-key"},
+				Options: map[string]string{"seat": "seat", tc.mode: "true"}}
+			reply, err := NewClient(fixture.local, nil).seatWrite(t.Context(), request)
+			code := reply.Code
+			if refusal, ok := errors.AsType[*contract.Refusal](err); ok {
+				code = refusal.Code
+				data, _ := refusal.Data.(map[string]any)
+				if code == contract.CodePrerequisiteMissing && data["program"] != "launch_account" {
+					t.Fatalf("failure did not identify the launch account: %v", data)
+				}
+			} else if err != nil {
+				t.Fatal(err)
+			}
+			if code != tc.want || reservations != tc.reserves {
+				t.Fatalf("start returned %s after %d reservation requests, want %s after %d", code, reservations, tc.want, tc.reserves)
+			}
+		})
+	}
+}
+
+func TestLaunchDispatchRequiresExactResumeContinuity(t *testing.T) {
+	terminal, provider := fixtureLaunchTools(t)
+	home := t.TempDir()
+	if err := os.Chmod(home, 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", home)
+	ca, _ := testCertificates(t)
+	cfg := configFixture()
+	cfg.TerminalProgram, cfg.ProviderProgram = terminal, provider
+	fixture := fileFixture(t, cfg, ca)
+	store := bearerStore{Origin: cfg.Origin, Hat: cfg.Hat, TrustRootSHA256: sha256Hex(ca),
+		Base: &baseEntry{wpBase, wpAgent, strings.Repeat("B", 43)}, Operator: &operatorEntry{Bearer: strings.Repeat("O", 43)}}
+	if err := fixture.local.updateBearers(func(st *bearerStore) error { *st = store; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	input := launcher.ChildInput{ID: "l-" + strings.Repeat("a", 26), Seat: "seat", Machine: cfg.Machine, Title: authTestTitle,
+		Origin: cfg.Origin, Hat: cfg.Hat, TrustRootSHA256: sha256Hex(ca), Workspace: t.TempDir(), Proof: strings.Repeat("P", 43), Mode: "resume"}
+	term, err := launcher.TerminalForAccount(terminal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	profile := launchProfile(term, store.tuple(), input.Title)
+	saved := sessionEntry{wpConversation, wpSession, "project", "worker", strings.Repeat("S", 43), ""}
+	if err := profile.updateBearers(func(st *bearerStore) error {
+		st.Origin, st.Hat, st.TrustRootSHA256 = store.Origin, store.Hat, store.TrustRootSHA256
+		st.Base = &baseEntry{wpBase, wpAgent, strings.Repeat("A", 43)}
+		st.Sessions = []sessionEntry{saved}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	preflight := runLaunchChildFixture(t, "--check", input)
+	if preflight.Failure != "" || preflight.Endpoint == "" {
+		t.Fatalf("saved continuity failed preflight: %+v", preflight)
+	}
+	input.Endpoint, input.Conversation = preflight.Endpoint, "different-conversation"
+	proofPath := filepath.Join(launchMaterial(profile, input.ID), "proof")
+	assertNoProof := func(result launcher.ChildResult) {
+		t.Helper()
+		if _, err := os.Stat(proofPath); result.Failure == "" || !errors.Is(err, os.ErrNotExist) {
+			t.Fatal("refused launch had its proof installed")
+		}
+	}
+	assertNoProof(runLaunchChildFixture(t, "--dispatch", input))
+	input.Conversation, input.Hat = wpConversation, "different"
+	assertNoProof(runLaunchChildFixture(t, "--dispatch", input))
+	input.Hat = cfg.Hat
+	if result := runLaunchChildFixture(t, "--dispatch", input); result.Failure != "" {
+		t.Fatalf("valid resume failed: %+v", result)
+	}
+	child, err := profile.loadBearers()
+	if err != nil || child.Base == nil || *child.Base != *store.Base || child.Operator != nil ||
+		len(child.Sessions) != 1 || child.Sessions[0] != saved {
+		t.Fatal("profile refresh lost the resumed session or copied operator authority")
+	}
+	if _, err := os.Stat(proofPath); err != nil {
+		t.Fatal("valid resume did not install launch proof")
+	}
+}

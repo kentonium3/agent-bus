@@ -35,6 +35,7 @@ type sessionEntry struct {
 	Project         string `json:"project"`
 	Role            string `json:"role"`
 	Bearer          string `json:"bearer"`
+	Seat            string `json:"seat,omitempty"`
 }
 type pendingEntry struct {
 	Attempt         string     `json:"attempt"`
@@ -65,6 +66,7 @@ var (
 			required("project", slugShape),
 			required("role", slugShape),
 			required("bearer", str),
+			optional("seat", slugShape),
 		))),
 		required("pending", array(object(required("attempt", pattern(`^[a-z0-9]{6,16}$`)),
 			required("kind", &contract.Shape{Kind: contract.String, Enum: []string{"registration", "base", "session"}}),

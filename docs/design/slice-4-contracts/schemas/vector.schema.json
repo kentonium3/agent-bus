@@ -494,7 +494,15 @@
                 "fake_provider",
                 "attach_restart",
                 "server_log_assert",
-                "rule_sweep_hold"
+                "rule_sweep_hold",
+                "fake_terminal_wait",
+                "relay_wait_request",
+                "relay_release_request",
+                "launch_receipt_assert",
+                "launch_attach_assert",
+                "confirm_launch_nonce",
+                "launch_nonce_wait",
+                "launch_nonce_confirm"
               ]
             },
             "args": {

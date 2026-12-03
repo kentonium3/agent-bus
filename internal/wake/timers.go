@@ -121,11 +121,11 @@ func (s *supervisor) heartbeat(ctx context.Context, timing intervals, failures c
 	}
 }
 
-func (s *supervisor) readiness(ctx context.Context, timing intervals) {
+func (s *supervisor) readiness(ctx context.Context, session sessionView, timing intervals, nonce string) {
 	ticker := time.NewTicker(timing.observation)
 	defer ticker.Stop()
 	for ctx.Err() == nil {
-		s.observe(ctx, timing, "wake_readiness", "ready")
+		s.observe(ctx, timing, "wake_readiness", "ready", session, nonce)
 		select {
 		case <-ctx.Done():
 			return
@@ -145,7 +145,7 @@ type observation struct {
 
 var observationSpace = new(big.Int).Exp(big.NewInt(36), big.NewInt(26), nil)
 
-func (s *supervisor) observe(ctx context.Context, timing intervals, subject, value string) {
+func (s *supervisor) observe(ctx context.Context, timing intervals, subject, value string, session sessionView, nonce string) {
 	if ctx.Err() != nil {
 		return
 	}
@@ -157,7 +157,15 @@ func (s *supervisor) observe(ctx context.Context, timing intervals, subject, val
 	digits := number.Text(36)
 	id := "o-" + strings.Repeat("0", 26-len(digits)) + digits
 	body, _ := json.Marshal(observation{1, id, subject, value, contract.FormatTime(time.Now()), timing.observationSeconds})
-	reply, err := s.client.Call(ctx, cli.Request{Operation: "observation.report", Conversation: s.conversation, Body: body})
+	req := cli.Request{Operation: "observation.report", Conversation: s.conversation, Body: body}
+	if nonce != "" && session.launch != "" {
+		req.Query, err = s.local.LaunchReadinessQuery(session.launch, session.ID, nonce, body)
+		if err != nil {
+			s.log.write("could not authenticate readiness (" + string(codeOf(cli.Reply{}, err)) + ").")
+			return
+		}
+	}
+	reply, err := s.client.Call(ctx, req)
 	if code := codeOf(reply, err); code != contract.CodeOK && ctx.Err() == nil {
 		s.log.write("could not report " + subject + " (" + string(code) + ").")
 	}

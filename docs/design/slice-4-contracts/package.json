@@ -1,0 +1,6 @@
+{
+  "base": "../slice-4a-contracts",
+  "extends_schemas": [
+    "urn:agent-bus:contract:vector:1"
+  ]
+}

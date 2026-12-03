@@ -172,7 +172,7 @@
         "state"
       ],
       "additionalProperties": false,
-      "description": "Reserved for the deferred headless-launch package; a slice-1 CLI never writes it."
+      "description": "Launch dispatch fence. Persist dispatching before invoking the terminal child and dispatched after its return. Neither state permits another invocation."
     },
     "created_at": {
       "$ref": "urn:agent-bus:contract:common:1#/$defs/time"

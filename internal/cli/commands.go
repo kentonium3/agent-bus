@@ -121,7 +121,7 @@ var commands = slices.Concat([]command{
 		noBearer,
 		0,
 		false,
-		"origin:URL hat:H machine:M trust-root-file:F [operator-bearer-file:F] [connect:HOST:PORT] [wake-config:F] [provider-program:F]",
+		"origin:URL hat:H machine:M trust-root-file:F [operator-bearer-file:F] [connect:HOST:PORT] [wake-config:F] [provider-program:F] [terminal-program:P] [launch-account:A] [account-switch-program:P]",
 		"",
 	),
 	define("install.plan", "", noBearer, 0, false, installSourceOptions, ""),
@@ -132,7 +132,7 @@ var commands = slices.Concat([]command{
 	define("install.status", "", noBearer, 0, false, installRootOption, ""),
 	define("install.verify", "", noBearer, 0, false, installRootOption, ""),
 	define("install.rollback", "", noBearer, 0, false, installRootOption+installApprovalOptions, ""),
-	define("attach", "", noBearer, 0, false, "conversation:C [channel-nonce:NONCE]", ""),
+	define("attach", "", noBearer, 0, false, "conversation:C [channel-nonce:NONCE] [launch-id:L]", ""),
 	define("identity.issue", post, operatorBearer, 201, true, "max-registrations:N expires-in-seconds:S secret-out:F", ""),
 	define(
 		"identity.register",
@@ -232,14 +232,19 @@ var commands = slices.Concat([]command{
 	),
 	define("wake.configure", post, sessionBearer, 200, true, "conversation:C [conduct:CONDUCT] [wake:MODE] [wake-group-progress:BOOL]", ""),
 	define("wake.status", get, sessionOrOperatorBearer, 200, false, "[conversation:C] [project:P] [session:ID] [include-departed]", ""),
-}, slice2Commands)
+}, append(slice2Commands, seatCommands...))
 
 var commandDescriptions = map[string]string{
 	"controller.start": "Start the bus controller as a supervised service for --root (the bus service; to start an agent, use agent-bus start).",
 	"controller.stop":  "Stop the bus controller service for --root and wait until its store is free.",
 }
 
-func (c command) path() string { return strings.ReplaceAll(c.operation, ".", " ") }
+func (c command) path() string {
+	if c.operation == "seat.start" {
+		return "start"
+	}
+	return strings.ReplaceAll(c.operation, ".", " ")
+}
 
 func usage(c command) *contract.Refusal {
 	help := "agent-bus --help"

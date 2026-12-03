@@ -97,6 +97,31 @@ func TestCurrentFormatMissingAnchor(t *testing.T) {
 	}
 }
 
+func TestTemplateBindingVariables(t *testing.T) {
+	for _, tc := range []struct {
+		name, template, reason string
+	}{
+		{"earlier binding", "{first} {capture}", ""},
+		{"later binding", "{capture} {last}", "variable used before it is defined"},
+		{"duplicate placeholder", "{capture} {capture}", "template must contain the binding once"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			step := formatTestStep(t, `"http":{},"expect":{
+				"bind":{"/a":"first","/command":"capture","/z":"last"},
+				"templates":{"/command":"`+tc.template+`"}}`, "")
+			group := vectorSteps{file: suiteFile, steps: []model.Step{step}}
+			findings := new(validation).checkStepVariables(group, make(map[string]bool))
+			if tc.reason == "" {
+				if len(findings) != 0 {
+					t.Fatalf("unexpected findings: %v", findings)
+				}
+				return
+			}
+			requireSingleFinding(t, findings, suiteFile, "8", step.Pointer+"/expect/templates/~1command", tc.reason)
+		})
+	}
+}
+
 func TestCurrentFormatVariables(t *testing.T) {
 	const first = `"http":{"body":{"format_version":2}},"subst":{"/http/body/format_version":"current_format"},
 		"expect":{"vars":{"/format_version":"current_format"},"templates":{"/filename":"store-f{current_format}-example.db"}}`

@@ -199,6 +199,7 @@ type readAttemptArgs struct {
 	Actor, Into  string
 	ExpectState  *string `json:"expect_state"`
 	ChannelNonce *string `json:"channel_nonce"`
+	StartRequest bool    `json:"start_request"`
 }
 
 func (x *executor) readAttempt(raw []byte) error {
@@ -229,7 +230,11 @@ func (x *executor) readAttempt(raw []byte) error {
 	var record struct {
 		Attempt, State string
 		RetryKey       string `json:"retry_key"`
-		Local          struct {
+		Intent         struct {
+			Method, Path string
+			Body         json.RawMessage
+		}
+		Local struct {
 			ChannelNonce *string `json:"channel_nonce"`
 		}
 	}
@@ -249,10 +254,22 @@ func (x *executor) readAttempt(raw []byte) error {
 			return errors.New("attempt channel nonce differs")
 		}
 	}
-	return x.vars.commit(map[string]match.Value{
+	bindings := map[string]match.Value{
 		args.Into:                {V: record.Attempt},
 		args.Into + ".retry_key": {V: record.RetryKey, Secret: true},
-	})
+	}
+	if args.StartRequest {
+		const schema = "urn:agent-bus:contract:op.seat.start.request:1"
+		if record.Intent.Method != "POST" || record.Intent.Path != "/v1/seat/start" || x.schemas(schema, record.Intent.Body) != nil {
+			return errors.New("attempt does not contain a valid seat start request")
+		}
+		body, err := match.Decode(record.Intent.Body)
+		if err != nil {
+			return errors.New("cannot decode seat start attempt body")
+		}
+		bindings[args.Into+".request"] = match.Value{V: body, Secret: true}
+	}
+	return x.vars.commit(bindings)
 }
 
 func (x *executor) workspaceWrite(path string, data []byte, mode os.FileMode, chmod bool) error {
@@ -334,6 +351,8 @@ type cliStateArgs struct {
 	Include       []string
 	SessionBearer string `json:"session_bearer"`
 	Programs      string
+	LaunchAccount *string `json:"launch_account"`
+	Session       string
 }
 
 func (x *executor) writeCLIState(raw []byte) error {
@@ -346,14 +365,59 @@ func (x *executor) writeCLIState(raw []byte) error {
 		return err
 	}
 	if args.Programs != "" {
-		if args.Programs != "fake" && args.Programs != "logged_out" {
+		switch args.Programs {
+		case "fake", "logged_out", "missing_terminal", "probe_denied":
+		default:
 			return errors.New("invalid CLI state programs")
 		}
-		if err := x.configureProviderProgram(args.Programs == "logged_out"); err != nil {
+		launchPrograms := filepath.Base(x.pkgRoot) == "slice-4-contracts"
+		provider := x.providerPath()
+		if launchPrograms && args.Programs == "logged_out" {
+			provider, err = x.signedOutProvider()
+		} else {
+			err = x.configureProviderProgram(args.Programs == "logged_out")
+		}
+		if err != nil {
 			return err
 		}
-		client["provider_program"] = x.providerPath()
+		client["provider_program"] = provider
+		if launchPrograms {
+			if err := x.configureLaunchPrograms(args, client); err != nil {
+				return err
+			}
+		}
 	}
+	return x.writeCLIStateDocs(args.Actor, client, store)
+}
+
+// An explicit same-account launch uses two bus principals on one synthetic
+// host. Provision the invocation profile with the worker's base identity so
+// the actual launch child can build its own operator-free context.
+func (x *executor) provisionSameAccountLaunch(actor, worker string) error {
+	workerClient, workerStore, err := x.buildCLIState(cliStateArgs{Actor: worker, Include: []string{"base"}})
+	if err != nil || workerStore["base"] == nil {
+		return errors.New("same-account launch requires a worker base identity")
+	}
+	dirs, err := x.actor(actor)
+	if err != nil {
+		return err
+	}
+	var client, store map[string]any
+	dir := filepath.Join(dirs.config, "agent-bus")
+	for name, doc := range map[string]*map[string]any{"client.json": &client, "bearers.json": &store} {
+		raw, err := x.workspaceRead(filepath.Join(dir, name))
+		if err != nil || json.Unmarshal(raw, doc) != nil {
+			return errors.New("same-account launch requires initialized actor state")
+		}
+	}
+	if client["launch_account"] != nil || store["operator"] == nil {
+		return errors.New("same-account launch requires the invoking operator context")
+	}
+	client["machine"], store["base"] = workerClient["machine"], workerStore["base"]
+	return x.writeCLIStateDocs(actor, client, store)
+}
+
+func (x *executor) writeCLIStateDocs(actor string, client, store map[string]any) error {
 	docs := []struct {
 		file, schema string
 		value        map[string]any
@@ -364,15 +428,16 @@ func (x *executor) writeCLIState(raw []byte) error {
 	}
 	for i := range docs {
 		doc := &docs[i]
-		doc.data, err = json.Marshal(doc.value)
+		data, err := json.Marshal(doc.value)
 		if err != nil {
 			return errors.New("cannot encode CLI state")
 		}
-		if err := x.schemas(doc.schema, doc.data); err != nil {
+		if err := x.schemas(doc.schema, data); err != nil {
 			return err
 		}
+		doc.data = data
 	}
-	dirs, err := x.actor(args.Actor)
+	dirs, err := x.actor(actor)
 	if err != nil {
 		return err
 	}
@@ -487,7 +552,11 @@ func (x *executor) buildSessionEntry(args cliStateArgs, entry func(map[string]st
 	if bearer == "" {
 		bearer = args.Actor + ".session_bearer"
 	}
-	session, err := entry(map[string]string{"session": args.Actor + ".session", "bearer": bearer})
+	sessionBinding := args.Session
+	if sessionBinding == "" {
+		sessionBinding = args.Actor + ".session"
+	}
+	session, err := entry(map[string]string{"session": sessionBinding, "bearer": bearer})
 	if err != nil {
 		return nil, err
 	}

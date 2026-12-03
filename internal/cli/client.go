@@ -116,7 +116,7 @@ var responseCodes = strings.Fields(
 		"session_expired forbidden not_member root_not_found not_found state_conflict retry_key_reused busy " +
 		"recipient_unknown role_vacant reply_target_invalid approval_stale acknowledgement_required prerequisite_missing " +
 		"unsafe_location record_corrupt migration_required choice_required outcome_unknown bus_unreachable response_invalid " +
-		"redirect_refused response_too_large could_not_check internal_error")
+		"redirect_refused response_too_large could_not_check operator_stopped channel_not_ready internal_error")
 var envelopeText = &contract.Shape{Kind: contract.String, HasMaxLen: true, MaxLen: 300}
 var envelopeShape = versioned(object(
 	required("operation", str), required("status", str),

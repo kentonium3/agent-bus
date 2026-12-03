@@ -1,0 +1,55 @@
+{
+  "accept_commit": "f687073e2c8eef2e784da4ec7d94b5caaaa67ab9",
+  "acceptance_history": [
+    {
+      "accept_commit": "f687073e2c8eef2e784da4ec7d94b5caaaa67ab9",
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-12-02T15:55:26.695888+00:00",
+      "accepted_by": "kgale",
+      "accepted_from_commit": "a933a74a9c2cee28969c5ad3ceb37afdeabc0d13",
+      "path_conventions_waived": {
+        "reason": "Go repository (cmd/, internal/, colocated _test.go); known spec-kitty#2330, registry workaround"
+      }
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-12-02T15:55:26.695888+00:00",
+  "accepted_by": "kgale",
+  "accepted_from_commit": "a933a74a9c2cee28969c5ad3ceb37afdeabc0d13",
+  "baseline_merge_commit": "129ba4e743a3733494581a8461543f545c6067f7",
+  "contracts": "none",
+  "contracts_rationale": "The mission un-defers its interfaces in place in the existing docs/design/slice-4-contracts package. No separate mission-local contracts/ directory is used.",
+  "coordination_branch": "kitty/mission-slice-4b-seats-01M8TFHR",
+  "create_return_branch": "feat/slice-4b-seats",
+  "created_at": "2026-12-02T04:17:35.441406+00:00",
+  "flattened": false,
+  "friendly_name": "Slice 4b: seats and start on the terminal backend",
+  "merged_at": "2026-12-02T16:26:47.650035+00:00",
+  "merged_commit": "9cb1af53c0d41ff399ff782943b0c3e6ed9e62db",
+  "mid8": "01M8TFHR",
+  "mission_base_sha": "129ba4e743a3733494581a8461543f545c6067f7",
+  "mission_branch": "kitty/mission-slice-4b-seats-01M8TFHR",
+  "mission_id": "01M8TFHR5ZNW2PSK19KPGN23CM",
+  "mission_number": 12,
+  "mission_slug": "slice-4b-seats-01M8TFHR",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "Slice 4 was split into 4a (wake channel, merged), 4b (seats and start on the terminal backend) and 4c (hosted backend, Codex adapter, controller setting, review run). 4b un-defers the parked slice-4 contract package in place, activates 34 of its 41 vectors, and delivers seat configure/pause/report/status, start --new/--resume with the project/role menu, and session stop on a tmux backend, with launch-bound join and wake readiness. Lead rulings 2026-12-02 03:50Z.",
+  "purpose_tldr": "Let an operator configure seats and start, resume, hold and stop Claude Code sessions in tmux on Linux and macOS, bound to the bus.",
+  "slug": "slice-4b-seats-01M8TFHR",
+  "status_phase": "1",
+  "target_branch": "feat/slice-4b-seats",
+  "topology": "lanes_with_coord",
+  "topology_decision": {
+    "code_lane_count": 5,
+    "from": "single_branch",
+    "rule": "lanes_with_coord",
+    "target_protected": false,
+    "to": "lanes_with_coord",
+    "wp_count": 5
+  },
+  "topology_settled": true,
+  "topology_source": "default",
+  "vcs": "git",
+  "vcs_locked_at": "2026-12-02T04:44:42.942912+00:00"
+}

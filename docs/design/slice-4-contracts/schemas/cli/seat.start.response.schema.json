@@ -20,7 +20,7 @@
             "operator_stopped",
             "channel_not_ready",
             "choice_required",
-            "unsupported",
+            "state_conflict",
             "not_found",
             "forbidden",
             "request_invalid",
@@ -31,7 +31,6 @@
             "internal_error",
             "retry_key_reused",
             "usage_invalid",
-            "confirmation_required",
             "interrupted",
             "credential_missing",
             "insecure_endpoint",
@@ -100,6 +99,65 @@
         "properties": {
           "data": {
             "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "busy"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "seat",
+                  "launch",
+                  "own_reservation"
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "state_conflict"
+          },
+          "replayed": {
+            "const": true
+          }
+        },
+        "required": [
+          "code",
+          "replayed"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "seat",
+              "launch",
+              "current"
+            ]
           }
         }
       }

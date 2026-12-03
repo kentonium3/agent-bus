@@ -258,7 +258,8 @@
                   "/created_at",
                   "/updated_at",
                   "/reservation/reserved_at",
-                  "/reservation/join_deadline"
+                  "/reservation/join_deadline",
+                  "/reservation/readiness_challenge"
                 ],
                 "vars": {
                   "/last_change/actor": "operator.id",
@@ -328,7 +329,8 @@
             ]
           }
         }
-      ]
+      ],
+      "ci": true
     }
   ]
 }

@@ -69,13 +69,14 @@ type attachRequest struct {
 	method, path, key string
 	bearerHash        string
 	body              struct {
-		Pin     string `json:"from_intent"`
-		Hash    string `json:"bearer_sha256"`
-		Choice  string
-		Project string
-		Role    string
-		Subject string
-		Value   string
+		Pin          string `json:"from_intent"`
+		Hash         string `json:"bearer_sha256"`
+		Choice       string
+		Project      string
+		Role         string
+		Subject      string
+		Value        string
+		WorkspaceRef json.RawMessage `json:"workspace_ref"`
 	}
 	status      int
 	code        contract.Code
@@ -155,20 +156,31 @@ func newAttachAcceptanceWithTimeout(t *testing.T, responseTimeoutSeconds int, in
 	t.Setenv("XDG_STATE_HOME", filepath.Join(dir, "state"))
 	t.Chdir(physicalTempDir(t))
 
+	local, err := cli.DefaultLocal()
+	attachMust(t, err)
+	if !f.startClient(dir, local) {
+		t.Fatal("loopback listen unavailable for the real CLI TLS client")
+	}
+	attachMust(t, f.local.WritePolicy(attachConversation, attachExpiry))
+	return f
+}
+
+func (f *attachAcceptance) startClient(dir string, local *cli.Local) bool {
+	t := f.t
+	t.Helper()
 	cert := testCertificate(t)
 	_, address, _, _ := startServer(t, http.HandlerFunc(f.record), cert)
 	_, port, err := net.SplitHostPort(address)
 	attachMust(t, err)
 	if port == "0" {
-		t.Fatal("loopback listen unavailable for the real CLI TLS client")
+		return false
 	}
 
-	f.local, err = cli.DefaultLocal()
-	attachMust(t, err)
+	f.local = local
 	root := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert.Certificate[0]})
 	cfg := cli.Config{SchemaVersion: 1, Origin: testOrigin, Hat: "example", Machine: "example",
 		Connect: &address, TrustRootFile: filepath.Join(dir, "attach-ca.pem"), ProviderProgram: "claude",
-		ResponseTimeoutSeconds: responseTimeoutSeconds}
+		ResponseTimeoutSeconds: f.responseTimeoutSeconds}
 	attachMust(t, platform.WriteAtomic(cfg.TrustRootFile, root, 0600))
 	attachMust(t, f.local.WriteConfig(cfg, root))
 	var base op.Principal
@@ -184,8 +196,7 @@ func newAttachAcceptanceWithTimeout(t *testing.T, responseTimeoutSeconds int, in
 	}
 	f.seedPending()
 	f.client = cli.NewClient(f.local, nil)
-	attachMust(t, f.local.WritePolicy(attachConversation, attachExpiry))
-	return f
+	return true
 }
 
 func (f *attachAcceptance) seedPending(entries ...map[string]any) {

@@ -33,6 +33,8 @@ type Call struct {
 	Body        json.RawMessage           // validated
 	Query       map[string]string         // built after contract.DecodeQuery validates the raw query in wire order
 	RenewalTime func() (time.Time, error) // set by the HTTP pipeline for writes
+	Pending     bool                      // commit this keyed result as an in-progress receipt
+	CheckOnly   bool                      // seat.start may replay or check its decision but cannot reserve a new launch
 	Renewed     *core.SessionView         // set when renewed in this transaction
 }
 
@@ -82,19 +84,23 @@ type Policy struct {
 	Renew  RenewRule
 }
 type Op struct {
-	Name    string
-	Method  string
-	Bearers BearerKind
-	Policy  func(body json.RawMessage, p Principal) Policy
-	Scope   func(c *Call) ([]any, error)
-	Owner   string
-	Grant   string // checked for session principals only
-	OK      int
-	Shape   *contract.Shape
-	Handle  func(c *Call) (contract.Result, error)
+	PureRead   bool // keep the domain read transaction read-only and skip lease renewal
+	Name       string
+	Method     string
+	Bearers    BearerKind
+	Policy     func(body json.RawMessage, p Principal) Policy
+	Scope      func(c *Call) ([]any, error)
+	Owner      string
+	Grant      string // checked for session principals only
+	OK         int
+	Shape      *contract.Shape
+	WriteQuery *contract.Shape
+	Handle     func(c *Call) (contract.Result, error)
 	// Outside runs after the authorizing read closes. Call.Tx is nil.
-	Outside  func(c *Call) (contract.Result, error)
-	Replay   func(c *Call, saved contract.Result) (contract.Result, error)
+	Outside func(c *Call) (contract.Result, error)
+	Replay  func(c *Call, saved contract.Result) (contract.Result, error)
+	// Project runs in the authorizing transaction after receipt handling.
+	Project  func(c *Call, result contract.Result) (contract.Result, error)
 	Warnings func(body json.RawMessage, saved any) []contract.Code
 	// Wait is only for message.read. An empty items array means no matches.
 	Wait func(c *Call) time.Duration

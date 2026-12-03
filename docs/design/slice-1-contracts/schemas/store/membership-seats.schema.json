@@ -115,6 +115,11 @@
             "launch_proof_sha256": {
               "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
             },
+            "readiness_challenge": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{43}$",
+              "description": "Optional private format-3 launch readiness challenge."
+            },
             "mode": {
               "enum": [
                 "new",

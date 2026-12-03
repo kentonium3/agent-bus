@@ -13,6 +13,8 @@ import (
 func TestDetectors(t *testing.T) {
 	t.Chdir(t.TempDir())
 	long := strings.Repeat("aZ7", 10)
+	fixtureID := "c-" + strings.Repeat("0", 25) + "1"
+	fixtureAssignment := `CredentialID: "` + fixtureID + `"`
 	for _, test := range []struct {
 		name string
 		line string
@@ -51,6 +53,10 @@ func TestDetectors(t *testing.T) {
 		{"Google token", "AIza" + strings.Repeat("Z7", 17) + "-", "api_token"},
 		{"PEM header", "-----BEGIN " + "OPENSSH PRIVATE KEY-----", "api_token"},
 		{"assigned token", `api_key = "` + long + `"`, "api_token"},
+		{"legacy seat fixture ID", fixtureAssignment, ""},
+		{"other credential ID assignment", `CredentialID: "` + long + `"`, "api_token"},
+		{"fixture ID in token field", `token: "` + fixtureID + `"`, "api_token"},
+		{"assigned token alongside fixture ID", fixtureAssignment + `, token: "` + long + `"`, "api_token"},
 		{"short and example tokens", `ghp_short sk-short api_key = "example-sample-123456789" password = "short"`, ""},
 		{"inline allowance", "100.64." + "1.2 hygiene:allow", ""},
 	} {

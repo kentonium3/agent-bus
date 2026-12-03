@@ -142,7 +142,8 @@ func (x *executor) stopHeartbeats() {
 }
 
 func (x *executor) heartbeatRound(stop <-chan struct{}, args heartbeatArgs) {
-	auth, _ := json.Marshal(map[string]string{"bearer": args.Actor + ".session_bearer"})
+	bearer := args.Actor + ".session_bearer"
+	auth, _ := json.Marshal(map[string]string{"bearer": bearer})
 	send := func(step model.HTTPStep, query string) {
 		select {
 		case <-stop:
@@ -166,7 +167,9 @@ func (x *executor) heartbeatRound(stop <-chan struct{}, args heartbeatArgs) {
 			"schema_version": 1, "observation_id": observationID(), "subject": "wake_readiness",
 			"value": *args.Readiness, "observed_at": x.clock.stamp(0), "interval_seconds": 2,
 		})
-		send(model.HTTPStep{Method: http.MethodPost, Path: "/v1/observation/report", Body: body}, "")
+		if query, err := x.fixtureLaunchReadinessQuery(bearer, *args.Readiness, body); err == nil {
+			send(model.HTTPStep{Method: http.MethodPost, Path: "/v1/observation/report", Body: body}, query)
+		}
 	}
 	if args.Read {
 		send(model.HTTPStep{Method: http.MethodGet, Path: "/v1/message/read"}, "wait_seconds=0")

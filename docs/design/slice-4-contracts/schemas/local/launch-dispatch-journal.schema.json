@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:local.launch-dispatch-journal:1",
+  "title": "Launch dispatch outcome journal, version 1",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "attempt": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/attempt_ref"
+    },
+    "launch_id": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/launch_id"
+    },
+    "hold_epoch": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/epoch"
+    },
+    "target": {
+      "description": "Dispatch account and terminal endpoint. Process evidence requires a matching target.",
+      "type": "object",
+      "properties": {
+        "account": { "type": "string" },
+        "switch_program": { "type": "string" },
+        "endpoint": { "type": "string", "minLength": 1 }
+      },
+      "required": ["account", "switch_program", "endpoint"],
+      "additionalProperties": false
+    },
+    "dispatch_end": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "outcome": {
+              "enum": [
+                "completed",
+                "abandoned"
+              ]
+            },
+            "observed_at": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+            }
+          },
+          "required": [
+            "outcome",
+            "observed_at"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "attempt",
+    "launch_id",
+    "hold_epoch",
+    "dispatch_end"
+  ],
+  "additionalProperties": false
+}

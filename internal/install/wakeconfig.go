@@ -4,7 +4,6 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 
@@ -16,7 +15,7 @@ type wakeConfig struct {
 	Servers struct {
 		AgentBus struct {
 			Command string              `json:"command"`
-			Args    [3]string           `json:"args"`
+			Args    []string            `json:"args"`
 			Env     map[string]struct{} `json:"env"`
 		} `json:"agent-bus"`
 	} `json:"mcpServers"`
@@ -28,7 +27,7 @@ var (
 		required("mcpServers", &contract.Shape{Kind: contract.ObjectKind, Members: []contract.Member{
 			required("agent-bus", &contract.Shape{Kind: contract.ObjectKind, Members: []contract.Member{
 				required("command", nativePathShape),
-				required("args", &contract.Shape{Kind: contract.Array, Items: conversationShape, HasMinLen: true, MinLen: 3, HasMaxLen: true, MaxLen: 3}),
+				required("args", &contract.Shape{Kind: contract.Array, Items: conversationShape, HasMinLen: true, MinLen: 3, HasMaxLen: true, MaxLen: 5}),
 				required("env", &contract.Shape{Kind: contract.ObjectKind}),
 			}}),
 		}}),
@@ -51,7 +50,7 @@ func prepareWake(path string) (wakePublication, error) {
 	raw, err := readOwnerFile(path)
 	switch {
 	case err == nil:
-		if decodeMachine(raw, wakeShape, &cfg) != nil || entry.Args[0] != "attach" || entry.Args[1] != "--conversation" {
+		if decodeMachine(raw, wakeShape, &cfg) != nil || len(entry.Args) != 3 || entry.Args[0] != "attach" || entry.Args[1] != "--conversation" {
 			return publication, conflict
 		}
 	case errors.Is(err, os.ErrNotExist):
@@ -60,11 +59,7 @@ func prepareWake(path string) (wakePublication, error) {
 			statErr != nil && !errors.Is(statErr, os.ErrNotExist) {
 			return publication, conflict
 		}
-		ref, err := newConversationRef()
-		if err != nil {
-			return publication, err
-		}
-		entry.Args = [3]string{"attach", "--conversation", ref}
+		entry.Args = []string{"attach", "--conversation", contract.NewConversationRef()}
 		entry.Env = map[string]struct{}{}
 		publication.fresh = true
 	default:
@@ -93,17 +88,6 @@ func prepareWake(path string) (wakePublication, error) {
 	}
 	publication.content = append(data, '\n')
 	return publication, nil
-}
-
-func newConversationRef() (string, error) {
-	var id [16]byte
-	if _, err := rand.Read(id[:]); err != nil {
-		return "", err
-	}
-	id[6] = id[6]&0x0f | 0x40
-	id[8] = id[8]&0x3f | 0x80
-	// Hexadecimal UUIDs cannot contain the reserved infix "example".
-	return fmt.Sprintf("%x-%x-%x-%x-%x", id[:4], id[4:6], id[6:8], id[8:10], id[10:]), nil
 }
 
 // makeParents creates the missing directories above a wake file owner-only.

@@ -101,10 +101,17 @@ var (
 		"identity/credentials":        change(credential2, epoch),
 		"identity/registration_keys":  change(key2, epoch),
 		"membership/acknowledgements": change(ack2, opt("notified_digest", hash)),
+		"membership/seats": change(format1Seat, req("reservation", nullable(change(reservation,
+			opt("readiness_challenge", pattern(`^[A-Za-z0-9_-]{43}$`)))))),
 		"membership/sessions": change(session1, opt("wake", object(req("conduct", enum("silent", "headlines", "commentary")),
 			req("wake", enum("on", "off")), req("wake_group_progress", boolean)))),
 	}
 )
+
+var format1Seat = record(req("project", slug), req("role", slug), req("machine", slug), req("backend", enum("terminal", "hosted")),
+	req("provider", provider), req("workspace", &contract.Shape{Kind: contract.String, Nullable: true, HasMaxLen: true, MaxLen: 4096, Pattern: regexp.MustCompile(`^/[^\r\n\x{2028}\x{2029}]*$`)}),
+	req("state", enum("vacant", "starting", "ready", "paused", "uncertain", "retired")), req("hold", boolean), req("hold_epoch", nonnegative),
+	req("reservation", nullable(reservation)), req("bound_session", nullable(session)), req("conversation_ref", nullable(conversation)))
 
 func format1Families() []storage.Family {
 	return []storage.Family{
@@ -120,10 +127,7 @@ func format1Families() []storage.Family {
 			req("capabilities_declared", array(slug)), req("base", credential)),
 		{Name: "membership/join_intents", Shape: intent1},
 		{Name: "membership/acknowledgements", Shape: ack1},
-		recordFamily("membership/seats", req("project", slug), req("role", slug), req("machine", slug), req("backend", enum("terminal", "hosted")),
-			req("provider", provider), req("workspace", &contract.Shape{Kind: contract.String, Nullable: true, HasMaxLen: true, MaxLen: 4096, Pattern: regexp.MustCompile(`^/[^\r\n\x{2028}\x{2029}]*$`)}),
-			req("state", enum("vacant", "starting", "ready", "paused", "uncertain", "retired")), req("hold", boolean), req("hold_epoch", nonnegative),
-			req("reservation", nullable(reservation)), req("bound_session", nullable(session)), req("conversation_ref", nullable(conversation))),
+		{Name: "membership/seats", Kind: storage.Record, Shape: format1Seat},
 		{Name: "membership/sessions", Shape: session1},
 		indexFamily("membership/session_by_conversation", req("target", session)),
 		indexFamily("membership/deadlines"),

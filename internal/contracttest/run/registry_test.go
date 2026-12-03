@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -337,6 +338,63 @@ func TestCleanupRunsOnFailure(t *testing.T) {
 	report := runRegistryVectors(t, t.Context(), reg, registryVector(t, "cleanup", rehearsalStep, failStep))
 	if calls != [2]int{1, 1} || report.Failed != 1 || !strings.HasSuffix(report.Results[0].Reason, "test step failed") {
 		t.Fatalf("cleanup calls %v, report %+v", calls, report)
+	}
+}
+
+func TestStepOutcomesReportRedactedReasons(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	const sentinel = "synthetic-secret-marker"
+	started := make(chan struct{})
+	reg := cleanupRegistry(func(_ context.Context, x *executor) error {
+		<-started
+		if err := x.bindSecret("test.secret", sentinel); err != nil {
+			return err
+		}
+		return errors.New("slot " + sentinel + " differs")
+	})
+	reg.add(registration{name: "wait_for_cancel", handler: func(ctx context.Context, _ *executor, _ model.Step, _ []byte, _ string) error {
+		close(started)
+		<-ctx.Done()
+		return nil
+	}})
+
+	type stepOutcome struct{ id, pointer, outcome, reason string }
+	var outcomes []stepOutcome
+	var mu sync.Mutex
+	x := &executor{
+		vectorID: "vector", ctx: ctx, cancel: cancel, reg: reg, groups: make(map[string]*backgroundGroup),
+		stepOutcome: func(id, pointer, outcome, reason string) {
+			mu.Lock()
+			defer mu.Unlock()
+			outcomes = append(outcomes, stepOutcome{id, pointer, outcome, reason})
+		},
+	}
+	x.vars.seed(nil)
+	const group = `{"harness":{"action":"background","args":{"name":"worker","steps":[{"harness":{"action":"wait_for_cancel"}}]}}}`
+	vector := registryVector(t, "vector", group, rehearsalStep)
+	err := x.runSteps(ctx, vector.Steps, nil, "/vectors/0")
+	cancel()
+	x.background.Wait()
+	if err == nil {
+		t.Fatal("expected foreground failure")
+	}
+	want := map[stepOutcome]bool{
+		{"vector", "/vectors/0/steps/0", "passed", ""}:                                        true,
+		{"vector", "/vectors/0/steps/1", "failed", "slot <secret> differs"}:                   true,
+		{"vector", "/vectors/0/steps/0/harness/args/steps/0", "failed", "execution canceled"}: true,
+	}
+	for _, event := range outcomes {
+		if strings.Contains(event.reason, sentinel) {
+			t.Fatal("step diagnostic exposed secret marker")
+		}
+		if !want[event] {
+			t.Errorf("unexpected step outcome: %+v", event)
+		}
+		delete(want, event)
+	}
+	if len(want) != 0 {
+		t.Errorf("missing step outcomes: %v", want)
 	}
 }
 

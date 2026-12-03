@@ -16,7 +16,6 @@
             "ok",
             "state_conflict",
             "choice_required",
-            "unsupported",
             "not_found",
             "request_invalid",
             "request_too_large",
@@ -81,6 +80,11 @@
                         "$ref": "urn:agent-bus:contract:common:1#/$defs/presented_policy"
                       }
                     ]
+                  },
+                  "readiness_challenge": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{43}$",
+                    "description": "Private attach transport data for the live bound session."
                   },
                   "session": {
                     "oneOf": [

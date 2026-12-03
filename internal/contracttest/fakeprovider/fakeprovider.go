@@ -32,6 +32,12 @@ type WakeConfig struct {
 	} `json:"mcpServers"`
 }
 
+// ValidWakeArgs recognizes both conversation-only and launch-bound attach.
+func ValidWakeArgs(args []string) bool {
+	return (len(args) == 3 && args[0] == "attach" && args[1] == "--conversation") ||
+		(len(args) == 5 && args[0] == "attach" && args[1] == "--launch-id" && args[3] == "--conversation")
+}
+
 type Control struct {
 	Op     string   `json:"op"`
 	CLI    string   `json:"cli"`
@@ -47,6 +53,9 @@ type Event struct {
 }
 
 func Main(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	if len(args) > 0 && args[0] == "--fake-terminal" {
+		return terminal(args[1:], os.Environ(), stdout, stderr)
+	}
 	program, err := filepath.Abs(os.Args[0])
 	if err != nil {
 		fmt.Fprintln(stderr, "cannot resolve provider program")
@@ -58,29 +67,33 @@ func Main(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "cannot read provider state")
 		return 1
 	}
-	if len(args) > 0 {
-		switch args[0] {
-		case "--version":
-			fmt.Fprintln(stdout, state.Version)
-			return 0
-		case "--mcp-config":
-			if len(args) != 2 {
-				fmt.Fprintln(stderr, "wake configuration required")
-				return 1
-			}
-			root, err := os.OpenRoot(filepath.Dir(program))
-			if err != nil {
-				fmt.Fprintln(stderr, "cannot open provider workspace")
-				return 1
-			}
-			defer root.Close()
-			path, err := filepath.Rel(filepath.Dir(program), args[1])
-			if err != nil || !filepath.IsLocal(path) {
-				fmt.Fprintln(stderr, "wake configuration outside provider workspace")
-				return 1
-			}
-			return serve(func() ([]byte, error) { return root.ReadFile(path) }, state.Version, stdin, stdout, startAttach)
+	if slices.Equal(args, []string{"--version"}) {
+		fmt.Fprintln(stdout, state.Version)
+		return 0
+	}
+	if len(args) != 0 && !slices.Equal(args, []string{"login-status"}) && !slices.Equal(args, []string{"login"}) {
+		var config string
+		if len(args) == 2 && args[0] == "--mcp-config" {
+			config = args[1]
+		} else if options, ok := terminalProviderOptions(args); ok {
+			config = options.config
 		}
+		if config == "" || state.LoggedOut {
+			fmt.Fprintln(stderr, "invalid provider launch")
+			return 1
+		}
+		root, err := os.OpenRoot(filepath.Dir(program))
+		if err != nil {
+			fmt.Fprintln(stderr, "cannot open provider workspace")
+			return 1
+		}
+		defer root.Close()
+		path, err := filepath.Rel(filepath.Dir(program), config)
+		if err != nil || !filepath.IsLocal(path) {
+			fmt.Fprintln(stderr, "wake configuration outside provider workspace")
+			return 1
+		}
+		return serve(func() ([]byte, error) { return root.ReadFile(path) }, state.Version, stdin, stdout, startAttach)
 	}
 	if state.LoggedOut {
 		fmt.Fprintln(stdout, "signed out")
@@ -124,7 +137,7 @@ func serve(readConfig func() ([]byte, error), version string, stdin io.Reader, s
 		}
 		var config WakeConfig
 		raw, err := readConfig()
-		if err != nil || json.Unmarshal(raw, &config) != nil || len(control.Args) != 3 ||
+		if err != nil || json.Unmarshal(raw, &config) != nil || !ValidWakeArgs(control.Args) ||
 			!slices.Equal(config.Servers.Bus.Args, control.Args) {
 			emit(Event{Kind: "handshake_failed"})
 			continue

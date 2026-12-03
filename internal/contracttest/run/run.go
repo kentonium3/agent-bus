@@ -26,6 +26,10 @@ type Options struct {
 	SecondaryCLI            string
 	Only                    []string
 	Preset                  map[string]match.Value
+	VectorTimeout           time.Duration
+	// StepOutcome receives a step's source pointer and redacted failure reason.
+	// Foreground and background steps can call it concurrently.
+	StepOutcome func(id, pointer, outcome, reason string)
 }
 
 func Run(ctx context.Context, pkg *model.Package, opts Options) Report {
@@ -46,9 +50,7 @@ func runWithManager(ctx context.Context, pkg *model.Package, opts Options, reg *
 	}
 	var schemas schemaCheck
 	var format json.Number
-	format2 := sync.OnceValues(func() (string, error) {
-		return probeFormat2(ctx, opts.SecondaryCLI)
-	})
+	var secondary string
 	suites := slices.Clone(pkg.Suites)
 	slices.SortStableFunc(suites, func(a, b *model.Suite) int { return strings.Compare(a.File, b.File) })
 	report = Report{Results: []VectorResult{}}
@@ -86,7 +88,19 @@ func runWithManager(ctx context.Context, pkg *model.Package, opts Options, reg *
 					}
 					schemas = newSchemaCheck(pkg)
 				}
-				outcome, reason = runVector(ctx, pkg, v, i, chain, opts, format, schemas, reg, format2, allocation)
+				outcome, reason = withinVectorDeadline(ctx, opts.VectorTimeout, func(vectorCtx context.Context) (string, string) {
+					format2 := func() (string, error) {
+						if secondary != "" {
+							return secondary, nil
+						}
+						path, err := probeFormat2(vectorCtx, opts.SecondaryCLI)
+						if err == nil {
+							secondary = path
+						}
+						return path, err
+					}
+					return runVector(vectorCtx, pkg, v, i, chain, opts, format, schemas, reg, sync.OnceValues(format2), allocation)
+				})
 			}
 			switch outcome {
 			case "pending", CapabilityAbsent:
@@ -101,6 +115,21 @@ func runWithManager(ctx context.Context, pkg *model.Package, opts Options, reg *
 	}
 	report.Total = len(report.Results)
 	return report
+}
+
+var errVectorTimeout = errors.New("vector deadline exceeded")
+
+func withinVectorDeadline(ctx context.Context, timeout time.Duration, execute func(context.Context) (string, string)) (string, string) {
+	if timeout <= 0 {
+		return execute(ctx)
+	}
+	ctx, cancel := context.WithTimeoutCause(ctx, timeout, errVectorTimeout)
+	defer cancel()
+	outcome, reason := execute(ctx)
+	if errors.Is(context.Cause(ctx), errVectorTimeout) {
+		return "failed", fmt.Sprintf("timed out after %s", timeout)
+	}
+	return outcome, reason
 }
 
 func preflightVector(pkg *model.Package, suite *model.Suite, v *model.Vector, index int, mode Mode, reg *registry) ([]*model.Fixture, string, string) {
@@ -190,6 +219,8 @@ func runVector(ctx context.Context, pkg *model.Package, v *model.Vector, index i
 		ctx: ctx, cancel: cancel, tmp: tmp, workspace: workspace, cli: opts.CLI, schemas: schemas, reg: reg,
 		pkgRoot: pkg.Root, catalogue: pkg.Catalogue, format2: format2, service: service,
 		groups: make(map[string]*backgroundGroup), heartbeats: make(map[string]heartbeat),
+		foregroundDone: make(chan struct{}),
+		vectorID:       v.ID, stepOutcome: opts.StepOutcome,
 	}
 	x.vars.done = ctx.Done()
 	x.vars.currentFormat = format
@@ -197,6 +228,7 @@ func runVector(ctx context.Context, pkg *model.Package, v *model.Vector, index i
 	// Finish background work and part teardown while the workspace is still open.
 	defer func() {
 		if outcome == "passed" {
+			close(x.foregroundDone)
 			// Background steps may still need live heartbeats.
 			x.background.Wait()
 		} else {
@@ -295,18 +327,20 @@ func removeServiceWorkspace(path, goos string) error {
 }
 
 type executor struct {
-	service   *serviceAllocation
-	ctx       context.Context
-	cancel    context.CancelFunc
-	tmp       string
-	pkgRoot   string
-	workspace *os.Root
-	cli       string
-	format2   func() (string, error)
-	vars      variables
-	pathVars  map[string]bool
-	clock     harnessClock
-	labels    labels
+	service     *serviceAllocation
+	vectorID    string
+	stepOutcome func(id, pointer, outcome, reason string)
+	ctx         context.Context
+	cancel      context.CancelFunc
+	tmp         string
+	pkgRoot     string
+	workspace   *os.Root
+	cli         string
+	format2     func() (string, error)
+	vars        variables
+	pathVars    map[string]bool
+	clock       harnessClock
+	labels      labels
 
 	reg       *registry
 	partsMu   sync.Mutex
@@ -323,10 +357,11 @@ type executor struct {
 	serverMu sync.Mutex
 	server   *serverProcess
 
-	background    sync.WaitGroup
-	backgroundMu  sync.Mutex
-	backgroundErr error
-	groups        map[string]*backgroundGroup
+	background     sync.WaitGroup
+	foregroundDone chan struct{}
+	backgroundMu   sync.Mutex
+	backgroundErr  error
+	groups         map[string]*backgroundGroup
 
 	heartbeatMu     sync.Mutex
 	heartbeats      map[string]heartbeat
@@ -405,6 +440,16 @@ func (x *executor) runSteps(ctx context.Context, steps, originals []model.Step, 
 			started = time.Now()
 		}
 		err := x.runStep(ctx, step, original, pointer)
+		if x.stepOutcome != nil {
+			switch {
+			case err != nil:
+				x.stepOutcome(x.vectorID, pointer, "failed", x.vars.redact(err.Error()))
+			case ctx.Err() != nil:
+				x.stepOutcome(x.vectorID, pointer, "failed", "execution canceled")
+			default:
+				x.stepOutcome(x.vectorID, pointer, "passed", "")
+			}
+		}
 		if delay != nil {
 			previousWork, previousStep = time.Since(started), step
 		}
@@ -470,6 +515,7 @@ func (x *executor) runStep(ctx context.Context, step model.Step, original []byte
 		}
 		result, err = match.MatchHTTP(exp.Expect, response, bindings, opts)
 		if err == nil {
+			x.rememberHTTPLaunch(step.HTTP, response.Status, response.Body)
 			return x.vars.commitSession(result.Bound, response.Body)
 		}
 		return bindings.matcherError(err)
@@ -559,4 +605,7 @@ func matcherError(err error) error {
 	return errors.New("matching failed")
 }
 
-func notMinted(name string) bool { return name == "menu.choice" }
+func notMinted(name string) bool {
+	// An attach command embeds the caller-supplied seat and configured account.
+	return name == "menu.choice" || strings.HasPrefix(name, "launch.") && strings.HasSuffix(name, ".attach_command")
+}
