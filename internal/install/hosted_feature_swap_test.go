@@ -14,9 +14,10 @@ import (
 )
 
 // hostedCaptureLazy states which capture the hosted caller uses. The legacy
-// lstatPinned path stat defers the identity to its own self-comparison, which
-// runs after the hook; a coherent capture loads it before the hook runs.
-const hostedCaptureLazy = true
+// lstatPinned path stat deferred the identity to its own self-comparison,
+// which ran after the hook; the coherent platform capture loads it from one
+// handle, closed before the hook runs.
+const hostedCaptureLazy = false
 
 var errHostedCaptureFixture = errors.New("fixture capture failure")
 

@@ -128,10 +128,16 @@ func (s hostedSuite) current() bool {
 }
 
 func readHostedFile(path string, open func(string, os.FileInfo) (*os.File, os.FileInfo, error)) ([]byte, os.FileInfo, string) {
-	before, err := lstatPinned(path, "read")
+	before, err := platform.CaptureIdentity(path)
+	if err == nil && hostedFeatureSwapHook != nil {
+		err = hostedFeatureSwapHook("read", path, before)
+	}
 	switch {
 	case errors.Is(err, os.ErrNotExist):
 		return nil, nil, "ok"
+	case err != nil && runtime.GOOS == "windows":
+		// Only confirmed absence is benign; any other failed capture is unsafe.
+		return nil, nil, "unsafe"
 	case err != nil:
 		return nil, nil, "unreadable"
 	case !before.Mode().IsRegular() || runtime.GOOS != "windows" &&
@@ -204,25 +210,10 @@ func hostedProjection(record HostedFeature, health string) (string, string, stri
 }
 
 // hostedFeatureSwapHook is a test seam, nil in production. It runs
-// synchronously after a successful hosted capture at the "read" and "lock"
-// boundaries, where a returned error stands for a failed capture, and just
-// before lock acquisition at "acquire".
+// synchronously once a coherent hosted capture has closed its handle, at the
+// "read" and "lock" boundaries, where a returned error stands for a failed
+// capture, and just before lock acquisition at "acquire".
 var hostedFeatureSwapHook func(boundary, path string, info os.FileInfo) error
-
-// lstatPinned is os.Lstat with the file identity loaded now. On Windows, Go
-// loads a FileInfo's volume and index lazily by reopening the path at the
-// first os.SameFile, which would compare a replaced file with itself.
-func lstatPinned(path, boundary string) (os.FileInfo, error) {
-	info, err := os.Lstat(path)
-	if err == nil && hostedFeatureSwapHook != nil {
-		err = hostedFeatureSwapHook(boundary, path, info)
-	}
-	if err != nil {
-		return nil, err
-	}
-	_ = os.SameFile(info, info)
-	return info, nil
-}
 
 // ReadHostedStatus is a read-only projection of the last published record.
 func ReadHostedStatus(root, hat, origin string) (setting, source, health string) {
@@ -236,7 +227,16 @@ func ReadHostedStatus(root, hat, origin string) (setting, source, health string)
 
 func (s hostedSuite) lock(shared bool) (func() error, os.FileInfo, error) {
 	path := filepath.Join(s.root, hostedFeatureLock)
-	before, _ := lstatPinned(path, "lock")
+	before, err := platform.CaptureIdentity(path)
+	if err == nil && hostedFeatureSwapHook != nil {
+		err = hostedFeatureSwapHook("lock", path, before)
+	}
+	if errors.Is(err, os.ErrNotExist) {
+		before = nil
+	} else if err != nil {
+		// Only confirmed absence may create the lock; never acquire otherwise.
+		return nil, nil, unsafeLocation("config")
+	}
 	if hostedFeatureSwapHook != nil {
 		_ = hostedFeatureSwapHook("acquire", path, before)
 	}
@@ -247,7 +247,7 @@ func (s hostedSuite) lock(shared bool) (func() error, os.FileInfo, error) {
 	if err != nil {
 		return nil, nil, unsafeLocation("config")
 	}
-	current, err := lstatPinned(path, "locked")
+	current, err := platform.CaptureIdentity(path)
 	if err != nil || !current.Mode().IsRegular() || !s.current() || before != nil && !os.SameFile(before, current) {
 		_ = release()
 		return nil, nil, unsafeLocation("config")
