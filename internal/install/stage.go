@@ -22,6 +22,10 @@ var stageOperationID = regexp.MustCompile(`^[a-z]-[0-9a-z]{26}$`)
 // Kept replaceable for deterministic discard failure tests.
 var discardRelease = (*os.Root).RemoveAll
 
+// stageReleaseSwapHook is nil in production. Tests in this package set it to
+// replace the existing final release directory after stageRelease observes it.
+var stageReleaseSwapHook func(path string)
+
 func installedBinaryName() string {
 	return installedBinaryNameFor(runtime.GOOS == "windows")
 }
@@ -99,6 +103,9 @@ func stageRelease(ctx context.Context, installRoot, operation string, release tr
 	}
 	final := filepath.Join(releases.Name(), release.ID())
 	if _, err := os.Lstat(final); err == nil {
+		if stageReleaseSwapHook != nil {
+			stageReleaseSwapHook(final)
+		}
 		if verifyStagedRelease(final, release) {
 			if err := releases.Sync(); err != nil {
 				return "", stagingIOFailed()
