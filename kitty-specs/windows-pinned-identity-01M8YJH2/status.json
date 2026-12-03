@@ -52,7 +52,7 @@
     },
     "WP02": {
       "actor": "claude",
-      "agent": "codex:gpt-6.2-sol:implementer-ivan",
+      "agent": "claude:opus:implementer-ivan",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
@@ -61,6 +61,9 @@
       "last_event_id": "01M8YQRHW8FQKGAD3RD7Y6HDZ4",
       "last_transition_at": "2026-12-03T19:58:04.680120+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "Implementer reassigned from codex:gpt-6.2-sol to claude:opus per lead ruling 2026-12-03 19:54Z (OpenAI cyber filter blocked Codex). Tests 0141db9 (Codex, kept and reviewed by Opus), fix 6ab5b16 (Opus); install 8,035/8,240; Windows evidence PR #129."
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 544734,
