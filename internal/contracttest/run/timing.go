@@ -155,6 +155,7 @@ func (x *executor) releasePoll(ctx, waitCtx context.Context, id string, delay ti
 		defer cancel()
 		return x.clock.wire.Wait(bounded, id+suffix, time.Time{})
 	}
+	// The product marks the poll start before the scheduled action can wake it.
 	started, err := wait("-held")
 	if err != nil {
 		return time.Time{}, err
@@ -163,25 +164,27 @@ func (x *executor) releasePoll(ctx, waitCtx context.Context, id string, delay ti
 		// Deliver the scheduled message before reauthorization. Heartbeat
 		// commits during the advance can also wake the subscribed poll.
 		if err := x.advance(ctx, action.delay); err != nil {
-			return time.Time{}, err
+			return started, err
 		}
 		if err := action.run(ctx); err != nil {
-			return time.Time{}, err
+			return started, err
 		}
 	}
 	if err := x.clock.wire.Mark(id+"-release", x.clock.now()); err != nil {
-		return time.Time{}, err
+		return started, err
 	}
 	deadline, err := wait("-waiting")
 	if err != nil {
-		return time.Time{}, err
+		// A notification can finish the poll before the runner observes
+		// the timer marker. Keep the start even if the response canceled this wait.
+		return started, err
 	}
 	if action == nil {
 		// The product has armed its timer. An early response with no
 		// timer cancels the marker wait and earns no logical elapsed time.
 		delay = min(delay, max(0, deadline.Sub(x.clock.now())))
 		if err := x.advance(ctx, delay); err != nil {
-			return time.Time{}, err
+			return started, err
 		}
 	}
 	return started, nil

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -16,6 +17,62 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contracttest/match"
 	"github.com/kentonium3/agent-bus/internal/contracttest/model"
 )
+
+func TestHeldPollKeepsStartWhenResponsePrecedesTimerObservation(t *testing.T) {
+	pkg, findings := load.Load("../../../docs/design/slice-1-contracts")
+	if len(findings) != 0 {
+		t.Fatal(findings)
+	}
+	vector := integrationVector(t, pkg, "msg-held-read")
+	i := slices.IndexFunc(vector.Steps, func(step model.Step) bool {
+		return step.HTTP != nil && step.HTTP.Path == "/v1/message/read" && step.Expect != nil && step.Expect.ElapsedMinSeconds != nil
+	})
+	if i < 0 {
+		t.Fatal("missing read with a minimum elapsed time")
+	}
+	poll := vector.Steps[i]
+	synctest.Test(t, func(t *testing.T) {
+		x := &executor{vectorID: vector.ID, schemas: newSchemaCheck(pkg)}
+		if err := x.clock.start(filepath.Join(t.TempDir(), "clock")); err != nil {
+			t.Fatal(err)
+		}
+		x.vars.seed(map[string]match.Value{
+			"worker.session_bearer": {V: "synthetic-session", Secret: true},
+		})
+		x.scheduledPoll = &scheduledPollAction{delay: 8 * time.Second, run: func(context.Context) error { return nil }}
+		x.httpClient = &http.Client{Transport: transportFunc(func(r *http.Request) (*http.Response, error) {
+			id := r.Header.Get(clockwire.PollHeader)
+			wire := x.clock.wire
+			start := wire.Now()
+			if err := wire.Mark(id+"-held", start); err != nil {
+				return nil, err
+			}
+			if _, err := wire.Wait(r.Context(), id+"-release", time.Time{}); err != nil {
+				return nil, err
+			}
+			wait, err := strconv.Atoi(r.URL.Query().Get("wait_seconds"))
+			if err != nil {
+				return nil, err
+			}
+			// Let the runner block on the missing timer marker. Publish both
+			// markers and return the 401 before its next observation tick.
+			synctest.Wait()
+			if err := wire.Mark(id+"-waiting", start.Add(time.Duration(wait)*time.Second)); err != nil {
+				return nil, err
+			}
+			if err := wire.Mark(id+"-finished", wire.Now()); err != nil {
+				return nil, err
+			}
+			response := jsonResponse(string(poll.Expect.Body))
+			response.StatusCode = http.StatusUnauthorized
+			response.Header.Set("WWW-Authenticate", "Bearer")
+			return response, nil
+		})}
+		if err := x.runSteps(t.Context(), []model.Step{poll}, nil, vector.Pointer); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
 
 func TestHeldPollRejectsImmediateResponseAfterRelease(t *testing.T) {
 	pkg, findings := load.Load("../../../docs/design/slice-1-contracts")
