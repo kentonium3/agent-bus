@@ -2,7 +2,6 @@ package run
 
 import (
 	"crypto/rand"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,6 +11,7 @@ import (
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contracttest/match"
+	"github.com/kentonium3/agent-bus/internal/core"
 )
 
 const promiseWait = 10 * time.Second
@@ -289,9 +289,11 @@ func (v *variables) session(id string) sessionScope {
 }
 
 func randomKey() string {
-	var raw [32]byte
-	rand.Read(raw[:])
-	return base64.RawURLEncoding.EncodeToString(raw[:])
+	key, err := core.GenerateSecret()
+	if err != nil {
+		panic("random source unavailable")
+	}
+	return key
 }
 
 func observationID() string {

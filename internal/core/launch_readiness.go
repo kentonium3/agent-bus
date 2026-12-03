@@ -7,14 +7,26 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"io"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 )
 
 func GenerateSecret() (string, error) {
+	return generateSecret(rand.Reader)
+}
+
+func generateSecret(r io.Reader) (string, error) {
 	var raw [32]byte
-	_, err := rand.Read(raw[:])
-	return base64.RawURLEncoding.EncodeToString(raw[:]), err
+	for {
+		if _, err := io.ReadFull(r, raw[:]); err != nil {
+			return "", err
+		}
+		secret := base64.RawURLEncoding.EncodeToString(raw[:])
+		if secret[0] != '-' {
+			return secret, nil
+		}
+	}
 }
 
 // LaunchReadinessConfirmation authenticates an observation for one launch,
