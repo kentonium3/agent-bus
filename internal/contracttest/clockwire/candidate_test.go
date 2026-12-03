@@ -8,10 +8,32 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/platform"
 )
+
+func TestCandidateElapsedClockLeavesControllerTimeFixed(t *testing.T) {
+	wire, start := testWire(t)
+	t.Setenv(Env, string(wire))
+	t.Setenv(ElapsedEnv, "1")
+	synctest.Test(t, func(t *testing.T) {
+		config, clock, _ := Candidate(nil, nil)
+		controller := config("").Clock
+		if got := clock.Now(); !got.Equal(start) {
+			t.Fatalf("initial CLI time = %s, want %s", got, start)
+		}
+		const joinWindow = 4 * time.Second
+		time.Sleep(joinWindow)
+		if got := clock.Now(); !got.Equal(start.Add(joinWindow)) {
+			t.Fatalf("CLI time at deadline = %s, want %s", got, start.Add(joinWindow))
+		}
+		if got := controller.Now(); !got.Equal(start) {
+			t.Fatalf("controller time = %s, want %s", got, start)
+		}
+	})
+}
 
 func testWire(t *testing.T) (Wire, time.Time) {
 	t.Helper()

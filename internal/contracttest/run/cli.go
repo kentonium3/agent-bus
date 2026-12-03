@@ -105,8 +105,13 @@ func (x *executor) commandWithBinary(ctx context.Context, binary, actor string, 
 	}
 	if x.clock.wire != "" && binary == x.cli {
 		env = append(env, clockwire.Env+"="+string(x.clock.wire))
-		if x.vectorID == "accept-waiter-exit-deadline" && len(args) > 0 && args[0] == "start" {
-			env = append(env, clockwire.ElapsedEnv+"=1")
+		if len(args) > 0 && args[0] == "start" {
+			switch x.vectorID {
+			case "start-consent-pending", "accept-waiter-exit-deadline":
+				// The CLI reaches its deadline while the controller still
+				// serves the original pending reservation.
+				env = append(env, clockwire.ElapsedEnv+"=1")
+			}
 		}
 	}
 	child := exec.CommandContext(ctx, binary, args...)

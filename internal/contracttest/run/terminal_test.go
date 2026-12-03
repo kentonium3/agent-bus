@@ -307,12 +307,20 @@ func TestOperatorTerminalLaunchUsesIsolatedState(t *testing.T) {
 }
 
 func TestResumeNonceWaitsForDelayedDispatchReport(t *testing.T) {
+	t.Run("wall", func(t *testing.T) { checkResumeDispatchReport(t, 0) })
+	t.Run("logical-behind-wall", func(t *testing.T) { checkResumeDispatchReport(t, -time.Minute) })
+}
+
+func checkResumeDispatchReport(t *testing.T, clockOffset time.Duration) {
+	t.Helper()
 	synctest.Test(t, func(t *testing.T) {
 		const launch = "l-00000000000000000000000001"
 		const reportDelay = 5 * time.Second
 		start := time.Now()
-		deadline := start.Add(8 * time.Second)
-		x := &executor{httpClient: &http.Client{Transport: transportFunc(func(req *http.Request) (*http.Response, error) {
+		controllerNow := start.Add(clockOffset)
+		deadline := controllerNow.Add(8 * time.Second)
+		x := &executor{clock: harnessClock{logical: clockOffset != 0, at: controllerNow}}
+		x.httpClient = &http.Client{Transport: transportFunc(func(req *http.Request) (*http.Response, error) {
 			if req.Method != http.MethodGet || req.URL.Path != "/v1/seat/status" || req.URL.Query().Get("seat") != "example-seat" {
 				t.Error("resume wait did not read the requested seat")
 			}
@@ -323,7 +331,7 @@ func TestResumeNonceWaitsForDelayedDispatchReport(t *testing.T) {
 			body := fmt.Sprintf(`{"data":{"seat":{"reservation":{"launch_id":%q,"join_deadline":%q,"dispatch":%q}}}}`,
 				launch, contract.FormatTime(deadline), dispatch)
 			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
-		})}}
+		})}
 		x.vars.seed(nil)
 		x.vars.promise("resume")
 		result := make(chan error, 1)

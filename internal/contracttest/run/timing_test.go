@@ -18,6 +18,41 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contracttest/model"
 )
 
+func TestSeatStartDeadlineClockSelection(t *testing.T) {
+	for _, tc := range []struct {
+		vector, command             string
+		logical, secondary, elapsed bool
+	}{
+		{vector: "start-consent-pending", command: "start", logical: true, elapsed: true},
+		{vector: "accept-waiter-exit-deadline", command: "start", logical: true, elapsed: true},
+		{vector: "start-happy", command: "start", logical: true},
+		{vector: "start-consent-pending", command: "seat", logical: true},
+		{vector: "start-consent-pending", command: "start"},
+		{vector: "start-consent-pending", command: "start", logical: true, secondary: true},
+	} {
+		x := workspaceExecutor(t, t.TempDir())
+		x.vectorID = tc.vector
+		x.cli = filepath.Join(x.tmp, "candidate")
+		if tc.logical {
+			if err := x.clock.start(filepath.Join(x.tmp, "clock")); err != nil {
+				t.Fatal(err)
+			}
+		}
+		binary := x.cli
+		if tc.secondary {
+			binary = filepath.Join(x.tmp, "secondary")
+		}
+		child, err := x.commandWithBinary(t.Context(), binary, "operator", []string{tc.command}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := slices.Contains(child.Env, clockwire.ElapsedEnv+"=1"); got != tc.elapsed {
+			t.Errorf("%s %s (logical=%t, secondary=%t): elapsed clock = %t, want %t",
+				tc.vector, tc.command, tc.logical, tc.secondary, got, tc.elapsed)
+		}
+	}
+}
+
 func TestHeldPollKeepsStartWhenResponsePrecedesTimerObservation(t *testing.T) {
 	pkg, findings := load.Load("../../../docs/design/slice-1-contracts")
 	if len(findings) != 0 {

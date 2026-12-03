@@ -40,8 +40,8 @@ func Candidate(config func(string) api.Config, attach func([]string, io.Reader, 
 	return config, clock, attach
 }
 
-// The CLI seat waiter must reach a controller-issued deadline while the
-// controller clock is held still and before the following vector wait.
+// The consent vectors let the CLI seat waiter reach its controller-issued
+// deadline while the original reservation is still live on the controller.
 type elapsedClock struct{ at, start time.Time }
 
 func (c elapsedClock) Now() time.Time { return c.at.Add(time.Since(c.start)) }
