@@ -1,0 +1,115 @@
+{
+  "version": 1,
+  "mission_slug": "windows-pinned-identity-01M8YJH2",
+  "mission_id": "01M8YJH2H3QTCW383MKP989448",
+  "mission_branch": "kitty/mission-windows-pinned-identity-01M8YJH2",
+  "target_branch": "fix/125-windows-pinned-identity",
+  "lanes": [
+    {
+      "lane_id": "lane-a",
+      "wp_ids": [
+        "WP01"
+      ],
+      "write_scope": [
+        "internal/buildgate/gates_test.go",
+        "internal/platform/identity_capture_test.go",
+        "internal/platform/owner_unix.go",
+        "internal/platform/owner_windows.go",
+        "internal/platform/owner_windows_test.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-b",
+      "wp_ids": [
+        "WP02"
+      ],
+      "write_scope": [
+        "internal/install/repair.go",
+        "internal/install/repair_swap_windows_test.go",
+        "internal/install/repair_test.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup",
+        "tracker-integration"
+      ],
+      "depends_on_lanes": [
+        "lane-a"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-c",
+      "wp_ids": [
+        "WP03"
+      ],
+      "write_scope": [
+        "internal/service/record.go",
+        "internal/service/record_swap_export_test.go",
+        "internal/service/record_swap_windows_test.go",
+        "internal/service/record_test.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "app-shell",
+        "legacy-cleanup",
+        "tracker-integration"
+      ],
+      "depends_on_lanes": [
+        "lane-a"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-d",
+      "wp_ids": [
+        "WP04"
+      ],
+      "write_scope": [
+        "internal/install/hosted_feature.go",
+        "internal/install/hosted_feature_swap_windows_test.go",
+        "internal/install/hosted_feature_test.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup",
+        "tracker-integration"
+      ],
+      "depends_on_lanes": [
+        "lane-a"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-e",
+      "wp_ids": [
+        "WP05"
+      ],
+      "write_scope": [
+        "internal/install/stage.go",
+        "internal/install/stage_swap_windows_test.go",
+        "internal/install/stage_test.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup",
+        "tracker-integration"
+      ],
+      "depends_on_lanes": [
+        "lane-a",
+        "lane-c"
+      ],
+      "parallel_group": 2
+    }
+  ],
+  "computed_at": "2026-12-03T19:00:48.855316+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [],
+  "planning_commit_sha": "96b1135b999888549bc304d587014a3a14265f82"
+}
