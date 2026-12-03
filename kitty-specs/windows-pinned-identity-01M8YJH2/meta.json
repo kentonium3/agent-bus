@@ -1,0 +1,21 @@
+{
+  "create_return_branch": "fix/125-windows-pinned-identity",
+  "created_at": "2026-12-03T18:26:36.720975+00:00",
+  "flattened": false,
+  "friendly_name": "Windows pinned file identity for swap detection",
+  "mid8": "01M8YJH2",
+  "mission_base_sha": "96b1135b999888549bc304d587014a3a14265f82",
+  "mission_branch": "kitty/mission-windows-pinned-identity-01M8YJH2",
+  "mission_id": "01M8YJH2H3QTCW383MKP989448",
+  "mission_number": null,
+  "mission_slug": "windows-pinned-identity-01M8YJH2",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "On Windows, Go loads a path-based file identity lazily, so a check taken before a swap can silently resolve to the replacement. Install repair, service registration, release staging and the hosted-feature record all rely on that check to refuse a swapped path, and one repair path changes file permissions. This mission replaces the lazy captures with one handle-based capture so swap detection holds on Windows (issue #125).",
+  "purpose_tldr": "Make the bus refuse a file or directory that is swapped between its first check and its use on Windows.",
+  "slug": "windows-pinned-identity-01M8YJH2",
+  "target_branch": "fix/125-windows-pinned-identity",
+  "topology": "single_branch",
+  "topology_settled": false,
+  "topology_source": "default"
+}
