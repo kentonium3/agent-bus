@@ -1,20 +1,20 @@
 {
-  "event_count": 20,
-  "last_event_id": "01M8YV5D52JBJS81KKFKMCQ811",
-  "materialized_at": "2026-12-03T20:57:31.554380+00:00",
+  "event_count": 21,
+  "last_event_id": "01M8YV5E80A6VJQ361X41QFJ5Q",
+  "materialized_at": "2026-12-03T20:57:32.672737+00:00",
   "mission_number": "",
   "mission_slug": "windows-pinned-identity-01M8YJH2",
   "mission_type": "software-dev",
   "schema_version": 2,
   "summary": {
-    "approved": 1,
+    "approved": 2,
     "blocked": 0,
     "canceled": 0,
     "claimed": 0,
     "done": 0,
     "for_review": 2,
     "in_progress": 0,
-    "in_review": 1,
+    "in_review": 0,
     "planned": 1
   },
   "work_packages": {
@@ -57,14 +57,19 @@
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
-      "lane": "in_review",
-      "last_event_id": "01M8YV5D52JBJS81KKFKMCQ811",
-      "last_transition_at": "2026-12-03T20:57:31.554380+00:00",
+      "lane": "approved",
+      "last_event_id": "01M8YV5E80A6VJQ361X41QFJ5Q",
+      "last_transition_at": "2026-12-03T20:57:32.672737+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "Implementer reassigned from codex:gpt-6.2-sol to claude:opus per lead ruling 2026-12-03 19:54Z (OpenAI cyber filter blocked Codex). Tests 0141db9 (Codex, kept and reviewed by Opus), fix 6ab5b16 (Opus); install 8,035/8,240; Windows evidence PR #129."
       ],
       "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "reference": "review-cycle://windows-pinned-identity-01M8YJH2/WP02-repair/review-cycle-1.md",
+        "reviewer": "claude:sonnet:reviewer-renata",
+        "verdict": "approved"
+      },
       "role": "reviewer",
       "shell_pid": 544734,
       "shell_pid_created_at": "1796327309.5",
