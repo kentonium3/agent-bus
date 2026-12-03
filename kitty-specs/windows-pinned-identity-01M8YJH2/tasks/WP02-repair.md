@@ -14,7 +14,8 @@ planning_base_branch: fix/125-windows-pinned-identity
 merge_target_branch: fix/125-windows-pinned-identity
 branch_strategy: Planning artifacts for this mission were generated on fix/125-windows-pinned-identity. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into fix/125-windows-pinned-identity unless the human explicitly redirects the landing branch.
 base_branch: kitty/mission-windows-pinned-identity-01M8YJH2
-created_at: '2026-12-03T18:51:06Z'
+base_commit: 97199253dfca9d9eff45878334cf994e2e808e90
+created_at: '2026-12-03T19:48:35.808844+00:00'
 subtasks:
 - T006
 - T007
