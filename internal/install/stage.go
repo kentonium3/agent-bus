@@ -215,7 +215,7 @@ type stagedState int
 const (
 	stagedCorrupt stagedState = iota
 	stagedValid
-	stagedUnsafe // the directory is not, or cannot be shown to be, the observed one
+	stagedUnsafe // the opened directory is not the observed one
 )
 
 func verifyStagedRelease(dir string, release trustedRelease) bool {
@@ -229,13 +229,18 @@ func checkStagedRelease(dir string, first os.FileInfo, release trustedRelease) s
 	if !first.IsDir() {
 		return stagedCorrupt
 	}
+	// An unreadable directory is corrupt, as before: cleanup re-checks its
+	// identity against first before any discard.
 	root, err := os.OpenRoot(dir)
 	if err != nil {
-		return stagedUnsafe
+		return stagedCorrupt
 	}
 	defer root.Close()
 	opened, err := root.Stat(".")
-	if err != nil || !os.SameFile(first, opened) {
+	if err != nil {
+		return stagedCorrupt
+	}
+	if !os.SameFile(first, opened) {
 		return stagedUnsafe
 	}
 	if !privateReleaseMode(dir, opened, os.ModeDir|0700) {
