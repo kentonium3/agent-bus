@@ -22,7 +22,7 @@ The #125 security post-plan audit traced 21 production `os.SameFile` calls under
 
 **Decision.** Follow the 18:29Z lead ruling. Declare one unexported package-level hook variable per caller package, nil in production, set only by that package's tests. Use a nil guard and invoke synchronously in the caller immediately after capture. Use the same seam at the accepted-evidence/root-repair handoff.
 
-**Rationale.** The test runs in the interval the caller relies on. A swap before starting the caller lets both observations see the replacement. Test cleanup restores the hook, and serial execution avoids interference. Plain `go test ./...` discovers the tests, which skip at runtime off Windows. [Lead ruling](decisions/DM-01M8YJNVADY4CN39SB3Q5XY8HE.md)
+**Rationale.** The test runs in the interval the caller relies on. A swap before starting the caller lets both observations see the replacement. Keep hook tests and their ancestors serial. Join all hook users before cleanup restores the variable. Reuse the existing hosted-read callback to reach the real verifier. Plain `go test ./...` discovers the tests, which skip at runtime off Windows. [Lead ruling](decisions/DM-01M8YJNVADY4CN39SB3Q5XY8HE.md)
 
 **Alternatives.** The new or reused build-tag options were superseded by the ruling that withdrew FR-009 and NFR-004. A harness-only injection would lack a seam at the caller's own capture.
 
@@ -32,15 +32,31 @@ The #125 security post-plan audit traced 21 production `os.SameFile` calls under
 
 **Rationale.** Require successful file replacement or both directory renames. Establish distinct IDs independently with handle-derived stats and verify matching bytes or directory contents, type, owner and DACL. Record the DACL bytes from the twin before repair so the refusal assertion detects any write. Use the same setup for the no-swap control, preserving the original at the observed name. The Windows lock fixture swaps before acquisition because the held lock denies delete sharing. [Strict Windows replacement](../../internal/platform/atomic_windows.go#L42) · [Lock sharing](../../internal/platform/lock_windows.go#L51)
 
-**Hosted red case.** Start with a compatible data-read handle that allows read, write and delete sharing. Check that ordinary `Lstat` succeeds and that the legacy ID reopen with share mode zero conflicts while the reader is live. Release the fixture reader in the caller hook in both arms, and swap only in the swap arm. This exercises the legacy helper's ignored ID load failure while leaving the new metadata open compatible. Confirm the pre-fix failure is acceptance of the replacement, and the unchanged control succeeds, on Windows CI. If runner behavior prevents this diagnostic, preserve the observed result and resolve the red-evidence gap at review before counting FR-008 or NFR-001 as satisfied.
+**Hosted red case.** Go’s legacy ID reopen requests zero desired access and zero sharing (`src/os/types_windows.go:321`). A fixture reader may allow that reopen, in which case a swap after `lstatPinned` returns is too late. A fixture that forces the first reopen to fail also leaves a retry pending while the real verifier or acquired lock holds a data handle. The unchanged case can refuse there.
 
-**Alternatives.** In-place writes preserve identity. The regular-file replacement call cannot stand in for replacement of a populated directory. A bare hosted post-capture swap can already be detected by the old helper if its self-comparison succeeded. A test that fails to compile, refuses due to a mismatched DACL, or skips the caller boundary supplies no behavioral red evidence.
+Use the deterministic split between the old helper’s path `Lstat` and the ignored `os.SameFile(info, info)`. In the pre-fix instrumented head, run the hook in that gap, after the successful ordinary-file path stat and before anything resolves the ID. Swap A for B there in the swap arm and keep A in the control. The lazy reopen should succeed against B in the swap arm and A in the control, with no fixture reader or verifier handle held. Use ordinary non-reparse fixture files so the successful `GetFileAttributesEx` fast path returns a lazy stat. Observe the original self-comparison’s result without changing the caller’s behavior. Require it to succeed in both arms and check the resulting cached ID against independent handle-derived IDs. Keep diagnostic comparisons off the caller’s baseline until the original self-comparison has run. Require the real hosted verifier and lock to accept B on the pre-fix swap arm (the intended red) and accept A on the pre-fix no-swap arm. On the fixed head, invoke the hook after the one-handle metadata capture closes. The same swap and acceptance assertions must then pass. Save both old-head outcomes on Windows CI for each hosted caller. A platform or filesystem that fails to exercise the intended old-head behavior leaves the evidence requirement open.
+
+For a hosted lock capture failure other than confirmed absence, count attempts at the acquisition call boundary and require zero. A downstream lock failure can produce the same unsafe response. Test confirmed absence separately.
+
+**Alternatives.** In-place writes preserve identity. Replacing a regular file does not exercise a populated directory swap. Compilation failures, a fixture that skips the intended boundary, and unrelated permission failures do not establish behavioral red.
+
+## Registration directory and staging outcomes
+
+A registration-directory mismatch at either verified open invalidates the exclusion inventory. Report the directory and return the existing read error so repair exits before traversal. An individual untrusted record can still be reported and excluded. The second-open pre-fix test must check the report because an error alone already stops the walk.
+
+The first existing-final observation in `stageRelease` is the baseline for rooted verification. A boolean alone conflates a verified directory with corrupt contents and a directory whose identity could not be established. Propagate the unsafe result before cleanup and publication, and compare against the first identity at the discard re-check for known corrupt contents. The cleanup and publication assertions belong at `stageRelease`.
+
+## Repair evidence, traversal and metadata access
+
+Compare the accepted journal-directory identity to the opened root, then enumerate that root. Capture candidate children with `Root.Lstat` and compare against the owner-verified read handle before decoding the evidence. In the Windows tree walk, verify the directory before listing and capture each child relative to that root. Use the captured type for the inventory and descent decisions and the captured ID for both `fix` and a child-root open. Go’s Windows directory enumeration can fall back from ID-bearing directory info to an info class that defers ID resolution (`src/os/dir_windows.go` and `src/os/types_windows.go`). Treat enumeration as name discovery and use rooted capture as the first trusted per-child observation. Lead review is required for the resulting gap between listing a child name and capturing its identity.
+
+The managed-file check uses `READ_CONTROL | FILE_READ_ATTRIBUTES` for both identity and DACL on one handle, matching the access the current metadata check needs. `OpenVerifiedOwner` requests `GENERIC_READ` and can fail for an otherwise acceptable unchanged managed file. The managed-file branch returns before DACL repair, so verify it independently with an unchanged-file control that can distinguish these access levels.
 
 ## Endpoint identity and A-B-A
 
 **Decision.** Compare the identity at the first observation to the identity at the later open or re-check, as accepted by the lead at 18:28Z.
 
-**Rationale.** If A is present at both endpoints, the observations carry no evidence that B appeared between them. A successful re-check also establishes identity only through that re-check.
+**Rationale.** If A is present at both endpoints, the observations carry no evidence that B appeared between them. A successful re-check establishes identity through that re-check and assumes the filesystem did not reuse the original volume-serial and file-index pair after deletion. Fixtures verify that their own objects have distinct IDs.
 
 **Alternatives.** Holding namespace stability through the operation or binding a subsequent removal to a retained object requires a separate design. [Spec assumptions and non-goals](spec.md#assumptions)
 

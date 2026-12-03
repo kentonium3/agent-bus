@@ -83,12 +83,16 @@ The hosted-seat feature record and its lock (added in 4c) refuse a swapped recor
 | FR-007 | 4c helper retired | As a maintainer, I want the local `lstatPinned` helper replaced outright by the platform primitive, so that only one capture definition exists. | Medium | Open | [build] | no |
 | FR-008 | Per-caller Windows swap tests | As a reviewer, I want one Windows swap test for each FR-002 to FR-006 caller that swaps through a hook placed after the caller's own capture and expects the refusal, each paired with a same-fixture no-swap positive control, so that each path shows red before the fix and green after. | High | Open | [build] | no |
 | FR-009 | Test hook absent from production | As a maintainer, I want the swap hooks compiled out of production builds by a build tag, so that production binaries carry no test seam. | High | Withdrawn | [build] | no |
+| FR-010 | Staging carries the original release identity | When `stageRelease` first observes an existing final release directory (stage.go:101), carry that identity into verification. Distinguish a swap from corrupt content. A swap returns the existing unsafe-location refusal, leaves the replacement intact, and skips cleanup of the final directory and publication. Exercise the outcome through `stageRelease`. | High | Open | [build] | no |
+| FR-011 | A swapped registration directory stops repair | On a `units` identity mismatch at either verified open (record.go:255/272), report the directory as untrusted and return a registration read error. Repair must stop before walking the install tree. Test both opens through repair. Individual untrusted records remain eligible for report and exclusion. | High | Open | [build] | no |
+| FR-012 | Repair binds journal evidence and walk classification | Enumerate the journal and install tree through verified directory roots or handles. Compare identities at reopen or use, and use the captured entry's type for classification before fix and the same identity for repair and descent. Refuse substituted journal evidence and walk entries. Any observation that cannot be bound in one seam requires a stated assumption and lead review. | High | Open | [build] | no |
+| FR-013 | Managed-file check keeps metadata-only access | The Windows managed-file branch (repair.go:108) checks the captured identity and owner-only DACL on one no-follow handle using the existing metadata-only access. Give this branch its own unchanged-file acceptance and swap-refusal pair. | High | Open | [build] | no |
 
 ### Non-Functional Requirements
 
 | ID | Title | Requirement | Category | Priority | Status |
 |----|-------|-------------|----------|----------|--------|
-| NFR-001 | Red-then-green on Windows | Every FR-008 test fails on Windows CI against the pre-fix capture and passes after the fix. Both runs are recorded (2 of 2 per test). | Security | High | Open |
+| NFR-001 | Red-then-green on Windows | For all SC-001 pairs, record Windows CI evidence that the pre-fix swap arm fails its intended assertion and the same-fixture no-swap control passes on that same head. Both arms pass on the fixed head. The hosted fixtures must defeat the legacy lazy ID lookup on the old head as described in the amendment. | Security | High | Open |
 | NFR-002 | No regression elsewhere | The full CI matrix (Linux, macOS and Windows go test and vet, and every slice vector gate) is 100% green on the final PR head. | Reliability | High | Open |
 | NFR-003 | Size gates | Every touched package stays within its line gate on main (install 8,240 at main 96b1135; others as gated). Any increase needs a lead ruling before merge. | Maintainability | Medium | Open |
 | NFR-004 | Production symbol check | A production build (no test tag) contains 0 swap-hook symbols, checked by a build-gate test. | Security | High | Withdrawn |
@@ -111,7 +115,7 @@ The hosted-seat feature record and its lock (added in 4c) refuse a swapped recor
 
 ### Measurable Outcomes
 
-- **SC-001**: For each of the five vulnerable callers, a Windows swap after capture is refused and the paired no-swap control proceeds (5 of 5 callers, 10 of 10 assertions). — [build] · no-op passable: no
+- **SC-001**: All 11 caller/branch pairs in the plan refuse the Windows swap and pass the paired no-swap control on the fixed head (11 of 11 pairs, 22 passing arms). — [build] · no-op passable: no
 - **SC-002**: After a refused repair, the replacement's DACL is unchanged in a byte-for-byte comparison. — [build] · no-op passable: no
 - **SC-003**: Re-running the #125 audit on the final head finds zero production sites that use a lazy path-based FileInfo as a "before" baseline. — [build] · no-op passable: no
 - **SC-004**: The full CI matrix is green on the PR head. — [ratchet] · no-op passable: yes (positive control: the SC-001 red run on the pre-fix head)
@@ -120,9 +124,15 @@ The hosted-seat feature record and its lock (added in 4c) refuse a swapped recor
 
 - **2026-12-03 18:29Z, lead ruling (Decision Moment 01M8YJNVADY4CN39SB3Q5XY8HE): FR-009 and NFR-004 are withdrawn.** Instead of a build tag, each package uses an unexported, package-level swap-hook variable that is nil in production (guarded by one nil check) and set only from that package's own `_test.go`. Code outside the package cannot set an unexported variable, so there is nothing to compile out. Plain `go test ./...` runs the swap tests on every OS (they skip off Windows), with no new tag, CI step or symbol gate. FR-008's tests use this seam.
 
+- **2026-12-03, post-plan security review fold (Codex gpt-6.2-astra high, round 1 of plan).** FR-010 and FR-011 refine FR-004, FR-005 and User Story 2. The registration directory itself must report unsafe and return an error that stops repair before the tree walk. Report-and-exclude applies to individual records. Staging must propagate swap refusal through `stageRelease`, with the replacement left intact. Verified corrupt content remains eligible for the existing recovery path.
+- **2026-12-03, post-plan security review fold (Codex gpt-6.2-astra high, round 1 of plan).** FR-012 and FR-013 extend FR-002 and FR-003 to the journal fallback, walk classification and the early-return managed-file branch. FR-008 covers the 11 pairs listed in the plan. NFR-003 uses the executable gates, including install at 8,240. The plan flags projected size overruns for lead ruling.
+- **2026-12-03, post-plan security review fold (Codex gpt-6.2-astra high, round 1 of plan).** For each hosted red case, place the old-head hook between the path `Lstat` and the ignored self-comparison in `lstatPinned`. In the swap arm the lazy reopen must cache the twin's identity, while in the no-swap arm it caches the original. Check that the initial stat was lazy and that the cached ID matches the intended object. This exercises the split observation without relying on a sharing violation or a later lazy retry under a verifier or lock handle. After the fix, invoke the hook after the coherent capture closes its handle. Record the old-head swap failure and passing unchanged control on Windows CI for both hosted cases. The capture-error test must assert that lock acquisition was never attempted.
+
 ## Assumptions
 
 - The guarantee is endpoint identity: the bus refuses when the object at the later open or re-check differs from the captured object. A transient swap restored before the second observation is out of scope, since namespace stability would be a separate design.
+- **Rare ID reuse.** The Windows endpoint comparison assumes the filesystem keeps volume serial and file index distinct for the objects across the compare interval. After deletion, a recreated object may reuse the original ID. Fixtures establish distinct IDs only for the objects they create.
+- **Lead review required for the enumeration boundary (FR-012).** On Windows, a directory listing supplies candidate names and the first trusted per-child observation is an eager `Root.Lstat` under the verified parent, before its type or contents are trusted. This leaves replacement of a child between name enumeration and its first rooted capture outside the per-child guarantee. The journal directory and traversal parents themselves remain bound from their trusted observations.
 - Windows CI can produce distinct file identities by rename-replace (`MoveFileEx` with replace-existing). In-place writes preserve identity and are not used as swap fixtures.
 - The hosted lock's relevant swap window is before lock acquisition, because the held lock denies delete sharing.
 
