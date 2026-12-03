@@ -82,7 +82,7 @@ The hosted-seat feature record and its lock (added in 4c) refuse a swapped recor
 | FR-006 | Hosted feature record and lock fail closed | As an operator, I want the hosted-feature record read and lock (hosted_feature.go:131 and 229) to use the new capture, refuse a swap, and treat any capture failure other than confirmed absence as unsafe. | High | Open | [build] | no |
 | FR-007 | 4c helper retired | As a maintainer, I want the local `lstatPinned` helper replaced outright by the platform primitive, so that only one capture definition exists. | Medium | Open | [build] | no |
 | FR-008 | Per-caller Windows swap tests | As a reviewer, I want one Windows swap test for each FR-002 to FR-006 caller that swaps through a hook placed after the caller's own capture and expects the refusal, each paired with a same-fixture no-swap positive control, so that each path shows red before the fix and green after. | High | Open | [build] | no |
-| FR-009 | Test hook absent from production | As a maintainer, I want the swap hooks compiled out of production builds by a build tag, so that production binaries carry no test seam. | High | Open | [build] | no |
+| FR-009 | Test hook absent from production | As a maintainer, I want the swap hooks compiled out of production builds by a build tag, so that production binaries carry no test seam. | High | Withdrawn | [build] | no |
 
 ### Non-Functional Requirements
 
@@ -91,7 +91,7 @@ The hosted-seat feature record and its lock (added in 4c) refuse a swapped recor
 | NFR-001 | Red-then-green on Windows | Every FR-008 test fails on Windows CI against the pre-fix capture and passes after the fix. Both runs are recorded (2 of 2 per test). | Security | High | Open |
 | NFR-002 | No regression elsewhere | The full CI matrix (Linux, macOS and Windows go test and vet, and every slice vector gate) is 100% green on the final PR head. | Reliability | High | Open |
 | NFR-003 | Size gates | Every touched package stays within its line gate on main (install 7,700; others as gated). Any increase needs a lead ruling before merge. | Maintainability | Medium | Open |
-| NFR-004 | Production symbol check | A production build (no test tag) contains 0 swap-hook symbols, checked by a build-gate test. | Security | High | Open |
+| NFR-004 | Production symbol check | A production build (no test tag) contains 0 swap-hook symbols, checked by a build-gate test. | Security | High | Withdrawn |
 
 ### Constraints
 
@@ -115,6 +115,10 @@ The hosted-seat feature record and its lock (added in 4c) refuse a swapped recor
 - **SC-002**: After a refused repair, the replacement's DACL is unchanged in a byte-for-byte comparison. — [build] · no-op passable: no
 - **SC-003**: Re-running the #125 audit on the final head finds zero production sites that use a lazy path-based FileInfo as a "before" baseline. — [build] · no-op passable: no
 - **SC-004**: The full CI matrix is green on the PR head. — [ratchet] · no-op passable: yes (positive control: the SC-001 red run on the pre-fix head)
+
+## Amendments
+
+- **2026-12-03 18:29Z, lead ruling (Decision Moment 01M8YJNVADY4CN39SB3Q5XY8HE): FR-009 and NFR-004 are withdrawn.** Instead of a build tag, each package uses an unexported, package-level swap-hook variable that is nil in production (guarded by one nil check) and set only from that package's own `_test.go`. Code outside the package cannot set an unexported variable, so there is nothing to compile out. Plain `go test ./...` runs the swap tests on every OS (they skip off Windows), with no new tag, CI step or symbol gate. FR-008's tests use this seam.
 
 ## Assumptions
 
