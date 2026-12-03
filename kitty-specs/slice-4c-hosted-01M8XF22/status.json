@@ -2,10 +2,9 @@
   "event_count": 53,
   "last_event_id": "01M8Y8KZHPMCHME140EBRBRKAA",
   "materialized_at": "2026-12-03T15:33:26.198578+00:00",
-  "mission_number": "14",
+  "mission_number": "",
   "mission_slug": "slice-4c-hosted-01M8XF22",
-  "mission_type": "software-dev",
-  "schema_version": 2,
+  "mission_type": "",
   "summary": {
     "approved": 0,
     "blocked": 0,
@@ -20,147 +19,70 @@
   "work_packages": {
     "WP01": {
       "actor": "merge",
-      "agent": "codex:gpt-6.2-astra:reviewer-renata",
-      "agent_profile": "reviewer-renata",
-      "agent_profile_version": "1.0",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "force_count": 1,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
       "lane": "done",
       "last_event_id": "01M8Y8KVJ0BYD1HY7GAYJ6Y2SB",
       "last_transition_at": "2026-12-03T15:33:22.112380+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Ready for review",
-        "Cycle 1 fixes plus gate evidence",
-        "Approved after the 2-round cap. Cycle-2 findings (likely, test strength) routed: TestHostedSwitchPublicationVector to WP02; TestHostedOwnershipVector, the preflight decode marker and the early preservation baseline to WP04 (carry notes). Gate evidence: baseline 60/0/0; candidate 59/0/9, all pending WP02-WP04."
-      ],
-      "provider": "__resolved_provider_absent__",
-      "review": null,
       "review_result": {
         "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-4c-hosted-01M8XF22-coord/kitty-specs/slice-4c-hosted-01M8XF22/tasks/WP01-contracts-vectors/review-cycle-2.md",
         "reference": "review-cycle://slice-4c-hosted-01M8XF22/WP01-contracts-vectors/review-cycle-2.md",
         "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 3199728,
-      "shell_pid_created_at": "1796294124.08",
-      "subtasks": {
-        "T001": "done",
-        "T002": "done",
-        "T003": "done",
-        "T004": "done",
-        "T005": "done",
-        "T006": "done"
-      }
+      "shell_pid": 3056965,
+      "shell_pid_created_at": "1796293026.75"
     },
     "WP02": {
       "actor": "merge",
-      "agent": "codex:gpt-6.2-astra:reviewer-renata",
-      "agent_profile": "reviewer-renata",
-      "agent_profile_version": "1.0",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "force_count": 1,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
       "lane": "done",
       "last_event_id": "01M8Y8KWWHR1TR0N2T0Q1VX9ZP",
       "last_transition_at": "2026-12-03T15:33:23.473581+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Ready for review (size gate pending WP04 recalibration)",
-        "Cycle 1 fixes",
-        "Approved on astra cycle 2."
-      ],
-      "provider": "__resolved_provider_absent__",
-      "review": null,
       "review_result": {
         "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-4c-hosted-01M8XF22-coord/kitty-specs/slice-4c-hosted-01M8XF22/tasks/WP02-suite-switch-status/review-cycle-2.md",
         "reference": "review-cycle://slice-4c-hosted-01M8XF22/WP02-suite-switch-status/review-cycle-2.md",
         "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 3483404,
-      "shell_pid_created_at": "1796296651.44",
-      "subtasks": {
-        "T007": "done",
-        "T008": "done",
-        "T009": "done",
-        "T010": "done",
-        "T011": "done"
-      }
+      "shell_pid": 3390941,
+      "shell_pid_created_at": "1796295952.52"
     },
     "WP03": {
       "actor": "merge",
-      "agent": "codex:gpt-6.2-astra:reviewer-renata",
-      "agent_profile": "reviewer-renata",
-      "agent_profile_version": "1.0",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "force_count": 1,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
       "lane": "done",
       "last_event_id": "01M8Y8KY6Z2GA0WY8T5B91ZDAF",
       "last_transition_at": "2026-12-03T15:33:24.831324+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Ready for review (size gate pending WP04 recalibration)",
-        "Cycle 1 fixes",
-        "Approved on astra cycle 2."
-      ],
-      "provider": "__resolved_provider_absent__",
-      "review": null,
       "review_result": {
         "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-4c-hosted-01M8XF22-coord/kitty-specs/slice-4c-hosted-01M8XF22/tasks/WP03-fenced-admission-policy/review-cycle-2.md",
         "reference": "review-cycle://slice-4c-hosted-01M8XF22/WP03-fenced-admission-policy/review-cycle-2.md",
         "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 3485505,
-      "shell_pid_created_at": "1796296671.45",
-      "subtasks": {
-        "T012": "done",
-        "T013": "done",
-        "T014": "done",
-        "T015": "done",
-        "T016": "done",
-        "T017": "done"
-      }
+      "shell_pid": 3390941,
+      "shell_pid_created_at": "1796295952.52"
     },
     "WP04": {
       "actor": "merge",
-      "agent": "codex:gpt-6.2-astra:reviewer-renata",
-      "agent_profile": "__resolved_profile_absent__",
-      "agent_profile_version": "__resolved_profile_version_absent__",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "force_count": 2,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
       "lane": "done",
       "last_event_id": "01M8Y8KZHPMCHME140EBRBRKAA",
       "last_transition_at": "2026-12-03T15:33:26.198578+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Ready for review",
-        "Cycle-1 fix: lean cut",
-        "Cycle-2 fix: lock proof",
-        "Approved post-cap (lean rule: hard 2-round cap). The cycle-2 sole LIKELY finding (hc-switch-refused lock proof) was fixed in 645fc9dc and verified by the driver: go test green, vectorgate slice 4 66/0/0 (1, 4a, 5 and 6 unchanged). The cycle-2 plausible doc findings were fixed on the mission branch (8e21a8f7, f41ec0c4)."
-      ],
-      "provider": "__resolved_provider_absent__",
-      "review": null,
       "review_result": {
         "reference": "review-cycle://slice-4c-hosted-01M8XF22/WP04-cli-preflight-create-recovery/review-cycle-3.md",
         "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": null,
-      "shell_pid_created_at": null,
-      "subtasks": {
-        "T018": "done",
-        "T019": "done",
-        "T020": "done",
-        "T021": "done",
-        "T022": "done",
-        "T023": "done",
-        "T024": "done"
-      }
+      "shell_pid": 902785,
+      "shell_pid_created_at": "1796310168.5"
     }
   }
 }
