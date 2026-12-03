@@ -2,10 +2,9 @@
   "event_count": 35,
   "last_event_id": "01M8X72QBGJC8PE3HZ7N5ZD6Z8",
   "materialized_at": "2026-12-03T05:47:17.744942+00:00",
-  "mission_number": "13",
+  "mission_number": "",
   "mission_slug": "tierb-cleanup-01M8X2XK",
-  "mission_type": "software-dev",
-  "schema_version": 2,
+  "mission_type": "",
   "summary": {
     "approved": 0,
     "blocked": 0,
@@ -20,166 +19,88 @@
   "work_packages": {
     "WP01": {
       "actor": "merge",
-      "agent": "codex:gpt-6.2-astra:reviewer-renata",
-      "agent_profile": "reviewer-renata",
-      "agent_profile_version": "1.0",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
       "lane": "done",
       "last_event_id": "01M8X72GKTC3R1ZSN4BYQTTNX1",
       "last_transition_at": "2026-12-03T05:47:10.842396+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Ready for review",
-        "Approved on astra cycle 1."
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "feedback_path": "/home/kgale/src/agent-bus/.worktrees/tierb-cleanup-01M8X2XK-coord/kitty-specs/tierb-cleanup-01M8X2XK/tasks/WP01-record-shapes-manager-transaction-state/review-cycle-1.md",
         "reference": "review-cycle://tierb-cleanup-01M8X2XK/WP01-record-shapes-manager-transaction-state/review-cycle-1.md",
         "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 1444751,
-      "shell_pid_created_at": "1796276258.34",
-      "subtasks": {
-        "T001": "done",
-        "T002": "done",
-        "T003": "done",
-        "T004": "done"
-      }
+      "shell_pid": 834987,
+      "shell_pid_created_at": "1796274327.13"
     },
     "WP02": {
       "actor": "merge",
-      "agent": "codex:gpt-6.2-astra:reviewer-renata",
-      "agent_profile": "reviewer-renata",
-      "agent_profile_version": "1.0",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
       "lane": "done",
       "last_event_id": "01M8X72J9ETB38Q2HBC2F8VZD2",
       "last_transition_at": "2026-12-03T05:47:12.558056+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Ready for review",
-        "Approved on astra cycle 1."
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "feedback_path": "/home/kgale/src/agent-bus/.worktrees/tierb-cleanup-01M8X2XK-coord/kitty-specs/tierb-cleanup-01M8X2XK/tasks/WP02-storage-scans/review-cycle-1.md",
         "reference": "review-cycle://tierb-cleanup-01M8X2XK/WP02-storage-scans/review-cycle-1.md",
         "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 1458735,
-      "shell_pid_created_at": "1796276278.34",
-      "subtasks": {
-        "T005": "done",
-        "T006": "done",
-        "T007": "done",
-        "T008": "done"
-      }
+      "shell_pid": 840189,
+      "shell_pid_created_at": "1796274352.13"
     },
     "WP03": {
       "actor": "merge",
-      "agent": "codex:gpt-6.2-astra:reviewer-renata",
-      "agent_profile": "reviewer-renata",
-      "agent_profile_version": "1.0",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
       "lane": "done",
       "last_event_id": "01M8X72KY0P0VE0ZSSF3K9T0M4",
       "last_transition_at": "2026-12-03T05:47:14.240836+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Ready for review",
-        "Approved on astra cycle 1."
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "feedback_path": "/home/kgale/src/agent-bus/.worktrees/tierb-cleanup-01M8X2XK-coord/kitty-specs/tierb-cleanup-01M8X2XK/tasks/WP03-domain-decisions/review-cycle-1.md",
         "reference": "review-cycle://tierb-cleanup-01M8X2XK/WP03-domain-decisions/review-cycle-1.md",
         "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 1464722,
-      "shell_pid_created_at": "1796276298.34",
-      "subtasks": {
-        "T009": "done",
-        "T010": "done",
-        "T011": "done",
-        "T012": "done"
-      }
+      "shell_pid": 844188,
+      "shell_pid_created_at": "1796274377.13"
     },
     "WP04": {
       "actor": "merge",
-      "agent": "codex:gpt-6.2-astra:reviewer-renata",
-      "agent_profile": "reviewer-renata",
-      "agent_profile_version": "1.0",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
       "lane": "done",
       "last_event_id": "01M8X72NP3VSH17AAM8ENAKQRW",
       "last_transition_at": "2026-12-03T05:47:16.035212+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Ready for review",
-        "Approved on astra cycle 1."
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "feedback_path": "/home/kgale/src/agent-bus/.worktrees/tierb-cleanup-01M8X2XK-coord/kitty-specs/tierb-cleanup-01M8X2XK/tasks/WP04-install-endpoint/review-cycle-1.md",
         "reference": "review-cycle://tierb-cleanup-01M8X2XK/WP04-install-endpoint/review-cycle-1.md",
         "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 1515903,
-      "shell_pid_created_at": "1796276546.36",
-      "subtasks": {
-        "T013": "done",
-        "T014": "done",
-        "T015": "done",
-        "T016": "done",
-        "T017": "done",
-        "T018": "done",
-        "T019": "done"
-      }
+      "shell_pid": 848804,
+      "shell_pid_created_at": "1796274402.14"
     },
     "WP05": {
       "actor": "merge",
-      "agent": "codex:gpt-6.2-astra:reviewer-renata",
-      "agent_profile": "reviewer-renata",
-      "agent_profile_version": "1.0",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
       "lane": "done",
       "last_event_id": "01M8X72QBGJC8PE3HZ7N5ZD6Z8",
       "last_transition_at": "2026-12-03T05:47:17.744942+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Ready for review",
-        "Approved on astra cycle 1."
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "feedback_path": "/home/kgale/src/agent-bus/.worktrees/tierb-cleanup-01M8X2XK-coord/kitty-specs/tierb-cleanup-01M8X2XK/tasks/WP05-contract-tooling/review-cycle-1.md",
         "reference": "review-cycle://tierb-cleanup-01M8X2XK/WP05-contract-tooling/review-cycle-1.md",
         "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 1467894,
-      "shell_pid_created_at": "1796276318.34",
-      "subtasks": {
-        "T020": "done",
-        "T021": "done",
-        "T022": "done",
-        "T023": "done"
-      }
+      "shell_pid": 855962,
+      "shell_pid_created_at": "1796274427.14"
     }
   }
 }
