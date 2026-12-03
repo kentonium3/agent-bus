@@ -24,6 +24,16 @@ type repairEntry struct {
 	Role string `json:"role"`
 }
 
+type repairBoundary string
+
+const (
+	repairEntryCaptured    repairBoundary = "entry captured"
+	repairEvidenceCaptured repairBoundary = "evidence captured"
+	repairRootAccepted     repairBoundary = "root accepted"
+)
+
+var repairSwapHook func(repairBoundary, string)
+
 func repairInstall(_ context.Context, options map[string]string, _ io.Reader) (contract.Result, error) {
 	local, err := cli.DefaultLocal()
 	if err != nil {
@@ -81,7 +91,13 @@ func repair(path string, protected []string, notes io.Writer) (result contract.R
 		if optional && os.IsNotExist(err) {
 			return nil
 		}
-		if err != nil || directory != info.IsDir() {
+		if err != nil {
+			return unsafe(path, role)
+		}
+		if repairSwapHook != nil {
+			repairSwapHook(repairEntryCaptured, path)
+		}
+		if directory != info.IsDir() {
 			return unsafe(path, role)
 		}
 		var changed bool
@@ -126,6 +142,9 @@ func repair(path string, protected []string, notes io.Writer) (result contract.R
 		return nil
 	}
 	lock := filepath.Join(root, "install.lock")
+	if repairSwapHook != nil {
+		repairSwapHook(repairRootAccepted, root)
+	}
 	if err = fix(root, install, true, false); err != nil {
 		return result, err
 	}
@@ -261,7 +280,13 @@ func hasInstallEvidence(root string) bool {
 // Evidence identifies an install before repair applies its permission checks.
 func readRepairEvidence(path string) ([]byte, error) {
 	info, err := os.Lstat(path)
-	if err != nil || !info.Mode().IsRegular() {
+	if err != nil {
+		return nil, os.ErrInvalid
+	}
+	if repairSwapHook != nil {
+		repairSwapHook(repairEvidenceCaptured, path)
+	}
+	if !info.Mode().IsRegular() {
 		return nil, os.ErrInvalid
 	}
 	file, _, err := platform.OpenVerifiedOwner(path, info)

@@ -374,7 +374,7 @@ func TestRepairRequiresInstallEvidence(t *testing.T) {
 			}
 			before := map[string]os.FileInfo{}
 			for _, name := range []string{root, path, candidate} {
-				info, err := os.Lstat(name)
+				info, err := platform.CaptureIdentity(name)
 				maintenanceOK(t, err)
 				before[name] = info
 			}
@@ -382,7 +382,7 @@ func TestRepairRequiresInstallEvidence(t *testing.T) {
 			_, err := repair(root, protected, io.Discard)
 			assertReleaseRefusal(t, err, contract.CodeRootNotFound)
 			for name, info := range before {
-				after, err := os.Lstat(name)
+				after, err := platform.CaptureIdentity(name)
 				maintenanceOK(t, err)
 				if after.Mode() != info.Mode() || !os.SameFile(info, after) {
 					t.Fatalf("repair changed %s", name)
