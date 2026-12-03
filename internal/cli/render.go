@@ -72,7 +72,14 @@ func (inv invocation) call(ctx context.Context, stdin io.Reader, stderr io.Write
 		for key, values := range inv.values {
 			options[key] = values[0]
 		}
-		return client.executeWrite(ctx, writeCommand{req, options, stdin, stderr})
+		w := writeCommand{req, options, stdin, stderr}
+		if inv.operation == "seat.start" || inv.operation == "session.stop" {
+			return client.seatWrite(ctx, w)
+		}
+		return client.executeWrite(ctx, w)
+	}
+	if inv.operation == "seat.status" && inv.values["conversation"] == nil {
+		return client.reconcileSeat(ctx, req)
 	}
 	return client.callUnkeyed(ctx, inv.command, req, inv.values["root"] != nil, inv.values["conversation"] != nil)
 }

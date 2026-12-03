@@ -4,7 +4,14 @@
   "title": "wake.handover_confirm result envelope, version 1",
   "allOf": [
     {
-      "$ref": "urn:agent-bus:contract:envelope:1"
+      "anyOf": [
+        {
+          "$ref": "urn:agent-bus:contract:envelope:1"
+        },
+        {
+          "$ref": "urn:agent-bus:contract:parked.4c.envelope:1"
+        }
+      ]
     },
     {
       "properties": {

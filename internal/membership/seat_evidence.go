@@ -1,0 +1,255 @@
+package membership
+
+import (
+	"crypto/subtle"
+	"encoding/json"
+	"strings"
+	"time"
+
+	"github.com/kentonium3/agent-bus/internal/api/op"
+	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/storage"
+)
+
+func seatEvidenceShape(stop bool) *contract.Shape {
+	process := contract.Member{Name: "process", Shape: strEnum("alive", "absent", "unknown"), Required: stop}
+	dispatch := contract.Member{Name: "dispatch", Shape: strEnum("outstanding", "completed", "abandoned")}
+	if stop {
+		dispatch.Shape, dispatch.Required = strEnum("completed", "abandoned", "unknown"), true
+	}
+	shape := versioned(seatMember, required("launch_id", launchIDShape), required("hold_epoch", epochShape), dispatch, process)
+	shape.Check = func(obj *contract.Object) *contract.Refusal {
+		if !obj.Has("dispatch") && !obj.Has("process") {
+			return invalidSeatField("/dispatch", "missing")
+		}
+		return nil
+	}
+	return shape
+}
+
+func (s *Service) reportSeat(c *op.Call) (contract.Result, error) {
+	return s.applySeatEvidence(c, false)
+}
+func (s *Service) stopSeat(c *op.Call) (contract.Result, error) { return s.applySeatEvidence(c, true) }
+
+func (s *Service) applySeatEvidence(c *op.Call, stop bool) (contract.Result, error) {
+	var body struct {
+		Seat string
+		core.SeatReport
+	}
+	if err := json.Unmarshal(c.Body, &body); err != nil {
+		return contract.Result{}, err
+	}
+	r, err := s.seat(c.Tx, body.Seat)
+	if err != nil || r.ID == "" {
+		return contract.Result{}, missingSeat(err)
+	}
+	launch := r.Reservation
+	body.Applied = launch != nil && launch.ID == body.LaunchID && r.HoldEpoch == body.HoldEpoch
+	// The seat report format has no "unknown" dispatch enum. A stop without
+	// dispatch-end evidence records no dispatch fact.
+	report := body.SeatReport
+	if report.Dispatch != nil && *report.Dispatch == "unknown" {
+		report.Dispatch = nil
+	}
+	if s.deps.SeatEvidence != nil {
+		if err := s.deps.SeatEvidence(c.Tx, r.ID, report); err != nil {
+			return contract.Result{}, err
+		}
+	}
+	if !body.Applied {
+		return contract.Result{}, contract.Refuse(contract.CodeStateConflict).Committing()
+	}
+	dispatch, process := "", ""
+	if report.Dispatch != nil {
+		dispatch = *report.Dispatch
+		launch.Dispatch = dispatch
+	}
+	if report.Process != nil {
+		process = *report.Process
+		launch.Process = process
+	}
+	if process == "absent" && (dispatch == "completed" || dispatch == "abandoned") &&
+		(stop || r.State == "starting" || r.State == "uncertain" || !s.seatLeaseCurrent(c, r)) {
+		if err := s.releaseLaunch(c, &r, launch); err != nil {
+			return contract.Result{}, err
+		}
+	} else {
+		if stop {
+			r.State = "uncertain"
+		}
+		switch {
+		case !stop && (r.State == "starting" || r.State == "uncertain") && process == "alive" && s.seatReadiness(c, r) == "ready":
+			err = s.readySeat(c, &r, launch)
+		default:
+			err = s.saveSeat(c.Tx, r)
+		}
+		if err != nil {
+			return contract.Result{}, err
+		}
+	}
+	if stop {
+		return s.seatLaunchResult(c, r, &launch.seatLaunchView, contract.CodeOK)
+	}
+	return s.seatResult(c, r, contract.CodeOK)
+}
+
+func (s *Service) releaseLaunch(c *op.Call, r *seatRecord, launch *seatLaunch) error {
+	if r.BoundSession != nil {
+		session, _, err := s.loadSession(c.Tx, *r.BoundSession)
+		if err != nil {
+			return err
+		}
+		if session.live() {
+			if _, err := s.endLease(c.Tx, &session, c.Now, true); err != nil {
+				return err
+			}
+		}
+	}
+	r.State, r.BoundSession = "vacant", nil
+	r.Reservation = nil
+	return s.finishSeatLaunch(c, *r, launch, contract.CodeStateConflict)
+}
+
+func (s *Service) readySeat(c *op.Call, r *seatRecord, launch *seatLaunch) error {
+	r.applyHold()
+	return s.finishSeatLaunch(c, *r, launch, contract.CodeOK)
+}
+
+func (s *Service) finishSeatLaunch(c *op.Call, r seatRecord, launch *seatLaunch, code contract.Code) error {
+	if err := s.saveSeat(c.Tx, r); err != nil {
+		return err
+	}
+	if err := s.clearSeatDeadline(c.Tx, r, launch); err != nil {
+		return err
+	}
+	return s.settleStart(c, r.ID, launch.ID, code)
+}
+
+func (s *Service) clearSeatDeadline(tx *storage.Tx, r seatRecord, launch *seatLaunch) error {
+	at, err := contract.ParseTime(launch.Deadline)
+	if err != nil {
+		return err
+	}
+	return s.replaceDeadline(tx, core.RuleIntentDeadline, "seat:"+r.ID, &at, nil)
+}
+
+func (s *Service) applySeatDeadline(tx *storage.Tx, due core.Due) error {
+	r, err := s.seat(tx, strings.TrimPrefix(due.Subject, "seat:"))
+	if err != nil {
+		return err
+	}
+	if launch := r.Reservation; launch != nil && r.State == "starting" && launch.Deadline == contract.FormatTime(due.Deadline) {
+		defer ruleChange(tx, "join_deadline")()
+		r.State = "uncertain"
+		if err := s.saveSeat(tx, r); err != nil {
+			return err
+		}
+	}
+	return s.owned.In(tx).Delete("deadlines", deadlineKey(due.Deadline, due.Rule, due.Subject))
+}
+
+func (s *Service) seatSessionEnded(tx *storage.Tx, session sessionRecord) error {
+	if session.Seat == nil {
+		return nil
+	}
+	r, err := s.seat(tx, *session.Seat)
+	if err != nil || r.BoundSession == nil || *r.BoundSession != session.ID || r.State == "uncertain" {
+		return err
+	}
+	r.State = "uncertain"
+	return s.saveSeat(tx, r)
+}
+
+func (s *Service) seatLeaseCurrent(c *op.Call, r seatRecord) bool {
+	if r.BoundSession == nil {
+		return false
+	}
+	session, _, err := s.loadSession(c.Tx, *r.BoundSession)
+	if err != nil || !session.live() || session.Seat == nil || *session.Seat != r.ID {
+		return false
+	}
+	deadline, err := contract.ParseTime(session.LeaseDeadline)
+	return err == nil && deadline.After(c.Now)
+}
+
+func (s *Service) SeatHold(tx *storage.Tx, sessionID string) (string, bool, error) {
+	session, err := s.requireLive(tx, sessionID)
+	if err != nil || session.Seat == nil {
+		return "", false, err
+	}
+	r, err := s.seat(tx, *session.Seat)
+	if err != nil {
+		return "", false, err
+	}
+	if r.BoundSession == nil || *r.BoundSession != sessionID {
+		return "", false, contract.Refuse(contract.CodeStateConflict)
+	}
+	return r.State, r.Hold, nil
+}
+
+// ReadinessAllowed authenticates positive readiness from the current launch.
+func (s *Service) ReadinessAllowed(c *op.Call, positive bool) (bool, error) {
+	launchID, confirmation, nonce := c.Query["launch_id"], c.Query["launch_confirmation"], c.Query["launch_nonce"]
+	session, found, err := s.loadSession(c.Tx, c.Principal.SessionID)
+	if err != nil || !found {
+		return false, err
+	}
+	if session.Seat == nil {
+		return launchID == "" && confirmation == "" && nonce == "", nil
+	}
+	if launchID == "" {
+		return false, nil
+	}
+	seat, launch, err := s.boundLaunch(c.Tx, session)
+	if err != nil || launch == nil || launch.ID != launchID {
+		return false, err
+	}
+	if !positive {
+		return true, nil
+	}
+	if launch.ReadinessChallenge == "" || subtle.ConstantTimeCompare([]byte(launch.ReadinessChallenge), []byte(nonce)) != 1 ||
+		!s.seatLeaseCurrent(c, seat) {
+		return false, nil
+	}
+	expected, err := core.LaunchReadinessConfirmation(launch.Proof, launch.ID, session.ID, launch.ReadinessChallenge, c.Body)
+	return err == nil && subtle.ConstantTimeCompare([]byte(expected), []byte(confirmation)) == 1, err
+}
+
+func (s *Service) boundLaunch(tx *storage.Tx, session sessionRecord) (seatRecord, *seatLaunch, error) {
+	r, err := s.seat(tx, *session.Seat)
+	if err != nil || r.BoundSession == nil || *r.BoundSession != session.ID {
+		return r, nil, err
+	}
+	return r, r.Reservation, nil
+}
+
+// ApplyLaunchReadiness settles only a confirmed observation in the same write.
+func (s *Service) ApplyLaunchReadiness(tx *storage.Tx, sessionID, launchID string, now time.Time) error {
+	session, _, err := s.loadSession(tx, sessionID)
+	if err != nil || session.Seat == nil {
+		return err
+	}
+	r, launch, err := s.boundLaunch(tx, session)
+	if err != nil || launch == nil || launch.ID != launchID {
+		return err
+	}
+	if r.State != "starting" {
+		return nil
+	}
+	deadline, err := contract.ParseTime(launch.Deadline)
+	if err != nil {
+		return err
+	}
+	if !now.Before(deadline) {
+		// The readiness report and deadline sweep can race. An overdue
+		// reservation needs live process evidence before it can recover.
+		return s.applySeatDeadline(tx, core.Due{Deadline: deadline, Rule: core.RuleIntentDeadline, Subject: "seat:" + r.ID})
+	}
+	c := &op.Call{Tx: tx, Now: now}
+	if s.seatReadiness(c, r) == "ready" {
+		return s.readySeat(c, &r, launch)
+	}
+	return nil
+}

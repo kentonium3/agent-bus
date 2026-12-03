@@ -29,9 +29,26 @@ writer to add historical approval and credential rows. The rollback vector inclu
 deliberately corrupt credential and checks the original row digests in both the
 live database and the published source snapshot.
 
-For local slice-6 runs, select `all-ci-local`. It lists each vector that
-requires `service:ci-only` as `excluded (service:ci-only)`. Those exclusions
-do not count against `--require-zero-gaps`.
+Each managed vector has a six-minute deadline, including fixture steps and
+background work. If it expires, the gate records that vector as failed with
+`timed out` and continues to the next vector. Override with
+`--vector-timeout DURATION`. Failed steps include their source location and
+redacted failure reason. Slice 4 uses `--require-zero-exclusions` and
+`--trace-steps` to record successful steps too, without request or response
+payloads.
+
+For local Slice 6 runs, use the local selector to run the vectors that work
+without a user service manager:
+
+```sh
+go run ./internal/buildgate/vectorgate \
+  --bin /example/bin/agent-bus --secondary-bin /example/bin/agent-bus-format2 \
+  --select all-ci-local --require-zero-gaps docs/design/slice-6-contracts
+```
+
+This lists `service:ci-only` vectors as service exclusions. Selecting `all-ci`
+requests those vectors and reports `capability_absent: opt-in` when run without
+the CI opt-in.
 
 CI runs `all-ci --require-zero-gaps --require-opt-in`. The runner requires
 both `AGENT_BUS_SERVICE_SMOKE=1` and `GITHUB_ACTIONS=true` before probing the

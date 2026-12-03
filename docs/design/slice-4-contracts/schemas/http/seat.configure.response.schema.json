@@ -24,6 +24,7 @@
             "version_unsupported",
             "method_not_allowed",
             "unauthenticated",
+            "busy",
             "internal_error",
             "retry_key_reused"
           ]

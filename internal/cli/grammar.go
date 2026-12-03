@@ -155,6 +155,12 @@ func (inv invocation) request(stdin io.Reader) (Request, error) {
 		} else if inv.values["approve-workspace"] != nil {
 			body["action"] = "approve_workspace"
 		}
+	case "seat.pause":
+		body["release"] = inv.values["release"] != nil
+	case "seat.start":
+		if inv.values["seat"] != nil && (inv.values["project"] != nil || inv.values["role"] != nil) {
+			return Request{}, usage(inv.command)
+		}
 	case "session.join":
 		if inv.values["workspace-ref"] == nil {
 			ref, err := workspaceReference()

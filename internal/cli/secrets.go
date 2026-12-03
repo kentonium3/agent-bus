@@ -1,8 +1,6 @@
 package cli
 
 import (
-	"crypto/rand"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
@@ -17,9 +15,7 @@ import (
 )
 
 func GenerateSecret() (string, error) {
-	var raw [32]byte
-	_, err := rand.Read(raw[:])
-	return base64.RawURLEncoding.EncodeToString(raw[:]), err
+	return core.GenerateSecret()
 }
 
 func (st *bearerStore) pending(ref string) *pendingEntry {
@@ -469,7 +465,10 @@ func (run *writeRun) promote(reply Reply) error {
 				}
 				published("nonce")
 			}
-			next := sessionEntry{conversation, s.ID, s.Project, s.Role, p.Bearer}
+			next := sessionEntry{ConversationRef: conversation, Session: s.ID, Project: s.Project, Role: s.Role, Bearer: p.Bearer}
+			if s.Seat != nil {
+				next.Seat = *s.Seat
+			}
 			if !found {
 				st.Sessions = append(st.Sessions, next)
 			} else {

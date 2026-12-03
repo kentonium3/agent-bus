@@ -12,6 +12,7 @@ type Scope struct {
 	Origin     string `json:"origin,omitempty"`
 	Project    string `json:"project,omitempty"`
 	Session    string `json:"session,omitempty"`
+	Seat       string `json:"seat,omitempty"`
 	RootSHA256 string `json:"root_sha256,omitempty"`
 }
 type Refusal struct {

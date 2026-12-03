@@ -18,6 +18,8 @@ import (
 	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
+var launchAccountShape = pattern(`^[a-z_][a-z0-9_-]{0,31}$`)
+
 var bearerPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{16,128}$`)
 
 func Configure(_ context.Context, options map[string]string, _ io.Reader) (contract.Result, error) {
@@ -36,7 +38,8 @@ func Configure(_ context.Context, options map[string]string, _ io.Reader) (contr
 	}
 	wakePath, wake := options["wake-config"]
 	if wake && (!filepath.IsAbs(wakePath) || !pathShape.Pattern.MatchString(platform.ToContractPath(wakePath))) ||
-		hasEmptyOption(options, "operator-bearer-file") || hasEmptyOption(options, "provider-program") {
+		hasEmptyOption(options, "operator-bearer-file") || hasEmptyOption(options, "provider-program") || hasEmptyOption(options, "terminal-program") ||
+		hasEmptyOption(options, "account-switch-program") {
 		return contract.Result{}, contract.Refuse(contract.CodeUsageInvalid)
 	}
 
@@ -61,6 +64,19 @@ func Configure(_ context.Context, options map[string]string, _ io.Reader) (contr
 	}
 	if cfg.ProviderProgram == "" {
 		cfg.ProviderProgram = "claude"
+	}
+
+	if program := options["terminal-program"]; program != "" {
+		cfg.TerminalProgram = program
+	}
+	if account, ok := options["launch-account"]; ok {
+		if !launchAccountShape.Pattern.MatchString(account) {
+			return contract.Result{}, contract.Refuse(contract.CodeUsageInvalid)
+		}
+		cfg.LaunchAccount = &account
+	}
+	if program := options["account-switch-program"]; program != "" {
+		cfg.AccountSwitchProgram = program
 	}
 
 	info, err := os.Stat(trustPath)

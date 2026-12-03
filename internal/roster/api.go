@@ -43,7 +43,12 @@ type WaitingSelection struct {
 	Handle       string
 }
 
+type SeatHolds interface {
+	SeatHold(tx *storage.Tx, sessionID string) (state string, held bool, err error)
+}
+
 type Deps struct {
+	Holds      SeatHolds
 	Standing   Standing
 	Selections Selections
 	Sessions   Sessions

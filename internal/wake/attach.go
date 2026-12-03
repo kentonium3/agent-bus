@@ -42,9 +42,8 @@ func attach(args []string, stdin io.Reader, stdout, stderr io.Writer, second tim
 
 func attachWithTiming(args []string, stdin io.Reader, stdout, stderr io.Writer, second time.Duration, timing AttachTiming) int {
 	log := diagnostic{out: stderr}
-	if (len(args) != 3 && len(args) != 5) || args[0] != "attach" ||
-		args[1] != "--conversation" || !conversationRef.MatchString(args[2]) ||
-		len(args) == 5 && (args[3] != "--channel-nonce" || !nonceForm.MatchString(args[4])) {
+	conversation, launch, candidate, ok := attachArgs(args)
+	if !ok {
 		log.write("usage_invalid")
 		return 2
 	}
@@ -53,15 +52,14 @@ func attachWithTiming(args []string, stdin io.Reader, stdout, stderr io.Writer, 
 		log.write(string(codeOf(cli.Reply{}, err)))
 		return 2
 	}
-	if len(args) == 5 {
-		if err := local.WriteNonce(args[2], args[4]); err != nil {
+	if candidate != "" {
+		if err := local.WriteNonce(conversation, candidate); err != nil {
 			log.write(string(codeOf(cli.Reply{}, err)))
 			return 2
 		}
 		return 0
 	}
 
-	log.write("operator hold checks are deferred until seats are available in slice 4.")
 	ctx, cancel := context.WithCancel(context.Background())
 	result := make(chan int, 1)
 	var exitOnce sync.Once
@@ -74,7 +72,7 @@ func attachWithTiming(args []string, stdin io.Reader, stdout, stderr io.Writer, 
 
 	client := cli.NewClient(local, nil)
 	peer := mcpPeer{out: make(chan outputLine), ready: make(chan struct{}),
-		tools: &channelTools{client: client, conversation: args[2]}}
+		tools: &channelTools{client: client, conversation: conversation}}
 	var workers sync.WaitGroup
 	workers.Go(func() { peer.write(ctx, stdout, exit) })
 	readerDone := make(chan struct{})
@@ -83,8 +81,8 @@ func attachWithTiming(args []string, stdin io.Reader, stdout, stderr io.Writer, 
 		peer.read(ctx, stdin, exit)
 	}()
 	s := supervisor{
-		local: local, client: client, conversation: args[2],
-		second: second, now: timing.Now, peer: peer, log: &log, hold: seatless{},
+		local: local, client: client, conversation: conversation,
+		second: second, now: timing.Now, peer: peer, log: &log, launch: launch,
 		continuityPollFloor: timing.ContinuityPollFloor, onContinuityPoll: timing.OnContinuityPoll,
 		hinted: make(map[string]bool),
 	}
@@ -115,6 +113,26 @@ func attachWithTiming(args []string, stdin io.Reader, stdout, stderr io.Writer, 
 	}
 	workers.Wait()
 	return code
+}
+
+func attachArgs(args []string) (conversation, launch, nonce string, valid bool) {
+	if (len(args) != 3 && len(args) != 5) || args[0] != "attach" {
+		return
+	}
+	if len(args) == 5 && args[1] == "--launch-id" {
+		return args[4], args[2], "", args[3] == "--conversation" &&
+			contract.ValidLaunchID(args[2]) && conversationRef.MatchString(args[4])
+	}
+	if args[1] != "--conversation" || !conversationRef.MatchString(args[2]) {
+		return
+	}
+	if len(args) == 5 {
+		if args[3] != "--channel-nonce" || !nonceForm.MatchString(args[4]) {
+			return
+		}
+		nonce = args[4]
+	}
+	return args[2], "", nonce, true
 }
 
 type diagnostic struct {

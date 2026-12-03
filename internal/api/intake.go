@@ -17,6 +17,7 @@ type requestInput struct {
 	body                     json.RawMessage
 	rawQuery, peer           string
 	getBody                  bool
+	checkOnly                bool
 	authorization, retryKeys []string
 }
 
@@ -24,6 +25,7 @@ func readInput(r *http.Request) (requestInput, error) {
 	input := requestInput{
 		rawQuery:      r.URL.RawQuery,
 		peer:          peerKey(r),
+		checkOnly:     r.Header.Get(contract.SeatStartCheckOnlyHeader) == "true",
 		authorization: r.Header.Values("Authorization"),
 		retryKeys:     r.Header.Values("Idempotency-Key"),
 	}

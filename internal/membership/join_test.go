@@ -377,7 +377,7 @@ func TestJoinHashTaken(t *testing.T) {
 	}
 }
 
-func TestJoinLaunchIDUnsupported(t *testing.T) {
+func TestJoinUnknownLaunch(t *testing.T) {
 	s, store, p := joinStore(t)
 	s.deps.Credentials = nil // the launch seam precedes the hash check
 	body := joinRequest("worker")
@@ -390,8 +390,8 @@ func TestJoinLaunchIDUnsupported(t *testing.T) {
 	if _, refusal := contract.Decode(raw, joinShape); refusal != nil {
 		t.Fatalf("launch did not decode: %#v", refusal)
 	}
-	r := refuseMembership(t, store, p, s.join, body, contract.CodeUnsupported, "", false)
-	if !reflect.DeepEqual(r.Data, map[string]any{"pointer": "/launch_id", "supported": []string{}}) {
+	r := refuseMembership(t, store, p, s.join, body, contract.CodeStateConflict, "", false)
+	if r.Data != nil {
 		t.Fatalf("unexpected launch response: %#v", r.Data)
 	}
 }

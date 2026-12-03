@@ -207,3 +207,5 @@ func (tx *Tx) write(mutate func() error) error {
 	tx.wrote, tx.generation = true, meta.Generation
 	return nil
 }
+
+func (tx *Tx) Writable() bool { return tx.writable }

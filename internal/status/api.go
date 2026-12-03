@@ -11,21 +11,23 @@ import (
 )
 
 type Deps struct {
-	Sessions      func(*storage.Tx) (SessionCounts, error)
-	Ended         func(*storage.Tx) ([]string, error) // IDs of left or retired sessions.
-	Pending       func(tx *storage.Tx, before time.Time) ([]PendingGroup, error)
-	Migrations    func(*storage.Tx) ([]storage.MigrationView, error)
-	Wake          func(*storage.Tx, string) (core.WakeSession, bool, error)
-	WakeProject   func(*storage.Tx, string) ([]core.WakeSession, error)
-	ProjectExists func(*storage.Tx, string) (bool, error)
-	CurrentLead   func(*storage.Tx, string, string, time.Time) (bool, error)
-	Logger        *platform.Logger
-	Server        ServerInfo
-	Root          string
-	Snapshot      func(dest string) (Snapshot, error)
-	Ready         func() error
-	FileBytes     func() (int64, error)
-	ReopenTime    func() time.Duration
+	ReadinessAllowed func(*op.Call, bool) (bool, error)
+	LaunchReadiness  func(*storage.Tx, string, string, time.Time) error
+	Sessions         func(*storage.Tx) (SessionCounts, error)
+	Ended            func(*storage.Tx) ([]string, error) // IDs of left or retired sessions.
+	Pending          func(tx *storage.Tx, before time.Time) ([]PendingGroup, error)
+	Migrations       func(*storage.Tx) ([]storage.MigrationView, error)
+	Wake             func(*storage.Tx, string) (core.WakeSession, bool, error)
+	WakeProject      func(*storage.Tx, string) ([]core.WakeSession, error)
+	ProjectExists    func(*storage.Tx, string) (bool, error)
+	CurrentLead      func(*storage.Tx, string, string, time.Time) (bool, error)
+	Logger           *platform.Logger
+	Server           ServerInfo
+	Root             string
+	Snapshot         func(dest string) (Snapshot, error)
+	Ready            func() error
+	FileBytes        func() (int64, error)
+	ReopenTime       func() time.Duration
 }
 
 type Service struct {

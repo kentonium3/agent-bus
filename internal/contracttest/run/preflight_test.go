@@ -37,7 +37,10 @@ func TestPreflight(t *testing.T) {
 		{"independent gap", `[]`, `[{"harness":{"action":"make_dir","args":{"mode":"0700"}}},{"harness":{"action":"fault_injector"}}]`, "windows", "harness:fault_injector", Managed},
 		{"managed only", `[{"harness":{"action":"server_start"}}]`, `[]`, "linux", "managed-only", External},
 		{"first ordered", `[{"harness":{"action":"rule_sweep_hold"}},{"harness":{"action":"fault_injector"}}]`, `[{"harness":{"action":"reboot_client"}}]`, "linux", "harness:rule_sweep_hold", Managed},
-		{"launch", `[]`, `[{"harness":{"action":"on_launch","args":{"steps":[{"harness":{"action":"reboot_client"}}]}}}]`, "linux", "harness:on_launch", Managed},
+		{"launch", `[]`, `[{"harness":{"action":"on_launch","args":{"actor":"worker","into":"launch","steps":[{"harness":{"action":"launch_nonce_confirm"}}]}}}]`, "linux", "", Managed},
+		{"launch nested unsupported", `[]`, `[{"harness":{"action":"on_launch","args":{"actor":"worker","into":"launch","steps":[{"harness":{"action":"reboot_client"}}]}}}]`, "linux", "harness:reboot_client", Managed},
+		{"launch windows", `[]`, `[{"harness":{"action":"on_launch","args":{"actor":"worker","into":"launch"}}}]`, "windows", "os:windows", Managed},
+		{"launch external", `[]`, `[{"harness":{"action":"on_launch","args":{"actor":"worker","into":"launch"}}}]`, "linux", "managed-only", External},
 		{"unknown is pending", `[]`, `[{"harness":{"action":"unknown"}}]`, "linux", "harness:unknown", Managed},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

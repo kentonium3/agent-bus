@@ -3,26 +3,55 @@ package gates
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
 
-var movedVectors = strings.Fields(`
-	seat-configure seat-decisions seat-workspace-approval seat-overlap seat-late-dispatch seat-report-guards seat-stale-launch-ack
-	sr-unchanged sr-negative-wake sr-stale-wake sr-hold-epoch sr-case-g sr-release-uncertain sr-launch-taken sr-remove-busy-seat sr-claim-paused
-	st-h
-	ho-case-f ho-guards ho-uncertain ho-retry-same-key ho-reconcile-scope
-	start-happy start-launch-boundary start-launch-account-required start-overlap start-attempt start-attempt-paused start-paused
-	start-no-multiplexer start-provider-logged-out start-workspace-unusable start-probe-denied start-workspace-unset start-unknown-seat
-	start-consent-pending start-hint-held start-attempt-competing
-	st-c2 st-i
-	join-launch-wrong-principal
-`)
+// D63 pins the moved vectors and the new acceptance and pipeline vectors to their suites.
+var sliceFourVectors = map[string]string{
+	"cli-start.json": `
+		start-happy start-launch-boundary start-launch-account-required start-overlap start-attempt start-attempt-paused start-paused
+		start-no-multiplexer start-provider-logged-out start-workspace-unusable start-probe-denied start-workspace-unset start-unknown-seat
+		start-consent-pending start-hint-held start-attempt-competing`,
+	"handover.json": "ho-case-f ho-guards ho-uncertain ho-retry-same-key ho-reconcile-scope",
+	"join.json":     "join-launch-wrong-principal",
+	"seat-acceptance.json": `
+		accept-occupied-process-exited accept-occupied-probe-stale accept-occupied-probe-future accept-stop-scope
+		accept-stop-not-found accept-stop-stale-launch accept-menu-order accept-menu-fallback accept-stop-lost-reply-replacement
+		accept-start-abandonment-receipt accept-start-stop-receipt accept-waiter-exit-deadline accept-waiting-cli-abandonment
+		accept-waiting-cli-stop accept-menu-select-cli accept-resume-capacity-and-title`,
+	"seat-pipeline.json": `
+		seat-http-pipeline seat-cli-usage seat-cli-server-error seat-cli-transport seat-cli-trust seat-cli-interrupt-control
+		seat-http-retry-key-conflict seat-status-not-member seat-status-session-expired seat-cli-probe-unknown`,
+	"seat-ready.json": `
+		sr-unchanged sr-negative-wake sr-stale-wake sr-hold-epoch sr-case-g sr-release-uncertain sr-launch-taken sr-remove-busy-seat sr-claim-paused`,
+	"seat.json": `
+		seat-configure seat-decisions seat-workspace-approval seat-overlap seat-late-dispatch seat-report-guards seat-stale-launch-ack`,
+	"store-seat.json": "st-h",
+	"store.json":      "st-c2 st-i",
+}
+
+var parkedSliceFourVectors = strings.Fields("ho-case-f ho-guards ho-uncertain ho-retry-same-key ho-reconcile-scope st-i sr-claim-paused")
+
+type vectorLocation struct {
+	path string
+	ci   *bool
+}
 
 func readVectorIDs(root, dir string, failures *[]string) map[string]string {
 	ids := make(map[string]string)
+	for id, location := range readVectorLocations(root, dir, failures) {
+		ids[id] = location.path
+	}
+	return ids
+}
+
+func readVectorLocations(root, dir string, failures *[]string) map[string]vectorLocation {
+	locations := make(map[string]vectorLocation)
 	walkFiles(root, dir, failures, func(path string) {
 		if !strings.HasSuffix(path, ".json") {
 			return
@@ -32,37 +61,52 @@ func readVectorIDs(root, dir string, failures *[]string) map[string]string {
 			return
 		}
 		var suite struct {
-			Vectors []struct{ ID string }
+			Vectors []struct {
+				ID string
+				CI *bool
+			}
 		}
 		if err := json.Unmarshal(data, &suite); err != nil {
 			*failures = append(*failures, path+": invalid vector JSON")
 			return
 		}
 		for _, vector := range suite.Vectors {
-			if _, duplicate := ids[vector.ID]; duplicate {
+			if _, duplicate := locations[vector.ID]; duplicate {
 				*failures = append(*failures, path+": duplicate vector id")
 			}
-			ids[vector.ID] = path
+			locations[vector.ID] = vectorLocation{path, vector.CI}
 		}
 	})
-	return ids
+	return locations
 }
 
 func checkMoves(root string) []string {
 	var failures []string
 	retained := readVectorIDs(root, sliceOne+"/vectors", &failures)
-	deferred := readVectorIDs(root, sliceFour+"/vectors", &failures)
-	for _, id := range movedVectors {
-		if path, exists := retained[id]; exists {
-			failures = append(failures, path+": moved vector left in slice 1: "+id)
+	vectors := readVectorLocations(root, sliceFour+"/vectors", &failures)
+	for suite, ids := range sliceFourVectors {
+		wantPath := sliceFour + "/vectors/" + suite
+		for _, id := range strings.Fields(ids) {
+			if path, exists := retained[id]; exists {
+				failures = append(failures, path+": moved vector left in slice 1: "+id)
+			}
+			location, exists := vectors[id]
+			switch {
+			case !exists:
+				failures = append(failures, wantPath+": missing slice-4 vector "+id)
+			case location.path != wantPath:
+				failures = append(failures, location.path+": vector "+id+" belongs in "+wantPath)
+			default:
+				active := !slices.Contains(parkedSliceFourVectors, id)
+				if location.ci == nil || *location.ci != active {
+					failures = append(failures, fmt.Sprintf("%s: vector %s requires ci: %t", wantPath, id, active))
+				}
+			}
+			delete(vectors, id)
 		}
-		if _, exists := deferred[id]; !exists {
-			failures = append(failures, sliceFour+"/vectors: missing moved vector "+id)
-		}
-		delete(deferred, id)
 	}
-	for _, path := range deferred {
-		failures = append(failures, path+": unexpected slice-4 vector")
+	for id, location := range vectors {
+		failures = append(failures, location.path+": unexpected slice-4 vector "+id)
 	}
 	const fixture = "/vectors/fixtures/seated.json"
 	if _, err := os.Lstat(filepath.Join(root, sliceOne+fixture)); !errors.Is(err, os.ErrNotExist) {
@@ -71,10 +115,32 @@ func checkMoves(root string) []string {
 	if info, err := os.Stat(filepath.Join(root, sliceFour+fixture)); err != nil || !info.Mode().IsRegular() {
 		failures = append(failures, sliceFour+fixture+": missing deferred fixture")
 	}
+	slices.Sort(failures)
 	return failures
 }
 
 func TestMoves(t *testing.T) {
 	checkRealTree(t, checkMoves)
-	checkControl(t, checkMoves, "moves", "moved vector left in slice 1: seat-configure")
+	root := copySliceOne(t)
+	// Reuse the small Slice 1 control to put an old moved ID back.
+	retained := sliceOne + "/vectors/control.json"
+	source := filepath.Join("testdata", "moves", retained)
+	data, err := os.ReadFile(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, retained), data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	copyFrozenPackage(t, root, sliceFour)
+	const suite = sliceFour + "/vectors/seat-pipeline.json"
+	editFrozenVector(t, root, sliceFour, "vectors/seat-pipeline.json", "seat-http-pipeline", "seat-unknown", false)
+	want := []string{
+		retained + ": moved vector left in slice 1: seat-configure",
+		suite + ": missing slice-4 vector seat-http-pipeline",
+		suite + ": unexpected slice-4 vector seat-unknown",
+	}
+	if got := checkMoves(root); !slices.Equal(got, want) {
+		t.Fatalf("failures = %q, want %q", got, want)
+	}
 }

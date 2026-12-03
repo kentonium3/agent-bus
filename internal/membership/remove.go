@@ -133,6 +133,9 @@ func (s *Service) depart(tx *storage.Tx, r *sessionRecord, state string, at time
 	if err := s.replaceDeadline(tx, rule, r.ID, &deadline, nil); err != nil {
 		return nil, err
 	}
+	if err := s.seatSessionEnded(tx, *r); err != nil {
+		return nil, err
+	}
 	s.recordIdle(tx, r.ID, time.Time{}, false)
 	claims, err := s.deps.Holds.StallHeldBy(tx, r.ID, at)
 	if err != nil {

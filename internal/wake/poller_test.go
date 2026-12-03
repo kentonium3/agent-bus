@@ -6,7 +6,6 @@ import (
 	"io"
 	"net/http"
 	"reflect"
-	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -118,66 +117,83 @@ func TestSeatlessSessionNotifies(t *testing.T) {
 	checkHint(t, p.next(), deliveryID)
 	f.await("observation.report", "wake_notification", 1)
 	p.input.Close()
-	if log := p.finish(0, f); strings.Count(log, "operator hold") != 1 {
-		t.Fatal("slice-1 hold diagnostic was absent or repeated")
-	}
+	p.finish(0, f)
 }
-
-type testHold struct {
-	active atomic.Bool
-}
-
-func (h *testHold) held(context.Context, sessionView) bool { return h.active.Load() }
 
 func TestHoldLeavesDeliveryPending(t *testing.T) {
-	startLocal(t)
 	ctx, cancel := testContext(t, t.Context())
 	defer cancel()
-	hold := &testHold{}
-	nextRead, release := make(chan struct{}), make(chan struct{})
-	reads := 0
-	hold.active.Store(true)
+	seat := "example-seat"
+	requests := make(chan cli.Request)
+	responses := make(chan cli.Reply)
+	notified := make(chan struct{})
 	inbox, err := json.Marshal(object{"items": []object{itemFixture(deliveryID, "pending", 1)}})
 	must(t, err)
 	client := wakeTestClient{call: func(ctx context.Context, req cli.Request) (cli.Reply, error) {
-		if req.Operation == "message.read" {
-			reads++
-			if reads == 2 {
-				close(nextRead)
-				select {
-				case <-release:
-				case <-ctx.Done():
-					return cli.Reply{}, ctx.Err()
-				}
-			}
+		switch req.Operation {
+		case "message.read":
 			return cli.Reply{Code: contract.CodeOK, Data: inbox}, nil
+		case "wake.status":
+			return cli.Reply{Code: contract.CodeBusUnreachable}, nil
+		case "seat.status":
+			select {
+			case requests <- req:
+			case <-ctx.Done():
+				return cli.Reply{}, ctx.Err()
+			}
+			select {
+			case reply := <-responses:
+				return reply, nil
+			case <-ctx.Done():
+				return cli.Reply{}, ctx.Err()
+			}
+		case "observation.report":
+			close(notified)
+			return cli.Reply{Code: contract.CodeOK}, nil
 		}
-		if req.Operation == "wake.status" {
-			return cli.Reply{Code: contract.CodeOK, Data: json.RawMessage(`{"sessions":[{"session":"` + sessionID + `","preferences":{"wake":"on"}}]}`)}, nil
-		}
-		return cli.Reply{Code: contract.CodeOK}, nil
+		return cli.Reply{}, nil
 	}}
 	peer := mcpPeer{out: make(chan outputLine)}
-	s := supervisor{client: client, conversation: conversation, peer: peer, log: &diagnostic{out: io.Discard}, hold: hold, hinted: make(map[string]bool)}
+	s := supervisor{client: client, conversation: conversation, peer: peer, log: &diagnostic{out: io.Discard}, hinted: make(map[string]bool)}
+	preferences := preferenceCache{last: notifyPreferences{Wake: "on"}}
 	w := startWorker(ctx, func(ctx context.Context) {
-		s.poll(ctx, sessionView{ID: sessionID}, intervals{25 * time.Millisecond, time.Second, 1}, make(chan contract.Code), &preferenceCache{})
+		s.poll(ctx, sessionView{ID: sessionID, Seat: &seat, launch: testLaunch},
+			intervals{time.Millisecond, time.Second, 1}, make(chan contract.Code), &preferences)
 	})
 	defer w.stop()
-	// Reaching the next read proves the previous decision completed while
-	// held. An erroneous notification blocks the poller before that read.
-	select {
-	case <-peer.out:
-		t.Fatal("held delivery was hinted")
-	case <-nextRead:
-	case <-ctx.Done():
-		t.Fatal("held poll cycle did not complete")
+	scoped := func(hold json.RawMessage) cli.Reply {
+		data, err := json.Marshal(object{"seat": object{"id": seat, "hold": hold, "bound_session": sessionID,
+			"reservation": object{"launch_id": testLaunch, "conversation_ref": conversation}}})
+		must(t, err)
+		return cli.Reply{Code: contract.CodeOK, Data: data}
 	}
-	hold.active.Store(false)
-	close(release)
+	for _, reply := range []cli.Reply{scoped(json.RawMessage("true")), scoped(nil),
+		{Code: contract.CodeBusUnreachable}, scoped(json.RawMessage("false"))} {
+		select {
+		case <-peer.out:
+			t.Fatal("held or unreadable seat emitted a hint")
+		case req := <-requests:
+			if req.Conversation != conversation || req.Query["seat"] != seat {
+				t.Fatal("hold read was not scoped to the binding")
+			}
+			select {
+			case responses <- reply:
+			case <-ctx.Done():
+				t.Fatal("poller did not accept the hold reply")
+			}
+		case <-ctx.Done():
+			t.Fatal("eligible pending delivery did not trigger a hold check")
+		}
+	}
 	line := awaitEvent(t, ctx, peer.out, "delivery hint after releasing the hold")
-	defer close(line.written)
+	close(line.written)
 	meta := line.message.Params.(map[string]any)["meta"].(map[string]any)
 	if !reflect.DeepEqual(meta["deliveries"], []string{deliveryID}) {
-		t.Fatal("releasing the hold did not hint the pending delivery")
+		t.Fatal("release did not hint the original delivery")
+	}
+	awaitEvent(t, ctx, notified, "delivery hint observation")
+	w.stop()
+	if !s.hinted[deliveryID] {
+		t.Fatal("delivery was not recorded as hinted after release")
 	}
 }

@@ -5,18 +5,16 @@ import (
 	"testing"
 )
 
-func TestTerminalUnsupported(t *testing.T) {
+func TestTerminalWithoutEndpoint(t *testing.T) {
 	backend := Terminal{}
 	ctx := context.Background()
-	process, err := backend.Start(ctx, Launch{})
-	requireUnsupported(t, err)
-	if process != (Process{}) {
-		t.Fatal("unsupported start returned a process")
+	if process, err := backend.Start(ctx, Launch{}); err == nil || process != (Process{}) {
+		t.Fatal("start with no private endpoint must fail")
 	}
-	running, err := backend.Probe(ctx, process)
-	requireUnsupported(t, err)
-	if running {
-		t.Fatal("unsupported probe returned running")
+	if running := backend.Probe(ctx, Process{}); running != Unknown {
+		t.Fatalf("probe with no private endpoint = %s", running)
 	}
-	requireUnsupported(t, backend.Stop(ctx, process))
+	if backend.Stop(ctx, Process{}) == nil {
+		t.Fatal("stop with no private endpoint must fail")
+	}
 }

@@ -16,7 +16,7 @@ func TestBearerStoreShape(t *testing.T) {
 		SchemaVersion: 1, Origin: "https://bus.example.test", Hat: "example", TrustRootSHA256: strings.Repeat("0", 64),
 		Operator: &operatorEntry{Bearer: "example-operator"},
 		Base:     &baseEntry{ID: "c-" + strings.Repeat("0", 26), Agent: "a-" + strings.Repeat("0", 26), Bearer: "example-base"},
-		Sessions: []sessionEntry{{conversation, "s-" + strings.Repeat("0", 26), "project", "worker", "example-session"}},
+		Sessions: []sessionEntry{{conversation, "s-" + strings.Repeat("0", 26), "project", "worker", "example-session", ""}},
 		Pending:  []pendingEntry{{Attempt: "example", Kind: "session", ConversationRef: &conversation, Scope: &JoinScope{Project: "project", Role: "worker"}, Bearer: "example-pending"}},
 	}
 	assertLocalShape(t, "bearer-store", bearerStoreShape, fixture, map[string][]any{
@@ -68,7 +68,7 @@ func TestConcurrentBearerUpdates(t *testing.T) {
 		go func() {
 			errs <- l.updateBearers(func(st *bearerStore) error {
 				st.Origin, st.Hat, st.TrustRootSHA256 = "https://bus.example.test", "example", strings.Repeat("0", 64)
-				st.Sessions = append(st.Sessions, sessionEntry{name, "s-" + strings.Repeat("0", 26), "project", "worker", "example"})
+				st.Sessions = append(st.Sessions, sessionEntry{name, "s-" + strings.Repeat("0", 26), "project", "worker", "example", ""})
 				return nil
 			})
 		}()

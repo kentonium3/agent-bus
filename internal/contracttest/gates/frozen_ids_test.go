@@ -21,7 +21,7 @@ const (
 	sliceSix   = "docs/design/slice-6-contracts"
 )
 
-var frozenPackages = []string{sliceOne, sliceFourA, sliceFive, sliceSix}
+var frozenPackages = []string{sliceOne, sliceFourA, sliceFive, sliceSix, sliceFour}
 
 func readFrozenIDs(path string) ([]string, error) {
 	data, err := os.ReadFile(path)

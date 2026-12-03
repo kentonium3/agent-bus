@@ -22,6 +22,7 @@
             "request_too_large",
             "method_not_allowed",
             "unauthenticated",
+            "busy",
             "internal_error"
           ]
         }
@@ -39,22 +40,68 @@
         ]
       },
       "then": {
-        "properties": {
-          "data": {
-            "type": "object",
+        "oneOf": [
+          {
             "properties": {
-              "seat": {
-                "$ref": "urn:agent-bus:contract:common:1#/$defs/seat_view"
+              "data": {
+                "type": "object",
+                "properties": {
+                  "seat": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/seat_view"
+                  }
+                },
+                "required": [
+                  "seat"
+                ],
+                "additionalProperties": false
               }
             },
             "required": [
-              "seat"
-            ],
-            "additionalProperties": false
+              "scope"
+            ]
+          },
+          {
+            "properties": {
+              "data": {
+                "type": "object",
+                "properties": {
+                  "fallback": {
+                    "type": "boolean"
+                  },
+                  "choices": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "number": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "seat": {
+                          "$ref": "urn:agent-bus:contract:common:1#/$defs/seat_view"
+                        }
+                      },
+                      "required": [
+                        "number",
+                        "seat"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "fallback",
+                  "choices"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "not": {
+              "required": [
+                "scope"
+              ]
+            }
           }
-        },
-        "required": [
-          "scope"
         ]
       },
       "else": {

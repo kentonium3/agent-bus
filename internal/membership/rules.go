@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -34,6 +35,9 @@ func (s *Service) Apply(tx *storage.Tx, d core.Due) error {
 	}
 	switch d.Rule {
 	case core.RuleIntentDeadline:
+		if strings.HasPrefix(d.Subject, "seat:") {
+			return s.applySeatDeadline(tx, d)
+		}
 		return s.applyIntentDeadline(tx, d)
 	case core.RuleSessionLease, core.RuleRetirement:
 		r, ok, err := s.loadSession(tx, d.Subject)
@@ -42,7 +46,7 @@ func (s *Service) Apply(tx *storage.Tx, d core.Due) error {
 		}
 		captured := contract.FormatTime(d.Deadline)
 		if ok && d.Rule == core.RuleSessionLease && r.live() && r.LeaseDeadline == captured {
-			_, err := s.expireLease(tx, &r, d.Deadline.Truncate(time.Millisecond))
+			_, err := s.endLease(tx, &r, d.Deadline, false)
 			return err
 		}
 		if ok && d.Rule == core.RuleRetirement && r.State == "gone" && r.RetireDeadline != nil && *r.RetireDeadline == captured {

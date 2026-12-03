@@ -145,7 +145,7 @@ func TestRenewReplay(t *testing.T) {
 				}
 			} else {
 				session, found := st.sessionFor(wpConversation)
-				if !found || session != (sessionEntry{wpConversation, "s-" + strings.Repeat("0", 26), "project", "worker", candidate}) ||
+				if !found || session != (sessionEntry{wpConversation, "s-" + strings.Repeat("0", 26), "project", "worker", candidate, ""}) ||
 					st.Base.Bearer != "example-base" {
 					t.Fatal("session promotion changed the wrong fields")
 				}

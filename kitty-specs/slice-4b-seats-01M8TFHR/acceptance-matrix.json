@@ -1,0 +1,171 @@
+{
+  "mission_slug": "slice-4b-seats-01M8TFHR",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Verify FR-001 is satisfied",
+      "proof_type": "contract_vector",
+      "evidence": "seat-configure, seat-workspace-approval, sr-remove-busy-seat, seat-http-retry-key-conflict. internal/membership/seats.go:37,140,147,159 enforce the operator route, valid role/provider, workspace approval and vacant-only retirement.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-02T15:53:07.984708+00:00",
+      "notes": "astra gpt-6.2 (high) verification 2026-12-02 at 13ddcba"
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Verify FR-002 is satisfied",
+      "proof_type": "contract_vector",
+      "evidence": "sr-hold-epoch, sr-release-uncertain, start-attempt-paused. TestSeatLifecycleReopensAndFences (internal/api/seat_lifecycle_test.go:68) checks keyed replay and held recovery. internal/membership/seats.go:189 and internal/membership/seat_evidence.go:116 apply the hold.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-02T15:53:10.718922+00:00",
+      "notes": "astra gpt-6.2 (high) verification 2026-12-02 at 13ddcba"
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Verify FR-003 is satisfied",
+      "proof_type": "contract_vector",
+      "evidence": "seat-report-guards, seat-late-dispatch, sr-hold-epoch. TestSeatLifecycleReopensAndFences (internal/api/seat_lifecycle_test.go:68) checks split reports and held recovery. internal/membership/seat_evidence.go:49,56,73,83 fence, record, release or recover.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-02T15:53:13.416285+00:00",
+      "notes": "astra gpt-6.2 (high) verification 2026-12-02 at 13ddcba"
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Verify FR-004 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "TestSeatStatusSessionScope (internal/membership/seat_lifecycle_test.go:90) and TestSeatRecoveryKeepsReportFailureAndUncertainty (internal/cli/seat_evidence_test.go:35). Pure scoped GET at internal/membership/seats.go:42,225. Operator probe, report and reread at internal/cli/seat_evidence.go:193.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-02T15:53:16.157176+00:00",
+      "notes": "astra gpt-6.2 (high) verification 2026-12-02 at 13ddcba"
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "Verify FR-005 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/api/seat_lifecycle_test.go:438 exercises unreadable readiness with a fresh live probe and through CLI start. The status GET retains the launch and the keyed POST returns could_not_check. orch3/gotest.txt and orch3/per-vector.txt cover the API suite, sr-unchanged, sr-negative-wake and sr-stale-wake.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-02T15:53:18.820945+00:00",
+      "notes": "astra gpt-6.2 (high) verification 2026-12-02 at 13ddcba"
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "Verify FR-006 is satisfied",
+      "proof_type": "contract_vector",
+      "evidence": "sr-unchanged checks historical and current views on replay. internal/api/seat_lifecycle_test.go:504 checks the seat_state_changed warning after negative readiness on the same launch and epoch. internal/cli/seat_attempt.go:216 excludes settled replay from dispatch. orch3/per-vector.txt passed start-attempt, start-attempt-competing and both owner-receipt settlement vectors.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-02T15:53:21.368846+00:00",
+      "notes": "astra gpt-6.2 (high) verification 2026-12-02 at 13ddcba"
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "Verify FR-007 is satisfied",
+      "proof_type": "contract_vector",
+      "evidence": "accept-resume-capacity-and-title, seat-report-guards. TestLaunchAccountPreflightFencesReservation (internal/cli/launch_child_test.go:50). internal/membership/seat_start.go:100 reuses it, internal/membership/seat_join.go:135 guards revival, and internal/launcher/child.go:285 sets --resume.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-02T15:53:24.002041+00:00",
+      "notes": "astra gpt-6.2 (high) verification 2026-12-02 at 13ddcba"
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "Verify FR-008 is satisfied",
+      "proof_type": "contract_vector",
+      "evidence": "accept-menu-order, accept-menu-fallback, accept-menu-select-cli. TestSeatMenuKeepsSameRoleChoicesDistinct (internal/cli/seat_start_test.go:651) rejects malformed input and selects seat two. internal/membership/seats.go:246 builds the menu. internal/cli/seat.go:146 resolves the displayed number.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-02T15:53:26.651028+00:00",
+      "notes": "astra gpt-6.2 (high) verification 2026-12-02 at 13ddcba"
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "Verify FR-009 is satisfied",
+      "proof_type": "contract_vector",
+      "evidence": "accept-stop-scope, accept-stop-stale-launch, accept-stop-lost-reply-replacement, accept-resume-capacity-and-title. internal/cli/seat_attempt.go:157 pins the launch. internal/cli/seat_evidence.go:149 and internal/membership/seat_evidence.go:73,98 guard the local stop and lease release.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-02T15:53:29.204325+00:00",
+      "notes": "astra gpt-6.2 (high) verification 2026-12-02 at 13ddcba"
+    },
+    {
+      "criterion_id": "FR-010",
+      "description": "Verify FR-010 is satisfied",
+      "proof_type": "contract_vector",
+      "evidence": "join-launch-wrong-principal, seat-stale-launch-ack, start-launch-boundary, accept-resume-capacity-and-title. TestLaunchReadinessNeedsCurrentNonce (internal/wake/launch_attach_test.go:44). internal/membership/seat_join.go:108,199 binds. internal/membership/seat_evidence.go:212 checks nonce.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-02T15:53:31.908313+00:00",
+      "notes": "astra gpt-6.2 (high) verification 2026-12-02 at 13ddcba"
+    },
+    {
+      "criterion_id": "FR-011",
+      "description": "Verify FR-011 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "TestHoldLeavesDeliveryPending (internal/wake/poller_test.go:123) and TestSeatHoldBetweenRosterAndAssignment (internal/api/seat_lifecycle_test.go:741). internal/wake/poller.go:88 checks the hold before hinting. internal/roster/eligibility.go:70 rereads it for assignment.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-02T15:53:34.589611+00:00",
+      "notes": "astra gpt-6.2 (high) verification 2026-12-02 at 13ddcba"
+    },
+    {
+      "criterion_id": "FR-012",
+      "description": "Verify FR-012 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "TestNativeTerminalSmoke (internal/cli/native_terminal_test.go:16), TestChildExecutableAuthorityAndConsent (internal/launcher/terminal_test.go:237), start-launch-boundary, start-consent-pending. Socket/target: internal/launcher/backend.go:105,127. Proof: internal/cli/launch_child.go:106.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-02T15:53:37.068298+00:00",
+      "notes": "astra gpt-6.2 (high) verification 2026-12-02 at 13ddcba"
+    },
+    {
+      "criterion_id": "FR-013",
+      "description": "Verify FR-013 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "Workspace race fixed (internal/api/seat_lifecycle_test.go:741, internal/cli/seat_start_test.go:241); tmux 3.2 floor unit-tested (internal/launcher/terminal_test.go:84); native smoke PASS on local tmux 3.7c",
+      "pass_fail": "deferred",
+      "verified_by": "claude:opus-5.5:orchestrator",
+      "verified_at": "2026-12-02T15:54:47.158607+00:00",
+      "notes": "astra (high) 2026-12-02: evidence-only fail (native floor unproven).",
+      "deferral_reason": "Lead ruling 2026-12-02 15:54Z (a): native tmux floor evidence deferred to PR CI ubuntu leg; no merge without it",
+      "deferral_follow_up": "PR CI ubuntu native leg (apt tmux 3.4, prints tmux -V) must pass before merge"
+    },
+    {
+      "criterion_id": "FR-014",
+      "description": "Verify FR-014 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "TestRealPackages (internal/contracttest/validate/validate_test.go:175), TestMoves (internal/contracttest/gates/move_test.go:122). docs/design/slice-4-contracts/package.json:2 inherits 4a. .github/workflows/ci.yml:57,344 gates strict validation and all 60 vectors. orch2/vg4.txt:1 passed.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-02T15:53:39.592833+00:00",
+      "notes": "astra gpt-6.2 (high) verification 2026-12-02 at 13ddcba"
+    },
+    {
+      "criterion_id": "FR-015",
+      "description": "Verify FR-015 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "docs/design/slice-1-contracts/freeze.md:308 records D63\u2013D67. TestFreezeRows (internal/contracttest/gates/freeze_rows_test.go:341) and TestSlice4bPinsRejectDrift (internal/contracttest/gates/slice4b_pins_test.go:147) constrain rows, content, removal, rename and activation.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-02T15:53:42.307562+00:00",
+      "notes": "astra gpt-6.2 (high) verification 2026-12-02 at 13ddcba"
+    },
+    {
+      "criterion_id": "FR-016",
+      "description": "Verify FR-016 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "TestSlice4bCrossBuildReopen (internal/api/slice4b_reopen_test.go:16), cross-build.log:43, st-h, st-c2. internal/storage/format.go:11 keeps format 3. internal/membership/seats.go:69,91 persists the optional challenge. docs/design/slice-1-contracts/freeze.md:302 records the lead ruling.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-02T15:53:44.869450+00:00",
+      "notes": "astra gpt-6.2 (high) verification 2026-12-02 at 13ddcba"
+    }
+  ],
+  "negative_invariants": []
+}

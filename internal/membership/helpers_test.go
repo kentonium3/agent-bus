@@ -169,6 +169,10 @@ func (f fakeReadiness) Readiness(tx *storage.Tx, id string, at time.Time) (core.
 	return f(tx, id, at)
 }
 
+func (f fakeReadiness) ReadinessForLaunch(tx *storage.Tx, id, _ string, at time.Time) (core.ReadinessView, error) {
+	return f(tx, id, at)
+}
+
 type fakePrograms map[string]ProgramView
 
 func (f fakePrograms) Program(_ *storage.Tx, id string) (ProgramView, bool, error) {

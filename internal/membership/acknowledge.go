@@ -74,6 +74,16 @@ func (s *Service) acknowledge(c *op.Call) (contract.Result, error) {
 	if err != nil {
 		return contract.Result{}, err
 	}
+	var seat seatRecord
+	if r.LaunchID != nil {
+		seat, err = s.intentSeat(c, r, r.Session != nil)
+		if err != nil || r.Principal.Base != c.Principal.CredentialID {
+			if err == nil {
+				err = contract.Refuse(contract.CodeStateConflict)
+			}
+			return contract.Result{}, err
+		}
+	}
 	if r.State == "cancelled" {
 		return contract.Result{}, cancelledJoin(r)
 	}
@@ -87,7 +97,7 @@ func (s *Service) acknowledge(c *op.Call) (contract.Result, error) {
 	if err != nil {
 		return contract.Result{}, err
 	}
-	if r.Session == nil && !r.workspaceMapped() {
+	if r.Session == nil && !r.workspaceMapped() && r.LaunchID == nil {
 		r.State, r.PresentedDigest = intentWorkspace, nil
 		r.Choices = workspaceChoices(r)
 		if err := s.saveIntent(c.Tx, &r); err != nil {
@@ -95,20 +105,16 @@ func (s *Service) acknowledge(c *op.Call) (contract.Result, error) {
 		}
 		return contract.Result{}, choiceRequired(r, r.Choices).Committing()
 	}
-	var approvalID string
-	if r.Session == nil {
-		id, needsApproval, err := s.requiredApproval(c.Tx, r, policy)
-		if err != nil {
+	approvalID, needsApproval, err := s.requiredApproval(c.Tx, r, policy)
+	if err != nil {
+		return contract.Result{}, err
+	}
+	if needsApproval {
+		r.waitForApproval()
+		if err := s.saveIntent(c.Tx, &r); err != nil {
 			return contract.Result{}, err
 		}
-		if needsApproval {
-			r.waitForApproval()
-			if err := s.saveIntent(c.Tx, &r); err != nil {
-				return contract.Result{}, err
-			}
-			return contract.Result{}, choiceRequired(r, r.Choices).Committing()
-		}
-		approvalID = id
+		return contract.Result{}, choiceRequired(r, r.Choices).Committing()
 	}
 	if policy.Digest != *r.PresentedDigest {
 		if err := r.present(policy); err != nil {
@@ -126,14 +132,24 @@ func (s *Service) acknowledge(c *op.Call) (contract.Result, error) {
 	if err := s.checkJoinHash(c.Tx, r.BearerSHA256); err != nil {
 		return contract.Result{}, err
 	}
-	occupied, err := s.occupiedSlots(c.Tx)
-	if err != nil {
-		return contract.Result{}, err
+	if seat.ID != "" {
+		open, err := s.seatSlot(c.Tx, seat, policy.Role.Limit, false)
+		if err != nil {
+			return contract.Result{}, err
+		}
+		if !open {
+			return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
+		}
+	} else {
+		occupied, err := s.occupiedSlots(c.Tx)
+		if err != nil {
+			return contract.Result{}, err
+		}
+		if occupied[*r.Scope] >= policy.Role.Limit {
+			return contract.Result{}, s.returnToMenu(c.Tx, &r)
+		}
 	}
-	if occupied[*r.Scope] >= policy.Role.Limit {
-		return contract.Result{}, s.returnToMenu(c.Tx, &r)
-	}
-	return s.mint(c, &r, approvalID)
+	return s.mint(c, &r, approvalID, seat)
 }
 
 func (s *Service) returnToMenu(tx *storage.Tx, r *intentRecord) error {
@@ -156,7 +172,7 @@ func (s *Service) resetToMenu(tx *storage.Tx, r *intentRecord) error {
 	return s.saveIntent(tx, r)
 }
 
-func (s *Service) mint(c *op.Call, r *intentRecord, approvalID string) (contract.Result, error) {
+func (s *Service) mint(c *op.Call, r *intentRecord, approvalID string, seat seatRecord) (contract.Result, error) {
 	id, err := contract.NewID('s')
 	if err != nil {
 		return contract.Result{}, err
@@ -165,6 +181,11 @@ func (s *Service) mint(c *op.Call, r *intentRecord, approvalID string) (contract
 		RecordMeta: storage.RecordMeta{ID: id},
 		Agent:      r.Principal.Agent, ConversationRef: r.ConversationRef, Project: r.Scope.Project, Role: r.Scope.Role,
 		State: "idle", Presence: "idle", Restriction: "none", Incarnation: 1,
+	}
+	if seat.ID != "" {
+		if err := s.bindSeat(c, seat, &session); err != nil {
+			return contract.Result{}, err
+		}
 	}
 	if _, err := s.deps.Credentials.CreateSession(c.Tx, r.BearerSHA256, session.Agent, id); err != nil {
 		return contract.Result{}, err
@@ -226,12 +247,16 @@ func (s *Service) arrived(c *op.Call, r *sessionRecord) (core.SessionView, error
 }
 
 func acknowledgementWarnings(_ json.RawMessage, data any) []contract.Code {
-	if minted, ok := data.(map[string]any); ok && minted["session"] != nil {
-		return []contract.Code{contract.WarnWakeNotObserved}
-	}
-	if saved, ok := data.(json.RawMessage); ok {
-		var result struct{ Session json.RawMessage }
-		if json.Unmarshal(saved, &result) == nil && len(result.Session) != 0 {
+	// Seated launches expose readiness through their seat state. Preserve the
+	// ordinary join warning on both the initial mint and receipt replay.
+	switch result := data.(type) {
+	case map[string]any:
+		if session, ok := result["session"].(core.SessionView); ok && session.Seat == nil {
+			return []contract.Code{contract.WarnWakeNotObserved}
+		}
+	case json.RawMessage:
+		var saved struct{ Session *core.SessionView }
+		if json.Unmarshal(result, &saved) == nil && saved.Session != nil && saved.Session.Seat == nil {
 			return []contract.Code{contract.WarnWakeNotObserved}
 		}
 	}

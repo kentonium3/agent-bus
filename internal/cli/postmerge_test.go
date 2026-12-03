@@ -278,7 +278,7 @@ func TestReplayUnchangedJoinPromotesBeforeSettling(t *testing.T) {
 				case "mismatching":
 					p.Bearer = "example-mismatch"
 				case "already promoted":
-					st.Sessions = append(st.Sessions, sessionEntry{wpConversation, view.ID, view.Project, view.Role, prospective})
+					st.Sessions = append(st.Sessions, sessionEntry{wpConversation, view.ID, view.Project, view.Role, prospective, ""})
 					st.dropPending(a.Ref)
 				}
 				return state != "pending", nil

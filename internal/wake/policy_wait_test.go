@@ -429,7 +429,7 @@ func TestContinuityResumesOnOriginalBinding(t *testing.T) {
 				var stderr bytes.Buffer
 				recorder := &acknowledgeRecorder{entered: make(chan string, 1), release: make(chan struct{})}
 				s := supervisor{local: local, client: client, conversation: conversation, second: clock.second, now: clock.Now,
-					hold: seatless{}, log: &diagnostic{out: &stderr},
+					log:  &diagnostic{out: &stderr},
 					peer: mcpPeer{out: make(chan outputLine), tools: &channelTools{client: recorder, conversation: conversation}}}
 				done := make(chan contract.Code, 1)
 				go func() { done <- s.run(ctx) }()

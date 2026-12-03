@@ -456,7 +456,8 @@
             "/http/body/launch_proof_sha256": "sha256:launch.other.proof"
           }
         }
-      ]
+      ],
+      "ci": true
     },
     {
       "id": "seat-decisions",
@@ -653,6 +654,12 @@
           "expect": {
             "status": 409,
             "schema": "urn:agent-bus:contract:op.seat.start.response:1",
+            "bind": {
+              "/data/choices/0/command": "approval.conversation"
+            },
+            "templates": {
+              "/data/choices/0/command": "agent-bus session join --conversation {approval.conversation} --project example-project --role lead"
+            },
             "body": {
               "schema_version": 1,
               "operation": "seat.start",
@@ -738,7 +745,8 @@
             }
           }
         }
-      ]
+      ],
+      "ci": true
     },
     {
       "id": "seat-workspace-approval",
@@ -1044,7 +1052,8 @@
           },
           "note": "The start that was choice_required now reserves on the same seat."
         }
-      ]
+      ],
+      "ci": true
     },
     {
       "id": "seat-overlap",
@@ -1500,7 +1509,8 @@
           },
           "note": "Only the conversation reference minted for the launch can bind to it."
         }
-      ]
+      ],
+      "ci": true
     },
     {
       "id": "seat-late-dispatch",
@@ -2237,7 +2247,8 @@
             "/http/body/launch_proof_sha256": "sha256:launch.b.proof"
           }
         }
-      ]
+      ],
+      "ci": true
     },
     {
       "id": "seat-report-guards",
@@ -2548,21 +2559,19 @@
           },
           "request_schema": "urn:agent-bus:contract:op.seat.start.request:1",
           "expect": {
-            "status": 422,
+            "status": 409,
             "schema": "urn:agent-bus:contract:op.seat.start.response:1",
             "body": {
               "schema_version": 1,
               "operation": "seat.start",
               "status": "refused",
-              "code": "unsupported",
-              "message": "This build does not support the requested option, platform or provider.",
+              "code": "state_conflict",
+              "message": "The object's current state does not allow this change.",
               "data": {
-                "supported": [
-                  "new"
-                ]
+                "seat": "example-seat-b"
               },
               "next_step": {
-                "text": "Choose a supported value from data.supported.",
+                "text": "Read the current state, decide, and send a new request.",
                 "command": null
               },
               "warnings": [],
@@ -2571,7 +2580,8 @@
           },
           "subst": {
             "/http/body/launch_proof_sha256": "sha256:launch.other.proof"
-          }
+          },
+          "note": "A vacant seat without a saved conversation declines resume without reserving."
         },
         {
           "http": {
@@ -2682,7 +2692,8 @@
             }
           }
         }
-      ]
+      ],
+      "ci": true
     },
     {
       "id": "seat-stale-launch-ack",
@@ -3256,7 +3267,8 @@
           },
           "note": "Launch B is still the seat's unbound reservation."
         }
-      ]
+      ],
+      "ci": true
     }
   ]
 }

@@ -63,6 +63,19 @@ func (s *Service) evaluate(tx *storage.Tx, now time.Time, role core.RoleEntry, o
 			reasons = append(reasons, "wake_not_ready")
 		}
 	}
+	if session.Seat != nil && session.State != "gone" {
+		if s.deps.Holds == nil {
+			return candidate{}, nil, errors.New("seat hold not wired")
+		}
+		state, held, err := s.deps.Holds.SeatHold(tx, session.ID)
+		if err != nil {
+			return candidate{}, nil, err
+		}
+		view.Seat = &candidateSeat{ID: *session.Seat, State: state}
+		if held {
+			reasons = append(reasons, "seat_paused")
+		}
+	}
 	if view.CapacityAvailable == 0 {
 		reasons = append(reasons, "no_capacity")
 	}

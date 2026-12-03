@@ -364,29 +364,13 @@
                 "/example/path",
                 "-n",
                 "example-project worker @example-machine-worker3 · example-seat-c",
-                "-e",
-                "x",
-                "-e",
-                "AGENT_BUS_ORIGIN=https://bus.example.test:8443",
-                "-e",
-                "?",
-                "--",
-                "/example/path",
-                "--session-id",
-                "x",
-                "--mcp-config",
-                "?",
-                "--dangerously-load-development-channels",
-                "server:agent-bus"
+                "*"
               ]
             }
           },
           "subst": {
             "/harness/args/argv/3": "template:ab-{launch.c}",
-            "/harness/args/argv/5": "workspace.dir",
-            "/harness/args/argv/9": "template:AGENT_BUS_LAUNCH_ID={launch.c}",
-            "/harness/args/argv/15": "provider.program",
-            "/harness/args/argv/17": "template:{launch.c.conv}"
+            "/harness/args/argv/5": "workspace.dir"
           }
         },
         {
@@ -408,7 +392,8 @@
             "/harness/args/wake_config_args/4": "launch.c.conv"
           }
         }
-      ]
+      ],
+      "ci": true
     },
     {
       "id": "start-launch-boundary",
@@ -806,29 +791,13 @@
                 "/example/path",
                 "-n",
                 "example-project worker @example-machine-worker3 · example-seat-c",
-                "-e",
-                "x",
-                "-e",
-                "AGENT_BUS_ORIGIN=https://bus.example.test:8443",
-                "-e",
-                "?",
-                "--",
-                "/example/path",
-                "--session-id",
-                "x",
-                "--mcp-config",
-                "?",
-                "--dangerously-load-development-channels",
-                "server:agent-bus"
+                "*"
               ]
             }
           },
           "subst": {
             "/harness/args/argv/3": "template:ab-{launch.c}",
-            "/harness/args/argv/5": "workspace.dir",
-            "/harness/args/argv/9": "template:AGENT_BUS_LAUNCH_ID={launch.c}",
-            "/harness/args/argv/15": "provider.program",
-            "/harness/args/argv/17": "template:{launch.c.conv}"
+            "/harness/args/argv/5": "workspace.dir"
           }
         },
         {
@@ -860,11 +829,12 @@
           },
           "note": "new-session ran through the account switch, as the launch account, never as the launcher."
         }
-      ]
+      ],
+      "ci": true
     },
     {
       "id": "start-launch-account-required",
-      "title": "A start without a separate launch account is refused before any reservation or dispatch",
+      "title": "The invoking user can launch with child-only authority and no account switch",
       "cites": [
         "TD-lifecycle",
         "ARCH-01",
@@ -879,7 +849,7 @@
             "auth": {
               "bearer": "operator.bearer"
             },
-            "idempotency_key": "example-key-wp17-la-01",
+            "idempotency_key": "example-key-auto-0304",
             "body": {
               "schema_version": 1,
               "seat": "example-seat-c",
@@ -931,6 +901,80 @@
           }
         },
         {
+          "http": {
+            "actor": "worker3",
+            "method": "POST",
+            "path": "/v1/identity/register",
+            "auth": {
+              "bearer": "reg.bearer"
+            },
+            "idempotency_key": "example-key-auto-0305",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "000000000000000000000000000000000000000000000000000000000000002a",
+              "machine": "example-machine-worker3",
+              "provider": "claude_code",
+              "model": "example-model",
+              "capabilities_declared": []
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.register.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker3.base_bearer"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.identity.register.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.register",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "agent": {
+                  "id": "a-example0000000000000000043",
+                  "machine": "example-machine-worker3",
+                  "provider": "claude_code",
+                  "model": "example-model",
+                  "capabilities_declared": [],
+                  "registered_at": "2000-01-01T00:00:00.000Z"
+                },
+                "base": {
+                  "id": "c-example0000000000000000044",
+                  "audience": {
+                    "origin": "https://bus.example.test:8443",
+                    "hat": "example-hat"
+                  }
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/agent/registered_at"
+            ],
+            "bind": {
+              "/data/agent/id": "worker3.agent",
+              "/data/base/id": "worker3.base"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "write_cli_state",
+            "args": {
+              "actor": "worker3",
+              "conversation": null,
+              "include": [
+                "base"
+              ],
+              "programs": "fake"
+            }
+          }
+        },
+        {
           "harness": {
             "action": "write_cli_state",
             "args": {
@@ -942,8 +986,148 @@
         },
         {
           "harness": {
-            "action": "relay_reset_count",
-            "args": {}
+            "action": "fake_terminal",
+            "args": {
+              "mode": "run",
+              "as_actor": "operator"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "on_launch",
+            "args": {
+              "actor": "worker3",
+              "into": "launch.c",
+              "steps": [
+                {
+                  "cli": {
+                    "actor": "worker3",
+                    "argv": [
+                      "agent-bus",
+                      "governance",
+                      "acknowledge",
+                      "--conversation",
+                      "00000000-0000-4000-8000-000000000122",
+                      "--intent",
+                      "j-example0000000000000000047",
+                      "--digest",
+                      "0000000000000000000000000000000000000000000000000000000000000010",
+                      "--channel-nonce",
+                      "example-channel-nonce-0000000000000000000000",
+                      "--json"
+                    ]
+                  },
+                  "subst": {
+                    "/cli/argv/4": "launch.c.conv",
+                    "/cli/argv/6": "launch.c.intent",
+                    "/cli/argv/8": "launch.c.digest",
+                    "/cli/argv/10": "launch.c.nonce"
+                  },
+                  "expect": {
+                    "exit": 0,
+                    "schema": "urn:agent-bus:contract:cli.governance.acknowledge.response:1",
+                    "body": {
+                      "schema_version": 1,
+                      "operation": "governance.acknowledge",
+                      "status": "ok",
+                      "code": "ok",
+                      "message": "The operation completed.",
+                      "data": {
+                        "intent": {
+                          "id": "j-example0000000000000000047",
+                          "state": "joined",
+                          "scope": {
+                            "project": "example-project",
+                            "role": "worker"
+                          },
+                          "deadline": "2000-01-01T00:00:00.000Z",
+                          "launch_id": "l-example0000000000000000123"
+                        },
+                        "session": {
+                          "id": "s-example0000000000000000110",
+                          "agent": "a-example0000000000000000043",
+                          "conversation_ref": "00000000-0000-4000-8000-000000000122",
+                          "project": "example-project",
+                          "role": "worker",
+                          "state": "idle",
+                          "presence": "idle",
+                          "lease_deadline": "2000-01-01T00:00:00.000Z",
+                          "retire_deadline": null,
+                          "incarnation": 1,
+                          "seat": "example-seat-c",
+                          "last_notified_at": null
+                        },
+                        "acknowledgement": {
+                          "digest": "0000000000000000000000000000000000000000000000000000000000000010",
+                          "state": "current",
+                          "acknowledged_at": "2000-01-01T00:00:00.000Z"
+                        }
+                      },
+                      "next_step": null,
+                      "warnings": [],
+                      "exclusions": []
+                    },
+                    "ignore": [
+                      "/data/intent/deadline",
+                      "/data/session/lease_deadline",
+                      "/data/acknowledgement/acknowledged_at"
+                    ],
+                    "bind": {
+                      "/data/session/id": "worker3.session",
+                      "/data/intent/id": "worker3.intent"
+                    },
+                    "vars": {
+                      "/data/intent/launch_id": "launch.c",
+                      "/data/session/agent": "worker3.agent",
+                      "/data/session/conversation_ref": "launch.c.conv",
+                      "/data/acknowledgement/digest": "worker.digest"
+                    }
+                  },
+                  "note": "The conversation runs exactly the command the first channel notification carried: intent, digest and channel nonce come from the notification (D6-L-02, XV-11); the nonce makes the acknowledgement the channel's confirmation (ARCH-04)."
+                },
+                {
+                  "cli": {
+                    "actor": "worker3",
+                    "argv": [
+                      "agent-bus",
+                      "identity",
+                      "issue",
+                      "--max-registrations",
+                      "1",
+                      "--expires-in-seconds",
+                      "600",
+                      "--secret-out",
+                      "/example/path",
+                      "--json"
+                    ]
+                  },
+                  "expect": {
+                    "exit": 2,
+                    "schema": "urn:agent-bus:contract:cli.identity.issue.response:1",
+                    "body": {
+                      "schema_version": 1,
+                      "operation": "identity.issue",
+                      "status": "refused",
+                      "code": "credential_missing",
+                      "message": "No credential is provisioned for this bus.",
+                      "data": null,
+                      "next_step": {
+                        "text": "Ask the operator to provision a credential, then run setup.",
+                        "command": null
+                      },
+                      "warnings": [],
+                      "exclusions": []
+                    }
+                  },
+                  "subst": {
+                    "/cli/argv/8": "worker.keyfile"
+                  },
+                  "note": "The child runs under the current OS account. Operator authority is still unavailable in the launched context."
+                }
+              ],
+              "terminal_actor": "operator"
+            }
           }
         },
         {
@@ -959,77 +1143,73 @@
             ]
           },
           "expect": {
-            "exit": 2,
+            "exit": 0,
             "schema": "urn:agent-bus:contract:cli.seat.start.response:1",
             "body": {
               "schema_version": 1,
               "operation": "seat.start",
-              "status": "refused",
-              "code": "unsafe_location",
-              "message": "A path is not safe to use: ownership, permissions, link or location.",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
               "data": {
-                "role": "launch_account"
+                "seat": {
+                  "id": "example-seat-c",
+                  "project": "example-project",
+                  "role": "worker",
+                  "machine": "example-machine-worker3",
+                  "backend": "terminal",
+                  "provider": "claude_code",
+                  "workspace": "/example/path",
+                  "state": "ready",
+                  "hold": false,
+                  "hold_epoch": 0,
+                  "reservation": {
+                    "launch_id": "l-example0000000000000000123",
+                    "conversation_ref": "00000000-0000-4000-8000-000000000122",
+                    "mode": "new",
+                    "reserved_at": "2000-01-01T00:00:00.000Z",
+                    "join_deadline": "2000-01-01T00:00:00.000Z",
+                    "dispatch": "completed",
+                    "process": "alive"
+                  },
+                  "bound_session": "s-example0000000000000000110",
+                  "readiness": {
+                    "value": "ready",
+                    "observed_at": "2000-01-01T00:00:00.000Z",
+                    "received_at": "2000-01-01T00:00:00.000Z",
+                    "fresh": true
+                  }
+                },
+                "launch": {
+                  "launch_id": "l-example0000000000000000123",
+                  "conversation_ref": "00000000-0000-4000-8000-000000000122",
+                  "mode": "new",
+                  "reserved_at": "2000-01-01T00:00:00.000Z",
+                  "join_deadline": "2000-01-01T00:00:00.000Z",
+                  "dispatch": "completed",
+                  "process": "alive"
+                },
+                "current": null
               },
-              "next_step": {
-                "text": "Repair or move data.path, then re-run.",
-                "command": null
-              },
+              "next_step": null,
               "warnings": [],
               "exclusions": []
-            }
-          },
-          "note": "launch_account is null: the launched provider would share the operator's account and bearer store."
-        },
-        {
-          "harness": {
-            "action": "write_cli_state",
-            "args": {
-              "actor": "operator",
-              "conversation": null,
-              "programs": "fake",
-              "launch_account": "operator"
-            }
-          }
-        },
-        {
-          "cli": {
-            "actor": "operator",
-            "argv": [
-              "agent-bus",
-              "start",
-              "--seat",
-              "example-seat-c",
-              "--new",
-              "--json"
-            ]
-          },
-          "expect": {
-            "exit": 2,
-            "schema": "urn:agent-bus:contract:cli.seat.start.response:1",
-            "body": {
-              "schema_version": 1,
-              "operation": "seat.start",
-              "status": "refused",
-              "code": "unsafe_location",
-              "message": "A path is not safe to use: ownership, permissions, link or location.",
-              "data": {
-                "role": "launch_account"
-              },
-              "next_step": {
-                "text": "Repair or move data.path, then re-run.",
-                "command": null
-              },
-              "warnings": [],
-              "exclusions": []
-            }
-          },
-          "note": "The launcher's own account is refused the same way."
-        },
-        {
-          "harness": {
-            "action": "relay_assert",
-            "args": {
-              "requests": 0
+            },
+            "ignore": [
+              "/data/seat/reservation/reserved_at",
+              "/data/seat/reservation/join_deadline",
+              "/data/seat/readiness/observed_at",
+              "/data/seat/readiness/received_at",
+              "/data/launch/reserved_at",
+              "/data/launch/join_deadline"
+            ],
+            "vars": {
+              "/data/seat/workspace": "workspace.dir",
+              "/data/seat/reservation/launch_id": "launch.c",
+              "/data/seat/reservation/conversation_ref": "launch.c.conv",
+              "/data/seat/bound_session": "worker3.session",
+              "/data/launch/launch_id": "launch.c",
+              "/data/launch/conversation_ref": "launch.c.conv"
             }
           }
         },
@@ -1037,11 +1217,47 @@
           "harness": {
             "action": "fake_terminal_assert",
             "args": {
-              "sessions": 0
+              "sessions": 1,
+              "argv": [
+                "new-session",
+                "-d",
+                "-s",
+                "ab-l-example",
+                "-c",
+                "/example/path",
+                "-n",
+                "example-project worker @example-machine-worker3 · example-seat-c",
+                "*"
+              ],
+              "account": "operator"
             }
+          },
+          "subst": {
+            "/harness/args/argv/3": "template:ab-{launch.c}",
+            "/harness/args/argv/5": "workspace.dir"
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider_assert",
+            "args": {
+              "mcp_initialized": true,
+              "wake_config_args": [
+                "attach",
+                "--launch-id",
+                "l-example0000000000000000123",
+                "--conversation",
+                "00000000-0000-4000-8000-000000000122"
+              ]
+            }
+          },
+          "subst": {
+            "/harness/args/wake_config_args/2": "launch.c",
+            "/harness/args/wake_config_args/4": "launch.c.conv"
           }
         }
-      ]
+      ],
+      "ci": true
     },
     {
       "id": "start-overlap",
@@ -1477,7 +1693,8 @@
             }
           }
         }
-      ]
+      ],
+      "ci": true
     },
     {
       "id": "start-attempt",
@@ -1830,6 +2047,38 @@
                   "backend": "terminal",
                   "provider": "claude_code",
                   "workspace": "/example/path",
+                  "state": "starting",
+                  "hold": false,
+                  "hold_epoch": 0,
+                  "reservation": {
+                    "launch_id": "l-example0000000000000000123",
+                    "conversation_ref": "00000000-0000-4000-8000-000000000122",
+                    "mode": "new",
+                    "reserved_at": "2000-01-01T00:00:00.000Z",
+                    "join_deadline": "2000-01-01T00:00:00.000Z",
+                    "dispatch": "outstanding",
+                    "process": "unknown"
+                  },
+                  "bound_session": null,
+                  "readiness": null
+                },
+                "launch": {
+                  "launch_id": "l-example0000000000000000123",
+                  "conversation_ref": "00000000-0000-4000-8000-000000000122",
+                  "mode": "new",
+                  "reserved_at": "2000-01-01T00:00:00.000Z",
+                  "join_deadline": "2000-01-01T00:00:00.000Z",
+                  "dispatch": "outstanding",
+                  "process": "unknown"
+                },
+                "current": {
+                  "id": "example-seat-c",
+                  "project": "example-project",
+                  "role": "worker",
+                  "machine": "example-machine-worker3",
+                  "backend": "terminal",
+                  "provider": "claude_code",
+                  "workspace": "/example/path",
                   "state": "ready",
                   "hold": false,
                   "hold_epoch": 0,
@@ -1849,38 +2098,38 @@
                     "received_at": "2000-01-01T00:00:00.000Z",
                     "fresh": true
                   }
-                },
-                "launch": {
-                  "launch_id": "l-example0000000000000000123",
-                  "conversation_ref": "00000000-0000-4000-8000-000000000122",
-                  "mode": "new",
-                  "reserved_at": "2000-01-01T00:00:00.000Z",
-                  "join_deadline": "2000-01-01T00:00:00.000Z",
-                  "dispatch": "completed",
-                  "process": "alive"
-                },
-                "current": null
+                }
               },
               "next_step": null,
-              "warnings": [],
+              "warnings": [
+                {
+                  "code": "seat_state_changed",
+                  "message": "The seat's current state differs from the original result."
+                }
+              ],
               "exclusions": [],
               "replayed": true
             },
             "ignore": [
               "/data/seat/reservation/reserved_at",
               "/data/seat/reservation/join_deadline",
-              "/data/seat/readiness/observed_at",
-              "/data/seat/readiness/received_at",
               "/data/launch/reserved_at",
-              "/data/launch/join_deadline"
+              "/data/launch/join_deadline",
+              "/data/current/reservation/reserved_at",
+              "/data/current/reservation/join_deadline",
+              "/data/current/readiness/observed_at",
+              "/data/current/readiness/received_at"
             ],
             "vars": {
               "/data/seat/workspace": "workspace.dir",
               "/data/seat/reservation/launch_id": "launch.c",
               "/data/seat/reservation/conversation_ref": "launch.c.conv",
-              "/data/seat/bound_session": "worker3.session",
               "/data/launch/launch_id": "launch.c",
-              "/data/launch/conversation_ref": "launch.c.conv"
+              "/data/launch/conversation_ref": "launch.c.conv",
+              "/data/current/workspace": "workspace.dir",
+              "/data/current/reservation/launch_id": "launch.c",
+              "/data/current/reservation/conversation_ref": "launch.c.conv",
+              "/data/current/bound_session": "worker3.session"
             }
           }
         },
@@ -1983,7 +2232,8 @@
             }
           }
         }
-      ]
+      ],
+      "ci": true
     },
     {
       "id": "start-attempt-paused",
@@ -2415,7 +2665,8 @@
           },
           "note": "Zero backend starts."
         }
-      ]
+      ],
+      "ci": true
     },
     {
       "id": "start-paused",
@@ -2591,7 +2842,8 @@
             }
           }
         }
-      ]
+      ],
+      "ci": true
     },
     {
       "id": "start-no-multiplexer",
@@ -2771,7 +3023,8 @@
             }
           }
         }
-      ]
+      ],
+      "ci": true
     },
     {
       "id": "start-provider-logged-out",
@@ -2968,7 +3221,8 @@
             }
           }
         }
-      ]
+      ],
+      "ci": true
     },
     {
       "id": "start-workspace-unusable",
@@ -3151,7 +3405,8 @@
             }
           }
         }
-      ]
+      ],
+      "ci": true
     },
     {
       "id": "start-probe-denied",
@@ -3331,7 +3586,8 @@
             }
           }
         }
-      ]
+      ],
+      "ci": true
     },
     {
       "id": "start-workspace-unset",
@@ -3515,7 +3771,8 @@
             }
           }
         }
-      ]
+      ],
+      "ci": true
     },
     {
       "id": "start-unknown-seat",
@@ -3580,7 +3837,8 @@
           },
           "note": "WP18 round 2 (approval review finding 2): the preliminary seat.status refusal is written as a seat.start result, so it validates against the start schema."
         }
-      ]
+      ],
+      "ci": true
     },
     {
       "id": "start-consent-pending",
@@ -3877,7 +4135,7 @@
                   {
                     "number": 1,
                     "label": "Operator answers the provider's channel consent prompt in the launched terminal",
-                    "command": "sudo -u example-account-worker3 tmux attach -t ab-l-example",
+                    "command": "sudo -u example-account-worker3 -- /example/bin/agent-bus launch-child --attach example-seat-c l-example0000000000000000123 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
                     "approver": "operator"
                   },
                   {
@@ -3895,11 +4153,27 @@
               "warnings": [],
               "exclusions": []
             },
-            "ignore": [
-              "/data/choices/0/command"
-            ]
+            "bind": {
+              "/data/choices/0/command": "launch.c.attach_command"
+            }
           },
-          "note": "At the join deadline the dispatch completed and the process is alive, but no join arrived for the launch: the provider is waiting for a human. start says so with a typed choice instead of claiming an unattended success (D6-L-13)."
+          "note": "At the join deadline the provider is waiting for human consent (D6-L-13). The operator choice calls the account-switch helper with the selected seat, exact launch and private endpoint fingerprint. The executable, switch path and fingerprint vary with the fixture. The following step checks the generated helper invocation."
+        },
+        {
+          "harness": {
+            "action": "launch_attach_assert",
+            "args": {
+              "command": "example-command",
+              "operator": "operator",
+              "account": "worker3",
+              "seat": "example-seat-c",
+              "launch": "l-example0000000000000000123"
+            }
+          },
+          "subst": {
+            "/harness/args/command": "launch.c.attach_command",
+            "/harness/args/launch": "launch.c"
+          }
         },
         {
           "harness": {
@@ -3909,7 +4183,8 @@
             }
           }
         }
-      ]
+      ],
+      "ci": true
     },
     {
       "id": "start-hint-held",
@@ -4342,12 +4617,15 @@
               "to": [
                 "s-example0000000000000000110"
               ],
-              "body": "Example question."
+              "body": "Example question.",
+              "project": "example-project",
+              "session": "s-example0000000000000000023"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.message.send.request:1",
           "subst": {
-            "/http/body/to/0": "worker3.session"
+            "/http/body/to/0": "worker3.session",
+            "/http/body/session": "lead.session"
           },
           "expect": {
             "status": 201,
@@ -4612,7 +4890,8 @@
           },
           "note": "After the release the same delivery, still pending, is hinted."
         }
-      ]
+      ],
+      "ci": true
     },
     {
       "id": "start-attempt-competing",
@@ -5110,7 +5389,8 @@
             }
           }
         }
-      ]
+      ],
+      "ci": true
     }
   ]
 }

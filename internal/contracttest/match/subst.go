@@ -41,6 +41,29 @@ func ExpandTemplate(text string, env Env) (string, error) {
 	return expanded.String(), nil
 }
 
+// captureTemplateToken extracts the one new binding from an otherwise known template.
+func captureTemplateToken(template, placeholder string, actual any, env Env) (string, error) {
+	before, after, _ := strings.Cut(template, placeholder)
+	if strings.Contains(after, placeholder) {
+		return "", Mismatch{Reason: "template must contain the binding once"}
+	}
+	prefix, err := ExpandTemplate(before, env)
+	if err != nil {
+		return "", err
+	}
+	suffix, err := ExpandTemplate(after, env)
+	if err != nil {
+		return "", err
+	}
+	text, _ := actual.(string)
+	rest, hasPrefix := strings.CutPrefix(text, prefix)
+	token, hasSuffix := strings.CutSuffix(rest, suffix)
+	if !hasPrefix || !hasSuffix || token == "" || strings.ContainsFunc(token, unicode.IsSpace) {
+		return "", Mismatch{Reason: "template did not match a single token"}
+	}
+	return token, nil
+}
+
 type argvExpansion struct {
 	ptr, parent string
 	index       int

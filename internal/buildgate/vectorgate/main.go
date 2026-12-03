@@ -15,13 +15,17 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
+	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contracttest/fakeprovider"
 	"github.com/kentonium3/agent-bus/internal/contracttest/load"
 	"github.com/kentonium3/agent-bus/internal/contracttest/model"
 	"github.com/kentonium3/agent-bus/internal/contracttest/run"
 )
+
+const defaultVectorTimeout = 6 * time.Minute
 
 func main() {
 	// The in-process runner installs this executable as the fake provider.
@@ -38,6 +42,9 @@ func gate(args []string, stdout, stderr io.Writer) int {
 	secondary := flags.String("secondary-bin", "", "format-2 agent-bus executable for vectors that select it")
 	selection := flags.String("select", "all-ci", "http-only, all-ci, or all-ci-local")
 	zeroGaps := flags.Bool("require-zero-gaps", false, "fail if any harness gaps remain")
+	zeroExclusions := flags.Bool("require-zero-exclusions", false, "fail if any vectors are excluded by OS")
+	timeout := flags.Duration("vector-timeout", defaultVectorTimeout, "deadline for each managed vector")
+	trace := flags.Bool("trace-steps", false, "report each attempted vector or fixture step without payloads")
 	requireOptIn := flags.Bool("require-opt-in", false, "fail when service CI opt-in is missing")
 	allowCapability := flags.String("allow-capability", "", "allow service-manager capability absence on macOS without a GUI domain")
 	if err := flags.Parse(args); err != nil {
@@ -46,9 +53,14 @@ func gate(args []string, stdout, stderr io.Writer) int {
 		}
 		return 2
 	}
+	if *timeout <= 0 {
+		fmt.Fprintln(stderr, "--vector-timeout must be positive")
+		return 2
+	}
 	if *bin == "" || flags.NArg() != 1 || (*selection != "http-only" && *selection != "all-ci" && *selection != "all-ci-local") ||
 		(*allowCapability != "" && *allowCapability != "service-manager") {
-		fmt.Fprintln(stderr, "usage: vectorgate --bin PATH [--secondary-bin PATH] --select http-only|all-ci|all-ci-local [--require-zero-gaps] [--require-opt-in] [--allow-capability service-manager] PACKAGE")
+		fmt.Fprintln(stderr, "usage: vectorgate [flags] --bin PATH PACKAGE")
+		flags.PrintDefaults()
 		return 2
 	}
 
@@ -71,7 +83,22 @@ func gate(args []string, stdout, stderr io.Writer) int {
 	defer stop()
 	var report run.Report
 	if len(ids) > 0 {
-		report = run.Run(ctx, pkg, run.Options{CLI: *bin, SecondaryCLI: *secondary, Only: ids})
+		var mu sync.Mutex
+		opts := run.Options{
+			CLI: *bin, SecondaryCLI: *secondary, Only: ids, VectorTimeout: *timeout,
+			StepOutcome: func(id, pointer, outcome, reason string) {
+				if !*trace && outcome != "failed" {
+					return
+				}
+				mu.Lock()
+				defer mu.Unlock()
+				if reason != "" {
+					reason = " — " + reason
+				}
+				fmt.Fprintf(stdout, "step %s %s %s%s\n", id, pointer, outcome, reason)
+			},
+		}
+		report = run.Run(ctx, pkg, opts)
 	}
 	out, err := classify(report, expected, runtime.GOOS, capabilityPolicy{*requireOptIn, *allowCapability == "service-manager"})
 	if err != nil {
@@ -82,6 +109,9 @@ func gate(args []string, stdout, stderr io.Writer) int {
 
 	if ctx.Err() != nil {
 		fmt.Fprintln(stderr, "runner interrupted")
+		return 1
+	}
+	if *zeroExclusions && len(out.excluded) > 0 {
 		return 1
 	}
 	return out.exitCode(*zeroGaps)

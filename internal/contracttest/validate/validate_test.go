@@ -178,14 +178,10 @@ func TestRealPackages(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"slice-1-contracts", "slice-4-contracts", "slice-4a-contracts"} {
-		deferred := name == "slice-4-contracts"
 		t.Run(name, func(t *testing.T) {
 			dir := filepath.Join(root, "docs", "design", name)
-			if _, err := os.Stat(dir); deferred && os.IsNotExist(err) {
-				t.Skip("slice 4 is pending in this worktree")
-			}
 			start := time.Now()
-			report := validateDir(dir, Options{Deferred: deferred})
+			report := validateDir(dir, Options{})
 			if report.Schemas == 0 || report.Files == 0 || report.Vectors == 0 || report.Steps == 0 || report.Instances == 0 {
 				t.Fatal("expected positive schema, file, vector, step and instance counts")
 			}
@@ -194,17 +190,8 @@ func TestRealPackages(t *testing.T) {
 				t.Fatalf("validation took %v, limit is 30 seconds", elapsed)
 			}
 			t.Logf("found %d errors in %v", len(report.Errors), elapsed)
-			if !deferred && len(report.Errors) != 0 {
+			if len(report.Errors) != 0 {
 				t.Fatalf("%s findings: %v", name, report.Errors)
-			}
-			if deferred {
-				for _, finding := range report.Errors {
-					if strings.Contains(finding.Message, "Transport") ||
-						strings.HasSuffix(finding.Pointer, "/replayed") ||
-						strings.HasSuffix(finding.Pointer, "/retry_after_seconds") {
-						t.Errorf("unexpected C17 finding: %v", finding)
-					}
-				}
 			}
 		})
 	}

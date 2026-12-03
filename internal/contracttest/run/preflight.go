@@ -57,8 +57,12 @@ func (r *registry) visitPending(steps []model.Step, mode Mode, goos, vectorID st
 			}
 			continue
 		}
-		if step.Kind == "harness" && step.Harness != nil &&
-			(step.Harness.Action == "background" || step.Harness.Action == "schedule") {
+		if step.Kind != "harness" || step.Harness == nil {
+			continue
+		}
+		switch step.Harness.Action {
+		case "background", "schedule", "on_launch":
+			// A supported launch callback can execute its nested steps after consent.
 			var args groupArgs
 			_ = json.Unmarshal(step.Harness.Args, &args)
 			if !r.visitPending(args.Steps, mode, goos, vectorID, yield) {

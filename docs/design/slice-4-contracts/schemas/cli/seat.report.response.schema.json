@@ -25,7 +25,6 @@
             "internal_error",
             "retry_key_reused",
             "usage_invalid",
-            "confirmation_required",
             "interrupted",
             "credential_missing",
             "insecure_endpoint",
@@ -36,7 +35,6 @@
             "response_invalid",
             "redirect_refused",
             "response_too_large",
-            "could_not_check",
             "prerequisite_missing",
             "busy"
           ]

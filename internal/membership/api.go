@@ -1,7 +1,6 @@
 package membership
 
 import (
-	"encoding/json"
 	"slices"
 	"sync"
 	"time"
@@ -58,19 +57,22 @@ type Programs interface {
 
 type Readiness interface {
 	Readiness(tx *storage.Tx, sessionID string, now time.Time) (core.ReadinessView, error)
+	ReadinessForLaunch(tx *storage.Tx, sessionID, launchID string, now time.Time) (core.ReadinessView, error)
 }
 
 type Deps struct {
-	Readiness     Readiness
-	Programs      Programs
-	Workspaces    Workspaces
-	Credentials   Credentials
-	Policies      Policies
-	Effective     Effective
-	Holds         Holds
-	LeadHook      LeadHook
-	Notifications Notifications
-	Origin, Hat   string
+	SeatEvidence   func(*storage.Tx, string, core.SeatReport) error
+	ClearReadiness func(*storage.Tx, string) error
+	Readiness      Readiness
+	Programs       Programs
+	Workspaces     Workspaces
+	Credentials    Credentials
+	Policies       Policies
+	Effective      Effective
+	Holds          Holds
+	LeadHook       LeadHook
+	Notifications  Notifications
+	Origin, Hat    string
 }
 
 type Service struct {
@@ -88,7 +90,7 @@ func New(owned *storage.Owned, clock platform.Clock, deps Deps) *Service {
 	return &Service{owned: owned, clock: clock, deps: deps}
 }
 func (s *Service) Ops() []op.Op {
-	return slices.Concat(s.joinOps(), s.sessionOps(), s.offerOps(), s.cancelOps(), s.programOps(), []op.Op{s.wakeConfigureOp()})
+	return slices.Concat(s.joinOps(), s.sessionOps(), s.offerOps(), s.cancelOps(), s.programOps(), s.seatOps(), []op.Op{s.wakeConfigureOp()})
 }
 func Families() []storage.Family              { return membershipFamilies() }
 func (s *Service) Families() []storage.Family { return Families() }
@@ -170,18 +172,13 @@ type acknowledgementRecord struct {
 }
 type seatRecord struct {
 	storage.RecordMeta
-	Project         string          `json:"project"`
-	Role            string          `json:"role"`
-	Machine         string          `json:"machine"`
-	Backend         string          `json:"backend"`
-	Provider        string          `json:"provider"`
-	Workspace       *string         `json:"workspace"`
-	State           string          `json:"state"`
-	Hold            bool            `json:"hold"`
-	HoldEpoch       uint64          `json:"hold_epoch"`
-	Reservation     json.RawMessage `json:"reservation"`
-	BoundSession    *string         `json:"bound_session"`
-	ConversationRef *string         `json:"conversation_ref"`
+	seatConfiguration
+	State           string      `json:"state"`
+	Hold            bool        `json:"hold"`
+	HoldEpoch       uint64      `json:"hold_epoch"`
+	Reservation     *seatLaunch `json:"reservation"`
+	BoundSession    *string     `json:"bound_session"`
+	ConversationRef *string     `json:"conversation_ref"`
 }
 type deadlineRecord struct {
 	SchemaVersion int `json:"schema_version"`

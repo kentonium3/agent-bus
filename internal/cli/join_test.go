@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
 func wpSetBase(t *testing.T, l *Local, active bool) {
@@ -251,6 +253,8 @@ func TestJoinN6TLS(t *testing.T) {
 }
 
 func TestJoinLaunchIDIsPassedWithoutProof(t *testing.T) {
+	refusal := contract.RefusalEnvelope("session.join", contract.Refuse(contract.CodeRequestInvalid).
+		WithData(map[string]string{"pointer": "/launch_proof", "reason": "missing"}))
 	var requests int
 	wpFake(t, func(r *http.Request) (int, []byte) {
 		requests++
@@ -258,11 +262,173 @@ func TestJoinLaunchIDIsPassedWithoutProof(t *testing.T) {
 		if fieldString(body, "launch_id") == "" || body["launch_proof"] != nil {
 			t.Error("unexpected launch request")
 		}
-		return 422, wpRefused("session.join", contract.CodeUnsupported)
+		return 400, refusal
 	})
 	exit, raw, stderr := wpMain(t, "", "session", "join", "--conversation", wpConversation, "--launch-id", "l-"+strings.Repeat("0", 26))
-	if exit != 2 || requests != 1 || stderr != "" || !bytes.Equal(bytes.TrimSpace(raw), wpRefused("session.join", contract.CodeUnsupported)) {
+	if exit != 2 || requests != 1 || stderr != "" || !bytes.Equal(bytes.TrimSpace(raw), refusal) {
 		t.Fatal("launch refusal was changed")
+	}
+}
+
+func TestAttachLaunchJoinRequestBodies(t *testing.T) {
+	ctx := t.Context()
+	scope := &JoinScope{Project: "project", Role: "worker"}
+	launch, proof := "l-"+strings.Repeat("z", 26), strings.Repeat("P", 43)
+	workspace, err := workspaceReference()
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantBody := func(intent string, bound, scoped bool) map[string]any {
+		body := map[string]any{"schema_version": 1, "conversation_ref": wpConversation}
+		if !bound {
+			body["workspace_ref"] = workspace
+		}
+		if intent != "" {
+			body["from_intent"] = intent
+		}
+		if bound {
+			body["launch_id"], body["launch_proof"] = launch, proof
+		}
+		if scoped {
+			body["project"], body["role"] = "project", "worker"
+		}
+		return body
+	}
+	requests := 0
+	want := []map[string]any{wantBody("", false, true), wantBody("", true, true), wantBody("", false, true)}
+	seated := wantBody("", false, true)
+	delete(seated, "workspace_ref")
+	want = append(want, seated, seated)
+	fixture := wpFake(t, func(req *http.Request) (int, []byte) {
+		body := wpBody(t, req)
+		if digest := fieldString(body, "bearer_sha256"); len(digest) != 64 {
+			t.Error("join did not supply its candidate digest")
+		}
+		delete(body, "bearer_sha256")
+		if req.URL.Path != "/v1/session/join" || requests >= len(want) || !bytes.Equal(jsonValue(body), jsonValue(want[requests])) {
+			t.Error("wire request differs from the expected join body")
+		}
+		requests++
+		if requests == 4 {
+			session := wpSessionView(wpSession, "idle")
+			seat := "example-seat"
+			session.Seat = &seat
+			return 200, wpOK("session.join", wpJoinResult("joined", scope, &session, nil))
+		}
+		return 400, contract.RefusalEnvelope("session.join", contract.Refuse(contract.CodeRequestInvalid).
+			WithData(map[string]string{"pointer": "/workspace_ref", "reason": "test"}))
+	})
+	wpSetBase(t, fixture.local, false)
+	client := NewClient(fixture.local, nil)
+	bound := WithLaunch(ctx, launch)
+	assertMissing := func(err error) {
+		t.Helper()
+		if refusal, ok := errors.AsType[*contract.Refusal](err); !ok || refusal.Code != contract.CodeCredentialMissing || requests != 0 {
+			t.Fatalf("missing proof returned %v after %d wire requests", err, requests)
+		}
+	}
+	_, err = client.AttachJoin(bound, wpConversation, nil)
+	assertMissing(err)
+	_, err = client.AttachLaunchPollRequest(bound, wpConversation, wpIntent)
+	assertMissing(err)
+	dir := launchMaterial(fixture.local, launch)
+	if err := ensureDirectory(dir, "config"); err != nil {
+		t.Fatal(err)
+	}
+	if err := platform.WriteAtomic(filepath.Join(dir, "proof"), []byte(proof), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for i, join := range []func() (Reply, error){
+		func() (Reply, error) { return client.Join(ctx, wpConversation, scope) },
+		func() (Reply, error) { return client.AttachJoin(bound, wpConversation, scope) },
+		func() (Reply, error) {
+			if err := fixture.local.updateBearers(func(st *bearerStore) error {
+				st.Sessions = []sessionEntry{{wpConversation, wpSession, "project", "worker", "example-session", ""}}
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			return client.AttachRejoin(ctx, wpConversation)
+		},
+		func() (Reply, error) {
+			bound, err := client.BindSession(ctx, wpConversation, wpSession)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return client.AttachRejoin(WithSeatedReconnect(bound), wpConversation)
+		},
+		func() (Reply, error) {
+			return NewClient(fixture.local, nil).AttachRejoin(ctx, wpConversation)
+		},
+	} {
+		wantCode := contract.CodeRequestInvalid
+		if i == 3 {
+			wantCode = contract.CodeOK
+		}
+		if reply, err := join(); err != nil || reply.Code != wantCode {
+			t.Fatalf("join sequence returned %s, %v", reply.Code, err)
+		}
+	}
+	if requests != len(want) {
+		t.Fatalf("got %d wire requests", requests)
+	}
+	for _, ctx := range []context.Context{ctx, bound} {
+		req, err := client.AttachLaunchPollRequest(ctx, wpConversation, wpIntent)
+		if err != nil || !bytes.Equal(req.Body, jsonValue(wantBody(wpIntent, ctx == bound, false))) {
+			t.Fatalf("pinned attach request lost its scope, intent or launch binding: %v", err)
+		}
+	}
+}
+
+func TestLaunchChannelConfirmationUsesBoundSession(t *testing.T) {
+	const launch = "l-00000000000000000000000001"
+	const key = "example-confirmation-key"
+	proof, challenge := strings.Repeat("P", 43), strings.Repeat("C", 43)
+	requests := 0
+	f := wpFake(t, func(req *http.Request) (int, []byte) {
+		requests++
+		body := wpBody(t, req)
+		if req.URL.Path != "/v1/session/join" || req.Header.Get("Authorization") != "Bearer example-session" ||
+			req.Header.Get("Idempotency-Key") != key || fieldString(body, "channel_confirmation") != "fresh" ||
+			fieldString(body, "launch_id") != launch || fieldString(body, "launch_proof") != proof ||
+			fieldString(body, "conversation_ref") != wpConversation || body["bearer_sha256"] != nil {
+			t.Error("challenge request did not use the private join form and bound session")
+		}
+		session := wpSessionView(wpSession, "idle")
+		data := wpJoinResult("joined", nil, &session, nil)
+		data["readiness_challenge"] = challenge
+		return 200, wpOK("session.join", data)
+	})
+	oldDial := readDial
+	readDial = writeDial
+	t.Cleanup(func() { readDial = oldDial })
+	wpSetBase(t, f.local, false)
+	if err := f.local.updateBearers(func(st *bearerStore) error {
+		st.Sessions = []sessionEntry{{wpConversation, wpSession, "project", "worker", "example-session", ""}}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	dir := launchMaterial(f.local, launch)
+	if err := ensureDirectory(dir, "config"); err != nil {
+		t.Fatal(err)
+	}
+	if err := platform.WriteAtomic(filepath.Join(dir, "proof"), []byte(proof), 0600); err != nil {
+		t.Fatal(err)
+	}
+	client := NewClient(f.local, nil)
+	if _, err := client.LaunchChannelConfirmation(t.Context(), wpConversation, launch, key, true); err == nil {
+		t.Fatal("unbound caller reached the challenge request")
+	}
+	ctx, err := client.BindSession(t.Context(), wpConversation, wpSession)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reply, err := client.LaunchChannelConfirmation(ctx, wpConversation, launch, key, true)
+	var data map[string]json.RawMessage
+	if err != nil || reply.Code != contract.CodeOK || json.Unmarshal(reply.Data, &data) != nil ||
+		fieldString(data, "readiness_challenge") != challenge || requests != 1 {
+		t.Fatal("attach did not receive the challenge through its bound session")
 	}
 }
 
@@ -305,7 +471,7 @@ func TestJoinWorkspaceReference(t *testing.T) {
 
 func joinWorkspaceReference(t *testing.T) string {
 	t.Helper()
-	request, err := joinRequest(wpConversation, nil, "")
+	request, err := joinRequest(wpConversation, nil, "", "", "", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -720,5 +886,60 @@ func TestJoinConflictKeepsOrDropsPendingBearer(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestLaunchResumeRetainsCandidateWhileAwaitingApproval(t *testing.T) {
+	launch, proof := "l-"+strings.Repeat("z", 26), strings.Repeat("P", 43)
+	scope := &JoinScope{Project: "project", Role: "worker"}
+	var hash string
+	requests := 0
+	f := wpFake(t, func(req *http.Request) (int, []byte) {
+		body := wpBody(t, req)
+		if fieldString(body, "launch_id") != launch || fieldString(body, "launch_proof") != proof {
+			t.Error("resume request lost its launch binding")
+		}
+		requests++
+		if requests == 1 {
+			hash = fieldString(body, "bearer_sha256")
+			pending := wpJoinResult("awaiting_approval", scope, nil, nil)
+			intent := pending["intent"].(core.IntentView)
+			intent.LaunchID = &launch
+			pending["intent"] = intent
+			return 200, wpOK("session.join", pending)
+		}
+		if fieldString(body, "bearer_sha256") != hash {
+			t.Error("approval poll changed the retained candidate")
+		}
+		session := wpSessionView(wpSession, "idle")
+		return 200, wpOK("session.join", wpJoinResult("joined", scope, &session, nil))
+	})
+	wpSetBase(t, f.local, false)
+	if err := f.local.updateBearers(func(st *bearerStore) error {
+		st.Sessions = []sessionEntry{{wpConversation, wpSession, scope.Project, scope.Role, "example-session", ""}}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	dir := launchMaterial(f.local, launch)
+	if err := ensureDirectory(dir, "config"); err != nil {
+		t.Fatal(err)
+	}
+	if err := platform.WriteAtomic(filepath.Join(dir, "proof"), []byte(proof), 0600); err != nil {
+		t.Fatal(err)
+	}
+	client := NewClient(f.local, nil)
+	ctx, err := client.BindSession(WithLaunch(t.Context(), launch), wpConversation, wpSession)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reply, err := client.AttachRejoin(ctx, wpConversation); err != nil || reply.Code != contract.CodeOK {
+		t.Fatalf("resume approval wait = %s, %v", reply.Code, err)
+	}
+	if reply, err := client.AttachRejoin(WithAttachIntent(ctx, wpIntent), wpConversation); err != nil || reply.Code != contract.CodeOK {
+		t.Fatalf("resume approval poll = %s, %v", reply.Code, err)
+	}
+	if requests != 2 {
+		t.Fatalf("resume requests = %d, want 2", requests)
 	}
 }

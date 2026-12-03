@@ -1,0 +1,106 @@
+{
+  "event_count": 99,
+  "last_event_id": "01M8VS8WY88K81JH1PY14BH28V",
+  "materialized_at": "2026-12-02T16:26:45.576670+00:00",
+  "mission_number": "",
+  "mission_slug": "slice-4b-seats-01M8TFHR",
+  "mission_type": "",
+  "summary": {
+    "approved": 0,
+    "blocked": 0,
+    "canceled": 0,
+    "claimed": 0,
+    "done": 5,
+    "for_review": 0,
+    "in_progress": 0,
+    "in_review": 0,
+    "planned": 0
+  },
+  "work_packages": {
+    "WP01": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer",
+      "lane": "done",
+      "last_event_id": "01M8VS8KQN32CTZ482K1Y4N281",
+      "last_transition_at": "2026-12-02T16:26:36.149376+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/slice-4b-seats-01M8TFHR-coord/kitty-specs/slice-4b-seats-01M8TFHR/tasks/WP01-contract-cut-and-feasibility/review-cycle-1.md",
+        "reference": "review-cycle://slice-4b-seats-01M8TFHR/WP01-contract-cut-and-feasibility/review-cycle-1.md",
+        "reviewer": "codex:gpt-6.2-astra:reviewer",
+        "verdict": "approved"
+      },
+      "shell_pid": 3765254,
+      "shell_pid_created_at": "1796186678.5"
+    },
+    "WP02": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer",
+      "lane": "done",
+      "last_event_id": "01M8VS8P0JQ9WY4V3H19KYPMC5",
+      "last_transition_at": "2026-12-02T16:26:38.482846+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/slice-4b-seats-01M8TFHR-coord/kitty-specs/slice-4b-seats-01M8TFHR/tasks/WP02-membership-and-api/review-cycle-1.md",
+        "reference": "review-cycle://slice-4b-seats-01M8TFHR/WP02-membership-and-api/review-cycle-1.md",
+        "reviewer": "codex:gpt-6.2-astra:reviewer",
+        "verdict": "approved"
+      },
+      "shell_pid": 90534,
+      "shell_pid_created_at": "1796192470.1"
+    },
+    "WP03": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer",
+      "force_count": 1,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer",
+      "lane": "done",
+      "last_event_id": "01M8VS8RBGKZJMXYNYYW3QVQDE",
+      "last_transition_at": "2026-12-02T16:26:40.880796+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/slice-4b-seats-01M8TFHR-coord/kitty-specs/slice-4b-seats-01M8TFHR/tasks/WP03-launcher-and-install/review-cycle-1.md",
+        "reference": "review-cycle://slice-4b-seats-01M8TFHR/WP03-launcher-and-install/review-cycle-1.md",
+        "reviewer": "codex:gpt-6.2-astra:reviewer",
+        "verdict": "approved"
+      },
+      "shell_pid": 3396664,
+      "shell_pid_created_at": "1796226959.5"
+    },
+    "WP04": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer",
+      "force_count": 9,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer",
+      "lane": "done",
+      "last_event_id": "01M8VS8TNNJA44K4SHPT475XBN",
+      "last_transition_at": "2026-12-02T16:26:43.253970+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/slice-4b-seats-01M8TFHR-coord/kitty-specs/slice-4b-seats-01M8TFHR/tasks/WP04-wake-integration/review-cycle-3.md",
+        "reference": "review-cycle://slice-4b-seats-01M8TFHR/WP04-wake-integration/review-cycle-3.md",
+        "reviewer": "codex:gpt-6.2-astra:reviewer",
+        "verdict": "approved"
+      },
+      "shell_pid": 3604694,
+      "shell_pid_created_at": "1796228552.91"
+    },
+    "WP05": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer",
+      "force_count": 1,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer",
+      "lane": "done",
+      "last_event_id": "01M8VS8WY88K81JH1PY14BH28V",
+      "last_transition_at": "2026-12-02T16:26:45.576670+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/slice-4b-seats-01M8TFHR-coord/kitty-specs/slice-4b-seats-01M8TFHR/tasks/WP05-acceptance-and-freeze/review-cycle-1.md",
+        "reference": "review-cycle://slice-4b-seats-01M8TFHR/WP05-acceptance-and-freeze/review-cycle-1.md",
+        "reviewer": "codex:gpt-6.2-astra:reviewer",
+        "verdict": "approved"
+      },
+      "shell_pid": 2649509,
+      "shell_pid_created_at": "1796223904.17"
+    }
+  }
+}

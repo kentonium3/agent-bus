@@ -139,14 +139,28 @@ func (v *validation) checkStepVariables(group vectorSteps, defined map[string]bo
 		// Body matching binds first. Step inputs above can only use variables
 		// that existed before the step.
 		checkMatch := func(pointer string, bind, vars, templates, differs map[string]string) {
-			for selector, name := range bind {
+			for _, selector := range slices.Sorted(maps.Keys(bind)) {
+				name := bind[selector]
+				placeholder := "{" + name + "}"
+				if before, after, capture := strings.Cut(templates[selector], placeholder); capture {
+					location := pointer + "/templates/" + pointerPart(selector)
+					if strings.Contains(after, placeholder) {
+						findings = append(findings, finding(group.file, step.Pointer+location, "8", "template must contain the binding once"))
+					} else {
+						template(location, before)
+						template(location, after)
+					}
+				}
 				define(pointer+"/bind/"+pointerPart(selector), name)
 			}
 			for selector, name := range vars {
 				use(pointer+"/vars/"+pointerPart(selector), name)
 			}
 			for selector, value := range templates {
-				template(pointer+"/templates/"+pointerPart(selector), value)
+				name, bound := bind[selector]
+				if !bound || !strings.Contains(value, "{"+name+"}") {
+					template(pointer+"/templates/"+pointerPart(selector), value)
+				}
 			}
 			for selector, name := range differs {
 				use(pointer+"/differs/"+pointerPart(selector), name)
@@ -172,6 +186,7 @@ func checkHarnessVariables(h *model.HarnessStep, use, define func(string, string
 		Into            string
 		NotContainsVars []string `json:"not_contains_vars"`
 		ChannelNonce    *string  `json:"channel_nonce"`
+		StartRequest    bool     `json:"start_request"`
 		Nonce           *string
 	}
 	if json.Unmarshal(h.Args, &args) != nil {
@@ -209,8 +224,11 @@ func checkHarnessVariables(h *model.HarnessStep, use, define func(string, string
 		suffixes = []string{""}
 	case "read_attempt":
 		suffixes = []string{"", ".retry_key"}
+		if args.StartRequest {
+			suffixes = append(suffixes, ".request")
+		}
 	case "on_launch":
-		suffixes = []string{"", ".conv", ".intent", ".digest", ".nonce"}
+		suffixes = []string{"", ".conv", ".intent", ".digest", ".nonce", ".socket", ".terminal"}
 	case "fake_provider":
 		suffixes = []string{".conv", ".intent", ".digest", ".nonce"}
 	case "provider_handover":
