@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"net/url"
+	"os"
 	"slices"
 	"strconv"
 	"time"
@@ -95,10 +96,6 @@ func (x *executor) sendVectorHTTP(ctx context.Context, step model.Step, query st
 		return x.sendHTTP(ctx, step.HTTP, query, step.OmitContentType)
 	}
 	delay := time.Duration(wait) * time.Second
-	wall := delay
-	if step.Expect != nil && step.Expect.ElapsedMinSeconds != nil {
-		wall, _ = seconds(*step.Expect.ElapsedMinSeconds)
-	}
 	id := fmt.Sprintf("poll-%d", x.pollID.Add(1))
 	action := x.scheduledPoll
 	x.scheduledPoll = nil
@@ -108,26 +105,39 @@ func (x *executor) sendVectorHTTP(ctx context.Context, step model.Step, query st
 		request.Headers = make(map[string]string)
 	}
 	request.Headers[clockwire.PollHeader] = id
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
+	requestCtx, cancelRequest := context.WithCancel(ctx)
+	defer cancelRequest()
+	waitCtx, stopWaiting := context.WithCancel(ctx)
+	defer stopWaiting()
+	var started time.Time
 	var barrierErr error
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		defer func() {
 			if barrierErr != nil {
-				cancel()
+				cancelRequest()
 			}
 		}()
-		barrierErr = x.releasePoll(ctx, id, wall, delay, action)
+		started, barrierErr = x.releasePoll(ctx, waitCtx, id, delay, action)
 	}()
-	response, err := x.sendHTTP(ctx, &request, query, step.OmitContentType)
-	cancel()
+	response, err := x.sendHTTP(requestCtx, &request, query, step.OmitContentType)
+	stopWaiting()
 	<-done
-	if barrierErr != nil {
+	if barrierErr != nil && !(err == nil && errors.Is(barrierErr, context.Canceled)) {
 		return response, fmt.Errorf("held-read barrier: %w", barrierErr)
 	}
-	return response, err
+	response.Elapsed = 0
+	if err != nil || started.IsZero() {
+		return response, err
+	}
+	finished, markerErr := x.clock.wire.Read(id + "-finished")
+	if markerErr == nil {
+		response.Elapsed = finished.Sub(started)
+	} else if !errors.Is(markerErr, os.ErrNotExist) {
+		return response, fmt.Errorf("read held-poll completion: %w", markerErr)
+	}
+	return response, nil
 }
 
 func (x *executor) heldPollVector() bool {
@@ -139,30 +149,42 @@ func (x *executor) heldPollVector() bool {
 	}
 }
 
-func (x *executor) releasePoll(ctx context.Context, id string, wall, delay time.Duration, action *scheduledPollAction) error {
-	scan, cancel := context.WithTimeout(ctx, promiseWait)
-	_, err := x.clock.wire.Wait(scan, id+"-held", time.Time{})
-	cancel()
+func (x *executor) releasePoll(ctx, waitCtx context.Context, id string, delay time.Duration, action *scheduledPollAction) (time.Time, error) {
+	wait := func(suffix string) (time.Time, error) {
+		bounded, cancel := context.WithTimeout(waitCtx, promiseWait)
+		defer cancel()
+		return x.clock.wire.Wait(bounded, id+suffix, time.Time{})
+	}
+	started, err := wait("-held")
 	if err != nil {
-		return err
+		return time.Time{}, err
 	}
 	if action != nil {
-		delay = action.delay
-		wall = max(wall, delay)
-	}
-	until := time.Now().Add(wall)
-	if err := x.advance(ctx, delay); err != nil {
-		return err
-	}
-	if err := pause(ctx, max(0, time.Until(until))); err != nil {
-		return err
-	}
-	if action != nil {
+		// Deliver the scheduled message before reauthorization. Heartbeat
+		// commits during the advance can also wake the subscribed poll.
+		if err := x.advance(ctx, action.delay); err != nil {
+			return time.Time{}, err
+		}
 		if err := action.run(ctx); err != nil {
-			return err
+			return time.Time{}, err
 		}
 	}
-	return x.clock.wire.Mark(id+"-release", x.clock.now())
+	if err := x.clock.wire.Mark(id+"-release", x.clock.now()); err != nil {
+		return time.Time{}, err
+	}
+	deadline, err := wait("-waiting")
+	if err != nil {
+		return time.Time{}, err
+	}
+	if action == nil {
+		// The product has armed its timer. An early response with no
+		// timer cancels the marker wait and earns no logical elapsed time.
+		delay = min(delay, max(0, deadline.Sub(x.clock.now())))
+		if err := x.advance(ctx, delay); err != nil {
+			return time.Time{}, err
+		}
+	}
+	return started, nil
 }
 
 func (x *executor) waitLogical(ctx context.Context, delay time.Duration) error {

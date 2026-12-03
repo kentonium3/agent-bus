@@ -12,6 +12,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
@@ -35,10 +36,22 @@ func newWiringFixture(t *testing.T) wiringFixture {
 	return newWiringFixtureOnStore(t, tempStore(t, Families(), nil))
 }
 
+func newHandler(store *storage.Store, origin string, clock platform.Clock, app *components) http.Handler {
+	return (Config{Clock: clock}).newHandler(store, origin, app)
+}
+
 func newWiringFixtureOnStore(t *testing.T, store *storage.Store) wiringFixture {
 	t.Helper()
-	clock := fixedClock(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
-	app := wire(store, clock, testOrigin, "example", nil, t.TempDir())
+	return newWiringFixtureWithConfig(t, store, Config{
+		Root:  t.TempDir(),
+		Clock: fixedClock(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)),
+	})
+}
+
+func newWiringFixtureWithConfig(t *testing.T, store *storage.Store, cfg Config) wiringFixture {
+	t.Helper()
+	clock := cfg.clock()
+	app := wire(store, clock, testOrigin, "example", nil, cfg.Root)
 	if err := store.Update(func(tx *storage.Tx) error {
 		tx.SetNow(clock.Now())
 		tx.Change(storage.Change{By: "command", Name: "test.seed"})
@@ -47,7 +60,7 @@ func newWiringFixtureOnStore(t *testing.T, store *storage.Store) wiringFixture {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	f := wiringFixture{t: t, store: store, h: newHandler(store, testOrigin, clock, app).(*handler)}
+	f := wiringFixture{t: t, store: store, h: cfg.newHandler(store, testOrigin, app)}
 	f.ok(f.post("project/configure", wiringOperator, "create", map[string]any{"action": "create", "project": wiringProject}), 200, nil)
 	f.digest = f.publish(0)
 	const registration = "example-wiring-registration"
@@ -59,6 +72,26 @@ func newWiringFixtureOnStore(t *testing.T, store *storage.Store) wiringFixture {
 		"provider": "claude_code", "model": "example-model", "capabilities_declared": []string{},
 	}), 201, nil)
 	return f
+}
+
+// AssertSessionAuthorizationUsesClock exercises the real session gate for a
+// managed controller configuration without a listener or background sweep.
+func AssertSessionAuthorizationUsesClock(t *testing.T, cfg Config, advance func() error) {
+	t.Helper()
+	f := newWiringFixtureWithConfig(t, tempStore(t, Families(), nil), cfg)
+	const bearer = "example-managed-clock-session"
+	f.mint(f.join(bearer, "example-managed-clock-workspace"), bearer)
+
+	// The fixture's 60 s lease stays live when the refresh arrives after
+	// 61 s of wall time with the controller's logical clock held still.
+	time.Sleep(61 * time.Second)
+	f.ok(f.post("session/refresh", bearer, "managed-clock-refresh", map[string]any{}), http.StatusOK, nil)
+
+	if err := advance(); err != nil {
+		t.Fatal(err)
+	}
+	read := respond(f.h, request(http.MethodGet, "/v1/message/read", "", bearer))
+	assertRefusal(t, read, "message.read", contract.Refuse(contract.CodeSessionExpired).WithCommand("agent-bus session join"))
 }
 
 func (f wiringFixture) post(path, bearer, key string, body map[string]any) *httptest.ResponseRecorder {

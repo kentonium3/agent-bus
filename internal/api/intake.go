@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
 const (
@@ -14,7 +15,7 @@ const (
 )
 
 type requestInput struct {
-	afterPollScan            func() error
+	poll                     platform.PollTiming
 	body                     json.RawMessage
 	rawQuery, peer           string
 	getBody                  bool

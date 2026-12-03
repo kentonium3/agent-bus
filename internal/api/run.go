@@ -17,11 +17,15 @@ import (
 )
 
 type Config struct {
-	Root          string
-	Listen        string
-	Clock         platform.Clock
-	AfterPollScan func(*http.Request) error
-	RunSweeper    func(context.Context, func(time.Time) error) error
+	Root       string
+	Listen     string
+	Clock      platform.Clock
+	PollClock  func(*http.Request) platform.PollClock
+	RunSweeper func(context.Context, func(time.Time) error) error
+}
+
+func (cfg Config) clock() platform.Clock {
+	return cmp.Or(cfg.Clock, platform.Clock(platform.SystemClock{}))
 }
 
 // Run opens the controller store, applies startup rules, and serves HTTPS until
@@ -49,7 +53,7 @@ func Run(ctx context.Context, cfg Config) (err error) {
 	if err != nil {
 		return err
 	}
-	clock := cmp.Or(cfg.Clock, platform.Clock(platform.SystemClock{}))
+	clock := cfg.clock()
 	store, err := storage.Open(root.Name(), Families(), storage.Options{OpenFile: platform.VerifiedDatabase(root)})
 	if errors.Is(err, fs.ErrNotExist) {
 		return rootNotFound(cfg.Root)
@@ -81,8 +85,7 @@ func Run(ctx context.Context, cfg Config) (err error) {
 		return nil
 	}
 
-	handler := newHandler(store, ep.Origin, clock, app).(*handler)
-	handler.afterPollScan = cfg.AfterPollScan
+	handler := cfg.newHandler(store, ep.Origin, app)
 	server := newServer(handler, certificate)
 	listener, err := net.Listen("tcp", cmp.Or(cfg.Listen, ep.Listen))
 	if err != nil {

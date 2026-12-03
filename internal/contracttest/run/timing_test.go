@@ -1,0 +1,123 @@
+package run
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/kentonium3/agent-bus/internal/contracttest/clockwire"
+	"github.com/kentonium3/agent-bus/internal/contracttest/load"
+	"github.com/kentonium3/agent-bus/internal/contracttest/match"
+	"github.com/kentonium3/agent-bus/internal/contracttest/model"
+)
+
+func TestHeldPollRejectsImmediateResponseAfterRelease(t *testing.T) {
+	pkg, findings := load.Load("../../../docs/design/slice-1-contracts")
+	if len(findings) != 0 {
+		t.Fatal(findings)
+	}
+	cases := map[string]string{"msg-wait-empty": "worker", "lx-lead-reads-renew": "lead"}
+	for _, suite := range pkg.Suites {
+		for _, vector := range suite.Vectors {
+			actor, ok := cases[vector.ID]
+			if !ok {
+				continue
+			}
+			delete(cases, vector.ID)
+			t.Run(vector.ID, func(t *testing.T) {
+				var poll model.Step
+				for _, step := range vector.Steps {
+					if step.HTTP != nil && step.HTTP.Path == "/v1/message/read" && step.Expect != nil && step.Expect.ElapsedMinSeconds != nil {
+						poll = step
+						break
+					}
+				}
+				if poll.HTTP == nil {
+					t.Fatal("missing read with a minimum elapsed time")
+				}
+				for _, tc := range []struct {
+					name          string
+					arm, complete bool
+				}{
+					{name: "immediate-after-release"},
+					{name: "armed-without-completion", arm: true},
+					{name: "completed-poll", arm: true, complete: true},
+				} {
+					t.Run(tc.name, func(t *testing.T) {
+						checkHeldPollTiming(t, pkg, vector, poll, actor, tc.arm, tc.complete)
+					})
+				}
+			})
+		}
+	}
+	if len(cases) != 0 {
+		t.Fatalf("missing vectors: %v", cases)
+	}
+}
+
+func checkHeldPollTiming(t *testing.T, pkg *model.Package, vector model.Vector, poll model.Step, actor string, arm, complete bool) {
+	t.Helper()
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+		defer cancel()
+		x := &executor{vectorID: vector.ID, schemas: newSchemaCheck(pkg)}
+		if err := x.clock.start(filepath.Join(t.TempDir(), "clock")); err != nil {
+			t.Fatal(err)
+		}
+		var body struct{ Scope struct{ Session string } }
+		if err := json.Unmarshal(poll.Expect.Body, &body); err != nil {
+			t.Fatal(err)
+		}
+		x.vars.seed(map[string]match.Value{
+			actor + ".session":        {V: body.Scope.Session},
+			actor + ".session_bearer": {V: "synthetic-session", Secret: true},
+		})
+		x.httpClient = &http.Client{Transport: transportFunc(func(r *http.Request) (*http.Response, error) {
+			id := r.Header.Get(clockwire.PollHeader)
+			wire := x.clock.wire
+			start := wire.Now()
+			if err := wire.Mark(id+"-held", start); err != nil {
+				return nil, err
+			}
+			if _, err := wire.Wait(r.Context(), id+"-release", time.Time{}); err != nil {
+				return nil, err
+			}
+			if arm {
+				wait, err := strconv.Atoi(r.URL.Query().Get("wait_seconds"))
+				if err != nil {
+					return nil, err
+				}
+				deadline := start.Add(time.Duration(wait) * time.Second)
+				if err := wire.Mark(id+"-waiting", deadline); err != nil {
+					return nil, err
+				}
+				// Let the runner advance before the response reaches it,
+				// even when the stub never completes a product-side wait.
+				at, err := wire.Wait(r.Context(), clockwire.Time, deadline)
+				if err != nil {
+					return nil, err
+				}
+				if complete {
+					if err := wire.Mark(id+"-finished", at); err != nil {
+						return nil, err
+					}
+				}
+			}
+			return jsonResponse(string(poll.Expect.Body)), nil
+		})}
+		err := x.runSteps(ctx, []model.Step{poll}, nil, vector.Pointer)
+		if complete {
+			if err != nil {
+				t.Fatal(err)
+			}
+		} else if err == nil || !strings.Contains(err.Error(), "elapsed time below minimum") {
+			t.Fatalf("expected elapsed assertion to reject an unwitnessed wait, got %v", err)
+		}
+	})
+}

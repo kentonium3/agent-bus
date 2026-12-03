@@ -13,6 +13,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
@@ -202,6 +203,25 @@ func TestLongPollDeadlineWithEmptyResult(t *testing.T) {
 	}
 }
 
+type leadPollClock struct {
+	*adjustableClock
+	scanned bool
+	armed   chan time.Time
+	elapsed chan error
+}
+
+func (c *leadPollClock) AfterScan(context.Context) error {
+	c.scanned = true
+	return nil
+}
+
+func (c *leadPollClock) WaitUntil(_ context.Context, deadline time.Time) <-chan error {
+	c.armed <- deadline
+	return c.elapsed
+}
+
+func (*leadPollClock) Finished(time.Time) error { return nil }
+
 // Exercises the 46 s poll and following 46 s wait of lx-lead-reads-renew
 // with the real authorization and renewal gate. Suppressing only the final
 // renewal must leave the next read beyond the 84 s lease.
@@ -235,27 +255,46 @@ func TestHeldLeadPollRequiresFinalRenewal(t *testing.T) {
 				const bearer = "example-held-session"
 				f.mint(f.join(bearer, "example-held-workspace"), bearer)
 				members := f.h.app.Membership
-				scanned := false
+				pollClock := &leadPollClock{
+					adjustableClock: clock,
+					armed:           make(chan time.Time, 1),
+					elapsed:         make(chan error, 1),
+				}
 				f.h.app.SessionGate = &fakeSessionGate{SessionGate: members,
 					RenewFunc: func(tx *storage.Tx, id string, now time.Time) (core.SessionView, error) {
-						if tc.suppress && scanned {
+						if tc.suppress && pollClock.scanned {
 							return core.SessionView{}, nil
 						}
 						return members.RenewRead(tx, id, now)
 					},
 				}
-				f.h.afterPollScan = func(*http.Request) error {
-					scanned = true
-					time.Sleep(46 * time.Second)
-					clock.at = clock.at.Add(46 * time.Second)
-					return nil
-				}
+				f.h.pollClock = func(*http.Request) platform.PollClock { return pollClock }
 				clock.at = clock.at.Add(46 * time.Second)
-				started := time.Now()
-				f.ok(respond(f.h, request("GET", "/v1/message/read?wait_seconds=46", "", bearer)), 200, nil)
-				if !scanned || time.Since(started) < 46*time.Second {
-					t.Fatal("expected the first scan and the full wall hold")
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				done := make(chan *httptest.ResponseRecorder, 1)
+				go func() {
+					req := request("GET", "/v1/message/read?wait_seconds=46", "", bearer).WithContext(ctx)
+					done <- respond(f.h, req)
+				}()
+				synctest.Wait()
+				select {
+				case early := <-done:
+					t.Fatalf("poll finished before its logical timer fired: HTTP %d", early.Code)
+				default:
 				}
+				want := clock.at.Add(46 * time.Second)
+				select {
+				case deadline := <-pollClock.armed:
+					if !pollClock.scanned || !deadline.Equal(want) {
+						t.Fatalf("poll armed for %s, want %s after first scan", deadline, want)
+					}
+				default:
+					t.Fatal("poll did not arm its timer")
+				}
+				clock.at = want
+				pollClock.elapsed <- nil
+				f.ok(<-done, 200, nil)
 				f.h.app.SessionGate = members
 				clock.at = clock.at.Add(46 * time.Second)
 				next := respond(f.h, request("GET", "/v1/message/read?wait_seconds=0", "", bearer))

@@ -24,7 +24,7 @@ func Candidate(config func(string) api.Config, attach func([]string, io.Reader, 
 		return config, nil, attach
 	}
 	config = func(root string) api.Config {
-		return api.Config{Root: root, Clock: wire, AfterPollScan: holdContractPoll(wire), RunSweeper: contractSweeper(wire)}
+		return api.Config{Root: root, Clock: wire, PollClock: contractPollClock(wire), RunSweeper: contractSweeper(wire)}
 	}
 	var clock platform.Clock = wire
 	if os.Getenv(ElapsedEnv) == "1" {
@@ -48,20 +48,46 @@ func (c elapsedClock) Now() time.Time { return c.at.Add(time.Since(c.start)) }
 
 var markerName = regexp.MustCompile(`^[a-z]+-[0-9]+$`)
 
-func holdContractPoll(wire Wire) func(*http.Request) error {
-	return func(r *http.Request) error {
+type pollClock struct {
+	Wire
+	id string
+}
+
+func contractPollClock(wire Wire) func(*http.Request) platform.PollClock {
+	return func(r *http.Request) platform.PollClock {
 		id := r.Header.Get(PollHeader)
 		if !markerName.MatchString(id) {
 			return nil
 		}
-		if err := wire.Mark(id+"-held", wire.Now()); err != nil {
-			return err
-		}
-		ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
-		defer cancel()
-		_, err := wire.Wait(ctx, id+"-release", time.Time{})
+		return pollClock{Wire: wire, id: id}
+	}
+}
+
+func (p pollClock) AfterScan(ctx context.Context) error {
+	if err := p.Mark(p.id+"-held", p.Now()); err != nil {
 		return err
 	}
+	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
+	defer cancel()
+	_, err := p.Wait(ctx, p.id+"-release", time.Time{})
+	return err
+}
+
+func (p pollClock) WaitUntil(ctx context.Context, deadline time.Time) <-chan error {
+	done := make(chan error, 1)
+	if err := p.Mark(p.id+"-waiting", deadline); err != nil {
+		done <- err
+		return done
+	}
+	go func() {
+		_, err := p.Wait(ctx, Time, deadline)
+		done <- err
+	}()
+	return done
+}
+
+func (p pollClock) Finished(at time.Time) error {
+	return p.Mark(p.id+"-finished", at)
 }
 
 func contractSweeper(wire Wire) func(context.Context, func(time.Time) error) error {

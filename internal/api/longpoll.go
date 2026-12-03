@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"time"
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 )
@@ -34,30 +33,25 @@ func (h *handler) execute(ctx context.Context, operation op.Op, input requestInp
 		return out, err
 	}
 
-	if input.afterPollScan != nil {
-		if err := input.afterPollScan(); err != nil {
+	deadline := out.pollUntil
+	wait, stop, err := input.poll.Start(ctx, deadline)
+	if err != nil {
+		return reply{}, err
+	}
+	defer stop()
+	for {
+		expired, err := wait(changed)
+		if err != nil {
 			return reply{}, err
 		}
-	}
-	deadline := out.pollUntil
-	timer := time.NewTimer(time.Until(deadline))
-	defer timer.Stop()
-	for time.Now().Before(deadline) {
-		select {
-		case <-ctx.Done():
-			return reply{}, ctx.Err()
-		case <-timer.C:
-			return h.snapshot(ctx, operation, input, false)
-		case <-changed:
-			if !time.Now().Before(deadline) {
-				break
-			}
+		at := input.poll.Now()
+		expired = expired || !at.Before(deadline)
+		if !expired {
 			_, changed = h.app.Notifier.Subscribe()
-			out, err = h.snapshot(ctx, operation, input, true)
-			if err != nil || out.pollUntil.IsZero() {
-				return out, err
-			}
+		}
+		out, err = h.snapshot(ctx, operation, input, !expired)
+		if expired || err != nil || out.pollUntil.IsZero() {
+			return out, errors.Join(err, input.poll.Finished(at))
 		}
 	}
-	return h.snapshot(ctx, operation, input, false)
 }

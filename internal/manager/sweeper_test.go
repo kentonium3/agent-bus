@@ -107,6 +107,36 @@ func TestSweepOrdersAndRechecksDeadlinesBeforeApply(t *testing.T) {
 	}
 }
 
+func TestSweepProcessesRetirementCreatedByEarlierExpiry(t *testing.T) {
+	lease := testTime.Add(84 * time.Second)
+	retirement := lease.Add(45 * time.Second)
+	upTo := testTime.Add(133 * time.Second)
+	members := []core.Due{
+		{Deadline: lease, Rule: core.RuleSessionLease, Subject: "worker", Owner: "membership"},
+		{Deadline: upTo.Add(-2 * time.Second), Rule: core.RuleIntentDeadline, Subject: "intent", Owner: "membership"},
+		{Deadline: upTo.Add(time.Second), Rule: core.RuleSessionLease, Subject: "live-worker", Owner: "membership"},
+	}
+	var observed []string
+	memberSource := deadlines(&members, func(_ *storage.Tx, entry core.Due) error {
+		observed = append(observed, entry.Rule)
+		if entry.Subject == "worker" && entry.Rule == core.RuleSessionLease {
+			members = append(members, core.Due{Deadline: retirement, Rule: core.RuleRetirement, Subject: "worker", Owner: "membership"})
+		}
+		return nil
+	})
+	store, service := managerStore(t, &fakePublisher{}, &fakeLeads{})
+	var noMessages []core.Due
+	sweeper := NewSweeper(store, service, memberSource, deadlines(&noMessages, nil), nil,
+		&fakeBroadcaster{BroadcastFunc: func() {}})
+	if err := sweeper.Sweep(upTo); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{core.RuleSessionLease, core.RuleRetirement, core.RuleIntentDeadline}
+	if !slices.Equal(observed, want) {
+		t.Fatalf("applied %v, want %v", observed, want)
+	}
+}
+
 func TestEqualDeadlineLeadAndWorkerExpireBeforePublishing(t *testing.T) {
 	for _, lead := range []string{"first", "second"} {
 		t.Run(lead, func(t *testing.T) {

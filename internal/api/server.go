@@ -15,18 +15,18 @@ import (
 )
 
 type handler struct {
-	store         *storage.Store
-	origin        string
-	clock         platform.Clock
-	app           *components
-	routes        map[string]op.Op
-	afterPollScan func(*http.Request) error
+	store     *storage.Store
+	origin    string
+	clock     platform.Clock
+	app       *components
+	routes    map[string]op.Op
+	pollClock func(*http.Request) platform.PollClock
 }
 
-func newHandler(store *storage.Store, origin string, clock platform.Clock, app *components) http.Handler {
+func (cfg Config) newHandler(store *storage.Store, origin string, app *components) *handler {
 	table := routes(append(healthOps(), app.Ops...))
 	table["/"] = table["/v1/controller/status"]
-	return &handler{store: store, origin: origin, clock: clock, app: app, routes: table}
+	return &handler{store: store, origin: origin, clock: cfg.clock(), app: app, routes: table, pollClock: cfg.PollClock}
 }
 
 func newServer(h http.Handler, certificate tls.Certificate) *http.Server {
@@ -78,8 +78,8 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	input, err := readInput(r)
 	var reply reply
 	if err == nil {
-		if h.afterPollScan != nil && operation.Wait != nil {
-			input.afterPollScan = func() error { return h.afterPollScan(r) }
+		if h.pollClock != nil && operation.Wait != nil {
+			input.poll.PollClock = h.pollClock(r)
 		}
 		reply, err = h.execute(r.Context(), operation, input)
 	}

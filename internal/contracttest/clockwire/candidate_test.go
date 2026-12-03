@@ -32,25 +32,38 @@ func TestCandidateHeldPollWaitsForRelease(t *testing.T) {
 	defer cancel()
 	request := httptest.NewRequestWithContext(ctx, "GET", "/v1/message/read?wait_seconds=12", nil)
 	request.Header.Set(PollHeader, "poll-1")
-	done := make(chan error, 1)
-	go func() { done <- holdContractPoll(wire)(request) }()
+	clock := contractPollClock(wire)(request)
+	released := make(chan error, 1)
+	go func() { released <- clock.AfterScan(ctx) }()
 	if at, err := wire.Wait(ctx, "poll-1-held", start); err != nil || !at.Equal(start) {
 		t.Fatalf("held marker = %s, %v", at, err)
 	}
-	advanced := start.Add(12 * time.Second)
-	if err := wire.Mark(Time, advanced); err != nil {
-		t.Fatal(err)
-	}
 	select {
-	case err := <-done:
+	case err := <-released:
 		t.Fatalf("poll left the barrier before release: %v", err)
 	default:
 	}
-	if err := wire.Mark("poll-1-release", advanced); err != nil {
+	if err := wire.Mark("poll-1-release", start); err != nil {
 		t.Fatal(err)
 	}
-	if err := <-done; err != nil || !wire.Now().Equal(advanced) {
-		t.Fatalf("released with %v at %s, want %s", err, wire.Now(), advanced)
+	if err := <-released; err != nil || !wire.Now().Equal(start) {
+		t.Fatalf("released with %v at %s, want %s", err, wire.Now(), start)
+	}
+	advanced := start.Add(12 * time.Second)
+	elapsed := clock.WaitUntil(ctx, advanced)
+	if at, err := wire.Wait(ctx, "poll-1-waiting", start); err != nil || !at.Equal(advanced) {
+		t.Fatalf("timer armed for %s, %v, want %s", at, err, advanced)
+	}
+	select {
+	case err := <-elapsed:
+		t.Fatalf("timer fired before advance: %v", err)
+	default:
+	}
+	if err := wire.Mark(Time, advanced); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-elapsed; err != nil {
+		t.Fatal(err)
 	}
 }
 
