@@ -25,8 +25,23 @@ import (
 	"github.com/kentonium3/agent-bus/internal/storage/migrate"
 )
 
+type Config struct {
+	Root       string
+	Listen     string
+	Clock      platform.Clock
+	PollClock  func(*http.Request) platform.PollClock
+	RunSweeper func(context.Context, func(time.Time) error) error
+	// Hosted and HostedStatus are supplied at the binary boundary (slice 4c).
+	Hosted       *HostedAdmission
+	HostedStatus func(root, hat, origin string) (setting, source, health string)
+}
+
+func (cfg Config) clock() platform.Clock {
+	return cmp.Or(cfg.Clock, platform.Clock(platform.SystemClock{}))
+}
+
 // Run opens the controller store, applies startup rules, and serves HTTPS until
-// cancellation. The CLI renders the final controller.run envelope.
+// cancellation.
 func Run(ctx context.Context, cfg Config) (err error) {
 	if cfg.Root == "" {
 		return contract.Refuse(contract.CodeUsageInvalid)
@@ -50,7 +65,7 @@ func Run(ctx context.Context, cfg Config) (err error) {
 	if err != nil {
 		return err
 	}
-	clock := cmp.Or(cfg.Clock, platform.Clock(platform.SystemClock{}))
+	clock := cfg.clock()
 	store, err := storage.Open(root.Name(), Families(), storage.Options{OpenFile: platform.VerifiedDatabase(root)})
 	if errors.Is(err, fs.ErrNotExist) {
 		return rootNotFound(cfg.Root)
@@ -70,7 +85,6 @@ func Run(ctx context.Context, cfg Config) (err error) {
 	if err := app.start(store, clock); err != nil {
 		return err
 	}
-	// Both the HTTP server and background loops have stopped when serve returns.
 	var runID string
 	defer func() {
 		err = errors.Join(err, app.Status.WriteCarry())
@@ -83,7 +97,7 @@ func Run(ctx context.Context, cfg Config) (err error) {
 		return nil
 	}
 
-	server := newServer(controllerHandler(store, ep.Origin, clock, app), certificate)
+	server := newServer(cfg.controllerHandler(store, ep.Origin, app), certificate)
 	listener, err := net.Listen("tcp", cmp.Or(cfg.Listen, ep.Listen))
 	if err != nil {
 		return errors.New("cannot listen for HTTPS")
@@ -93,7 +107,11 @@ func Run(ctx context.Context, cfg Config) (err error) {
 		return err
 	}
 	logger.Log("info", "api", "ready", platform.Fields{})
-	return serve(ctx, server, listener, app.Sweeper.Run, func(ctx context.Context) error {
+	sweep := app.Sweeper.Run
+	if cfg.RunSweeper != nil {
+		sweep = func(ctx context.Context) error { return cfg.RunSweeper(ctx, app.Sweeper.Sweep) }
+	}
+	return serve(ctx, server, listener, sweep, func(ctx context.Context) error {
 		return app.Status.Maintain(ctx, store)
 	}, func(ctx context.Context) error {
 		return pollStopRequest(ctx, root, runID, logger)
@@ -105,8 +123,8 @@ const (
 	hostedSnapshotLimit = 4 << 20
 )
 
-func controllerHandler(store *storage.Store, origin string, clock platform.Clock, app *components) *handler {
-	h := newHandler(store, origin, clock, app).(*handler)
+func (cfg Config) controllerHandler(store *storage.Store, origin string, app *components) *handler {
+	h := cfg.newHandler(store, origin, app)
 	// Use the normal operator authorization and seat.status bookkeeping for
 	// this private projection. Keep it outside the public transport table.
 	h.routes[hostedSnapshotPath] = op.Op{

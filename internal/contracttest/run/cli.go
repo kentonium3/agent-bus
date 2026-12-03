@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/contracttest/clockwire"
 	"github.com/kentonium3/agent-bus/internal/contracttest/match"
 	"github.com/kentonium3/agent-bus/internal/contracttest/model"
 )
@@ -101,6 +102,17 @@ func (x *executor) commandWithBinary(ctx context.Context, binary, actor string, 
 			env = append(env, "TMP="+temp, "TEMP="+temp)
 		} else {
 			env = append(env, "TMPDIR="+temp)
+		}
+	}
+	if x.clock.wire != "" && binary == x.cli {
+		env = append(env, clockwire.Env+"="+string(x.clock.wire))
+		if len(args) > 0 && args[0] == "start" {
+			switch x.vectorID {
+			case "start-consent-pending", "accept-waiter-exit-deadline":
+				// The CLI reaches its deadline while the controller still
+				// serves the original pending reservation.
+				env = append(env, clockwire.ElapsedEnv+"=1")
+			}
 		}
 	}
 	child := exec.CommandContext(ctx, binary, args...)

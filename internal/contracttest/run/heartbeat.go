@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"time"
 
@@ -19,8 +20,11 @@ type heartbeatArgs struct {
 }
 
 type heartbeat struct {
-	stop chan struct{}
-	done chan struct{}
+	stop  chan struct{}
+	done  chan struct{}
+	args  heartbeatArgs
+	every time.Duration
+	next  time.Time
 }
 
 func fixtureHeartbeatSteps(steps []model.Step) []model.Step {
@@ -94,14 +98,21 @@ func (x *executor) startHeartbeat(raw []byte) error {
 		return nil
 	}
 	x.stopHeartbeatLocked(args.Actor)
-	h := heartbeat{make(chan struct{}), make(chan struct{})}
+	if x.clock.logical {
+		if err := x.heartbeatRound(x.ctx, nil, args); err != nil {
+			return err
+		}
+		x.heartbeats[args.Actor] = heartbeat{args: args, every: every, next: x.clock.now().Add(every)}
+		return nil
+	}
+	h := heartbeat{stop: make(chan struct{}), done: make(chan struct{})}
 	x.heartbeats[args.Actor] = h
 	go func() {
 		defer close(h.done)
 		ticker := time.NewTicker(every)
 		defer ticker.Stop()
 		for {
-			x.heartbeatRound(h.stop, args)
+			_ = x.heartbeatRound(x.ctx, h.stop, args)
 			select {
 			case <-h.stop:
 				return
@@ -122,8 +133,10 @@ func (x *executor) stopHeartbeat(actor string) {
 
 func (x *executor) stopHeartbeatLocked(actor string) {
 	if h, ok := x.heartbeats[actor]; ok {
-		close(h.stop)
-		<-h.done
+		if h.stop != nil {
+			close(h.stop)
+			<-h.done
+		}
 		delete(x.heartbeats, actor)
 	}
 }
@@ -133,34 +146,48 @@ func (x *executor) stopHeartbeats() {
 	defer x.heartbeatMu.Unlock()
 	x.heartbeatClosed = true
 	for _, h := range x.heartbeats {
-		close(h.stop)
+		if h.stop != nil {
+			close(h.stop)
+		}
 	}
 	for actor, h := range x.heartbeats {
-		<-h.done
+		if h.done != nil {
+			<-h.done
+		}
 		delete(x.heartbeats, actor)
 	}
 }
 
-func (x *executor) heartbeatRound(stop <-chan struct{}, args heartbeatArgs) {
+func (x *executor) heartbeatRound(ctx context.Context, stop <-chan struct{}, args heartbeatArgs) error {
 	bearer := args.Actor + ".session_bearer"
 	auth, _ := json.Marshal(map[string]string{"bearer": bearer})
-	send := func(step model.HTTPStep, query string) {
+	send := func(step model.HTTPStep, query string) error {
 		select {
 		case <-stop:
-			return
+			return nil
 		default:
 		}
-		ctx, cancel := context.WithTimeout(x.ctx, 5*time.Second)
+		budget := 5 * time.Second
+		if x.clock.logical {
+			budget = responseMargin
+		}
+		ctx, cancel := context.WithTimeout(ctx, budget)
 		defer cancel()
 		step.Auth = auth
-		_, _ = x.sendHTTP(ctx, &step, query, false)
+		resp, err := x.sendHTTP(ctx, &step, query, false)
+		if err == nil && x.clock.logical && resp.Status >= http.StatusInternalServerError {
+			err = fmt.Errorf("%s returned HTTP %d", step.Path, resp.Status)
+		}
+		return err
 	}
 	if args.Refresh {
 		key := randomKey()
-		send(model.HTTPStep{
+		if err := send(model.HTTPStep{
 			Method: http.MethodPost, Path: "/v1/session/refresh", IdempotencyKey: &key,
 			Body: json.RawMessage(`{"schema_version":1}`),
-		}, "")
+		}, ""); err != nil && x.clock.logical {
+			return err
+		}
 	}
 	if args.Readiness != nil {
 		body, _ := json.Marshal(map[string]any{
@@ -168,10 +195,11 @@ func (x *executor) heartbeatRound(stop <-chan struct{}, args heartbeatArgs) {
 			"value": *args.Readiness, "observed_at": x.clock.stamp(0), "interval_seconds": 2,
 		})
 		if query, err := x.fixtureLaunchReadinessQuery(bearer, *args.Readiness, body); err == nil {
-			send(model.HTTPStep{Method: http.MethodPost, Path: "/v1/observation/report", Body: body}, query)
+			_ = send(model.HTTPStep{Method: http.MethodPost, Path: "/v1/observation/report", Body: body}, query)
 		}
 	}
 	if args.Read {
-		send(model.HTTPStep{Method: http.MethodGet, Path: "/v1/message/read"}, "wait_seconds=0")
+		return send(model.HTTPStep{Method: http.MethodGet, Path: "/v1/message/read"}, "wait_seconds=0")
 	}
+	return nil
 }

@@ -87,7 +87,7 @@ func (h *handler) snapshot(ctx context.Context, operation op.Op, input requestIn
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		started := time.Now()
+		started := input.poll.Now()
 		call := &op.Call{Tx: tx, Now: tx.Now(), Body: input.body, CheckOnly: input.checkOnly}
 		if operation.Bearers != 0 {
 			if err := h.authorize(operation, call, input, get && !scanning && !operation.PureRead, writable, &lockoutWrite); err != nil {

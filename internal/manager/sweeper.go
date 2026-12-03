@@ -69,18 +69,20 @@ func (s *Sweeper) Sweep(upTo time.Time) (err error) {
 			s.Observe(upTo, slices.Compact(rules), err)
 		}()
 	}
-	var due []core.Due
-	err = s.store.View(func(tx *storage.Tx) error {
-		var err error
-		due, err = s.collectDue(tx, upTo)
-		return err
-	})
-	if err != nil {
-		return err
-	}
-	for len(due) > 0 {
+	for {
+		// Applying a deadline can create another deadline within this sweep.
+		// Re-read before choosing the next instant to keep them in order.
+		var due []core.Due
+		err := s.store.View(func(tx *storage.Tx) error {
+			var err error
+			due, err = s.collectDue(tx, upTo)
+			return err
+		})
+		if err != nil || len(due) == 0 {
+			return err
+		}
 		deadline := due[0].Deadline
-		err := s.store.Update(func(tx *storage.Tx) error {
+		err = s.store.Update(func(tx *storage.Tx) error {
 			if s.BeforeWrite != nil {
 				if err := s.BeforeWrite(tx); err != nil {
 					return err
@@ -97,11 +99,7 @@ func (s *Sweeper) Sweep(upTo time.Time) (err error) {
 			return err
 		}
 		s.broadcaster.Broadcast()
-		for len(due) > 0 && due[0].Deadline.Equal(deadline) {
-			due = due[1:]
-		}
 	}
-	return nil
 }
 
 func (s *Sweeper) collectDue(tx *storage.Tx, upTo time.Time) ([]core.Due, error) {

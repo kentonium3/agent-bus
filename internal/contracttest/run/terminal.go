@@ -896,7 +896,9 @@ func waitResumeNonce(ctx context.Context, x *executor, args resumeNonceArgs) err
 	if err != nil {
 		return errors.New("resume reservation has an invalid join deadline")
 	}
-	ctx, cancel := context.WithDeadline(ctx, deadline)
+	// The reservation timestamp is on the controller's clock. Give the
+	// dispatch and nonce events the remaining interval on a wall timer.
+	ctx, cancel := context.WithTimeout(ctx, deadline.Sub(x.clock.now()))
 	defer cancel()
 
 	// The fake terminal publishes its child before the CLI probes and commits

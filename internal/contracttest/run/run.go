@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contracttest/load"
@@ -27,6 +28,7 @@ type Options struct {
 	Only                    []string
 	Preset                  map[string]match.Value
 	VectorTimeout           time.Duration
+	LogicalTime             bool // Requires a managed candidate built with -tags contractclock.
 	// StepOutcome receives a step's source pointer and redacted failure reason.
 	// Foreground and background steps can call it concurrently.
 	StepOutcome func(id, pointer, outcome, reason string)
@@ -47,6 +49,9 @@ func runWithManager(ctx context.Context, pkg *model.Package, opts Options, reg *
 		mode = Managed
 	case opts.Server != "":
 		mode = External
+	}
+	if opts.LogicalTime && mode != Managed {
+		return Report{SetupError: "logical time requires a managed target"}
 	}
 	var schemas schemaCheck
 	var format json.Number
@@ -222,6 +227,12 @@ func runVector(ctx context.Context, pkg *model.Package, v *model.Vector, index i
 		foregroundDone: make(chan struct{}),
 		vectorID:       v.ID, stepOutcome: opts.StepOutcome,
 	}
+	if opts.LogicalTime {
+		if err := x.clock.start(filepath.Join(tmp, "clock")); err != nil {
+			return "failed", "cannot initialize vector clock"
+		}
+		x.vars.now = x.clock.now
+	}
 	x.vars.done = ctx.Done()
 	x.vars.currentFormat = format
 	var relay func()
@@ -327,20 +338,24 @@ func removeServiceWorkspace(path, goos string) error {
 }
 
 type executor struct {
-	service     *serviceAllocation
-	vectorID    string
-	stepOutcome func(id, pointer, outcome, reason string)
-	ctx         context.Context
-	cancel      context.CancelFunc
-	tmp         string
-	pkgRoot     string
-	workspace   *os.Root
-	cli         string
-	format2     func() (string, error)
-	vars        variables
-	pathVars    map[string]bool
-	clock       harnessClock
-	labels      labels
+	service       *serviceAllocation
+	vectorID      string
+	stepOutcome   func(id, pointer, outcome, reason string)
+	ctx           context.Context
+	cancel        context.CancelFunc
+	tmp           string
+	pkgRoot       string
+	workspace     *os.Root
+	cli           string
+	format2       func() (string, error)
+	vars          variables
+	pathVars      map[string]bool
+	clock         harnessClock
+	advanceMu     sync.Mutex
+	pollID        atomic.Uint64
+	attachID      atomic.Uint64
+	scheduledPoll *scheduledPollAction
+	labels        labels
 
 	reg       *registry
 	partsMu   sync.Mutex
@@ -439,7 +454,15 @@ func (x *executor) runSteps(ctx context.Context, steps, originals []model.Step, 
 		if delay != nil {
 			started = time.Now()
 		}
-		err := x.runStep(ctx, step, original, pointer)
+		var err error
+		if x.clock.logical {
+			x.advanceMu.Lock()
+			err = x.clock.move(x.clock.now().Add(time.Millisecond))
+			x.advanceMu.Unlock()
+		}
+		if err == nil {
+			err = x.runStep(ctx, step, original, pointer)
+		}
 		if x.stepOutcome != nil {
 			switch {
 			case err != nil:
@@ -509,7 +532,7 @@ func (x *executor) runStep(ctx context.Context, step model.Step, original []byte
 		if err != nil {
 			return err
 		}
-		response, err := x.sendHTTP(ctx, step.HTTP, query, step.OmitContentType)
+		response, err := x.sendVectorHTTP(ctx, step, query)
 		if err != nil {
 			return err
 		}

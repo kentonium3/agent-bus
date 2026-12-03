@@ -36,12 +36,15 @@ func (s *supervisor) cachedHeartbeat() time.Duration {
 	return defaultSeconds * s.second
 }
 
-func (s *supervisor) intentRemaining(deadline time.Time) time.Duration {
-	now := s.now
-	if now == nil {
-		now = time.Now
+func (s *supervisor) domainNow() time.Time {
+	if s.now != nil {
+		return s.now()
 	}
-	remaining := deadline.Sub(now())
+	return time.Now()
+}
+
+func (s *supervisor) intentRemaining(deadline time.Time) time.Duration {
+	remaining := deadline.Sub(s.domainNow())
 	if s.second == time.Second {
 		return remaining
 	}
@@ -107,6 +110,10 @@ func (s *supervisor) heartbeat(ctx context.Context, timing intervals, failures c
 	refresh := s.refreshWrite()
 	var episode bool
 	for wait(ctx, timing.heartbeat) {
+		var started time.Time
+		if s.onRefresh != nil {
+			started = s.domainNow()
+		}
 		reply, err := refresh(ctx)
 		code := codeOf(reply, err)
 		if sessionFailure(code) {
@@ -117,6 +124,9 @@ func (s *supervisor) heartbeat(ctx context.Context, timing intervals, failures c
 			s.logTransport(ctx, &episode, code)
 		} else {
 			episode = false
+			if code == contract.CodeOK && s.onRefresh != nil {
+				s.onRefresh(started)
+			}
 		}
 	}
 }
@@ -156,7 +166,7 @@ func (s *supervisor) observe(ctx context.Context, timing intervals, subject, val
 	}
 	digits := number.Text(36)
 	id := "o-" + strings.Repeat("0", 26-len(digits)) + digits
-	body, _ := json.Marshal(observation{1, id, subject, value, contract.FormatTime(time.Now()), timing.observationSeconds})
+	body, _ := json.Marshal(observation{1, id, subject, value, contract.FormatTime(s.domainNow()), timing.observationSeconds})
 	req := cli.Request{Operation: "observation.report", Conversation: s.conversation, Body: body}
 	if nonce != "" && session.launch != "" {
 		req.Query, err = s.local.LaunchReadinessQuery(session.launch, session.ID, nonce, body)

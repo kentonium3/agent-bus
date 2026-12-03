@@ -3,11 +3,15 @@ package main
 import (
 	"context"
 	"io"
+	"time"
 
 	"github.com/kentonium3/agent-bus/internal/api"
 	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/install"
 )
+
+var controllerConfig = func(root string) api.Config { return api.Config{Root: root} }
+var commandClock interface{ Now() time.Time }
 
 func init() {
 	commandMain = controllerDispatch(install.CheckHostedTarget)
@@ -19,7 +23,7 @@ func controllerDispatch(check install.HostedTargetCheck) entryPoint {
 			return cli.ValidateControllerConfigure(install.ControllerConfigureWithHosted(api.Families(), hostedSeatSnapshot, check))
 		},
 		func(ctx context.Context, root string) error {
-			return api.Run(ctx, hostedControllerConfig(root, check))
+			return api.Run(ctx, withHosted(controllerConfig(root), check))
 		},
 		install.Configure,
 		install.ControllerMigrate(api.Migrate),
@@ -46,7 +50,15 @@ func hostedSeatSnapshot(ctx context.Context, root, _, _ string) ([]install.Hoste
 }
 
 func hostedControllerConfig(root string, check install.HostedTargetCheck) api.Config {
-	return api.Config{Root: root, HostedStatus: install.ReadHostedStatus, Hosted: &api.HostedAdmission{
+	return withHosted(api.Config{Root: root}, check)
+}
+
+// withHosted layers the hosted admission and status onto a base controller
+// config, so the contractclock build's clock wiring is kept.
+func withHosted(cfg api.Config, check install.HostedTargetCheck) api.Config {
+	root := cfg.Root
+	cfg.HostedStatus = install.ReadHostedStatus
+	cfg.Hosted = &api.HostedAdmission{
 		Acquire: func() (api.HostedFeature, string, func() error, error) {
 			record, health, release, err := install.AcquireHostedFeature(root, "", "")
 			return api.HostedFeature{Present: record.Version != 0, Enabled: record.Enabled,
@@ -55,11 +67,12 @@ func hostedControllerConfig(root string, check install.HostedTargetCheck) api.Co
 		CheckTarget: func(feature api.HostedFeature) error {
 			return check(root, feature.Program, feature.Home)
 		},
-	}}
+	}
+	return cfg
 }
 
 func dispatch(handlers cli.Handlers) entryPoint {
 	return func(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-		return cli.MainWithHandlers(args, stdin, stdout, stderr, handlers)
+		return cli.MainWithClock(args, stdin, stdout, stderr, handlers, commandClock)
 	}
 }

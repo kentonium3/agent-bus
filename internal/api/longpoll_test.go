@@ -7,11 +7,13 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
@@ -198,5 +200,110 @@ func TestLongPollDeadlineWithEmptyResult(t *testing.T) {
 	w := receive(t, startPoll(t, testHandler(store, app)))
 	if elapsed := time.Since(started); w.Code != 200 || elapsed < 2*time.Second || elapsed > 3*time.Second {
 		t.Fatalf("empty poll: HTTP %d after %s", w.Code, elapsed)
+	}
+}
+
+type leadPollClock struct {
+	*adjustableClock
+	scanned bool
+	armed   chan time.Time
+	elapsed chan error
+}
+
+func (c *leadPollClock) AfterScan(context.Context) error {
+	c.scanned = true
+	return nil
+}
+
+func (c *leadPollClock) WaitUntil(_ context.Context, deadline time.Time) <-chan error {
+	c.armed <- deadline
+	return c.elapsed
+}
+
+func (*leadPollClock) Finished(time.Time) error { return nil }
+
+// Exercises the 46 s poll and following 46 s wait of lx-lead-reads-renew
+// with the real authorization and renewal gate. Suppressing only the final
+// renewal must leave the next read beyond the 84 s lease.
+func TestHeldLeadPollRequiresFinalRenewal(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		suppress bool
+		want     int
+	}{
+		{"renew", false, http.StatusOK},
+		{"suppress-final", true, http.StatusUnauthorized},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				f := newWiringFixture(t)
+				clock := &adjustableClock{at: f.h.clock.Now()}
+				f.h.clock = clock
+				body, _ := f.publication(1)
+				export := body["export"].(map[string]any)
+				expiry := export["expiry"].(core.Expiry)
+				expiry.SessionLeaseSeconds = 84
+				export["expiry"] = expiry
+				var plan struct {
+					ProjectDigest string `json:"project_digest"`
+					Roles         []struct{ Digest string }
+				}
+				f.ok(f.post("governance/plan", wiringOperator, "", map[string]any{"export": export}), 200, &plan)
+				body["approved_digest"] = plan.ProjectDigest
+				f.ok(f.post("governance/publish", wiringOperator, "held-read-publish", body), 200, nil)
+				f.digest = plan.Roles[0].Digest
+				const bearer = "example-held-session"
+				f.mint(f.join(bearer, "example-held-workspace"), bearer)
+				members := f.h.app.Membership
+				pollClock := &leadPollClock{
+					adjustableClock: clock,
+					armed:           make(chan time.Time, 1),
+					elapsed:         make(chan error, 1),
+				}
+				f.h.app.SessionGate = &fakeSessionGate{SessionGate: members,
+					RenewFunc: func(tx *storage.Tx, id string, now time.Time) (core.SessionView, error) {
+						if tc.suppress && pollClock.scanned {
+							return core.SessionView{}, nil
+						}
+						return members.RenewRead(tx, id, now)
+					},
+				}
+				f.h.pollClock = func(*http.Request) platform.PollClock { return pollClock }
+				clock.at = clock.at.Add(46 * time.Second)
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				done := make(chan *httptest.ResponseRecorder, 1)
+				go func() {
+					req := request("GET", "/v1/message/read?wait_seconds=46", "", bearer).WithContext(ctx)
+					done <- respond(f.h, req)
+				}()
+				synctest.Wait()
+				select {
+				case early := <-done:
+					t.Fatalf("poll finished before its logical timer fired: HTTP %d", early.Code)
+				default:
+				}
+				want := clock.at.Add(46 * time.Second)
+				select {
+				case deadline := <-pollClock.armed:
+					if !pollClock.scanned || !deadline.Equal(want) {
+						t.Fatalf("poll armed for %s, want %s after first scan", deadline, want)
+					}
+				default:
+					t.Fatal("poll did not arm its timer")
+				}
+				clock.at = want
+				pollClock.elapsed <- nil
+				f.ok(<-done, 200, nil)
+				f.h.app.SessionGate = members
+				clock.at = clock.at.Add(46 * time.Second)
+				next := respond(f.h, request("GET", "/v1/message/read?wait_seconds=0", "", bearer))
+				if tc.suppress {
+					assertRefusal(t, next, "message.read", contract.Refuse(contract.CodeSessionExpired).WithCommand("agent-bus session join"))
+				} else {
+					f.ok(next, tc.want, nil)
+				}
+			})
+		})
 	}
 }

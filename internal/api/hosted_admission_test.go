@@ -399,7 +399,7 @@ func TestHostedSeatSnapshotRunningAndStopped(t *testing.T) {
 				t.Helper()
 				attachMust(t, platform.WriteAtomic(filepath.Join(root, "operator.bearer"), []byte(bearer+"\n"), 0600))
 			}
-			h := controllerHandler(store, testOrigin, f.h.clock, f.h.app)
+			h := (Config{Clock: f.h.clock}).controllerHandler(store, testOrigin, f.h.app)
 			hostedCode(t, respond(h, request(http.MethodGet, hostedSnapshotPath, "", wiringBase)), contract.CodeForbidden)
 			listener := &pipeListener{incoming: make(chan net.Conn), closed: make(chan struct{})}
 			stop := runTestServer(t, newServer(h, cert), listener)

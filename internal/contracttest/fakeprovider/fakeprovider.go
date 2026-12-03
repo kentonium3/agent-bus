@@ -10,6 +10,8 @@ import (
 	"slices"
 	"sync"
 	"time"
+
+	"github.com/kentonium3/agent-bus/internal/contracttest/clockwire"
 )
 
 const ProgramName = "provider"
@@ -39,11 +41,14 @@ func ValidWakeArgs(args []string) bool {
 }
 
 type Control struct {
-	Op     string   `json:"op"`
-	CLI    string   `json:"cli"`
-	Mode   string   `json:"mode"`
-	Args   []string `json:"args"`
-	DownMS int64    `json:"down_ms,omitempty"`
+	Op      string         `json:"op"`
+	CLI     string         `json:"cli"`
+	Mode    string         `json:"mode"`
+	Args    []string       `json:"args"`
+	DownMS  int64          `json:"down_ms,omitempty"`
+	Clock   clockwire.Wire `json:"clock,omitempty"`
+	Refresh string         `json:"refresh,omitempty"`
+	Resume  string         `json:"resume,omitempty"`
 }
 
 type Event struct {
@@ -121,6 +126,13 @@ func serve(readConfig func() ([]byte, error), version string, stdin io.Reader, s
 		case "restart":
 			attach.stop(5*time.Second, ctx.Done())
 			attach = nil
+			if control.Resume != "" {
+				emit(Event{Kind: "attach_stopped"})
+				if _, err := control.Clock.Wait(ctx, control.Resume, time.Time{}); err != nil {
+					return 1
+				}
+				break
+			}
 			timer := time.NewTimer(time.Duration(control.DownMS) * time.Millisecond)
 			select {
 			case <-ctx.Done():

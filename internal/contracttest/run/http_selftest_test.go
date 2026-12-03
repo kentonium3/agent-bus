@@ -235,8 +235,8 @@ func TestHeartbeatRoundWire(t *testing.T) {
 	x.vars.seed(map[string]match.Value{"hb.session_bearer": {V: "example-session", Secret: true}})
 	readiness := "ready"
 	args := heartbeatArgs{Actor: "hb", Refresh: true, Read: true, Readiness: &readiness}
-	x.heartbeatRound(nil, args)
-	x.heartbeatRound(nil, args)
+	_ = x.heartbeatRound(x.ctx, nil, args)
+	_ = x.heartbeatRound(x.ctx, nil, args)
 	if len(got) != 6 {
 		t.Fatal("heartbeat did not continue after failed refresh")
 	}
