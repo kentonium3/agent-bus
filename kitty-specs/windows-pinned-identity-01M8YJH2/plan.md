@@ -45,7 +45,9 @@ Estimates are agent tokens per action and include interpreting the evidence used
 |---|---|---:|
 | Implement WP01 / WP02 / WP03 / WP04 / WP05 | Judgment | 6,000 / 7,000 / 6,000 / 8,000 / 6,000 |
 | First-round review of WP01 / WP02 / WP03 / WP04 / WP05 | Judgment | 3,500 / 4,000 / 3,500 / 4,500 / 3,500 |
+| Independent design review (post-plan, Codex astra high), per round, 2-round cap | Judgment | 6,000 |
 | Final Sonnet judgment on the integrated diff, CI evidence and retained-site audit | Judgment | 4,000 |
+| A second review round, where one is needed, uses the same per-round estimate as the first | Judgment | as listed |
 | Run tests, collect CI results, enumerate audit sites, count lines and advance approved workflow steps | Mechanical | 0 for command execution |
 
 ### P16 deletion budget
@@ -99,7 +101,7 @@ The platform estimate covers the eager capture. Install budgets 25–40 lines fo
 - **Purpose**: Return an eager `os.FileInfo` from a coherent no-follow observation.
 - **Relevant requirements**: FR-001, C-001, C-003, NFR-003.
 - **Affected surfaces**: `internal/platform/owner_windows.go`, `owner_unix.go`, package tests, and `internal/buildgate/gates_test.go`. IC-01 belongs to the platform WP, which raises the platform gate from 1,870 to 1,910 with the reason `#125 Windows eager identity primitive`.
-- **Sequencing/depends-on**: None. The caller tests can land with hooks and legacy captures while this concern is in progress.
+- **Sequencing/depends-on**: None. Every caller WP starts after WP01 (WP05 also after WP03). Within each caller WP, the swap tests are committed first against the legacy capture, so its Windows CI run shows the red before the fix commit (analysis I6).
 - **Design**: On Windows, reuse `openWindowsObject` with metadata access (`FILE_READ_ATTRIBUTES`), `OPEN_EXISTING`, `FILE_FLAG_OPEN_REPARSE_POINT`, and `FILE_FLAG_BACKUP_SEMANTICS`. Use `shareReplace` (`FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE`). Take type, attributes and identity from `f.Stat()` on that handle and close it on every path before returning. Unix delegates to `os.Lstat`.
 - **Risks and verification**: Require a disk-file handle and one handle-derived stat. Windows tests cover a regular file, directory, junction refusal by the regular-file/directory verifier, a compatible live handle, subsequent opens and rename. A junction observation identifies the junction itself so the existing install-pointer repair can still verify its supported junction explicitly. Independently assert that the target has a different identity. Include a plain `os.Lstat` control for lazy ID resolution and verify the line gate.
 

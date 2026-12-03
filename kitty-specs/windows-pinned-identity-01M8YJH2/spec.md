@@ -65,7 +65,7 @@ The hosted-seat feature record and its lock (added in 4c) refuse a swapped recor
 - A replacement with identical bytes, owner and DACL, where only the file identity differs, must still be refused. Fixtures hold everything except identity equal, so an unrelated refusal cannot pass the test.
 - Directories as well as regular files (the units directory, the release directory).
 - The original object restored before the second observation: out of scope. The guarantee is refusal when the object at the later open or re-check differs from the captured object (see Assumptions).
-- A genuine reparse point (junction or symlink) at the path is still refused by the existing no-follow rules.
+- A genuine reparse point (junction or symlink) at the path is still refused by the existing no-follow rules for ordinary file and directory verifiers. The one exception is install-pointer repair, which keeps verifying its supported junction itself. Both paths observe the final component without following it (analysis I7).
 - A capture failure (access denied, sharing violation) is distinct from confirmed absence.
 
 ## Requirements *(mandatory)*
@@ -140,7 +140,7 @@ The hosted-seat feature record and its lock (added in 4c) refuse a swapped recor
 
 - The guarantee is endpoint identity: the bus refuses when the object at the later open or re-check differs from the captured object. A transient swap restored before the second observation is out of scope, since namespace stability would be a separate design.
 - **Rare ID reuse.** The Windows endpoint comparison assumes the filesystem keeps volume serial and file index distinct for the objects across the compare interval. After deletion, a recreated object may reuse the original ID. Fixtures establish distinct IDs only for the objects they create.
-- **Lead review required for the enumeration boundary (FR-012).** On Windows, a directory listing supplies candidate names and the first trusted per-child observation is an eager `Root.Lstat` under the verified parent, before its type or contents are trusted. This leaves replacement of a child between name enumeration and its first rooted capture outside the per-child guarantee. The journal directory and traversal parents themselves remain bound from their trusted observations.
+- **Lead review required for the enumeration boundary (FR-012).** On Windows, a directory listing supplies candidate names and the first trusted per-child observation is an eager `Root.Lstat` under the verified parent, before its type or contents are trusted. This leaves replacement of a child between name enumeration and its first rooted capture outside the per-child guarantee. Binding the journal directory and traversal parents to their trusted observations is deferred to #126 and is not delivered by this mission (analysis I5, 2026-12-03).
   The 18:45Z ruling accepts the candidate-name boundary. The parent-binding work and its review are deferred with FR-012.
 - Windows CI can produce distinct file identities by rename-replace (`MoveFileEx` with replace-existing). In-place writes preserve identity and are not used as swap fixtures.
 - The hosted lock's relevant swap window is before lock acquisition, because the held lock denies delete sharing.
