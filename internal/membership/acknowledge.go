@@ -93,6 +93,16 @@ func (s *Service) acknowledge(c *op.Call) (contract.Result, error) {
 	if r.State != intentAck || r.PresentedDigest == nil || *r.PresentedDigest != body.Digest {
 		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
 	}
+	var continuation sessionRecord
+	if r.Session != nil {
+		continuation, _, err = s.loadSession(c.Tx, *r.Session)
+		if err != nil {
+			return contract.Result{}, err
+		}
+		if _, err := s.retainedLaunchSeat(c.Tx, continuation); err != nil {
+			return contract.Result{}, err
+		}
+	}
 	policy, err := s.intentPolicy(c.Tx, r)
 	if err != nil {
 		return contract.Result{}, err
@@ -127,7 +137,7 @@ func (s *Service) acknowledge(c *op.Call) (contract.Result, error) {
 		return contract.Result{}, choiceRequired(r, []intentChoice{readPolicyChoice(r)}).Committing()
 	}
 	if r.Session != nil {
-		return s.acknowledgeContinuity(c, r, body.Digest)
+		return s.acknowledgeContinuity(c, r, continuation, body.Digest)
 	}
 	if err := s.checkJoinHash(c.Tx, r.BearerSHA256); err != nil {
 		return contract.Result{}, err
@@ -265,12 +275,8 @@ func acknowledgementWarnings(_ json.RawMessage, data any) []contract.Code {
 
 // Continuity still requires the gone session's bearer on session.join. The
 // base bearer can accept the presented policy without rotating credentials.
-func (s *Service) acknowledgeContinuity(c *op.Call, intent intentRecord, digest string) (contract.Result, error) {
-	session, ok, err := s.loadSession(c.Tx, *intent.Session)
-	if err != nil {
-		return contract.Result{}, err
-	}
-	if !ok || session.State != "gone" || session.Agent != c.Principal.AgentID ||
+func (s *Service) acknowledgeContinuity(c *op.Call, intent intentRecord, session sessionRecord, digest string) (contract.Result, error) {
+	if session.State != "gone" || session.Agent != c.Principal.AgentID ||
 		session.ConversationRef != intent.ConversationRef || session.Project != intent.Scope.Project || session.Role != intent.Scope.Role {
 		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
 	}

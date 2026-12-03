@@ -193,6 +193,17 @@ func checkHarnessVariables(h *model.HarnessStep, use, define func(string, string
 		return
 	}
 	switch h.Action {
+	case "hosted_base_seed":
+		// The managed action runs the inherited team_cli fixture chain.
+		for _, name := range []string{"lead.agent", "lead.session", "worker.session"} {
+			define("/harness/action", name)
+		}
+	case "hosted_fixture":
+		var fixture struct{ Kind string }
+		if json.Unmarshal(h.Args, &fixture) == nil && fixture.Kind == "target" {
+			define("/harness/action", "hosted.program")
+			define("/harness/action", "hosted.home")
+		}
 	case "server_log_assert", "stderr_assert":
 		for i, name := range args.NotContainsVars {
 			use(fmt.Sprintf("/harness/args/not_contains_vars/%d", i), name)

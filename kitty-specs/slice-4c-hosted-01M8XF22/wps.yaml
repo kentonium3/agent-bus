@@ -1,0 +1,214 @@
+work_packages:
+- id: WP01
+  title: "Contracts and vectors for hosted launch foundations"
+  dependencies: []
+  owned_files:
+  - "docs/design/slice-1-contracts/catalogue.json"
+  - "docs/design/slice-1-contracts/coverage-delegation.json"
+  - "docs/design/slice-1-contracts/freeze.md"
+  - "docs/design/slice-1-contracts/surfaces.md"
+  - "docs/design/slice-1-contracts/schemas/envelope.schema.json"
+  - "docs/design/slice-1-contracts/schemas/cli/controller.configure.response.schema.json"
+  - "docs/design/slice-1-contracts/schemas/local/hosted-feature.schema.json"
+  - "docs/design/slice-4-contracts/surfaces.md"
+  - "docs/design/slice-4-contracts/contract-tests.md"
+  - "docs/design/slice-4-contracts/schemas/vector.schema.json"
+  - "docs/design/slice-4-contracts/schemas/http/seat.configure.request.schema.json"
+  - "docs/design/slice-4-contracts/schemas/http/seat.configure.response.schema.json"
+  - "docs/design/slice-4-contracts/schemas/cli/seat.configure.response.schema.json"
+  - "docs/design/slice-4-contracts/schemas/http/seat.start.response.schema.json"
+  - "docs/design/slice-4-contracts/schemas/cli/seat.start.response.schema.json"
+  - "docs/design/slice-4-contracts/schemas/local/launch-dispatch-journal.schema.json"
+  - "docs/design/slice-4-contracts/vectors/seat.json"
+  - "docs/design/slice-4-contracts/vectors/hosted.json"
+  - "docs/design/slice-5-contracts/schemas/http/controller.status.response.schema.json"
+  - "docs/design/slice-5-contracts/schemas/cli/controller.status.response.schema.json"
+  - "docs/design/slice-5-contracts/schemas/local/log-line.schema.json"
+  - "internal/contract/catalogue.go"
+  - "internal/contract/catalogue_test.go"
+  - "internal/contract/codes.go"
+  - "internal/contract/codes_test.go"
+  - "internal/contract/envelope_test.go"
+  - "internal/contracttest/gates/freeze_rows_test.go"
+  - "internal/contracttest/gates/move_test.go"
+  - "internal/contracttest/gates/slice4b_pins_test.go"
+  - "internal/contracttest/gates/testdata/freeze-rows.txt"
+  - "internal/contracttest/gates/testdata/slice4b-contract-pins.txt"
+  - "internal/contracttest/model/model.go"
+  - "internal/contracttest/model/model_test.go"
+  - "internal/contracttest/run/cli.go"
+  - "internal/contracttest/run/harness.go"
+  - "internal/contracttest/run/harness_test.go"
+  - "internal/contracttest/run/hosted.go"
+  - "internal/contracttest/run/hosted_test.go"
+  - "internal/contracttest/run/preflight.go"
+  - "internal/contracttest/run/registry.go"
+  - "internal/contracttest/run/registry_test.go"
+  - "internal/contracttest/run/server.go"
+  - "internal/contracttest/run/storefixture.go"
+  - "internal/contracttest/validate/semantic.go"
+  - "internal/contracttest/validate/vars.go"
+  - "internal/contracttest/validate/validate_test.go"
+  - "internal/buildgate/vectorgate/main.go"
+  - "internal/buildgate/vectorgate/vectorgate_test.go"
+  - "internal/wake/tools.go"
+  - "internal/wake/tools_test.go"
+  requirement_refs:
+  - "FR-001"
+  - "FR-003"
+  - "FR-004"
+  - "NFR-001"
+  - "NFR-002"
+  - "NFR-003"
+  - "C-001"
+  - "C-002"
+  - "C-003"
+  - "C-004"
+  - "C-005"
+  - "C-006"
+  cross_cutting: true
+  subtasks:
+  - "T001"
+  - "T002"
+  - "T003"
+  - "T004"
+  - "T005"
+  - "T006"
+  prompt_file: tasks/WP01-contracts-vectors.md
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol
+- id: WP02
+  title: "Suite switch and status"
+  dependencies:
+  - "WP01"
+  owned_files:
+  - "internal/install/controller.go"
+  - "internal/install/controller_test.go"
+  - "internal/install/hosted_feature.go"
+  - "internal/install/hosted_feature_test.go"
+  - "internal/status/api.go"
+  - "internal/status/controller.go"
+  - "internal/status/controller_test.go"
+  - "internal/status/counters.go"
+  - "internal/status/counters_test.go"
+  - "internal/status/types.go"
+  requirement_refs:
+  - "FR-003"
+  - "NFR-003"
+  - "C-002"
+  - "C-004"
+  subtasks:
+  - "T007"
+  - "T008"
+  - "T009"
+  - "T010"
+  - "T011"
+  prompt_file: tasks/WP02-suite-switch-status.md
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol
+- id: WP03
+  title: "Fenced admission and launch policy"
+  dependencies:
+  - "WP01"
+  owned_files:
+  - "internal/api/api.go"
+  - "internal/api/hosted_admission_test.go"
+  - "internal/api/logops_test.go"
+  - "internal/api/longpoll.go"
+  - "internal/api/observe.go"
+  - "internal/api/op/op.go"
+  - "internal/api/pipeline.go"
+  - "internal/api/run.go"
+  - "internal/api/wire.go"
+  - "internal/core/hosted_launch.go"
+  - "internal/membership/acknowledge.go"
+  - "internal/membership/api.go"
+  - "internal/membership/hosted_launch_test.go"
+  - "internal/membership/join.go"
+  - "internal/membership/seat_evidence.go"
+  - "internal/membership/seat_join.go"
+  - "internal/membership/seat_start.go"
+  - "internal/membership/seats.go"
+  requirement_refs:
+  - "FR-001"
+  - "FR-003"
+  - "FR-004"
+  - "NFR-001"
+  - "NFR-003"
+  - "C-001"
+  - "C-002"
+  - "C-004"
+  - "C-005"
+  subtasks:
+  - "T012"
+  - "T013"
+  - "T014"
+  - "T015"
+  - "T016"
+  - "T017"
+  prompt_file: tasks/WP03-fenced-admission-policy.md
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol
+- id: WP04
+  title: "4b CLI, trusted preflight and lost-create recovery"
+  dependencies:
+  - "WP01"
+  - "WP02"
+  - "WP03"
+  owned_files:
+  - ".github/workflows/ci.yml"
+  - "cmd/agent-bus/dispatch.go"
+  - "cmd/agent-bus/dispatch_test.go"
+  - "internal/buildgate/gates_test.go"
+  - "internal/cli/attempts_test.go"
+  - "internal/cli/client.go"
+  - "internal/cli/commands.go"
+  - "internal/cli/grammar.go"
+  - "internal/cli/grammar_test.go"
+  - "internal/cli/help.go"
+  - "internal/cli/hosted_create.go"
+  - "internal/cli/hosted_create_test.go"
+  - "internal/cli/launch_child.go"
+  - "internal/cli/launch_child_test.go"
+  - "internal/cli/recovery.go"
+  - "internal/cli/recovery_test.go"
+  - "internal/cli/seat.go"
+  - "internal/cli/seat_attempt.go"
+  - "internal/cli/seat_evidence.go"
+  - "internal/cli/seat_evidence_test.go"
+  - "internal/cli/seat_start_test.go"
+  - "internal/launcher/child.go"
+  - "internal/launcher/hosted_preflight.go"
+  - "internal/launcher/hosted_preflight_test.go"
+  requirement_refs:
+  - "FR-001"
+  - "FR-002"
+  - "FR-003"
+  - "FR-004"
+  - "NFR-001"
+  - "NFR-002"
+  - "NFR-003"
+  - "C-001"
+  - "C-002"
+  - "C-004"
+  - "C-005"
+  - "C-006"
+  subtasks:
+  - "T018"
+  - "T019"
+  - "T020"
+  - "T021"
+  - "T022"
+  - "T023"
+  - "T024"
+  prompt_file: tasks/WP04-cli-preflight-create-recovery.md
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol

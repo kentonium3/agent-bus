@@ -12,17 +12,22 @@ import (
 )
 
 type harnessClock struct {
-	mu      sync.Mutex
-	last    time.Time
-	logical bool
-	at      time.Time
-	wire    clockwire.Wire
+	mu       sync.Mutex
+	last     time.Time
+	logical  bool
+	wallTime func() bool
+	at       time.Time
+	wire     clockwire.Wire
+}
+
+func (c *harnessClock) isLogical() bool {
+	return c.logical && (c.wallTime == nil || !c.wallTime())
 }
 
 func (c *harnessClock) stamp(offset time.Duration) string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.logical {
+	if c.isLogical() {
 		return c.at.Add(offset).Format("2006-01-02T15:04:05.000Z")
 	}
 	base := time.Now().UTC().Truncate(time.Millisecond)
@@ -58,7 +63,7 @@ func (c *harnessClock) start(dir string) error {
 func (c *harnessClock) now() time.Time {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if !c.logical {
+	if !c.isLogical() {
 		return time.Now()
 	}
 	return c.at

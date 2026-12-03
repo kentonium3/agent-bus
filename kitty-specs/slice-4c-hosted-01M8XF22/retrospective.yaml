@@ -1,0 +1,132 @@
+schema_version: 1
+mission_id: 01M8XF22EW599NG811FB18WCHQ
+mission_slug: slice-4c-hosted-01M8XF22
+mission_number: 14
+friendly_name: 'Slice 4c: hosted seats and the Codex provider adapter'
+mission_type: software-dev
+target_branch: feat/slice-4c-hosted
+created_at: '2026-12-03T15:33:29.940941+00:00'
+created_by:
+  kind: runtime
+  id: spec-kitty-generator
+  display: Spec Kitty Generator
+provenance:
+  kind: runtime_post_completion
+  invoked_at: '2026-12-03T15:33:29.940941+00:00'
+  policy_resolved_from:
+    enabled: <default>
+    timing: <default>
+    failure_policy: <default>
+    write_record: <default>
+    generate_proposals: <default>
+    apply_proposals: <default>
+    permissions.write_record: <default>
+    permissions.inspect_mission_artifacts: <default>
+    permissions.propose_glossary_changes: <default>
+    permissions.propose_drg_changes: <default>
+    permissions.propose_doctrine_changes: <default>
+    permissions.apply_low_risk_changes: <default>
+    permissions.apply_structural_changes: <default>
+    precedence: <default>
+    generator: <default>
+policy_source:
+  enabled: <default>
+  timing: <default>
+  failure_policy: <default>
+  write_record: <default>
+  generate_proposals: <default>
+  apply_proposals: <default>
+  permissions.write_record: <default>
+  permissions.inspect_mission_artifacts: <default>
+  permissions.propose_glossary_changes: <default>
+  permissions.propose_drg_changes: <default>
+  permissions.propose_doctrine_changes: <default>
+  permissions.apply_low_risk_changes: <default>
+  permissions.apply_structural_changes: <default>
+  precedence: <default>
+  generator: <default>
+findings_status: has_findings
+helped: []
+not_helpful:
+- id: n-005
+  category: doc
+  summary: analysis-report.md records 4 finding(s)
+  evidence_refs:
+  - e-014
+  details: The analysis-report.md artifact for this mission records 4 finding(s) in its structured frontmatter. Review
+    them to understand documented issues and decisions.
+- id: n-001
+  category: review_loop
+  summary: WP01 required 1 rejection cycle(s) before approval
+  evidence_refs:
+  - e-010
+  details: WP WP01 was sent back to an earlier lane with documented review feedback 1 time(s).
+- id: n-002
+  category: review_loop
+  summary: WP02 required 1 rejection cycle(s) before approval
+  evidence_refs:
+  - e-011
+  details: WP WP02 was sent back to an earlier lane with documented review feedback 1 time(s).
+- id: n-003
+  category: review_loop
+  summary: WP03 required 1 rejection cycle(s) before approval
+  evidence_refs:
+  - e-012
+  details: WP WP03 was sent back to an earlier lane with documented review feedback 1 time(s).
+- id: n-004
+  category: review_loop
+  summary: WP04 required 2 rejection cycle(s) before approval
+  evidence_refs:
+  - e-013
+  details: WP WP04 was sent back to an earlier lane with documented review feedback 2 time(s).
+gaps: []
+proposals: []
+evidence_refs:
+- id: e-001
+  kind: file
+  path: kitty-specs/slice-4c-hosted-01M8XF22/meta.json
+- id: e-002
+  kind: file
+  path: kitty-specs/slice-4c-hosted-01M8XF22/spec.md
+- id: e-003
+  kind: file
+  path: kitty-specs/slice-4c-hosted-01M8XF22/plan.md
+- id: e-004
+  kind: file
+  path: kitty-specs/slice-4c-hosted-01M8XF22/tasks.md
+- id: e-005
+  kind: file
+  path: kitty-specs/slice-4c-hosted-01M8XF22/tasks/WP01-contracts-vectors.md
+- id: e-006
+  kind: file
+  path: kitty-specs/slice-4c-hosted-01M8XF22/tasks/WP02-suite-switch-status.md
+- id: e-007
+  kind: file
+  path: kitty-specs/slice-4c-hosted-01M8XF22/tasks/WP03-fenced-admission-policy.md
+- id: e-008
+  kind: file
+  path: kitty-specs/slice-4c-hosted-01M8XF22/tasks/WP04-cli-preflight-create-recovery.md
+- id: e-009
+  kind: file
+  path: kitty-specs/slice-4c-hosted-01M8XF22/status.events.jsonl
+- id: e-010
+  kind: event_range
+  path: kitty-specs/slice-4c-hosted-01M8XF22/status.events.jsonl
+  range: 01M8XPGWJH00DARKATV7077A5Z
+- id: e-011
+  kind: event_range
+  path: kitty-specs/slice-4c-hosted-01M8XF22/status.events.jsonl
+  range: 01M8XSA5WQC1W46T7K5VCHCQMB
+- id: e-012
+  kind: event_range
+  path: kitty-specs/slice-4c-hosted-01M8XF22/status.events.jsonl
+  range: 01M8XSAFPDR28CXVNZZQ89ERTA
+- id: e-013
+  kind: event_range
+  path: kitty-specs/slice-4c-hosted-01M8XF22/status.events.jsonl
+  range: 01M8Y0ARCCXFBMNW1K3TSXPBN5..01M8Y6CWSAAFS1XGA1N0EDCQ1G
+- id: e-014
+  kind: file
+  path: kitty-specs/slice-4c-hosted-01M8XF22/analysis-report.md
+generator_version: '1.0'
+provenance_history: []

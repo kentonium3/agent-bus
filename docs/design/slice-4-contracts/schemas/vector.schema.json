@@ -502,7 +502,14 @@
                 "launch_attach_assert",
                 "confirm_launch_nonce",
                 "launch_nonce_wait",
-                "launch_nonce_confirm"
+                "launch_nonce_confirm",
+                "hosted_base_seed",
+                "hosted_reopen",
+                "hosted_workspace_approve",
+                "hosted_fixture",
+                "hosted_lock",
+                "hosted_status_assert",
+                "hosted_store"
               ]
             },
             "args": {

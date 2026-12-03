@@ -77,6 +77,11 @@ func loadSchemaDefs() schemaDefs {
 		Defs schemaDefs `json:"$defs"`
 	}
 	readSchema("schemas/common.schema.json", &common)
+	var envelope struct {
+		Defs schemaDefs `json:"$defs"`
+	}
+	readSchema("schemas/envelope.schema.json", &envelope)
+	common.Defs["urn:agent-bus:contract:envelope:1#/$defs/hosted_backend"] = envelope.Defs["hosted_backend"]
 	var alert resultSchema
 	readSchema("schemas/events/alert.schema.json", &alert)
 	common.Defs[alertRef] = &alert

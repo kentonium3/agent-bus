@@ -231,6 +231,10 @@ func runVector(ctx context.Context, pkg *model.Package, v *model.Vector, index i
 		if err := x.clock.start(filepath.Join(tmp, "clock")); err != nil {
 			return "failed", "cannot initialize vector clock"
 		}
+		if hostedReopenID(x.vectorID) {
+			base := &x.hostedState().base
+			x.clock.wallTime = func() bool { return base.Load() != nil }
+		}
 		x.vars.now = x.clock.now
 	}
 	x.vars.done = ctx.Done()
@@ -455,7 +459,7 @@ func (x *executor) runSteps(ctx context.Context, steps, originals []model.Step, 
 			started = time.Now()
 		}
 		var err error
-		if x.clock.logical {
+		if x.clock.isLogical() {
 			x.advanceMu.Lock()
 			err = x.clock.move(x.clock.now().Add(time.Millisecond))
 			x.advanceMu.Unlock()

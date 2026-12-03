@@ -4,8 +4,15 @@ package launcher
 
 import (
 	"os"
+	"strconv"
 	"syscall"
 )
+
+func hostedPathOwner(info os.FileInfo) string {
+	return strconv.FormatUint(uint64(info.Sys().(*syscall.Stat_t).Uid), 10)
+}
+
+func hostedSingleLink(info os.FileInfo) bool { return info.Sys().(*syscall.Stat_t).Nlink == 1 }
 
 func ownedDirectory(path string) bool {
 	info, err := os.Lstat(path)

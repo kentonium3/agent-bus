@@ -15,6 +15,9 @@ import (
 
 const seatStartOp = "seat.start"
 
+// Hosted starts carry SHA-256 of the empty input because they have no terminal proof.
+const hostedPlaceholderDigest = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+
 var seatStartShape = versioned(seatMember, required("mode", strEnum("new", "resume")), required("launch_proof_sha256", shaShape),
 	contract.Member{Name: "probe", Shape: object(required("launch_id", launchIDShape), required("hold_epoch", epochShape),
 		required("outcome", strEnum("alive", "absent", "unknown")), required("observed_at", seatTimeShape))})
@@ -76,7 +79,7 @@ func (s *Service) startSeat(c *op.Call) (contract.Result, error) {
 	wait := intentChoice{Number: 1, Label: "Wait", Approver: "agent"}
 	switch {
 	case r.Workspace == nil:
-		command := fmt.Sprintf("agent-bus seat configure --seat %s --project %s --role %s --machine %s --backend terminal --provider claude_code --workspace <workspace>", r.ID, r.Project, r.Role, r.Machine)
+		command := fmt.Sprintf("agent-bus seat configure --seat %s --project %s --role %s --machine %s --backend %s --provider %s --workspace <workspace>", r.ID, r.Project, r.Role, r.Machine, r.Backend, r.Provider)
 		return contract.Result{}, seatChoice(r.ID, wait, &command, "Operator approves a workspace for this seat: run the command with the approved absolute directory", "operator")
 	case role.NeedsApproval && body.Mode == "new":
 		command := fmt.Sprintf("agent-bus session join --conversation %s --project %s --role %s", contract.NewConversationRef(), r.Project, r.Role)
@@ -96,6 +99,17 @@ func (s *Service) startSeat(c *op.Call) (contract.Result, error) {
 	policy, ok, err := s.deps.Policies.Current(c.Tx, r.Project)
 	if err != nil || !ok {
 		return contract.Result{}, missingSeat(err)
+	}
+	if r.Backend == "hosted" {
+		if core.HostedLaunchAllowed() {
+			return contract.Result{}, errors.New("starting a hosted launch is unimplemented")
+		}
+		c.HostedStartSeat = r.ID
+		return contract.Result{}, nil
+	}
+	if r.Backend == "terminal" && body.Proof == hostedPlaceholderDigest {
+		return contract.Result{}, contract.Refuse(contract.CodeCouldNotCheck).WithData(data).
+			WithCommand("agent-bus seat status --seat " + r.ID)
 	}
 	id, err := contract.NewID('l')
 	if err != nil {

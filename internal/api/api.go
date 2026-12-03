@@ -37,3 +37,19 @@ type requestNotifier interface {
 	Subscribe() (generation uint64, changed <-chan struct{})
 	Broadcast()
 }
+
+// HostedFeature is the protected, suite-local feature read supplied by install.
+type HostedFeature struct {
+	Present, Enabled bool
+	Program, Home    string
+}
+
+// HostedAdmission is supplied at the binary boundary for the provisioned suite.
+type HostedAdmission struct {
+	// Acquire takes a non-waiting shared suite lock and reads the protected record.
+	// It uses the status health vocabulary and catalogued busy and unsafe refusals.
+	Acquire func() (feature HostedFeature, health string, release func() error, err error)
+	// CheckTarget validates local path metadata for the configured launch account.
+	// It does not execute or contact the configured target.
+	CheckTarget func(HostedFeature) error
+}

@@ -1,0 +1,53 @@
+{
+  "accept_commit": "f3997ad92f581715b5518b40d0738d55cdab3251",
+  "acceptance_history": [
+    {
+      "accept_commit": "f3997ad92f581715b5518b40d0738d55cdab3251",
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-12-03T15:33:00.830780+00:00",
+      "accepted_by": "kgale",
+      "accepted_from_commit": "b6baba4416aef75eb9e18d47dfc519b2b16c52e9",
+      "path_conventions_waived": {
+        "reason": "Go repo layout (registry row spec-kitty/spec-kitty#2330)"
+      }
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-12-03T15:33:00.830780+00:00",
+  "accepted_by": "kgale",
+  "accepted_from_commit": "b6baba4416aef75eb9e18d47dfc519b2b16c52e9",
+  "baseline_merge_commit": "8a5cd96cbad2478d309cbda7bc40f8cc616a75a1",
+  "contracts": "none",
+  "contracts_rationale": "WP1 delivers interface schemas, catalogue and freeze rows, fixture vectors and pins in the live docs/design/slice-1-contracts, slice-4-contracts and slice-5-contracts packages. WP2 through WP5 deliver their runtime interfaces and WP6 verifies the integrated interfaces. The mission directory uses the shared contract packages.",
+  "create_return_branch": "feat/slice-4c-hosted",
+  "created_at": "2026-12-03T08:06:44.969887+00:00",
+  "flattened": true,
+  "friendly_name": "Slice 4c: hosted seats and the Codex provider adapter",
+  "merged_at": "2026-12-03T15:33:27.842204+00:00",
+  "merged_commit": "1f9088ce6b53bfb302de832793719754af981a24",
+  "mid8": "01M8XF22",
+  "mission_base_sha": "8a5cd96cbad2478d309cbda7bc40f8cc616a75a1",
+  "mission_branch": "kitty/mission-slice-4c-hosted-01M8XF22",
+  "mission_id": "01M8XF22EW599NG811FB18WCHQ",
+  "mission_number": 14,
+  "mission_slug": "slice-4c-hosted-01M8XF22",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "Slice 4b added seats and start on the terminal backend. Slice 4c adds hosted seats on the T3 backend for the Claude and Codex providers: configure, start, probe, stop and resume through 4b's seat commands with no duplicate launches after a lost reply; standing-seat visibility on roster threads; an idempotent per-suite switch in controller configure; and the Codex provider adapter with conversation-scoped attach, non-interrupting queued delivery and accepted, rejected or unknown queue results. Handover and the review run follow in slice 4d.",
+  "purpose_tldr": "Run hosted seats for the T3-backed Claude and Codex providers: lifecycle, visibility, a per-suite switch, and the Codex adapter.",
+  "slug": "slice-4c-hosted-01M8XF22",
+  "status_phase": "1",
+  "target_branch": "feat/slice-4c-hosted",
+  "topology_decision": {
+    "code_lane_count": 4,
+    "from": "single_branch",
+    "rule": "lanes_with_coord",
+    "target_protected": false,
+    "to": "lanes_with_coord",
+    "wp_count": 4
+  },
+  "topology_settled": true,
+  "topology_source": "default",
+  "vcs": "git",
+  "vcs_locked_at": "2026-12-03T09:31:27.185808+00:00"
+}

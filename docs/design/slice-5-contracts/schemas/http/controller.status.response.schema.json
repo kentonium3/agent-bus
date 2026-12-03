@@ -73,6 +73,11 @@
         "sessions": {"$ref": "#/$defs/sessions"},
         "components": {"$ref": "#/$defs/components"},
         "counters": {"$ref": "#/$defs/counters"},
+        "hosted_backend": {
+          "description": "Present only when the suite has a hosted feature record (explicit on or off). Absent = never configured; equivalent to off; not unknown.",
+          "$ref": "urn:agent-bus:contract:envelope:1#/$defs/hosted_backend",
+          "properties": {"source": {"const": "feature_record"}}
+        },
         "families": {"$ref": "#/$defs/families"},
         "retention": {"$ref": "#/$defs/retention"},
         "stalled_pending": {"$ref": "#/$defs/stalled_pending"},
@@ -194,6 +199,7 @@
                 "redirect_refused",
                 "response_too_large",
                 "could_not_check",
+                "disabled",
                 "internal_error"
               ]
             }
@@ -252,6 +258,7 @@
         "codes.redirect_refused",
         "codes.response_too_large",
         "codes.could_not_check",
+        "codes.disabled",
         "codes.internal_error"
       ]
     },

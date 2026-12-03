@@ -33,7 +33,7 @@ type restoreHTTP struct {
 }
 
 func newRestoreHTTP(t *testing.T, store *storage.Store, clock *adjustableClock, root, operator string) *restoreHTTP {
-	app := wire(store, clock, testOrigin, "example", nil, root)
+	app := wire(store, store.Owner("membership"), clock, testOrigin, "example", nil, root, Config{})
 	return &restoreHTTP{t: t, store: store, clock: clock, app: app, handler: newHandler(store, testOrigin, clock, app), operator: operator}
 }
 

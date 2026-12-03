@@ -61,6 +61,7 @@
         "acknowledgement_required",
         "prerequisite_missing",
         "unsafe_location",
+        "disabled",
         "record_corrupt",
         "migration_required",
         "downgrade_refused",
@@ -1117,6 +1118,43 @@
       "if": {
         "properties": {
           "code": {
+            "const": "disabled"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "then": {
+        "properties": {
+          "status": {
+            "const": "refused"
+          },
+          "message": {
+            "const": "The feature is turned off by configuration."
+          },
+          "data": {
+            "type": "null"
+          },
+          "next_step": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "const": "Enable it with the command in `next_step.command`, if the operator agrees."
+              },
+              "command": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
             "const": "unsafe_location"
           }
         },
@@ -2076,5 +2114,87 @@
         }
       }
     }
-  ]
+  ],
+  "$defs": {
+    "hosted_backend": {
+      "type": "object",
+      "properties": {
+        "setting": {
+          "enum": [
+            "on",
+            "off",
+            "unknown"
+          ]
+        },
+        "source": {
+          "enum": [
+            "default",
+            "feature_record"
+          ]
+        },
+        "health": {
+          "enum": [
+            "ok",
+            "unsafe",
+            "unreadable",
+            "corrupt"
+          ]
+        }
+      },
+      "required": [
+        "setting",
+        "source",
+        "health"
+      ],
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "properties": {
+            "setting": {
+              "const": "off"
+            },
+            "source": {
+              "const": "default"
+            },
+            "health": {
+              "const": "ok"
+            }
+          }
+        },
+        {
+          "properties": {
+            "setting": {
+              "enum": [
+                "on",
+                "off"
+              ]
+            },
+            "source": {
+              "const": "feature_record"
+            },
+            "health": {
+              "const": "ok"
+            }
+          }
+        },
+        {
+          "properties": {
+            "setting": {
+              "const": "unknown"
+            },
+            "source": {
+              "const": "feature_record"
+            },
+            "health": {
+              "enum": [
+                "unsafe",
+                "unreadable",
+                "corrupt"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  }
 }

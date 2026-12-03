@@ -23,15 +23,18 @@ var updateSlice4bPins = flag.Bool("update-slice4b-pins", false, "regenerate the 
 var slice4bSharedArtifacts = []string{
 	sliceOne + "/catalogue.json",
 	sliceOne + "/coverage-delegation.json",
+	sliceOne + "/schemas/cli/controller.configure.response.schema.json",
 	sliceOne + "/schemas/cli/session.join.response.schema.json",
 	sliceOne + "/schemas/envelope.schema.json",
 	sliceOne + "/schemas/http/session.join.request.schema.json",
 	sliceOne + "/schemas/http/session.join.response.schema.json",
 	sliceOne + "/schemas/local/attempt.schema.json",
 	sliceOne + "/schemas/local/bearer-store.schema.json",
+	sliceOne + "/schemas/local/hosted-feature.schema.json",
 	sliceOne + "/schemas/local/wake-config.schema.json",
 	sliceOne + "/schemas/store/membership-seats.schema.json",
 	sliceOne + "/schemas/store/status-observations.schema.json",
+	sliceFive + "/schemas/cli/controller.status.response.schema.json",
 	sliceFive + "/schemas/http/controller.status.response.schema.json",
 	sliceFive + "/schemas/local/log-line.schema.json",
 }

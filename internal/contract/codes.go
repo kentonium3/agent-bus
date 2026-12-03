@@ -30,6 +30,7 @@ const (
 	CodeApprovalStale           Code = "approval_stale"
 	CodeAcknowledgementRequired Code = "acknowledgement_required"
 	CodePrerequisiteMissing     Code = "prerequisite_missing"
+	CodeDisabled                Code = "disabled"
 	CodeUnsafeLocation          Code = "unsafe_location"
 	CodeRecordCorrupt           Code = "record_corrupt"
 	CodeMigrationRequired       Code = "migration_required"

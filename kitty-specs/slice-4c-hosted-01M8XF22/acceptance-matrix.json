@@ -1,0 +1,49 @@
+{
+  "mission_slug": "slice-4c-hosted-01M8XF22",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "For both hosted pairs, fresh start and resume stop before reservation or launch. Retained receipt and status reads survive without child calls, T3 calls or dispatch writes. Legacy hosted launch effects are refused.",
+      "proof_type": "automated_test",
+      "evidence": "lane-d 645fc9dc: go test ./... green; vectorgate slice-4 66/0/0 (zero gaps, zero exclusions); slices 1/4a/5/6 unchanged (321/28/76/56)",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus-5.5:orchestrator",
+      "verified_at": "2026-12-03T15:32:47.011293+00:00",
+      "notes": "SC-001: hc-hosted-preflight and TestHostedStartUsesAdmissionAndKeepsReceipts. SC-002 moves to seam-flip work."
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "WP04 deferral boundary. While HostedLaunchAllowed() is closed, hosted status reads remain available and no standing-thread pin or visibility write is attempted.",
+      "proof_type": "automated_test",
+      "evidence": "lane-d 645fc9dc: go test ./... green; vectorgate slice-4 66/0/0 (zero gaps, zero exclusions); slices 1/4a/5/6 unchanged (321/28/76/56)",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus-5.5:orchestrator",
+      "verified_at": "2026-12-03T15:32:49.386278+00:00",
+      "notes": "SC-001: TestHostedVisibilityDeferralBoundary."
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Configure and rerun on and off across interruptions before and after publication. In both fence orders, observe lock contention followed by a closed-policy or disabled refusal with zero fresh reservations. Disable refuses each live or unresolved blocker with ordered guidance and succeeds after blockers clear. The other suite, threads, rosters and deliveries retain their state. Across both reopen directions, CLI and HTTP agree on setting/source/health: off/default/ok for an absent record, on or off/feature_record/ok for a valid record, and unknown/feature_record with the matching unsafe, unreadable or corrupt health for a degraded record. Unsafe configuration or use returns unsafe_location with a symbolic role and no private paths or credentials before any rejected target is used.",
+      "proof_type": "automated_test",
+      "evidence": "lane-d 645fc9dc: go test ./... green; vectorgate slice-4 66/0/0 (zero gaps, zero exclusions); slices 1/4a/5/6 unchanged (321/28/76/56)",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus-5.5:orchestrator",
+      "verified_at": "2026-12-03T15:32:51.781685+00:00",
+      "notes": "SC-003: hc-switch-refused. SC-004: hc-status-reopen, hc-switch-unsafe and the authenticated replay checks in hc-hosted-preflight. SC-001 off guidance: hc-switch-disabled."
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Configure and reopen both hosted pairs, and verify the workspace-approval command retains the saved pair. For fresh CLI and authenticated raw HTTP start/resume, observe disabled when off and could_not_check at the closed policy for a safe enabled target. Read back zero fresh reservations and pending start receipts and observe zero child and T3 calls. Authenticated historical and pending replay adds zero checks or effects. Legacy hosted join, readiness, report, stop and retained-seat rejoin leave bindings and reservations intact. Terminal continuity succeeds.",
+      "proof_type": "automated_test",
+      "evidence": "lane-d 645fc9dc: go test ./... green; vectorgate slice-4 66/0/0 (zero gaps, zero exclusions); slices 1/4a/5/6 unchanged (321/28/76/56)",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus-5.5:orchestrator",
+      "verified_at": "2026-12-03T15:32:54.257899+00:00",
+      "notes": "SC-001 and SC-004: seat-configure, hc-seat-configure-reopen, hc-switch-disabled, hc-switch-unsafe, hc-hosted-preflight, seat-http-pipeline and seat-report-guards. SC-005 applies to all retained FRs: WP04 verifies the 60-case baseline and 66 active candidate IDs with zero Slice 4 gaps/exclusions on Linux and macOS, both format-3 reopen directions, D64 seat-http-pipeline steps 25\u201340, Slice 1 attach and Slice 4a wake/inbox regressions, TestFreezeRows, TestSlice4bContractPins, TestToolSchemaDefinitionsMatchContracts, TestSizeGate with measured ceilings, TestImportGraph, TestLinkedModules, TestEmbeddedContractImports, the full Go suite and TestNativeTerminalSmoke where CI supplies tmux. See quickstart and T024."
+    }
+  ],
+  "negative_invariants": []
+}

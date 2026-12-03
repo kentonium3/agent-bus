@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"sync"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 )
@@ -53,6 +54,7 @@ func (c *Client) replay(
 	if err != nil {
 		return Reply{}, err
 	}
+	unlock = sync.OnceFunc(unlock)
 	defer unlock()
 	a, err := c.local.readAttempt(ref)
 	if binding, tool := ctx.Value(toolReplayBinding{}).(toolReplayBinding); tool && err == nil {
@@ -86,6 +88,14 @@ func (c *Client) replay(
 		return resultReply(a.Operation, contract.Result{Code: contract.CodeOK, Data: map[string]any{
 			"attempt": ref, "effects": []map[string]string{{"kind": "attempt", "target": ref, "result": "applied"}},
 		}}), err
+	}
+
+	// A hosted seat replay uses the same receipt and launch fences as start.
+	var start startIntent
+	if a.Operation == "seat.start" && json.Unmarshal(a.Intent.Body, &start) == nil && start.Digest == hostedStartDigest {
+		unlock()
+		return c.seatWrite(ctx, writeCommand{Request: Request{Operation: a.Operation},
+			Options: map[string]string{"attempt": ref}, Stderr: stderr})
 	}
 
 	cmd, _ := commandFor(a.Operation)

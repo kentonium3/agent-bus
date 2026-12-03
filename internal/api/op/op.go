@@ -27,15 +27,16 @@ type Principal struct {
 	Grants       []string
 }
 type Call struct {
-	Tx          *storage.Tx
-	Now         time.Time // sampled after acquiring the write transaction
-	Principal   Principal
-	Body        json.RawMessage           // validated
-	Query       map[string]string         // built after contract.DecodeQuery validates the raw query in wire order
-	RenewalTime func() (time.Time, error) // set by the HTTP pipeline for writes
-	Pending     bool                      // commit this keyed result as an in-progress receipt
-	CheckOnly   bool                      // seat.start may replay or check its decision but cannot reserve a new launch
-	Renewed     *core.SessionView         // set when renewed in this transaction
+	Tx              *storage.Tx
+	Now             time.Time // sampled after acquiring the write transaction
+	Principal       Principal
+	Body            json.RawMessage           // validated
+	Query           map[string]string         // built after contract.DecodeQuery validates the raw query in wire order
+	RenewalTime     func() (time.Time, error) // set by the HTTP pipeline for writes
+	Pending         bool                      // commit this keyed result as an in-progress receipt
+	HostedStartSeat string                    // eligible hosted start awaiting suite admission
+	CheckOnly       bool                      // seat.start may replay or check its decision but cannot reserve a new launch
+	Renewed         *core.SessionView         // set when renewed in this transaction
 }
 
 // WriteRenewalTime samples and stamps the time immediately before a write renews.

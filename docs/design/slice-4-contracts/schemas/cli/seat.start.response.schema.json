@@ -17,6 +17,7 @@
             "unchanged",
             "busy",
             "could_not_check",
+            "disabled",
             "operator_stopped",
             "channel_not_ready",
             "choice_required",

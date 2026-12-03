@@ -2,6 +2,7 @@
   {"code": "approval_required", "owner": "slice-6-contracts"},
   {"code": "channel_not_ready", "owner": "slice-4-contracts"},
   {"code": "controller_unmanaged", "owner": "slice-6-contracts"},
+  {"code": "disabled", "owner": "slice-4-contracts"},
   {"code": "downgrade_refused", "owner": "slice-6-contracts"},
   {"code": "no_previous_release", "owner": "slice-6-contracts"},
   {"code": "operator_stopped", "owner": "slice-4-contracts"},

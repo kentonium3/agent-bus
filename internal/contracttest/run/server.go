@@ -68,7 +68,8 @@ func (x *executor) startServerLocked(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if x.clock.wire != "" {
+	logical := x.clock.wire != "" && child.Path == x.cli
+	if logical {
 		if err := os.Remove(filepath.Join(string(x.clock.wire), clockwire.Controller)); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
@@ -88,7 +89,7 @@ func (x *executor) startServerLocked(ctx context.Context) error {
 	if err := x.waitReady(ctx, server.done); err != nil {
 		return err
 	}
-	if x.clock.wire != "" {
+	if logical {
 		check, cancel := context.WithTimeout(ctx, promiseWait)
 		defer cancel()
 		if _, err := x.clock.wire.Wait(check, clockwire.Controller, time.Time{}); err != nil {

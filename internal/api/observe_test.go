@@ -123,7 +123,7 @@ func TestSweepLogsRepeatedRuleAtEachCommit(t *testing.T) {
 	requireStageB(t, err)
 	requireStageB(t, store.Close())
 	store = openRestoreStore(t, root)
-	app := wire(store, clock, testOrigin, "example", serverLogger(&logs, clock), root)
+	app := wire(store, store.Owner("membership"), clock, testOrigin, "example", serverLogger(&logs, clock), root, Config{})
 	count := func() int { return strings.Count(logs.String(), `"event":"rule_applied"`) }
 	beforeWrite := app.Sweeper.BeforeWrite
 	writes := 0

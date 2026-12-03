@@ -51,11 +51,11 @@ func snapshot(t *testing.T, path string) fileSnapshot {
 	t.Helper()
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatal("cannot read fixture snapshot")
 	}
 	info, err := os.Stat(path)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatal("cannot stat fixture snapshot")
 	}
 	return fileSnapshot{raw, info.ModTime()}
 }
@@ -311,7 +311,7 @@ func TestControllerRollsBackFirstTransactionFailure(t *testing.T) {
 	injected := errors.New("injected first transaction failure")
 	configure := controllerConfigure(identity.Families(), func(*storage.Store, *storage.Tx, string, string) (string, error) {
 		return "", injected
-	})
+	}, nil, CheckHostedTarget)
 	if _, err := configure(context.Background(), controllerOptions(root), nil); !errors.Is(err, injected) {
 		t.Fatalf("expected first transaction failure, got %v", err)
 	}

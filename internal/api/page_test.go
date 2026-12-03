@@ -24,7 +24,7 @@ func statusRouteFixture(t *testing.T, logger *platform.Logger) (*storage.Store, 
 	root := physicalTempDir(t)
 	store := tempStore(t, Families(), nil)
 	_, auth := fixture(t)
-	app := wire(store, platform.SystemClock{}, testOrigin, "example", logger, root)
+	app := wire(store, store.Owner("membership"), platform.SystemClock{}, testOrigin, "example", logger, root, Config{})
 	app.Authenticator, app.SessionGate = auth.Authenticator, auth.SessionGate
 	return store, app, root
 }

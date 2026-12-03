@@ -83,6 +83,12 @@ func (s *Service) Status(tx *storage.Tx, now time.Time, q StatusQuery) (data Sta
 	if err != nil {
 		return StatusData{}, err
 	}
+	if s.deps.HostedStatus != nil {
+		setting, source, health := s.deps.HostedStatus(meta.Hat, meta.BusOrigin)
+		if source != "default" {
+			data.HostedBackend = &HostedBackend{setting, source, health}
+		}
+	}
 	fileBytes, err := s.deps.FileBytes()
 	if err != nil {
 		return StatusData{}, err

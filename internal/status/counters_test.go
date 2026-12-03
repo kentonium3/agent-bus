@@ -279,3 +279,24 @@ func TestCarryRejectsInvalidContents(t *testing.T) {
 		t.Fatal("invalid carry changed counters")
 	}
 }
+
+func TestDisabledCounterSurvivesCarryAndStoreReopen(t *testing.T) {
+	f := newStatusFixture(t)
+	deps := Deps{Root: f.root}
+	s := New(f.store.Owner("status"), nil, deps)
+	const disabled, unknown = "codes.disabled", "codes.example_unknown"
+	s.Count(disabled, 2)
+	s.Count(unknown, 5)
+	requireNoStatusError(t, s.WriteCarry())
+	f.reopen()
+	s = New(f.store.Owner("status"), nil, deps)
+	requireNoStatusError(t, f.store.View(s.LoadCounters))
+	if s.carry == nil || s.carry.Counts[disabled] != 2 || len(s.carry.Counts) != 1 {
+		t.Fatal("carry lost the disabled counter or accepted the unknown code")
+	}
+	requireNoStatusError(t, f.store.Update(func(tx *storage.Tx) error { return writeWithCounters(s, tx) }))
+	f.reopen()
+	s = New(f.store.Owner("status"), nil, deps)
+	checkCounter(t, f.store, s, disabled, 2)
+	checkCounter(t, f.store, s, unknown, 0)
+}

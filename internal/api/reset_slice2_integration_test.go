@@ -33,7 +33,8 @@ func newSlice2RestoreHTTP(t *testing.T) *slice2RestoreHTTP {
 		func(store *storage.Store, tx *storage.Tx) error {
 			tx.SetNow(clock.Now())
 			tx.Change(storage.Change{By: "command", Name: "test.seed"})
-			_, err := wire(store, clock, testOrigin, "example", nil, root).Identity.CreateOperator(tx, restoreHash(operator), testOrigin)
+			app := wire(store, store.Owner("membership"), clock, testOrigin, "example", nil, root, Config{})
+			_, err := app.Identity.CreateOperator(tx, restoreHash(operator), testOrigin)
 			return err
 		})
 	requireStageB(t, err)

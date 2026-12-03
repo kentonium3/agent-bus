@@ -45,7 +45,11 @@ func unsafeLocation(role string) *contract.Refusal {
 }
 
 func ControllerConfigure(families []storage.Family) cli.Handler {
-	return controllerConfigure(families, writeOperator)
+	return ControllerConfigureWithHosted(families, nil, CheckHostedTarget)
+}
+
+func ControllerConfigureWithHosted(families []storage.Family, snapshot HostedSnapshot, check HostedTargetCheck) cli.Handler {
+	return controllerConfigure(families, writeOperator, snapshot, check)
 }
 
 type operatorWriter func(*storage.Store, *storage.Tx, string, string) (string, error)
@@ -55,8 +59,14 @@ func writeOperator(store *storage.Store, tx *storage.Tx, bearer, origin string) 
 	return service.CreateOperator(tx, fmt.Sprintf("%x", sha256.Sum256([]byte(bearer))), origin)
 }
 
-func controllerConfigure(families []storage.Family, first operatorWriter) cli.Handler {
-	return func(_ context.Context, options map[string]string, _ io.Reader) (contract.Result, error) {
+func controllerConfigure(families []storage.Family, first operatorWriter, snapshot HostedSnapshot, check HostedTargetCheck) cli.Handler {
+	return func(ctx context.Context, options map[string]string, _ io.Reader) (contract.Result, error) {
+		if _, hosted := options["hosted-backend"]; hosted {
+			return configureHosted(ctx, options, snapshot, check, platform.WriteAtomicStrict)
+		}
+		if options["hosted-program"] != "" || options["hosted-home"] != "" {
+			return contract.Result{}, contract.Refuse(contract.CodeUsageInvalid)
+		}
 		root, err := filepath.Abs(options["root"])
 		if err != nil || options["root"] == "" || !slugShape.Pattern.MatchString(options["hat"]) ||
 			!originShape.Pattern.MatchString(options["origin"]) || !listenShape.Pattern.MatchString(options["listen"]) {

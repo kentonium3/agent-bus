@@ -11,6 +11,7 @@ import (
 )
 
 type Deps struct {
+	HostedStatus     func(hat, origin string) (setting, source, health string)
 	ReadinessAllowed func(*op.Call, bool) (bool, error)
 	LaunchReadiness  func(*storage.Tx, string, string, time.Time) error
 	Sessions         func(*storage.Tx) (SessionCounts, error)

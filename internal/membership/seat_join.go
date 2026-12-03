@@ -132,6 +132,9 @@ func (s *Service) joinLaunch(c *op.Call, body joinBody) (contract.Result, error)
 			return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
 		}
 	}
+	if r.hostedLaunchClosed() {
+		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
+	}
 	if launch.Mode == "resume" {
 		gone, err := s.resumeSeat(c, r)
 		if errors.Is(err, errSeatContinuity) || err == nil &&
@@ -182,11 +185,25 @@ func (s *Service) intentSeat(c *op.Call, intent intentRecord, resume bool) (seat
 	if err != nil {
 		return r, err
 	}
-	if intent.Scope == nil || r.Project != intent.Scope.Project || r.Role != intent.Scope.Role ||
+	if r.hostedLaunchClosed() || intent.Scope == nil || r.Project != intent.Scope.Project || r.Role != intent.Scope.Role ||
 		intent.Origin != s.deps.Origin || intent.Hat != s.deps.Hat || (launch.Mode == "resume") != resume {
 		return r, contract.Refuse(contract.CodeStateConflict)
 	}
 	return r, s.seatPrincipal(c.Tx, r, intent.Principal.Agent, intent.Principal.Base)
+}
+
+func (s *Service) retainedLaunchSeat(tx *storage.Tx, session sessionRecord) (seatRecord, error) {
+	if session.Seat == nil {
+		return seatRecord{}, nil
+	}
+	seat, launch, err := s.boundLaunch(tx, session)
+	if err != nil || launch == nil {
+		return seatRecord{}, err
+	}
+	if seat.hostedLaunchClosed() {
+		return seatRecord{}, contract.Refuse(contract.CodeStateConflict)
+	}
+	return seat, nil
 }
 
 func (s *Service) clearSeatReadiness(tx *storage.Tx, sessionID string) error {
@@ -246,6 +263,9 @@ func (s *Service) confirmLaunchChannel(c *op.Call) (contract.Result, error) {
 	seat, session, err := s.launchChannelBinding(c, body)
 	if err != nil {
 		return contract.Result{}, err
+	}
+	if seat.hostedLaunchClosed() {
+		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
 	}
 	intents, err := s.conversationIntents(c.Tx, session.Agent, session.ConversationRef)
 	if err != nil {

@@ -5,8 +5,10 @@ import (
 	"errors"
 	"io"
 	"os"
+	"os/user"
 	"path/filepath"
 	"slices"
+	"strconv"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/launcher"
@@ -165,4 +167,33 @@ func (a *launchAccount) initializeProfile(target *Local, store bearerStore, inpu
 		child.Origin, child.Hat, child.TrustRootSHA256, child.Base = store.Origin, store.Hat, store.TrustRootSHA256, store.Base
 		return changed, nil
 	})
+}
+
+// HostedTargetUID resolves the controller's launch account for this suite.
+func HostedTargetUID(root string) (string, error) {
+	ep, err := readEndpoint(root)
+	if err != nil || os.Geteuid() < 0 {
+		return "", contract.Refuse(contract.CodeCouldNotCheck)
+	}
+	local, err := DefaultLocal()
+	if err != nil {
+		return "", contract.Refuse(contract.CodeCouldNotCheck)
+	}
+	cfg, err := local.ReadConfig()
+	if err != nil {
+		if refusal, ok := errors.AsType[*contract.Refusal](err); !ok || refusal.Code != contract.CodeCredentialMissing {
+			return "", contract.Refuse(contract.CodeCouldNotCheck)
+		}
+	} else if cfg.Hat == ep.Hat && cfg.Origin == ep.Origin && cfg.LaunchAccount != nil {
+		if _, err := connectTarget(cfg, ep, nil); err != nil {
+			// The matching config selected a launch account whose endpoint trust could not be verified.
+			return "", contract.Refuse(contract.CodeCouldNotCheck)
+		}
+		account, err := user.Lookup(*cfg.LaunchAccount)
+		if err != nil {
+			return "", contract.Refuse(contract.CodeCouldNotCheck)
+		}
+		return account.Uid, nil
+	}
+	return strconv.Itoa(os.Geteuid()), nil
 }

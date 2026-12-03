@@ -96,7 +96,7 @@ func parseArgs(args []string) (invocation, *contract.Refusal) {
 		}
 		return inv, nil
 	}
-	if inv.values["discard"] != nil {
+	if inv.values["discard"] != nil || inv.operation == "controller.configure" && !inv.configureForm() {
 		return inv, usage(inv.command)
 	}
 	for _, o := range inv.options {
@@ -117,6 +117,22 @@ func parseArgs(args []string) (invocation, *contract.Refusal) {
 		return inv, usage(inv.command)
 	}
 	return inv, nil
+}
+
+func (inv invocation) configureForm() bool {
+	v := inv.values
+	bootstrap := v["hat"] != nil || v["origin"] != nil || v["listen"] != nil
+	program, home := v["hosted-program"] != nil, v["hosted-home"] != nil
+	if v["hosted-backend"] == nil {
+		return !program && !home && v["hat"] != nil && v["origin"] != nil && v["listen"] != nil
+	}
+	switch v["hosted-backend"][0] {
+	case "on":
+		return !bootstrap && program == home && (!program || v["hosted-program"][0] != "" && v["hosted-home"][0] != "")
+	case "off":
+		return !bootstrap && !program && !home
+	}
+	return false
 }
 
 func wantsJSON(args []string) bool {

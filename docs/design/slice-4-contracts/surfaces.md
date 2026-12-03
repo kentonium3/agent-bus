@@ -1,10 +1,11 @@
 # Slice 4b seats and terminal launch
 
-Slice 4b extends the live Slice 4a and Slice 1 contracts. The handover section describes the parked Slice 4c behavior.
+Slice 4b extends the live Slice 4a and Slice 1 contracts. The handover section describes the behavior parked for Slice 4d.
 
 ## Contents
 
 - [Seats](#seats)
+- [Hosted admission](#hosted-admission)
 - [Handover](#handover)
 - [Terminal backend](#terminal-backend)
 - [CLI: agent-bus start and launch-child](#cli-agent-bus-start-and-launch-child)
@@ -25,9 +26,11 @@ until reported). `readiness` in the seat view is the bound session's latest
 readiness observation, or null.
 
 **`seat.configure`** (operator). Checks: project and role exist in the
-published policy (`not_found`); `backend` is `terminal`, else `unsupported`
-with `data.supported` `["terminal"]`; `provider` is `claude_code`, else
-`unsupported` with `["claude_code"]`. A new seat is created `vacant`; giving
+published policy (`not_found`). The supported configuration pairs are
+`(terminal, claude_code)`, `(hosted, claude_code)` and `(hosted, codex)`.
+Terminal/Codex returns `unsupported` with `data.supported` `["claude_code"]`
+(kentonium3/agent-bus#118). The existing seat view and menu show the saved
+pair. A new seat is created `vacant`; giving
 `workspace` approves it. The same configuration again is `unchanged`. **The
 first workspace:** on a `vacant` seat whose `workspace` is null, the same
 configuration plus `workspace` sets it (`ok`); this is how the operator answers
@@ -63,7 +66,7 @@ differs from the original's.
 
 | State | Result |
 |---|---|
-| `vacant`, no hold, `workspace` null | `choice_required`, `data` `{"seat": <id>, "choices": [{1, "Operator approves a workspace for this seat: run the command with the approved absolute directory", "agent-bus seat configure --seat <id> --project <project> --role <role> --machine <machine> --backend terminal --provider claude_code --workspace <workspace>", operator}, {2, "Wait", null, agent}]}`; every value is the seat's own except the placeholder `<workspace>`, which the operator fills |
+| `vacant`, no hold, `workspace` null | `choice_required`, `data` `{"seat": <id>, "choices": [{1, "Operator approves a workspace for this seat: run the command with the approved absolute directory", "agent-bus seat configure --seat <id> --project <project> --role <role> --machine <machine> --backend <backend> --provider <provider> --workspace <workspace>", operator}, {2, "Wait", null, agent}]}`; every value is the seat's own except the placeholder `<workspace>`, which the operator fills |
 | `vacant`, no hold, the role needs approval per conversation | `choice_required`, `data` `{"seat": <id>, "choices": [{1, "Join interactively; this role needs operator approval per conversation", "agent-bus session join --conversation <conversation> --project <project> --role <role>", agent}, {2, "Wait", null, agent}]}`. The command includes a newly minted UUIDv4 conversation reference and does not reserve the seat. |
 | `vacant`, no hold, the role has no open slot | `choice_required`, choices `[{1, "Wait", null, agent}]` |
 | `vacant`, no hold, otherwise | **Reserve:** a new launch id and conversation reference; `dispatch` `outstanding`, `process` `unknown`, `join_deadline` now plus the launch join deadline; state `starting`. `ok` with `data` `{"seat", "launch", "current": null}`. The key is **in progress**. |
@@ -119,6 +122,41 @@ Only a same-key replay returns the earlier result without a new epoch.
 **`seat.status`** (operator, a session with grant `roster` in the seat's
 project, or the seat's own bound session for its own seat, which the wake
 channel uses to read the hold). A pure read. `scope`: origin, seat.
+
+## Hosted admission
+
+[Freeze decisions D69–D71](../slice-1-contracts/freeze.md#phase-5-contract-changes-slice-2)
+and the [managed vectors](contract-tests.md#hosted-switch-and-admission)
+pin the observable boundary.
+
+Authenticate the operator, resolve keyed receipts and check seat eligibility
+before fresh hosted admission. Outside the store writer, acquire the shared
+suite fence and read the protected record. When enabled, check the configured
+program and home metadata against the approved launch UID. Both supported
+pairs reach the closed `HostedLaunchAllowed()` policy before any child
+invocation, T3 call or reservation. The check-only header preserves the
+existing non-reserving path.
+
+Status reads the redacted feature projection. Disable acquires the exclusive
+fence and reads one coherent, unfiltered membership menu snapshot covering
+live hosted sessions, outstanding dispatches and unresolved reservations.
+Hold the fence through publication or rollback.
+
+Off returns `disabled` (HTTP 409, CLI exit 2) with null data and the fixed
+catalogue literals. First use offers
+`agent-bus controller configure --root ROOT --hosted-backend on --hosted-program <absolute-t3-program> --hosted-home <absolute-t3-home>`.
+An existing record offers the shorter command through `--hosted-backend on`.
+HTTP and CLI guidance use the ROOT placeholder, never a resolved path
+(lead no-path ruling 2026-12-03). Unsafe fresh authenticated hosted admission returns
+`unsafe_location` (HTTP 500, CLI exit 2) with only the existing symbolic
+role. Malformed configure returns `record_corrupt` and malformed admission
+returns `could_not_check`. A safe but policy-refused admission returns
+`could_not_check` (HTTP 503) with scoped controller inspection. Teardown,
+standing visibility changes and queue operations remain deferred.
+
+The D63 journal retains its original forms with and without a terminal target.
+The open branch of `HostedLaunchAllowed()` is unimplemented in membership and
+controller admission. Hosted create and recovery belong to the seam-flip work.
 
 ## Handover
 

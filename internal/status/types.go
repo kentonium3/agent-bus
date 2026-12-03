@@ -90,6 +90,7 @@ func BeatState(b *Beat, interval time.Duration, now time.Time) string {
 // StatusData is the controller.status response data. Producers format time
 // strings with contract.FormatTime before assembling the response.
 type StatusData struct {
+	HostedBackend  *HostedBackend           `json:"hosted_backend,omitempty"`
 	Server         StatusServer             `json:"server"`
 	Store          StatusStore              `json:"store"`
 	Components     []StatusComponent        `json:"components"`
@@ -106,6 +107,12 @@ type StatusData struct {
 func (d StatusData) MarshalJSON() ([]byte, error) {
 	type wireData StatusData
 	return jsonv2.Marshal(wireData(d))
+}
+
+type HostedBackend struct {
+	Setting string `json:"setting"`
+	Source  string `json:"source"`
+	Health  string `json:"health"`
 }
 
 type StatusServer struct {

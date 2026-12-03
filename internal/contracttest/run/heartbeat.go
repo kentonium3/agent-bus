@@ -98,14 +98,14 @@ func (x *executor) startHeartbeat(raw []byte) error {
 		return nil
 	}
 	x.stopHeartbeatLocked(args.Actor)
-	if x.clock.logical {
+	if x.clock.isLogical() {
 		if err := x.heartbeatRound(x.ctx, nil, args); err != nil {
 			return err
 		}
 		x.heartbeats[args.Actor] = heartbeat{args: args, every: every, next: x.clock.now().Add(every)}
 		return nil
 	}
-	h := heartbeat{stop: make(chan struct{}), done: make(chan struct{})}
+	h := heartbeat{args: args, every: every, stop: make(chan struct{}), done: make(chan struct{})}
 	x.heartbeats[args.Actor] = h
 	go func() {
 		defer close(h.done)
@@ -159,6 +159,7 @@ func (x *executor) stopHeartbeats() {
 }
 
 func (x *executor) heartbeatRound(ctx context.Context, stop <-chan struct{}, args heartbeatArgs) error {
+	logical := x.clock.isLogical()
 	bearer := args.Actor + ".session_bearer"
 	auth, _ := json.Marshal(map[string]string{"bearer": bearer})
 	send := func(step model.HTTPStep, query string) error {
@@ -168,14 +169,14 @@ func (x *executor) heartbeatRound(ctx context.Context, stop <-chan struct{}, arg
 		default:
 		}
 		budget := 5 * time.Second
-		if x.clock.logical {
+		if logical {
 			budget = responseMargin
 		}
 		ctx, cancel := context.WithTimeout(ctx, budget)
 		defer cancel()
 		step.Auth = auth
 		resp, err := x.sendHTTP(ctx, &step, query, false)
-		if err == nil && x.clock.logical && resp.Status >= http.StatusInternalServerError {
+		if err == nil && logical && resp.Status >= http.StatusInternalServerError {
 			err = fmt.Errorf("%s returned HTTP %d", step.Path, resp.Status)
 		}
 		return err
@@ -185,7 +186,7 @@ func (x *executor) heartbeatRound(ctx context.Context, stop <-chan struct{}, arg
 		if err := send(model.HTTPStep{
 			Method: http.MethodPost, Path: "/v1/session/refresh", IdempotencyKey: &key,
 			Body: json.RawMessage(`{"schema_version":1}`),
-		}, ""); err != nil && x.clock.logical {
+		}, ""); err != nil && logical {
 			return err
 		}
 	}
