@@ -128,7 +128,7 @@ func (s hostedSuite) current() bool {
 }
 
 func readHostedFile(path string, open func(string, os.FileInfo) (*os.File, os.FileInfo, error)) ([]byte, os.FileInfo, string) {
-	before, err := lstatPinned(path)
+	before, err := lstatPinned(path, "read")
 	switch {
 	case errors.Is(err, os.ErrNotExist):
 		return nil, nil, "ok"
@@ -203,15 +203,25 @@ func hostedProjection(record HostedFeature, health string) (string, string, stri
 	}
 }
 
+// hostedFeatureSwapHook is a test seam, nil in production. It runs
+// synchronously after a successful hosted capture at the "read" and "lock"
+// boundaries, where a returned error stands for a failed capture, and just
+// before lock acquisition at "acquire".
+var hostedFeatureSwapHook func(boundary, path string, info os.FileInfo) error
+
 // lstatPinned is os.Lstat with the file identity loaded now. On Windows, Go
 // loads a FileInfo's volume and index lazily by reopening the path at the
 // first os.SameFile, which would compare a replaced file with itself.
-func lstatPinned(path string) (os.FileInfo, error) {
+func lstatPinned(path, boundary string) (os.FileInfo, error) {
 	info, err := os.Lstat(path)
-	if err == nil {
-		_ = os.SameFile(info, info)
+	if err == nil && hostedFeatureSwapHook != nil {
+		err = hostedFeatureSwapHook(boundary, path, info)
 	}
-	return info, err
+	if err != nil {
+		return nil, err
+	}
+	_ = os.SameFile(info, info)
+	return info, nil
 }
 
 // ReadHostedStatus is a read-only projection of the last published record.
@@ -226,7 +236,10 @@ func ReadHostedStatus(root, hat, origin string) (setting, source, health string)
 
 func (s hostedSuite) lock(shared bool) (func() error, os.FileInfo, error) {
 	path := filepath.Join(s.root, hostedFeatureLock)
-	before, _ := lstatPinned(path)
+	before, _ := lstatPinned(path, "lock")
+	if hostedFeatureSwapHook != nil {
+		_ = hostedFeatureSwapHook("acquire", path, before)
+	}
 	release, err := platform.LockWithin(path, shared, 0)
 	if errors.Is(err, platform.ErrLockTimeout) {
 		return nil, nil, installBusy("")
@@ -234,7 +247,7 @@ func (s hostedSuite) lock(shared bool) (func() error, os.FileInfo, error) {
 	if err != nil {
 		return nil, nil, unsafeLocation("config")
 	}
-	current, err := lstatPinned(path)
+	current, err := lstatPinned(path, "locked")
 	if err != nil || !current.Mode().IsRegular() || !s.current() || before != nil && !os.SameFile(before, current) {
 		_ = release()
 		return nil, nil, unsafeLocation("config")
