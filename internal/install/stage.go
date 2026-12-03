@@ -23,7 +23,7 @@ var stageOperationID = regexp.MustCompile(`^[a-z]-[0-9a-z]{26}$`)
 var discardRelease = (*os.Root).RemoveAll
 
 // stageReleaseSwapHook is nil in production. Tests in this package set it to
-// replace the existing final release directory after stageRelease observes it.
+// replace the existing final release directory after stageRelease captures it.
 var stageReleaseSwapHook func(path string)
 
 func installedBinaryName() string {
@@ -52,7 +52,9 @@ func stageRelease(ctx context.Context, installRoot, operation string, release tr
 		return "", stagingIOFailed()
 	}
 	defer releases.Close()
-	cleanup := func(name string) error {
+	// A non-nil expect is the caller's first observation of name. Cleanup
+	// refuses to discard a directory that is no longer that object.
+	cleanup := func(name string, expect os.FileInfo) error {
 		refuse := func(reason string) error {
 			return contract.Refuse(contract.CodeStagingIOFailed).WithData(map[string]string{"reason": reason})
 		}
@@ -79,6 +81,9 @@ func stageRelease(ctx context.Context, installRoot, operation string, release tr
 		if err != nil || !info.IsDir() {
 			return refuse("cannot discard release directory")
 		}
+		if expect != nil && !os.SameFile(expect, info) {
+			return serviceInstallLocation(root)
+		}
 		entries, err := fs.ReadDir(releases.FS(), name)
 		if err != nil {
 			return refuse("cannot discard release directory")
@@ -95,24 +100,28 @@ func stageRelease(ctx context.Context, installRoot, operation string, release tr
 	stagingName := ".staging-" + operation
 	staging := filepath.Join(releases.Name(), stagingName)
 	if _, err := releases.Lstat(stagingName); err == nil {
-		if err := cleanup(stagingName); err != nil {
+		if err := cleanup(stagingName, nil); err != nil {
 			return "", errors.Join(err, stagingIOFailed())
 		}
 	} else if !os.IsNotExist(err) {
 		return "", stagingIOFailed()
 	}
 	final := filepath.Join(releases.Name(), release.ID())
-	if _, err := os.Lstat(final); err == nil {
+	if first, err := platform.CaptureIdentity(final); err == nil {
 		if stageReleaseSwapHook != nil {
 			stageReleaseSwapHook(final)
 		}
-		if verifyStagedRelease(final, release) {
+		switch checkStagedRelease(final, first, release) {
+		case stagedValid:
 			if err := releases.Sync(); err != nil {
 				return "", stagingIOFailed()
 			}
 			return final, nil
+		case stagedUnsafe:
+			// Leave a replacement in place: no discard and no publication.
+			return "", serviceInstallLocation(root)
 		}
-		if err := cleanup(release.ID()); err != nil {
+		if err := cleanup(release.ID(), first); err != nil {
 			return "", errors.Join(err, contract.Refuse(contract.CodeStagingIOFailed).WithData(map[string]string{
 				"reason": "cannot discard release directory",
 			}))
@@ -129,7 +138,7 @@ func stageRelease(ctx context.Context, installRoot, operation string, release tr
 		if errors.As(err, &refusal) && refusal.Code == contract.CodeStagingFailed {
 			return "", errors.Join(err, os.Rename(staging, filepath.Join(releases.Name(), ".failed-"+operation)))
 		}
-		return "", errors.Join(cleanup(stagingName), err)
+		return "", errors.Join(cleanup(stagingName, nil), err)
 	}
 	if err := releases.Verify(); err != nil {
 		return "", stagingIOFailed()
@@ -138,7 +147,7 @@ func stageRelease(ctx context.Context, installRoot, operation string, release tr
 		return "", err
 	}
 	if err := platform.PublishDir(staging, final); err != nil {
-		return "", errors.Join(cleanup(stagingName), stagingIOFailed())
+		return "", errors.Join(cleanup(stagingName, nil), stagingIOFailed())
 	}
 	return final, nil
 }
@@ -194,27 +203,44 @@ func (r *stageSourceReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
+type stagedState int
+
+const (
+	stagedCorrupt stagedState = iota
+	stagedValid
+	stagedUnsafe // the directory is not, or cannot be shown to be, the observed one
+)
+
 func verifyStagedRelease(dir string, release trustedRelease) bool {
-	// Reject a substitute release directory before opening its contents.
-	info, err := os.Lstat(dir)
-	if err != nil || !info.IsDir() {
-		return false
+	first, err := platform.CaptureIdentity(dir)
+	return err == nil && checkStagedRelease(dir, first, release) == stagedValid
+}
+
+// checkStagedRelease verifies dir against first, the caller's eager capture,
+// before accepting any of its contents.
+func checkStagedRelease(dir string, first os.FileInfo, release trustedRelease) stagedState {
+	if !first.IsDir() {
+		return stagedCorrupt
 	}
 	root, err := os.OpenRoot(dir)
 	if err != nil {
-		return false
+		return stagedUnsafe
 	}
 	defer root.Close()
 	opened, err := root.Stat(".")
-	if err != nil || !os.SameFile(info, opened) || !privateReleaseMode(dir, opened, os.ModeDir|0700) {
-		return false
+	if err != nil || !os.SameFile(first, opened) {
+		return stagedUnsafe
+	}
+	if !privateReleaseMode(dir, opened, os.ModeDir|0700) {
+		return stagedCorrupt
 	}
 	entries, err := fs.ReadDir(root.FS(), ".")
-	if err != nil || len(entries) != 2 {
-		return false
+	if err != nil || len(entries) != 2 ||
+		!checkReleaseFile(root, releaseManifestName, int64(len(release.raw)), release.ManifestSHA256, 0600) ||
+		!checkReleaseFile(root, installedBinaryName(), release.Artefact.Size, release.Artefact.SHA256, 0700) {
+		return stagedCorrupt
 	}
-	return checkReleaseFile(root, releaseManifestName, int64(len(release.raw)), release.ManifestSHA256, 0600) &&
-		checkReleaseFile(root, installedBinaryName(), release.Artefact.Size, release.Artefact.SHA256, 0700)
+	return stagedValid
 }
 
 func checkReleaseFile(root *os.Root, name string, size int64, digest string, mode os.FileMode) bool {
