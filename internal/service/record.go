@@ -73,6 +73,12 @@ var (
 	errRecordWrite = errors.New("could not write service unit record")
 )
 
+// registrationSwapHook is nil in production. This package's tests set it to
+// replace the units directory at a named boundary of RegisteredBusRoots.
+var registrationSwapHook func(boundary, path string)
+
+const registrationCaptured, registrationOpened = "captured", "opened"
+
 // IsRegistrationFile identifies a registration record by its filename.
 func IsRegistrationFile(name string) bool {
 	unit, ok := strings.CutSuffix(name, ".json")
@@ -246,6 +252,9 @@ func RegisteredBusRoots(installRoot string, reportUntrusted ...func(string)) ([]
 	if err != nil || !before.IsDir() {
 		return nil, readError(path)
 	}
+	if registrationSwapHook != nil {
+		registrationSwapHook(registrationCaptured, path)
+	}
 	if runtime.GOOS == "windows" && platform.CheckOwnerOnly(path) != nil {
 		for _, report := range reportUntrusted {
 			report(path)
@@ -262,6 +271,9 @@ func RegisteredBusRoots(installRoot string, reportUntrusted ...func(string)) ([]
 			report(path)
 		}
 		return nil, nil
+	}
+	if registrationSwapHook != nil {
+		registrationSwapHook(registrationOpened, path)
 	}
 	dir, err := os.OpenRoot(path)
 	if err != nil {
