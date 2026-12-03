@@ -2,10 +2,9 @@
   "event_count": 35,
   "last_event_id": "01M8YZN1Q6RZ0332FMF7EE0689",
   "materialized_at": "2026-12-03T22:15:58.438631+00:00",
-  "mission_number": "15",
+  "mission_number": "",
   "mission_slug": "windows-pinned-identity-01M8YJH2",
-  "mission_type": "software-dev",
-  "schema_version": 2,
+  "mission_type": "",
   "summary": {
     "approved": 0,
     "blocked": 0,
@@ -20,163 +19,83 @@
   "work_packages": {
     "WP01": {
       "actor": "merge",
-      "agent": "claude:sonnet:reviewer-renata",
-      "agent_profile": "__resolved_profile_absent__",
-      "agent_profile_version": "__resolved_profile_version_absent__",
+      "agent": "codex",
       "force_count": 0,
       "implementer_of_record": "codex",
       "lane": "done",
       "last_event_id": "01M8YZMQWW2E3G2C5E3YK6K9H4",
       "last_transition_at": "2026-12-03T22:15:48.380197+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Ready for review: CaptureIdentity primitive; tests 10973ed, impl 7eb4eb0; platform 1,891/1,910",
-        "Approved: Sonnet APPROVE, no blockers; Windows platform tests green on evidence PR #127"
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "reference": "review-cycle://windows-pinned-identity-01M8YJH2/WP01-platform-capture/review-cycle-1.md",
         "reviewer": "claude:sonnet:reviewer-renata",
         "verdict": "approved"
       },
-      "role": "reviewer",
       "shell_pid": 190035,
-      "shell_pid_created_at": "1796324977.92",
-      "subtasks": {
-        "T001": "done",
-        "T002": "done",
-        "T003": "done",
-        "T004": "done",
-        "T005": "done"
-      }
+      "shell_pid_created_at": "1796324977.92"
     },
     "WP02": {
       "actor": "merge",
-      "agent": "claude:sonnet:reviewer-renata",
-      "agent_profile": "__resolved_profile_absent__",
-      "agent_profile_version": "__resolved_profile_version_absent__",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "force_count": 1,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
       "lane": "done",
       "last_event_id": "01M8YZMT9BZYSYNN082SG26TAE",
       "last_transition_at": "2026-12-03T22:15:50.827338+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Implementer reassigned from codex:gpt-6.2-sol to claude:opus per lead ruling 2026-12-03 19:54Z (OpenAI cyber filter blocked Codex). Tests 0141db9 (Codex, kept and reviewed by Opus), fix 6ab5b16 (Opus); install 8,035/8,240; Windows evidence PR #129.",
-        "Approved: Sonnet APPROVE; Windows red at 0141db9 (3 swap arms fail, controls pass) and green at 6ab5b16 on evidence PR #129. Unrelated: TestSeatStartWaiterTracksReleasedOriginal (internal/cli, 4s timing) failed on both lane-b Windows runs; cli does not import install."
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "reference": "review-cycle://windows-pinned-identity-01M8YJH2/WP02-repair/review-cycle-1.md",
         "reviewer": "claude:sonnet:reviewer-renata",
         "verdict": "approved"
       },
-      "role": "reviewer",
       "shell_pid": 544734,
-      "shell_pid_created_at": "1796327309.5",
-      "subtasks": {
-        "T006": "done",
-        "T007": "done",
-        "T008": "done",
-        "T009": "done",
-        "T010": "done"
-      }
+      "shell_pid_created_at": "1796327309.5"
     },
     "WP03": {
       "actor": "merge",
-      "agent": "claude:sonnet:reviewer-renata",
-      "agent_profile": "__resolved_profile_absent__",
-      "agent_profile_version": "__resolved_profile_version_absent__",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "force_count": 1,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
       "lane": "done",
       "last_event_id": "01M8YZMWRXR9E05E784R0ARPX8",
       "last_transition_at": "2026-12-03T22:15:53.373142+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Implementer reassigned from codex:gpt-6.2-sol to claude:opus per lead ruling 2026-12-03 19:54Z. Tests 1f6b409, fix 0f416d0 (Opus); service 2,105/2,140; Windows evidence PR via ev/125-wp03.",
-        "Approved: Sonnet APPROVE (shortcut-recheck test folded, 44826ae); Windows red at 1f6b409 and service green at 44826ae on evidence PR #130."
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "reference": "review-cycle://windows-pinned-identity-01M8YJH2/WP03-service-registration/review-cycle-1.md",
         "reviewer": "claude:sonnet:reviewer-renata",
         "verdict": "approved"
       },
-      "role": "reviewer",
       "shell_pid": 544734,
-      "shell_pid_created_at": "1796327309.5",
-      "subtasks": {
-        "T011": "done",
-        "T012": "done",
-        "T013": "done",
-        "T014": "done",
-        "T015": "done"
-      }
+      "shell_pid_created_at": "1796327309.5"
     },
     "WP04": {
       "actor": "merge",
-      "agent": "claude:sonnet:reviewer-renata",
-      "agent_profile": "__resolved_profile_absent__",
-      "agent_profile_version": "__resolved_profile_version_absent__",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "force_count": 1,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
       "lane": "done",
       "last_event_id": "01M8YZMZA7Z789MEB791525GAE",
       "last_transition_at": "2026-12-03T22:15:55.975923+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Implementer reassigned from codex:gpt-6.2-sol to claude:opus per lead ruling 2026-12-03 19:54Z. Tests 4616789, fix 566c3e2 (Opus); install 8,020/8,240; Windows evidence via ev/125-wp04.",
-        "Approved: Sonnet APPROVE; Windows red at 4616789 (both swap arms + capture-error cases) and 20/20 green at 566c3e2 on evidence PR #131."
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "reference": "review-cycle://windows-pinned-identity-01M8YJH2/WP04-hosted-record-and-lock/review-cycle-1.md",
         "reviewer": "claude:sonnet:reviewer-renata",
         "verdict": "approved"
       },
-      "role": "reviewer",
       "shell_pid": 544734,
-      "shell_pid_created_at": "1796327309.5",
-      "subtasks": {
-        "T016": "done",
-        "T017": "done",
-        "T018": "done",
-        "T019": "done",
-        "T020": "done"
-      }
+      "shell_pid_created_at": "1796327309.5"
     },
     "WP05": {
       "actor": "merge",
-      "agent": "claude:sonnet:reviewer-renata",
-      "agent_profile": "__resolved_profile_absent__",
-      "agent_profile_version": "__resolved_profile_version_absent__",
+      "agent": "claude:opus:implementer-ivan",
       "force_count": 0,
       "implementer_of_record": "claude:opus:implementer-ivan",
       "lane": "done",
       "last_event_id": "01M8YZN1Q6RZ0332FMF7EE0689",
       "last_transition_at": "2026-12-03T22:15:58.438631+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Ready for review: tests 06835de, fix 114e3b6 (Opus); install +33 (8,040 on lane); Windows evidence via ev/125-wp05.",
-        "Approved: Sonnet APPROVE with notes 1-2 folded (509ae7f, 4299b9b); Windows red at 06835de, 20/20 green at 4299b9b on evidence PR #133."
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "reference": "review-cycle://windows-pinned-identity-01M8YJH2/WP05-staging/review-cycle-1.md",
         "reviewer": "claude:sonnet:reviewer-renata",
         "verdict": "approved"
       },
-      "role": "reviewer",
       "shell_pid": 1581201,
-      "shell_pid_created_at": "1796332095.79",
-      "subtasks": {
-        "T021": "done",
-        "T022": "done",
-        "T023": "done",
-        "T024": "done",
-        "T025": "done"
-      }
+      "shell_pid_created_at": "1796332095.79"
     }
   }
 }
