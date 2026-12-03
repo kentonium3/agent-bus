@@ -12,12 +12,14 @@ On Windows all fields come from `f.Stat()` on one no-follow handle, closed befor
 
 | Baseline | Consumer and outcome |
 |---|---|
-| Install root before evidence acceptance | The root fix and verified traversal must match the root accepted by repair. |
-| Journal directory and rooted child captures | The verified directory supplies candidate names. The rooted capture supplies the child baseline and must match the owner-verified read handle before evidence is accepted. |
-| Walk entry captured under a verified parent | Type drives classification and inventory. Identity must match the repair handle and any child root used for descent. Enumeration is name discovery. The first rooted capture defines the per-child boundary, pending lead review. |
-| Managed file | One metadata-only handle supplies the current identity and owner-only DACL check. An identity mismatch yields unsafe refusal. |
+| Repair entry | The existing DACL repair verifier compares the eager observation before writing permissions. |
+| Repair evidence file | The owner-verified read handle must match the captured file before repair accepts its bytes. |
+| Install root before evidence acceptance | `fix(root)` uses the identity of the root accepted by the evidence check. |
 | Registration directory | The first verified handle and opened root must match the captured directory before enumeration. Mismatch yields an untrusted report and read error. |
-| Existing final release | The staging verifier carries the initial identity through the rooted open and any discard re-check. A verified corrupt release can enter recovery. An unsafe identity yields refusal without discard or publication. |
+| Staged release directory | `stageRelease` carries its existing-final identity into verification and any discard re-check. The verifier captures its own eager baseline at `stage.go:192` when needed. A verified corrupt final release can enter recovery. An unsafe existing-final identity yields refusal without discard or publication. |
+| Hosted record and lock | Compare the captured record to the read handle and the captured lock to the post-acquire observation. Only confirmed absence permits the lock’s absent-entry branch. |
+
+Enumeration supplies candidate names. The first rooted child capture is the trusted observation for its type and identity. The journal and walk bindings (FR-012) and managed-file one-handle check (FR-013) are deferred to #126. [Spec assumptions](spec.md#assumptions)
 
 ## Swap hook
 

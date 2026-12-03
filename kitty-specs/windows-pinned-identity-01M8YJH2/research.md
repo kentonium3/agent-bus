@@ -46,11 +46,24 @@ A registration-directory mismatch at either verified open invalidates the exclus
 
 The first existing-final observation in `stageRelease` is the baseline for rooted verification. A boolean alone conflates a verified directory with corrupt contents and a directory whose identity could not be established. Propagate the unsafe result before cleanup and publication, and compare against the first identity at the discard re-check for known corrupt contents. The cleanup and publication assertions belong at `stageRelease`.
 
-## Repair evidence, traversal and metadata access
+## Repair evidence and enumeration boundary
 
-Compare the accepted journal-directory identity to the opened root, then enumerate that root. Capture candidate children with `Root.Lstat` and compare against the owner-verified read handle before decoding the evidence. In the Windows tree walk, verify the directory before listing and capture each child relative to that root. Use the captured type for the inventory and descent decisions and the captured ID for both `fix` and a child-root open. Go’s Windows directory enumeration can fall back from ID-bearing directory info to an info class that defers ID resolution (`src/os/dir_windows.go` and `src/os/types_windows.go`). Treat enumeration as name discovery and use rooted capture as the first trusted per-child observation. Lead review is required for the resulting gap between listing a child name and capturing its identity.
+Capture each file read through `readRepairEvidence` eagerly before its owner-verified read, and carry the root accepted by the evidence check into `fix(root)`.
 
-The managed-file check uses `READ_CONTROL | FILE_READ_ATTRIBUTES` for both identity and DACL on one handle, matching the access the current metadata check needs. `OpenVerifiedOwner` requests `GENERIC_READ` and can fail for an otherwise acceptable unchanged managed file. The managed-file branch returns before DACL repair, so verify it independently with an unchanged-file control that can distinguish these access levels.
+Go’s Windows directory enumeration can fall back from ID-bearing directory info to an info class that defers ID resolution (`src/os/dir_windows.go` and `src/os/types_windows.go`). The accepted enumeration assumption treats the listing as candidate names. The first rooted child capture supplies the trusted type and identity, and the per-child comparison starts at that capture. [Spec assumptions](spec.md#assumptions)
+
+## Deferred to #126
+
+The lead’s 2026-12-03 18:45Z ruling defers FR-012 (journal-directory binding and rooted walk classification and descent), FR-013 (the managed-file one-handle metadata check), and all six post-plan round 2 findings from `postplan3-review.md`.
+
+1. Carry the identities from repair of `units` and `install.lock` into registration and lock acquisition respectively.
+2. Capture managed-file walk entries with metadata-only access and exercise the corresponding unchanged-file control through full repair.
+3. Propagate staging identity failures through apply and fresh staging, and exercise the cleanup re-check in its own pair.
+4. Carry walk-captured IDs into pruning.
+5. Verify the named final entry without following a replacement junction at the second `units` open and the journal reopen.
+6. Acquire a captured hosted lock with an open-existing operation and verify disappearance leaves the path absent.
+
+Issue #126, **install/repair identity hand-offs (same-UID class)**, is related to #119, rare and unscheduled. An intervening swap in the owner-only directories requires a same-UID process. D73 places hostile same-UID code outside the bus’s boundary. #125 focuses on failing closed when each in-scope caller detects a mismatch at its own check. [Lead ruling](spec.md#amendments)
 
 ## Endpoint identity and A-B-A
 
