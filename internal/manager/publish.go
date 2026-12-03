@@ -10,6 +10,9 @@ import (
 )
 
 func (s *Service) PublishPending(tx *storage.Tx, at time.Time) error {
+	if tx == nil {
+		return nil
+	}
 	queue, _ := tx.Scratch()[alertQueueKey{}].(*alertQueue)
 	if queue == nil {
 		return nil

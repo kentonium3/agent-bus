@@ -159,6 +159,13 @@ func TestLeadArrivedAndDeferredPublicationDoNotDuplicate(t *testing.T) {
 	}
 }
 
+func TestPublishPendingNilTransaction(t *testing.T) {
+	var service Service
+	if err := service.PublishPending(nil, testTime); err != nil {
+		t.Fatalf("PublishPending(nil) = %v, want nil", err)
+	}
+}
+
 func TestPendingPublicationTransactionModes(t *testing.T) {
 	type publication struct {
 		delivery string
