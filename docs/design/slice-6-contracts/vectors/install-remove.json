@@ -132,10 +132,7 @@
               "/data/endpoint_file",
               "/data/operator_id",
               "/data/root"
-            ],
-            "bind": {
-              "/data/root": "other.root"
-            }
+            ]
           },
           "subst": {
             "/cli/argv/4": "template:{workspace.dir}/suite-b",
@@ -422,7 +419,8 @@
             },
             "bind": {
               "/data/registration": "other",
-              "/data/registration/unit": "other.unit"
+              "/data/registration/unit": "other.unit",
+              "/data/registration/bus_root": "other.root"
             },
             "ignore": [
               "/data/registration/exec",

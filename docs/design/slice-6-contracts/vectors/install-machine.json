@@ -66,10 +66,7 @@
               "/data/endpoint_file",
               "/data/operator_id",
               "/data/root"
-            ],
-            "bind": {
-              "/data/root": "a.root"
-            }
+            ]
           },
           "subst": {
             "/cli/argv/4": "template:{workspace.dir}/suite-a",
@@ -133,10 +130,7 @@
               "/data/endpoint_file",
               "/data/operator_id",
               "/data/root"
-            ],
-            "bind": {
-              "/data/root": "b.root"
-            }
+            ]
           },
           "subst": {
             "/cli/argv/4": "template:{workspace.dir}/suite-b",
@@ -200,10 +194,7 @@
               "/data/endpoint_file",
               "/data/operator_id",
               "/data/root"
-            ],
-            "bind": {
-              "/data/root": "c.root"
-            }
+            ]
           },
           "subst": {
             "/cli/argv/4": "template:{workspace.dir}/suite-c",
@@ -267,10 +258,7 @@
               "/data/endpoint_file",
               "/data/operator_id",
               "/data/root"
-            ],
-            "bind": {
-              "/data/root": "d.root"
-            }
+            ]
           },
           "subst": {
             "/cli/argv/4": "template:{workspace.dir}/suite-d",
@@ -495,7 +483,10 @@
             },
             "ignore": [
               "/data"
-            ]
+            ],
+            "bind": {
+              "/data/unit/bus_root": "d.root"
+            }
           },
           "subst": {
             "/cli/argv/4": "template:{workspace.dir}/suite-d",
@@ -613,7 +604,8 @@
               "/data/unit/name": "a.name",
               "/data/unit/manager": "a.manager",
               "/data/unit/file": "a.file",
-              "/data/unit/exec": "a.exec"
+              "/data/unit/exec": "a.exec",
+              "/data/unit/bus_root": "a.root"
             }
           },
           "subst": {
@@ -677,7 +669,8 @@
               "/data/unit/name": "b.name",
               "/data/unit/manager": "b.manager",
               "/data/unit/file": "b.file",
-              "/data/unit/exec": "b.exec"
+              "/data/unit/exec": "b.exec",
+              "/data/unit/bus_root": "b.root"
             }
           },
           "subst": {
@@ -734,7 +727,8 @@
             },
             "bind": {
               "/data/registration": "c",
-              "/data/registration/unit": "c.unit"
+              "/data/registration/unit": "c.unit",
+              "/data/registration/bus_root": "c.root"
             },
             "ignore": [
               "/data/registration/exec",

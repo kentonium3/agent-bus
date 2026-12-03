@@ -79,7 +79,12 @@ func registerSuite(ctx context.Context, options map[string]string, _ io.Reader) 
 	if err != nil || rec != nil && !service.SameRecordPath(rec.Exec, unit.Exe) {
 		return result, conflict
 	}
-	ctx, cancel := context.WithTimeout(ctx, serviceStepTimeout)
+	timeout := serviceStepTimeout
+	if runtime.GOOS == "windows" {
+		// Allow the full PowerShell call budget for a cold ScheduledTasks load.
+		timeout = platform.PowerShellTimeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	m, err := controllerManager(runtime.GOOS, nil)
 	if err != nil {
