@@ -17,5 +17,7 @@
   "target_branch": "fix/125-windows-pinned-identity",
   "topology": "single_branch",
   "topology_settled": false,
-  "topology_source": "default"
+  "topology_source": "default",
+  "contracts": "none",
+  "contracts_rationale": "Internal security fix: no new CLI, wire, schema or store interface. Refusals reuse existing codes (spec C-002)."
 }

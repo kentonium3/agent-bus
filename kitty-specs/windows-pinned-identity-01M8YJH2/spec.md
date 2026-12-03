@@ -90,7 +90,7 @@ The hosted-seat feature record and its lock (added in 4c) refuse a swapped recor
 |----|-------|-------------|----------|----------|--------|
 | NFR-001 | Red-then-green on Windows | Every FR-008 test fails on Windows CI against the pre-fix capture and passes after the fix. Both runs are recorded (2 of 2 per test). | Security | High | Open |
 | NFR-002 | No regression elsewhere | The full CI matrix (Linux, macOS and Windows go test and vet, and every slice vector gate) is 100% green on the final PR head. | Reliability | High | Open |
-| NFR-003 | Size gates | Every touched package stays within its line gate on main (install 7,700; others as gated). Any increase needs a lead ruling before merge. | Maintainability | Medium | Open |
+| NFR-003 | Size gates | Every touched package stays within its line gate on main (install 8,240 at main 96b1135; others as gated). Any increase needs a lead ruling before merge. | Maintainability | Medium | Open |
 | NFR-004 | Production symbol check | A production build (no test tag) contains 0 swap-hook symbols, checked by a build-gate test. | Security | High | Withdrawn |
 
 ### Constraints
