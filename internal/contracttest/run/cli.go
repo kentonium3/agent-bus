@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -49,6 +50,32 @@ func (x *executor) command(ctx context.Context, actor string, args []string, ext
 	return x.commandWithBinary(ctx, x.cli, actor, args, extra)
 }
 
+// spawnsScheduler identifies steps that can invoke PowerShell on Windows.
+// See internal/install/register.go:82-109 and internal/service/record.go:386-390.
+func spawnsScheduler(args []string) bool {
+	return len(args) >= 2 && (args[0] == "install" ||
+		args[0] == "controller" && (args[1] == "start" || args[1] == "stop"))
+}
+
+func baseEnv(goos string, args []string, service bool, dirs actorDirs, getenv func(string) string, environ func() []string) []string {
+	env := []string{"PATH=" + getenv("PATH"), "HOME=" + dirs.home,
+		"XDG_CONFIG_HOME=" + dirs.config, "XDG_STATE_HOME=" + dirs.state}
+	if goos != "windows" {
+		return env
+	}
+	scheduler := spawnsScheduler(args)
+	if service && scheduler {
+		return slices.Concat(environ(), env)
+	}
+	env = append(env, "SystemRoot="+getenv("SystemRoot"))
+	if scheduler {
+		if cache := getenv("PSModuleAnalysisCachePath"); cache != "" {
+			env = append(env, "PSModuleAnalysisCachePath="+cache)
+		}
+	}
+	return env
+}
+
 func (x *executor) commandWithBinary(ctx context.Context, binary, actor string, args []string, extra map[string]string) (*exec.Cmd, error) {
 	binary = x.hostedBinary(binary)
 	if binary == "" {
@@ -64,17 +91,7 @@ func (x *executor) commandWithBinary(ctx context.Context, binary, actor string, 
 	if err != nil {
 		return nil, err
 	}
-	env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dirs.home,
-		"XDG_CONFIG_HOME=" + dirs.config, "XDG_STATE_HOME=" + dirs.state}
-	if runtime.GOOS == "windows" {
-		if x.service != nil && len(args) >= 2 && (args[0] == "install" ||
-			args[0] == "controller" && (args[1] == "start" || args[1] == "stop")) {
-			// The product's scheduler child needs the runner's Windows environment.
-			env = append(os.Environ(), env...)
-		} else {
-			env = append(env, "SystemRoot="+os.Getenv("SystemRoot"))
-		}
-	}
+	env := baseEnv(runtime.GOOS, args, x.service != nil, dirs, os.Getenv, os.Environ)
 	for name, value := range extra {
 		upper := strings.ToUpper(name)
 		if strings.HasPrefix(upper, "AGENT_BUS_") {
