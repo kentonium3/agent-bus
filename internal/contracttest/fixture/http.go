@@ -10,7 +10,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -130,22 +133,62 @@ func WaitReady(ctx context.Context, client *http.Client, origin string, exited <
 	defer cancel()
 	ticker := time.NewTicker(50 * time.Millisecond)
 	defer ticker.Stop()
-	for {
+	return waitReady(ctx, exited, func() <-chan time.Time { return ticker.C }, func() (bool, error) {
 		resp, err := SendHTTP(ctx, client, origin, &model.HTTPStep{Method: http.MethodGet, Path: "/v1/health/ready"}, "", false, nil, "")
 		if err == nil && resp.Status == http.StatusOK {
 			var envelope struct{ Code string }
-			if json.Unmarshal(resp.Body, &envelope) == nil && envelope.Code == "ok" {
-				return nil
-			}
+			return json.Unmarshal(resp.Body, &envelope) == nil && envelope.Code == "ok", nil
+		}
+		return false, nil
+	})
+}
+
+// ErrExitedBeforeReady lets callers report the server's exit result.
+var ErrExitedBeforeReady = errors.New("server exited before readiness")
+
+// WaitTCPReady retries the supplied TCP dial until it connects, the server
+// exits, or the caller's deadline expires. A successful dial reports its close error.
+func WaitTCPReady(ctx context.Context, dial func() (net.Conn, error), exited <-chan struct{}) error {
+	return waitReady(ctx, exited, func() <-chan time.Time { return time.After(10 * time.Millisecond) }, func() (bool, error) {
+		conn, err := dial()
+		if err != nil {
+			return false, nil
+		}
+		return true, conn.Close()
+	})
+}
+
+func waitReady(ctx context.Context, exited <-chan struct{}, retry func() <-chan time.Time, probe func() (bool, error)) error {
+	for {
+		if ready, err := probe(); ready {
+			return err
 		}
 		select {
 		case <-ctx.Done():
 			return errors.New("server readiness timeout")
 		case <-exited:
-			return errors.New("server exited before readiness")
-		case <-ticker.C:
+			return ErrExitedBeforeReady
+		case <-retry():
 		}
 	}
+}
+
+// FreeAddr reserves a loopback address until the caller releases its listener.
+func FreeAddr(host string) (addr string, release func() error, err error) {
+	listener, err := net.Listen("tcp", net.JoinHostPort(host, "0"))
+	if err != nil {
+		return "", nil, err
+	}
+	return listener.Addr().String(), listener.Close, nil
+}
+
+func TrustRootPath(root string) string { return filepath.Join(root, "trust-root.crt") }
+
+func ReadTrustRoot(root string) ([]byte, error) { return os.ReadFile(TrustRootPath(root)) }
+
+func ReadOperatorBearer(root string) (string, error) {
+	data, err := os.ReadFile(filepath.Join(root, "operator.bearer"))
+	return strings.TrimSpace(string(data)), err
 }
 
 func InstallOperator(local *cli.Local, origin, hat, machine, trustPath, program, bearer string, trust []byte) error {
@@ -158,12 +201,20 @@ func InstallOperator(local *cli.Local, origin, hat, machine, trustPath, program,
 }
 
 func HostedClient(trust []byte) (*http.Client, error) {
+	transport, err := HostedTransport(trust)
+	if err != nil {
+		return nil, err
+	}
+	return &http.Client{Transport: transport, Timeout: 5 * time.Second}, nil
+}
+
+// HostedTransport pins the fixture trust root and allows a caller-specific dialer.
+func HostedTransport(trust []byte) (*http.Transport, error) {
 	pool := x509.NewCertPool()
 	if !pool.AppendCertsFromPEM(trust) {
 		return nil, errors.New("invalid fixture trust root")
 	}
-	transport := &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}}
-	return &http.Client{Transport: transport, Timeout: 5 * time.Second}, nil
+	return &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}}, nil
 }
 
 type HostedSeat struct {

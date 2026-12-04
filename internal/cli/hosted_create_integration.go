@@ -9,8 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-	"os/user"
-	"strconv"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -95,10 +93,7 @@ func InstallHostedCreate(suiteRoot, base, cwd, provider, model, project string, 
 			if err != nil || current.store.tuple() != suite || current.bearer != run.bearer {
 				return nil, contract.Refuse(contract.CodeStateConflict)
 			}
-			account, err := user.LookupId(strconv.Itoa(os.Geteuid()))
-			if cfg.LaunchAccount != nil {
-				account, err = user.Lookup(*cfg.LaunchAccount)
-			}
+			account, err := launcher.ResolveLaunchAccount(cfg.LaunchAccount, true)
 			if err != nil {
 				return nil, contract.Refuse(contract.CodeCouldNotCheck)
 			}
@@ -155,7 +150,7 @@ func InstallHostedCreate(suiteRoot, base, cwd, provider, model, project string, 
 		if err != nil {
 			return rpcResult(err, false)
 		}
-		if _, err := env.Launch(ctx, credential, saved.Thread, func(ctx context.Context) ([]byte, error) {
+		if err := env.Launch(ctx, credential, saved.Thread, func(ctx context.Context) ([]byte, error) {
 			return validate(ctx, instance)
 		}); err != nil {
 			return rpcResult(err, false)

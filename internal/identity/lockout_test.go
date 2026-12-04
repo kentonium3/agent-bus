@@ -12,6 +12,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/storagetest"
 )
 
 func requireRefusal(t *testing.T, err error, code contract.Code) *contract.Refusal {
@@ -53,7 +54,7 @@ func TestLockoutKey(t *testing.T) {
 }
 
 func TestHasAuthFailuresReadsPeerCount(t *testing.T) {
-	store := tempStore(t, Families(), nil)
+	store := storagetest.TempStore(t, Families(), nil)
 	s := New(store.Owner("identity"), nil, Deps{})
 	const peer = "example-first-peer"
 	check := func(want bool) {
@@ -188,7 +189,7 @@ func TestLockoutPersistsAndHidesBearerValidity(t *testing.T) {
 
 func TestLockoutCountsOnlyUnknownPresentations(t *testing.T) {
 	const peer = "example-peer"
-	store := tempStore(t, Families(), nil)
+	store := storagetest.TempStore(t, Families(), nil)
 	s := New(store.Owner("identity"), nil, Deps{})
 	write(t, store, "identity.register", func(tx *storage.Tx) error {
 		agent := "a-" + strings.Repeat("1", 26)
@@ -261,7 +262,7 @@ func TestLockoutCountsOnlyUnknownPresentations(t *testing.T) {
 
 func TestClearAuthFailuresIsPeerLocal(t *testing.T) {
 	const first, second, bearer = "example-peer", "example-peer-other", "example-operator"
-	store := tempStore(t, Families(), nil)
+	store := storagetest.TempStore(t, Families(), nil)
 	s := New(store.Owner("identity"), nil, Deps{})
 	write(t, store, "identity.list", func(tx *storage.Tx) error {
 		if _, err := s.CreateOperator(tx, bearerHash(bearer), ""); err != nil {
@@ -313,7 +314,7 @@ func TestLockoutStartsNewWindow(t *testing.T) {
 			name = "persisted_lock"
 		}
 		t.Run(name, func(t *testing.T) {
-			store := tempStore(t, Families(), nil)
+			store := storagetest.TempStore(t, Families(), nil)
 			s := New(store.Owner("identity"), nil, Deps{})
 			write(t, store, "identity.renew", func(tx *storage.Tx) error {
 				if expiredLock {
@@ -346,7 +347,7 @@ func TestLockoutStartsNewWindow(t *testing.T) {
 }
 
 func TestLockoutRejectsEmptyPeer(t *testing.T) {
-	store := tempStore(t, Families(), nil)
+	store := storagetest.TempStore(t, Families(), nil)
 	s := New(store.Owner("identity"), nil, Deps{})
 	write(t, store, "identity.renew", func(tx *storage.Tx) error {
 		for _, call := range []func(*storage.Tx, string) error{s.CheckLockout, s.RecordAuthFailure, s.ClearAuthFailures} {
@@ -361,7 +362,7 @@ func TestLockoutRejectsEmptyPeer(t *testing.T) {
 }
 
 func TestClearLockoutsClearsOnlyLockouts(t *testing.T) {
-	store := tempStore(t, Families(), nil)
+	store := storagetest.TempStore(t, Families(), nil)
 	s := New(store.Owner("identity"), nil, Deps{})
 	const bearer = "example-operator"
 	write(t, store, "identity.list", func(tx *storage.Tx) error {

@@ -215,7 +215,7 @@ func configuredMigrationRoot(t *testing.T) string {
 	parent, err := filepath.EvalSymlinks(t.TempDir())
 	migrateReportMust(t, err)
 	root := filepath.Join(parent, "controller")
-	configure := ControllerConfigure(migrate.Families())
+	configure := ControllerConfigureWithHosted(migrate.Families(), nil, CheckHostedTarget)
 	_, err = configure(t.Context(), controllerOptions(root), nil)
 	migrateReportMust(t, err)
 	return root

@@ -11,29 +11,6 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 )
 
-func (c *Client) callWithRotation(
-	ctx context.Context,
-	cmd command,
-	input Request,
-	destination target,
-	session *sessionEntry,
-	bearer *string,
-) (Reply, error) {
-	reply, err := callTarget(ctx, cmd, input, destination, *bearer)
-	if _, bound := ctx.Value(sessionBindingKey{}).(sessionBinding); !bound && err == nil &&
-		reply.Code == contract.CodeUnauthenticated && session.Session != "" {
-		st, storeErr := c.local.loadBearers()
-		if storeErr != nil {
-			return reply, nil
-		}
-		if _, next, err := c.replayRotation(ctx, *session, st.Pending); err == nil && next.Session != "" {
-			*session, *bearer = next, next.Bearer
-			return callTarget(ctx, cmd, input, destination, *bearer)
-		}
-	}
-	return reply, err
-}
-
 func (c *Client) ReplayAttempt(ctx context.Context, ref string) (Reply, error) {
 	return c.replay(ctx, ref, command{}, false, nil, sessionEntry{})
 }

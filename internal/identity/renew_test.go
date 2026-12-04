@@ -14,6 +14,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/storagetest"
 )
 
 func identityOp(t *testing.T, s *Service, name string) op.Op {
@@ -75,7 +76,7 @@ func TestRenewAndReplay(t *testing.T) {
 		bearer op.BearerKind
 	}{{"base", op.Base}, {"session", op.Session}} {
 		t.Run(tc.kind, func(t *testing.T) {
-			store := tempStore(t, Families(), nil)
+			store := storagetest.TempStore(t, Families(), nil)
 			s := New(store.Owner("identity"), nil, Deps{})
 			operation := identityOp(t, s, "identity.renew")
 			handle := operation.Handle
@@ -315,7 +316,7 @@ func TestRenewRefusesCollisionsAndRevokedCredential(t *testing.T) {
 
 func testRenewRefusals(t *testing.T, kind string, principalKind op.BearerKind, subject string) {
 	t.Helper()
-	store := tempStore(t, Families(), nil)
+	store := storagetest.TempStore(t, Families(), nil)
 	s := New(store.Owner("identity"), nil, Deps{})
 	id := "c-" + strings.Repeat("1", 26)
 	revokedAt := contract.FormatTime(sampleTime)

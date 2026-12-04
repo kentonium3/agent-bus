@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
@@ -26,6 +24,7 @@ import (
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/contracttest/certs"
 )
 
 func listenLoopback(t *testing.T) net.Listener {
@@ -100,11 +99,35 @@ func TestControllerResultShapes(t *testing.T) {
 	}
 }
 
+func TestFixtureCertificateTrust(t *testing.T) {
+	pem, cert := testCertificates(t)
+	leaf, err := x509.ParseCertificate(cert.Certificate[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM(pem) {
+		t.Fatal("fixture trust root did not parse")
+	}
+	options := x509.VerifyOptions{Roots: roots, DNSName: "bus.example.test"}
+	chains, err := leaf.Verify(options)
+	if err != nil || len(chains[0]) != 2 || leaf.IsCA {
+		t.Fatalf("fixture trust shape changed: %v", err)
+	}
+	if lifetime := leaf.NotAfter.Sub(leaf.NotBefore); lifetime < 119*time.Minute || lifetime > 121*time.Minute {
+		t.Fatalf("fixture certificate lifetime = %v", lifetime)
+	}
+	options.DNSName = "other.example.test"
+	if _, err := leaf.Verify(options); !errors.As(err, new(x509.HostnameError)) {
+		t.Fatalf("wrong hostname error = %v", err)
+	}
+}
+
 func testCertificates(t *testing.T) ([]byte, tls.Certificate) {
 	t.Helper()
 	now := time.Now()
 	key := func() *ecdsa.PrivateKey {
-		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		key, err := certs.Key()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -116,15 +139,15 @@ func testCertificates(t *testing.T) ([]byte, tls.Certificate) {
 		BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign}
 	leaf := &x509.Certificate{SerialNumber: big.NewInt(2), DNSNames: []string{"bus.example.test"},
 		NotBefore: ca.NotBefore, NotAfter: ca.NotAfter, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}
-	encode := func(cert, issuer *x509.Certificate, public *ecdsa.PublicKey) []byte {
-		der, err := x509.CreateCertificate(rand.Reader, cert, issuer, public, caKey)
+	encode := func(cert, issuer *x509.Certificate, key *ecdsa.PrivateKey) []byte {
+		der, err := certs.Issue(cert, issuer, key, caKey)
 		if err != nil {
 			t.Fatal(err)
 		}
 		return der
 	}
-	caPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: encode(ca, ca, &caKey.PublicKey)})
-	return caPEM, tls.Certificate{Certificate: [][]byte{encode(leaf, ca, &leafKey.PublicKey)}, PrivateKey: leafKey}
+	caPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: encode(ca, ca, caKey)})
+	return caPEM, tls.Certificate{Certificate: [][]byte{encode(leaf, ca, leafKey)}, PrivateKey: leafKey}
 }
 
 type tlsFixture struct {

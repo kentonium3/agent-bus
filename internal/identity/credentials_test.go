@@ -8,6 +8,7 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/storagetest"
 )
 
 var sampleTime = time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -24,7 +25,7 @@ func write(t *testing.T, store *storage.Store, name string, fn func(*storage.Tx)
 }
 
 func TestBaseExists(t *testing.T) {
-	store := tempStore(t, Families(), nil)
+	store := storagetest.TempStore(t, Families(), nil)
 	service := New(store.Owner("identity"), nil, Deps{})
 	const agent = "a-00000000000000000000000001"
 	const active = "c-00000000000000000000000001"
@@ -75,7 +76,7 @@ func TestBaseExists(t *testing.T) {
 func TestOperatorIDAndSessionRevocation(t *testing.T) {
 	var operatorID, sessionCredentialID string
 	var service *Service
-	store := tempStore(t, Families(), func(store *storage.Store, tx *storage.Tx) error {
+	store := storagetest.TempStore(t, Families(), func(store *storage.Store, tx *storage.Tx) error {
 		service = New(store.Owner("identity"), nil, Deps{})
 		var err error
 		operatorID, err = service.CreateOperator(tx, bearerHash("example-operator"), "https://bus.example.test")
@@ -114,7 +115,7 @@ func TestOperatorIDAndSessionRevocation(t *testing.T) {
 }
 
 func TestReplaceSession(t *testing.T) {
-	store := tempStore(t, Families(), nil)
+	store := storagetest.TempStore(t, Families(), nil)
 	service := New(store.Owner("identity"), nil, Deps{})
 	agent := "a-" + strings.Repeat("0", 26)
 	session := "s-" + strings.Repeat("0", 26)

@@ -12,10 +12,11 @@ import (
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/storagetest"
 )
 
 func TestResetAllAndMintOperator(t *testing.T) {
-	store := tempStore(t, Families(), nil)
+	store := storagetest.TempStore(t, Families(), nil)
 	s := New(store.Owner("identity"), nil, Deps{})
 	fixtures := []struct {
 		route          op.BearerKind
@@ -165,7 +166,7 @@ func TestResetAllAndMintOperator(t *testing.T) {
 func TestResetAllRejectsMismatchedRecordID(t *testing.T) {
 	for family, prefix := range map[string]byte{"credentials": 'c', "registration_keys": 'r'} {
 		t.Run(family, func(t *testing.T) {
-			store := tempStore(t, Families(), nil)
+			store := storagetest.TempStore(t, Families(), nil)
 			s := New(store.Owner("identity"), nil, Deps{})
 			bearer := "example-operator"
 			keyBearer := "example-registration"

@@ -8,6 +8,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/storagetest"
 )
 
 func TestRosterSelectionPassThrough(t *testing.T) {
@@ -27,7 +28,7 @@ func TestRosterSelectionPassThrough(t *testing.T) {
 			return waiting, nil
 		}),
 	})
-	store := tempStore(t, nil, nil)
+	store := storagetest.TempStore(t, nil, nil)
 	schema := compileRosterResponse(t)
 	read := func() []waitingEntry {
 		t.Helper()

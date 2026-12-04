@@ -12,6 +12,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/messaging"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/storagetest"
 )
 
 func TestEnumeratePartialRegistrations(t *testing.T) {
@@ -26,18 +27,26 @@ func TestEnumeratePartialRegistrations(t *testing.T) {
 	})
 }
 
-func tempStore(t testing.TB, families []storage.Family, first func(*storage.Store, *storage.Tx) error) *storage.Store {
-	t.Helper()
-	store, err := storage.Create(t.TempDir(), storage.Meta{Hat: "example", BusOrigin: "https://bus.example.test"}, families, first)
-	if err != nil {
+func TestFixtureStoreInitialMetadata(t *testing.T) {
+	calls := 0
+	check := func(tx *storage.Tx) error {
+		meta, err := tx.Meta()
+		if err == nil && (meta.Hat != "example" || meta.BusOrigin != "https://bus.example.test" ||
+			meta.IdentityEpoch != 1 || meta.FormatVersion != storage.CurrentFormat || tx.Generation() != 1) {
+			t.Errorf("fixture metadata = %+v at generation %d", meta, tx.Generation())
+		}
+		return err
+	}
+	store := storagetest.TempStore(t, nil, func(_ *storage.Store, tx *storage.Tx) error {
+		calls++
+		return check(tx)
+	})
+	if calls != 1 {
+		t.Fatalf("first-write callback ran %d times", calls)
+	}
+	if err := store.View(check); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
-		if err := store.Close(); err != nil {
-			t.Error(err)
-		}
-	})
-	return store
 }
 
 func wireIdentity(store *storage.Store, clock platform.Clock, agents identity.Agents) *identity.Service {

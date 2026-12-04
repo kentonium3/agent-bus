@@ -414,6 +414,34 @@ func TestHostedSeatSnapshotRunningAndStopped(t *testing.T) {
 				t.Fatal("running snapshot accepted an invalid operator credential")
 			}
 			stop()
+			writeBearer(wiringOperator)
+			if name == "live blocker" {
+				response := respond(h, request(http.MethodGet, hostedSnapshotPath, "", wiringOperator))
+				hostedCode(t, response, contract.CodeOK)
+				var result struct {
+					Data struct{ Seats []map[string]any }
+				}
+				attachMust(t, json.Unmarshal(response.Body.Bytes(), &result))
+				fields := map[string]any{"ID": "example-seat", "Backend": "hosted", "Live": true, "Outstanding": false, "Unresolved": false}
+				if !reflect.DeepEqual(result.Data.Seats, []map[string]any{fields}) {
+					t.Fatalf("emitted seat rows = %v", result.Data.Seats)
+				}
+				listener := &pipeListener{incoming: make(chan net.Conn), closed: make(chan struct{})}
+				legacyHandler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+					_, _ = w.Write([]byte(`{"operation":"seat.status","code":"ok","data":{"seats":[` +
+						`{"ID":"example-seat","Backend":"hosted","Live":false,"Outstanding":true,"Unresolved":false},` +
+						`{"ID":"example-seat","Backend":"hosted","Live":false,"Outstanding":false,"Unresolved":true}]}}`))
+				})
+				runTestServer(t, newServer(legacyHandler, cert), listener)
+				rows, err := hostedSeatSnapshot(root, listener.dial)
+				attachMust(t, err)
+				if !slices.Equal(rows, []core.HostedSeat{
+					{ID: "example-seat", Backend: "hosted", Outstanding: true},
+					{ID: "example-seat", Backend: "hosted", Unresolved: true},
+				}) {
+					t.Fatalf("legacy seat rows decoded as %+v", rows)
+				}
+			}
 			attachMust(t, store.Close())
 			f.store = nil
 			check(hostedSeatSnapshot(root, func(context.Context, string, string) (net.Conn, error) {

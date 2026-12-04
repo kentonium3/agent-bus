@@ -159,14 +159,11 @@ func (s *Service) begin(c *op.Call) (contract.Result, error) {
 	if err := s.requireStanding(c); err != nil {
 		return contract.Result{}, err
 	}
-	d, found, err := s.loadDelivery(c.Tx, request.Delivery)
+	d, err := s.recipientDelivery(c, request.Delivery)
 	if err != nil {
 		return contract.Result{}, err
 	}
 	id := c.Principal.SessionID
-	if !found || d.Recipient != id {
-		return contract.Result{}, contract.Refuse(contract.CodeNotFound)
-	}
 	o, found, err := s.loadObligation(c.Tx, d.Message.ID, id)
 	if err != nil {
 		return contract.Result{}, err
@@ -198,10 +195,9 @@ func (s *Service) begin(c *op.Call) (contract.Result, error) {
 		d.Consumption = "leased"
 		d.ClaimEpoch++
 		d.Claim = &claimRecord{Holder: id, ClaimEpoch: d.ClaimEpoch}
-		if err := s.saveDelivery(c.Tx, &d); err != nil {
+		if err := s.saveDeliveryAndStamp(c.Tx, &d); err != nil {
 			return contract.Result{}, err
 		}
-		d.UpdatedAt = contract.FormatTime(c.Tx.Now())
 		if err := s.deleteNotBegun(c.Tx, d.ID); err != nil {
 			return contract.Result{}, err
 		}
@@ -218,12 +214,9 @@ func (s *Service) replayBegin(c *op.Call, saved contract.Result) (contract.Resul
 	if err := json.Unmarshal(c.Body, &request); err != nil {
 		return contract.Result{}, err
 	}
-	d, found, err := s.loadDelivery(c.Tx, request.Delivery)
+	d, err := s.recipientDelivery(c, request.Delivery)
 	if err != nil {
 		return contract.Result{}, err
-	}
-	if !found || d.Recipient != c.Principal.SessionID {
-		return contract.Result{}, contract.Refuse(contract.CodeNotFound)
 	}
 	var receipt data
 	switch historical := saved.Data.(type) {
@@ -465,9 +458,8 @@ func (s *Service) closeWork(tx *storage.Tx, o *obligationRecord, d *deliveryReco
 	if err := s.saveObligation(tx, o); err != nil {
 		return err
 	}
-	if err := s.saveDelivery(tx, d); err != nil {
+	if err := s.saveDeliveryAndStamp(tx, d); err != nil {
 		return err
 	}
-	d.UpdatedAt = contract.FormatTime(tx.Now())
 	return s.deleteInbox(tx, d)
 }

@@ -34,6 +34,9 @@ func digest(data []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// HandoverEffectKey hashes the canonical claim identity for a minted delivery ID.
+func HandoverEffectKey(id string) string { return digest([]byte(`["handover","` + id + `"]`)) }
+
 func IntentSHA256(op string, body []byte) (string, error) {
 	value, refusal := parse(body)
 	if refusal != nil {

@@ -9,6 +9,7 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/storagetest"
 )
 
 func fixtureExport(t testing.TB) json.RawMessage {
@@ -93,7 +94,7 @@ func TestExportV2RoundTrip(t *testing.T) {
 		t.Fatal("exceptions and program directives did not affect the digest")
 	}
 
-	store := tempStore(t, Families(), nil)
+	store := storagetest.TempStore(t, Families(), nil)
 	service := New(store.Owner("governance"), nil, Deps{Source: SpecKittyExport{}})
 	invoke(t, store, "project.configure", service.configure, map[string]any{"action": "create", "project": compiled.Project}, contract.CodeOK, true)
 	invoke(t, store, "governance.publish", service.publish, publicationRequest{Export: raw, ApprovedDigest: compiled.ProjectDigest}, contract.CodeOK, true)

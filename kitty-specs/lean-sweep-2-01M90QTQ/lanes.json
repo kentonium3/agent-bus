@@ -1,0 +1,215 @@
+{
+  "version": 1,
+  "mission_slug": "lean-sweep-2-01M90QTQ",
+  "mission_id": "01M90QTQD2M4G296JRGKFS0DY3",
+  "mission_branch": "kitty/mission-lean-sweep-2-01M90QTQ",
+  "target_branch": "feat/143-lean-cleanup",
+  "lanes": [
+    {
+      "lane_id": "lane-a",
+      "wp_ids": [
+        "WP01"
+      ],
+      "write_scope": [
+        "cmd/agent-bus/dispatch.go",
+        "cmd/agent-bus/dispatch_test.go",
+        "internal/api/hosted_admission_test.go",
+        "internal/api/reset_integration_test.go",
+        "internal/api/run_test.go",
+        "internal/cli/client.go",
+        "internal/cli/config.go",
+        "internal/cli/config_test.go",
+        "internal/cli/hosted_create_integration.go",
+        "internal/cli/hosted_create_integration_test.go",
+        "internal/cli/recovery.go",
+        "internal/cli/recovery_test.go",
+        "internal/cli/remove.go",
+        "internal/cli/remove_test.go",
+        "internal/contract/api.go",
+        "internal/contract/catalogue.go",
+        "internal/contract/catalogue_base_test.go",
+        "internal/contract/catalogue_hostedintegration.go",
+        "internal/contract/catalogue_hostedintegration_test.go",
+        "internal/contract/codes_test.go",
+        "internal/core/hosted_launch.go",
+        "internal/hostedtransport/create.go",
+        "internal/hostedtransport/hostedtransport_test.go",
+        "internal/hostedtransport/t3double/double.go",
+        "internal/install/controller.go",
+        "internal/install/controller_test.go",
+        "internal/install/hosted_feature.go",
+        "internal/install/hosted_feature_swap_test.go",
+        "internal/install/hosted_feature_test.go",
+        "internal/install/live.go",
+        "internal/install/migratereport_test.go",
+        "internal/install/register.go",
+        "internal/install/restore.go",
+        "internal/install/restore_test.go",
+        "internal/install/t3_pairing_integration.go",
+        "internal/install/t3_pairing_integration_test.go",
+        "internal/install/t3_pairing_secret.go",
+        "internal/install/wakeconfig.go",
+        "internal/messaging/api.go",
+        "internal/wake/attach.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup",
+        "tests"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-b",
+      "wp_ids": [
+        "WP02"
+      ],
+      "write_scope": [
+        "internal/api/handover_reconcile_test.go",
+        "internal/api/handover_sweep_clock_test.go",
+        "internal/api/handover_test.go",
+        "internal/messaging/ack.go",
+        "internal/messaging/ack_test.go",
+        "internal/messaging/handover.go",
+        "internal/messaging/handover_reconcile.go",
+        "internal/messaging/reconcile.go",
+        "internal/messaging/reconcile_test.go",
+        "internal/messaging/reset_test.go",
+        "internal/messaging/stall.go",
+        "internal/messaging/stall_test.go",
+        "internal/messaging/work.go",
+        "internal/messaging/work_test.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-a"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-c",
+      "wp_ids": [
+        "WP03"
+      ],
+      "write_scope": [
+        "internal/buildgate/gates_test.go",
+        "internal/cli/connect.go",
+        "internal/cli/launch_child.go",
+        "internal/contract/intent.go",
+        "internal/contracttest/handoverkey/vector.go",
+        "internal/contracttest/run/hosted.go",
+        "internal/core/types.go",
+        "internal/launcher/hosted_paths.go",
+        "internal/membership/intents.go",
+        "internal/membership/intents_test.go",
+        "internal/messaging/deliveries.go",
+        "internal/messaging/deliveries_test.go",
+        "internal/wake/attach_test.go",
+        "internal/wake/handover.go",
+        "internal/wake/policy_wait_test.go",
+        "internal/wake/poller_test.go",
+        "internal/wake/supervisor.go",
+        "internal/wake/supervisor_test.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup",
+        "tests"
+      ],
+      "depends_on_lanes": [
+        "lane-a",
+        "lane-b"
+      ],
+      "parallel_group": 2
+    },
+    {
+      "lane_id": "lane-d",
+      "wp_ids": [
+        "WP04"
+      ],
+      "write_scope": [
+        "cmd/agent-bus/dispatch_hosted_test.go",
+        "cmd/agent-bus/hosted_create_test.go",
+        "internal/api/gate_registration_test.go",
+        "internal/api/helpers_test.go",
+        "internal/api/lockout_test.go",
+        "internal/api/logops_test.go",
+        "internal/api/observe_test.go",
+        "internal/api/page_test.go",
+        "internal/api/pipeline_test.go",
+        "internal/api/renew_test.go",
+        "internal/api/retry_test.go",
+        "internal/api/routes_test.go",
+        "internal/api/server_test.go",
+        "internal/api/wiring_test.go",
+        "internal/cli/client_test.go",
+        "internal/cli/helpers_test.go",
+        "internal/contracttest/certs/certs.go",
+        "internal/contracttest/fixture/http.go",
+        "internal/contracttest/run/selftest_test.go",
+        "internal/contracttest/run/testdata/fakecli/main.go",
+        "internal/governance/exceptions_test.go",
+        "internal/governance/helpers_test.go",
+        "internal/governance/inspect_test.go",
+        "internal/governance/mappings_test.go",
+        "internal/governance/policies_test.go",
+        "internal/governance/programs_test.go",
+        "internal/governance/project_test.go",
+        "internal/governance/publish_test.go",
+        "internal/governance/reset_test.go",
+        "internal/governance/source_test.go",
+        "internal/identity/credentials_test.go",
+        "internal/identity/helpers_test.go",
+        "internal/identity/issuer_test.go",
+        "internal/identity/list_test.go",
+        "internal/identity/lockout_test.go",
+        "internal/identity/ops_test.go",
+        "internal/identity/renew_test.go",
+        "internal/identity/reset_test.go",
+        "internal/install/helpers_test.go",
+        "internal/manager/alerts_test.go",
+        "internal/manager/helpers_test.go",
+        "internal/membership/helpers_test.go",
+        "internal/membership/reset_test.go",
+        "internal/membership/sessions_test.go",
+        "internal/messaging/helpers_test.go",
+        "internal/messaging/messages_test.go",
+        "internal/platform/helpers_test.go",
+        "internal/roster/eligibility_test.go",
+        "internal/roster/helpers_test.go",
+        "internal/roster/operator_test.go",
+        "internal/roster/roster_test.go",
+        "internal/roster/seat_hold_test.go",
+        "internal/roster/selection_test.go",
+        "internal/status/helpers_test.go",
+        "internal/status/observations_test.go",
+        "internal/status/readiness_test.go",
+        "internal/status/wake_test.go",
+        "internal/storage/storagetest/space.go",
+        "internal/storage/storagetest/space_test.go",
+        "internal/wake/fakes_test.go",
+        "internal/wake/helpers_test.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering",
+        "legacy-cleanup",
+        "tests"
+      ],
+      "depends_on_lanes": [
+        "lane-a",
+        "lane-b",
+        "lane-c"
+      ],
+      "parallel_group": 3
+    }
+  ],
+  "computed_at": "2026-12-04T15:08:08.123563+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [],
+  "planning_commit_sha": "c6253109fd6e80b502952965d83dcd26c51e4f46"
+}

@@ -121,7 +121,22 @@ func (c *Client) callUnkeyed(
 	if err != nil {
 		return Reply{}, err
 	}
-	return c.callWithRotation(ctx, cmd, input, run.dst, &run.session, &run.bearer)
+	return run.callWithRotation(ctx, input)
+}
+
+func (run *writeRun) callWithRotation(ctx context.Context, input Request) (Reply, error) {
+	reply, err := callTarget(ctx, run.cmd, input, run.dst, run.bearer)
+	if !run.bound && err == nil && reply.Code == contract.CodeUnauthenticated && run.session.Session != "" {
+		st, storeErr := run.client.local.loadBearers()
+		if storeErr != nil {
+			return reply, nil
+		}
+		if _, next, err := run.client.replayRotation(ctx, run.session, st.Pending); err == nil && next.Session != "" {
+			run.session, run.bearer = next, next.Bearer
+			return callTarget(ctx, run.cmd, input, run.dst, run.bearer)
+		}
+	}
+	return reply, err
 }
 
 func callTarget(ctx context.Context, cmd command, input Request, destination target, bearer string) (Reply, error) {

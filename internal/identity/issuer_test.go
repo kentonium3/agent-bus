@@ -12,6 +12,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/storagetest"
 )
 
 var opaque401 = &contract.Refusal{
@@ -30,7 +31,7 @@ func TestLookup(t *testing.T) {
 			}
 		}
 	}
-	store := tempStore(t, families, nil)
+	store := storagetest.TempStore(t, families, nil)
 	service := New(store.Owner("identity"), nil, Deps{})
 	agent := "a-" + strings.Repeat("0", 26)
 	session := "s-" + strings.Repeat("0", 26)
@@ -223,7 +224,7 @@ func TestStaleEpochRefusals(t *testing.T) {
 	baseID := "c-" + strings.Repeat("1", 26)
 	agentID := "a-" + strings.Repeat("1", 26)
 	keyID := "r-" + strings.Repeat("1", 26)
-	store := tempStore(t, Families(), nil)
+	store := storagetest.TempStore(t, Families(), nil)
 	service := New(store.Owner("identity"), nil, Deps{})
 	agentCounter := LockoutKey(peer, op.Base)
 	registrationCounter := LockoutKey(peer, op.Registration)

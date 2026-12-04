@@ -138,7 +138,7 @@ func TestHostedFeatureRecordSwap(t *testing.T) {
 	for _, arm := range hostedSwapArms {
 		t.Run(arm.name, func(t *testing.T) {
 			root := provisionHostedSuite(t)
-			if _, err := ControllerConfigure(identity.Families())(t.Context(), hostedOptions(root, "on", true), nil); err != nil {
+			if _, err := ControllerConfigureWithHosted(identity.Families(), nil, CheckHostedTarget)(t.Context(), hostedOptions(root, "on", true), nil); err != nil {
 				t.Fatal("cannot enable hosted fixture")
 			}
 			path := filepath.Join(root, hostedFeatureFile)
@@ -262,7 +262,7 @@ func TestHostedFeatureRecordCaptureFailure(t *testing.T) {
 		t.Fatal("fixture error must not confirm absence")
 	}
 	root := provisionHostedSuite(t)
-	if _, err := ControllerConfigure(identity.Families())(t.Context(), hostedOptions(root, "on", true), nil); err != nil {
+	if _, err := ControllerConfigureWithHosted(identity.Families(), nil, CheckHostedTarget)(t.Context(), hostedOptions(root, "on", true), nil); err != nil {
 		t.Fatal("cannot enable hosted fixture")
 	}
 	path := filepath.Join(root, hostedFeatureFile)

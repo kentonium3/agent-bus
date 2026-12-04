@@ -29,6 +29,24 @@ type rootEndpoint struct {
 
 func sha256Hex(data []byte) string { return fmt.Sprintf("%x", sha256.Sum256(data)) }
 
+// ReadEndpoint validates the suite endpoint and resolves its trust-root path.
+func ReadEndpoint(root string) (*rootEndpoint, error) { return readEndpoint(root) }
+
+// ReadDefaultConfig validates the client config at its default location.
+func ReadDefaultConfig() (Config, error) {
+	local, err := DefaultLocal()
+	if err != nil {
+		return Config{}, err
+	}
+	return local.ReadConfig()
+}
+
+// CheckTrust checks the configuration against the endpoint's TLS trust.
+func (e *rootEndpoint) CheckTrust(cfg Config) error {
+	_, err := connectTarget(cfg, e, nil)
+	return err
+}
+
 func readEndpoint(root string) (*rootEndpoint, error) {
 	return readEndpointWithPath(root, platform.FromContractPath)
 }

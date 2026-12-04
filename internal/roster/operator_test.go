@@ -9,10 +9,11 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/storagetest"
 )
 
 func TestOperatorRoster(t *testing.T) {
-	store := tempStore(t, nil, nil)
+	store := storagetest.TempStore(t, nil, nil)
 	schema := compileRosterResponse(t)
 	entry := WaitingSelection{
 		Agent: exampleAgent(exampleSession(1, "idle").Agent), WaitingSince: contract.FormatTime(rosterTime), Handle: "selection-A_",

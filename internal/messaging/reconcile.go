@@ -33,19 +33,24 @@ func (e retryEvidence) supportsRetry(effectKey string) bool {
 		(e.Kind == "destination_idempotent" && matchesKey && e.Reference != "")
 }
 
+func (s *Service) reconcileDelivery(c *op.Call, id string) (deliveryRecord, bool, error) {
+	d, found, err := s.loadDelivery(c.Tx, id)
+	if err == nil && !found {
+		err = contract.Refuse(contract.CodeNotFound)
+	}
+	if err != nil {
+		return d, false, err
+	}
+	party, err := s.reconcileParty(c, d)
+	return d, party, err
+}
+
 func (s *Service) reconcile(c *op.Call) (contract.Result, error) {
 	var request reconcileRequest
 	if err := json.Unmarshal(c.Body, &request); err != nil {
 		return contract.Result{}, err
 	}
-	d, ok, err := s.loadDelivery(c.Tx, request.Delivery)
-	if err != nil {
-		return contract.Result{}, err
-	}
-	if !ok {
-		return contract.Result{}, contract.Refuse(contract.CodeNotFound)
-	}
-	party, err := s.reconcileParty(c, d)
+	d, party, err := s.reconcileDelivery(c, request.Delivery)
 	if err != nil {
 		return contract.Result{}, err
 	}
@@ -73,9 +78,5 @@ func (s *Service) reconcile(c *op.Call) (contract.Result, error) {
 	}
 	d.enterPending(c.Tx.Now())
 	d.Evidence = append(d.Evidence, request.Evidence)
-	if err := s.saveDelivery(c.Tx, &d); err != nil {
-		return contract.Result{}, err
-	}
-	d.UpdatedAt = contract.FormatTime(c.Tx.Now())
-	return contract.Result{Code: contract.CodeOK, Data: data{"delivery": deliveryDetail(d, party)}}, nil
+	return s.saveDeliveryOK(c.Tx, d, party, data{})
 }

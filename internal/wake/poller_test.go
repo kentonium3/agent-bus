@@ -14,6 +14,7 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/contracttest/handoverkey"
 )
 
 func checkHint(t *testing.T, msg peerMessage, ids ...string) {
@@ -201,28 +202,38 @@ func TestHoldLeavesDeliveryPending(t *testing.T) {
 }
 
 func TestReceiverHandoverGates(t *testing.T) {
-	const id, session = "d-example0000000000000000001", "s-example0000000000000000001"
-	key := fmt.Sprintf("%x", sha256.Sum256([]byte(`["handover","`+id+`"]`)))
+	const id, key, session = handoverkey.DeliveryID, handoverkey.EffectKey, sessionID
+	if len(handoverkey.Preimage) != 43 || fmt.Sprintf("%x", sha256.Sum256([]byte(handoverkey.Preimage))) != key {
+		t.Fatal("invalid independent handover vector")
+	}
 	now := time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC)
+	future := now.Add(time.Second)
+	const deliveryKey, claimKey = 1, 2
 	for _, tc := range []struct {
 		name            string
+		badKey          int
 		code            contract.Code
 		replay          bool
 		deadline        time.Time
 		accepted        bool
 		calls, confirms int
 	}{
-		{"fresh", contract.CodeOK, false, now.Add(time.Second), true, 1, 1},
-		{"held", contract.CodeOperatorStopped, false, now.Add(time.Second), true, 0, 0},
-		{"replayed", contract.CodeOK, true, now.Add(time.Second), true, 0, 0},
-		{"unverified", contract.CodeResponseInvalid, false, now.Add(time.Second), true, 0, 0},
-		{"elapsed", contract.CodeOK, false, now, true, 0, 0},
-		{"no acceptance", contract.CodeOK, false, now.Add(time.Second), false, 1, 0},
+		{"fresh", 0, contract.CodeOK, false, future, true, 1, 1},
+		{"wrong delivery key", deliveryKey, contract.CodeOK, false, future, true, 0, 0},
+		{"wrong claim key", claimKey, contract.CodeOK, false, future, true, 0, 0},
+		{"held", 0, contract.CodeOperatorStopped, false, future, true, 0, 0},
+		{"replayed", 0, contract.CodeOK, true, future, true, 0, 0},
+		{"unverified", 0, contract.CodeResponseInvalid, false, future, true, 0, 0},
+		{"elapsed", 0, contract.CodeOK, false, now, true, 0, 0},
+		{"no acceptance", 0, contract.CodeOK, false, future, false, 1, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			calls, confirms := 0, 0
+			// Index zero leaves both copies of the key intact.
+			keys := [3]string{key, key, key}
+			keys[tc.badKey] = digest
 			raw := fmt.Appendf(nil, `{"delivery":{"id":%q,"recipient":%q,"handover":"handing","handover_epoch":1,"effect_key":%q},"handover_lease":{"epoch":1,"deadline":%q},"effect_key":%q}`,
-				id, session, key, tc.deadline.Format(time.RFC3339), key)
+				id, session, keys[deliveryKey], tc.deadline.Format(time.RFC3339), keys[claimKey])
 			s := supervisor{now: func() time.Time { return now },
 				client: wakeTestClient{call: func(_ context.Context, req cli.Request) (cli.Reply, error) {
 					if req.Operation == "wake.handover_confirm" {

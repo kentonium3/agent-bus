@@ -44,6 +44,13 @@ func TestSweepHandoverAtDeadline(t *testing.T) {
 	}
 	f.ok(f.confirm(confirmed, hoWorker, "early-confirm", early.Lease.Epoch), 200, nil)
 	clock.at = deadline
+	attachMust(t, f.store.View(func(tx *storage.Tx) error {
+		due, err := f.h.app.Messaging.Due(tx, deadline)
+		if err == nil && (len(due) != 1 || due[0].Subject != active || !due[0].Deadline.Equal(deadline)) {
+			t.Fatalf("confirm did not remove its deadline, or active deadline was lost: %+v", due)
+		}
+		return err
+	}))
 	f.refused(f.confirm(active, hoWorker, "at-deadline", claim.Lease.Epoch), 409, "lease_not_held", "null")
 	if !reflect.DeepEqual(f.delivery(active), before) {
 		t.Fatal("refused confirm wrote the delivery")

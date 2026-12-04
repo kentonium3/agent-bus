@@ -13,10 +13,11 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/identity"
 	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/storagetest"
 )
 
 func TestRetireAllAndRefuseDepartedBearer(t *testing.T) {
-	store := tempStore(t, slices.Concat(Families(), identity.Families()), nil)
+	store := storagetest.TempStore(t, slices.Concat(Families(), identity.Families()), nil)
 	ident := identity.New(store.Owner("identity"), nil, identity.Deps{})
 	stalled := make(map[string]int)
 	resetAt := exampleTime.Add(2 * time.Minute)

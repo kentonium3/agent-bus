@@ -11,10 +11,11 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/storagetest"
 )
 
 func TestConfigureAndConsumeApproval(t *testing.T) {
-	store := tempStore(t, Families(), nil)
+	store := storagetest.TempStore(t, Families(), nil)
 	const project = "example-project"
 	intentID := "j-" + strings.Repeat("0", 26)
 	intent := core.IntentView{ID: intentID, State: "awaiting_acknowledgement", Scope: &core.IntentScope{Project: project, Role: "lead"}}

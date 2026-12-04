@@ -1,0 +1,85 @@
+{
+  "event_count": 31,
+  "last_event_id": "01M91BW62E7XMYDQQAJ6NAEFHB",
+  "materialized_at": "2026-12-04T20:28:04.046846+00:00",
+  "mission_number": "",
+  "mission_slug": "lean-sweep-2-01M90QTQ",
+  "mission_type": "",
+  "summary": {
+    "approved": 0,
+    "blocked": 0,
+    "canceled": 0,
+    "claimed": 0,
+    "done": 4,
+    "for_review": 0,
+    "in_progress": 0,
+    "in_review": 0,
+    "planned": 0
+  },
+  "work_packages": {
+    "WP01": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M91BVXTB3NZAY0Q3VM258SHD",
+      "last_transition_at": "2026-12-04T20:27:55.595152+00:00",
+      "review_result": {
+        "reference": "review-cycle://lean-sweep-2-01M90QTQ/WP01-dead-code-cli-install-contract/review-cycle-1.md",
+        "reviewer": "claude:sonnet:reviewer-renata",
+        "verdict": "approved"
+      },
+      "shell_pid": 2636969,
+      "shell_pid_created_at": "1796397464.73"
+    },
+    "WP02": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M91BW0HV6MG848MMZQJMFB02",
+      "last_transition_at": "2026-12-04T20:27:58.395122+00:00",
+      "review_result": {
+        "reference": "review-cycle://lean-sweep-2-01M90QTQ/WP02-messaging-persistence-and-deadlines/review-cycle-1.md",
+        "reviewer": "claude:sonnet:reviewer-renata",
+        "verdict": "approved"
+      },
+      "shell_pid": 3018879,
+      "shell_pid_created_at": "1796400850.86"
+    },
+    "WP03": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M91BW3A25BPFM3EZ44X260CP",
+      "last_transition_at": "2026-12-04T20:28:01.218908+00:00",
+      "review_result": {
+        "reference": "review-cycle://lean-sweep-2-01M90QTQ/WP03-cross-slice-rules-and-receiver-caps/review-cycle-1.md",
+        "reviewer": "claude:sonnet:reviewer-renata",
+        "verdict": "approved"
+      },
+      "shell_pid": 3406056,
+      "shell_pid_created_at": "1796404385.43"
+    },
+    "WP04": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
+      "force_count": 1,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M91BW62E7XMYDQQAJ6NAEFHB",
+      "last_transition_at": "2026-12-04T20:28:04.046846+00:00",
+      "review_result": {
+        "reference": "auto-approval:WP04:20261204",
+        "reviewer": "Kent Gale",
+        "verdict": "approved"
+      },
+      "shell_pid": 4034877,
+      "shell_pid_created_at": "1796409842.4"
+    }
+  }
+}

@@ -5,6 +5,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -12,6 +13,7 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -283,6 +285,48 @@ func TestHostedCreateRecovery(t *testing.T) {
 			f.check(sameEffects(n, t3double.Counts{Launch: before.Launch + 2, Threads: 1, Projection: before.Projection + 2}) &&
 				*f.saved(true).Hosted == *j.Hosted && (!watch || writes == 1 && replies == 1) && err == nil &&
 				p.Thread.ID == j.Hosted.Thread && len(p.Messages) == 0 && len(p.Runs) == 0, "exact replay, checkpoint or direct projection differs")
+		})
+	}
+}
+
+func TestHostedCreateAccountFingerprint(t *testing.T) {
+	account, err := user.LookupId(strconv.Itoa(os.Geteuid()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"pre-change journal", "account changed before socket"} {
+		t.Run(name, func(t *testing.T) {
+			f := newHostedFixture(t, "codex", "fresh")
+			f.config.LaunchAccount = &account.Username
+			f.check(f.local.WriteConfig(f.config, nil) == nil, "fixture config write failed")
+			if name == "pre-change journal" {
+				crashWP12At(t, "hosted_journal", func() { _, _ = f.start(t.Context(), false) })
+				j := f.saved(false)
+				username, _ := json.Marshal(account.Username)
+				uid, _ := json.Marshal(account.Uid)
+				j.Hosted.Target = fmt.Sprintf("%x", sha256.Sum256([]byte(`{"Account":`+string(username)+`,"UID":`+string(uid)+`}`)))
+				seedLaunchJournal(t, f.Client, j)
+				f.receipt, crashPoint = "", nil
+				f.expect(true, contract.CodeOK, hostedCreated)
+				return
+			}
+			preflight, writes := false, 0
+			t3.AfterLaunchWrite = func() { writes++ }
+			crashPoint = func(stage string) {
+				if stage != "dispatching" {
+					return
+				}
+				preflight = true
+				other, err := user.LookupId("0")
+				if account.Uid == "0" {
+					other, err = user.Lookup("nobody")
+				}
+				f.check(err == nil, "fixture second account lookup failed")
+				f.config.LaunchAccount = &other.Username
+				f.check(f.local.WriteConfig(f.config, nil) == nil, "fixture config change failed")
+			}
+			f.expect(false, contract.CodeStateConflict, t3double.Counts{})
+			f.check(preflight && writes == 0, "expected completed preflight and no launch frame")
 		})
 	}
 }

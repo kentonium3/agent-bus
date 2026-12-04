@@ -11,6 +11,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/storagetest"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
@@ -27,7 +28,7 @@ func (c fixedClock) Now() time.Time { return c.at }
 
 func managerStore(t *testing.T, publisher Publisher, leads Leads) (*storage.Store, *Service) {
 	t.Helper()
-	store := tempStore(t, Families(), nil)
+	store := storagetest.TempStore(t, Families(), nil)
 	return store, New(store.Owner("manager"), fixedClock{testTime.Add(time.Minute)}, Deps{Publisher: publisher, Leads: leads})
 }
 

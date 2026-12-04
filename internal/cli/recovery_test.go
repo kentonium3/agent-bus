@@ -104,6 +104,7 @@ func TestUnkeyedRotationRecoveryTLS(t *testing.T) {
 	view := wpSessionView(old, "idle")
 	var mu sync.Mutex
 	var requests int
+	var fixtureBearerPath string
 	var key, hash string
 	f := startTLSFixture(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
@@ -123,9 +124,9 @@ func TestUnkeyedRotationRecoveryTLS(t *testing.T) {
 			} else {
 				conn.Close()
 			}
-		case 2, 3:
+		case 2, 3, 4, 5:
 			op := "session.status"
-			if n == 3 {
+			if n == 5 {
 				op = "session.join"
 				if r.Header.Get("Idempotency-Key") != key {
 					t.Error("recovery changed the retry key")
@@ -134,14 +135,19 @@ func TestUnkeyedRotationRecoveryTLS(t *testing.T) {
 			if bearer != "example-session" {
 				t.Error("recovery skipped the stored bearer")
 			}
+			if n == 3 {
+				if err := os.Truncate(fixtureBearerPath, 0); err != nil {
+					t.Error(err)
+				}
+			}
 			w.WriteHeader(401)
 			w.Write(wpRefused(op, contract.CodeUnauthenticated))
-		case 4:
+		case 6:
 			if r.URL.Path != "/v1/session/join" || bearer != "example-base" || r.Header.Get("Idempotency-Key") != key {
 				t.Error("rotation replay did not fall back to base")
 			}
 			w.Write(wpOK("session.join", wpJoinResult("joined", nil, &view, nil)))
-		case 5:
+		case 7:
 			if r.URL.Path != "/v1/session/status" || sha256Hex([]byte(bearer)) != hash || r.Header.Get("Idempotency-Key") != "" {
 				t.Error("unkeyed retry did not use promoted bearer")
 			}
@@ -156,10 +162,38 @@ func TestUnkeyedRotationRecoveryTLS(t *testing.T) {
 	if err != nil || reply.Code != contract.CodeOutcomeUnknown {
 		t.Fatal("rotation did not retain the lost attempt")
 	}
+	mu.Lock()
+	fixtureBearerPath = f.local.bearerFile()
+	mu.Unlock()
+	fixtureStore, err := os.ReadFile(fixtureBearerPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bound, err := c.BindSession(t.Context(), wpConversation, old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := Request{Operation: "session.status", Conversation: wpConversation, Query: map[string]string{"project": "project"}}
+	checkFirst := func(ctx context.Context, wantCalls int) {
+		t.Helper()
+		reply, err := c.Call(ctx, input)
+		mu.Lock()
+		defer mu.Unlock()
+		if err != nil || reply.Code != contract.CodeUnauthenticated || requests != wantCalls {
+			t.Fatalf("first reply = %s, error = %v, calls = %d", reply.Code, err, requests)
+		}
+	}
+	checkFirst(bound, 2)
+	checkFirst(t.Context(), 3)
+	_, err = f.local.loadBearers()
+	wantRefusal(t, err, contract.CodeUnsafeLocation, "bearer_store")
+	if err := os.WriteFile(fixtureBearerPath, fixtureStore, 0600); err != nil {
+		t.Fatal(err)
+	}
 	exit, raw, stderr := wpMain(t, "", "session", "status", "--project", "project", "--conversation", wpConversation)
 	mu.Lock()
 	defer mu.Unlock()
-	if exit != 0 || requests != 5 {
+	if exit != 0 || requests != 7 {
 		t.Fatal("unkeyed call did not recover and retry once")
 	}
 	wpAssertRedacted(t, raw, stderr, key, "example-base", "example-session")

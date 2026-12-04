@@ -13,10 +13,11 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/membership"
 	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/storagetest"
 )
 
 func TestConfigureProgram(t *testing.T) {
-	store := tempStore(t, Families(), nil)
+	store := storagetest.TempStore(t, Families(), nil)
 	service := New(store.Owner("governance"), nil, Deps{Source: SpecKittyExport{}})
 	var operation op.Op
 	for _, candidate := range service.Ops() {
@@ -71,7 +72,7 @@ func (p membershipPrograms) Program(tx *storage.Tx, id string) (membership.Progr
 }
 
 func TestReconfigureProgramDerivesStandingWithoutWritingAcknowledgements(t *testing.T) {
-	store := tempStore(t, slices.Concat(Families(), membership.Families()), nil)
+	store := storagetest.TempStore(t, slices.Concat(Families(), membership.Families()), nil)
 	service := New(store.Owner("governance"), nil, Deps{Source: SpecKittyExport{}})
 	memberOwner := store.Owner("membership")
 	members := membership.New(memberOwner, nil, membership.Deps{Programs: membershipPrograms{service}})

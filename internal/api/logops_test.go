@@ -24,13 +24,14 @@ import (
 	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/status"
+	"github.com/kentonium3/agent-bus/internal/storage/storagetest"
 )
 
 func TestRoutedOperationLogSchema(t *testing.T) {
 	var logs bytes.Buffer
 	clock := platform.SystemClock{}
 	logger := serverLogger(&logs, clock)
-	store := tempStore(t, Families(), nil)
+	store := storagetest.TempStore(t, Families(), nil)
 	app := wire(store, store.Owner("membership"), clock, testOrigin, "example", logger, t.TempDir(), Config{})
 	logger.SetOperations(logOperations(app.Ops))
 	h := newHandler(store, testOrigin, clock, app).(*handler)

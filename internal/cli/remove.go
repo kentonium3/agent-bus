@@ -26,14 +26,7 @@ func (run *writeRun) previewRemove(ctx context.Context, body map[string]json.Raw
 	var view removeView
 	body["dry_run"] = jsonValue(true)
 	delete(body, "expected_effects_sha256")
-	reply, err := run.client.callWithRotation(
-		ctx,
-		run.cmd,
-		Request{Body: jsonValue(body)},
-		run.dst,
-		&run.session,
-		&run.bearer,
-	)
+	reply, err := run.callWithRotation(ctx, Request{Body: jsonValue(body)})
 	if err != nil || reply.Code != contract.CodeOK {
 		return reply, view, err
 	}

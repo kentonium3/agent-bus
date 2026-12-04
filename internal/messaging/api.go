@@ -153,9 +153,6 @@ type messageIDRecord struct {
 	SchemaVersion int    `json:"schema_version"`
 	Target        uint64 `json:"target"`
 }
-type deadlineRecord struct {
-	SchemaVersion int `json:"schema_version"`
-}
 type messageProjection struct {
 	ID           string             `json:"id"`
 	Sequence     uint64             `json:"sequence"`

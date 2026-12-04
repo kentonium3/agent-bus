@@ -14,6 +14,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/storagetest"
 )
 
 const (
@@ -33,7 +34,7 @@ func wiringHash(value string) string { return fmt.Sprintf("%x", sha256.Sum256([]
 
 func newWiringFixture(t *testing.T) wiringFixture {
 	t.Helper()
-	return newWiringFixtureOnStore(t, tempStore(t, Families(), nil))
+	return newWiringFixtureOnStore(t, storagetest.TempStore(t, Families(), nil))
 }
 
 func newHandler(store *storage.Store, origin string, clock platform.Clock, app *components) http.Handler {
@@ -78,7 +79,7 @@ func newWiringFixtureWithConfig(t *testing.T, store *storage.Store, cfg Config) 
 // managed controller configuration without a listener or background sweep.
 func AssertSessionAuthorizationUsesClock(t *testing.T, cfg Config, advance func() error) {
 	t.Helper()
-	f := newWiringFixtureWithConfig(t, tempStore(t, Families(), nil), cfg)
+	f := newWiringFixtureWithConfig(t, storagetest.TempStore(t, Families(), nil), cfg)
 	const bearer = "example-managed-clock-session"
 	f.mint(f.join(bearer, "example-managed-clock-workspace"), bearer)
 

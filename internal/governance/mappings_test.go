@@ -8,6 +8,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/storagetest"
 )
 
 type fakeWorkspaceIntents struct {
@@ -39,7 +40,7 @@ func TestWorkspaceMappingBindsAuthenticatedBase(t *testing.T) {
 		id:    {Intent: core.IntentView{ID: id, State: "choosing_workspace", Scope: scope}, Base: base, Reference: ref},
 		other: {Intent: core.IntentView{ID: other, State: "choosing_workspace", Scope: scope}, Base: peer},
 	}}
-	store := tempStore(t, Families(), nil)
+	store := storagetest.TempStore(t, Families(), nil)
 	service := New(store.Owner("governance"), nil, Deps{WorkspaceIntents: intents})
 	approve := func(intent string, code contract.Code, writes bool) contract.Result {
 		t.Helper()

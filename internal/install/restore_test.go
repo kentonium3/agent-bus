@@ -52,7 +52,7 @@ func maintenanceRoot(t *testing.T, families []storage.Family, hat, origin string
 	root := filepath.Join(parent, "controller")
 	opts := controllerOptions(root)
 	opts["hat"], opts["origin"] = hat, origin
-	_, err = ControllerConfigure(families)(t.Context(), opts, nil)
+	_, err = ControllerConfigureWithHosted(families, nil, CheckHostedTarget)(t.Context(), opts, nil)
 	maintenanceOK(t, err)
 	return root
 }
@@ -489,7 +489,7 @@ func TestRestoreIdentityEpoch(t *testing.T) {
 	oldID := assertOperatorEpoch(t, f.root, 1)
 	oldBearer := strings.TrimSpace(string(snapshot(t, filepath.Join(f.root, operatorBearer)).data))
 	oldHash := fileSHA([]byte(oldBearer))
-	configure := ControllerConfigure(families)
+	configure := ControllerConfigureWithHosted(families, nil, CheckHostedTarget)
 	assertRepeatConfigure := func(wantID string) {
 		t.Helper()
 		before := snapshot(t, f.live()).data

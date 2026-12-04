@@ -17,8 +17,8 @@ import (
 // AfterLaunchWrite is installed only by the tagged test harness.
 var AfterLaunchWrite func()
 
-// BeforeLaunchWrite lets the tagged test harness observe or refuse the launch write.
-var BeforeLaunchWrite func([]byte, *CreateResult) error
+// BeforeLaunchWrite lets the tagged test harness observe or refuse the launch write and retain the decode target.
+var BeforeLaunchWrite func([]byte, *createResult) error
 var rpcLimits = map[bool]time.Duration{false: shortLimit, true: 15 * time.Second}
 var httpRefusals = map[int]Kind{400: AuthRefused, 401: AuthRefused, 403: AuthRefused, 426: VersionUnsupported}
 
@@ -56,7 +56,7 @@ func wireError(ctx context.Context, err error) Kind {
 func (e Environment) rpc(ctx context.Context, c Credential, method string, payload []byte, out any, lookupID string,
 	prepare func(context.Context) ([]byte, error),
 ) error {
-	launch := method == launchMethod
+	launch := prepare != nil
 	if err := e.Verify(ctx); err != nil {
 		return err
 	}
@@ -78,7 +78,7 @@ func (e Environment) rpc(ctx context.Context, c Credential, method string, paylo
 	conn.SetReadLimit(maxMessage)
 	call, cancel := context.WithTimeout(ctx, rpcLimits[launch])
 	defer cancel()
-	if prepare != nil {
+	if launch {
 		payload, err = prepare(call)
 		if err != nil {
 			return err
@@ -93,7 +93,7 @@ func (e Environment) rpc(ctx context.Context, c Credential, method string, paylo
 	// Append the persisted payload verbatim.
 	frame := append([]byte(`{"_tag":"Request","id":"0","tag":"`+method+`","headers":[],"payload":`), payload...)
 	if launch && BeforeLaunchWrite != nil {
-		if err := BeforeLaunchWrite(payload, out.(*CreateResult)); err != nil {
+		if err := BeforeLaunchWrite(payload, out.(*createResult)); err != nil {
 			return err
 		}
 	}

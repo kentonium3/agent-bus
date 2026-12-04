@@ -191,7 +191,7 @@ func openRestoreStore(t *testing.T, root string) *storage.Store {
 func TestRestoreAcrossSnapshotAndRestart(t *testing.T) {
 	clock := &adjustableClock{at: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}
 	liveRoot := filepath.Join(physicalTempDir(t), "controller")
-	config, err := install.ControllerConfigure(Families())(t.Context(), map[string]string{
+	config, err := install.ControllerConfigureWithHosted(Families(), nil, install.CheckHostedTarget)(t.Context(), map[string]string{
 		"root": liveRoot, "hat": "example", "origin": testOrigin, "listen": "192.0.2.1:8443",
 	}, nil)
 	requireStageB(t, err)
@@ -709,7 +709,7 @@ func assertFailedRestorePreservesAuthority(t *testing.T, live *restoreHTTP, inpu
 func TestRestoreRefusesPreResetJoinCandidates(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", physicalTempDir(t))
 	root := filepath.Join(physicalTempDir(t), "controller")
-	_, err := install.ControllerConfigure(Families())(t.Context(), map[string]string{
+	_, err := install.ControllerConfigureWithHosted(Families(), nil, install.CheckHostedTarget)(t.Context(), map[string]string{
 		"root": root, "hat": "example", "origin": testOrigin, "listen": strings.TrimPrefix(testOrigin, "https://") + ":8443",
 	}, nil)
 	requireStageB(t, err)

@@ -32,6 +32,15 @@ func TestClientConfigShape(t *testing.T) {
 		"launch_account":           {nil, "example", "Invalid"}, "account_switch_program": {"", "example"},
 		"schema_version": {0, "1"}, "future": {true},
 	})
+	data, err := json.Marshal(configFixture())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got Config
+	if err := decodeMachine(data, clientConfigShape, &got, contract.Refuse(contract.CodeStateConflict)); err != nil ||
+		!reflect.DeepEqual(got, configFixture()) {
+		t.Fatalf("client shape decode = %+v, %v", got, err)
+	}
 }
 
 // The frozen vectors contain no instances for these machine-file schemas.

@@ -14,6 +14,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract/shapetest"
 	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/storagetest"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
@@ -97,7 +98,7 @@ func report(t *testing.T, store *storage.Store, handler op.Op, body json.RawMess
 }
 
 func TestObservationReportAppliesOnlyStrictlyNewerPerSubject(t *testing.T) {
-	store := tempStore(t, Families(), nil)
+	store := storagetest.TempStore(t, Families(), nil)
 	service := New(store.Owner("status"), nil, Deps{})
 	handler := service.Ops()[0]
 	if handler.Name != observationReport || handler.Method != "POST" ||
