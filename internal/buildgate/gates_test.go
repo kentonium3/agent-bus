@@ -37,13 +37,13 @@ var budgets = []budget{
 	{"messaging", 3200, []string{"internal/messaging"}},
 	{"roster", 500, []string{"internal/roster"}},
 	{"manager", 700, []string{"internal/manager"}},
-	{"status", 1700, []string{"internal/status"}}, // lead recalibration 2026-12-01 (4): 6a and 4a estimates after plan
-	{"api", 2125, []string{"internal/api"}},       // lead ruling 2026-12-03: 4c measured + ~3% (2,061)
-	{"cli", 6135, []string{"internal/cli", "cmd/agent-bus"}},
-	{"install", 8479, []string{"internal/install"}},
-	{"transport", 490, []string{hostedTransport}},
-	{"t3double", 361, []string{hostedDouble}},
-	{"service", 2140, []string{"internal/service"}}, // lead ruling 2026-12-02: 6c measured + ~3% (2,069)
+	{"status", 1700, []string{"internal/status"}},            // lead recalibration 2026-12-01 (4): 6a and 4a estimates after plan
+	{"api", 2125, []string{"internal/api"}},                  // lead ruling 2026-12-03: 4c measured + ~3% (2,061)
+	{"cli", 6134, []string{"internal/cli", "cmd/agent-bus"}}, // lead ruling 2026-12-04: 4d measured x 1.03 (5,956)
+	{"install", 8478, []string{"internal/install"}},          // 4d measured x 1.03 (8,232)
+	{"transport", 489, []string{hostedTransport}},            // 4d measured x 1.03 (475)
+	{"t3double", 360, []string{hostedDouble}},                // 4d measured x 1.03 (350)
+	{"service", 2140, []string{"internal/service"}},          // lead ruling 2026-12-02: 6c measured + ~3% (2,069)
 	{"launcher", 2300, []string{"internal/launcher"}},
 	{"wake", 2200, []string{"internal/wake"}}, // lead ruling 2026-12-02 (16): combined 4b+6c measurement
 }
