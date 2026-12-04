@@ -80,6 +80,9 @@ func (s *Service) handoverClaim(c *op.Call) (contract.Result, error) {
 	if held {
 		return contract.Result{}, contract.Refuse(contract.CodeOperatorStopped).WithData(data{"seat": seat})
 	}
+	if d.Consumption == "acknowledged" || d.Consumption == "withdrawn" || d.Handover == "handed" || d.Handover == "handover_uncertain" {
+		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
+	}
 	if d.Handover == "handing" && d.HandoverLease != nil {
 		deadline, err := contract.ParseTime(d.HandoverLease.Deadline)
 		if err != nil {
@@ -91,7 +94,7 @@ func (s *Service) handoverClaim(c *op.Call) (contract.Result, error) {
 			return contract.Result{}, refusal
 		}
 	}
-	if d.Handover != "not_handed" || d.Consumption == "acknowledged" || d.Consumption == "withdrawn" {
+	if d.Handover != "not_handed" {
 		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
 	}
 	ref, err := s.deliveryRef(c.Tx, d)
