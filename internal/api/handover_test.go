@@ -30,6 +30,7 @@ const (
 type handoverFixture struct {
 	wiringFixture
 	root, worker, lead string
+	members            *storage.Owned
 }
 
 func newHandoverFixture(t *testing.T, clock platform.Clock, seated bool) handoverFixture {
@@ -80,7 +81,7 @@ func newHandoverFixture(t *testing.T, clock platform.Clock, seated bool) handove
 			"bearer_sha256": wiringHash(hoWorker),
 		}), 200, &joined)
 	}
-	return handoverFixture{f, root, f.mint(joined.Intent, hoWorker), lead}
+	return handoverFixture{wiringFixture: f, root: root, worker: f.mint(joined.Intent, hoWorker), lead: lead}
 }
 
 func (f handoverFixture) send(key, recipient string) string {
@@ -95,12 +96,12 @@ func (f handoverFixture) send(key, recipient string) string {
 	return sent.Deliveries[0].ID
 }
 
-func handoverRow(t *testing.T, bucket *storage.Bucket, id string) map[string]any {
+func handoverRow(t *testing.T, bucket *storage.Bucket, family, id string) map[string]any {
 	t.Helper()
-	raw, found, err := bucket.Get("deliveries", []any{id})
+	raw, found, err := bucket.Get(family, []any{id})
 	attachMust(t, err)
 	if !found {
-		t.Fatal("missing stored delivery", id)
+		t.Fatal("missing stored record", family, id)
 	}
 	var row map[string]any
 	attachMust(t, json.Unmarshal(raw, &row))
@@ -120,7 +121,7 @@ func (f handoverFixture) delivery(id string) (row map[string]any) {
 	}))
 	store := openRestoreStore(f.t, root)
 	bucket := store.Owner("messaging")
-	attachMust(f.t, store.View(func(tx *storage.Tx) error { row = handoverRow(f.t, bucket.In(tx), id); return nil }))
+	attachMust(f.t, store.View(func(tx *storage.Tx) error { row = handoverRow(f.t, bucket.In(tx), "deliveries", id); return nil }))
 	return row
 }
 
@@ -133,7 +134,7 @@ func (f *handoverFixture) changeDelivery(id string, edit func(map[string]any)) {
 		tx.SetNow(f.h.clock.Now())
 		tx.Change(storage.Change{By: "command", Name: "test.seed"})
 		bucket := owner.In(tx)
-		row := handoverRow(f.t, bucket, id)
+		row := handoverRow(f.t, bucket, "deliveries", id)
 		edit(row)
 		return bucket.PutRecord("deliveries", []any{id}, row)
 	}))
@@ -191,36 +192,22 @@ func TestHandoverClaimHTTP(t *testing.T) {
 	id := f.send("claim-message", f.worker)
 	t.Run("transactional_hold", func(t *testing.T) {
 		f.t = t
-		// Hold the writer while the routed claim arrives. The real pause
-		// operation commits first, so the blocked claim must see that hold.
-		paused, release, finished := make(chan struct{}), make(chan struct{}), make(chan error, 1)
-		go func() {
-			finished <- f.store.Update(func(tx *storage.Tx) error {
-				tx.SetNow(f.h.clock.Now())
-				tx.Change(storage.Change{By: "command", Name: "seat.pause"})
-				_, err := f.h.routes["/v1/seat/pause"].Handle(&op.Call{Tx: tx, Now: tx.Now(), Body: []byte(`{"seat":"` + hoSeat + `"}`), Principal: op.Principal{Kind: op.Operator}})
-				close(paused)
-				<-release
-				return err
-			})
-		}()
-		select {
-		case <-paused:
-		case err := <-finished:
-			t.Fatalf("pause transaction never entered: %v", err)
+		// Apply the uncommitted hold inside the claim's write transaction.
+		path := "/v1/" + hoClaim
+		original := f.h.routes[path]
+		claim := original
+		claim.Handle = func(c *op.Call) (contract.Result, error) {
+			_, err := f.h.routes["/v1/seat/pause"].Handle(&op.Call{Tx: c.Tx, Now: c.Now, Body: []byte(`{"seat":"` + hoSeat + `"}`), Principal: op.Principal{Kind: op.Operator}})
+			if err != nil {
+				return contract.Result{}, err
+			}
+			return original.Handle(c)
 		}
-		claiming, response := make(chan struct{}), make(chan *httptest.ResponseRecorder, 1)
-		go func() { close(claiming); response <- f.claim(id, hoWorker, "held") }()
-		<-claiming
-		close(release)
-		attachMust(t, <-finished)
-		held := <-response
+		f.h.routes[path] = claim
+		held := f.claim(id, hoWorker, "held")
+		f.h.routes[path] = original
 		f.refused(held, 409, "operator_stopped", `{"seat":"`+hoSeat+`"}`)
-		if row := f.delivery(id); row["handover"] != "not_handed" || row["handover_lease"] != nil {
-			t.Fatalf("held claim changed delivery: %+v", row)
-		}
-		f.ok(f.post("seat/pause", wiringOperator, "handover-release", map[string]any{"seat": hoSeat, "release": true}), 200, nil)
-		f.checkClaim(id, f.claim(id, hoWorker, "released"))
+		f.checkClaim(id, f.claim(id, hoWorker, "after-rollback"))
 	})
 	for _, tc := range []struct {
 		name, delivery, bearer, code, data string

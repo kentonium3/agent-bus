@@ -13,25 +13,22 @@ import (
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
-func newSweepFixture(t *testing.T, proof ...func(string, string, string, uint64) bool) (handoverFixture, *adjustableClock, *bytes.Buffer) {
+func newSweepFixture(t *testing.T, proof func(string, string, string, uint64) bool) (handoverFixture, *adjustableClock, *bytes.Buffer) {
 	clock := &adjustableClock{at: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}
 	f := newHandoverFixture(t, clock, false)
 	logs := new(bytes.Buffer)
 	attachMust(t, f.store.Close())
 	f.store = openRestoreStore(t, f.root)
 	logger := serverLogger(logs, clock)
-	cfg := Config{}
-	if len(proof) > 0 {
-		cfg.ProviderProof = proof[0]
-	}
-	app := wire(f.store, f.store.Owner("membership"), clock, testOrigin, "example", logger, f.root, cfg)
+	f.members = f.store.Owner("membership")
+	app := wire(f.store, f.members, clock, testOrigin, "example", logger, f.root, Config{ProviderProof: proof})
 	logger.SetOperations(logOperations(app.Ops))
 	f.h = newHandler(f.store, testOrigin, clock, app).(*handler)
 	return f, clock, logs
 }
 
 func TestSweepHandoverAtDeadline(t *testing.T) {
-	f, clock, logs := newSweepFixture(t)
+	f, clock, logs := newSweepFixture(t, nil)
 	active, confirmed := f.send("active", f.worker), f.send("confirmed", f.worker)
 	original := f.delivery(active)
 	clock.at = clock.at.Add(time.Second)
@@ -83,7 +80,7 @@ func TestSweepHandoverAtDeadline(t *testing.T) {
 }
 
 func TestHandoverExpiryAlertsCurrentLead(t *testing.T) {
-	f, clock, _ := newSweepFixture(t)
+	f, clock, _ := newSweepFixture(t, nil)
 	first, second := f.send("alert-first", f.worker), f.send("alert-second", f.worker)
 	if first > second {
 		first, second = second, first

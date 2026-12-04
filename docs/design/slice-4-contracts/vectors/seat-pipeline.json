@@ -2710,7 +2710,7 @@
               "project": "example-other"
             }
           },
-          "request_schema": "urn:agent-bus:contract:parked.4c.project.configure.request:1",
+          "request_schema": "urn:agent-bus:contract:op.project.configure.request:1",
           "expect": {
             "status": 200,
             "schema": "urn:agent-bus:contract:op.project.configure.response:1",

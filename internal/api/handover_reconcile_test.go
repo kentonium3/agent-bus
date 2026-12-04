@@ -20,8 +20,10 @@ func reconcilePolicy(f handoverFixture, revision int, workerGrant bool) {
 	if workerGrant {
 		roles[0].Grants = append(roles[0].Grants, "reconcile")
 	}
-	export["roles"] = append(roles, core.RoleEntry{Role: "lead", Limit: 1, Capacity: 1,
-		Instructions: "Assign work.", Grants: []string{"send", "assign", "reconcile", "roster"}})
+	lead := core.RoleEntry{Role: "lead", Limit: 1, Capacity: 1, Instructions: "Assign work.", Grants: []string{"send", "assign", "reconcile", "roster"}}
+	formerLead := lead
+	formerLead.Role = "former-lead"
+	export["roles"] = append(roles, lead, formerLead)
 	var plan struct {
 		Digest string `json:"project_digest"`
 	}
@@ -147,8 +149,7 @@ func TestHandoverReconcileHTTPAndReplay(t *testing.T) {
 		"kind": "provider_received", "effect_key": receiptKey, "reference": "receipt", "note": "private provider receipt",
 	}}
 	f.refused(handoverReconcile(f, body, sender, "sender"), 403, "forbidden", "null")
-	operator := handoverReconcile(f, body, wiringOperator, "operator")
-	f.ok(operator, 403, nil)
+	f.ok(handoverReconcile(f, body, wiringOperator, "operator"), 403, nil)
 	lead := handoverReconcile(f, body, hoLead, "lead-done")
 	f.ok(lead, 200, nil)
 	assertHandoverReplay(t, lead, handoverReconcile(f, body, hoLead, "lead-done"))
@@ -164,10 +165,16 @@ func TestHandoverReconcileHTTPAndReplay(t *testing.T) {
 	if row["handover"] != "handed" || strings.Contains(lead.Body.String(), "evidence") {
 		t.Fatalf("H4 decision or R-36 redaction failed: %s", lead.Body)
 	}
-	f.ok(f.post("session/leave", hoLead, "lead-leaves", map[string]any{}), 200, nil)
-	if replay := handoverReconcile(f, body, hoLead, "lead-done"); replay.Code < 400 {
-		t.Fatalf("former lead recovered the receipt: %s", replay.Body)
-	}
+	// Preserve the same live session and grants while removing lead standing.
+	attachMust(t, f.store.Update(func(tx *storage.Tx) error {
+		tx.SetNow(clock.Now())
+		tx.Change(storage.Change{By: "command", Name: "test.seed"})
+		bucket := f.members.In(tx)
+		session := handoverRow(t, bucket, "sessions", f.lead)
+		session["role"] = "former-lead"
+		return bucket.PutRecord("sessions", []any{f.lead}, session)
+	}))
+	f.refused(handoverReconcile(f, body, hoLead, "lead-done"), 403, "forbidden", "null")
 	body = map[string]any{"delivery": id, "facet": "handover", "outcome": "safe_to_retry",
 		"evidence": map[string]any{"kind": "provider_rejected", "effect_key": effectKey, "reference": "rejection-1", "note": "provider terminal rejection"}}
 	reconcilePolicy(f, 3, false)

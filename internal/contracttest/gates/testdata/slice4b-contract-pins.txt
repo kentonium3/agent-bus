@@ -70,9 +70,9 @@ b036bb2015cf25f9ea4a3d1dcef48675f2b82495e911b14eed8bed9d8b8fd059  docs/design/sl
 3527d4a9945a2c0229289fcbed3213db8d11c064e1ac7dd5a9a3cb72f9ab68d6  docs/design/slice-4-contracts/vectors/handover.json
 c2a9c06a43fa1602c058c9cf0a65707058055f9da8bce74b509269627ece1f9b  docs/design/slice-4-contracts/vectors/handover.json#ho-case-f
 d9dd534c5575bef635aff7804166fc48ddfc5bd2320c8704546eadadf05ab61d  docs/design/slice-4-contracts/vectors/handover.json#ho-guards
-9e72f8525940755662b5f276097836490440c9af64faf981d049d916fb1815b0  docs/design/slice-4-contracts/vectors/handover.json#ho-reconcile-scope
-450e636e430fc95904c849e913afcd8b0f43f450614d3653161a957c705d1e18  docs/design/slice-4-contracts/vectors/handover.json#ho-retry-same-key
-fb9679f5771de18bcfd7219411204b5e9956d6f91cc7184f94d4ec5d1ab6dd45  docs/design/slice-4-contracts/vectors/handover.json#ho-uncertain
+3bffe6eafde03b605e4bde940b56198fe8eacc77cde1f4864204efef263e6591  docs/design/slice-4-contracts/vectors/handover.json#ho-reconcile-scope
+e801f0f2be84de33ccdf8a8bc791d1fcdccf3ee266fa8b96c30cf4e05cf97549  docs/design/slice-4-contracts/vectors/handover.json#ho-retry-same-key
+0dbacd331ff42d7f43fcec06d53c6e7e0e0747a5ac51722fc7a14554e30f9e97  docs/design/slice-4-contracts/vectors/handover.json#ho-uncertain
 f267d0d65e5ff2cd76864dcf6baf63af7c2bb597c425d1a650064135ddfe7866  docs/design/slice-4-contracts/vectors/hosted.json
 8284a07542e0916881e632fc94d74eea2f6c2ff262dc05c77366fb2a77d62273  docs/design/slice-4-contracts/vectors/hosted.json#hc-hosted-create-closed-control
 93e5fcb3dd5347d1f346e9d91306e0a5dce974ded0150ee482d088869ba31d51  docs/design/slice-4-contracts/vectors/hosted.json#hc-hosted-pairing-restore
@@ -113,7 +113,7 @@ fb123e2c96293e0338bd94434764cd2d52864f65567b3bfe12d4a21120553b57  docs/design/sl
 7f2de9e5bad345baaa65ba9cf28bb16b4f68fb9bb63bc5b3774afe201fc254bb  docs/design/slice-4-contracts/vectors/seat-pipeline.json#seat-cli-usage
 dc78b3f227b4fa2a56805424059402a3ea1c969bb41885c571fb145416d6c976  docs/design/slice-4-contracts/vectors/seat-pipeline.json#seat-http-pipeline
 6de645cc4ac8c0f227035c8811466e76fd4e83544052f5020435ca6aeecfdf2f  docs/design/slice-4-contracts/vectors/seat-pipeline.json#seat-http-retry-key-conflict
-546186f366f394ab12512d4a2621ebc2ec50d4569e1e3b02fa33b112b4237d53  docs/design/slice-4-contracts/vectors/seat-pipeline.json#seat-status-not-member
+92af6f596f4eb1a9067148b4e2a6ed3fb3a131476c5f641b1439a3255ba08a51  docs/design/slice-4-contracts/vectors/seat-pipeline.json#seat-status-not-member
 e8813fc5808e641d298e150f77c22b3f464dadb5bd9ec7c46cb89c5dcc0df88c  docs/design/slice-4-contracts/vectors/seat-pipeline.json#seat-status-session-expired
 1848d9846bb067369ab94bdf7f714d5e2e918769a23b056b83eb2a0b1e26425d  docs/design/slice-4-contracts/vectors/seat-ready.json
 0a95d45a705473275e7b8633a42af940bae7326d86e77f678568a74a2f7496d2  docs/design/slice-4-contracts/vectors/seat-ready.json#sr-case-g
@@ -137,7 +137,7 @@ c62054ed08c805be985a9712c6c70936b3e6bcc38b25853df584f0c26c1092dd  docs/design/sl
 ed8a0d06f9a0fd5ae6582899b84111702141849ba9e25a050a352d0fb317d9d8  docs/design/slice-4-contracts/vectors/store-seat.json#st-h
 9481d77700f97e4adff3bd6c19e18bec80d0dc9315505e5ff5b18a9af173d6d9  docs/design/slice-4-contracts/vectors/store.json
 a148595c217e4b6868f7df35e9de15dfc5c446dce0bb01d4087bc1d0f837fc0d  docs/design/slice-4-contracts/vectors/store.json#st-c2
-26151b5a2ddda7f5d22306d8bfc1f532e067b05ac0f23076b75576cf18c95091  docs/design/slice-4-contracts/vectors/store.json#st-i
+26129e6d59ac0ec915895d19e6bdc9608cee10d41f5d8553aad402b5f095314d  docs/design/slice-4-contracts/vectors/store.json#st-i
 76a3aa17ee9ae130e6a85df14318fe639692b36cc9b8d3f85c633f6c2cd5512e  docs/design/slice-5-contracts/schemas/cli/controller.status.response.schema.json
 9aa34174db8c95afe53e02f9cdd7dcafc3402dc0a0065c080fde77293c53feee  docs/design/slice-5-contracts/schemas/http/controller.status.response.schema.json
 8d33b3be1ed81b693967260761628def9e901e18dda77286a5184af893eab6e6  docs/design/slice-5-contracts/schemas/local/log-line.schema.json

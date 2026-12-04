@@ -1734,7 +1734,7 @@
               }
             }
           },
-          "request_schema": "urn:agent-bus:contract:parked.4c.message.reconcile.request:1",
+          "request_schema": "urn:agent-bus:contract:op.message.reconcile.request:1",
           "subst": {
             "/http/body/delivery": "d.q"
           },
@@ -1776,7 +1776,7 @@
               }
             }
           },
-          "request_schema": "urn:agent-bus:contract:parked.4c.message.reconcile.request:1",
+          "request_schema": "urn:agent-bus:contract:op.message.reconcile.request:1",
           "subst": {
             "/http/body/delivery": "d.q"
           },
@@ -2166,7 +2166,7 @@
               }
             }
           },
-          "request_schema": "urn:agent-bus:contract:parked.4c.message.reconcile.request:1",
+          "request_schema": "urn:agent-bus:contract:op.message.reconcile.request:1",
           "subst": {
             "/http/body/delivery": "d.q"
           },
@@ -2209,7 +2209,7 @@
               }
             }
           },
-          "request_schema": "urn:agent-bus:contract:parked.4c.message.reconcile.request:1",
+          "request_schema": "urn:agent-bus:contract:op.message.reconcile.request:1",
           "subst": {
             "/http/body/delivery": "d.q"
           },
@@ -2254,7 +2254,7 @@
               }
             }
           },
-          "request_schema": "urn:agent-bus:contract:parked.4c.message.reconcile.request:1",
+          "request_schema": "urn:agent-bus:contract:op.message.reconcile.request:1",
           "subst": {
             "/http/body/delivery": "d.q",
             "/http/body/evidence/effect_key": "eff.q",
@@ -2772,7 +2772,7 @@
               }
             }
           },
-          "request_schema": "urn:agent-bus:contract:parked.4c.message.reconcile.request:1",
+          "request_schema": "urn:agent-bus:contract:op.message.reconcile.request:1",
           "subst": {
             "/http/body/delivery": "d.q",
             "/http/body/evidence/effect_key": "eff.q",
@@ -3145,7 +3145,7 @@
               }
             }
           },
-          "request_schema": "urn:agent-bus:contract:parked.4c.message.reconcile.request:1",
+          "request_schema": "urn:agent-bus:contract:op.message.reconcile.request:1",
           "subst": {
             "/http/body/delivery": "d.q",
             "/http/body/evidence/effect_key": "eff.q",
@@ -3825,7 +3825,7 @@
               }
             }
           },
-          "request_schema": "urn:agent-bus:contract:parked.4c.message.reconcile.request:1",
+          "request_schema": "urn:agent-bus:contract:op.message.reconcile.request:1",
           "subst": {
             "/http/body/delivery": "d.q",
             "/http/body/evidence/effect_key": "eff.q",
@@ -3871,7 +3871,7 @@
               }
             }
           },
-          "request_schema": "urn:agent-bus:contract:parked.4c.message.reconcile.request:1",
+          "request_schema": "urn:agent-bus:contract:op.message.reconcile.request:1",
           "subst": {
             "/http/body/delivery": "d.q",
             "/http/body/evidence/effect_key": "eff.q",
