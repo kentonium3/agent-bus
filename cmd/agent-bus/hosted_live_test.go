@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
-	"github.com/kentonium3/agent-bus/internal/contracttest/clockwire"
 	t3 "github.com/kentonium3/agent-bus/internal/hostedtransport"
 	"github.com/kentonium3/agent-bus/internal/install"
 	"github.com/kentonium3/agent-bus/internal/platform"
@@ -66,12 +65,13 @@ func TestHostedLive(t *testing.T) {
 		t.Skip(reason)
 	}
 	controller := os.Getenv("AGENT_BUS_4E1_CONTROLLER")
-	parent := hostedValue(filepath.EvalSymlinks(os.Getenv("AGENT_BUS_4E1_EVIDENCE_PARENT")))(t)
-	must(t, hostedSymbol.MatchString(evidence.Machine) && filepath.IsAbs(controller) && filepath.IsAbs(parent) &&
+	parent, err := filepath.EvalSymlinks(os.Getenv("AGENT_BUS_4E1_EVIDENCE_PARENT"))
+	must(t, err == nil && hostedSymbol.MatchString(evidence.Machine) && filepath.IsAbs(controller) && hostedSafeParent(parent) &&
 		!strings.HasPrefix(parent+"/", hostedModuleRoot()+"/"), "live_parameters_refused")
-	selected, providers := strings.Split(cmp.Or(os.Getenv("AGENT_BUS_4E1_PROVIDERS"), "claude_code,codex"), ","), []hostedProvider{}
+	selection := os.Getenv("AGENT_BUS_4E1_PROVIDERS")
+	selected, providers := strings.Split(selection, ","), []hostedProvider{}
 	for _, p := range hostedProviders {
-		if prefix := "AGENT_BUS_4E1_" + strings.ToUpper(p.driver); slices.Contains(selected, p.driver) {
+		if prefix := "AGENT_BUS_4E1_" + strings.ToUpper(p.driver); selection == "" || slices.Contains(selected, p.driver) {
 			p.model, p.instance, evidence.Accounts[p.driver] = os.Getenv(prefix+"_MODEL"), os.Getenv(prefix+"_INSTANCE"), os.Getenv(prefix+"_ACCOUNT")
 			must(t, p.model != "" && p.instance != "" && hostedSymbol.MatchString(evidence.Accounts[p.driver]), "live_parameters_refused")
 			providers = append(providers, p)
@@ -95,10 +95,9 @@ func TestHostedLive(t *testing.T) {
 	}
 	for _, p := range providers {
 		suite := hostedValue(os.MkdirTemp(private, "suite-"))(t)
-		s := (&hostedSuite{t: t, ctx: ctx, dir: suite, hostedProvider: p, base: base.path, environment: environment, credential: credential, stop: func() {},
-			root: filepath.Join(suite, "root"), candidate: controller, release: controller, key: filepath.Join(suite, "key"), childLog: filepath.Join(suite, "children"),
-			state: filepath.Join(suite, "agent-bus"), clock: clockwire.Wire(suite), now: time.Now().UTC().Truncate(time.Millisecond),
-			env: []string{"HOME=" + suite, "XDG_CONFIG_HOME=" + suite, "XDG_STATE_HOME=" + suite, "PATH=" + os.Getenv("PATH")}}).provision("127.0.0.1", nil)
+		s := newHostedSuiteIn(t, ctx, p, suite, controller, controller)
+		s.base, s.environment, s.credential = base.path, environment, credential
+		s.provision("127.0.0.1", nil)
 		must(t, install.PublishT3Pairing(s.root, "", "", func() (string, string, time.Time, contract.Code) {
 			return environment.ID(), credential.AccessToken(), credential.ExpiresAt, contract.CodeOK
 		}, func() (string, contract.Code) {
@@ -110,5 +109,5 @@ func TestHostedLive(t *testing.T) {
 		thread, _ = s.launchPayload()
 		s.stop()
 	}
-	must(t, len(evidence.Rows) == 8, "both_providers_required")
+	must(t, len(providers) == len(hostedProviders) && len(evidence.Rows) == 4*len(hostedProviders), "both_providers_required") // select, create, lookup, changed_payload per provider
 }

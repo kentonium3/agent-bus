@@ -1,87 +1,212 @@
 # Slice 4e.1 live run: driver and operator runbook
 
-Status: ready for Kent's desk time, 2026-12-04. The procedure was rehearsed offline end to end against the T3 double (prompt order, parameters, capture routing, evidence and canary scan). The only steps the rehearsal could not prove are the bearer-rejection contrast, the `removed` prompt and the base-gone check; those are proven live.
+Status: SC-002 passed on live run 4, 2026-12-04 (office4, T3 v0.1.11, binaries from 3e127925). After that run, the runbook was rewritten in the one-action-per-step form run 4 used (lead ruling 2026-12-04, following Kent's desk findings). The prompt newline and the echoed answers come from the post-run fold.
+
+**Template rule.** The angle-bracket items below (`<evidence parent>`, `<work dir>`, `<empty private project directory>`) are for the driver only. Before handing over, the driver fills in every block with real paths. Each block is syntax-checked in zsh and test-pasted against dummy directories. Kent never receives a block that still contains a placeholder.
 
 ## Who does what
 
-- **Driver:** the agent session running the mission. It builds the binaries and prepares this runbook. It never sees the pairing code or the bearer.
-- **Kent:** the operator. He gives the go in the driver session, starts and stops the dedicated T3, pairs, types every prompt answer, revokes, and removes the run directories.
-- **The harness deletes nothing.** Kent stops T3 and removes the dedicated base and the private directory himself.
+- **Driver:** the agent session running the mission. It builds the binaries, chooses the private directories, and hands Kent the filled blocks.
+- **Kent:** the operator. He gives the go in the driver session, pastes each block, and answers each prompt.
+- **The harness deletes nothing.** Kent stops T3 and removes the run directories.
 
 ## Before the run
 
-1. **Kent's go.** Kent gives the go directly in the driver session (C-001). A relay doesn't count.
-2. **T3 pin.** In a terminal, `t3 --version` must report `t3 v0.1.11`, the version Slice 4d targets. The harness doesn't check this itself.
-3. **Accounts and usage.**
-   - The provider CLIs use Kent's real `~/.claude` and `~/.codex` logins, so the run's test threads belong to his accounts. They exist only in the dedicated, disposable T3 base.
-   - Each plan needs enough usage left for a few short test threads. If a provider is rate-limited, its CLI or T3 shows a usage-limit message instead of a reply.
-   - If that happens mid-run, the provider's row fails, the harness still runs its teardown checks, and the run ends without a pass. Nothing is left in an unknown state. Kent then finishes cleanup as described under "Afterwards".
-4. **Desk time.** About 25 minutes at a private terminal: a foreground controlling terminal, not inside tmux or screen, and not recorded. A second private terminal is needed for T3.
-5. **Prepare the second terminal before launching.** Set `umask 077` there, and have the T3 start command and the two `ln` commands typed out ready, with placeholders for the base and the evidence directory.
+1. **Kent's go** comes directly in the driver session (C-001). A relay doesn't count.
+2. **T3 pin.** `t3 --version` must print `t3 v0.1.11`.
+3. **Usage.** Each provider plan needs room for a few short test threads.
+4. **Two private terminals** at the machine. Neither runs inside tmux or screen, and neither is recorded.
+   - Terminal 1 runs the test and shows the prompts.
+   - Terminal 2 runs T3 in the background and the side commands.
+5. **Private directories (driver).** The evidence parent must be:
+   - empty;
+   - mode 0700;
+   - free of group- or world-writable ancestors, all the way up to `$HOME` (or up to `/` when the parent is outside `$HOME`, so a sticky `/tmp` parent is refused).
+
+   If an ancestor is writable, the controller refuses with `unsafe_location`. Run 1 failed on exactly this. Since the fold, the harness refuses at the start with `live_parameters_refused` instead.
+6. **Port.** Port 3799 must be free; if it isn't, the driver picks another free port.
 
 ## Build (driver)
 
-From the approved lane checkout, into a private directory outside the repository:
-
 ```bash
 umask 077
-work="<private 0700 directory outside the repo>"
 export GOTOOLCHAIN=local GOPROXY=off GOWORK=off GOVCS='*:off'
-go test -mod=readonly -c -tags hostedintegration -o "$work/hosted-live.test" ./cmd/agent-bus
-go build -mod=readonly -o "$work/agent-bus" ./cmd/agent-bus
+go test -mod=readonly -c -tags hostedintegration -o "$WORK/hosted-live.test" ./cmd/agent-bus
+go build -mod=readonly -o "$WORK/agent-bus" ./cmd/agent-bus
 ```
+
+`$WORK` is a private 0700 directory outside the repository. The driver records the commit it built from.
 
 ## Parameters
 
-The harness reads its parameters from the environment. Every label must match `^[a-z][a-z0-9_-]{0,31}$`.
+Every label must match `^[a-z][a-z0-9_-]{0,31}$`.
 
-| Variable | Value | Notes |
+| Variable | Run 4 value | Notes |
 |---|---|---|
-| `AGENT_BUS_4E1_LIVE` | `1` | Opt-in. The run also requires the exact `-test.run '^TestHostedLive$'` selector, not CI, no tmux or screen, and the typed confirmations. |
-| `AGENT_BUS_4E1_MACHINE` | `office4` | Symbolic machine label. |
-| `AGENT_BUS_4E1_CONTROLLER` | `$work/agent-bus` | Absolute path to the controller binary. |
-| `AGENT_BUS_4E1_EVIDENCE_PARENT` | `<private 0700 directory outside the repo>` | Absolute, and outside the module. The harness creates the base, evidence and private directories under it. |
+| `AGENT_BUS_4E1_LIVE` | `1` | Opt-in. The run also needs the exact `-test.run '^TestHostedLive$'` selector, no CI, no tmux or screen, and the typed confirmations. |
+| `AGENT_BUS_4E1_MACHINE` | `office4` | Symbolic. |
+| `AGENT_BUS_4E1_CONTROLLER` | `$WORK/agent-bus` | Absolute path. |
+| `AGENT_BUS_4E1_EVIDENCE_PARENT` | the private evidence parent | See "Private directories". |
 | `AGENT_BUS_4E1_PROVIDERS` | `claude_code,codex` | Both are required for SC-002. |
-| `AGENT_BUS_4E1_CLAUDE_CODE_ACCOUNT` | `kent_claude` | Symbolic account label. |
-| `AGENT_BUS_4E1_CODEX_ACCOUNT` | `kent_codex` | Symbolic account label. |
-| `AGENT_BUS_4E1_CLAUDE_CODE_MODEL`, `AGENT_BUS_4E1_CODEX_MODEL` | Kent confirms at the desk | Use the model T3 shows for each provider. The harness refuses an empty value. |
-| `AGENT_BUS_4E1_CLAUDE_CODE_INSTANCE`, `AGENT_BUS_4E1_CODEX_INSTANCE` | Kent confirms at the desk | The provider instance ID that T3's provider selection reports. The select step refuses a mismatch. |
+| `AGENT_BUS_4E1_CLAUDE_CODE_ACCOUNT`, `AGENT_BUS_4E1_CODEX_ACCOUNT` | `kent_claude`, `kent_codex` | Symbolic. |
+| `AGENT_BUS_4E1_CLAUDE_CODE_MODEL`, `AGENT_BUS_4E1_CODEX_MODEL` | `claude-opus-5-5`, `gpt-6.2-sol` | An exact model slug that T3 advertises. |
+| `AGENT_BUS_4E1_CLAUDE_CODE_INSTANCE`, `AGENT_BUS_4E1_CODEX_INSTANCE` | `claudeAgent`, `codex` | On a fresh base, T3 v0.1.11 names each default instance after its driver. |
 
-The T3 project ID is not a parameter. The harness asks for it after `ready`, because the project can only exist once the dedicated T3 is running.
+## Timing
 
-## Run
+- **Per prompt:** each prompt waits up to 5 minutes.
+- **Whole run:** capped at 15 minutes. The last 2 minutes are reserved for the teardown checks.
+- **Timeouts:** a prompt that times out ends the run without a pass. Nothing is deleted, and Kent cleans up by hand (see "If the run ends early").
 
-1. **Start the run.** In Kent's private terminal, change into the lane checkout (its root or `cmd/agent-bus`). The run must start inside the module: from anywhere else it refuses with `live_parameters_refused`. Export the parameters, then start the run. Stdin must be that terminal. Prompts go to the terminal directly, so stdout and stderr can be redirected:
+Keep the terminal 2 blocks open, ready to paste.
 
-   ```bash
-   umask 077
-   "$work/hosted-live.test" -test.run '^TestHostedLive$' -test.v -test.timeout 25m \
-     >"$work/run-stdout" 2>"$work/run-stderr"
-   ```
+## Steps
 
-   The 25-minute timeout is only an outer bound. The harness caps the whole run at 15 minutes, of which the main phase is 13.
+Each step is one action in one window. Paste each block whole. Every value you type stands alone in its own block.
 
-   Each private prompt waits up to 5 minutes for an answer; the whole run still ends within the 15-minute cap. A timed-out prompt ends the run without a pass.
+**Step 1. Terminal 2.** Paste:
+```bash
+umask 077; P=<evidence parent>; L=<work dir>; ls -A $P
+```
+Expect no output: the parent is empty.
 
-2. **Confirm the terminal.** At the first prompt, type `private-unrecorded` if the terminal is private and unrecorded.
-3. **Start T3.** The next prompt shows the dedicated base and the evidence directory. In the second terminal:
-   - Start the pinned T3 with `--base-dir <base>`, redirecting its output to `<evidence>/t3_stdout` and `<evidence>/t3_stderr`, and sign in.
-   - Link the run's own output into the evidence directory: `ln "$work/run-stdout" "<evidence>/stdout"` and `ln "$work/run-stderr" "<evidence>/stderr"`. Hard links are regular 0600 files, which the evidence check accepts.
-   - Type `ready` in the first terminal.
-4. **Project.** Create a disposable project in the dedicated T3 and type its ID at the prompt.
-5. **Pair.** In the second terminal, run `t3 pair` for the dedicated base with read and operate scopes. Type the code ONLY into the harness's no-echo prompt in the first terminal. Never paste it anywhere else.
-6. **Provider rows.** For each provider, the harness runs select, create, an exact Lookup, a shape check against the double's projection, and a changed-payload retry, which must give `retry_key_reused` with zero launch writes.
-7. **Teardown.**
-   - When prompted, revoke any unused grant and the session in the dedicated T3, leave T3 running, and type `revoked`.
-   - The harness re-checks the instance and confirms that the same Lookup with the same bearer is now refused.
-   - Only then does it ask Kent to stop T3 and remove the base; he types `removed`.
-   - **Do not remove `hosted-private-*` yet.** The harness reads the controller logs from it after this prompt.
-8. **Evidence.** The harness scans every capture and the evidence for the code and the bearer, then writes `evidence.json` (symbols only) into the evidence directory.
+**Step 2. Terminal 1.** Paste the driver's filled export block. It contains, in order:
+- `umask 077`;
+- `cd` into the module checkout;
+- `work=<work dir>`;
+- the `export` line with every parameter;
+- a check that prints `parent: 0 entries`.
 
-## Afterwards
+**Step 3. Terminal 1.** Paste:
+```bash
+"$work/hosted-live.test" -test.run '^TestHostedLive$' -test.v -test.timeout 25m >"$work/run-stdout" 2>"$work/run-stderr"
+```
 
-- **After the test exits,** Kent removes the `hosted-private-*` directory, which still holds the now-revoked bearer.
-- **Pass:** every provider row is `ok`, or `retry_key_reused` for the retry; `GrantResolved`, `BearerRejected` and `BaseGone` are all true; and the scans are clean.
-- **Anything else** (`teardown_pending_operator_readback`, `teardown_incomplete`, `*_unavailable`, `*_canary`, a failed row) means SC-002 hasn't passed. Kent finishes cleanup by hand (revoke, stop T3, remove the base and `hosted-private-*`), and the driver reports the symbol.
-- A failed create or lookup shape check is a real conformance finding: real T3's reply differs from the double. It is reported as such, not as a harness fault.
-- Kent removes the evidence parent's remaining directories once the driver has recorded the symbolic result.
+**Prompt: private and unrecorded.**
+
+**Step 4. Terminal 1.** Type:
+```
+private-unrecorded
+```
+
+**Prompt: the line ends with `Type ready:`.** It names the base and the evidence directory. Don't answer yet.
+
+**Step 5. Terminal 2.** Paste:
+```bash
+B=( $P/hosted-dedicated-*(/N) ); E=( $P/hosted-evidence-*(/N) ); print -r -- "base: ${#B} evidence: ${#E} (both must be 1)"; B=$B[1]; E=$E[1]
+```
+Expect `base: 1 evidence: 1`.
+
+**Step 6. Terminal 2.** Paste:
+```bash
+t3 serve --base-dir "$B" --host 127.0.0.1 --port 3799 >"$E/t3_stdout" 2>"$E/t3_stderr" &
+```
+
+**Step 7. Terminal 2.** Paste:
+```bash
+ln "$L/run-stdout" "$E/stdout" && ln "$L/run-stderr" "$E/stderr" && print -r -- linked
+```
+Expect `linked`. Hard links are regular 0600 files, which the evidence check accepts.
+
+**Step 8. Terminal 1.** Type:
+```
+ready
+```
+
+**Prompt: the line ends with `type its id:`.**
+
+**Step 9. Terminal 2.** Paste:
+```bash
+t3 project add --base-dir "$B" --title live-4e1 <empty private project directory>
+```
+Copy the project ID it prints.
+
+**Step 10. Terminal 1.** Paste the project ID, then press Enter. It appears on screen.
+
+**Prompt: the line ends with `then type its code:`.**
+
+**Step 11. Terminal 2.** Paste:
+```bash
+t3 pair --base-dir "$B" --scope orchestration:read --scope orchestration:operate
+```
+Copy the code it prints.
+
+**Step 12. Terminal 1.** Paste the code, then press Enter. It appears on screen. The echo goes to the terminal only, never to the captured output (C-001 echo amendment, Kent 2026-12-04).
+
+**Wait.** The provider checks take a few minutes, and terminal 1 stays quiet while they run.
+
+**Prompt: the line ends with `Type revoked:`.**
+
+**Step 13. Terminal 2.** Paste:
+```bash
+t3 auth pairing list --base-dir "$B"
+```
+Expect `No active pairing credentials.` If anything else appears, stop and tell the driver.
+
+**Step 14. Terminal 2.** Paste:
+```bash
+for s in $(t3 auth session list --base-dir "$B" | grep -oE '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'); do t3 auth session revoke --base-dir "$B" "$s"; done; t3 auth session list --base-dir "$B"
+```
+Expect the last line to be `No active sessions.` Leave T3 running.
+
+**Step 15. Terminal 1.** Type:
+```
+revoked
+```
+The harness re-checks the instance, then confirms that the same lookup with the same bearer is now refused.
+
+**Prompt: the line ends with `Type removed:`.**
+
+**Step 16. Terminal 2.** Paste:
+```bash
+kill %1; sleep 5; rm -rf "$B"; ls -A $P
+```
+
+**Step 17. Terminal 1.** Type:
+```
+removed
+```
+The harness reads the controller logs from `hosted-private-*`, so that directory must stay until the test exits. The harness then scans every capture and the evidence for the code and the bearer, and writes `evidence.json`, which holds symbols only.
+
+**Step 18. Terminal 2.** Wait until terminal 1 returns to the shell prompt, then paste:
+```bash
+rm -rf $P/hosted-private-*(/N); ls -A $P
+```
+
+**Step 19.** Tell the driver the run is done. The driver reads `run-stdout` and `evidence.json` itself, then tells Kent when the evidence directory can be removed.
+
+## Result
+
+- **Pass:** all of these hold in the same run (lead ruling 2026-12-04):
+  - every provider row is `ok`, or `retry_key_reused` for the retry;
+  - `GrantResolved`, `BearerRejected` and `BaseGone` are all true;
+  - the scans are clean.
+
+  Rows from an earlier run count only as supporting evidence.
+- **Anything else** means SC-002 has not passed. That includes `teardown_pending_operator_readback`, `teardown_incomplete`, `*_unavailable`, `*_canary`, `live_parameters_refused` and any failed row. The driver reports the symbol.
+- **A failed create or lookup shape check** is a conformance finding: real T3 differs from the double.
+
+## If the run ends early
+
+The harness never deletes anything, so after an early end Kent cleans up by hand in terminal 2. Paste these one block at a time.
+
+```bash
+t3 auth pairing list --base-dir "$B"
+```
+```bash
+for s in $(t3 auth session list --base-dir "$B" | grep -oE '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'); do t3 auth session revoke --base-dir "$B" "$s"; done; t3 auth session list --base-dir "$B"
+```
+```bash
+kill %1; sleep 5; rm -rf "$B" $P/hosted-private-*(/N); ls -A $P
+```
+
+If the pairing list is not empty, the driver checks `t3 auth pairing revoke --help` and gives Kent the exact command.
+
+## Run history (2026-12-04)
+
+| Run | Result | Cause |
+|---|---|---|
+| 1 | `CLI controller outcome or capture, want ok` | Driver setup error. The evidence parent had group-writable ancestors, so the controller refused with `unsafe_location`. The fold adds the ancestor preflight and puts the refusal code in the failure symbol. |
+| 2 | `live_parameters_refused` | The answer to the project-ID prompt was typed into the wrong window. The check refused it, as designed. |
+| 3 | `teardown_pending_operator_readback` | All 8 provider rows were green. The driver's revoke block held a literal `<id>`, which zsh rejected, so the `revoked` prompt timed out. |
+| 4 | PASS (290 s) | All rows green, all teardown checks true, scans clean. |

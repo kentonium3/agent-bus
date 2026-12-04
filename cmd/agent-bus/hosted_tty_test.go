@@ -28,7 +28,7 @@ func hostedStty(ctx context.Context, tty *os.File, args ...string) (string, erro
 	return strings.TrimSpace(string(out)), err
 }
 
-// readHostedTTY reads one bounded line with echo off from the foreground controlling terminal.
+// readHostedTTY reads one bounded line with echo on the foreground controlling terminal.
 // Cancellation is registered first; the saved mode is restored, and partial input flushed, on every path.
 func readHostedTTY(ctx context.Context, stdin *os.File, prompt string) (line string, err error) {
 	if group, err := unix.IoctlGetInt(int(stdin.Fd()), unix.TIOCGPGRP); err != nil || group != unix.Getpgrp() {
@@ -52,17 +52,24 @@ func readHostedTTY(ctx context.Context, stdin *os.File, prompt string) (line str
 			line, err = "", errHostedTTY
 		}
 	}()
-	if _, err := hostedStty(ctx, tty, "-echo", "-echonl", "icanon"); err != nil {
+	if _, err := hostedStty(ctx, tty, "echo", "echonl", "icanon"); err != nil {
 		return "", errHostedTTY
 	}
 	if n, err := unix.Write(fd, []byte(prompt)); err != nil || n != len(prompt) {
 		return "", errHostedTTY
 	}
+	answered := false
+	defer func() {
+		if !answered {
+			_, _ = unix.Write(fd, []byte("\n"))
+		}
+	}()
 	var input [129]byte
 	for tries := 0; tries < 6000 && ctx.Err() == nil; tries++ { // 5 minutes per prompt (lead ruling 2026-12-04, live-run rehearsal)
 		if n, err := unix.Poll([]unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}}, 50); n != 0 && err != unix.EINTR {
 			count, readErr := unix.Read(fd, input[:])
-			if err != nil || readErr != nil || count < 2 || input[count-1] != '\n' {
+			answered = count > 0 && input[count-1] == '\n'
+			if err != nil || readErr != nil || count < 2 || !answered {
 				return "", errHostedTTY
 			}
 			return string(input[:count-1]), nil
@@ -96,11 +103,11 @@ func TestHostedTTY(t *testing.T) {
 			defer master.Close()
 			slave := hostedValue(os.OpenFile(hostedValue(hostedPTYName(int(master.Fd())))(t), os.O_RDWR|unix.O_NOCTTY, 0))(t)
 			defer slave.Close()
-			must(t, hostedValue(hostedStty(ctx, slave, "echo", "echonl", "icanon", "eof", "^D"))(t) == "", "fixture terminal mode")
+			must(t, hostedValue(hostedStty(ctx, slave, "-echo", "-echonl", "icanon", "eof", "^D"))(t) == "", "fixture terminal mode")
 			mode := hostedValue(hostedStty(ctx, slave, "-g"))(t)
-			var streams bytes.Buffer
+			var stdout, stderr bytes.Buffer
 			cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestHostedTTY$")
-			cmd.Env, cmd.Stdin, cmd.Stdout, cmd.Stderr = []string{"AGENT_BUS_4E1_TTY_FIXTURE=" + row.name}, slave, &streams, &streams
+			cmd.Env, cmd.Stdin, cmd.Stdout, cmd.Stderr = []string{"AGENT_BUS_4E1_TTY_FIXTURE=" + row.name}, slave, &stdout, &stderr
 			cmd.WaitDelay, cmd.SysProcAttr = time.Second, &syscall.SysProcAttr{Setsid: true, Setctty: true}
 			if row.name == "non-tty" {
 				cmd.Stdin, cmd.ExtraFiles, cmd.SysProcAttr.Ctty = nil, []*os.File{slave}, 3
@@ -120,7 +127,7 @@ func TestHostedTTY(t *testing.T) {
 			if row.name != "non-tty" {
 				n := hostedValue(unix.Poll([]unix.PollFd{{Fd: int32(master.Fd()), Events: unix.POLLIN}}, 3000))(t)
 				state := hostedValue(unix.IoctlGetTermios(int(slave.Fd()), hostedGetTermios))(t)
-				must(t, n == 1 && state.Lflag&(unix.ECHO|unix.ECHONL) == 0, "echo disabled before terminal input")
+				must(t, n == 1 && state.Lflag&unix.ECHO != 0, "echo enabled before terminal input")
 			}
 			n, err := master.WriteString(row.input)
 			must(t, err == nil && n == len(row.input), "inject synthetic input")
@@ -134,9 +141,15 @@ func TestHostedTTY(t *testing.T) {
 			}
 			var terminal [1024]byte
 			n, _ = unix.Read(int(master.Fd()), terminal[:])
-			must(t, string(terminal[:max(n, 0)]) == map[bool]string{false: prompt}[row.name == "non-tty"] &&
-				!strings.Contains(streams.String(), canary[:9]) && hostedValue(hostedStty(ctx, slave, "-g"))(t) == mode,
-				"terminal output holds only the prompt and the complete mode is restored")
+			want := prompt + strings.TrimRight(row.input, "\n\x04") + "\n"
+			if row.name == "non-tty" {
+				want = ""
+			}
+			must(t, strings.ReplaceAll(string(terminal[:max(n, 0)]), "\r\n", "\n") == want, "terminal holds the prompt, echoed input and newline")
+			for _, capture := range []string{stdout.String(), stderr.String()} {
+				must(t, hostedCaptureFailure("terminal", capture, true, canary[:9], prompt) == "", "captured output excludes the prompt and input")
+			}
+			must(t, hostedValue(hostedStty(ctx, slave, "-g"))(t) == mode, "complete terminal mode restored")
 			_, err = master.WriteString("\n") // partial input left unflushed would precede this newline
 			fd := int(slave.Fd())             // cached: a later Fd() call would restore blocking mode
 			polls := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}}

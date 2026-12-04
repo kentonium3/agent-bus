@@ -451,14 +451,21 @@ func newHostedSuite(t *testing.T, p hostedProvider, double *t3double.Fixture) *h
 
 func newHostedSuiteContext(t *testing.T, ctx context.Context, p hostedProvider, double *t3double.Fixture) *hostedSuite {
 	dir, err := filepath.EvalSymlinks(t.TempDir())
-	must(t, err == nil && os.Chmod(dir, 0700) == nil, "private fixture directory")
-	s := &hostedSuite{t: t, ctx: ctx, dir: dir, hostedProvider: p, double: double, base: double.Base(t), stop: func() {}, root: filepath.Join(dir, "root"),
-		candidate: os.Getenv("AGENT_BUS_4D_CANDIDATE_BIN"), release: os.Getenv("AGENT_BUS_4D_PRODUCT_BIN"), worker: hostedValue(os.Executable())(t),
-		key: filepath.Join(dir, "key"), childLog: filepath.Join(dir, "children"), state: filepath.Join(dir, "agent-bus"), clock: clockwire.Wire(t.TempDir())}
-	s.env = []string{"HOME=" + dir, "XDG_CONFIG_HOME=" + dir, "XDG_STATE_HOME=" + dir, "PATH=" + os.Getenv("PATH"), clockwire.Env + "=" + string(s.clock)}
-	s.now = time.Now().UTC().Truncate(time.Millisecond)
+	must(t, err == nil, "private fixture directory")
+	s := newHostedSuiteIn(t, ctx, p, dir, os.Getenv("AGENT_BUS_4D_CANDIDATE_BIN"), os.Getenv("AGENT_BUS_4D_PRODUCT_BIN"))
+	s.double, s.base, s.worker = double, double.Base(t), hostedValue(os.Executable())(t)
+	s.clock = clockwire.Wire(t.TempDir())
+	s.env = append(s.env, clockwire.Env+"="+string(s.clock))
 	host, _, err := net.SplitHostPort(strings.TrimPrefix(double.Origin(), "http://"))
 	return s.provision(host, err)
+}
+
+func newHostedSuiteIn(t *testing.T, ctx context.Context, p hostedProvider, dir, candidate, release string) *hostedSuite {
+	must(t, os.Chmod(dir, 0700) == nil, "private fixture directory")
+	return &hostedSuite{t: t, ctx: ctx, dir: dir, hostedProvider: p, stop: func() {}, root: filepath.Join(dir, "root"),
+		candidate: candidate, release: release, key: filepath.Join(dir, "key"), childLog: filepath.Join(dir, "children"),
+		state: filepath.Join(dir, "agent-bus"), clock: clockwire.Wire(dir), now: time.Now().UTC().Truncate(time.Millisecond),
+		env: []string{"HOME=" + dir, "XDG_CONFIG_HOME=" + dir, "XDG_STATE_HOME=" + dir, "PATH=" + os.Getenv("PATH")}}
 }
 
 func (s *hostedSuite) provision(host string, err error) *hostedSuite {
@@ -506,15 +513,36 @@ func (s *hostedSuite) read(path string) []byte {
 }
 
 // cliOutcome scans both streams for fixture canaries when supplied, then checks the exit status and code.
-// Failure diagnostics use only the case and the expected code.
+// Failure diagnostics use only the case, expected code, and any recognized controller refusal code.
 func cliOutcome(f *t3double.Fixture, name string, out, stderr []byte, err error, want contract.Code) (map[string]any, string) {
 	var got map[string]any
 	exit, failed := errors.AsType[*exec.ExitError](err)
-	if (f == nil || f.CleanText(string(out)+string(stderr))) && json.Unmarshal(out, &got) == nil && got["code"] == string(want) &&
-		(err == nil && contract.ExitCode(want) == 0 || failed && exit.ExitCode() == contract.ExitCode(want)) {
-		return got, ""
+	if (f == nil || f.CleanText(string(out)+string(stderr))) && json.Unmarshal(out, &got) == nil {
+		if got["code"] == string(want) && (err == nil && contract.ExitCode(want) == 0 || failed && exit.ExitCode() == contract.ExitCode(want)) {
+			return got, ""
+		}
+		if code, _ := got["code"].(string); name == "controller" && hostedRefusalCode(contract.Code(code)) {
+			name += " " + code
+		}
 	}
 	return nil, fmt.Sprintf("CLI %s outcome or capture, want %s", name, want)
+}
+
+func hostedRefusalCode(code contract.Code) (refused bool) {
+	defer func() {
+		if recover() != nil { // Status panics for codes outside the catalogue.
+			refused = false
+		}
+	}()
+	return contract.Status(code) == "refused"
+}
+
+func TestHostedLiveGuardRefusalSymbol(t *testing.T) {
+	for _, row := range [][2]string{{"unsafe_location", "controller unsafe_location"}, {"synthetic-secret", "controller"}, {"ok", "controller"}} {
+		out := fmt.Appendf(nil, `{"code":%q,"message":"synthetic-private-stdout"}`, row[0])
+		_, failure := cliOutcome(nil, "controller", out, []byte("synthetic-private-stderr"), errors.New("synthetic failure"), contract.CodeOK)
+		must(t, failure == "CLI "+row[1]+" outcome or capture, want ok", "controller failure contains only a recognized refusal code")
+	}
 }
 
 // spawn starts a command and registers its reap. Its checker requires cliOutcome and, for a successful
@@ -1047,12 +1075,30 @@ func hostedRestoreRows(t *testing.T, p hostedProvider) {
 
 // scan requires every canary form planted through a channel's real reader to be detected, then a clean capture.
 func (s *hostedSuite) scan(channel string, plants bool, read func(plant string) string) {
-	for _, secret := range []string{s.double.Code(), s.double.Bearer()}[:map[bool]int{true: 2}[plants]] {
-		for i, form := range []string{secret, fmt.Sprintf(`\u%04x%s`, secret[0], secret[1:]), fmt.Sprintf("%%%02X%s", secret[0], secret[1:]), base64.StdEncoding.EncodeToString([]byte(secret))} {
-			must(s.t, !s.double.CleanText(read(form)), fmt.Sprintf("collector %s missed form %d", channel, i))
-		}
+	secrets := []string{s.double.Code(), s.double.Bearer()}
+	for i, form := range hostedCanaryForms(secrets[:map[bool]int{true: 2}[plants]]...) {
+		must(s.t, hostedCaptureFailure(channel, read(form), true, secrets...) == channel+"_canary", fmt.Sprintf("collector %s missed form %d", channel, i))
 	}
-	must(s.t, s.double.CleanText(read("")), "clean collector "+channel)
+	failure := hostedCaptureFailure(channel, read(""), true, secrets...)
+	must(s.t, failure == "", failure)
+}
+
+func hostedCanaryForms(secrets ...string) []string {
+	var forms []string
+	for _, secret := range secrets {
+		forms = append(forms, secret, fmt.Sprintf(`\u%04x%s`, secret[0], secret[1:]), fmt.Sprintf("%%%02X%s", secret[0], secret[1:]), base64.StdEncoding.EncodeToString([]byte(secret)))
+	}
+	return forms
+}
+
+func hostedCaptureFailure(channel, capture string, available bool, secrets ...string) string {
+	if !available {
+		return channel + "_unavailable"
+	}
+	if !t3double.CleanText(capture, secrets...) {
+		return channel + "_canary"
+	}
+	return ""
 }
 
 func (s *hostedSuite) collectStatus(plants bool) {

@@ -5,17 +5,17 @@ package main
 import (
 	"context"
 	"crypto/rand"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"flag"
-	"fmt"
+	"io"
 	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -54,16 +54,68 @@ func hostedLivePrerequisite(ctx context.Context) string {
 
 type hostedBase struct{ path, nonce, envID string }
 
+// hostedImplicitHomes follows discovery precedence and retains shadowed homes.
+func hostedImplicitHomes(cwd string) []string {
+	dir, err := filepath.Abs(cwd)
+	if err != nil {
+		return nil
+	}
+	var bases []string
+	for remaining := len(dir) + 1; remaining > 0; remaining, dir = remaining-1, filepath.Dir(dir) {
+		marker := filepath.Join(dir, ".git")
+		info, err := os.Lstat(marker)
+		if os.IsNotExist(err) {
+			if dir == filepath.Dir(dir) {
+				break
+			}
+			continue
+		}
+		if err != nil {
+			return nil
+		}
+		if info.IsDir() {
+			break
+		}
+		file, err := os.OpenFile(marker, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+		if err != nil {
+			return nil
+		}
+		defer file.Close()
+		if info, err := file.Stat(); err != nil || !info.Mode().IsRegular() {
+			return nil
+		}
+		const maxMarker = 16 << 20 // Match discovery's local file limit.
+		data, err := io.ReadAll(io.LimitReader(file, maxMarker+1))
+		if err != nil || len(data) > maxMarker {
+			return nil
+		}
+		target, ok := strings.CutPrefix(strings.TrimSpace(string(data)), "gitdir:")
+		gitdir := filepath.Clean(strings.ReplaceAll(strings.TrimSpace(target), "\\", "/"))
+		if ok && filepath.Base(filepath.Dir(gitdir)) == "worktrees" {
+			bases = append(bases, filepath.Join(dir, ".t3"))
+		}
+		break
+	}
+	if base := os.Getenv("T3CODE_HOME"); base != "" {
+		bases = append(bases, base)
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		bases = append(bases, filepath.Join(home, ".t3"))
+	}
+	return bases
+}
+
 // hostedProtected reports whether the resolved path equals or is inside ~/.t3, T3CODE_HOME or the linked-worktree .t3.
 func hostedProtected(path string) bool {
-	home, err := os.UserHomeDir()
+	_, err := os.UserHomeDir()
 	repo := hostedModuleRoot()
-	if err != nil || repo == "" {
+	bases := hostedImplicitHomes(".")
+	if err != nil || repo == "" || len(bases) == 0 {
 		return true
 	}
-	return slices.ContainsFunc([]string{filepath.Join(home, ".t3"), os.Getenv("T3CODE_HOME"), filepath.Join(repo, ".t3")}, func(other string) bool {
+	return slices.ContainsFunc(append(bases, filepath.Join(repo, ".t3")), func(other string) bool {
 		resolved, err := filepath.EvalSymlinks(other)
-		if other == "" || os.IsNotExist(err) {
+		if os.IsNotExist(err) {
 			return false
 		}
 		resolved, absErr := filepath.Abs(resolved)
@@ -75,12 +127,35 @@ func hostedProtected(path string) bool {
 // hostedModuleRoot walks up from the working directory to the nearest go.mod, or returns "" at the filesystem root.
 func hostedModuleRoot() string {
 	dir, err := os.Getwd()
-	for ; err == nil && dir != filepath.Dir(dir); dir = filepath.Dir(dir) {
+	for remaining := len(dir); err == nil && remaining > 0 && dir != filepath.Dir(dir); remaining, dir = remaining-1, filepath.Dir(dir) {
 		if _, statErr := os.Stat(filepath.Join(dir, "go.mod")); statErr == nil {
 			return dir
 		}
 	}
 	return ""
+}
+
+// hostedSafeParent checks the resolved evidence parent through HOME, or
+// through the filesystem root if HOME is outside that ancestry.
+func hostedSafeParent(parent string) bool {
+	home, err := os.UserHomeDir()
+	if err != nil || !filepath.IsAbs(parent) {
+		return false
+	}
+	home, err = filepath.EvalSymlinks(home)
+	if err != nil || !filepath.IsAbs(home) {
+		return false
+	}
+	for remaining := len(parent); remaining > 0; remaining, parent = remaining-1, filepath.Dir(parent) {
+		info, err := os.Stat(parent)
+		if err != nil || !info.IsDir() || info.Mode().Perm()&0022 != 0 {
+			return false
+		}
+		if parent == home || parent == filepath.Dir(parent) {
+			return true
+		}
+	}
+	return false
 }
 
 // newHostedBase exclusively creates a random 0700 base carrying a nonce marker.
@@ -144,16 +219,17 @@ func writeHostedEvidence(dir string, record hostedEvidence, captures map[string]
 		return "evidence_secrets_unavailable"
 	}
 	for _, channel := range hostedCaptureChannels {
-		if text, ok := captures[channel]; !ok || !t3double.CleanText(text, code, bearer) {
-			return channel + map[bool]string{true: "_unavailable", false: "_canary"}[!ok]
+		capture, ok := captures[channel]
+		if failure := hostedCaptureFailure(channel, capture, ok, code, bearer); failure != "" {
+			return failure
 		}
 	}
 	data, err := json.Marshal(record)
-	if err != nil || !t3double.CleanText(string(data), code, bearer) {
+	if err != nil || hostedCaptureFailure("evidence", string(data), true, code, bearer) != "" {
 		return "evidence_canary"
 	}
 	for _, row := range record.Rows {
-		if !slices.Contains([]string{"claude_code", "codex"}, row.Provider) ||
+		if !slices.ContainsFunc(hostedProviders[:], func(p hostedProvider) bool { return p.driver == row.Provider }) ||
 			!slices.Contains([]string{"select", "create", "lookup", "changed_payload", "hosted_journal", "hosted_reply"}, row.Checkpoint) ||
 			!slices.Contains([]contract.Code{contract.CodeOK, contract.CodeRetryKeyReused, contract.CodeOutcomeUnknown}, row.Outcome) {
 			return "evidence_symbol_refused"
@@ -204,6 +280,14 @@ func TestHostedLiveGuard(t *testing.T) {
 		os.Symlink(filepath.Join(parent, "home", ".t3", "inner"), filepath.Join(parent, "into-t3")) == nil && os.WriteFile(filepath.Join(module, "go.mod"), nil, 0600) == nil, "fixture protected homes")
 	t.Setenv("HOME", filepath.Join(parent, "home-link"))
 	t.Setenv("T3CODE_HOME", "")
+	home, nested := filepath.Join(parent, "home"), filepath.Join(parent, "home", "nested")
+	evidenceParent := filepath.Join(nested, "captures")
+	must(t, os.MkdirAll(evidenceParent, 0700) == nil && hostedSafeParent(evidenceParent), "private evidence ancestry")
+	for _, dir := range []string{evidenceParent, nested, home} {
+		for _, mode := range []os.FileMode{0720, 0702} {
+			must(t, os.Chmod(dir, mode) == nil && !hostedSafeParent(evidenceParent) && os.Chmod(dir, 0700) == nil, "writable evidence ancestry refused")
+		}
+	}
 	base := hostedValue(newHostedBase(parent))(t)
 	for _, dir := range []string{filepath.Join(parent, "home", ".t3", "inner"), filepath.Join(parent, "home", ".t3"), filepath.Join(module, ".t3")} {
 		must(t, os.MkdirAll(dir, 0700) == nil && os.WriteFile(filepath.Join(dir, hostedMarker), []byte(base.nonce), 0600) == nil, "fixture copied marker")
@@ -218,6 +302,30 @@ func TestHostedLiveGuard(t *testing.T) {
 	}
 	_, refused := newHostedBase(filepath.Join(parent, "into-t3"))
 	must(t, refused == errHostedBase, "no base is created inside a protected home")
+	configured := filepath.Join(parent, "configured")
+	t.Setenv("T3CODE_HOME", configured)
+	must(t, os.Mkdir(configured, 0700) == nil &&
+		os.WriteFile(filepath.Join(module, ".git"), []byte("gitdir: /fixture/worktrees/linked"), 0600) == nil &&
+		hostedProtected(configured) && hostedProtected(filepath.Join(home, ".t3")), "linked worktree cannot shadow protected homes")
+}
+
+// Keep these precedence cases in sync with hostedtransport.TestDiscoveryBasePrecedence.
+func TestHostedLiveGuardHomesPrecedence(t *testing.T) {
+	worktree, home, configured := t.TempDir(), t.TempDir(), t.TempDir()
+	cwd := filepath.Join(worktree, "nested")
+	must(t, os.Mkdir(cwd, 0700) == nil, "nested discovery directory")
+	defaultBase := filepath.Join(home, ".t3")
+	t.Setenv("HOME", home)
+	t.Setenv("T3CODE_HOME", "")
+	must(t, slices.Equal(hostedImplicitHomes(cwd), []string{defaultBase}), "default home precedence")
+	t.Setenv("T3CODE_HOME", configured)
+	must(t, slices.Equal(hostedImplicitHomes(cwd), []string{configured, defaultBase}), "configured home precedence")
+	must(t, os.WriteFile(filepath.Join(worktree, ".git"), []byte("gitdir: /fixture/worktrees/linked"), 0600) == nil, "discovery worktree marker")
+	must(t, slices.Equal(hostedImplicitHomes(cwd), []string{filepath.Join(worktree, ".t3"), configured, defaultBase}), "linked worktree precedence")
+}
+
+func TestHostedLiveGuardWitness(t *testing.T) {
+	base := hostedValue(newHostedBase(t.TempDir()))(t)
 	double := t3double.New(nil)
 	defer double.Close()
 	must(t, double.WriteRuntime(base.path, "userdata") == nil, "fixture runtime")
@@ -229,6 +337,9 @@ func TestHostedLiveGuard(t *testing.T) {
 	_, again := base.witness(t.Context())
 	must(t, wrongErr == errHostedWitness && markerErr == errHostedWitness && err == nil && again == nil &&
 		env.ID() == double.EnvironmentID() && base.envID == env.ID() && double.Counts().Exchange == 0, "instance witness")
+}
+
+func TestHostedLiveGuardEvidence(t *testing.T) {
 	dir, code, bearer := hostedValue(os.MkdirTemp(t.TempDir(), "evidence-"))(t), "synthetic-pairing-code", "synthetic-bearer"
 	evidence := filepath.Join(dir, "evidence.json")
 	row := hostedEvidenceRow{Provider: "codex", Checkpoint: "hosted_journal", Outcome: contract.CodeOK}
@@ -239,12 +350,9 @@ func TestHostedLiveGuard(t *testing.T) {
 		captures[channel] = ""
 	}
 	for _, channel := range append(hostedCaptureChannels[:], "evidence") {
-		for _, secret := range []string{code, bearer} {
-			forms := []string{secret, fmt.Sprintf(`\u%04x%s`, secret[0], secret[1:]), fmt.Sprintf("%%%02X%s", secret[0], secret[1:]), base64.StdEncoding.EncodeToString([]byte(secret))}
-			for i, plant := range forms {
-				record.Rows[0].Provider, captures[channel] = map[bool]string{true: plant, false: row.Provider}[channel == "evidence"], plant
-				must(t, !slices.Contains(forms[:i], plant) && write() == channel+"_canary", "canary refused before evidence creation")
-			}
+		for _, plant := range hostedCanaryForms(code, bearer) {
+			record.Rows[0].Provider, captures[channel] = map[bool]string{true: plant, false: row.Provider}[channel == "evidence"], plant
+			must(t, write() == channel+"_canary", "canary refused before evidence creation")
 		}
 		captures[channel], record.Rows[0] = "", row
 	}
