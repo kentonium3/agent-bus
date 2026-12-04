@@ -247,11 +247,15 @@ func TestHandoverClaimHTTP(t *testing.T) {
 			t.Fatal("active lease omitted remaining seconds")
 		}
 		for i, state := range []struct{ consumption, handover string }{
+			{"acknowledged", "handing"},
 			{"acknowledged", "not_handed"}, {"withdrawn", "not_handed"},
 			{"pending", "handed"}, {"pending", "handover_uncertain"},
 		} {
 			f.changeDelivery(id, func(row map[string]any) {
-				row["consumption"], row["handover"], row["handover_lease"] = state.consumption, state.handover, nil
+				row["consumption"], row["handover"] = state.consumption, state.handover
+				if state.handover != "handing" {
+					row["handover_lease"] = nil
+				}
 			})
 			f.refused(f.claim(id, hoWorker, fmt.Sprintf("state-%d", i)), 409, "state_conflict", "null")
 		}
