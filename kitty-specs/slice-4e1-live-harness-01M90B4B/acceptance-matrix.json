@@ -1,0 +1,113 @@
+{
+  "mission_slug": "slice-4e1-live-harness-01M90B4B",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Verify FR-001 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP02 approved 96c98ec0; 7-row PTY matrix (success, eof, cancel, SIGINT, SIGTERM, non-tty, partial-interrupt) green on linux; darwin via CI step",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus-5.5:driver",
+      "verified_at": "2026-12-04T14:00:18.810760+00:00",
+      "notes": "Offline-proven; the live run exercises the same reader"
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Verify FR-002 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP02 96c98ec0 TestHostedLiveGuard; D1-simplified guard; rehearsal 2026-12-04 offline against the T3 double",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus-5.5:driver",
+      "verified_at": "2026-12-04T14:00:21.145819+00:00",
+      "notes": "Selector/opt-in/CI/TMUX refusals, harness-created marked base, resolved-path protection, runtime-record plus environmentId witness"
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Verify FR-003 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP04 f2cf664f; offline rehearsal 2026-12-04: every run parameter read, no refusal; project id prompt after ready",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus-5.5:driver",
+      "verified_at": "2026-12-04T14:00:23.395918+00:00",
+      "notes": "Parameters read from env; labels symbol-checked; project id opaque-pattern checked"
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Verify FR-004 is satisfied",
+      "proof_type": "live_test",
+      "evidence": "Live run 4, 2026-12-04, office4, T3 v0.1.11, binaries from 3e127925, operator go in driver session: TestHostedLive PASS 290 s; claude_code and codex select/create/lookup ok, Match true",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus-5.5:driver",
+      "verified_at": "2026-12-04T18:23:30.908440+00:00",
+      "notes": "Run 3 (providers green, teardown unproven by operator-step error) is supporting evidence only"
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "Verify FR-005 is satisfied",
+      "proof_type": "manual_review",
+      "evidence": "kentonium3/agent-bus#139",
+      "pass_fail": "deferred",
+      "verified_by": "claude:opus-5.5:driver",
+      "verified_at": "2026-12-04T14:00:48.131935+00:00",
+      "notes": "TODO: replace with a real acceptance criterion",
+      "deferral_reason": "Retired in 4e.1 by the lead re-scope ruling 2026-12-04; moved to Slice 4e.2. Still listed only through spec-kitty/spec-kitty#7988 view drift.",
+      "deferral_follow_up": "kentonium3/agent-bus#139"
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "Verify FR-006 is satisfied",
+      "proof_type": "live_test",
+      "evidence": "Live run 4, 2026-12-04, office4, T3 v0.1.11, binaries from 3e127925, operator go in driver session: TestHostedLive PASS 290 s; changed_payload retry_key_reused, Dedup true, threads 0, for both providers",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus-5.5:driver",
+      "verified_at": "2026-12-04T18:23:33.079683+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "Verify FR-008 is satisfied",
+      "proof_type": "live_test",
+      "evidence": "Live run 4, 2026-12-04, office4, T3 v0.1.11, binaries from 3e127925, operator go in driver session: TestHostedLive PASS 290 s; GrantResolved, BearerRejected, BaseGone all true; harness deleted nothing",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus-5.5:driver",
+      "verified_at": "2026-12-04T18:23:35.280872+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "Verify FR-009 is satisfied",
+      "proof_type": "live_test",
+      "evidence": "Live run 4, 2026-12-04, office4, T3 v0.1.11, binaries from 3e127925, operator go in driver session: TestHostedLive PASS 290 s; evidence.json symbols only (fixed WP02 shape); capture and evidence scans clean, no canary symbol",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus-5.5:driver",
+      "verified_at": "2026-12-04T18:23:37.525154+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-010",
+      "description": "Verify FR-010 is satisfied",
+      "proof_type": "manual_review",
+      "evidence": "kentonium3/agent-bus#139",
+      "pass_fail": "deferred",
+      "verified_by": "claude:opus-5.5:driver",
+      "verified_at": "2026-12-04T14:00:50.379438+00:00",
+      "notes": "TODO: replace with a real acceptance criterion",
+      "deferral_reason": "Retired in 4e.1 by the lead re-scope ruling 2026-12-04; moved to Slice 4e.2. Still listed only through spec-kitty/spec-kitty#7988 view drift.",
+      "deferral_follow_up": "kentonium3/agent-bus#139"
+    },
+    {
+      "criterion_id": "FR-011",
+      "description": "Verify FR-011 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP01 2182960e; pins reproduced by the generator; contract-test validate errors=0",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus-5.5:driver",
+      "verified_at": "2026-12-04T14:00:25.671876+00:00",
+      "notes": "hc-launch-lost-reply title aligned; two-CLI-homes limit recorded for 4e.2"
+    }
+  ],
+  "negative_invariants": []
+}

@@ -192,3 +192,7 @@ the contract-first gate requires the same passes and five pending
 exclusions. The completed train requires 71 passes and zero gaps, failures
 and exclusions. CI retains the separately pinned format-3 baseline of 60
 passes and the D64 step trace for `seat-http-pipeline` steps 25–40.
+
+**Slice 4d known limit.** Separate CLI homes do not share local coordination.
+For the same operator and retry key, both can pin the same epoch and each
+create a hosted thread. The guard belongs to Slice 4e.2.

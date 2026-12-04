@@ -41,7 +41,7 @@ var budgets = []budget{
 	{"api", 2125, []string{"internal/api"}},                  // lead ruling 2026-12-03: 4c measured + ~3% (2,061)
 	{"cli", 6118, []string{"internal/cli", "cmd/agent-bus"}}, // 4d: min(main cap 5,889 + 4d 230, floor(5,940 x 1.03)) after merging main
 	{"install", 8469, []string{"internal/install"}},          // 4d: min(main cap 8,240 + 4d 229, floor(8,258 x 1.03)); includes the 10-line tag-only restore hook
-	{"transport", 530, []string{hostedTransport}},            // lead ruling 2026-12-04: 4d post-merge F2 + F1a, exactly measured (475 + 55)
+	{"transport", 538, []string{hostedTransport}},            // lead rulings 2026-12-04: 4d post-merge F2 + F1a (475 + 55), plus the 4e.1 WP03 tagged pre-write hook (+8; the counter includes tagged files)
 	{"t3double", 360, []string{hostedDouble}},                // 4d measured x 1.03 (350)
 	{"service", 2140, []string{"internal/service"}},          // lead ruling 2026-12-02: 6c measured + ~3% (2,069)
 	{"launcher", 809, []string{"internal/launcher"}},
